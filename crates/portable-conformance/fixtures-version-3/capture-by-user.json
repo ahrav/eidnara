@@ -3,7 +3,7 @@
   "capability": {"source": "memory", "operation": "capture"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}, {"id": "a-third-kite", "by": "tool", "text": "delta: 3 kites counted"}]}}, "expect": "accepted"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-first-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "taken"}},

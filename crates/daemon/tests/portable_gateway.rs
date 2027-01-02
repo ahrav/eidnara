@@ -704,21 +704,22 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 }
 
 /// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, which that
-/// version does not define, `capture`, which no binding of version 1 has, and `write`, which a client of the release leaves
+/// version does not define, no `capture`, as the product's release listed none, and `write`, which a client of the release leaves
 /// out as a word it does not know and a binding of version 1 is denied.
-const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
+const SERVED: &str = r#"[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
-        {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable"},
+        {"source": "memory", "operations": ["find", "read", "write"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
 }
 
-/// What the build lists at each Bind of version 3: what it lists under version 2, and the references.
+/// What the build lists at each Bind of version 3: what it lists under version 2, `capture`, and the references.
 fn served_under_version_3() -> Value {
     let mut served = served_under_version_2();
+    served[0]["operations"] = json!(["find", "read", "capture", "write"]);
     let references = json!({"source": "host_references", "operations": ["find", "write"], "retention": "reference"});
     served.as_array_mut().expect("a list").push(references);
     served

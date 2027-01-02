@@ -58,7 +58,7 @@ threads-required = 'num-test-threads'
 # Each of these runs case files that pause the daemon, so that a request is answered at its deadline: beside other tests
 # the answer can come past the client's grace behind it.
 [[profile.default.overrides]]
-filter = 'binary(portable_build) & (test(=every_case_of_version_2_that_a_real_build_serves_passes_on_it) | test(=version_2s_cases_give_the_same_results_through_a_program_on_a_real_build) | test(=shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build))'
+filter = 'binary(portable_build) & (test(=every_case_of_version_2_that_a_real_build_serves_passes_on_it) | test(=the_cases_of_versions_2_and_3_give_the_same_results_through_a_program_on_a_real_build) | test(=shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build))'
 threads-required = 'num-test-threads'
 
 # This test prints the daemon's log for each state of the user's configuration file, which an operator reads there.

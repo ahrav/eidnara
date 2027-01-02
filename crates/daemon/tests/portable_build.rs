@@ -66,7 +66,7 @@ use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseReport, CaseResult, Caution, Lacked,
     Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
     Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, comparison, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run, run_dir, run_with_marks,
+    fixtures_version_2_dir, fixtures_version_3_dir, load_cases, run, run_dir, run_with_marks,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
@@ -4455,18 +4455,19 @@ fn holds_on_a_real_build(holds: fn(&mut dyn Provider, &str)) {
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
-/// Version 2's cases through a program on this build: `env` in the client's place hands every line on unchanged, and
+/// The cases of versions 2 and 3 through a program on this build: `env` in the client's place hands every line on unchanged, and
 /// each case has the result of the run at the interface, those among them that this build does not serve. Rejects a road
 /// that refuses a request which the build answers or denies.
 ///
-/// Three files are left out. Each sends a Find or a Read directly behind an answer that may have found the daemon lost.
+/// Three files of version 2 are left out. Each sends a Find or a Read directly behind an answer that may have found the daemon lost.
 /// There the provider waits up to 6 s for its gateway's exit, and the road 3.25 s for the answer, with no client in `env`
 /// that answers in between, so a slow exit would fail them with no defect present. `reach-refused-sets-nothing.json`
 /// stays: ahead of its Find a second `reach` takes that wait of 6 s, within the 120 s that the road gives a `reach`, and
 /// this build's gateway has exited behind it.
 #[test]
-fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
+fn the_cases_of_versions_2_and_3_give_the_same_results_through_a_program_on_a_real_build() {
     let dir = fixtures_version_2_dir();
+    let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the case files load");
     let left_out = [
         "coverage-of-each-source",
         "end-of-a-binding",
@@ -4479,6 +4480,7 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
     });
     let mut cases = load_cases(&dir).expect("the case files load");
     cases.retain(|case| !left_out.contains(&case.name));
+    cases.extend(of_version_3);
     let build = Build::new();
     let mut provider = build.provider();
     let direct = run(&mut provider, &cases, HOST_REVISION);

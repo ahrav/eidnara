@@ -90,14 +90,14 @@ fn failures(root: &Path) -> Vec<u32> {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-/// A Bind of version 2 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
+/// A Bind of version 3 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
 /// Find, Read, `capture` and `infer`.
 fn bind_of([workspace, principal, session]: [&str; 3]) -> BindRequest {
     let operations = ["find", "read", "capture", "infer"].map(str::to_owned);
     BindRequest {
         host_session: session.to_owned(),
         operations: operations.to_vec(),
-        ..bind_request("b-1", &[2], workspace, principal)
+        ..bind_request("b-1", &[3], workspace, principal)
     }
 }
 

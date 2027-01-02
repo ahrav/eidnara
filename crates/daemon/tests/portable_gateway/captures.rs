@@ -80,6 +80,7 @@ fn noted<const N: usize>(words: [&str; N]) -> Vec<Value> {
 /// A gateway on the double whose binding has `capture`.
 async fn capturing(double: &Workspaces) -> Bound {
     let mut bind = bind_of("ws-own", &[]);
+    bind.versions = vec![3];
     let words = ["capture", "infer"].map(str::to_owned);
     bind.operations.extend(words);
     Bound::new(double, &bind).await
@@ -99,7 +100,7 @@ async fn answered(bound: &Bound, form: Value) -> Value {
 }
 
 /// Each form is `denied` alike before Bind, under a handle of no binding and on each binding that lacks one of what a
-/// `capture` needs: version 2, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
+/// `capture` needs: version 3, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
 /// binding that has all four each take a step, which is the control of the calls. The log holds the word of each answer and
 /// nothing of a part, a lease or an output, served or denied.
 #[tokio::test]
@@ -132,12 +133,13 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     denied(&mut unbound, "h", "before Bind").await;
 
     let all = ["capture", "infer"];
-    let cases: [(&str, u32, &[&str], &[&str]); 5] = [
+    let cases: [(&str, u32, &[&str], &[&str]); 6] = [
         ("version 1", 1, &["memory"], &all),
-        ("no `capture`", 2, &["memory"], &["infer"]),
-        ("no `infer`", 2, &["memory"], &["capture"]),
-        ("no `memory`", 2, &["host_records"], &all),
-        ("an alias in the place of `memory`", 2, &["notes"], &all),
+        ("version 2", 2, &["memory"], &all),
+        ("no `capture`", 3, &["memory"], &["infer"]),
+        ("no `infer`", 3, &["memory"], &["capture"]),
+        ("no `memory`", 3, &["host_records"], &all),
+        ("an alias in the place of `memory`", 3, &["notes"], &all),
     ];
     for (case, version, sources, words) in cases {
         let mut bind = bind_of("ws-own", &[]);
@@ -443,6 +445,7 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     let host = ScriptedHost::start();
     let mut gateway = Gateway::new(host.config());
     let mut bind = bind_of("ws-own", &[]);
+    bind.versions = vec![3];
     bind.operations
         .extend(["capture", "infer"].map(str::to_owned));
     let handle = handle_of(&gateway.bind(&bind).await);

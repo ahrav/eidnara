@@ -14,7 +14,7 @@ const WORDS: [&str; 5] = ["capture", "select", "summarize", "edit", "infer"];
 /// The words that name no request: a `capture` is one.
 const UNREQUESTED: [&str; 4] = ["select", "summarize", "edit", "infer"];
 
-/// A Bind that lists the words is answered as one that lists none, but where it is of version 2 and lists `capture` and no
+/// A Bind that lists the words is answered as one that lists none, but where it is of version 3 and lists `capture` and no
 /// `infer`: its answer names `capture` under `unsupported`, whatever its `sources` hold. The handle alone, which each Bind
 /// draws, is left out of the comparison.
 #[tokio::test]
@@ -43,19 +43,22 @@ async fn a_bind_lacks_capture_alone_of_the_words_and_only_for_want_of_infer() {
     for sources in [&["memory"][..], &["host_records"]] {
         let of_1 = answered(1, sources, &[]).await;
         let of_2 = answered(2, sources, &[]).await;
-        for plain in [&of_1, &of_2] {
+        let of_3 = answered(3, sources, &[]).await;
+        for plain in [&of_1, &of_2, &of_3] {
             assert_eq!(plain.get("unsupported"), None);
         }
         assert_eq!(answered(1, sources, &WORDS).await, of_1);
         assert_eq!(answered(1, sources, &WORDS[..4]).await, of_1);
         assert_eq!(answered(2, sources, &WORDS).await, of_2);
-        assert_eq!(answered(2, sources, &UNREQUESTED).await, of_2);
-        assert_eq!(answered(2, sources, &UNREQUESTED[..3]).await, of_2);
+        assert_eq!(answered(2, sources, &WORDS[..4]).await, of_2);
+        assert_eq!(answered(3, sources, &WORDS).await, of_3);
+        assert_eq!(answered(3, sources, &UNREQUESTED).await, of_3);
+        assert_eq!(answered(3, sources, &UNREQUESTED[..3]).await, of_3);
         for words in [&WORDS[..1], &WORDS[..4]] {
-            let mut answer = answered(2, sources, words).await;
+            let mut answer = answered(3, sources, words).await;
             let named = answer.as_object_mut().unwrap().remove("unsupported");
             assert_eq!(named.as_ref(), Some(&lacking), "{words:?}");
-            assert_eq!(answer, of_2, "{words:?}");
+            assert_eq!(answer, of_3, "{words:?}");
         }
     }
 }

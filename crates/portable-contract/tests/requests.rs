@@ -498,6 +498,35 @@ fn a_write_fits_the_version_that_defines_its_form() {
     }
 }
 
+/// Version 3 alone defines the `source` of a part: under an earlier one an `offer` with such a part has the fault of a
+/// member that no table lists, as the release's decoder gave it, wherever the part stands. The other forms fit each version.
+#[test]
+fn an_offer_fits_the_version_that_defines_the_source_of_a_part() {
+    let part =
+        |id: &str, source: &str| format!(r#"{{"id":"{id}","by":"user","text":"t"{source}}}"#);
+    let offer = |second: &str| {
+        let parts = [part("a", ""), part("b", second)].join(",");
+        format!(r#""offer":{{"parts":[{parts}]}}"#)
+    };
+    for (form, names_source) in [
+        (offer(""), false),
+        (offer(r#","source":"memory""#), true),
+        (r#""work":{}"#.to_owned(), false),
+    ] {
+        let line =
+            format!(r#"{{"capture":{{"request_id":"c","handle":"h","deadline_ms":10,{form}}}}}"#);
+        let Ok(Request::Capture(request)) = decode_request(line.as_bytes()) else {
+            panic!("{line}");
+        };
+        for version in 1..=4 {
+            let fault = serde_json::to_value(request.unfit(version)).expect("a fault");
+            let is_fault = names_source && version != 3;
+            let expected = is_fault.then(|| json!({"what": "unknown_member"}));
+            assert_eq!(fault, json!(expected), "{version}: {line}");
+        }
+    }
+}
+
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
 /// is refused as one that no table lists. Rejects a decoder that passes over a member it does not know.
 #[test]
@@ -608,7 +637,8 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         ] {
             holds(with(category, summary, rationale), is_inside);
         }
-        for (category, is_inside) in [
+        // A category of white space alone is within the bounds, and version 3 alone refuses it.
+        for (category, names_something) in [
             (" ", false),
             (r"\t\n", false),
             ("\u{3000}", false),
@@ -617,8 +647,19 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             (" x ", true),
         ] {
             let named = format!(r#""category":"{category}""#);
-            let form = form.replace(r#""category":"DECISION""#, &named);
-            holds(write(&form), is_inside);
+            let line = write(&form.replace(r#""category":"DECISION""#, &named));
+            let Ok(Request::Write(request)) = decode_request(line.as_bytes()) else {
+                panic!("{line}");
+            };
+            let member = if form == &put { "put" } else { "correct" };
+            for version in 1..=4 {
+                let fault = serde_json::to_value(request.unfit(version)).expect("a fault");
+                let expected = match version == 3 && !names_something {
+                    true => json!({"what": "out_of_range", "member": member}),
+                    false => json!(null),
+                };
+                assert_eq!(fault, expected, "{version}: {line}");
+            }
         }
     }
 }

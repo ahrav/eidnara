@@ -562,7 +562,10 @@ pub(crate) async fn answer<D: Daemon>(
                 CaptureBody::Refused { refusal } => word(refusal),
                 CaptureBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let binding = gateway.binding(&request.handle).ok();
+            let fault = binding.and_then(|it| request.unfit(it.version()));
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { fault, ..answered })
         }
         Ok(Request::Bind(request)) => {
             let mut cause = None;
