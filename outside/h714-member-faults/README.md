@@ -1,0 +1,58 @@
+# Seat h714: one fault a member, and what the gateway's log names of each
+
+Outside seat h714 (explore, fields) of the campaign eid-1, 2 January 2027, for the source's statement O1.6: "a client
+of the portable contract that was filed with release 1 works against this build's own gateway, and where a member is
+at fault the log names it". Nothing here is part of the product; no ticket lands this directory.
+
+## The idea, and where it comes from
+
+Chip test scores a tester by the single-fault model: one stuck-at fault a wire, the share of faults detected, and the
+count of suspects that the tester's output leaves (its diagnostic resolution). Here the wires are the members of a
+request line of version 1, at every depth, and the tester is the gateway with its log. The prototype's answer comes
+from Linux's netlink, whose extended acknowledgement names the attribute at fault by its offset in the sender's own
+message and copies none of it, and from a compiler's span: the fault says where in the line it stands, by the place of
+the list's entry and by a count of bytes, and holds no byte of the line.
+
+## The files
+
+- `faults.ts`: `gen` makes the faulty lines from `bases.jsonl`, `run` sends each to a gateway and keeps the answer
+  and the log's line, `score` counts what the log names. Bun 1.3.14; no package beside it.
+- `bases.jsonl`: nine request lines of version 1: the reference client's Bind, Find and Read, the three shapes that
+  the tag's suite sends in its own member order, a mapped Bind in the table's order, a Find with two candidates, and a
+  Find with forty candidates of 83,027 bytes. `mutants.jsonl.sha256` is the sum of the 932 lines that `gen` makes of
+  them (923 faults and 9 controls); the file itself holds 17 MB and stands under `~/research/outside/h714/`.
+- `runs/tip-19c5d9cf37/`: the gateway of the default branch's tip of 13:21 UTC, built by the README's Install block
+  (`eidnara-host` sha256 `7713c10d...2c0e`).
+- `runs/pinned-release-1/`: the pinned build of release 1.
+- `runs/prototype/`: the gateway of this branch's prototype commit (`eidnara-host` sha256 `4d65d175...a074`).
+- `cost/`: what a refused line of 64,557 bytes costs each gateway, read off its own log (`cost.sh`, `cost.tsv`).
+- `compare-tip-prototype.tsv`, made by `compare.awk` from two score tables.
+- `release-1-on-tip/`: the base of the run: release 1's reference client on the tip's gateway and on the pinned one,
+  the tag's 37 case files on the tip's gateway as the tag's crate stands and with a client's reading, the runner and
+  the launcher that recorded the suite's request lines, and a `write` under a binding of version 1.
+
+## To run it again
+
+```bash
+export PATH=/opt/node/line-24/bin:$PATH
+bun faults.ts gen bases.jsonl > mutants.jsonl        # the directory of the mapped Binds must exist
+XDG_DATA_HOME=<a data root with a running daemon of the build> \
+  bun faults.ts run mutants.jsonl results.jsonl <that build's eidnara-host> gateway
+bun faults.ts score results.jsonl > score.tsv
+awk -f compare.awk <one score.tsv> <another score.tsv> > compare.tsv
+```
+
+`bases.jsonl` names the directory `/data/tsw/tmp/h714.j24V1d/proj` in its two mapped Binds: put a directory of your
+own there, since a control that is not bound stops no run and is printed as refused.
+
+## What the score counts
+
+A place is a member or an entry of the faulty line's request. "One place left" says that the log's line names the
+place of the fault and no other: the member itself for a fault in a member of the request, the entry for a fault that
+is an entry, or a count of bytes that ends in the fault's own text or at a byte beside it. Where the log names the
+list alone, every place under that list is left; where it names no member, every place of the request.
+
+## The limits
+
+Nine base lines and one fault a line. Two faults at once, a line that is no JSON and the forms of version 2 were not
+run. One run a build: the decode is deterministic, and no time enters the score.

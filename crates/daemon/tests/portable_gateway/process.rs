@@ -1720,7 +1720,7 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (unknown_operation.to_string().into_bytes(), "no_operation", None),
         (json!([word]).to_string().into_bytes(), "no_operation", None),
         (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates")),
-        (candidates(json!({"source": word, word: word})), "unknown_member", None),
+        (candidates(json!({"source": word, word: word})), "unknown_member", Some("candidates")),
         (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
@@ -1771,7 +1771,12 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
             fault["member"] = json!(member);
         }
         let line = String::from_utf8_lossy(&line[..line.len().min(200)]);
-        assert_eq!(note["fault"], fault, "{line}");
+        // The two numbers of the fault's place are held by the tests of the crates that make a fault and write it.
+        let mut named = note["fault"].clone();
+        for place in ["entry", "at"] {
+            named.as_object_mut().expect("a fault").remove(place);
+        }
+        assert_eq!(named, fault, "{line}");
     }
 }
 

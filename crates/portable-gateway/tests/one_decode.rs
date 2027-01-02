@@ -86,7 +86,10 @@ fn a_refused_line_is_decoded_once_for_its_answer_and_its_log() {
     assert!(one > 6 << 20, "the error quotes the value: {one}");
 
     let (beside, log) = served(&line);
-    assert!(log.contains(r#""fault":{"what":"wrong_type"}"#), "{log}");
+    // The decode stopped right behind the value of another type, which the member `deadline_ms` follows.
+    let at = line.find(r#","deadline_ms""#).unwrap();
+    let fault = format!(r#""fault":{{"what":"wrong_type","at":{at}}}"#);
+    assert!(log.contains(&fault), "{log}");
     assert!(
         (one..one + one / 2).contains(&beside),
         "one decode allocates {one} bytes, and the gateway {beside}"

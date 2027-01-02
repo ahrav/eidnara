@@ -1326,6 +1326,13 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer the gateway
   gave it on its own standard error. On the line of a request that the gateway refused with `malformed_request`, `fault`
   names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
+  A gateway built from this checkout's source says more of the place. Where the fault stands in an entry of a list,
+  as in one of a Find's `candidates`, `member` is the list and `entry` is the place of that entry in it, counted from
+  0. Where the gateway's reading of the line found the fault, `at` is the count of the line's bytes that it had read
+  when it stopped: the line's first `at` bytes end at the fault, right behind the value or the name at fault or behind
+  the object that lacks a member. `at` stands also on the line of a request of more than 64 KiB, which names no
+  member, and on that of a member that the request's table does not list, whose name the log never holds. A value
+  past its bound has an `entry` where it stands in a list, and no `at`.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a

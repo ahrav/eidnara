@@ -1770,14 +1770,18 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
     }
 }
 
-/// Asserts that `line` is refused with the fault `what` at `member`, as a log writes it.
+/// Asserts that `line` is refused with the fault `what` at `member`, as a log writes it. The two numbers that say where
+/// in the line the fault stands, `entry` and `at`, are held by the tests that name them.
 fn faults(line: &str, what: &str, member: Option<&str>) {
     refused(line);
     let mut expected = json!({"what": what});
     if let Some(member) = member {
         expected["member"] = json!(member);
     }
-    let fault = serde_json::to_value(request_fault(line.as_bytes())).unwrap();
+    let mut fault = serde_json::to_value(request_fault(line.as_bytes())).unwrap();
+    for place in ["entry", "at"] {
+        fault.as_object_mut().unwrap().remove(place);
+    }
     assert_eq!(fault, expected, "{line}");
 }
 
@@ -1983,10 +1987,11 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
     }
 }
 
-/// A fault inside an entry names the list where a value is at fault, and no member where the entry lacks, repeats or
-/// adds one: `key` is a member of a candidate, and named alone it would read as the Find's own.
+/// A fault inside an entry of a list of the request names the list, also where the entry lacks, repeats or adds a
+/// member: `key` is a member of a candidate, and named alone it would read as the Find's own, so no member of the
+/// entry is named. A fault inside the form of a `write` or a `capture` names the form, or no member.
 #[test]
-fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
+fn a_fault_inside_a_lists_entry_names_the_list() {
     let candidates = |entry: &str| {
         find(&format!(
             r#""query":"q","sources":["memory"],"candidates":[{entry}],"limit":5,"deadline_ms":500"#
@@ -2017,17 +2022,17 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (
             r#"{"source":"memory","revision":1,"fields":[]}"#,
             "missing_member",
-            None,
+            Some("candidates"),
         ),
         (
             r#"{"source":"memory","key":"k","key":"k","revision":1,"fields":[]}"#,
             "repeated_member",
-            None,
+            Some("candidates"),
         ),
         (
             r#"{"source":"memory","key":"k","revision":1,"fields":[],"handle":"h"}"#,
             "unknown_member",
-            None,
+            Some("candidates"),
         ),
     ] {
         faults(&candidates(entry), what, member);
@@ -2051,11 +2056,11 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
             "out_of_range",
             Some("sources"),
         ),
-        (r#"{"source":"a"}"#, "missing_member", None),
+        (r#"{"source":"a"}"#, "missing_member", Some("sources")),
         (
             r#"{"source":"a","workspace":"ws","handle":"h"}"#,
             "unknown_member",
-            None,
+            Some("sources"),
         ),
     ] {
         faults(&reach(entry), what, member);
@@ -2100,6 +2105,116 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         faults(&offer(part), what, member);
     }
     faults(&offer(&parts(33, 1)), "out_of_range", Some("offer"));
+}
+
+/// The two numbers of a fault's place, each held to what the line itself shows. `entry` is the place of the entry at
+/// fault in its list, counted from 0: a fault that named the list alone, or the list's first entry for each, fails at
+/// the second place. `at` counts bytes of the line: its first `at` bytes end right behind the value or the name at
+/// fault, or behind the entry that lacks a member. A fault that the ranges step finds behind the decode has no `at`.
+#[test]
+fn a_fault_names_the_entry_of_its_list_and_where_the_decode_stopped() {
+    let fault_of = |line: &str| {
+        refused(line);
+        serde_json::to_value(request_fault(line.as_bytes())).unwrap()
+    };
+    let behind = |line: &str, text: &str| line.find(text).unwrap() + text.len();
+    let good =
+        |key: &str| format!(r#"{{"source":"memory","key":"{key}","revision":1,"fields":[]}}"#);
+    // An entry with one fault, the rule it breaks, and the text of the entry that the decode's read ends behind: none
+    // for a fault of the ranges step.
+    let rows = [
+        (
+            r#"{"source":"memory","key":7,"revision":1,"fields":[]}"#,
+            "wrong_type",
+            Some(r#""key":7"#),
+        ),
+        (
+            r#"{"source":"memory","revision":1,"fields":[]}"#,
+            "missing_member",
+            Some(r#""fields":[]}"#),
+        ),
+        (
+            r#"{"source":"memory","key":"k","key":"k","revision":1,"fields":[]}"#,
+            "repeated_member",
+            Some(r#""key":"k","key""#),
+        ),
+        (
+            r#"{"source":"memory","key":"k","revision":1,"fields":[],"verbose":true}"#,
+            "unknown_member",
+            Some(r#""verbose""#),
+        ),
+        (
+            r#"{"source":"memory","key":"","revision":1,"fields":[]}"#,
+            "out_of_range",
+            None,
+        ),
+        (
+            r#"{"source":"other","key":"k","revision":1,"fields":[]}"#,
+            "out_of_range",
+            None,
+        ),
+    ];
+    for (entry, what, read) in rows {
+        for place in 0..3 {
+            let mut entries = [good("a"), good("b"), good("c")];
+            entries[place] = entry.to_owned();
+            let line = find(&format!(
+                r#""query":"q","sources":["memory"],"candidates":[{}],"limit":5,"deadline_ms":500"#,
+                entries.join(",")
+            ));
+            let mut expected = json!({"what": what, "member": "candidates", "entry": place});
+            if let Some(read) = read {
+                expected["at"] = json!(line.find(entry).unwrap() + behind(entry, read));
+            }
+            assert_eq!(fault_of(&line), expected, "{line}");
+        }
+    }
+    // A list of words or of versions that one entry puts out of its range names the first entry that is out of it or
+    // that repeats one ahead of it. A list that its count of entries puts out of its range names no entry.
+    for (list, with, entry) in [
+        (r#""versions":[1,2]"#, r#""versions":[1,2,0]"#, Some(2)),
+        (
+            r#""sources":["memory"]"#,
+            r#""sources":["memory","Memory"]"#,
+            Some(1),
+        ),
+        (
+            r#""operations":["find","read"]"#,
+            r#""operations":["find","read","find"]"#,
+            Some(2),
+        ),
+        (r#""sources":["memory"]"#, r#""sources":[]"#, None),
+    ] {
+        let line = BIND.replace(list, with);
+        assert_ne!(line, BIND);
+        let mut expected = json!({"what": "out_of_range", "member": list.split('"').nth(1)});
+        if let Some(entry) = entry {
+            expected["entry"] = json!(entry);
+        }
+        assert_eq!(fault_of(&line), expected, "{line}");
+    }
+    // A word of another type is found by the decode, which names its entry and says where it stopped.
+    let word = BIND.replace(r#"["memory"]"#, r#"["memory",7]"#);
+    assert_eq!(
+        fault_of(&word),
+        json!({"what": "wrong_type", "member": "sources", "entry": 1, "at": behind(&word, r#"["memory",7"#)})
+    );
+    // An unknown member of the request has no name that a fault can hold: the fault says where the decode stopped,
+    // right behind that name, and names no list that stands behind it.
+    let unknown = BIND.replace(r#""versions":[1,2]"#, r#""verbose":true,"versions":[1,2]"#);
+    assert_eq!(
+        fault_of(&unknown),
+        json!({"what": "unknown_member", "at": behind(&unknown, r#""verbose""#)})
+    );
+    // A line over 64 KiB is not read a second time, so it names no member, and it still says where its decode stopped.
+    let long = find(&format!(
+        r#""query":"{}","sources":["memory"],"limit":"5","deadline_ms":500"#,
+        "q".repeat(70_000)
+    ));
+    assert_eq!(
+        fault_of(&long),
+        json!({"what": "wrong_type", "at": behind(&long, r#""limit":"5""#)})
+    );
 }
 
 /// The place of a fault is counted in bytes of the line as it stands: a member behind text of several bytes a

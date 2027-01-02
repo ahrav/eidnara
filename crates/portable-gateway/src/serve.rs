@@ -70,7 +70,9 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
+///   broke, and `member`, the member at fault, where [`request_fault`] names one, with `entry`, the place of the
+///   list's entry at fault, and `at`, the count of the line's bytes that the decode had read where it stopped, where
+///   the [`Fault`] holds them; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
 ///   `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a NUL, `out_of_range` and
 ///   `principal`.
@@ -1100,11 +1102,16 @@ mod tests {
             .collect()
     }
 
-    /// The lines of `log` with their durations taken out.
+    /// The lines of `log` with their durations taken out, and out of a fault the two numbers that say where in the line
+    /// it stands, which `the_log_names_the_entry_of_a_list_and_the_place_of_a_fault` holds.
     fn notes(log: &[u8]) -> Vec<Value> {
         let mut notes = values(log);
         for note in &mut notes {
             note.as_object_mut().unwrap().remove("duration_us");
+            if let Some(fault) = note.get_mut("fault").and_then(Value::as_object_mut) {
+                fault.remove("entry");
+                fault.remove("at");
+            }
         }
         notes
     }
@@ -1473,5 +1480,38 @@ mod tests {
             (missing_at(65_537), Some("n"), "missing_member", None),
         ];
         assert_faults(&rows);
+    }
+
+    /// The log's line of a fault in a list's entry names the entry's place in its list, and the line of a fault that
+    /// the decode finds says how many of the line's bytes the decode had read, also where the line is too long to be
+    /// read twice. Each number is held to what the line's own text shows: the faulty entry is the second of its
+    /// list, and the decode stops right behind the value of another type. A gateway that left either number off its
+    /// log, or named the list's first entry, fails here.
+    #[test]
+    fn the_log_names_the_entry_of_a_list_and_the_place_of_a_fault() {
+        let short = concat!(
+            r#"{"find":{"request_id":"f-1","handle":"h","query":"q","sources":["host_records"],"limit":5,"#,
+            r#""deadline_ms":500,"candidates":[{"source":"host_records","key":"a","revision":1,"fields":[]},"#,
+            r#"{"source":"host_records","key":7,"revision":1,"fields":[]}]}}"#
+        );
+        let long = format!(
+            r#"{{"find":{{"request_id":"f-2","handle":"h","query":"{}","sources":["memory"],"limit":"5","deadline_ms":500}}}}"#,
+            "q".repeat(70_000)
+        );
+        let input = format!("{short}\n{long}\n");
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, &mut log));
+        assert_eq!(served.unwrap(), Served::Ended);
+        let behind = |line: &str, text: &str| line.find(text).unwrap() + text.len();
+        let faults: Vec<Value> = (values(&log).iter().take(2))
+            .map(|note| note["fault"].clone())
+            .collect();
+        assert_eq!(
+            faults,
+            [
+                json!({"what": "wrong_type", "member": "candidates", "entry": 1, "at": behind(short, r#""key":7"#)}),
+                json!({"what": "wrong_type", "at": behind(&long, r#""limit":"5""#)}),
+            ]
+        );
     }
 }

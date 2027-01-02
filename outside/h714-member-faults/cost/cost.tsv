@@ -1,0 +1,24 @@
+tip-decode-1	refused 500	lines 500	min 287	p10 289	median 291	p90 295	max 467
+tip-decode-1	fault     500 {"what":"wrong_type","member":"candidates"}
+tip-range-1	refused 500	lines 500	min 326	p10 329	median 331	p90 335	max 486
+tip-range-1	fault     500 {"what":"out_of_range","member":"candidates"}
+pro-decode-1	refused 500	lines 500	min 291	p10 293	median 294	p90 298	max 453
+pro-decode-1	fault     500 {"what":"wrong_type","member":"candidates","entry":1023,"at":64527}
+pro-range-1	refused 500	lines 500	min 387	p10 389	median 392	p90 397	max 558
+pro-range-1	fault     500 {"what":"out_of_range","member":"candidates","entry":1023}
+tip-decode-2	refused 500	lines 500	min 286	p10 288	median 290	p90 294	max 450
+tip-decode-2	fault     500 {"what":"wrong_type","member":"candidates"}
+tip-range-2	refused 500	lines 500	min 314	p10 317	median 319	p90 323	max 471
+tip-range-2	fault     500 {"what":"out_of_range","member":"candidates"}
+pro-decode-2	refused 500	lines 500	min 292	p10 294	median 296	p90 300	max 458
+pro-decode-2	fault     500 {"what":"wrong_type","member":"candidates","entry":1023,"at":64527}
+pro-range-2	refused 500	lines 500	min 390	p10 391	median 393	p90 399	max 547
+pro-range-2	fault     500 {"what":"out_of_range","member":"candidates","entry":1023}
+tip-decode-3	refused 500	lines 500	min 286	p10 288	median 290	p90 294	max 480
+tip-decode-3	fault     500 {"what":"wrong_type","member":"candidates"}
+tip-range-3	refused 500	lines 500	min 316	p10 317	median 320	p90 324	max 470
+tip-range-3	fault     500 {"what":"out_of_range","member":"candidates"}
+pro-decode-3	refused 500	lines 500	min 292	p10 294	median 296	p90 300	max 487
+pro-decode-3	fault     500 {"what":"wrong_type","member":"candidates","entry":1023,"at":64527}
+pro-range-3	refused 500	lines 500	min 390	p10 392	median 394	p90 400	max 544
+pro-range-3	fault     500 {"what":"out_of_range","member":"candidates","entry":1023}

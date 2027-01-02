@@ -4264,12 +4264,20 @@ fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
     })
 }
 
-/// The lines of `bytes` as JSON values.
+/// The lines of `bytes` as JSON values. A log's line is read without the two numbers that say where in the line its
+/// fault stands, `entry` and `at`, which the tests of the two crates that make a fault and write it hold.
 pub(super) fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
+    let placeless = |mut line: Value| {
+        if let Some(fault) = line.get_mut("fault").and_then(Value::as_object_mut) {
+            fault.remove("entry");
+            fault.remove("at");
+        }
+        line
+    };
     String::from_utf8(bytes)
         .unwrap()
         .split_terminator('\n')
-        .map(|line| serde_json::from_str(line).unwrap())
+        .map(|line| placeless(serde_json::from_str(line).unwrap()))
         .collect()
 }
 
