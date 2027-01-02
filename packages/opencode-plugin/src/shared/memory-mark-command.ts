@@ -488,6 +488,9 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         wayBack = await judgeBehind(input, intent, operation, preview.previous_disposition);
+        // That read, and the one of the list below, can open the route under another name: no answer tells one reader what the other was served.
+        if (client.person()?.name !== previewedAs)
+            return refused("preview", unavailable("snapshot_diverged"), earlier);
         // Evidence can be new to a memory that has the disposition already, and an open send of this line is settled by a commit alone.
         const recordsNothingNew =
             openSend(input) === undefined && (repeated || !DISPUTE_EVENTS.includes(args.event));
@@ -513,7 +516,6 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
             const isGone = () => input.isCancelled?.() || input.signal?.aborted;
             const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
             if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
-            // The reads behind the preview can have opened the route under another name, which the question would mix with the first.
             if (client.person()?.name !== previewedAs)
                 return refused("preview", unavailable("snapshot_diverged"), earlier);
             if (!input.confirm)

@@ -2528,14 +2528,15 @@ test("a mark is not sent under another name than the one that its question was a
     }
 });
 
-test("a mark is not asked about where a read of its question opened the route under another name", async () => {
+test("a mark is neither asked about nor answered where a read behind its preview opened the route under another name", async () => {
     const mark = args("mark_stale", "mem_labeled");
-    for (const moves of ["reach", "listed", "none"] as const) {
+    for (const moves of ["reach", "reach and back", "listed", "none"] as const) {
         for (const hasDialog of [true, false]) {
             const h = harness();
             h.transport.person = ALICE;
-            const read = (what: typeof moves, text: string) => async () => {
-                if (moves === what) h.transport.person = { ...ALICE, name: "bob" };
+            const read = (what: "reach" | "listed", text: string) => async () => {
+                if (moves.startsWith(what)) h.transport.person = { ...ALICE, name: "bob" };
+                else if (moves === "reach and back") h.transport.person = ALICE;
                 return text;
             };
             const questions: string[] = [];
@@ -2565,6 +2566,26 @@ test("a mark is not asked about where a read of its question opened the route un
             });
             expect(questions).toEqual([]);
         }
+    }
+    // Alice's own note has the mark already, and the read that says whom it reaches finds no row for bob.
+    for (const isMoved of [true, false]) {
+        const h = harness();
+        h.transport.person = ALICE;
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (rule) rule.disposition = "stale";
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId("ses-moved", mark),
+            repeats: true,
+            actor: "user:test",
+            args: mark,
+            readReach: async () => {
+                if (isMoved) h.transport.person = { ...ALICE, name: "bob" };
+                return undefined;
+            },
+        });
+        expect(outcome.kind).toBe(isMoved ? "refused" : "unchanged");
+        expect(h.kernel.receipts.size).toBe(0);
     }
 });
 
