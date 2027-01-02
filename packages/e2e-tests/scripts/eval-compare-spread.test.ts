@@ -63,7 +63,7 @@ describe("eval:compare:spread", () => {
             run("as_written", [arm("none")], ["1", "x"]),
             run("turned", [arm("none"), arm("keyed")], ["x", "2"]),
         ]);
-        // Another task is right in each run, so the count of right answers stood still.
+        // Another task is right in each run, so the count of right answers stands still.
         expect(rowOf(text, "none")).toStartWith("1, 1 (apart 0) | 2 of 2 | ");
         expect(rowOf(text, "none")).toEndWith(" | none |");
         expect(rowOf(text, "keyed")).toStartWith("no record, 1 (apart not known) | not known | ");

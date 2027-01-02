@@ -629,20 +629,35 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const rebuilt = changed("pair-rebuilt", second.out, ({ binaries, ...of }) => ({
                 ...{ ...of, binaries: binaries.slice(1) },
             }));
+            const otherDriver = changed("pair-driver", second.out, ({ checkout, ...of }) => ({
+                ...{ ...of, checkout: { ...checkout, commit: "a".repeat(40) } },
+            }));
             const again = changed("pair-again", first.out, (of) => of);
             const sameOrder = changed("pair-same-order", first.out, (of) => ({
                 ...{ ...of, started_at: "2027-01-02T00:00:00.000Z" },
             }));
+            // The same answer that came behind a spent budget in one run is another end of its task.
+            const late = changed("pair-late", second.out, (of) => of);
+            const path = join(late, "records/outside-fresh-none.jsonl");
+            const spentOnce = readFileSync(path, "utf8").replace(
+                '"censored":null',
+                '"censored":"max_tool_calls","ended_by":"harness"',
+            );
+            writeFileSync(path, spentOnce);
+            expect(await beside([first.out, late], join(root, "late.md"))).toBe(0);
+            expect(readFileSync(join(root, "late.md"), "utf8")).toMatch(
+                /\| outside, fresh, none \| [^|]* \| 1 of 3 \|/,
+            );
             const errors: string[] = [];
             const spied = spyOn(console, "error").mockImplementation(
                 (line) => void errors.push(line),
             );
-            for (const other of [[differing], [rebuilt], [again], [sameOrder], []])
+            for (const other of [[differing], [rebuilt], [otherDriver], [again], [sameOrder], []])
                 expect(await beside([first.out, ...other], join(root, "other.md"))).toBe(1);
             expect(await beside([first.out, second.out])).toBe(1);
             spied.mockRestore();
             expect(errors.map((line) => line.replaceAll(root, ""))).toEqual([
-                ...["differing", "rebuilt"].map(
+                ...["differing", "rebuilt", "driver"].map(
                     (name) =>
                         `eval:compare:spread: /pair-${name} is no run of the comparison of /runs/pair-written`,
                 ),

@@ -34,12 +34,12 @@ interface Arm {
     index_upkeep: "none" | { log?: { bytes: number }; index?: { size?: number } };
 }
 
-/** One run: the order in which it was lived and its end, its scores, and the answer to each task by the arm's name. */
+/** One run: the order in which it was lived and its end, its scores, and by the arm's name how each task ended: its answer and what stopped it. */
 export interface ScoredRun {
     order: string;
     end: string;
     scores: { scores: Arm[]; verdicts: Record<(typeof SECTIONS)[number], Record<string, string>> };
-    answers: Record<string, Record<string, string | null>>;
+    answers: Record<string, Record<string, string>>;
 }
 
 const nameOf = ({ harness, age, means }: Pick<Arm, "harness" | "age" | "means">) =>
@@ -129,7 +129,7 @@ export function spreadText(runs: readonly ScoredRun[]): string {
     });
     const numbered = runs.map((_, i) => `run ${i + 1}`);
     const heads = [
-        ...["arm", "right answers", "tasks answered in other words", "stale answers"],
+        ...["arm", "right answers", "tasks that ended otherwise", "stale answers"],
         ...["missed evidence", "latency p50, ms", "calls", "tokens", "bytes kept"],
     ];
     return `# Runs of one comparison beside each other
@@ -147,7 +147,7 @@ ${table(["section", "bound", ...numbered, "together"], bounds)}
 
 The figure of each run in turn, and how far the greatest lies from the least. A difference between two arms that is no larger than that is none that these runs show. A figure that a run knows as a range or as a least alone stands so, and the distance is the largest that the ranges allow.
 
-Right answers can cancel: an arm that is right on another task in each run has them apart by 0. So the tasks that it answered in other words stand beside them, and up to that many can have changed from right to wrong or back.
+Right answers can cancel: an arm that is right on another task in each run has them apart by 0. So the tasks that ended otherwise, with other words or stopped in one run alone, stand beside them, and up to that many can have changed from right to wrong or back.
 
 ${table(heads, arms)}`;
 }
@@ -155,18 +155,19 @@ ${table(heads, arms)}`;
 /** What has to be one in runs that are laid beside each other, and what tells them apart. A cell's means stand in the order in which they were lived. */
 function comparisonOf(run: string) {
     const text = readFileSync(join(run, "records/manifest.json"), "utf8");
-    const { build, binaries, fixed, harnesses, workflows, asked, ...own } = JSON.parse(text);
+    const { build, binaries, checkout, fixed, harnesses, workflows, asked, ...own } =
+        JSON.parse(text);
     const { order = "not stated", started_at, starts = [] } = own;
     const cells = asked.map((cell: { means: string[] }) => ({
         ...cell,
         means: [...cell.means].sort(),
     }));
     const end: string = starts.at(-1)?.end ?? "not stated";
-    const of = { build, binaries, fixed, harnesses, workflows, cells };
+    const of = { build, binaries, checkout, fixed, harnesses, workflows, cells };
     return { order: String(order), started_at: String(started_at), end, of };
 }
 
-/** The answers of a run by arm and task, from its records. */
+/** How each task of a run ended, by arm and task, from its records. */
 function answersOf(run: string): ScoredRun["answers"] {
     const names = readdirSync(join(run, "records")).filter((name) => name.endsWith(".jsonl"));
     return Object.fromEntries(
@@ -175,7 +176,15 @@ function answersOf(run: string): ScoredRun["answers"] {
                 RecordHead,
                 ...RecordRow[],
             ];
-            return [nameOf(head), Object.fromEntries(rows.map((of) => [of.task, of.answer]))];
+            return [
+                nameOf(head),
+                Object.fromEntries(
+                    rows.map(({ task, answer, censored }) => [
+                        task,
+                        JSON.stringify([answer, censored]),
+                    ]),
+                ),
+            ];
         }),
     );
 }
