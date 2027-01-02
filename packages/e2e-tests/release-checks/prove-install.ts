@@ -73,6 +73,21 @@ if (options.help || options.release === undefined) {
     process.exit(options.help ? 0 : 2);
 }
 
+/** What a real model needs of this shell. A profile is none of it: it has to resolve from the home, and this one is new. */
+const KEYS = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"];
+const REAL_ENV = [...KEYS, "AWS_SESSION_TOKEN", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"];
+const realEnv = REAL_ENV.flatMap((name) => {
+    const value = process.env[name];
+    return value === undefined ? [] : [[name, value] as const];
+});
+const missingKey = KEYS.find((name) => process.env[name] === undefined);
+if (options["real-model"] !== undefined && missingKey !== undefined) {
+    console.error(
+        `--real-model needs ${KEYS.join(", ")} in this shell, and ${missingKey} is not there`,
+    );
+    process.exit(2);
+}
+
 /** What the home's earlier run found, which the next one asks for again. */
 interface Left {
     /** The steps that came out well, where the run was stopped on its way. */
@@ -85,10 +100,7 @@ interface Left {
 
 /** What the sessions of each harness were answered: a later run has to get the same. */
 type Learned = Partial<
-    Record<
-        HarnessKey,
-        { session?: string; rule?: string; memory?: string; folded?: string; stored?: string }
-    >
+    Record<HarnessKey, { session?: string; rule?: string; memory?: string; folded?: string }>
 >;
 
 const SUPPORTED = hostRelease.platforms.supported;
@@ -113,11 +125,6 @@ const given =
 mkdirSync(given, { recursive: true, mode: 0o700 });
 const homeDir = realpathSync(given);
 const registry = new Registry();
-/** What a person with a real account and a company's proxy has in her shell. */
-const REAL_ENV = /^(AWS_.*|HTTPS_PROXY|NO_PROXY|NODE_EXTRA_CA_CERTS)$/;
-const realEnv = Object.entries(process.env).flatMap(([name, value]) =>
-    value !== undefined && REAL_ENV.test(name) ? [[name, value] as const] : [],
-);
 const home = new Home(homeDir, () => ({
     NPM_CONFIG_REGISTRY: registry.url,
     ...(model === undefined ? Object.fromEntries(realEnv) : model.env),
@@ -540,11 +547,7 @@ async function setUp(of: Harness): Promise<void> {
 }
 
 /** Holds what came against what the earlier run of this home was answered, and keeps it for the next one. */
-function asBefore(
-    of: Harness,
-    what: "rule" | "memory" | "folded" | "stored",
-    came: string | undefined,
-): void {
+function asBefore(of: Harness, what: "rule" | "memory" | "folded", came: string | undefined): void {
     const own = (learned[of.key] ??= {});
     const before = own[what];
     if (came === undefined) return;
