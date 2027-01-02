@@ -653,6 +653,11 @@ describe("memory capture drain", () => {
                 },
             },
             { state: "ready", not_replaced: ["mem-agent"] },
+            {
+                state: "ready",
+                stands_for_all: [first],
+                stands_for_all_starts: { [first]: "Name every temporary file" },
+            },
             { state: "ready", replaced: ["a memo\n\u202e"] },
             { state: "ready", replaced: first, not_replaced: [] },
             { state: "disabled", replaced: [first] },
@@ -678,12 +683,14 @@ describe("memory capture drain", () => {
         const unsaid = "  (its words cannot be given)";
         const back =
             "To have a rule back, state it again. For all its words, put its id behind /eidnara-memory-mark show.";
-        // Each line of the notice but those of the words and of the way back.
+        const mark =
+            "To take a rule out of everybody's sessions, put its id behind /eidnara-memory-mark mark_stale.";
+        // Each line of the notice but those of the words and of what to do with an id.
         expect(toLog).toEqual(
             told.map(([, notice]) =>
                 String(notice)
                     .split("\n")
-                    .filter((line) => !line.startsWith("  ") && line !== back)
+                    .filter((line) => !line.startsWith("  ") && line !== back && line !== mark)
                     .join("\n"),
             ),
         );
@@ -721,6 +728,11 @@ describe("memory capture drain", () => {
             ],
             [
                 "s7",
+                `Memory keeps what you said for you alone and did not replace this rule, which stands for everybody on the project:\n${first}\n  "Name every temporary file…"\n${mark}`,
+                false,
+            ],
+            [
+                "s8",
                 `Memory replaced this rule with what you said:\n--id=a%20memo%0A%E2%80%AE\n${unsaid}\n${back}`,
                 false,
             ],

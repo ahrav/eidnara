@@ -3768,7 +3768,9 @@ async fn corrected_by(handler: &Handler, channel: u16, session: &str, more: Valu
 }
 
 fn members_of(answer: &Value) -> [Value; 2] {
-    assert_eq!(answer.get("stands_beside"), None, "{answer}");
+    for member in ["stands_beside", "stands_for_all"] {
+        assert_eq!(answer.get(member), None, "{answer}");
+    }
     ["replaced", "not_replaced"].map(|member| {
         let told = answer.get(member);
         // A member that would be empty is absent.

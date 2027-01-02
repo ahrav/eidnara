@@ -1672,8 +1672,8 @@ function namedMemories(response: unknown, member: string, form = /^mem_[0-9a-f]{
  * session's terminal can show it, so it names no memory. `logged` is the notice without the words of a memory. */
 export type CorrectionNotice = { notice: string; logged: string; elsewhere: string };
 
-/** By the member of the answer: how the notice opens for one memory and for several, what is said elsewhere, and for
- * memories that are gone the way back. */
+/** By the member of the answer: how the notice opens for one memory and for several, what is said elsewhere, and what the
+ * user can do with an id. */
 const CORRECTIONS = {
     replaced: [
         "Memory replaced this rule with what you said:",
@@ -1690,6 +1690,12 @@ const CORRECTIONS = {
         "Memory did not replace this rule with what you said, since the two share no word. Both stand; to replace the rule, say the whole rule again:",
         "Memory did not replace these rules with what you said, since they share no word with it. All stand; to replace one, say the whole rule again:",
         "Memory did not replace a rule with what you said in another session. Both stand. Eidnara's log names it.",
+    ],
+    stands_for_all: [
+        "Memory keeps what you said for you alone and did not replace this rule, which stands for everybody on the project:",
+        "Memory keeps what you said for you alone and did not replace these rules, which stand for everybody on the project:",
+        "Memory keeps what you said in another session for you alone and did not replace a rule of the project. Eidnara's log names it.",
+        `To take a rule out of everybody's sessions, put its id behind /${MEMORY_MARK_COMMAND} mark_stale.`,
     ],
 } as const;
 
@@ -1711,7 +1717,7 @@ function correctionsIn(response: unknown, quotesStanding: boolean): CorrectionNo
         // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
         const memories = namedMemories(answer, member, /^\P{Cs}+$/u);
         if (memories.length === 0) return [];
-        const isGone = back.length > 0;
+        const isGone = member === "replaced";
         const starts = startsIn(answer, `${member}_starts`, memories);
         const places = isGone ? startsIn(answer, "replaced_by_starts", memories) : new Map();
         const words = (id: string): string[] => {

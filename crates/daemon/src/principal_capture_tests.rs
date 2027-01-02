@@ -751,6 +751,61 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
     );
 }
 
+/// A rule that was typed without a name is the whole project's. Alice's correction of it is kept for her alone and the
+/// rule stands for everybody, so her session is told which rule that is, by its id and words, whether the extractor names
+/// it as replaced, as it is asked not to, or as contested. A new rule of hers that names none is told nothing, and so is a
+/// correction that names nobody: that one replaces the rule.
+#[tokio::test]
+async fn a_persons_correction_of_the_projects_rule_is_told_by_the_rule_that_stands_for_everybody() {
+    for (link, route, member) in [
+        ("replaces", ALICE, Some("stands_for_all")),
+        ("contests", ALICE, Some("stands_for_all")),
+        ("", ALICE, None),
+        ("replaces", NOBODY, Some("replaced")),
+    ] {
+        let rig = Rig::new().await;
+        rig.state(NOBODY_LATER, ("m1", "user", THURSDAY), |_| {
+            classed(THURSDAY, "lasting")
+        })
+        .await;
+        let rule = rig.id_of(THURSDAY);
+        let (channel, session, _) = route;
+        let messages = [("m2", "user", TUESDAY)];
+        enqueue(&rig.handler, channel, session, &messages).await;
+        let works = if route == ALICE {
+            ALICE_LATER
+        } else {
+            NOBODY_LATER
+        };
+        drain(&rig.handler, works.0, works.1, &messages, |_, existing| {
+            let listed = ids_containing(existing, "every Thursday");
+            vec![match link {
+                "replaces" => replacing(TUESDAY, &listed[0]),
+                "contests" => Extracted {
+                    contests: listed,
+                    ..classed(TUESDAY, "lasting")
+                },
+                _ => classed(TUESDAY, "lasting"),
+            }]
+        })
+        .await;
+        let answer = end_of_drain(&rig.handler, channel, session, json!({})).await;
+        for name in [
+            "replaced",
+            "not_replaced",
+            "stands_beside",
+            "stands_for_all",
+        ] {
+            let ids = (member == Some(name)).then(|| json!([rule]));
+            assert_eq!(answer.get(name), ids.as_ref(), "{link}: {answer}");
+        }
+        if let Some(member) = member {
+            let starts = &answer[format!("{member}_starts")];
+            assert_eq!(*starts, json!({&rule: THURSDAY}), "{link}");
+        }
+    }
+}
+
 /// The words of a replaced rule are given to whoever may read that rule. What bob or a session of no name types takes no
 /// rule of alice's away, also where the extractor names it by its id, and the answer holds no word of it. Her own
 /// correction takes it, and her session alone is told how it starts. To every other route the question when it was

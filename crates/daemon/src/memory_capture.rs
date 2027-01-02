@@ -809,8 +809,8 @@ pub struct CapturedMessage {
     unlinked: Vec<Unlinked>,
 }
 
-/// A quotation, and a memory that it names as replaced and cannot replace.
-type Unlinked = (String, String);
+/// A quotation, a memory that it corrects and cannot replace, and whether another one of the same route could.
+type Unlinked = (String, String, bool);
 
 #[derive(Clone)]
 struct RepeatPart {
@@ -1222,6 +1222,9 @@ fn parse_capture_batch(
                     // The release below turns what other words than a whole statement replace into contests.
                     let is_whole = has_standing && states(index, memory);
                     unlinked.extend(dropped_links(memory, message, &prose, existing, is_whole));
+                    if is_whole {
+                        unlinked.extend(out_of_reach(memory, existing));
+                    }
                     if !has_standing {
                         clear_links(memory, existing);
                     }
@@ -1888,7 +1891,7 @@ fn dropped_links(
         return Vec::new();
     }
     if let Some(target) = points_back_at(memory, source, existing) {
-        return vec![(memory.quote.clone(), target)];
+        return vec![(memory.quote.clone(), target, true)];
     }
     if is_whole {
         return Vec::new();
@@ -1903,7 +1906,7 @@ fn dropped_links(
         &mut Vec::new(),
     );
     let targets = checked.replaces.into_iter().chain(checked.also_replaces);
-    targets.map(|id| (memory.quote.clone(), id)).collect()
+    targets.map(|id| (memory.quote.clone(), id, true)).collect()
 }
 
 /// Words that point back at what was said. They say that a sentence corrects something, and not what.
@@ -1928,6 +1931,26 @@ fn points_back_at(
     let points = word_runs(&memory.quote).any(is_pointer);
     let stands = rule.can_replace && !rule.current_work && !rule.is_later_statement_for(source);
     (stands && points && !shares).then(|| target.clone())
+}
+
+/// The approved rules that the user's whole statement `memory` corrects by a word and that its route may not replace. The
+/// commit tells of one that is the whole project's: the statement is kept for the one person that the route names.
+fn out_of_reach<'a>(
+    memory: &'a CapturedMemory,
+    existing: &'a [ExistingCaptureMemory],
+) -> impl Iterator<Item = Unlinked> + 'a {
+    let words = quoted_words(&memory.quote);
+    let is_kept = move |rule: &&ExistingCaptureMemory| {
+        rule.automatic
+            && !rule.can_replace
+            && !rule.current_work
+            && !words.is_disjoint(&content_words(&rule.content))
+    };
+    let named = memory.replaces.iter().chain(&memory.contests);
+    named
+        .filter_map(|target| existing.iter().find(|rule| rule.id == *target))
+        .filter(is_kept)
+        .map(|rule| (memory.quote.clone(), rule.id.clone(), false))
 }
 
 /// Whether `quote` can be a statement at each of its places in `text`. Where it leaves the end of its sentence out, the
@@ -8375,7 +8398,7 @@ fn publish_captured_memories(
     let targets: Vec<String> = (output.memories.iter())
         .flat_map(link_targets)
         .chain((output.existing.iter().filter(|row| row.contested)).map(|row| &row.id))
-        .chain(unlinked.iter().map(|(_, target)| target))
+        .chain(unlinked.iter().map(|(_, target, _)| target))
         .cloned()
         .collect();
     let mut earlier: HashMap<String, kernel::DecisionRow> = HashMap::new();
@@ -8474,7 +8497,8 @@ struct CommitNotes {
 struct NamedMemory {
     /// The member of the answer that names it: `rejected_repeats` for a rejected memory that the statement repeats,
     /// `replaced` for one that the commit superseded or retired, and for one that a correction left as it was
-    /// `not_replaced` where the correction is kept for search, and `stands_beside` where the block takes it as well.
+    /// `not_replaced` where the correction is kept for search, `stands_beside` where the block takes it as well, and
+    /// `stands_for_all` where it takes it for the one person whose correction it is and the memory is the whole project's.
     /// Whether that one still stands is asked when the session is answered ([`CaptureWork::look_at_left`]).
     member: &'static str,
     memory: String,
@@ -8988,17 +9012,16 @@ fn write_captured_memories(
             });
         }
         // One that is kept out of memory corrects nothing.
-        for (quote, target) in unlinked {
-            if rejected.is_none() && owner(quote) == Some(index) {
-                let in_block = records_approval;
-                tell_left(
-                    if in_block {
-                        "stands_beside"
-                    } else {
-                        "not_replaced"
-                    },
-                    target,
-                );
+        for (quote, target, is_open) in unlinked {
+            if rejected.is_some() || owner(quote) != Some(index) {
+                continue;
+            }
+            let scope = earlier.get(target).and_then(|row| row.scope_id.as_deref());
+            match (*is_open, project.may_change(scope)) {
+                (true, _) if !records_approval => tell_left("not_replaced", target),
+                (true, _) => tell_left("stands_beside", target),
+                (false, false) if records_approval => tell_left("stands_for_all", target),
+                _ => {}
             }
         }
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
@@ -19121,7 +19144,12 @@ mod tests {
     /// stays, also where it is the oldest of all.
     #[test]
     fn the_ids_held_of_one_member_push_out_none_of_another() {
-        for member in ["replaced", "not_replaced", "stands_beside"] {
+        for member in [
+            "replaced",
+            "not_replaced",
+            "stands_beside",
+            "stands_for_all",
+        ] {
             let mut state = native::NativeCaptureState::default();
             let hold = |state: &mut native::NativeCaptureState, member, id: &str| {
                 let named = NamedMemory {
@@ -19155,7 +19183,7 @@ mod tests {
             session_id: format!("s{}", rowid % 2),
             ..job("job-a")
         };
-        let link = |target: String| vec![("Use tabs.".to_owned(), target)];
+        let link = |target: String| vec![("Use tabs.".to_owned(), target, true)];
         for rowid in 0..65 {
             state.hold_unlinked(&source(rowid), link(format!("m{rowid}")));
         }
@@ -19165,7 +19193,7 @@ mod tests {
         targets.push("again".to_owned());
         let held = |state: &native::NativeCaptureState| -> Vec<String> {
             let links = state.unlinked.iter();
-            links.map(|(.., (_, target))| target.clone()).collect()
+            links.map(|(.., (_, target, _))| target.clone()).collect()
         };
         assert_eq!(held(&state), targets);
         state.forget_session("s1", &["/another".to_owned()].into());

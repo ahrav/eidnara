@@ -418,7 +418,10 @@ impl HeldId {
     }
 
     fn is_left_standing(&self) -> bool {
-        matches!(self.member, "not_replaced" | "stands_beside")
+        matches!(
+            self.member,
+            "not_replaced" | "stands_beside" | "stands_for_all"
+        )
     }
 
     fn is_of(&self, other: &Self) -> bool {

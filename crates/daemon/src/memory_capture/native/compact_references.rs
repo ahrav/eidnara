@@ -198,7 +198,7 @@ impl ReferenceIds {
                     for part in &mut source.repeated_parts {
                         canonical(&mut part.target)?;
                     }
-                    for (_, target) in &mut source.unlinked {
+                    for (_, target, _) in &mut source.unlinked {
                         canonical(target)?;
                     }
                     Ok(source)

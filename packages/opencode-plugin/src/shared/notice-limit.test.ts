@@ -201,6 +201,10 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             stands_beside: ids,
             stands_beside_starts: { [ids[0]]: "Name every log file with the prefix lg55." },
         });
+        const forAll = capture.correctionNotice({
+            stands_for_all: ids,
+            stands_for_all_starts: { [ids[0]]: "Name every log file with the prefix lg55." },
+        });
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -230,6 +234,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             foreign: capture.foreignSessionNotice(),
             corrected: corrected.notice,
             "a correction beside the rule": beside.notice,
+            "a correction beside the project's rule": forAll.notice,
             "corrected elsewhere": corrected.elsewhere,
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
