@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds and tests the product on the platform that this runs on. The ARM64 job
-# of `ci.yml` calls it. On x64 the jobs beside that one hold the same work.
+# Builds and tests the product on the platform that this runs on. The ARM64 jobs
+# of `ci.yml` call it. On x64 the jobs beside those two hold the same work.
 #
 #   scripts/ci-platform.sh            every part, in order
 #   scripts/ci-platform.sh <part>...  these parts
