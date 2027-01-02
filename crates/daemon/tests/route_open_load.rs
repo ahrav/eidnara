@@ -876,7 +876,7 @@ async fn a_projects_connections_are_counted_by_its_root_and_ahead_of_its_load() 
             kind: TargetKind::ToolProvider,
         };
         let mut identity = route_identity(root, "pi", &format!("session-{number}"));
-        identity.principal = (number % 3 > 0).then(|| format!("person-{number}"));
+        identity.principal = (!number.is_multiple_of(3)).then(|| format!("person-{number}"));
         let file = host.connection_file.clone();
         tokio::spawn(async move {
             let client = Client::connect(file).await.expect("a place among all");
@@ -894,7 +894,7 @@ async fn a_projects_connections_are_counted_by_its_root_and_ahead_of_its_load() 
     std::os::unix::fs::symlink(&root, &link).unwrap();
     let mut standing = Vec::new();
     for number in 0..16 {
-        let named = if number % 2 == 0 { &root } else { &link };
+        let named = [&root, &link][number % 2];
         let (client, opened) = watchdog(open(named, number)).await.unwrap();
         assert_eq!(opened, Ok(()), "{number}");
         standing.push(client);
