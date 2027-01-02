@@ -2137,6 +2137,18 @@ says so.
   the product's integrations among them. At most 1,024 parts wait for one workspace and principal, those of all its
   host sessions and of the product's integrations together, and 8,192 for all workspaces of one daemon. An `offer` that
   meets either bound has handed in its parts up to it and answers `unavailable`.
+  One workspace has no more than half of either: at most eight of those sixteen for one workspace, and at most 4,096
+  of those 8,192 for one workspace. Past 3,072 parts of other principals of the workspace, counted in whole shares of
+  1,024, a further `offer` is `unavailable` and hands in none. So what is done under one workspace's id leaves half of
+  the leases and of the places to the other workspaces. Where two workspaces have taken their halves, a third gets
+  nothing until a lease ends or a part has been read. A store that an earlier build left with more than 4,096 parts
+  for one workspace loses none of them, and the workspace hands in no further one until enough of them have been read
+  or have expired.
+  Near the bound for all workspaces a host can count from its own answers what the other workspaces hold together, and
+  under several principals of one workspace it can count their leases past the half. This build does not keep that
+  from it; a data root for each organization, which [Deployment](#deployment) asks for, does. The bounds are for hosts
+  that name workspaces of their own. They hold back no host that invents workspaces and no process that holds the
+  daemon's key, which can stop the daemon.
   The build gives a part up at the ninth counted extraction failure; an unusable
   extraction output counts, and so does a `refused` behind an extraction, and a `cancelled`, a `failed` and a lease that
   lapses without a `result` do not. The wait before a part is handed out again for extraction grows with each time it was

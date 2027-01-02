@@ -1119,6 +1119,61 @@ async fn sixteen_leases_of_other_projects_leave_none_for_a_host() {
     host.work().await;
 }
 
+/// Alone here: eight of the sixteen leases are the most that one workspace has, whoever asks there: the people of a host, one
+/// whom a plugin's route names, and the routes that name nobody. The other eight are another workspace's as soon as it
+/// asks, and a lease that ends is its own workspace's again. The contract's page says so, with the two bounds on the parts that
+/// wait. Fails for the bound of sixteen alone and for one that counts each principal, or each harness, apart.
+#[tokio::test]
+async fn one_workspace_takes_half_of_the_leases_and_leaves_the_other_half() {
+    let (handler, _store, dir, project) = handler_on_a_kernel().await;
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let person = async |route: u16, project: &Path, name: Option<&str>, harness: &str| {
+        let session = format!("of-{route}");
+        let binding = SessionBinding {
+            principal: name.map(str::to_owned),
+            ..binding_of(project, harness, &session)
+        };
+        let host = Host::bind(&handler, route, binding);
+        let offered = host.offer("m1", "user", STATED).await;
+        assert_eq!(offered["state"], "accepted", "{offered}");
+        host
+    };
+    let mut leased = Vec::new();
+    for (route, project) in [(20, &project), (40, &other)] {
+        for n in 0..8 {
+            let name = format!("person-{n}");
+            let (name, harness) = match n {
+                0 => (None, OBSERVATIONAL_HARNESS),
+                1 => (Some(name.as_str()), "pi"),
+                _ => (Some(name.as_str()), OBSERVATIONAL_HARNESS),
+            };
+            let host = person(route + n, project, name, harness).await;
+            let work = host.work().await;
+            leased.push((host, work));
+        }
+        // Behind the first round eight leases are free, so the workspace's own half is what refuses the ninth.
+        let ninth = person(route + 8, project, Some("the ninth"), OBSERVATIONAL_HARNESS).await;
+        assert_eq!(ninth.next().await["state"], "pending");
+    }
+    let (first, work) = &leased[0];
+    let taken = first.answer(work, &extraction(work, json!([]))).await;
+    assert_eq!(taken["state"], "processed", "{taken}");
+    let waits = person(49, &other, Some("one more"), OBSERVATIONAL_HARNESS).await;
+    assert_eq!(waits.next().await["state"], "pending");
+    let back = person(29, &project, Some("one more"), OBSERVATIONAL_HARNESS).await;
+    back.work().await;
+
+    let page = include_str!("../../../docs/portable-contract.md");
+    let page = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    for stated in [
+        "at most eight of those sixteen for one workspace",
+        "at most 4,096 of those 8,192 for one workspace",
+    ] {
+        assert!(page.contains(stated), "{stated}");
+    }
+}
+
 /// Alone here: a host's work shows the stored memories of its workspace and none that one principal alone reads, on a
 /// route of another principal and on one of none, nor one of another workspace. For a principal's own memories a plugin's route has
 /// `a_drain_on_a_principals_route_lists_the_projects_memories_and_hers`.

@@ -479,6 +479,41 @@ fn make_room(root: &Path) {
     assert_eq!(queue_of(root).execute(sql, []).unwrap(), 1);
 }
 
+/// What she is answered is the same line for line, whether the people of another workspace ask for nothing or sixteen of
+/// them have each handed a part in and asked for work. Her own workspace has eight people, and each is given her lease.
+/// Fails for a daemon whose sixteen leases go to whoever asks first: the sixteen hold them all, and she is told `idle`.
+#[tokio::test]
+async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answers() {
+    let mut told = Vec::new();
+    for others in [0, 16] {
+        let daemon = Daemon::start().await;
+        let mut theirs = Vec::new();
+        for index in 0..others {
+            let name = format!("p-{index}");
+            let other = Host::bind(&daemon, ["ws-beta", &name, "s-1"]).await;
+            assert_eq!(other.offer(&[("a-1", "user", LAMP)]).await, "accepted");
+            theirs.push(other.answer(work()).await["outcome"].clone());
+            other.gateway.close().await;
+        }
+        let given = theirs.iter().filter(|word| *word == "work").count();
+        assert_eq!(given, others / 2, "{theirs:?}");
+        let mut lines = Vec::new();
+        for index in 0..8 {
+            let name = format!("p-{index}");
+            let host = Host::bind(&daemon, ["ws-alpha", &name, "s-1"]).await;
+            lines.push(host.offer(&[("a-1", "user", KITE)]).await);
+            let leased = host.answer(work()).await;
+            lines.push(leased["outcome"].to_string());
+            lines.push(leased["prompt"].to_string());
+            lines.push(host.word(work()).await);
+            host.gateway.close().await;
+        }
+        told.push(lines);
+    }
+    assert!(told[0].contains(&"\"work\"".to_owned()), "{:?}", told[0]);
+    assert_eq!(told[0], told[1]);
+}
+
 /// With one place left of the 1,024 that a queue has, an `offer` of two parts is `unavailable` and hands in the first; sent
 /// again once there is room it is `accepted`, and each of its parts is one source.
 #[tokio::test]

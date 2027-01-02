@@ -6,7 +6,7 @@ use crate::config::{CaptureModels, StatementReadingConfig};
 use crate::model_usage::{Call, ProjectKind};
 use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
-use memory_store::memory_capture::RipeSource;
+use memory_store::memory_capture::{RipeSource, queue_project};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -794,7 +794,14 @@ impl HandlerCore {
                     lease: Box::new(lease),
                     decided: decided.clone(),
                 });
-            if state.leases.contains_key(&key) || state.leases.len() >= MAX_CAPTURE_WORKERS {
+            let project = queue_project(&key.0);
+            let of_project = (state.leases.keys())
+                .filter(|(queue, _)| queue_project(queue) == project)
+                .count();
+            if state.leases.contains_key(&key)
+                || of_project >= MAX_CAPTURE_WORKERS_PER_PROJECT
+                || state.leases.len() >= MAX_CAPTURE_WORKERS
+            {
                 return state.end_of_drain(caller, None, json!({"state":"pending"}));
             }
             state.leases.insert(

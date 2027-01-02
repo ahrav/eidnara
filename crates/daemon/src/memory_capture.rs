@@ -91,6 +91,9 @@ pub const MAX_CAPTURE_MEMORIES: usize = 64;
 pub const MAX_CAPTURE_MEMORY_BYTES: usize = 2048;
 const CAPTURE_FRAGMENT_BYTES: usize = 16 * 1024;
 const MAX_CAPTURE_WORKERS: usize = 16;
+/// The leases of one project at most, whoever they are for: half of them, so that the other half is left to the other
+/// projects.
+const MAX_CAPTURE_WORKERS_PER_PROJECT: usize = MAX_CAPTURE_WORKERS / 2;
 /// Per worker: 4.5 read byte caps for [`select_existing_memories`] and 4 MiB for buffers and plans.
 pub(crate) const WORKER_RETAINED_BYTES: u64 =
     kernel_routes::read::MAX_READ_ROW_BYTES as u64 * 9 / 2 + 4 * 1024 * 1024;
