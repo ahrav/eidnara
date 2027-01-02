@@ -61,7 +61,7 @@ impl Scratch {
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut directory, 0o700);
         directory.create(&path).expect("a scratch directory");
-        Self(path)
+        Self(path.canonicalize().expect("the scratch directory"))
     }
 }
 
@@ -252,9 +252,8 @@ fn checked(directory: &Path, named: &str, scratch: &Scratch) -> (bool, String) {
 fn the_check_reads_the_checkout_that_it_is_run_in_and_names_it() {
     let check = "the_release_manifest_names_what_the_checkout_holds";
     let scratch = Scratch::new("run");
-    let outer = scratch.0.canonicalize().expect("the scratch directory");
-    let root = outer.join("inner");
-    for root in [&outer, &root] {
+    let (outer, root) = (&scratch.0, scratch.0.join("inner"));
+    for root in [outer, &root] {
         plant(root, b"MFRGG");
     }
     let named = format!("reads the checkout {}\n", root.display());
@@ -282,7 +281,6 @@ fn a_manifest_with_one_fault_fails_the_check() {
     for directory in ["release", "fixtures", "empty/below", "linked"] {
         std::fs::create_dir_all(root.join(directory)).expect("a directory");
     }
-    let root = root.canonicalize().expect("the checkout's real path");
     let cases = repository().join(PACKAGE).join("fixtures");
     for case in std::fs::read_dir(cases).expect("the case files") {
         let case = case.expect("a case file");
@@ -467,8 +465,8 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
     assert_eq!(json!(report.program), manifest["build"]["program_sha256"]);
 }
 
-/// Where no `stop` of the run ends the daemon, each test of the pinned build fails and leaves its data root, which the
-/// answer names. The planted build's launcher fails each command, so a start can have left a daemon and no stop ends it.
+/// Where no `stop` of the run ends the daemon, each test of the pinned build leaves its data root, which the answer
+/// names. The planted build's launcher fails each command, so a start can have left a daemon and no stop ends it.
 /// Rejects a drop that removes the data root under that daemon, as it was, and one that knows one of the two places.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]

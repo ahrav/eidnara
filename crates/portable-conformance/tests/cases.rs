@@ -360,12 +360,15 @@ fn the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads() {
     load_cases(&dir).expect("every case file under fixtures/ loads");
 }
 
-/// A clone holds the contract's document and every case file byte for byte under each setting by which a user's git
-/// rewrites files at a checkout: each row changes the file beside them, which has no rule. Each file ends in the word that
-/// `ident` expands. Rejects a checkout with no rules for them, as it was, and rules that fix the line ends alone.
+/// A clone holds the contract's document and every case file byte for byte where a user's settings of git rewrite files at
+/// a checkout: each row changes the file beside them, which has no rule. Each file ends in the word that `ident` expands.
+/// Rejects a checkout with no rules for them, as it was, and rules that fix the line ends alone. No tracked rule holds
+/// against the clone's own `info/attributes`, which `init.templateDir` can lay. The rules are those of the run's checkout,
+/// since cargo can take this test from the build of another one.
 #[test]
-fn a_clone_holds_the_contract_and_the_case_files_as_committed_under_every_setting_of_git() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+fn a_clone_holds_the_contract_and_the_case_files_as_committed_where_git_rewrites_others() {
+    let root = std::env::current_dir().expect("the package's directory");
+    let root = root.join("../..");
     let dir = scratch("cases-clone");
     let git = |args: &[&str]| {
         let mut git = std::process::Command::new("git");

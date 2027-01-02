@@ -3756,19 +3756,6 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
-    // The rebuild's own time had to fit the grace, so a reload behind it approves the four seconds, and one slice reads them.
-    write_records(
-        home,
-        &manifest_json_with(
-            &identity,
-            &ProjectionHook::ALL,
-            &[("physical_drain_ms", 4_000)],
-        ),
-        &campaign_json(&identity),
-    );
-    let outcome = owner.run_slice(&slice_budget());
-    assert!(matches!(outcome, SliceOutcome::Current), "{outcome:?}");
-
     // Only the manifest is reloaded: it names a new protocol version, which the campaign does not, and a much shorter grace.
     let mut renewed = identity.clone();
     renewed.limit_manifest_protocol_version = "limits.v2".to_owned();
@@ -3784,15 +3771,13 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
     let SliceOutcome::RotateMaintenance(handle) = owner.run_slice(&slice_budget()) else {
         panic!("a changed identity hands the supervisor back");
     };
-    let started = Instant::now();
-    let stopped = owner.stop_maintenance(&handle).await;
-    let waited = started.elapsed();
+    let stop = owner.stop_maintenance(&handle);
+    let stopped = tokio::time::timeout(Duration::from_secs(3), stop).await;
     TestEngine::release(&held);
     let _ = owner.shutdown().await;
-    assert!(stopped.is_err(), "{stopped:?}");
     assert!(
-        waited >= Duration::from_secs(3),
-        "the stop waited {waited:?}, the unapproved 500 ms rather than the approved 4 s"
+        stopped.is_err(),
+        "the stop took the unapproved 500 ms rather than the approved minute: {stopped:?}"
     );
 }
 
