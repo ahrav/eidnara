@@ -64,6 +64,7 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
+    newStoreTitle,
     SESSION_OUTDATED,
     START_NOTICE_REMEDY,
     STOP_THE_DAEMON,
@@ -72,6 +73,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
+import { markShellLineRan } from "./shared/memory-capture";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
@@ -99,6 +101,28 @@ function endRefusal(): void {
     isRefusalShown = false;
     if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
 }
+/** The notice of a new store until it has had its time on the screen. No later start tells of that store. */
+let newStoreToast: TuiToast | undefined;
+/**
+ * Until when it has the screen, by `performance.now()`. -1 while no terminal has had it, 0 where another start notice cut that
+ * time off, behind which it comes once more, and 1 when it has.
+ */
+let newStoreUntil = -1;
+/**
+ * Tells it by `show` at its turn, and once more behind a start notice that cut it off. The process owns the turns, since the
+ * instance that hears of a start can end ahead of them.
+ */
+function tellNewStore(show: (toast: TuiToast) => boolean): void {
+    const tell = (): boolean => {
+        // It was shown, and nothing cut it off since.
+        if (newStoreUntil > 0) newStoreToast = undefined;
+        if (newStoreToast === undefined || !show(newStoreToast)) return false;
+        newStoreUntil = newStoreUntil < 0 ? performance.now() + LONG_NOTICE_DURATION_MS : 1;
+        return true;
+    };
+    const turn = { isAhead: true, holds: () => true };
+    void inTurn(startRefusals, turn, tell).then((isShown) => isShown && tellNewStore(show));
+}
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
@@ -119,6 +143,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
         startRefusals.connectionFileAbsent(file);
     },
     onNetworkNotice: (notice) => startRefusals.network(notice),
+    onNewStore: (directory) => startRefusals.newStore(directory),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
@@ -147,23 +172,27 @@ const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
     foldsNothing(config, { harnessUnavailable: "no_daemon" });
 
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
-function startRefusalToast(notice: string, unfolded: boolean, leads: boolean): TuiToast {
+function startRefusalToast(notice: string, unfolded: boolean, isManaged: boolean): TuiToast {
     const byHarness = startNoticeRemedy("opencode");
     const remedy = notice.endsWith(SESSION_OUTDATED)
         ? SESSION_OUTDATED
         : notice.endsWith(UNCONFIRMED_DAEMON_NOTICE)
           ? STOP_THE_DAEMON
           : byHarness;
-    // The last one is the remedy of the notice. A path ahead of it can hold the same words.
-    const at = notice.lastIndexOf(` ${remedy}`);
+    // The last one is the remedy of the notice. A path ahead of it can hold the same words, and so can that of a new store,
+    // whose notice has none.
+    const isOfNewStore = newStoreTitle(notice) !== undefined;
+    const at = isOfNewStore ? -1 : notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
+    // The doctor finds nothing wrong with a new store.
+    const leads = isManaged && !isOfNewStore;
     const message = (lead: string): string =>
         [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
     // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
     const isTooLong = remedy === byHarness && wordsIn(message(remedy)) > MAX_NOTICE_WORDS;
     return {
-        title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
+        title: `⚠️ ${networkNoticeTitle(notice) ?? newStoreTitle(notice) ?? "Eidnara is off"}`,
         message: message(isTooLong ? START_NOTICE_REMEDY : remedy),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
@@ -207,6 +236,7 @@ function routeToast(message: string): TuiToast {
 
 /** OpenCode 1.19.6 runs what the first matches in a command's text, and writes the second ahead of what it read of an MCP resource. */
 const SHELL_LINE = /!`[^`]+`/;
+const TYPED_WORDS = /(?:\[Image\s+\d+\]|"[^"]*"|'[^']*'|[^\s"']+)/gi;
 const READS_RESOURCE = "Reading MCP resource: ";
 /** What a person is told of each: she gave it beside a listed tool, and `retention.transient_tools` does not reach it. */
 const KEPT_TITLE = "⚠️ Eidnara keeps this text";
@@ -214,6 +244,16 @@ const SHELL_LINE_KEPT =
     "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
 const RESOURCE_KEPT =
     "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
+
+/** The text of a command as OpenCode 1.19.6 fills it ahead of its shell lines, by its own rule: each `$N` takes a typed word, the highest the rest, then `$ARGUMENTS` the whole; where the template has neither, the words follow it. */
+function filledCommand(template: string, typed: string): string {
+    const words = (typed.match(TYPED_WORDS) ?? []).map((word) => word.replace(/^["']|["']$/g, ""));
+    const last = Math.max(0, ...Array.from(template.matchAll(/\$(\d+)/g), ([, at]) => Number(at)));
+    const word = (n: number) => (n === last ? words.slice(n - 1).join(" ") : (words[n - 1] ?? ""));
+    const filled = template.replaceAll(/\$(\d+)/g, (_, at) => word(Number(at)));
+    const isGiven = /\$\d/.test(template) || template.includes("$ARGUMENTS") || !typed.trim();
+    return isGiven ? filled.replaceAll("$ARGUMENTS", typed) : `${filled}\n\n${typed}`;
+}
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -252,13 +292,18 @@ const server: Plugin = async (ctx) => {
         // `eidnara doctor` checks no daemon that `host.connection_file` names.
         const isManaged = loadedPluginConfig.config.host?.connection_file === undefined;
         const toast = startRefusalToast(notice, unfolded, isManaged);
+        if (newStoreTitle(notice) !== undefined) {
+            newStoreToast = toast;
+            return tellNewStore(showLong);
+        }
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
         const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
+        if (isShown && performance.now() < newStoreUntil) newStoreUntil = 0;
         if (saysNoDaemon) isRefusalShown = isShown;
-        // A start that only ran out of its time says less than the refusal that waits.
-        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        // A start that only ran out of its time says less than what waits, and the notice of a good start comes once.
+        else if (!isShown && !isOfGoodStart && heldRefusal !== undefined) return;
         heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
@@ -441,7 +486,10 @@ const server: Plugin = async (ctx) => {
             if (heldRefusal !== undefined && show(heldRefusal.toast)) {
                 isRefusalShown ||= heldRefusal.saysNoDaemon;
                 heldRefusal = undefined;
+                if (performance.now() < newStoreUntil) newStoreUntil = 0;
             }
+            // To each terminal: the others can have had it cut off too.
+            tellNewStore(showLong);
             tellRoutes(show);
         });
 
@@ -586,6 +634,7 @@ const server: Plugin = async (ctx) => {
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
                 heldRefusal = undefined;
+                newStoreToast = undefined;
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
@@ -664,13 +713,15 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
-            tellKept(input.sessionID, SHELL_LINE_KEPT, () => {
+            const ran = () => {
                 // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
                 if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
                 const template = hostConfig?.command?.[input.command]?.template;
-                return SHELL_LINE.test(`${template} ${input.arguments}`);
-            });
+                return SHELL_LINE.test(filledCommand(template ?? "", input.arguments));
+            };
+            tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
+            markShellLineRan(output, ran);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();

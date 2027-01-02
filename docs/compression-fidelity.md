@@ -315,7 +315,8 @@ and a tag's `<` one byte takes the place of one.
 
 A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line or
 of a file given with a message, where an editor attached it beside a prompt alone, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
-shows and counts that text without the mark. An output that is withheld has no mark at either site. What a run was
+shows and counts that text without the mark. The text of an OpenCode command that ran a shell line stands in the mark whole,
+behind the line that the user typed where one was typed, by the plugin's record `eidnara-typed-ran`, which `docs/host-wire-protocol.md` describes. An output that is withheld has no mark at either site. What a run was
 started with, by the `eidnara-given-by` of the OpenCode part or the `givenBy` of the Pi row, has the role
 `U (given to the run)` in the chunk alone, so its line stands apart from the user's; the boundary shows and counts it
 under `U`.

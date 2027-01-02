@@ -10,7 +10,10 @@ import {
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
-import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    newStoreNotice,
+    OTHER_INSTALL_REMEDY,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import hostRelease from "../../../../release/host-release.json";
@@ -208,6 +211,99 @@ describe("daemon command contract", () => {
         // Where no root resolves there is none to name.
         for (const env of [{ HOME: "relative" }, spelled("a/../b")]) {
             expect(await shown(env, ["status"])).not.toContain("Data root");
+        }
+    });
+
+    test("start and restart say on their second line that they begin a new store, and a second start says nothing", async () => {
+        const scratch = realpathSync(mkdtempSync(join(tmpdir(), "new-store-")));
+        onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
+        const answer = (command: LifecycleCommand, reason: DaemonReason, proof: "current" | null) =>
+            result(command, { reason, versions: { ...result(command).versions, proof } });
+        const started = {
+            start: answer("start", "started", "current"),
+            // No daemon ran, so this one stopped none.
+            restart: {
+                ...answer("restart", "started", "current"),
+                effects: { stop_committed: false, start_committed: true },
+            },
+        };
+        const stopped = {
+            ...answer("status", "not_running", null),
+            ok: false,
+            state: "stopped",
+            remediation: "run_daemon_start",
+        };
+        const launcher = join(scratch, "launcher.sh");
+        writeFileSync(
+            launcher,
+            `#!/bin/sh\ncase "$1" in\nprobe) echo '${JSON.stringify(stopped)}'; exit 1;;\n` +
+                `restart) echo '${JSON.stringify(started.restart)}';;\n*) echo '${JSON.stringify(started.start)}';;\nesac\n`,
+            { mode: 0o700 },
+        );
+        const printed = async (env: Record<string, string>, ...args: string[]) => {
+            const h = harness(result);
+            h.dependencies.env = env;
+            h.dependencies.createPolicy = () =>
+                new HostLifecyclePolicy({
+                    env,
+                    launchTarget: { kind: "test-binary", path: launcher },
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.1.0",
+                        glibcVersion: () => "2.34",
+                        procSelfFdUsable: () => true,
+                    },
+                });
+            expect(await runDaemonCommand(args, h.dependencies)).toBe(0);
+            expect(h.stderr).toEqual([]);
+            return h.stdout.join("\n");
+        };
+        // The data home is a link to a directory that is not there.
+        symlinkSync(join(scratch, "unmounted"), join(scratch, "data-home"));
+        const linked = { XDG_DATA_HOME: join(scratch, "data-home") };
+        const stop = (root: string) => `\`XDG_DATA_HOME='${scratch}/${root}' eidnara daemon stop\``;
+        const unnamed = "`eidnara daemon stop` with its HOME and XDG_DATA_HOME";
+        for (const [env, command, root, stops = stop(root)] of [
+            [linked, "start", "unmounted"],
+            [linked, "restart", "unmounted"],
+            [{ HOME: join(scratch, "home") }, "start", "home/.local/share"],
+            [{ XDG_DATA_HOME: join(scratch, "a\u001b[2Kb") }, "start", "a\\u001b[2Kb", unnamed],
+            [{ XDG_DATA_HOME: join(scratch, "it's") }, "start", "it's", unnamed],
+        ] as const) {
+            const [first, second, ...rest] = (await printed(env, command)).split("\n");
+            expect(first).toBe(`Daemon ${command}: running (started)`);
+            expect(second).toBe(
+                `Eidnara found no store at ${scratch}/${root}/eidnara/context and begins a new, empty one. If you had memory ` +
+                    "here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set as it was then: close every " +
+                    `harness and run ${stops}. Once it says \`(stopped)\` or \`(already_stopped)\`, mount the disk or set the variable, and ` +
+                    "open the harness again. What was saved until then stays in the new store.",
+            );
+            expect(rest.join("\n")).not.toContain("store");
+            expect(JSON.parse(await printed(env, command, "--json"))).toEqual(started[command]);
+        }
+        mkdirSync(join(scratch, "unmounted/eidnara/context"), { recursive: true });
+        writeFileSync(join(scratch, "unmounted/eidnara/context/store.db"), "");
+        for (const command of ["start", "restart"] as const)
+            expect(await printed(linked, command)).not.toContain("Eidnara found");
+    });
+
+    // Rejects a notice that waits for a word which the stop of a daemon that somebody stopped ahead never says, and one that
+    // takes the answer of a stop that failed.
+    test("a stop says what the notice of a new store waits for where no daemon runs, and not where it failed", async () => {
+        const named = newStoreNotice("/srv/eidnara/context").matchAll(/`(\(\w+\))`/g);
+        const words = [...named].map(([, word]) => String(word));
+        for (const [reason, line, isOver] of [
+            ["stopped", "Daemon stop: stopped (stopped)", true],
+            ["already_stopped", "Daemon stop: stopped (already_stopped)", true],
+            ["internal_error", "Daemon stop: stopped (internal_error)", false],
+        ] as const) {
+            const h = harness((command) =>
+                result(command, { ok: isOver, state: "stopped", reason }),
+            );
+            expect(await runDaemonCommand(["stop"], h.dependencies)).toBe(isOver ? 0 : 1);
+            expect(h.stdout[0]?.split("\n")[0]).toBe(line);
+            expect([reason, words.some((word) => line.endsWith(word))]).toEqual([reason, isOver]);
         }
     });
 
