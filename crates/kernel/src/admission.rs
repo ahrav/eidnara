@@ -6091,11 +6091,6 @@ impl ScopesThatCanMatch<'_> {
         let listed = &self.lists.matching;
         crate::envelope::sought_under(self.tx, &UNDER_LISTED_SCOPES_SQL, listed, object_id)
     }
-
-    /// The ids of these scopes; [`KernelError::CorruptCanonicalRow`] where a stored id is no text.
-    pub fn ids(&self) -> Result<Vec<String>, KernelError> {
-        serde_json::from_slice(&self.lists.matching.0).map_err(|_| KernelError::CorruptCanonicalRow)
-    }
 }
 
 /// Fail-stop guard for the positional reads in `decided_row`: every offset

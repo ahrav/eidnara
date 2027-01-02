@@ -1694,9 +1694,7 @@ form does not load, a scope or record the binding may not see among them, may fa
 `unavailable`, or with `partial` and `read_interrupted`, or a Read with `unavailable`, and records the binding may not
 see may decide whether or on which page the scan reaches that damage. A Read of a key the binding may not see, of
 memory it does not reach or of a record hidden from it, may then answer `unavailable` where a key never written answers
-`missing`. Under version 2, where damage to a scope in which the provider keeps the binding's own memory stops a lookup
-from settling that a key the binding may not see is missing, a Read of a key never written from the same source answers
-`unavailable` too. The seventh is a failed
+`missing`. The seventh is a failed
 read: a read of the store that fails before the deadline for another cause than such damage, and that the provider
 does not make good by asking again, may fail a Find with `unavailable`, or with `partial` and `read_interrupted`,
 or a Read with `unavailable`, and records the binding may not see may decide whether the Find or the Read makes
@@ -2217,10 +2215,7 @@ says so.
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.
 - A Read whose first lookup shows that there is no record, no live head, or a head hidden on explicit search sends the
-  daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret. Where the
-  scope of the workspace's records or that of the binding's principal does not load, a Read of a key never written
-  answers `unavailable` too, under both versions. Damage met only in the named record, its chain or a further scope
-  still fails that Read alone.
+  daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
 - The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
   memory that the product captured as work in progress of the user's own and that a later statement of the user ended

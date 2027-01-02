@@ -557,8 +557,8 @@ pub(crate) enum Chain {
         head_revision: i64,
         head_live: bool,
         /// Whether the lookup read that the surface serves no row of the live head, so that a read of it by id would
-        /// return none: Read then answers `missing` from the lookup alone. A daemon that leaves the member out says
-        /// nothing, and the head is read.
+        /// return none: Read then answers `missing` from the lookup alone. The daemon leaves the member out for every other
+        /// head, which says nothing of the surface, and the head is read.
         #[serde(default)]
         head_hidden: bool,
         /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which

@@ -4716,8 +4716,7 @@ not flag its id, and the read of the explicit-search surface by that id, with
 which `caution` begins too, finds no row of the head or a row that the surface
 hides, at the state of the walks. Every other resolved entry leaves the member
 out, and its absence does not say that a surface serves the head: that is
-`kernel.read`'s to answer, and a daemon from before the member leaves it out
-for hidden heads too.
+`kernel.read`'s to answer, as for a hidden head whose id the redactor flags.
 `caution`, below, names a head's caution as stated there. `first_id` is where
 the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
@@ -4761,34 +4760,22 @@ their ends, the entry that passes the byte cap among them, which then answers
 under another policy revision or a class word this build does not know, the
 entry carries `disputed`, above, and the request goes on. Two other Kernel
 reads can fail and the request go on. The first is a listing of scopes: to
-settle an id that the project's own scope does not hold, and for the test of
-scopes below, the route takes the scopes whose project term can name the bound
-project from a list
+settle an id that the project's own scope does not hold, the route seeks it
+under the scopes whose project term can name the bound project, from a list
 that the route makes at its first request to need one, keeps, and makes again
 at the next such request once the store has gained a scope or a restore has
 installed another history. Where the listing meets a stored set that is no
 JSON text that SQLite can parse, it fails and the route keeps no list. The
 route keeps none either, though no read has failed, where the listing finds
 more than 512 scopes that can name the project or hold no project term,
-or where their list passes 81,920 bytes. While the route keeps no list,
+or where their list passes 65,536 bytes. While the route keeps no list,
 each request that needs one lists anew, once, and reads the row of each
 such id without that seek. The second is a test of scopes ahead of a replay:
 before the route replays a walk that the daemon remembers for the project, it
 tests again the scopes that walk tested, and where one of them does not load
 it walks in the replay's place; that scope then fails the request only where
-the walk itself meets it or the test of scopes below does, and the walk can end
-before it does, as `unresolved`
-at a bound above. On a route whose memory is on, an `absent` entry, a resolved
-entry whose `head_live` is `false` and one with `head_hidden` are answered
-behind a test of scopes: the project's own scope, that of the principal that
-the route names, where it names one, and each scope of the route's list. Each
-is tested as the scope of a row is, so one whose readable exact `project` or
-`entity` value names another project or another principal passes, whatever the
-rest of it holds, and so does one that the store does not hold. Where another
-of them does not load, the whole request fails, an id that was never written
-among its ids or not. While the route keeps no list, the test covers the first
-two scopes alone, and a lookup can still fail on a further scope that it meets.
-Every other failure of a Kernel read, on any id, fails the
+the walk itself meets it, and the walk can end before it does, as `unresolved`
+at a bound above. Every other failure of a Kernel read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 

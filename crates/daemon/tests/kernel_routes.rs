@@ -9760,9 +9760,7 @@ async fn a_corrected_observation_resolves_to_its_successor() {
 /// scope of their own that names the project, and once that scope's term no
 /// longer decodes, the step onto `chain-e-0` from `chain-e-1`, the named
 /// `chain-e-0` itself, and the merge's scope test from `chain-g-5` each answer
-/// `store_unsupported` with no entries, also behind an unwritten id. While the
-/// route's list holds that scope, an unwritten id asked alone fails the
-/// request too, and once the route keeps no list it answers `absent`.
+/// `store_unsupported` with no entries, also behind an unwritten id.
 #[tokio::test]
 async fn a_store_failure_inside_a_walk_fails_the_request() {
     let daemon = Daemon::start().await;
@@ -9809,20 +9807,6 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         json!([absent(), entry, merged])
     );
 
-    // The further scope does not load and the route's list still holds it: an id that leads to no served head fails
-    // the request, whether it was never written or is of a row under that scope, and a served head resolves.
-    empty_the_unused_set_of_the_project_term(&daemon, "scope-member");
-    for id in ["never-written", "chain-e-0"] {
-        let request = chain_request(&daemon.project, SESSION, &[id]);
-        let failed = daemon.call(daemon.route, request).await;
-        assert_state(&failed, "unavailable", Some("store_unsupported"));
-    }
-    let served = "decision-object-1";
-    assert_eq!(
-        daemon.chain(&[served]).await["chains"],
-        json!([candidate(served, served, served, 1)])
-    );
-
     let damaged = core_connection(&daemon)
         .execute(
             "UPDATE scope_term SET exact_value=NULL, set_values=x'00ff' WHERE scope_id='scope-member'",
@@ -9838,11 +9822,6 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         assert_state(&failed, "unavailable", Some("store_unsupported"));
         assert!(failed.get("chains").is_none(), "{failing}: {failed}");
     }
-    // Once the store has gained a scope the route lists anew, and that set fails the listing: the route keeps no
-    // list and tests the project's own scope alone ahead of an id never written.
-    commit_scope(&daemon, "later", "d");
-    let unlisted = daemon.chain(&["never-written"]).await;
-    assert_eq!(unlisted["chains"], json!([absent()]));
     daemon.handler.shutdown().await.unwrap();
 }
 

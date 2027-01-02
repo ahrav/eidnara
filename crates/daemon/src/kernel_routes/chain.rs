@@ -777,7 +777,7 @@ impl HandlerCore {
     }
 }
 
-/// The lookup's answer for `ids` in `project`: [`chains_then`] with [`scopes_tested`] behind the entries.
+/// The lookup's answer for `ids` in `project`: [`chains_then`] with nothing read behind the entries.
 fn lookup(
     store: &kernel::KernelStore,
     project: &super::ProjectBinding,
@@ -787,47 +787,10 @@ fn lookup(
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
     let route = (store, project, lists);
-    let tested = |preview: &Preview<'_>, chains| scopes_tested(preview, project, lists, chains);
-    match chains_then(route, ids, memo, budget, tested) {
+    match chains_then(route, ids, memo, budget, |_, chains| Ok(chains)) {
         Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
         Err(error) => state_only(KernelOutcome::from(error)),
     }
-}
-
-/// `chains` as the route answers them. Where an entry names no live head that the explicit-search surface
-/// serves (`absent`, a head that is not live, a head with `head_hidden`), the route first tests the scopes
-/// that a row of its reader can stand under: the project's own, that of the route's principal, and each scope
-/// of the route's list. Each is tested as a row's scope is ([`names_bound_project`]), so one that another
-/// project's or another principal's readable value settles passes unread. A row under one that does not load
-/// fails its request at that test, so beside such a scope an id that leads to no served head fails the request
-/// too, whether the registry holds it or not. Where the slot keeps no lists, the first two alone are tested.
-fn scopes_tested(
-    preview: &Preview<'_>,
-    project: &super::ProjectBinding,
-    lists: &ScopeListSlot,
-    chains: Vec<ChainEntry>,
-) -> Result<Vec<ChainEntry>, KernelError> {
-    let is_served = |entry: &ChainEntry| match entry {
-        ChainEntry::Resolved {
-            head_live,
-            head_hidden,
-            ..
-        } => *head_live && !*head_hidden,
-        ChainEntry::Unresolved => true,
-        ChainEntry::Absent => false,
-    };
-    if chains.iter().all(is_served) {
-        return Ok(chains);
-    }
-    let mut scopes = vec![project.scope_id(), project.reader_id()];
-    if let Some(listed) = preview.scopes_that_can_match(project.scope_term(), lists)? {
-        scopes.extend(listed.ids()?);
-    }
-    let mut filter = ScopeFilter::new(project);
-    for scope_id in &scopes {
-        names_bound_project(preview, &mut filter, Some(scope_id))?;
-    }
-    Ok(chains)
 }
 
 /// What `then` makes of the entries of `ids` in the project, and the commit that both were read at: they are read under

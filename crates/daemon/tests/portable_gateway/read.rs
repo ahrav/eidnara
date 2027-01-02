@@ -761,8 +761,8 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     );
 
     // A head's read that returns a complete page with no row sends one further lookup of the key, on the same
-    // route, and the same head then answers `missing`; no other request is sent on that branch either. A daemon from
-    // before the lookup's `head_hidden` answers a hidden head so.
+    // route, and the same head then answers `missing`; no other request is sent on that branch either. The lookup
+    // here leaves `head_hidden` out, as it does for a hidden head whose id the scanner flags.
     let served = std::mem::replace(&mut body["rows"], json!([]));
     host.answer(&body);
     let answer = read_at(&gateway, &handle, "k", 2).await;
