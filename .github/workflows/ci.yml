@@ -1067,7 +1067,7 @@ jobs:
             backend::ring::miri::an_armed_wait_is_rung_after_stopped_signals_ran_on_under_its_drains
             backend::ring::miri::a_wait_armed_at_the_last_generation_is_rung
             backend::ring::miri::a_peer_that_clears_markers_without_end_is_quarantined
-            backend::ring::miri::an_expired_wait_finds_the_event_that_no_token_announced
+            backend::ring::miri::an_expired_wait_leaves_the_event_that_no_token_announced
             backend::ring::miri::a_reserve_wait_ends_after_a_stopped_signal_ran_on_under_its_drain
             backend::ring::miri::parked_ends_exchange_every_frame_and_lose_no_wake
             backend::ring::miri::commit_and_return_order_the_plain_accesses_to_a_body

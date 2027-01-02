@@ -141,9 +141,8 @@ const REARM_LIMIT: usize = if cfg!(miri) { 64 } else { 65_536 };
 ///
 /// A signaler may stop between any two steps. Stopped between the marker and the token, it
 /// delays this wake and hides the marker from every later signal, until it runs on or its
-/// process ends and closes the doorbell. A wait with a deadline therefore looks once more when
-/// it expires. The `Release` store that clears the marker on drop is the waiter's own, ahead of
-/// its next arm.
+/// process ends and closes the doorbell. The `Release` store that clears the marker on drop is
+/// the waiter's own, ahead of its next arm.
 struct ParkGuard<'a> {
     wake: &'a WakeEpoch,
     generation: u64,
@@ -973,10 +972,8 @@ impl Ring {
                 .data_ready
                 .wait_until(deadline)
                 .map_err(|error| self.quarantine_with(error))?;
-            // Expired: one more look, at the head of the loop, finds an event whose token a
-            // stopped signaler still owes.
-            if !ready {
-                continue;
+            if !ready && Instant::now() >= deadline {
+                return Ok(false);
             }
             self.complete_data_wait()?;
         }
@@ -1249,10 +1246,8 @@ impl Ring {
                 .capacity_ready
                 .wait_until(deadline)
                 .map_err(|error| ProducerError::Ring(self.quarantine_with(error)))?;
-            // Expired: one more attempt, at the head of the loop, finds capacity whose token a
-            // stopped signaler still owes.
-            if !ready {
-                continue;
+            if !ready && Instant::now() >= deadline {
+                return Err(ProducerError::Deadline);
             }
             self.capacity_ready
                 .drain()
@@ -2342,20 +2337,20 @@ mod miri {
     }
 
     /// A signaler stopped between the marker and its token hides the marker from the event that
-    /// follows, so nothing rings. Both waits look once more when their sleep expires, and one
-    /// that finds nothing says so. A wait that finds its event sleeps for the whole of `STEP`, so
-    /// the two run beside each other.
+    /// follows, so nothing rings. Both waits then end at their deadline as with no event, and the
+    /// event stays for the next attempt. Each sleeps for the whole of `STEP`, so the two run
+    /// beside each other.
     #[test]
-    fn an_expired_wait_finds_the_event_that_no_token_announced() {
+    fn an_expired_wait_leaves_the_event_that_no_token_announced() {
         std::thread::scope(|scope| {
-            scope.spawn(an_expired_reserve_finds_the_returned_block);
-            scope.spawn(an_expired_data_wait_finds_the_frame);
+            scope.spawn(an_expired_reserve_leaves_the_returned_block);
+            scope.spawn(an_expired_data_wait_leaves_the_frame);
         });
     }
 
     const NOTHING_COMES: Duration = Duration::from_millis(20);
 
-    fn an_expired_reserve_finds_the_returned_block() {
+    fn an_expired_reserve_leaves_the_returned_block() {
         let (producer, consumer, lease) = exhausted_class();
         let header = body_header(ONE_BLOCK_BODY).unwrap();
         let refused =
@@ -2367,14 +2362,14 @@ mod miri {
             assert_ne!(wake.parked.swap(0, Ordering::SeqCst), 0);
             drop(lease);
         })));
-        producer
-            .reserve_until(ONE_BLOCK_BODY, header, Instant::now() + STEP)
-            .expect("the block is back")
-            .abort();
+        let expired = producer.reserve_until(ONE_BLOCK_BODY, header, Instant::now() + STEP);
+        assert!(matches!(expired, Err(ProducerError::Deadline)));
         assert!(steps::BEFORE_SLEEP.take().is_none(), "the producer slept");
+        let back = producer.try_reserve(ONE_BLOCK_BODY, header);
+        back.expect("the block is back").abort();
     }
 
-    fn an_expired_data_wait_finds_the_frame() {
+    fn an_expired_data_wait_leaves_the_frame() {
         let [producer, consumer] = retained_pair().map(|end| Rc::new(ring_over(end)));
         let nothing = consumer.wait_for_data(Instant::now() + NOTHING_COMES);
         assert_eq!(nothing, Ok(false));
@@ -2384,8 +2379,11 @@ mod miri {
             assert_ne!(wake.parked.swap(0, Ordering::SeqCst), 0);
             publish(&signaler, b"late");
         })));
-        assert_eq!(consumer.wait_for_data(Instant::now() + STEP), Ok(true));
+        let expired = consumer.wait_for_data(Instant::now() + STEP);
+        assert_eq!(expired, Ok(false));
         assert!(steps::BEFORE_SLEEP.take().is_none(), "the consumer slept");
+        let late = consumer.try_receive().unwrap().expect("the frame is there");
+        assert_eq!(late.to_vec().unwrap(), b"late");
     }
 
     /// Calls `attempt` until it yields a value. Nothing parks, so no access of a wake epoch
