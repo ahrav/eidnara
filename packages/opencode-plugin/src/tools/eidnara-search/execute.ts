@@ -148,6 +148,9 @@ const NO_MEMORIES = {
     reason: "empty-results",
 } as const satisfies Partial<EidnaraSearchExecution>;
 
+const MOVED =
+    "Error: this session moved to another project during the search, so nothing of it is shown. Search again.";
+
 /** One memory read for the search: the rows it returned, or the state that refused it. */
 type MemoryRead =
     | {
@@ -185,9 +188,13 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: sourcesError };
     }
 
-    const directory = deps.resolveSessionDirectory
-        ? await deps.resolveSessionDirectory(toolContext.sessionID, toolContext.directory, true)
-        : toolContext.directory;
+    const sessionDirectory = async () =>
+        (await deps.resolveSessionDirectory?.(
+            toolContext.sessionID,
+            toolContext.directory,
+            true,
+        )) ?? toolContext.directory;
+    const directory = await sessionDirectory();
     const projectPath = deps.resolveProjectPath(directory);
     if (!projectPath) {
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
@@ -308,6 +315,8 @@ export async function executeEidnaraSearch(
         answer = await searchPass(pass);
     }
     const full = await withSummaries(await withNewestVersions(pass, answer));
+    // Behind the last wait: a session that came back can move while its directory is pinned nowhere.
+    if ((await sessionDirectory()) !== directory) return { status: "invalid", text: MOVED };
     const found = await summaries;
     const hasHit = !("hasFailed" in found) && found.length > 0;
     // A memory or a summary that was found and has no room in the answer is a hit too. A search of the summaries that failed is

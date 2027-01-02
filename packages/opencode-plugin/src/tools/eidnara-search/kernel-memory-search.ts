@@ -722,19 +722,21 @@ function retainRankedRows(
     words: SnapshotWords,
     limit: number,
     each?: number,
-) {
+): { kept: ReadRow[]; dropped: boolean } {
     const room = {
         labeled: each ?? MAX_LABELED_ROWS,
         lasting: each ?? limit,
         expiring: each ?? limit,
     };
     const kept: ReadRow[] = [];
+    let dropped = false;
     for (const { row } of rankLexicalRows(rows, words, Number.POSITIVE_INFINITY)) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
         const group = row.labeled ? "labeled" : canExpire ? "expiring" : "lasting";
         if (room[group]-- > 0) kept.push(row);
+        else dropped = true;
     }
-    return kept;
+    return { kept, dropped };
 }
 
 export type SnapshotScan =
@@ -742,6 +744,8 @@ export type SnapshotScan =
           ok: true;
           rows: ReadRow[];
           truncated: boolean;
+          /** Present where a row that matches found no room in its group. */
+          dropped?: true;
           /** The first page's `known_as_of`, the store state every page was read at; `null` when `maxPages` is zero. */
           knownAsOf: number | null;
       }
@@ -775,8 +779,6 @@ export async function scanSnapshotForLexicalSearch(args: {
     /** Each page's read receives this deadline's remainder; the scan starts a `SNAPSHOT_SCAN_DEADLINE_MS` deadline by default. */
     deadline?: Deadline;
     maxPages?: number;
-    /** The store state to read; absent or `null` reads the tip. */
-    asOf?: number | null;
     /** Which rows are ranked at all; every one by default. */
     keeps?: (row: ReadRow) => boolean;
     /** How many rows each group of `retainRankedRows` keeps, where not as many as that says. */
@@ -788,34 +790,35 @@ export async function scanSnapshotForLexicalSearch(args: {
     const maxPages = args.maxPages ?? MAX_SNAPSHOT_SCAN_PAGES;
     const connection = args.client.connectionIdentity();
     let kept: ReadRow[] = [];
+    let dropped = false;
+    const done = (truncated: boolean): SnapshotScan => ({
+        ok: true,
+        rows: kept,
+        truncated,
+        knownAsOf,
+        ...(dropped ? { dropped } : {}),
+    });
     let position: ScanPosition | null = null;
     let knownAsOf: number | null = null;
     for (let page = 0; page < maxPages; page += 1) {
         // `prior` is null on the first page alone.
         const prior = position;
         if (prior !== null && deadline.isExpired()) {
-            return { ok: true, rows: kept, truncated: true, knownAsOf };
+            return done(true);
         }
         const read = await args.client.read({
             surface: args.surface,
             gated: prior === null && args.gated,
             // The first page caches tokens as the single read did; later pages' rows mostly fall out of the ranking.
             cacheTokens: prior === null,
-            ...(prior === null
-                ? { asOf: args.asOf ?? null }
-                : { asOf: prior.asOf, before: prior.before }),
+            ...(prior === null ? {} : { asOf: prior.asOf, before: prior.before }),
             ...(args.signal ? { signal: args.signal } : {}),
             deadlineMs: deadline.remainingMs(),
         });
         if (!isAvailable(read)) {
             // An expired deadline ends a page too, so only the caller's own signal marks a cancelled search.
             const cancelled = args.signal?.aborted === true;
-            return prior === null || cancelled
-                ? { ok: false, state: read.state }
-                : { ok: true, rows: kept, truncated: true, knownAsOf };
-        }
-        if (prior === null && read.known_as_of !== (args.asOf ?? read.known_as_of)) {
-            return { ok: false, state: unavailable("snapshot_diverged") };
+            return prior === null || cancelled ? { ok: false, state: read.state } : done(true);
         }
         // A reply from another daemon connection can reuse the same `known_as_of` for a different store state.
         const continuesSnapshot =
@@ -823,15 +826,17 @@ export async function scanSnapshotForLexicalSearch(args: {
             (read.known_as_of === prior.asOf &&
                 args.client.connectionIdentity() === connection &&
                 read.rows.every((row) => followsCursor(prior, row)));
-        if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
+        if (!continuesSnapshot) return done(true);
         knownAsOf = read.known_as_of;
         const candidates = read.rows.filter(
             (row) => isSearchableMemoryRow(row, nowMs) && (args.keeps?.(row) ?? true),
         );
-        kept = retainRankedRows([...kept, ...candidates], words, args.limit, args.room);
+        const retained = retainRankedRows([...kept, ...candidates], words, args.limit, args.room);
+        kept = retained.kept;
+        dropped ||= retained.dropped;
         const last = read.rows.at(-1);
         if (!read.truncated || last === undefined || words.terms.length === 0) {
-            return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };
+            return done(read.truncated);
         }
         const before = {
             createdCommitSeq: last.object.created_commit_seq,
@@ -843,5 +848,5 @@ export async function scanSnapshotForLexicalSearch(args: {
             beforeId: Buffer.from(before.objectId, "utf8"),
         };
     }
-    return { ok: true, rows: kept, truncated: true, knownAsOf };
+    return done(true);
 }

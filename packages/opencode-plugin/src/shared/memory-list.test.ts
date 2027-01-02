@@ -2,7 +2,7 @@ import { afterAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import { EidnaraConfigSchema, shownFilePath } from "../config/schema/eidnara";
 import {
     checkoutTree,
     OWN_PROJECT_SENTENCE,
@@ -460,9 +460,11 @@ describe("renderMemoryList", () => {
                 "",
             ].join("\n"),
         );
-        expect(await h.list("list 2")).toBe(
+        // Whether the checkout is young is told where its file system keeps the time of a directory's making.
+        const young = [youngCheckoutSentence("today"), ""].join("\n");
+        expect((await h.list("list 2")).replace(young, "")).toBe(
             [
-                `6 memories of ${PROJECT}, page 2 of 2.`,
+                `6 memories of ${shownFilePath(PROJECT)}, page 2 of 2.`,
                 'This session reads as "alice": 2 of them are kept under that name, 2 for the project.',
                 "",
                 `- ${id(2)}`,
@@ -472,7 +474,6 @@ describe("renderMemoryList", () => {
                 `- ${id(3)}`,
                 "  not in block, the project's: Deploy on Fridays only.",
                 "",
-                youngCheckoutSentence("today"),
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
                 `${BUDGET}, and \`eidnara_search\` returns them.`,
                 '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',

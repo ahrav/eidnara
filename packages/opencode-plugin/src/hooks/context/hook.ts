@@ -1738,9 +1738,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const metSessions = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const isDeleted = (sessionId: string) =>
         deletedSessions.has(sessionId) && !heldSessions.has(sessionId);
-    /** Lets go of a held session. One that was deleted anew meanwhile is held no more, and stays deleted. */
-    const release = (sessionId: string) =>
-        heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
+    /** Lets go of a held session. One that was deleted anew meanwhile is held no more, and stays deleted. What was pinned of
+     * the session ahead of that deletion, as its directory, is not asked about while it is held, and ends with the hold. */
+    const release = (sessionId: string): boolean => {
+        const isReleased = heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
+        if (isReleased) clearDeletedSessionRoutingState(sessionId);
+        return isReleased;
+    };
     const confirmDeletion = async (sessionId: string, projectRoot: string): Promise<void> => {
         await resendDeletionOf(moduleClient, sessionId).catch(() => {});
         if (openDeletionOf(moduleClient, sessionId, heldSessions.get(sessionId)?.deletion)) {

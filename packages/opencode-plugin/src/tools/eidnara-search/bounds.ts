@@ -147,38 +147,41 @@ export function parseObjectIdQuery(query: string): string[] | null {
 export function memoryIdList(query: string): string[] | null {
     const ids = new Set<string>();
     for (const token of query.split(/[\s,;]+/).filter(Boolean)) {
-        let id: unknown = OBJECT_ID_AT_COMMIT.exec(token)?.[1] ?? token;
+        let id: string | undefined = OBJECT_ID_AT_COMMIT.exec(token)?.[1] ?? token;
         if (token.startsWith("id:")) {
-            id = token.slice(3);
-            if (token.startsWith('id:"')) {
-                try {
-                    id = JSON.parse(token.slice(3));
-                } catch {
-                    return null;
-                }
-            }
+            id = selectorValue(token.slice(3));
         }
-        if (typeof id !== "string" || !OBJECT_ID.test(id)) return null;
+        if (id === undefined || !OBJECT_ID.test(id)) return null;
         ids.add(id);
     }
     return ids.size > 0 ? [...ids] : null;
 }
 
 /**
- * A selector `id:` among other words, where the daemon reads one (`selector_head` and `bare_len` of the crate
- * `retrieval`): at the start, or behind white space or an ASCII mark other than `_`. Its value is one JSON string, or it
- * runs to white space, a control character, a quote, a backslash, a comma or a semicolon.
+ * A selector among other words, where the daemon reads one (`selector_head` and `bare_len` of the crate `retrieval`): its
+ * keyword stands at the start, or behind white space or an ASCII mark other than `_`. Its value is one JSON string, or it
+ * runs to white space, a control character, a quote, a backslash, a comma or a semicolon. What a value holds opens no other.
  */
-const ID_SELECTOR =
-    /(?<![^\p{White_Space}!-/:-@[-^`{-~])id:("(?:[^"\\]|\\.)*"|[^\p{White_Space}\p{Cc}"'\\,;]+)/gu;
+const SELECTOR =
+    /(?<![^\p{White_Space}!-/:-@[-^`{-~])(id|sha|path|symbol|command|config|error):("(?:[^"\\]|\\.)*"|[^\p{White_Space}\p{Cc}"'\\,;]+)/gu;
 
-/** The ids of memories that `query` names, as a whole list or by selectors, and the `prose` that is left beside them. */
+/** The text of a selector's value, bare or one JSON string; `undefined` for a string that is none or is empty. */
+function selectorValue(value: string): string | undefined {
+    if (!value.startsWith('"')) return value;
+    try {
+        return JSON.parse(value) || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** The ids that `query` names, as a whole list of memories' or by selectors, and the `prose` that is left beside them. */
 export function namedMemoryIds(query: string): { ids: string[]; prose: string } {
     const list = memoryIdList(query);
     if (list !== null) return { ids: list, prose: "" };
     const ids = new Set<string>();
-    const prose = query.replace(ID_SELECTOR, (selector: string) => {
-        const [id] = memoryIdList(selector) ?? [];
+    const prose = query.replace(SELECTOR, (selector: string, family: string, value: string) => {
+        const id = family === "id" ? selectorValue(value) : undefined;
         if (id === undefined) return selector;
         ids.add(id);
         return " ";

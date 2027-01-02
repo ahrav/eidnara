@@ -16424,6 +16424,10 @@ describe("rust-mode guidance fetch", () => {
                 // Another instance of the process can have pinned a directory for the session where it was before.
                 live.sessionDirectoryBySession.set(BACK, join(session.home, "elsewhere"));
                 expect(String(await searches(BACK))).toContain(`id=${MEMORY}`);
+                // Nor does that one come back once the deletion is confirmed and the hold ends.
+                session.failing.clear();
+                await session.prompts(BACK);
+                expect(String(await searches(BACK))).toContain(`id=${MEMORY}`);
                 const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
                 await session.hook.event({ event: { type: "session.deleted", properties } });
                 const gone = "Session was deleted before the Rust tool could run.";
@@ -16444,6 +16448,23 @@ describe("rust-mode guidance fetch", () => {
                 const get = { action: "get", objectIds: [ELSEWHERE] };
                 expect(await remembers(BACK, get)).toContain("Parquet is ruled out.");
                 expect(session.sent()).toEqual([`session.delete ${BACK}`]);
+            });
+
+            // Rejects an answer out of the project that the session has left by the end of the search.
+            it("shows nothing of a held session's search where the session moved to another project meanwhile", async () => {
+                const session = laterProcess();
+                const { searches } = memoryTools(session);
+                await session.note(BACK);
+                session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
+                const get = session.host.session.get as unknown as ReturnType<typeof mock>;
+                const named = get.getMockImplementation() as (...args: unknown[]) => unknown;
+                const away = { data: { id: BACK, directory: join(session.home, "elsewhere") } };
+                get.mockImplementationOnce(named as never);
+                get.mockImplementation((async () => away) as never);
+                const moved = await searches(BACK);
+                expect(moved).toContain("this session moved to another project during the search");
+                expect(moved).not.toContain("Parquet");
+                expect(String(await searches(BACK))).toContain(`id=${ELSEWHERE}`);
             });
 
             // Rejects an answer by the note's project or by the directory of the call, where OpenCode names no directory and the
