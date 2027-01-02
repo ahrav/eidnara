@@ -750,10 +750,13 @@ fn a_tools_lift_takes_nothing_from_the_users_own() {
     let segment = segment_xml(7, 11, [TOOLS_LINE, TOOLS_LINE, TOOLS_LINE, ""]);
     let text = output(&[segment], &[tools(&second, "Thanks")], 12);
     fold(&mut stored, &text, &second);
-    for tier in &rendered_tiers(&stored)[0] {
+    let history = rendered_tiers(&stored);
+    for tier in &history[0] {
         assert!(tells_her_lift(tier), "{tier}");
         assert!(tier.ends_with(&listed(&entries)), "{tier}");
     }
+    // Her thanks are no correction of her lift.
+    assert!((history[2].iter()).all(|tier| tier.ends_with(UNCONFIRMED_LINE)));
 }
 
 /// No `Lifted` line, and a claim under the key of the user's rule that cites a tool's output: what the tool says is no

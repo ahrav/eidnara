@@ -2020,9 +2020,9 @@ mod bounded_read_tests {
             all.iter()
                 .all(|row| row.legacy == 0 || row.claims.is_empty())
         );
-        let store_live = live_claims(&all, &Default::default());
+        let store_live = live_claims(&all);
         let holds = |rows: &[StoredHistorySegment]| {
-            let live = live_claims(rows, &Default::default());
+            let live = live_claims(rows);
             rows.iter()
                 .flat_map(|row| &row.claims)
                 .all(|claim| live[claim.key.as_str()] == store_live[claim.key.as_str()])

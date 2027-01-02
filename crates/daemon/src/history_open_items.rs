@@ -55,11 +55,11 @@
 //!   outside the fences, tag pairs, wrapped files and one-tag lines of memory capture's prose
 //!   layout, up to its readable bound. The fold takes none of capture's rules for a statement: the
 //!   words need no paragraph of their own and no whole sentence, and the lead-in rule withholds none.
-//! - **A rule's key has no other value.** Where a row with its text states a constraint or the line of a lift, a claim
-//!   with its key and no words of the user's, as one that cites a tool's output, is no value of the key for any row
-//!   ([`shown_value`]), and a segment that states the key itself does not store such a claim. The user's words under the
-//!   key are told whole in each place, also in the update block of the rows above the baseline, which asks the
-//!   baseline's text for its rules.
+//! - **A rule's key has no other value.** Where a row with its text states a constraint or the line of a lift, no row has a
+//!   correction under the key but those words beside the constraint. A claim with the key and no words of the user's, as
+//!   one that cites a tool's output, is told nowhere, and a segment that states the key itself does not store it. The
+//!   update block of the rows above the baseline, which asks the baseline's text for its rules, tells the words of each
+//!   claim with the key.
 //! - A correction whose anchor touches an open line or the line of a lift lists on the row's `[corrections: …]` line, so
 //!   only retirement takes an open line out of a tier.
 //!
@@ -81,7 +81,6 @@
 //! the text that remains, so a superseded claim whose anchor stood only in a retired line lists
 //! on the row's `[corrections: …]` line with the key's live value.
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use context_core::redaction::contains_redaction_token;
@@ -244,7 +243,7 @@ const WORDS_PER_RULE: usize = 8;
 /// What the user said in the message that `claim` cites, as the history tells it of a rule of hers; `None` where the
 /// claim has no words of hers. An earlier build stored the claim on a `Lifted` line only where its value was the user's
 /// words.
-fn her_words(claim: &Claim) -> Option<String> {
+pub(crate) fn her_words(claim: &Claim) -> Option<String> {
     let words = match &claim.said {
         Some(said) => said.clone(),
         None if lifts(claim) => {
@@ -257,15 +256,6 @@ fn her_words(claim: &Claim) -> Option<String> {
         None => return None,
     };
     Some(format!("the user said: \"{words}\""))
-}
-
-/// What the history shows as the value of `claim`. Under the key of one of the `rules` that is the user's own words, and
-/// nothing where the claim has none: what a tool, a file or a page says is no value of a rule of hers.
-pub(crate) fn shown_value<'a>(claim: &'a Claim, rules: &BTreeSet<&str>) -> Option<Cow<'a, str>> {
-    match rules.contains(claim.key.as_str()) {
-        true => her_words(claim).map(Cow::Owned),
-        false => Some(Cow::Borrowed(&claim.value)),
-    }
 }
 
 /// The keys of the rules that `text` states or tells a lift of.
@@ -1125,8 +1115,11 @@ mod tests {
         };
         let [kept, denied] = [entry("keep them out", 1), entry("do not fix each bug", 30)];
         assert_eq!(
-            shown(&rows(hers), 1)[0],
-            format!("{CONSTRAINT}\n[corrections: {kept}; {denied}]")
+            shown(&rows(hers), 1)[..2],
+            [
+                format!("{CONSTRAINT}\n[corrections: {kept}; {denied}]"),
+                narrative.to_owned()
+            ]
         );
         assert_eq!(
             shown(&rows(of_a_tool("fix each bug")), 1)[..2],
@@ -1854,8 +1847,7 @@ mod tests {
 
     /// The rows whose claims a reading of the module rules lists at row `at`, by key: beside a constraint each later
     /// claim with the user's words, and the row's own where the line of its lift follows the constraint; and for a key
-    /// without one the newest claim, where the row has an older. Under the key of a rule that any row states or tells a
-    /// lift of, a claim without her words counts for none.
+    /// that no row states or tells a lift of the newest claim, where the row has an older.
     fn listed(generated: &[Generated], at: usize) -> Vec<(&'static str, i64)> {
         let mut out = Vec::new();
         for (key, name) in KEYS.into_iter().enumerate() {
@@ -1886,7 +1878,7 @@ mod tests {
                 let is_own = stored[key] == Stored::Lift && lift > set;
                 let rows = is_own.then_some(at).into_iter().chain(later);
                 out.extend(rows.map(|row| (name, row as i64)));
-            } else if counts(&at) {
+            } else if !is_ruled && counts(&at) {
                 out.extend(later.next_back().map(|row| (name, row as i64)));
             }
         }

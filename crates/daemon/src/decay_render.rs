@@ -10,7 +10,7 @@
 //! When the budget guard does not run, `estimate_tokens` does not affect the output.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use context_core::decay::{Tier, compute_budget_pressure, rendered_tier};
@@ -94,12 +94,10 @@ thread_local! {
     pub static ANCHOR_SEARCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Each key's live claim among `segments`: the claim with the greatest `(sequence, idx)` of those that have a
-/// value under the `rules` (`crate::history_open_items::shown_value`).
-pub(crate) fn live_claims<'a>(
-    segments: &'a [StoredHistorySegment],
-    rules: &BTreeSet<&str>,
-) -> BTreeMap<&'a str, ((i64, usize), &'a Claim)> {
+/// Each key's live claim among `segments`: the claim with the greatest `(sequence, idx)`.
+pub(crate) fn live_claims(
+    segments: &[StoredHistorySegment],
+) -> BTreeMap<&str, ((i64, usize), &Claim)> {
     let mut live: BTreeMap<&str, ((i64, usize), &Claim)> = BTreeMap::new();
     for segment in segments {
         for (idx, claim) in segment.claims.iter().enumerate() {
@@ -109,7 +107,6 @@ pub(crate) fn live_claims<'a>(
             if live
                 .get(claim.key.as_str())
                 .is_none_or(|(latest, _)| *latest < at)
-                && crate::history_open_items::shown_value(claim, rules).is_some()
             {
                 live.insert(&claim.key, (at, claim));
             }
@@ -119,9 +116,9 @@ pub(crate) fn live_claims<'a>(
 }
 
 /// The superseded claims of each row, aligned with `segments`, in claim order: every claim
-/// that is not its key's live claim, carrying the live claim's value and ordinal. Under the key of
-/// a rule of the user's only claims with words of hers count
-/// (`crate::history_open_items::shown_value`).
+/// that is not its key's live claim, carrying the live claim's value and ordinal. The key of a
+/// rule of the user's has no live claim: what she said of it stands beside the rule
+/// (`crate::history_open_items`).
 pub fn corrections_for(segments: &[StoredHistorySegment]) -> Vec<Vec<Correction>> {
     corrections_where(segments, |_| true)
 }
@@ -132,8 +129,8 @@ fn corrections_where(
     segments: &[StoredHistorySegment],
     wanted: impl Fn(&StoredHistorySegment) -> bool,
 ) -> Vec<Vec<Correction>> {
+    let live = live_claims(segments);
     let rules = crate::history_open_items::rules_of(segments);
-    let live = live_claims(segments, &rules);
     let mut splices: BTreeMap<&str, bool> = BTreeMap::new();
     segments
         .iter()
@@ -146,22 +143,20 @@ fn corrections_where(
                 .iter()
                 .enumerate()
                 .filter_map(|(idx, claim)| {
-                    crate::history_open_items::shown_value(claim, &rules)?;
                     let (at, current) = live[claim.key.as_str()];
-                    if at == (segment.sequence, idx) {
+                    if at == (segment.sequence, idx) || rules.contains(claim.key.as_str()) {
                         return None;
                     }
-                    let value = crate::history_open_items::shown_value(current, &rules)?;
-                    let splices = *splices.entry(claim.key.as_str()).or_insert_with(|| {
-                        splice_passes_scanner(&claim.key, &value, current.ordinal)
-                    });
+                    let splices = *splices
+                        .entry(claim.key.as_str())
+                        .or_insert_with(|| splice_passes_scanner(&claim.key, current));
                     // Two spans can hide different secrets behind one mark, so a span with a mark is no place.
                     let is_place =
                         |anchor: &String| splices && !contains_redaction_token(&served(anchor));
                     Some(Correction {
                         anchor: claim.anchor.clone().filter(is_place),
                         key: claim.key.clone(),
-                        live_value: value.into_owned(),
+                        live_value: current.value.clone(),
                         live_ordinal: current.ordinal,
                         is_beside_rule: false,
                     })
@@ -171,8 +166,8 @@ fn corrections_where(
         .collect()
 }
 
-fn splice_passes_scanner(key: &str, value: &str, ordinal: i64) -> bool {
-    let marker = correction_marker(MarkerForm::Splice, key, value, ordinal);
+fn splice_passes_scanner(key: &str, live: &Claim) -> bool {
+    let marker = correction_marker(MarkerForm::Splice, key, &live.value, live.ordinal);
     redact_durable_text(&escape_xml_content(&marker))
         .detections
         .is_empty()

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::time::Instant;
@@ -12,7 +13,7 @@ use crate::decay_render::{
     MarkerForm, PRECEDENCE_SENTENCE, correction_marker, corrections_line, guarded_body,
     live_claims, render_rows,
 };
-use crate::history_open_items::{rules_in, rules_of, shown_value};
+use crate::history_open_items::{her_words, rules_in, rules_of};
 use crate::injection::ArrayView;
 use crate::memory_render::{M1_PLACEHOLDER, assemble_m1, render_new_history_segments};
 use crate::served_text::served;
@@ -273,21 +274,22 @@ pub(crate) fn notes(m1: &str) -> std::borrow::Cow<'_, str> {
 fn render_memory_updates(segments: &[StoredHistorySegment], baseline: &str) -> String {
     let mut rules = rules_of(segments);
     rules.extend(rules_in(baseline));
-    let live = live_claims(segments, &rules);
+    let live = live_claims(segments);
     let entries: Vec<String> = segments
         .iter()
         .flat_map(|segment| &segment.claims)
         .filter_map(|claim| {
-            let told = match rules.contains(claim.key.as_str()) {
-                true => claim,
-                false => live.get(claim.key.as_str())?.1,
+            let (value, ordinal) = if rules.contains(claim.key.as_str()) {
+                (Cow::Owned(her_words(claim)?), claim.ordinal)
+            } else {
+                let (_, current) = live[claim.key.as_str()];
+                (Cow::Borrowed(&*current.value), current.ordinal)
             };
-            let value = shown_value(told, &rules)?;
             Some(correction_marker(
                 MarkerForm::Entry,
                 &claim.key,
                 &value,
-                told.ordinal,
+                ordinal,
             ))
         })
         .collect();
