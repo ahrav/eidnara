@@ -81,11 +81,14 @@ sub pump {
 sub take_line {
     my ($line) = @_;
     tr_line('<<', $line);
-    my $a = eval { $J->decode($line) };
-    if (!$a || ref $a ne 'HASH') { tr_line('!!', 'undecodable line discarded'); return }
-    my $id = $a->{request_id};
-    if (!defined $id || ref $id || !exists $G{pending}{$id}) { tr_line('!!', 'answer with no pending request id discarded'); return }
-    delete $G{pending}{$id}; $G{answers}{$id} = $a;
+    my ($pending) = keys %{ $G{pending} };                          # this host writes a line once the earlier one has its answer
+    if (!defined $pending) { tr_line('!!', 'a line with no request pending discarded'); return }
+    my $p = $G{pending}{$pending};
+    my $a = eval { strict_decode($line, $p->{op}, $p->{body}) };  # the contract's own reading, below
+    if (!$a) { chomp(my $why = $@); tr_line('!!', "undecodable line discarded: $why"); return }
+    if (($a->{request_id} // '') ne $pending) { tr_line('!!', 'answer with no pending request id discarded'); return }
+    if (!fits($p->{op}, $p->{body}, $a)) { tr_line('!!', 'answer that does not fit its request discarded'); return }
+    delete $G{pending}{$pending}; $G{answers}{$pending} = fallbacks($a);
 }
 
 # One request, one answer. $wait is the client's own wait in seconds; at its end the caller gets undef,
@@ -96,7 +99,7 @@ sub call {
     if ($G{ended}) { tr_line('!!', "$op $id not sent: the gateway's output has ended"); return undef }
     my $line = $J->encode({ $op => $body });
     die "line over the bound" if length($line) + 1 > $LINE_BOUND;
-    $G{pending}{$id} = 1;
+    $G{pending}{$id} = { op => $op, body => $body };
     my $t0 = time;                                 # the client's clock starts when it hands the line to be written
     tr_line('>>', $line);
     { local $SIG{PIPE} = 'IGNORE'; my $ok = print { $G{in} } $line, "\n"; if (!$ok) { $G{ended} ||= 1 } }
@@ -237,6 +240,151 @@ sub gateway_stop {
     my $t = time; pump(0.1) while $G{ended} < 2 && time - $t < 5;
     if ($G{ended} < 2) { kill 'KILL', $G{pid}; waitpid($G{pid}, 0); $G{ended} = 2; $G{status} = 'killed'; tr_line('--', 'gateway killed by the host after 5 s'); }
     return $G{status};
+}
+# ---------------------------------------------------------------- the contract's own reading of an answer line (STRICT=1)
+# A reader of JSON that keeps what a stock library drops: a name held twice, the written form of a number, and an escape
+# of a surrogate outside a pair. A node is [type, value, flags]: o (members as a list of [name, node]), a, s, n, b, z.
+use Encode ();
+my ($T, $P);
+sub ws { $T =~ /\G[ \t\r\n]*/gc }
+sub jstring {
+    $T =~ /\G"/gc or die "no string\n"; my ($s, $lone) = ('', 0);
+    while (1) {
+        if ($T =~ /\G([^"\\\x00-\x1f]+)/gc) { $s .= $1 }
+        elsif ($T =~ /\G"/gc) { last }
+        elsif ($T =~ /\G\\(["\\\/bfnrt])/gc) { my %e = ('"' => '"', '\\' => '\\', '/' => '/', b => "\b", f => "\f", n => "\n", r => "\r", t => "\t"); $s .= $e{$1} }
+        elsif ($T =~ /\G\\u([0-9a-fA-F]{4})/gc) {
+            my $u = hex $1;
+            if ($u >= 0xD800 && $u <= 0xDBFF) { if ($T =~ /\G\\u([dD][c-fC-F][0-9a-fA-F]{2})/gc) { $s .= chr(0x10000 + (($u - 0xD800) << 10) + (hex($1) - 0xDC00)) } else { $lone = 1; $s .= "\x{FFFD}" } }
+            elsif ($u >= 0xDC00 && $u <= 0xDFFF) { $lone = 1; $s .= "\x{FFFD}" }
+            else { $s .= chr $u }
+        } else { die "bad string\n" }
+    }
+    return ['s', $s, $lone];
+}
+sub jvalue {
+    ws();
+    if ($T =~ /\G\{/gc) {
+        my @m; my $badname = 0; ws();
+        if ($T !~ /\G\}/gc) { while (1) { ws(); my $k = jstring(); $badname ||= $k->[2]; ws(); $T =~ /\G:/gc or die "no colon\n"; push @m, [$k->[1], jvalue()]; ws(); next if $T =~ /\G,/gc; $T =~ /\G\}/gc or die "no end of object\n"; last } }
+        return ['o', \@m, $badname];
+    }
+    if ($T =~ /\G\[/gc) { my @e; ws(); if ($T !~ /\G\]/gc) { while (1) { push @e, jvalue(); ws(); next if $T =~ /\G,/gc; $T =~ /\G\]/gc or die "no end of list\n"; last } } return ['a', \@e]; }
+    return jstring() if substr($T, pos($T) // 0, 1) eq '"';
+    return ['n', $1, (!defined $2 && !defined $3 && $1 ne '-0') ? 1 : 0] if $T =~ /\G(-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?)/gc;
+    return ['b', 1] if $T =~ /\Gtrue/gc; return ['b', 0] if $T =~ /\Gfalse/gc; return ['z'] if $T =~ /\Gnull/gc;
+    die "no value\n";
+}
+# One member of an object the contract defines: at most once, or the line is undecodable.
+sub member { my ($o, $name) = @_; my @v = map { $_->[1] } grep { $_->[0] eq $name } @{ $o->[1] }; die "$name held twice\n" if @v > 1; return $v[0]; }
+sub once { my ($o, @names) = @_; die "a name that is no text\n" if $o->[2]; member($o, $_) for @names; }
+sub text { my ($n, $min, $max, $what) = @_; die "$what is no string\n" unless $n && $n->[0] eq 's'; die "$what holds no text\n" if $n->[2];
+           my $b = length Encode::encode('UTF-8', $n->[1]); die "$what out of its bound\n" if $b < $min || $b > $max; return $n->[1]; }
+sub whole { my ($n, $max, $what) = @_; die "$what is no integer\n" unless $n && $n->[0] eq 'n' && $n->[2] && $n->[1] !~ /^-/;
+            my $d = $n->[1]; die "$what out of its bound\n" if length($d) > length($max) || (length($d) == length($max) && $d gt $max); return 0 + $d; }
+sub wordof { my ($n) = @_; return ($n && $n->[0] eq 's' && !$n->[2]) ? $n->[1] : undef; }      # a word that is no string is no word
+my $REV = '9007199254740991';
+my %DEFINED = (bind => [qw(version handle capabilities unsupported scope)], find => [qw(results sources)], read => [qw(outcome revision key content provenance)],
+               reach => ['outcome'], end => ['outcome'], write => [qw(outcome key revision)], capture => [qw(outcome work_id system prompt max_output_tokens lease_ms)]);
+sub provenance_of {
+    my ($p, $read) = @_; die "provenance is no object\n" unless $p && $p->[0] eq 'o';
+    once($p, qw(source_kind lineage label scope author applies_to)); my %o = (scope => wordof(member($p, 'scope')) // die "no scope\n");
+    if ($read) { $o{source_kind} = text(member($p, 'source_kind'), 0, 4096, 'source_kind'); $o{lineage} = text(member($p, 'lineage'), 0, 4096, 'lineage'); }
+    for my $m (qw(author applies_to)) { my $v = member($p, $m); $o{$m} = text($v, 1, 256, $m) if $v; }
+    if (my $l = member($p, 'label')) { $o{label} = wordof($l) // die "label is no string\n" }
+    return \%o;
+}
+sub strict_decode {
+    my ($bytes, $op, $body) = @_;
+    $T = Encode::decode('UTF-8', $bytes, Encode::FB_CROAK); pos($T) = 0;
+    my $top = jvalue(); ws(); die "more behind the value\n" unless pos($T) == length $T; die "no object\n" unless $top->[0] eq 'o';
+    once($top, qw(request_id refusal versions), @{ $DEFINED{$op} || [] });
+    my %o; my ($id, $refusal) = (member($top, 'request_id'), member($top, 'refusal'));
+    die "neither id nor refusal\n" unless $id || $refusal;
+    $o{request_id} = text($id, 1, 128, 'request_id') if $id;
+    if ($refusal) {
+        $o{refusal} = wordof($refusal) // die "refusal is no string\n";
+        my $v = member($top, 'versions');
+        if ($v && $v->[0] eq 'a' && @{ $v->[1] } >= 1 && @{ $v->[1] } <= 16 && !grep { !($_->[0] eq 'n' && $_->[2] && $_->[1] !~ /^-/ && length($_->[1]) <= 10 && $_->[1] <= 4294967295) } @{ $v->[1] }) { $o{versions} = [map { 0 + $_->[1] } @{ $v->[1] }] }
+        return \%o;
+    }
+    if ($op eq 'bind') {
+        $o{version} = whole(member($top, 'version'), '4294967295', 'version'); $o{handle} = text(member($top, 'handle'), 1, 128, 'handle');
+        my $s = member($top, 'scope'); die "scope is no object\n" unless $s && $s->[0] eq 'o'; once($s, qw(workspace principal));
+        $o{scope} = { workspace => text(member($s, 'workspace'), 1, 256, 'workspace'), principal => text(member($s, 'principal'), 1, 256, 'principal') };
+        my $caps = member($top, 'capabilities'); die "capabilities is no list\n" unless $caps && $caps->[0] eq 'a';
+        for my $c (@{ $caps->[1] }) {
+            next unless $c->[0] eq 'o'; once($c, qw(source operations candidates retention));
+            my ($src, $ops, $cand, $ret) = map { member($c, $_) } qw(source operations candidates retention);
+            for my $e ($ops && $ops->[0] eq 'a' ? @{ $ops->[1] } : ()) { die "an operation word holds no text\n" if $e->[0] eq 's' && $e->[2] }
+            die "a source holds no text\n" if $src && $src->[0] eq 's' && $src->[2];
+            next unless $src && $src->[0] eq 's' && $src->[1] =~ /\A[a-z0-9_]{1,64}\z/ && $ops && $ops->[0] eq 'a';
+            next if $cand && $cand->[0] ne 'b'; next if $ret && !defined wordof($ret);
+            push @{ $o{capabilities} }, { source => $src->[1], operations => [map { $_->[1] } grep { $_->[0] eq 's' } @{ $ops->[1] }], ($cand && $cand->[1] ? (candidates => 1) : ()), ($ret ? (retention => $ret->[1]) : ()) };
+        }
+        $o{capabilities} //= [];
+        if (my $u = member($top, 'unsupported')) { for my $e ($u->[0] eq 'a' ? @{ $u->[1] } : ()) { next unless $e->[0] eq 'o'; once($e, qw(operation reason)); my ($x, $y) = (wordof(member($e, 'operation')), wordof(member($e, 'reason'))); push @{ $o{unsupported} }, { operation => $x, reason => $y } if defined $x && defined $y; } }
+    } elsif ($op eq 'find') {
+        my ($rs, $ss) = (member($top, 'results'), member($top, 'sources')); die "no results or reports\n" unless $rs && $rs->[0] eq 'a' && $ss && $ss->[0] eq 'a';
+        for my $r (@{ $rs->[1] }) {
+            die "a result is no object\n" unless $r->[0] eq 'o'; once($r, qw(source key revision label provenance));
+            my %r = (source => text(member($r, 'source'), 1, 64, 'source'), key => text(member($r, 'key'), 1, 512, 'key'), revision => whole(member($r, 'revision'), $REV, 'revision'));
+            if (my $l = member($r, 'label')) { $r{label} = wordof($l) // die "label is no string\n" }
+            if (my $p = member($r, 'provenance')) { $r{provenance} = provenance_of($p, 0) }
+            push @{ $o{results} }, \%r;
+        }
+        for my $s (@{ $ss->[1] }) {
+            die "a report is no object\n" unless $s->[0] eq 'o'; once($s, qw(source outcome gap freshness));
+            my %s = (source => text(member($s, 'source'), 1, 64, 'source'), outcome => wordof(member($s, 'outcome')) // 'no-word');
+            if ($s{outcome} eq 'partial') { $s{gap} = wordof(member($s, 'gap')) // die "no gap\n" }
+            if ($s{outcome} eq 'partial' || $s{outcome} eq 'complete') { $s{freshness} = wordof(member($s, 'freshness')) // die "no freshness\n" }
+            push @{ $o{sources} }, \%s;
+        }
+        $o{results} //= []; $o{sources} //= [];
+    } else {
+        $o{outcome} = wordof(member($top, 'outcome')) // 'no-word'; my $w = $o{outcome};
+        for my $m (qw(content provenance)) { my $v = $op eq 'read' ? member($top, $m) : undef; once($v, $m eq 'content' ? qw(category summary rationale) : qw(source_kind lineage label scope author applies_to)) if $v && $v->[0] eq 'o'; }
+        if ($op eq 'read' && $w eq 'content') {
+            $o{revision} = whole(member($top, 'revision'), $REV, 'revision'); my $c = member($top, 'content'); die "content is no object\n" unless $c && $c->[0] eq 'o';
+            $o{content} = { map { $_ => text(member($c, $_), 0, 524288, $_) } qw(category summary rationale) }; $o{provenance} = provenance_of(member($top, 'provenance'), 1);
+        }
+        if (($op eq 'read' && $w eq 'changed') || ($op eq 'write' && ($w eq 'written' || $w eq 'changed'))) { $o{key} = text(member($top, 'key'), 1, 512, 'key'); $o{revision} = whole(member($top, 'revision'), $REV, 'revision'); }
+        if ($op eq 'capture' && $w eq 'work') {
+            $o{work_id} = text(member($top, 'work_id'), 1, 128, 'work_id'); $o{system} = text(member($top, 'system'), 0, 65536, 'system'); $o{prompt} = text(member($top, 'prompt'), 0, 262144, 'prompt');
+            $o{max_output_tokens} = whole(member($top, 'max_output_tokens'), $REV, 'max_output_tokens'); $o{lease_ms} = whole(member($top, 'lease_ms'), $REV, 'lease_ms');
+        }
+    }
+    return \%o;
+}
+# An answer is held to its request: what does not fit is discarded, and the pending request runs on.
+sub fits {
+    my ($op, $b, $a) = @_; return 1 if defined $a->{refusal};
+    if ($op eq 'bind') { return scalar grep { $_ == $a->{version} } @{ $b->{versions} || [] } }
+    if ($op eq 'find') {
+        my @want = @{ $b->{sources} || [] }; my @got = map { $_->{source} } @{ $a->{sources} };
+        return 0 unless @{ $a->{results} } <= ($b->{limit} // 0) && "@want" eq "@got";
+        my %word = map { $_->{source} => $_->{outcome} } @{ $a->{sources} }; my %seen;
+        for my $r (@{ $a->{results} }) { return 0 if !exists $word{ $r->{source} } || $word{ $r->{source} } =~ /^(denied|unavailable)$/ || $seen{"$r->{source}\0$r->{key}"}++ }
+        return 1;
+    }
+    my $w = $a->{outcome};
+    if ($op eq 'read') { return 0 if $w eq 'content' && $a->{revision} != $b->{revision}; return 0 if $w eq 'changed' && $a->{key} eq $b->{key} && $a->{revision} == $b->{revision}; return 1 }
+    if ($op eq 'write') {
+        my ($form) = grep { ref $b->{$_} eq 'HASH' } qw(put correct retire refer); my $f = $b->{ $form // '' } || {}; my $memory = ($b->{source} // '') eq 'memory';
+        if ($w eq 'written') { return 0 if $form eq 'correct' && !($a->{key} eq $f->{key} && $a->{revision} != $f->{revision}); return 0 if $form =~ /^(retire|refer)$/ && !($a->{key} eq $f->{key} && $a->{revision} == $f->{revision}); return 1 }
+        if ($w eq 'changed') { return 0 if $form eq 'put'; return $memory ? ($form =~ /^(correct|retire)$/ && !($a->{key} eq $f->{key} && $a->{revision} == $f->{revision})) : ($form =~ /^(retire|refer)$/ && $a->{key} eq $f->{key}) }
+        return 0 if $w eq 'missing' && $form eq 'put';
+    }
+    return 1;
+}
+# Each unknown word as its fallback: an outcome as `unavailable`, a freshness as `stale`, a label as `disputed`.
+my %KNOWN_OUTCOME = map { $_ => 1 } qw(complete partial denied unavailable content changed missing reached ended written accepted idle work taken expired);
+sub fallbacks {
+    my ($a) = @_;
+    $a->{outcome} = 'unavailable' if exists $a->{outcome} && !$KNOWN_OUTCOME{ $a->{outcome} };
+    for my $s (@{ $a->{sources} || [] }) { $s->{outcome} = 'unavailable' unless $KNOWN_OUTCOME{ $s->{outcome} }; $s->{freshness} = 'stale' if exists $s->{freshness} && $s->{freshness} !~ /^(current|stale)$/; }
+    for my $r (@{ $a->{results} || [] }, ($a->{provenance} ? $a->{provenance} : ())) { $r->{label} = 'disputed' if exists $r->{label} && $r->{label} !~ /^(inferred|outdated|disputed)$/; }
+    return $a;
 }
 # ---------------------------------------------------------------- end of part A
 
