@@ -84,13 +84,12 @@ function isWireId(id: string): boolean {
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
  * piece of it. A message whose id the daemon would refuse goes out as fragments too, since one such
- * id refuses its whole batch. The words behind a command's name are cut as they would be without it, and the first
- * piece has the name ahead of them. */
+ * id refuses its whole batch. The words behind a command's name are cut as they would be without it. The first
+ * piece has the name ahead of them, and for each other one the name is a part of the text around it. */
 export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
     if (blank(message.text)) return;
     const { words_at = 0, ...unnamed } = message;
     const line = Buffer.from(message.text, "utf8");
-    const name = line.subarray(0, words_at).toString("utf8");
     const bytes = line.subarray(words_at);
     if (bytes.length <= CHUNK_BYTES && isWireId(message.id)) {
         // A lone surrogate leaves as U+FFFD, as it does from the split path.
@@ -105,14 +104,15 @@ export function* captureFragments(message: CaptureMessage): Generator<OfferedMes
         const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
         const text = bytes.subarray(start, end).toString("utf8");
         if (!blank(text)) {
-            const from = characterStart(bytes, Math.max(start - CONTEXT_BYTES, 0), 1);
+            const at = start === 0 ? 0 : start + words_at;
+            const from = characterStart(line, Math.max(at - CONTEXT_BYTES, 0), 1);
             const to = characterStart(bytes, Math.min(end + CONTEXT_BYTES, bytes.length), -1);
-            const lead = bytes.subarray(from, start).toString("utf8");
+            const lead = line.subarray(from, at).toString("utf8");
             const tail = bytes.subarray(end, to).toString("utf8");
             yield {
                 ...unnamed,
                 id: `${source}:${start}`,
-                text: start === 0 ? name + text : text,
+                text: line.subarray(at, end + words_at).toString("utf8"),
                 ...(start === 0 && words_at > 0 ? { words_at } : {}),
                 ...(lead ? { lead } : {}),
                 ...(tail ? { tail } : {}),
@@ -167,14 +167,22 @@ export interface TypedLine {
     wordsAt?: number;
 }
 
-/** The same as an offer's members, which count in bytes. A name that with the white space behind it is longer than a
- * piece of a message leaves no room in a request beside one, and the line goes out as plain text. */
+/** The same as an offer's members, which count in bytes. A name that with the white space behind it leaves no room in a
+ * request beside a piece of a message goes out as plain text. */
 export function offeredLine({
     text,
     wordsAt = 0,
 }: TypedLine): Pick<CaptureMessage, "text" | "words_at"> {
     const words_at = Buffer.byteLength(text.slice(0, wordsAt));
-    return words_at > 0 && words_at <= CHUNK_BYTES ? { text, words_at } : { text };
+    const isRoom = words_at > 0 && words_at <= BATCH_BYTES - CHUNK_BYTES;
+    return isRoom ? { text, words_at } : { text };
+}
+
+/** `at`, a stored number, where it can be the place of the words in `line`: behind a command's name and white space, or the
+ * line's end. The daemon refuses the whole request for another one, which a damaged record can hold. */
+function placeOfWords(line: string, at: unknown): number | undefined {
+    if (!boundedInteger(at, line.length) || !COMMAND_LINE.test(line.slice(0, at))) return undefined;
+    return at === line.length || /\s/.test(line.charAt(at - 1)) ? at : undefined;
 }
 
 /**
@@ -212,7 +220,7 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
     const data = record(custom.data);
     if (typeof data?.entry !== "string") return undefined;
     const text = typedText(data.text);
-    const wordsAt = boundedInteger(data.wordsAt, text?.length ?? 0) ? data.wordsAt : undefined;
+    const wordsAt = placeOfWords(text ?? "", data.wordsAt);
     return { entry: data.entry, text, wordsAt, at: wireTime(data.at) };
 }
 
@@ -234,7 +242,7 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, PiTyped[]> {
  * transform's row: the text `paired` with the entry in this process, else the text of the latest
  * of the records that name it, `recorded` in branch order, that is not `stored`, else `stored`.
  * A record can take an entry out of the user's words and none puts the whole entry back: a record
- * that holds the stored text hides no other. A later record that holds a start of the stored text
+ * that holds the stored text, as its line or as the words behind a name, hides no other. A later record that holds a start of the stored text
  * offers that start. For `paired` and a record a string offers and `null` offers
  * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
  * Its `at` is the earliest that any of them names, whichever of them gives the text.
@@ -244,8 +252,10 @@ export function piUserOffer(
     paired: PiTyped | undefined,
     recorded: readonly PiTyped[],
 ): PiTyped {
-    const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
-    const { text, wordsAt }: PiTyped = paired ?? latest ?? recorded.at(-1) ?? { text: stored };
+    const holds = ({ text, wordsAt }: PiTyped) => [text, text?.slice(wordsAt)].includes(stored);
+    const differing = () => [...recorded].reverse().find((typed) => !holds(typed));
+    const typed = paired ?? differing() ?? recorded.at(-1);
+    const { text, wordsAt }: PiTyped = typed ?? { text: stored };
     return { text, wordsAt, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
 }
 
@@ -983,7 +993,11 @@ function* openCodeOwnMessages(
 
 /** A part's id as a capture id holds it: itself where it is plain, else its SHA-256. */
 function partKey(id: string): string {
-    return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+    return /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : sha256(id);
+}
+
+function sha256(data: string | Buffer): string {
+    return createHash("sha256").update(data).digest("hex");
 }
 
 /**
@@ -1185,17 +1199,19 @@ function typedMark(
     const value = metadata?.[TYPED_RECORD];
     if (value === false) return false;
     if (typeof value !== "string" || !COMMAND_LINE.test(value)) return undefined;
-    const fits = (name: string) => value === `/${name}` || value.startsWith(`/${name} `);
-    const [known] = [...commands].filter(fits).sort((a, b) => a.length - b.length);
-    const at = metadata?.[WORDS_AT];
-    const name = boundedInteger(at, value.length)
-        ? value.slice(1, at < value.length ? at - 1 : at)
-        : (known ?? value.slice(1).split(/\s/, 1)[0] ?? "");
+    const at = placeOfWords(value, metadata?.[WORDS_AT]);
+    let name = at && value.slice(1, at < value.length ? at - 1 : at);
+    if (!name)
+        for (const known of commands) {
+            const fits = value === `/${known}` || value.startsWith(`/${known} `);
+            if (fits && (!name || known.length < name.length)) name = known;
+        }
+    name ||= value.slice(1).split(/\s/, 1)[0] ?? "";
     const line = commandLine(name, value);
     const words = value.slice(line.wordsAt);
     const isListed = commands.has(name);
-    const isNeeded = LABELS_A_VALUE.test(name) || CAN_NEED_THE_NAME.test(words);
-    const isNamed = (isListed && name !== AUGMENT) || (isNeeded && words.trim() !== "");
+    const isNeeded = () => LABELS_A_VALUE.test(name) || CAN_NEED_THE_NAME.test(words);
+    const isNamed = (isListed && name !== AUGMENT) || (words.trim() !== "" && isNeeded());
     return { ...(isNamed ? line : { text: words }), isListed };
 }
 
@@ -2084,6 +2100,13 @@ export function foreignSessionNotice(): string {
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
     "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
 
+/** What the daemon took of a message: a digest of its words and the text beside them, and one of the name of the command
+ * that they were typed behind, empty where it told none. */
+interface Acknowledged {
+    words: string;
+    name: string;
+}
+
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
  * `"disabled"` means the daemon wrote nothing of the batch it answers, whatever it took of an earlier
@@ -2096,7 +2119,7 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
  * the outcome. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
-    const acknowledged = new Map<string, string>();
+    const acknowledged = new Map<string, Acknowledged>();
     return async (input: {
         sessionId: string;
         projectRoot: string;
@@ -2113,7 +2136,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         let mismatch: Error | undefined;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
-        let batchKeys: Array<[string, string]> = [];
+        let batchKeys: Array<[string, Acknowledged]> = [];
         let bytes = 0;
         async function send(): Promise<void> {
             if (batch.length === 0) return;
@@ -2175,8 +2198,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 // What was refused is not acknowledged.
                 batchKeys = [];
             }
-            for (const [key, digest] of batchKeys) {
-                acknowledged.set(key, digest);
+            for (const [key, offered] of batchKeys) {
+                acknowledged.set(key, offered);
                 if (acknowledged.size > ACK_CACHE_ENTRIES) {
                     const oldest = acknowledged.keys().next().value;
                     if (oldest !== undefined) acknowledged.delete(oldest);
@@ -2190,21 +2213,23 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             for (const fragment of captureFragments(message)) {
                 const { text, words_at = 0, lead = "", tail = "" } = fragment;
                 const key = `${prefix}${fragment.id}`;
-                // The daemon knows a message by its words, so one offered again with its command's name is a replay.
-                const words = Buffer.from(text, "utf8").subarray(words_at).toString("utf8");
-                const digest = createHash("sha256")
-                    .update(fragment.role)
-                    .update("\0")
-                    .update(JSON.stringify([words, lead, tail]))
-                    .digest("hex");
-                if (acknowledged.get(key) === digest) continue;
+                const line = Buffer.from(text, "utf8");
+                const words = line.subarray(words_at).toString("utf8");
+                const offered = {
+                    words: sha256(JSON.stringify([fragment.role, words, lead, tail])),
+                    name: words_at > 0 ? sha256(line.subarray(0, words_at)) : "",
+                };
+                const known = acknowledged.get(key);
+                // The same words with a command's name and with none are one message, and with two names two.
+                const isNamesake = !known?.name || !offered.name || known.name === offered.name;
+                if (known?.words === offered.words && isNamesake) continue;
                 const size = Buffer.byteLength(text) + Buffer.byteLength(lead + tail);
                 if (batch.length >= BATCH_MESSAGES || bytes + size > BATCH_BYTES) await send();
                 // The daemon's `disabled` is terminal for this checkpoint; later batches would repeat it.
                 if (disabled) return "disabled";
                 if (stopped) return "stopped";
                 batch.push(fragment);
-                batchKeys.push([key, digest]);
+                batchKeys.push([key, offered]);
                 bytes += size;
             }
         }

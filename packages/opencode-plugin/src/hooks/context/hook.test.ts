@@ -1081,14 +1081,15 @@ describe("eidnara hook", () => {
                 const [source] = (ids[0] ?? "").split(":");
                 expect(source).toMatch(/^[0-9a-f]{64}$/);
                 expect(ids).toEqual([`${source}:0`, `${source}:16384`]);
-                expect(sent).toMatchObject([{ tail: "!" }, { lead: words.slice(0, 16_384) }]);
+                const lead = name + words.slice(0, 16_384);
+                expect(sent).toMatchObject([{ tail: "!" }, { lead }]);
             }
         });
 
         it.each([
-            // The name's 8 bytes and the two pieces, each beside the other, fill the 64 KiB of one request.
-            [32_764, ["queue_full"], [2], `${LOST}queue_full`],
-            [32_765, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],
+            // The two pieces, each beside the other, and the name's 8 bytes with each fill the 64 KiB of one request.
+            [32_760, ["queue_full"], [2], `${LOST}queue_full`],
+            [32_761, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],
         ])("says what became of %d bytes of words where the daemon refuses one request whole", async (length, states, fragments, said) => {
             useTempDataHome("capture-subtask-halved-");
             const logSpy = spyOn(logger, "log");
