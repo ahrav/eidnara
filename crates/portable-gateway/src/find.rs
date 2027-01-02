@@ -828,7 +828,7 @@ fn references_query(terms: &str) -> Option<String> {
 ///
 /// A page is asked whole, without `top`: the daemon would rank its rows by their age, and references of equal count stand
 /// in the order of their keys. It finds others too ([`references_query`]), and [`candidates`] counts the terms in the fields
-/// alone. Each reference read counts toward `scan_bound`, and the read stops ahead of the next one.
+/// alone. Each one that holds a term counts toward `scan_bound`, and the read stops ahead of the next such one.
 ///
 /// One that was retired or handed in again since the snapshot, also while the daemon made the page, has its text
 /// overwritten, and a page can mask the fields of one that stands. Nothing tells whether either held a term. So each page
@@ -893,7 +893,8 @@ async fn read_references<D: Daemon>(
                 continue;
             };
             if read.len() == scan_bound {
-                break 'pages Some(Gap::ScanBound);
+                let late = (budget.gap() == Gap::Deadline).then_some(Gap::Deadline);
+                break 'pages late.or(Some(Gap::ScanBound));
             }
             ids.push(id);
             read.push(reference);

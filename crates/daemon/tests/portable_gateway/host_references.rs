@@ -469,12 +469,14 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     host.hand_in(&handed_in, "delta").await;
     let found = host.found("delta", 32).await;
     assert_eq!(found, (keys[..32].to_vec(), complete()));
-    // Neither leaves the daemon's page room for the word of a withheld row beside its terms.
-    for longest in [
-        format!("delta {}", "x".repeat(4090)),
-        format!("delta σ2 {}", "x".repeat(4086)),
+    // The first two leave the daemon's page no room for the word of a withheld row beside their terms, and the last one
+    // leaves it just that and none for the further spelling.
+    for (longest, length) in [
+        (format!("delta {}", "x".repeat(4090)), 4096),
+        (format!("delta σ2 {}", "x".repeat(4086)), 4096),
+        (format!("delta σ2 {}", "x".repeat(4077)), 4087),
     ] {
-        assert_eq!(longest.len(), 4096);
+        assert_eq!(longest.len(), length);
         let found = host.found(&longest, 32).await;
         assert_eq!(found, (keys[..32].to_vec(), complete()));
     }
@@ -867,28 +869,42 @@ enum Lands {
     WriteWithin(Value),
 }
 
-/// The deadline ends a Find's work between two rows of a page, here of a page whose fifty rows it asked for and none of which
-/// holds the word, so nothing else reads the clock for them. Rejects a page that is read to its end whatever the time.
+/// The deadline ends a Find's work between two rows of a page. The oldest of its rows is withheld, and a Find whose time runs
+/// out ahead of that row tells the deadline and nothing of the row. The time runs out at each fifth reading of the clock in
+/// turn, so at one of them it does so within the fifty rows. Rejects a page that is read to its end whatever the time.
 #[tokio::test]
-async fn a_find_reads_the_clock_for_each_row_of_a_page_of_references() {
+async fn a_find_reads_no_row_of_a_page_behind_its_deadline() {
     let daemon = Daemon::start().await;
-    let readings = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&readings);
+    let left = Arc::new(AtomicUsize::new(usize::MAX));
+    let readings = Arc::clone(&left);
     let clock = move || {
-        counted.fetch_add(1, Ordering::SeqCst);
-        start()
+        let less = |left: usize| left.checked_sub(1);
+        match readings.fetch_update(Ordering::SeqCst, Ordering::SeqCst, less) {
+            Ok(_) => start(),
+            Err(_) => start() + Duration::from_secs(1),
+        }
     };
     let host = Host::of(daemon.unhurried().with_clock(clock), "s-1").await;
+    host.hand_in(&["withheld"], "harbor").await;
     let keys: Vec<String> = (0..50).map(|at| format!("doc-{at:02}")).collect();
     let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-    let mut taken = Vec::new();
-    for _ in 0..2 {
-        let before = readings.load(Ordering::SeqCst);
-        assert_eq!(host.found("north", 8).await, (vec![], complete()));
-        taken.push(readings.load(Ordering::SeqCst) - before);
-        host.hand_in(&keys, "maple\northographic").await;
+    host.hand_in(&keys, "maple\northographic").await;
+    let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    let triggers = rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER;
+    store.set_db_config(triggers, false).unwrap();
+    let mask = "UPDATE decisions SET decision_payload = CAST(json_set(CAST(decision_payload AS TEXT), '$.rationale', ?1) \
+                AS BLOB) WHERE json_extract(CAST(decision_payload AS TEXT), '$.summary') = 'withheld'";
+    let secret = json!([1, [flagged("harbor")]]).to_string();
+    assert_eq!(store.execute(mask, [secret]), Ok(1));
+
+    let mut told = Vec::new();
+    for readings in (0..100).step_by(5) {
+        left.store(readings, Ordering::SeqCst);
+        told.push(host.found("north", 8).await);
     }
-    assert!(taken[1] >= taken[0] + keys.len(), "{taken:?}");
+    let late = (vec![], partial("deadline"));
+    assert!(told.contains(&late), "{told:?}");
+    assert_eq!(told.pop(), Some((vec![], partial("read_interrupted"))));
 }
 
 /// R5: a Find reads its references in pages, newest first, and the store can change between two of them and ahead of its
