@@ -447,6 +447,16 @@ describe("answers in OpenCode's terminal", () => {
         expect(toasts).toEqual([{ message, variant: "info", duration: 5_000 }]);
         expect(screen.opened).toBe(0);
     });
+
+    // Rejects a terminal that drops the title, as it does of each other notice, whose look stays.
+    test("the notice of a new store has its title, and that of a start that failed has none", async () => {
+        const { toasts } = await terminal(NOTHING_YET);
+        const rest = { message: "Its text.", variant: "warning", duration: 20_000 };
+        for (const title of ["⚠️ Eidnara began a new store", "⚠️ Eidnara is off"])
+            notifySession("toast", { title, ...rest }, SESSION);
+        await waitFor(() => toasts.length === 2, "both toasts");
+        expect(toasts).toEqual([{ title: "⚠️ Eidnara began a new store", ...rest }, rest]);
+    });
 });
 
 describe("the wait of /eidnara-aug in OpenCode's terminal", () => {
