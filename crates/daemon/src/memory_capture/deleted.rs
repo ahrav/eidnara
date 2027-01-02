@@ -14,7 +14,8 @@ use sha2::{Digest, Sha256};
 const MAX_DELETED_SESSIONS: usize = 4096;
 /// The projects that one entry names. A session whose deletions were for more of them counts as deleted for every one.
 const MAX_DELETED_PROJECTS: usize = 4;
-/// The queues that one entry names. Of more of them the last ones stand, a deletion's own route among them. In each other one
+/// The queues that one entry names as closed, and as many that the user took the session back in. Of more of either the last
+/// ones stand, a deletion's own route among them. In each other one
 /// the mark judges what has a time, and what has none stays out by the project, also behind a word that was let go of.
 const MAX_DELETED_QUEUES: usize = 16;
 /// The bytes of a project's name, a SHA-256 in hex behind its pointer.
@@ -25,7 +26,7 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = (MAX_DELETED_SESSIONS
     * (MAX_ROUTE_SESSION_BYTES
         + size_of::<Deletion>()
         + MAX_DELETED_PROJECTS * PROJECT_BYTES
-        + MAX_DELETED_QUEUES * size_of::<Queue>()))
+        + 2 * MAX_DELETED_QUEUES * size_of::<Queue>()))
     as u64;
 
 /// The capture commit gate. `session.delete` holds it while it deletes the session's rows, a user's drop while it takes
@@ -46,7 +47,7 @@ pub(crate) type CommitGate = Mutex<DeletedSessions>;
 /// A session's id is added once the store has deleted its rows, in the same hold of the gate, and
 /// is never taken out but to keep the bound. A daemon that starts again keeps none. While an id stands here, nothing of the
 /// session is taken in the queues that its deletion was for; behind that the mark that the store keeps of each deletion judges each
-/// message by its time ([`Self::keeps_out`]). The user's word that the session is back ends both in the queues of its
+/// message by its time ([`KeptOut::keeps_out`]). The user's word that the session is back ends both in the queues of its
 /// route ([`Self::take_back`]), and the id stays for what asks for a deletion behind another one.
 /// Beside each id stands the number of its last deletion, which rises from one to the next in the gate's list, and the
 /// projects that its deletions were for: another project's session of the same id is another conversation, which goes on.
@@ -95,8 +96,14 @@ impl Deletion {
             .iter()
             .filter(|(queue, _)| !keys.contains(queue));
         let set = keys.iter().map(|key| (*key, is_closed));
-        let queues: Vec<Queue> = others.copied().chain(set).collect();
-        self.queues = queues[queues.len().saturating_sub(MAX_DELETED_QUEUES)..].into();
+        let (mut closed, mut open): (Vec<Queue>, Vec<Queue>) = others
+            .copied()
+            .chain(set)
+            .partition(|(_, is_closed)| *is_closed);
+        for queues in [&mut closed, &mut open] {
+            queues.drain(..queues.len().saturating_sub(MAX_DELETED_QUEUES));
+        }
+        self.queues = [closed, open].concat().into();
     }
 }
 
@@ -391,20 +398,37 @@ mod tests {
         let of_deletion: Vec<bool> = projects.iter().map(|key| closed(key)).collect();
         assert_eq!(of_deletion, [[false; 4].as_slice(), &[true; 16]].concat());
         assert!(!closed("another"));
+
+        // Words under other names let go of no closed queue, and a deletion of none that a word opened.
+        let names: Vec<String> = (0..20).map(|index| format!("p19:{index}")).collect();
+        for name in &names {
+            assert!(deleted.take_back("s", std::slice::from_ref(name)));
+        }
+        deleted.close("s", &projects);
+        let is = |deleted: &DeletedSessions, key: &str| {
+            let kept_out = deleted.kept_out(&store, "s", &[key.to_owned()]).unwrap();
+            [None, Some(i64::MAX)].map(|said| kept_out.keeps_out(said))
+        };
+        assert_eq!(is(&deleted, "p19"), [true; 2]);
+        assert_eq!(is(&deleted, "p19:4"), [false; 2]);
+        assert_eq!(is(&deleted, "p19:3"), [true, false], "the oldest words go");
     }
 
     /// 4,096 entries, each of an id of 256 bytes, a slot of 64, four projects of a pointer pair and 64 bytes, and 16 queues of
-    /// 33 bytes: 4,096 x (256 + 64 + 4 x 80 + 16 x 33).
+    /// 33 bytes that are closed and 16 that are open: 4,096 x (256 + 64 + 4 x 80 + 32 x 33).
     #[test]
     fn a_full_set_of_the_longest_ids_stays_within_its_declared_bytes() {
         let mut deleted = DeletedSessions::default();
         let projects = ["a", "b", "c", "d"].map(|digit| digit.repeat(64));
         let queues: Vec<String> = (0..20).map(|index| index.to_string()).collect();
+        let names: Vec<String> = (0..20)
+            .map(|index| format!("{}:{index}", projects[0]))
+            .collect();
         for index in 0..5000 {
             let session = format!("{index:0>MAX_ROUTE_SESSION_BYTES$}");
             deleted.insert(&session, index, projects.clone().into());
             deleted.close(&session, &queues);
-            assert!(deleted.take_back(&session, &projects));
+            assert!(deleted.take_back(&session, &names));
         }
         let named = deleted.deletions.iter().flat_map(|entry| {
             let projects = entry
@@ -423,6 +447,6 @@ mod tests {
         let slots = deleted.deletions.capacity() * size_of::<Deletion>();
         let held = ids_and_queues + names + slots;
         assert!(held as u64 <= RETAINED_BYTES_BOUND, "{held}");
-        assert_eq!(RETAINED_BYTES_BOUND, 4_784_128);
+        assert_eq!(RETAINED_BYTES_BOUND, 6_946_816);
     }
 }

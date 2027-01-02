@@ -495,9 +495,14 @@ async fn a_late_answer_stores_nothing_for_a_message_that_a_deletion_elsewhere_to
     let read = daemon
         .call_on(route, read_request(&second, "explicit_search", None))
         .await;
-    let read = read.to_string();
-    assert!(read.contains("Sort the headings by name."), "{read}");
-    assert!(!read.contains("4321"), "{read}");
+    let rows = read["rows"].as_array().unwrap().iter();
+    let memories = rows.filter(|row| row["object"]["domain_id"] == "memory");
+    let memories = memories.map(|row| &row["decision"]["payload"]["summary"]);
+    assert_eq!(
+        memories.collect::<Vec<_>>(),
+        ["User stated: Sort the headings by name."],
+        "{read}"
+    );
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     let status = daemon.call_on(route, status).await;
     assert_eq!(
