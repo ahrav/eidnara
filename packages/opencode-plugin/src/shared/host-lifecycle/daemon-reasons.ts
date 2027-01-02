@@ -14,6 +14,7 @@ export const FAILING_REASONS = [
     "unsupported_install_layout",
     "unsupported_state_schema",
     "native_payload_invalid",
+    "file_has_multiple_names",
     "native_payload_missing",
     "insufficient_storage",
     "native_probe_unavailable",

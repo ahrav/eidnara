@@ -191,6 +191,9 @@ pub enum GenerationError {
     NativePayloadInvalid {
         detail: &'static str,
     },
+    /// The file of a payload, or the record that selects one, at this path has this many names. A write under another one
+    /// changes the file, and a new install leaves that name as it is, so this is no invalid payload.
+    OtherNames(PathBuf, u64),
     /// `UnsupportedStateSchema` preserves and quarantines a profile or manifest with an unknown schema, then aborts the requested mutation or selection.
     UnsupportedStateSchema,
     Instance(InstanceError),
@@ -202,6 +205,9 @@ impl std::fmt::Display for GenerationError {
             Self::InsufficientStorage => write!(f, "insufficient storage for staging"),
             Self::NativePayloadInvalid { detail } => {
                 write!(f, "native payload invalid: {detail}")
+            }
+            Self::OtherNames(path, names) => {
+                write!(f, "{} has {names} names and must have one", path.display())
             }
             Self::UnsupportedStateSchema => write!(f, "unsupported persisted state schema"),
             Self::Instance(err) => write!(f, "{err}"),
@@ -732,6 +738,18 @@ fn verify_file_against_entry(fd: &OwnedFd, entry: &ManifestFile) -> Result<(), G
     Ok(())
 }
 
+/// Refuses a file of this user that has more than one name. One that has none any more is left to the caller's checks.
+#[allow(clippy::unnecessary_cast)]
+fn refuse_other_names(fd: &OwnedFd, stat: &rustix::fs::Stat) -> Result<(), GenerationError> {
+    let is_own_file = mode_bits(stat) & S_IFMT == S_IFREG && stat.st_uid == owner_uid();
+    if !is_own_file || stat.st_nlink <= 1 {
+        return Ok(());
+    }
+    let opened = crate::harness_closure::descriptor_path(fd.as_raw_fd());
+    let path = std::fs::read_link(opened).unwrap_or_default();
+    Err(GenerationError::OtherNames(path, stat.st_nlink as u64))
+}
+
 /// Checks type, owner, link count, mode, and size against `entry`; the bytes are not read.
 fn check_file_shape(fd: &OwnedFd, entry: &ManifestFile) -> Result<(), GenerationError> {
     // The stager emits only `0o600` and `0o700`; a set-ID or sticky bit in a manifest names
@@ -744,6 +762,7 @@ fn check_file_shape(fd: &OwnedFd, entry: &ManifestFile) -> Result<(), Generation
     if (mode & S_IFMT) != S_IFREG {
         return Err(invalid("file is not a regular file"));
     }
+    refuse_other_names(fd, &stat)?;
     if stat.st_uid != owner_uid() || stat.st_nlink != 1 || (mode & 0o077) != 0 {
         return Err(invalid("file is not owner-only single-link"));
     }
@@ -917,6 +936,7 @@ impl GenerationStore {
             Err(_) => return Err(invalid("current profile failed security checks")),
         };
         let stat = rustix::fs::fstat(&fd).map_err(|_| invalid("current profile stat failed"))?;
+        refuse_other_names(&fd, &stat)?;
         if !is_secure_regular(&stat) || mode_bits(&stat) & 0o7777 != 0o600 {
             return Err(invalid("current profile failed security checks"));
         }
@@ -1173,6 +1193,7 @@ impl GenerationStore {
         let manifest_fd = open_rel_file(dir, GENERATION_MANIFEST_NAME)
             .ok_or_else(|| invalid("generation manifest is missing"))?;
         let stat = rustix::fs::fstat(&manifest_fd).map_err(|_| invalid("manifest stat failed"))?;
+        refuse_other_names(&manifest_fd, &stat)?;
         // Payload files and directories require exact modes; the manifest is held to the same rule.
         if !is_secure_regular(&stat) || mode_bits(&stat) & 0o7777 != 0o600 {
             return Err(invalid("generation manifest failed security checks"));
@@ -1580,7 +1601,10 @@ impl GenerationStore {
             return Ok(());
         }
         if protected.contains(digest) {
-            return Err(invalid("corrupt digest target is protected"));
+            return Err(match self.validate(digest) {
+                Err(named @ GenerationError::OtherNames(..)) => named,
+                _ => invalid("corrupt digest target is protected"),
+            });
         }
         let (selected, quarantined) = self.owner_selections()?;
         if quarantined > 0 {
@@ -2979,7 +3003,10 @@ mod tests {
 
         let alias = gen_dir.join("alias-link");
         std::fs::hard_link(&bin, &alias).expect("link");
-        expect_invalid(&store);
+        assert!(matches!(
+            store.validate(&digest),
+            Err(GenerationError::OtherNames(_, 2))
+        ));
         std::fs::remove_file(&alias).expect("unlink");
 
         // Symlink substitution.
@@ -3807,6 +3834,100 @@ mod tests {
         store
             .validate(&digest)
             .expect("staged bytes are independent");
+    }
+
+    /// A file with other names is told by its own path and their number, and only such a file: wrong bytes behind one name,
+    /// and a directory, whose link count is above one always, stay an invalid payload. Rejects a store that reads on
+    /// beside another name, and one that tells it as damage.
+    #[test]
+    fn a_file_with_other_names_is_told_by_its_path_and_how_many_names_it_has() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(&root.path().canonicalize().expect("canonical root"));
+        let digest = stage_default(&store, src.path());
+        let generation = store.root().join(GENERATIONS_DIR_NAME).join(&digest);
+        let judge = || store.read_current().and_then(|_| store.validate(&digest));
+        let named = || match judge() {
+            Err(GenerationError::OtherNames(path, names)) => Some((path, names)),
+            judged => {
+                judged.expect("a whole generation");
+                None
+            }
+        };
+        let profile = store.root().join(CURRENT_PROFILE_NAME);
+        for file in [
+            profile.clone(),
+            generation.join(GENERATION_MANIFEST_NAME),
+            generation.join("bin/eidnara-host"),
+        ] {
+            let others = [1, 2].map(|name| root.path().join(format!("other-{name}")));
+            assert_eq!(named(), None);
+            std::fs::hard_link(&file, &others[0]).expect("a second name");
+            assert_eq!(named(), Some((file.clone(), 2)));
+            std::fs::hard_link(&file, &others[1]).expect("a third name");
+            assert_eq!(named(), Some((file.clone(), 3)));
+            for other in others {
+                std::fs::remove_file(other).expect("the other name goes");
+            }
+        }
+        assert_eq!(named(), None);
+
+        std::fs::write(generation.join("notices.txt"), b"NOTICES").expect("wrong bytes");
+        let damaged = judge().map(drop);
+        assert!(
+            matches!(damaged, Err(GenerationError::NativePayloadInvalid { .. })),
+            "{damaged:?}"
+        );
+        std::fs::remove_file(&profile).expect("the profile goes");
+        std::fs::create_dir(&profile).expect("a directory in its place");
+        let misplaced = store.read_current();
+        assert!(
+            matches!(misplaced, Err(GenerationError::NativePayloadInvalid { .. })),
+            "{misplaced:?}"
+        );
+    }
+
+    /// A start that brings the payload replaces a file with other names by one of its own, and the other names keep the old
+    /// file. Where a daemon runs from the generation, nothing is replaced, and the answer is the file and not damage.
+    #[test]
+    fn staging_replaces_a_file_with_other_names_unless_the_generation_is_protected() {
+        let root = tempfile::tempdir().expect("root");
+        let src = tempfile::tempdir().expect("src");
+        let store = store_at(&root.path().canonicalize().expect("canonical root"));
+        let digest = stage_default(&store, src.path());
+        let generation = store.root().join(GENERATIONS_DIR_NAME).join(&digest);
+        let file = generation.join("notices.txt");
+        let other = root.path().join("other");
+        std::fs::hard_link(&file, &other).expect("a second name");
+        let stage = |protected: &[&str]| {
+            let protected = protected
+                .iter()
+                .map(|digest| (*digest).to_owned())
+                .collect();
+            store.stage_and_promote(&sources_in(src.path()), &meta(), &protected)
+        };
+
+        let kept = stage(&[&digest]);
+        assert!(
+            matches!(&kept, Err(GenerationError::OtherNames(path, 2)) if *path == file),
+            "{kept:?}"
+        );
+        assert_eq!(stage(&[]).expect("staged anew"), digest);
+        store.validate(&digest).expect("a file of its own");
+        std::fs::write(&other, b"another day").expect("a write at the other name");
+        store.validate(&digest).expect("no write reaches it");
+
+        std::fs::write(&file, b"wrong bytes").expect("damage");
+        let damaged = stage(&[&digest]);
+        assert!(
+            matches!(
+                damaged,
+                Err(GenerationError::NativePayloadInvalid {
+                    detail: "corrupt digest target is protected"
+                })
+            ),
+            "{damaged:?}"
+        );
     }
 
     /// `verify_file_against_entry` must rewind its returned descriptor after hashing its duplicate.

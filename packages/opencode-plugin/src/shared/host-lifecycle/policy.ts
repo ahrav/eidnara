@@ -77,6 +77,7 @@ import {
     admitLifecycleFilesystem,
     coordinationDirPath,
     type DataRootResolution,
+    fileWithOtherNames,
     holdsUnfinishedCopy,
     lifecycleDirPath,
     newStoreDirectory,
@@ -710,7 +711,16 @@ export class HostLifecyclePolicy {
     }
 
     async doctor(): Promise<DaemonResultV1> {
-        return this.observationalCommand("doctor");
+        const result = await this.observationalCommand("doctor");
+        if (result.reason !== "not_running" || !this.isHeldByNames()) return result;
+        const reason = "file_has_multiple_names";
+        return { ...result, reason, remediation: remediationForReason(reason) };
+    }
+
+    /** Whether a stopped daemon stays stopped, whoever starts it, until the other names of a file are gone. */
+    isHeldByNames(): boolean {
+        const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
+        return data.ok && fileWithOtherNames(data.root)?.stopsEach === true;
     }
 
     /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
@@ -726,6 +736,10 @@ export class HostLifecyclePolicy {
             return NOT_RUN_HERE;
         const copy = copyBeside(result.reason, data.root);
         if (copy !== undefined) return copy;
+        const isOfNames = result.reason === "file_has_multiple_names";
+        const named = isOfNames ? fileWithOtherNames(data.root) : undefined;
+        if (named)
+            return `A file of Eidnara has ${named.names} names and must have one. Remove every other name, such as the one in a copy made with \`cp -al\`; installing Eidnara again does not help. The file: ${shellQuote(named.file)}.`;
         return startObstacle(
             result.reason,
             data.root,
@@ -1315,7 +1329,8 @@ export class HostLifecyclePolicy {
             });
             const relabeled = this.relabel(native, "status", command);
             // A daemon of another build can still give its report.
-            const isAnother = isBuildRefusal(relabeled.reason);
+            const isAnother =
+                isBuildRefusal(relabeled.reason) || relabeled.reason === "file_has_multiple_names";
             if (
                 !(relabeled.ok || isAnother) ||
                 relabeled.state !== "running" ||

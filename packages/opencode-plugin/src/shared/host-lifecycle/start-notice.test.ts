@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart, runnerLeftOut } from "../../hooks/context/module-transport";
+import { rootThatChecksNames, secondNameText } from "../../testing/second-name";
 import { UPDATED_SENTENCE } from "../../testing/updated-package";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
 import * as logger from "../logger";
+import { MAX_NOTICE_WORDS, wordsIn } from "../notice-limit";
 import connections from "./__fixtures__/connections.json";
 import { isPersistentStartRefusal, remediationForReason } from "./contract";
 import * as hostLifecycle from "./index";
@@ -803,6 +805,61 @@ describe("managed start notice", () => {
             "storage_unavailable",
         ]);
         expect(leftOut.slice(-2)).toEqual(["harness_copy_unwritable", undefined]);
+    });
+
+    // Rejects the answer that sends a user to install again, a launcher that is run at each demand beside a name that still
+    // stands, a second notice, and a refusal that is kept once the name is gone or where a start can mend it.
+    it.each([
+        ["opencode", "profile"],
+        ["pi", "log"],
+        ["pi", "payload"],
+    ] as const)("%s names the %s with a second name once, and starts the daemon again once that is gone", async (harness, which) => {
+        const dir = realpathSync(root());
+        const store = rootThatChecksNames(dir);
+        const policy = store.policy();
+        const create = spyOn(hostLifecycle, "createManagedLifecyclePolicy");
+        create.mockReturnValue(policy);
+        const warned = spyOn(logger.log, "warn").mockImplementation(() => undefined);
+        const announcer = createStartRefusalAnnouncer(() => ({}), harness);
+        const told: string[] = [];
+        announcer.listen((...notice) => told.push(...(notice as unknown as string[])));
+        const start = createLazyManagedDemandStart({
+            declaringModuleUrl: pathToFileURL(join(dir, "dist", "index.js")).href,
+            parentPackageName: `@eidnara/${harness}`,
+            onRefusal: announcer.refused,
+        });
+        const ask = () =>
+            start({
+                origin: "managed-default",
+                capability: "context",
+                startupEnvelope: { schema: 2 },
+            });
+        try {
+            const file = store.files[which];
+            const other = store.link(file);
+            const refused = { ok: false, state: "stopped", reason: "file_has_multiple_names" };
+            for (let demand = 0; demand < 4; demand += 1)
+                expect(await ask()).toMatchObject(refused);
+            // A start that brings the payload can make a file of the payload itself anew, so that one is asked for again.
+            const launches = which === "payload" ? 4 : 1;
+            expect(store.asked()).toEqual(Array(launches).fill("start"));
+            expect(warned).toHaveBeenCalledTimes(launches);
+            const lead =
+                "Eidnara is off in this process: its daemon did not start (file_has_multiple_names). " +
+                "Suggested fix: remove other names. ";
+            const end = `Run \`eidnara doctor --harness ${harness}\` for details.`;
+            const notice = `${lead}${secondNameText(file)} ${end}`;
+            // The log's form names no path.
+            expect(told as unknown[]).toEqual([notice, `${lead}${end}`, true]);
+            expect(wordsIn(notice)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+
+            rmSync(other);
+            expect((await ask()).reason).not.toBe(refused.reason);
+            expect(store.asked()).toHaveLength(launches + 1);
+        } finally {
+            create.mockRestore();
+            warned.mockRestore();
+        }
     });
 
     it("reports a refused managed start through onRefusal", async () => {

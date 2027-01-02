@@ -599,6 +599,16 @@ on a restart, both the launcher and the daemon do a full check before
 publication. Joining a running daemon checks the recorded source manifest
 identity, not the contents of the running generation again.
 
+Where a file of the selected generation, a record that selects one, or the
+daemon's log has more than one name, no daemon starts beside it. A launcher that
+does not stage the generation anew answers `file_has_multiple_names` with the
+remediation `remove_other_names`, and one line on standard error names the file
+and how many names it has. A join and a `probe` answer so too, with the state
+`running`, where the manifest of the running generation has other names. A new
+install does not help: the other names have to go, and the next start goes on.
+Bytes, a mode or a manifest that is wrong stays `native_payload_invalid`, and so
+does a file whose name went from under its reader.
+
 A passing `artifact.current_generation` check covers the checks required by
 that launch; neither `pass` nor `idle` means the two deferred files have been
 hashed on a stamped start. The first need verifies their bytes before loading

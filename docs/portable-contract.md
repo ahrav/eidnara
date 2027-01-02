@@ -2176,7 +2176,11 @@ says so.
   lists. The pinned build
   refuses the line with `malformed_request` and the request id the line yields.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
-  `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
+  `native_payload_invalid`. Where a file of the payload that the command keeps, the record that selects it, or the
+  daemon's log has another name, as a copy by hard links gives it one, they answer the reason `file_has_multiple_names`
+  and the remediation `remove_other_names`, and name the file and how many names it has on standard error; the pinned
+  build answers `native_payload_invalid` and `reinstall_eidnara` there, and `internal_error` for the log. Where they name no payload and, for `start`, no
+  daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
   launcher's own, they answer the reason `native_payload_missing` and the remediation `install_native_payload`, and
   name that cause on standard error. The pinned build answers `native_payload_invalid` and `reinstall_eidnara` there,

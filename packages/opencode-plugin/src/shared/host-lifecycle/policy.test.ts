@@ -21,6 +21,7 @@ import { createLazyManagedDemandStart } from "../../hooks/context/module-transpo
 import { everyLogCall } from "../../testing/every-log-call";
 import { mountNotTold, mountTable, noProgramRuns } from "../../testing/mount-table";
 import { waitFor } from "../../testing/rpc-websocket";
+import { rootThatChecksNames, secondNameText } from "../../testing/second-name";
 import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
 import { log } from "../logger";
@@ -757,6 +758,67 @@ describe("native invocation mapping", () => {
                     expect(ids.includes(check.id)).toBe(isAnother);
                     expect(ids).toContain("readiness.storage");
                 }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    // Rejects a doctor that says of a stopped daemon only that it is stopped, one that fails for a file that a start makes
+    // anew, and a `status` without the words that a backup waits for.
+    test("doctor names a second name that lets no daemon start, and status stays as it was", async () => {
+        const root = tempDir("eidnara-policy-second-name-");
+        try {
+            const store = rootThatChecksNames(root);
+            const policy = store.policy();
+            const ends = async () => [await policy.status(), await policy.doctor()] as const;
+            const stopped = { reason: "not_running", remediation: "run_daemon_start" };
+            const named = {
+                reason: "file_has_multiple_names",
+                remediation: "remove_other_names",
+            };
+            for (const [file, isNamed] of [
+                [store.files.profile, true],
+                [store.files.log, true],
+                [store.files.payload, false],
+            ] as const) {
+                const other = store.link(file);
+                const [status, doctor] = await ends();
+                expect(status).toMatchObject({ ok: false, state: "stopped", ...stopped });
+                expect(policy.obstacle(status)).toBeUndefined();
+                const said = isNamed ? named : stopped;
+                expect(doctor).toMatchObject({ ok: false, state: "stopped", ...said });
+                expect(policy.obstacle(doctor)).toBe(isNamed ? secondNameText(file) : undefined);
+                expect(JSON.stringify(doctor)).not.toContain(root);
+                const start = await policy.start();
+                expect(start).toMatchObject({ ok: false, state: "stopped", ...named });
+                expect(policy.obstacle(start)).toBe(secondNameText(file));
+                rmSync(other);
+                // A name that went between the two looks leaves the reason alone.
+                expect(policy.obstacle(start)).toBeUndefined();
+            }
+            for (const end of await ends()) expect(end).toMatchObject(stopped);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("a running daemon whose files have other names gives its report beside that answer", async () => {
+        const root = tempDir("eidnara-policy-running-names-");
+        const { binary } = fakeBinary(root);
+        const names = { reason: "file_has_multiple_names", remediation: "remove_other_names" };
+        const refused = { ...JSON.parse(startResultJson("status")), ok: false, ...names };
+        writeFileSync(binary, `#!/bin/sh\necho '${JSON.stringify(refused)}'\nexit 1\n`);
+        const readiness = { storage: { state: "ready", reason: "healthy" } } as const;
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({ ...compatibleObservation(), readiness }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result).toMatchObject({ ok: false, state: "running", ...names });
+                expect(result.checks.map(({ id }) => id)).toContain("readiness.storage");
             }
         } finally {
             rmSync(root, { recursive: true, force: true });

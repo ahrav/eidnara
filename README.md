@@ -391,7 +391,14 @@ sessions, and a long session keeps working inside its context window where the h
   which is `~/.local/share` where `XDG_DATA_HOME` is not set, and `search-families` and `search-lifecycle` beside it
   where they stand, out of a backup that runs by itself. Or have it run only once every harness is closed,
   `eidnara daemon stop` has ended the daemon and `eidnara daemon status` says `stopped (not_running)`, and have it keep
-  owners and modes. `eidnara/run` holds the running daemon's connection key and belongs in no copy. A copy put back
+  owners and modes.
+  Make the copy of files of its own, as `cp -a` does, and independent of the live files. A second name of a live file is
+  the same file: the daemon writes it in place, so the other name changes with each later write and keeps no earlier
+  day. So do not copy the data root with `cp -al`, and let no backup or deduplicating tool give a backup file a second
+  name that is also a live file; links between backup versions have no such problem. While a file under `eidnara` has
+  another name, the daemon can refuse to start, or its store to open; the answer names the file and how many names it
+  has. Removing the other name lets it start; installing the release again does not.
+  `eidnara/run` holds the running daemon's connection key and belongs in no copy. A copy put back
   under a running daemon leaves a process that `eidnara daemon stop` cannot stop, and sessions get no memory until that
   process ends. An earlier version kept a
   second, redacted copy of what was said beside each summary. This one keeps none, and deletes the old copies by itself
@@ -2241,6 +2248,8 @@ it exits 1:
   in them; where it answers `abandoned`, run the same erase command again. Where memory review is turned on, a review
   can hold such a copy, also a review of another project whose memory had the same words. The erase then stays `pending`
   until that review lets go, at the latest seven days behind its proposal; run the same command again then.
+  It also stays `pending` with `claim_artifacts` while a file under `eidnara/context/kernel/artifacts` has another name,
+  which the daemon reads as missing until that name is gone.
 
 Any other cause means that the text is replaced, and the same command is run again.
 

@@ -31,6 +31,7 @@ import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
+import { rootThatChecksNames, secondNameText } from "@eidnara/opencode/testing/second-name";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -299,6 +300,34 @@ describe("Pi doctor", () => {
         expect(failing.code).toBe(1);
         expect(failing.output).toContain(FAILING_STORAGE_LINE);
         expect(failing.summary).toEndWith("FAIL 1");
+    });
+
+    it("fails for a file whose second name lets no daemon start and names it, until that name is gone", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const store = rootThatChecksNames(realpathSync(makeTempRoot("eidnara-pi-doctor-data-")));
+        const create = spyOn(hostLifecycle, "createManagedLifecyclePolicy");
+        create.mockImplementation(() => store.policy());
+        const run = () => {
+            const prompts = new MockPrompts();
+            const daemonStorage = observeDaemonStorage();
+            return runCapturing({ ...baseOptions(root, cwd, prompts), prompts, daemonStorage });
+        };
+        try {
+            const other = store.link(store.files.profile);
+            const named = await run();
+            expect(named.code).toBe(1);
+            expect(named.output).toContain(
+                `FAIL No daemon can start (file_has_multiple_names). ${secondNameText(store.files.profile)} Remediation: remove_other_names.`,
+            );
+            rmSync(other);
+            const mended = await run();
+            expect(mended.code).toBe(0);
+            expect(mended.output).toContain("INFO Daemon stopped (not_running).");
+        } finally {
+            create.mockRestore();
+        }
     });
 
     it("warns that the last summary failed and names the model where the configured chain is the failed one", async () => {

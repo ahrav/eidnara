@@ -131,6 +131,10 @@
           "remediation": "reinstall_eidnara"
         },
         {
+          "id": "file_has_multiple_names",
+          "remediation": "remove_other_names"
+        },
+        {
           "id": "native_payload_missing",
           "remediation": "install_native_payload"
         },
@@ -279,6 +283,7 @@
       "inspect_local_embeddings",
       "install_native_payload",
       "reinstall_eidnara",
+      "remove_other_names",
       "report_bug",
       "restart_with_supported_harness",
       "run_daemon_restart",

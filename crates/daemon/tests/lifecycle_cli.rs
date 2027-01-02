@@ -36,9 +36,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea";
+    "6384982d1f8aec04f47bba0cf18d995d3b3ff7c27929504d23785eaf4a10bc26";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d";
+    "c7a32a774abbcc56671cfb8fa8007fe800f9ad47ab23e02768b19d33a46dd210";
 /// The name of the key that an envelope of these tests carries. A scanner for secrets takes such a name beside a value
 /// for a secret, so each line holds one of the two.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -5867,6 +5867,284 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
         store.read_current().expect("current selector"),
         current,
         "the refused launch keeps the current selector"
+    );
+}
+
+/// Gives each file below `from` a second name at the same place below `to`, as `cp -al` does.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn copy_by_links(from: &Path, to: &Path) {
+    std::fs::create_dir(to).expect("a directory of the copy");
+    for entry in std::fs::read_dir(from).expect("a directory of the root") {
+        let entry = entry.expect("an entry");
+        let (path, copy) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().expect("its type").is_dir() {
+            copy_by_links(&path, &copy);
+        } else {
+            std::fs::hard_link(&path, &copy).expect("a second name");
+        }
+    }
+}
+
+/// A stopped data root that was copied by hard links starts no daemon, whatever installation the start brings, and the
+/// answer names the file, how many names it has and what helps. Once the copy is gone the same start goes on. Rejects the
+/// answer that sends a user to install again, a start beside a second name, and a refusal that outlives it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_beside_a_copy_by_hard_links_names_the_file_until_the_copy_is_gone() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let data = root_path.join("data");
+    let installed = ["first", "anew"].map(|name| root_path.join(name));
+    let [digest, same] = installed.each_ref().map(|dir| write_bound_payload(dir));
+    assert_eq!(digest, same, "one release, installed twice");
+    let from = |dir: &Path| {
+        let dir = dir.to_str().expect("payload path");
+        run(
+            &data,
+            &[
+                "start",
+                "--payload-dir",
+                dir,
+                "--payload-manifest-digest",
+                &digest,
+            ],
+        )
+    };
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    assert_result(
+        &from(&installed[0]).json(),
+        "start",
+        true,
+        "running",
+        "started",
+    );
+    assert_eq!(run(&data, &["stop"]).code, 0);
+    janitor.active = false;
+
+    let (own, copy) = (data.join("eidnara"), root_path.join("copy"));
+    copy_by_links(&own, &copy);
+    let profile = own.join("lifecycle/current-profile.json");
+    for dir in &installed {
+        let refused = from(dir);
+        let answer = refused.json();
+        assert_eq!(refused.code, 1);
+        assert_result(
+            &answer,
+            "start",
+            false,
+            "stopped",
+            "file_has_multiple_names",
+        );
+        assert_eq!(answer["remediation"], "remove_other_names");
+        let check = &answer["checks"][0];
+        assert_eq!(check["id"], "artifact.current_generation");
+        assert_eq!(check["reason"], "file_has_multiple_names");
+        assert_eq!(
+            cause_of(&refused, &profile),
+            "2 names; remove the others, a reinstall does not help"
+        );
+        // A backup waits for these words ahead of its copy.
+        assert_result(
+            &run(&data, &["status"]).json(),
+            "status",
+            false,
+            "stopped",
+            "not_running",
+        );
+    }
+    std::fs::remove_dir_all(&copy).expect("the copy goes");
+    janitor.active = true;
+    assert_result(
+        &from(&installed[0]).json(),
+        "start",
+        true,
+        "running",
+        "started",
+    );
+    wait_for_log_line(&data, "search lifecycle admission closed");
+    assert_result(
+        &run(&data, &["status"]).json(),
+        "status",
+        true,
+        "running",
+        "healthy",
+    );
+}
+
+/// Each file that a start refuses for a second name is named in its answer: the daemon's log, the record of each selected
+/// payload, and a file of the payload itself where the start brings none. One that brings the payload makes that file
+/// anew, and the other name keeps the old one. Under a running daemon a restart copies nothing and leaves it as it is.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn each_file_that_a_start_refuses_for_a_second_name_is_named_in_its_answer() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let data = root_path.join("data");
+    let payload = root_path.join("payload");
+    let digest = write_bound_payload(&payload);
+    let named = ["--payload-manifest-digest", digest.as_str()];
+    let whole = [
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+        named[0],
+        named[1],
+    ];
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let ask = |command: &str, with: &[&str]| run(&data, &[&[command], with].concat());
+    let starts = |with: &[&str]| {
+        assert_result(
+            &ask("start", with).json(),
+            "start",
+            true,
+            "running",
+            "started",
+        );
+    };
+    starts(&whole);
+    assert_eq!(run(&data, &["stop"]).code, 0);
+
+    let lifecycle = data.join("eidnara/lifecycle");
+    let generation = lifecycle.join("generations").join(current_digest(&data));
+    let notices = generation.join("payload/notices.txt");
+    let manifest = generation.join("manifest.json");
+    let log = coordination_dir(&data).join("eidnara.log");
+    let other = root_path.join("other");
+    let refused = |file: &Path, state: &str, command: &str, with: &[&str]| {
+        std::fs::hard_link(file, &other).expect("a second name");
+        let refused = ask(command, with);
+        let answers = if command == "probe" {
+            "status"
+        } else {
+            command
+        };
+        let answer = refused.json();
+        assert_result(&answer, answers, false, state, "file_has_multiple_names");
+        assert_eq!(answer["remediation"], "remove_other_names");
+        cause_of(&refused, file);
+        std::fs::remove_file(&other).expect("the other name goes");
+        answer
+    };
+    for (file, with) in [
+        (&log, &whole[..]),
+        (&lifecycle.join("current-profile.json"), &whole[..]),
+        (&notices, &named[..]),
+        (&manifest, &named[..]),
+    ] {
+        refused(file, "stopped", "start", with);
+        let restarted = refused(file, "stopped", "restart", with);
+        assert_eq!(effects(&restarted), (false, false));
+    }
+    // A selector of another owner is read at each start that brings a payload.
+    let search = lifecycle.join("search-profile.json");
+    std::fs::copy(lifecycle.join("current-profile.json"), &search).expect("a second selector");
+    refused(&search, "stopped", "start", &whole);
+    std::fs::remove_file(&search).expect("the selector goes");
+
+    std::fs::hard_link(&notices, &other).expect("a second name");
+    starts(&whole);
+    std::fs::write(&other, b"another day..").expect("a write at the other name");
+    assert_eq!(std::fs::read(&notices).expect("notices"), b"bound notices");
+    std::fs::remove_file(&other).expect("the other name goes");
+
+    let daemon = daemon_id(&data);
+    let restarted = refused(&notices, "running", "restart", &whole);
+    assert_eq!(effects(&restarted), (false, false));
+    for command in ["start", "probe"] {
+        refused(&manifest, "running", command, &named);
+    }
+    assert_eq!(daemon_id(&data), daemon, "no command ended the daemon");
+    assert_result(
+        &ask("probe", &named).json(),
+        "status",
+        true,
+        "running",
+        "healthy",
+    );
+}
+
+/// A daemon opens no store beside a second name of one of its files, and its log names that file and how many names it has
+/// for each of them. For the record of the Kernel store the line does not offer to remove the record, which gives commits
+/// up. The store opens once the name is gone, for an open that is tried again without another start.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_store_beside_a_second_name_stays_closed_and_the_log_names_the_file() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let data = root_path.join("data");
+    let payload = root_path.join("payload");
+    write_payload(&payload);
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let start = || {
+        let payload = payload.to_str().expect("payload path");
+        let started = run(&data, &["start", "--payload-dir", payload]);
+        assert_result(&started.json(), "start", true, "running", "started");
+    };
+    start();
+    let context = data.join("eidnara/context");
+    wait_for_log_line(&data, "search lifecycle admission closed");
+    let lease_in = |dir: &Path| {
+        let files = std::fs::read_dir(dir).expect("a directory of a lease");
+        let mut files = files.map(|entry| entry.expect("an entry").path());
+        files
+            .find(|path| path.extension().is_some_and(|end| end == "lease"))
+            .expect("a lease")
+    };
+    let kernel = context.join("kernel");
+    let other = root_path.join("other");
+    for (file, words, is_tried_again) in [
+        (context.join("store.db"), "store open failed: ", false),
+        (lease_in(&context), "store open failed: ", false),
+        (
+            kernel.join("acknowledged-commits"),
+            "kernel store open failed after ",
+            false,
+        ),
+        (
+            kernel.join("purge-intent.jsonl"),
+            "kernel store open attempt failed: ",
+            true,
+        ),
+        (
+            lease_in(&kernel.join("leases")),
+            "kernel store open attempt failed: ",
+            true,
+        ),
+    ] {
+        assert_eq!(run(&data, &["stop"]).code, 0);
+        std::fs::hard_link(&file, &other).expect("a second name");
+        let log = coordination_dir(&data).join("eidnara.log");
+        std::fs::write(&log, b"").expect("an empty log");
+        start();
+        let line = wait_for_log_line(&data, words);
+        let quoted = format!("{file:?} has 2 names and must have one: remove the others\n");
+        let plain = format!("{} has 2 names; ", file.display());
+        assert!(line.ends_with(&quoted) || line.contains(&plain), "{line}");
+        assert!(!line.contains("gives up the commits"), "{line}");
+        std::fs::remove_file(&other).expect("the other name goes");
+        if is_tried_again {
+            wait_for_log_line(&data, "kernel store opened after ");
+        }
+    }
+    assert_eq!(run(&data, &["stop"]).code, 0);
+    start();
+    assert_result(
+        &run(&data, &["status"]).json(),
+        "status",
+        true,
+        "running",
+        "healthy",
     );
 }
 

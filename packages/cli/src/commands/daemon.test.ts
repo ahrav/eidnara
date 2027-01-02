@@ -16,6 +16,7 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
+import { rootThatChecksNames, secondNameText } from "@eidnara/opencode/testing/second-name";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -286,6 +287,66 @@ describe("daemon command contract", () => {
         writeFileSync(join(scratch, "unmounted/eidnara/context/store.db"), "");
         for (const command of ["start", "restart"] as const)
             expect(await printed(linked, command)).not.toContain("Eidnara found");
+    });
+
+    // Rejects the answer that sends a user to install again, one without the file, and a doctor that only says `stopped`.
+    test("start, restart and doctor name the file that has a second name, and go on once that is gone", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "second-name-")));
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const store = rootThatChecksNames(root);
+        const asked = async (...args: string[]) => {
+            const h = harness(result);
+            h.dependencies.env = { XDG_DATA_HOME: root };
+            h.dependencies.createPolicy = () => store.policy();
+            const code = await runDaemonCommand(args, h.dependencies);
+            expect(h.stderr).toEqual([]);
+            return { code, lines: h.stdout.join("\n").split("\n") };
+        };
+        const other = store.link(store.files.profile);
+        for (const command of ["start", "restart", "doctor"]) {
+            const { code, lines } = await asked(command);
+            expect(code).toBe(1);
+            expect(lines.slice(0, 3)).toEqual([
+                `Daemon ${command}: stopped (file_has_multiple_names)`,
+                secondNameText(store.files.profile),
+                "Remediation: remove_other_names",
+            ]);
+            const json = JSON.parse((await asked(command, "--json")).lines.join("\n"));
+            expect(json).toMatchObject({
+                ok: false,
+                state: "stopped",
+                reason: "file_has_multiple_names",
+                remediation: "remove_other_names",
+            });
+            expect(JSON.stringify(json)).not.toContain(root);
+        }
+        // A backup waits for these words.
+        expect((await asked("status")).lines[0]).toBe("Daemon status: stopped (not_running)");
+        rmSync(other);
+        expect((await asked("doctor")).lines[0]).toBe("Daemon doctor: stopped (not_running)");
+        for (const command of ["start", "restart"]) {
+            const { code, lines } = await asked(command);
+            expect([code, lines[0]]).toEqual([0, `Daemon ${command}: running (started)`]);
+        }
+    });
+
+    test("the check of a running daemon whose files have other names fails for these, also where its store is well", async () => {
+        const named = result("doctor", {
+            ok: false,
+            reason: "file_has_multiple_names",
+            remediation: "remove_other_names",
+            checks: [
+                { id: "readiness.storage", status: "pass", reason: "healthy", remediation: null },
+            ],
+        });
+        expect(
+            await daemonStorageCheck(async () => ({ ...named, obstacle: "What is known." })),
+        ).toEqual({
+            status: "fail",
+            reason: "file_has_multiple_names",
+            message:
+                "No daemon can start (file_has_multiple_names). What is known. Remediation: remove_other_names.",
+        });
     });
 
     // Rejects a notice that waits for a word which the stop of a daemon that somebody stopped ahead never says, and one that

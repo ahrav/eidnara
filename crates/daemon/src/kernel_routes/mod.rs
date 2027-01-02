@@ -507,20 +507,45 @@ fn open_failure_kind(error: KernelError) -> UnavailableKind {
 /// The log's line for the first failed attempt to open the store under `root`, which is tried again for `window`.
 async fn open_attempt_line(root: &Path, window: Duration, error: KernelError) -> String {
     format!(
-        "daemon: kernel store open attempt failed: {error}; trying again for up to {}s{}",
+        "daemon: kernel store open attempt failed: {error}; trying again for up to {}s{}{}",
         window.as_secs(),
-        unwritable_files(root, error).await
+        unwritable_files(root, error).await,
+        files_with_other_names(root, error).await
     )
 }
 
-/// [`open_failure_line`] with what [`unwritable_files`] adds at its end.
+/// [`open_failure_line`] with what [`unwritable_files`] and [`files_with_other_names`] add at its end. Beside the latter
+/// it leaves `by` out, whose way on gives up the commits of the record.
 async fn last_failure_line(
     root: &Path,
     elapsed: Duration,
     error: KernelError,
     by: Option<[PathBuf; 2]>,
 ) -> String {
-    open_failure_line(root, elapsed, error, by) + &unwritable_files(root, error).await
+    let named = files_with_other_names(root, error).await;
+    let by = by.filter(|_| named.is_empty());
+    open_failure_line(root, elapsed, error, by) + &unwritable_files(root, error).await + &named
+}
+
+/// What a line adds at its end for each file of the store that has other names, as a copy by hard links gives it some: the
+/// store refuses its record, its journal of purges and its lease then. The calls run on the blocking pool.
+async fn files_with_other_names(root: &Path, error: KernelError) -> String {
+    use std::os::unix::fs::MetadataExt as _;
+    if !matches!(error, KernelError::Io | KernelError::Inconclusive) {
+        return String::new();
+    }
+    let directories = [root.to_path_buf(), root.join("leases")];
+    let look = move || {
+        let listed = directories.iter().flat_map(std::fs::read_dir).flatten();
+        let named = listed.flatten().filter_map(|entry| {
+            let (path, found) = (entry.path(), entry.metadata().ok()?);
+            let names = found.nlink();
+            let line = format!("; {path:?} has {names} names and must have one: remove the others");
+            (found.is_file() && names > 1).then_some(line)
+        });
+        named.collect()
+    };
+    tokio::task::spawn_blocking(look).await.unwrap_or_default()
 }
 
 /// What a line adds at its end behind an open that answered [`KernelError::Io`]: each regular file among

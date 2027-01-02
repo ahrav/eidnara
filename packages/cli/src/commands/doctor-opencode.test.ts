@@ -31,6 +31,7 @@ import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
+import { rootThatChecksNames, secondNameText } from "@eidnara/opencode/testing/second-name";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
@@ -1595,6 +1596,30 @@ describe("doctor OpenCode read-only checks", () => {
             process.chdir(originalCwd);
             confirmSpy.mockRestore();
             textSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it("fails for a file whose second name lets no daemon start and names it, until that name is gone", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const store = rootThatChecksNames(realpathSync(makeTempDir("eidnara-doctor-data-")));
+        const create = spyOn(hostLifecycle, "createManagedLifecyclePolicy");
+        create.mockImplementation(() => store.policy());
+        const { errors, restore } = captureDoctorLog();
+        try {
+            const other = store.link(store.files.log);
+            expect(await runDoctor({ cwd, daemonStorage: observeDaemonStorage() })).toBe(1);
+            expect(errors.splice(0)).toEqual([
+                `No daemon can start (file_has_multiple_names). ${secondNameText(store.files.log)} Remediation: remove_other_names.`,
+            ]);
+            rmSync(other);
+            expect(await runDoctor({ cwd, daemonStorage: observeDaemonStorage() })).toBe(0);
+            expect(errors).toEqual([]);
+        } finally {
+            create.mockRestore();
             restore();
         }
     });

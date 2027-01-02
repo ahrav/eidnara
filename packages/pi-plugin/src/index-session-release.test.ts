@@ -58,6 +58,7 @@ import {
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
+import { rootThatChecksNames, secondNameText } from "@eidnara/opencode/testing/second-name";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
@@ -8253,6 +8254,33 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             create.mockRestore();
             setSessionOutdated(false);
+        }
+    });
+
+    it("a session over a data root that was copied by hard links names the file, and asks for no new install", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-second-name-")));
+        tempRoots.push(root);
+        const store = rootThatChecksNames(root);
+        store.link(store.files.profile);
+        const policy = store.policy();
+        // The process keeps a policy that has a launch target, and later tests share this process.
+        const create = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: false,
+            demandStart: policy.demandStart.bind(policy),
+            obstacle: policy.obstacle.bind(policy),
+        } as unknown as hostLifecycle.HostLifecyclePolicy);
+        try {
+            const { agentEnd } = await agentEndHandler();
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            const notice =
+                "Eidnara is off in this process: its daemon did not start (file_has_multiple_names). Suggested fix: " +
+                `remove other names. ${secondNameText(store.files.profile)} Run \`eidnara doctor --harness pi\` for details.`;
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([[notice, "warning"]]);
+            expect(store.asked()).toEqual(["start"]);
+        } finally {
+            create.mockRestore();
         }
     });
 

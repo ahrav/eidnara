@@ -53,7 +53,7 @@ else: `unsupported_install_layout` (`crates/daemon/src/bin/eidnara-host.rs#remed
 `local_embeddings_starting` (`crates/daemon/src/bin/eidnara-host.rs:202`), and
 `local_embeddings_degraded` (`:206`).
 
-The list held 31 entries at that survey and holds 37 today. The six that came
+The list held 31 entries at that survey and holds 38 today. The seven that came
 later were surveyed on their own, by name. `connections_full` comes from
 `cmd_start`, `stop_phase` and `cmd_restart` in
 `crates/daemon/src/bin/eidnara-host.rs`, where the daemon answered an
@@ -63,6 +63,9 @@ authenticated connect that each of its connections is taken. `data_dir_too_long`
 socket path fits no Unix socket address, the second for a root, or a directory on
 the way to it, that the rule of owner, mode and link refuses or whose open the
 system denies, and for a root that the environment spells with a `..` component.
+`file_has_multiple_names` comes from `generation_failure` in the same file,
+for a payload file, a record that selects one, or the daemon's log with a link
+count above 1.
 `kernel_ingestion_fail_closed` comes from `cmd_status` in the same file, and so
 does `kernel_unavailable`, where the running daemon reports an open first store
 beside a Kernel store that this build cannot use. `kernel_starting` has no Rust site

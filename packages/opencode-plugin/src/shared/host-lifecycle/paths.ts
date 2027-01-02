@@ -324,6 +324,32 @@ export function holdsFinishedCopy(dataRoot: string): boolean {
     }
 }
 
+/**
+ * A file that a start refuses for its other names, and how many names it has. Each start refuses the daemon's log and the
+ * records that select a payload; one with the installed package copies a file of the payload itself anew. The launcher
+ * names the file on a standard error that nobody here reads.
+ */
+export function fileWithOtherNames(dataRoot: string) {
+    const store = lifecycleDirPath(dataRoot);
+    const profiles = ["current", "search", "vector"].map((of) => `${of}-profile.json`);
+    const always = profiles.map((name) => path.join(store, name));
+    always.push(path.join(coordinationDirPath(dataRoot), "eidnara.log"));
+    try {
+        const profile = readFileSync(path.join(store, "current-profile.json"), "utf8");
+        const { current } = JSON.parse(profile);
+        const payload = path.join(store, "generations", current);
+        const files = readdirSync(payload, { recursive: true }) as string[];
+        for (const file of [...always, ...files.map((name) => path.join(payload, name))]) {
+            const stat = lstatSync(file, { throwIfNoEntry: false });
+            if (stat?.isFile() && stat.nlink > 1)
+                return { file, names: stat.nlink, stopsEach: always.includes(file) };
+        }
+    } catch {
+        // No payload is selected, or none that this user can read.
+    }
+    return undefined;
+}
+
 export function runtimeDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), hostRelease.layout.runtime_directory);
 }

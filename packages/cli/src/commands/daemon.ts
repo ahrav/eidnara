@@ -267,7 +267,10 @@ export async function daemonStorageCheck(
         result.checks.find((entry) => entry.id === "readiness.storage") ??
         result.checks.find(isMissingReport);
     // What another build's daemon says of its store is no answer for a harness of this install, which that daemon keeps out.
-    const isAnother = !result.ok && unconfirmedDaemon(result.state, result.reason) !== undefined;
+    const isAnother =
+        !result.ok &&
+        (unconfirmedDaemon(result.state, result.reason) !== undefined ||
+            result.reason === "file_has_multiple_names");
     if (isAnother) return unreportedDaemon(result);
     if (check === undefined) return result.ok ? undefined : unreportedDaemon(result);
     const lead = isMissingReport(check) ? "The daemon runs but gave no report. " : "";

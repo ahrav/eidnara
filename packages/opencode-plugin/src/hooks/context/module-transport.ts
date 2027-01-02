@@ -426,7 +426,10 @@ export function createLazyManagedDemandStart(
     options: LazyManagedDemandStartOptions,
 ): ManagedDemandStart {
     let policy: ReturnType<typeof createManagedLifecyclePolicy> | undefined;
+    /** The refusal of a file for its other names. It was told, and each start ends so until they are gone. */
+    let held: ManagedDemandResult | undefined;
     const start: ManagedDemandStart = async (request): Promise<ManagedDemandResult> => {
+        if (held && policy?.isHeldByNames()) return held;
         // The caller's time runs from here. Preparation is synchronous and can outlast it, as where a busy disk syncs the launcher's copy; `demandStart` then begins the start and lets the caller go.
         const cameAt = performance.now();
         const attempt = policy?.hasLaunchTarget
@@ -494,7 +497,7 @@ export function createLazyManagedDemandStart(
                 if (notice !== undefined) options.onNetworkNotice?.(notice);
             }
         }
-        return {
+        const answer: ManagedDemandResult = {
             ok: outcome.result.ok,
             reason: outcome.result.reason,
             state: outcome.result.state,
@@ -507,6 +510,9 @@ export function createLazyManagedDemandStart(
                 ? {}
                 : { authenticatedDaemonId: outcome.authenticatedDaemonId }),
         };
+        const isOfNames = answer.reason === "file_has_multiple_names" && answer.state === "stopped";
+        held = isOfNames ? answer : undefined;
+        return answer;
     };
     start.reportRefusedRoot = (obstacle) => {
         const reason = "data_dir_insecure";

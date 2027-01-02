@@ -44,7 +44,7 @@ mod spawn;
 
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -208,6 +208,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "unsupported_install_layout" => Some("use_supported_install_layout"),
         "unsupported_state_schema" => Some("align_versions"),
         "native_payload_invalid" => Some("reinstall_eidnara"),
+        "file_has_multiple_names" => Some("remove_other_names"),
         "native_payload_missing" => Some("install_native_payload"),
         "insufficient_storage" => Some("free_storage"),
         "native_probe_unavailable" | "kernel_ingestion_fail_closed" => Some("run_daemon_restart"),
@@ -1693,8 +1694,6 @@ fn refused(refusal: Refusal, cause: impl std::fmt::Display, path: &Path) -> Refu
 
 /// What one look reads at `path`, a link itself included: its type, its owner and its mode.
 fn stands_at(path: &Path) -> Option<String> {
-    use std::os::unix::fs::MetadataExt as _;
-
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_LOOK_GATE");
     let entry = std::fs::symlink_metadata(path).ok()?;
@@ -1814,12 +1813,16 @@ fn staged_payloads() -> PathBuf {
 }
 
 /// The words for a failed step of the generation store. An invalid payload's bounded detail, which names no file, goes
-/// to standard error.
+/// to standard error, and so does a file that has other names.
 fn generation_failure(error: &GenerationError) -> (&'static str, &'static str) {
     match error {
         GenerationError::InsufficientStorage => ("stopped", "insufficient_storage"),
         GenerationError::NativePayloadInvalid { detail } => {
             refused(INVALID_PAYLOAD, detail, &staged_payloads())
+        }
+        GenerationError::OtherNames(path, names) => {
+            let cause = format!("{names} names; remove the others, a reinstall does not help");
+            refused(("stopped", "file_has_multiple_names"), cause, path)
         }
         GenerationError::UnsupportedStateSchema => ("stopped", "unsupported_state_schema"),
         GenerationError::Instance(inner) => instance_failure(inner),
@@ -2464,6 +2467,14 @@ fn start_phase(
     ) {
         Ok(child) => child,
         Err(error) => {
+            // The log is opened ahead of all else, and refused where it has other names.
+            if let Ok(log) = std::fs::symlink_metadata(&log_path)
+                && log.is_file()
+                && log.nlink() > 1
+            {
+                let named = GenerationError::OtherNames(log_path, log.nlink());
+                return resolved_but_failed("stopped", generation_failure(&named).1);
+            }
             // The result reason vocabulary is closed, so the cause goes to stderr.
             match &error.child_error {
                 Some(child) => errln!("eidnara-host: {} ({child})", error.message),

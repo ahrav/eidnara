@@ -64,6 +64,7 @@ export const REMEDIATIONS = [
     "inspect_local_embeddings",
     "install_native_payload",
     "reinstall_eidnara",
+    "remove_other_names",
     "report_bug",
     "restart_with_supported_harness",
     "run_daemon_restart",
