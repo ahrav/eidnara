@@ -79,7 +79,11 @@ function source(
 type Reply = (body: Record<string, unknown>) => unknown;
 
 /** A transport that answers each method from a queue of scripted replies and records every body. */
-function fakeTransport(replies: Record<string, Reply[]>): {
+function fakeTransport(
+    replies: Record<string, Reply[]>,
+    /** What a `transform.applied` waits for ahead of its send, as for its place in the session's lane. */
+    lane: Promise<void> = Promise.resolve(),
+): {
     client: RustModeModuleClient;
     calls: { method: string; body: Record<string, unknown> }[];
     /** The boundary of each `transform.applied`. The daemon records each, but for one that `replies` has an answer to. */
@@ -96,6 +100,10 @@ function fakeTransport(replies: Record<string, Reply[]>): {
             async call({ method, body, signal }) {
                 const record = body as Record<string, unknown>;
                 if (method === "transform.applied") {
+                    // Like the real one, it sends no call whose signal has ended while the call waited for its place.
+                    await lane;
+                    if (signal?.aborted)
+                        throw new HostCallError("not_sent", "the call was aborted", "aborted");
                     confirmations.push(record.boundary);
                     const answer = replies[method]?.shift();
                     return answer ? answer(record) : { recorded: true };
@@ -487,9 +495,9 @@ describe("transform session client over plain data", () => {
             { mid: "m9", sequence: 4 },
         ];
         /** A session over ten messages, and what the daemon confirmed to its source. */
-        function told(replies: Record<string, Reply[]>) {
+        function told(replies: Record<string, Reply[]>, lane?: Promise<void>) {
             const host = plainHost(10);
-            const transport = fakeTransport(replies);
+            const transport = fakeTransport(replies, lane);
             const client = createTransformSessionClient({ moduleClient: transport.client });
             const admission = new TransformCaptureAdmission();
             const confirmed: unknown[] = [];
@@ -598,9 +606,48 @@ describe("transform session client over plain data", () => {
                     },
                 ],
             });
-            await send({ turn: turn.signal });
+            // The answer is applied, and the receipt of its note has stopped the turn.
+            expect(await send({ turn: turn.signal })).toMatchObject({
+                kind: "applied",
+                boundary: m7,
+            });
+            expect(turn.signal.aborted).toBe(true);
             expect(confirmations).toEqual([]);
             expect(confirmed).toEqual([]);
+        });
+
+        // Rejects a word that goes by the turn as it stood where the call was made: the transport sends the calls of
+        // a session one behind the other, and a turn that is stopped while the word waits for its place has sent no
+        // request.
+        it("goes out for no answer whose turn was stopped while the word waited for its place", async () => {
+            const turn = new AbortController();
+            const lane = Promise.withResolvers<void>();
+            const { send, confirmed, confirmations } = told(
+                { "transform.boundary": [() => ({ anchors: [] })], transform: [foldReply(m7)] },
+                lane.promise,
+            );
+            expect(await send({ turn: turn.signal })).toEqual({ kind: "applied", boundary: m7 });
+            turn.abort();
+            lane.resolve();
+            await Bun.sleep(0);
+            expect(confirmations).toEqual([]);
+            expect(confirmed).toEqual([]);
+        });
+
+        // Rejects a client that tells nothing of an answer with a note: the word goes out once the note's receipt
+        // has come, within the request's wait for it.
+        it("goes out for an answer with a note once the receipt of the note has come", async () => {
+            const noted: Reply = (body) => ({
+                ...(foldReply(m7)(body) as Record<string, unknown>),
+                note_deliveries: [{ transform_pass_id: "pass-1" }],
+            });
+            const { send, confirmations } = told({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [noted],
+                "transform.ack": [() => ({ ok: true })],
+            });
+            expect(await send()).toMatchObject({ kind: "applied", boundary: m7 });
+            expect(confirmations).toEqual([m7]);
         });
     });
 
@@ -903,8 +950,8 @@ describe("transform session client over plain data", () => {
             await Bun.sleep(0);
             expect(transport.confirmations).toEqual([]);
         }
-        // No place to begin at: an anchor that the array does not hold, which one walk tells, and one beside an anchor
-        // that is in use.
+        // No place to begin at: an anchor that the array does not hold, which one walk tells, one beside an anchor that
+        // is in use, and a page whose `in_use` has another form than `false`.
         const gone = { mid: "gone", sequence: 1 };
         for (const anchors of [[{ ...gone, in_use: false }], [unused, gone]]) {
             const host = plainHost(6);
@@ -4449,7 +4496,9 @@ describe("a request that the daemon does not answer", () => {
         held.resolve({ ok: true });
         await Bun.sleep(5);
         expect(acked()).toEqual(["pass-1", "pass-2"]);
-        expect(confirmations).toEqual([{ mid: "m8", sequence: 1 }]);
+        // The receipts came behind the request's wait, where the pass stands for its turn no longer: no word goes
+        // out, and the next request's declaration says it.
+        expect(confirmations).toEqual([]);
     });
 
     it("places no other call where the turn ends during the wait", async () => {
@@ -5471,8 +5520,8 @@ describe("an answer with a placeholder in the place of the history", () => {
         for (const [texts, words] of [
             [[history(row("1-2", "told"), row("3-4", ESCAPED))], 0],
             [[history(row("1-2", ESCAPED), row("3-4", "told"))], 1],
-            [[history(row("1-2", "told")), since(row("3-4", "told"), row("5-6", ESCAPED))], 0],
-            [[history(row("1-2", "told"), row("3-4", ESCAPED)), since(row("5-6", "told"))], 1],
+            [[history(row("1-2", "told")), since(row("3-3", "told"), row("4-4", ESCAPED))], 0],
+            [[history(row("1-2", "told"), row("3-3", ESCAPED)), since(row("4-4", "told"))], 1],
         ] as [string[], number][]) {
             const told = talk(6, [answer(texts)]);
             expect(await told.send()).toEqual({ kind: "applied", boundary: AT });

@@ -3392,10 +3392,16 @@ export function createTransformSessionClient(
                 // The daemon is told that the answer is in use, so that a walk of the consumer's next process is given its
                 // boundary. The turn does not wait for the word, which goes out behind the receipts of the pass's notes,
                 // and where it is lost, the next request's declaration says the same. No word goes out for a turn that
-                // is stopped by then, whose answer went into no request, nor for an output that has a placeholder in the
-                // place of the history or of the newest summary in it, which the boundary ends.
-                const isTold = !isWithoutHistory && !lacksNewestSummary(m0, m1);
-                if (nextBoundary && !isDeclared && isTold) {
+                // is stopped by then, whose answer went into no request: the call goes by the turn's signal, as a note's
+                // receipt does, so a word that waits for its place in the session's lane is given up with the turn. None
+                // goes out for an output that has a placeholder in the place of the history or of the newest summary in
+                // it, which the boundary ends; the history is read for that only where a word is to go out.
+                if (
+                    nextBoundary &&
+                    !isDeclared &&
+                    !isWithoutHistory &&
+                    !lacksNewestSummary(m0, m1)
+                ) {
                     const named = nextBoundary;
                     deliveries.confirm = async () => {
                         if (source.turn?.aborted) return;
@@ -3411,6 +3417,7 @@ export function createTransformSessionClient(
                                 },
                                 expectedPerson: { name: person },
                                 timeoutMs: DISCOVERY_BUDGET_MS,
+                                ...(source.turn ? { signal: source.turn } : {}),
                             });
                             if (isRecord(answer) && answer.recorded === true)
                                 source.confirmed?.(named);
@@ -3683,10 +3690,14 @@ export function createTransformSessionClient(
             return execute(sessionId, source, lease)
                 .finally(lease.release.bind(lease))
                 .then(async (plan) => {
-                    const delivery = deliverTransformNotes(options.moduleClient, plan, source.turn);
-                    // The transport sends the calls of a session one behind the other, and the request waits for the
-                    // notes' receipts alone: the word that the answer was applied goes out behind them.
-                    void delivery.catch(() => undefined).then(() => plan.confirm?.());
+                    let hasReceipts = false;
+                    const delivery = deliverTransformNotes(
+                        options.moduleClient,
+                        plan,
+                        source.turn,
+                    ).finally(() => {
+                        hasReceipts = true;
+                    });
                     // The request goes out with the notes behind the ninety seconds of a wait too, so the daemon is told
                     // of each of them all the same, and would give it once more otherwise. Nobody waits for that.
                     const end =
@@ -3696,6 +3707,11 @@ export function createTransformSessionClient(
                                   Math.max(0, Math.ceil(plan.until - performance.now())),
                               );
                     await untilAborted(delivery, end).catch(() => undefined);
+                    // The transport sends the calls of a session one behind the other, and the request waits for the
+                    // notes' receipts alone: the word that the answer was applied goes out behind them. It goes out from
+                    // here, while the pass still stands for its turn and a stop reaches the word. Where the receipts come
+                    // only behind the request's wait for them, no word goes out.
+                    if (hasReceipts) void plan.confirm?.();
                     return plan.outcome;
                 });
         },

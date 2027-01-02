@@ -103,10 +103,12 @@ export function lacksNewestSummary(m0: string, m1: string): boolean {
     const end = "\n</new-history_segments>\n</session-history-since>";
     let told = since.slice(0, -end.length);
     if (!since.endsWith(end)) {
-        const at = m0.lastIndexOf("<session-history>");
-        const close = at < 0 ? -1 : m0.indexOf("</session-history>", at);
-        if (close < 0) return at >= 0 || isPlaceholder(m0);
-        told = m0.slice(at, close).trimEnd();
+        // The block's own closing tag is the last one, since the daemon escapes what follows it. A mask can have taken
+        // the opening tag along, and a block that begins behind the last closing tag has lost its end.
+        const close = m0.lastIndexOf("</session-history>");
+        if (close < m0.lastIndexOf("<session-history>")) return true;
+        if (close < 0) return isPlaceholder(m0);
+        told = m0.slice(0, close).trimEnd();
     }
     return UNREAD_SUMMARY.test(told.slice(told.lastIndexOf("\n## ") + 1));
 }

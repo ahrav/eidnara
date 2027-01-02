@@ -113,6 +113,9 @@ describe("the blocks that tell a session's history", () => {
             ["<session-history></session-history>", "", false],
             [PLACEHOLDER, "", true],
             [`<session-history>\n${TOLD} [masked]`, "", true],
+            // A mask has taken the opening tag along, and the block's end stands.
+            [`It quotes [masked]\n${LOST}\n</session-history>`, "", true],
+            [`It quotes [masked]\n${TOLD}\n</session-history>`, "", false],
         ] as const)
             expect([first, second, lacksNewestSummary(first, second)]).toEqual([
                 first,

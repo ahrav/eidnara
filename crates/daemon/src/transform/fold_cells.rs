@@ -639,6 +639,12 @@ async fn a_deferred_revert_names_only_the_boundary_that_still_stands() {
         assert_eq!(durable(&store).2, before.2);
         assert_eq!(durable(&store).1.revert_epoch, before.1.revert_epoch);
 
+        // No word is recorded that an answer which named the fold above the cut was applied, though that fold was in
+        // use ahead of it.
+        let (mid, sequence) = F2.unwrap();
+        let word = store.confirm_applied_boundary(session(), mid, sequence, None);
+        assert_eq!(word.unwrap(), Some(false), "{id}");
+
         // A consumer that lost the response can only rediscover the same safe prefix, even
         // after a restart. A cached declaration above it must not clear the pending proof.
         drop(handler);
@@ -653,10 +659,6 @@ async fn a_deferred_revert_names_only_the_boundary_that_still_stands() {
         let after_restart = durable(&store);
         let stale = call(&handler, body(&["m4", "m5"], declared(F2))).await;
         assert_eq!(stale["status"], "boundary_unknown", "{id}: {stale}");
-        // Nor is a word recorded that an answer which named it was applied, though it was in use ahead of the cut.
-        let (mid, sequence) = F2.unwrap();
-        let word = store.confirm_applied_boundary(session(), mid, sequence, None);
-        assert_eq!(word.unwrap(), Some(false), "{id}");
         assert_eq!(durable(&store), after_restart);
 
         let again = call(&handler, switched).await;
