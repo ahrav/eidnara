@@ -482,13 +482,16 @@ async function harnessAnswers(
     return answers;
 }
 
-/** Every text of the result of the call `id`, in order, and behind them a word of ours where it is marked as an error. */
+/**
+ * Every text of the result of the call `id`, in order, and behind them a word of ours where it is marked as an error. Of
+ * an error the harness joins the texts by line feeds, and an answer's own line holds none.
+ */
 export function textsOf(messages: unknown, id: string): string[] {
     const { content = [], is_error } =
         blocks(messages).find(({ tool_use_id }) => tool_use_id === id) ?? {};
     const texts =
         typeof content === "string" ? [content] : content.map(({ text, type }) => text ?? type);
-    return is_error ? [...texts, "MARKED AS AN ERROR"] : texts;
+    return is_error ? [...texts.join("\n").split("\n"), "MARKED AS AN ERROR"] : texts;
 }
 
 /**
@@ -648,7 +651,7 @@ type Ask = readonly [operation: string, input: object, written?: object];
 /**
  * Prints the table and returns whether the model was given each line of the native host's whole. The rows of the import
  * asked whole, which is past the harness's own bound, are printed and not judged: a launch of version 1 has no pieces, so
- * neither way reaches the model there. Each row begins with the word that the native host is to be given. The daemon is
+ * neither way brings the record there. Each row begins with the word that the native host is to be given. The daemon is
  * stopped behind it.
  */
 async function table(host: PayloadHost, launcher: string, dataRoot: string, env: Env) {
@@ -746,7 +749,7 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
     for (const [at, input] of [imported, { ...imported, from: 0 }].entries()) {
         const word = at === 0 ? "content: that import" : "malformed_request: its piece from 0";
         const answer = await older.ask("read", { source: "memory", ...input });
-        show(`${word} under version 1`, answer, neither[at] ?? []);
+        held.push(show(`${word} under version 1`, answer, neither[at] ?? []) || at === 0);
     }
     older.end();
     await again(`${register} --scan-bound 1`);

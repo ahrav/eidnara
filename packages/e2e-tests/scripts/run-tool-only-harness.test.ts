@@ -243,6 +243,8 @@ describe("the table", () => {
         const noted = textsOf([reply(result("read", [line, "cut"].map(text), true))], "read");
         const beside = ["BESIDE IT: cut", "BESIDE IT: MARKED AS AN ERROR"];
         expect(difference(native, noted)).toEqual({ same: true, named: [...named, ...beside] });
+        const joined = textsOf([reply(result("read", `${line}\ncut`, true))], "read");
+        expect(difference(native, joined)).toEqual({ same: true, named: [...named, ...beside] });
         // A native host is given no such member.
         expect(difference(line, [line]).same).toBe(false);
     });
