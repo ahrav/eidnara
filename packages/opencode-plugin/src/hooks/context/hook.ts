@@ -34,6 +34,7 @@ import {
     type KernelStoreRefusal,
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
+    withLastForm,
 } from "../../shared/host-lifecycle/start-notice";
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
@@ -1662,6 +1663,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
+    const unwrittenNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unlistedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unresolvedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -2090,7 +2093,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ? noticeOwn(answerNoticed, sessionId, noAnswerNotice)
             : without?.isNotUp && noticeOwn(memoryNoticed, sessionId, notUpNotice);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
-        if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
+        // But for one that refuses the session, or each of its requests.
+        const isRefused =
+            outcome.kind === "declined" &&
+            (outcome.refusedFor || outcome.sessionStateUnsupported || outcome.sessionUnresolved);
+        if (outcome.kind === "applied" || (outcome.servedLastApplied && !isRefused)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
@@ -2125,16 +2132,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ) => {
             if (!outcome[reason]) return;
             standingNotices.set(sessionId, message);
-            const holds = () =>
-                !ended.has(sessionId) && Boolean(declined.peek(sessionId)?.[reason]);
+            const holds = () => {
+                const now = declined.peek(sessionId)?.[reason];
+                const isSame = reason === "refusedFor" ? now === outcome.refusedFor : Boolean(now);
+                return isSame && !ended.has(sessionId);
+            };
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         if (outcome.overLimit)
             tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
-        if (refused) tell("refusedFor", refusedNoticed, refused);
+        const isUnwritten = outcome.refusedFor === "unwritten";
+        if (refused) tell("refusedFor", isUnwritten ? unwrittenNoticed : refusedNoticed, refused);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
-        tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
-        const unresolved = `${SESSION_UNRESOLVED_NOTICE} ${outcome.sessionUnresolved}`;
+        const say = (notice: string) => (outcome.servedLastApplied ? withLastForm(notice) : notice);
+        tell("sessionStateUnsupported", stateNoticed, say(SESSION_STATE_UNSUPPORTED_NOTICE));
+        const unresolved = `${say(SESSION_UNRESOLVED_NOTICE)} ${outcome.sessionUnresolved}`;
         tell("sessionUnresolved", unresolvedNoticed, unresolved);
     };
 
@@ -2181,6 +2193,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
             refusedNoticed.delete(sessionId);
+            unwrittenNoticed.delete(sessionId);
             unlistedNoticed.delete(sessionId);
             unreadCommandLines.delete(sessionId);
             memoryNoticed.delete(sessionId);

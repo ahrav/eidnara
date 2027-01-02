@@ -225,17 +225,25 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
             "no history": noHistoryNotice("a prompt of mine ".repeat(40)),
             "no history elsewhere": NO_HISTORY_ELSEWHERE_NOTICE,
+            "a session of a newer build behind the last output": starts.withLastForm(
+                starts.SESSION_STATE_UNSUPPORTED_NOTICE,
+            ),
             "a new store": starts.newStoreNotice("/srv/eidnara/context"),
             "a new store below a name that is escaped": starts.newStoreNotice(
                 "/srv/\u001b/eidnara/context",
             ),
         };
         for (const { refusedFor, servedLastApplied } of casesOf({
-            refusedFor: ["half", "form", "large", "changed", "failed"],
+            refusedFor: ["half", "form", "large", "changed", "failed", "unwritten"],
             servedLastApplied: [false, true],
         }))
             texts[`refused for ${refusedFor}, ${servedLastApplied}`] = passes.refusedNotice(
-                { kind: "declined", refusedFor, servedLastApplied },
+                {
+                    kind: "declined",
+                    refusedFor,
+                    servedLastApplied,
+                    ...(servedLastApplied ? { hasMemoryBlock: true as const } : {}),
+                },
                 harness,
             );
         for (const [name, value] of [

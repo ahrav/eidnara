@@ -1876,12 +1876,11 @@ repository.
   until somebody acts comes first, since no wait mends it and nothing seen beside it takes it back. What became of the
   call comes ahead of what a moment can change, since it says more than that nobody took one. A failure of the plugin's
   own look at the last output says nothing of the daemon, and hides nothing. But where that look finds messages that no
-  daemon takes, as two of one id, or more than a pass can hold, no wait begins. A request that waits makes its pass
-  anew, and the last of these passes speaks, since it met the daemon last. Once the time of a wait is over, what was
-  served last is tried once more, whatever the last call was, and neither the daemon nor the folder is asked again.
-  Before, each place judged for itself, and two faults came of it. Where that look failed behind a start that was
-  refused for good, the user was told to send the message again in a while. Where the end of the wait cut off such a
-  start, the last output went out with its old memory.
+  daemon takes, as two of one id, no wait begins. A request that waits makes its pass anew, and the last of these passes
+  speaks, since it met the daemon last. Once the time of a wait is over, what was served last is tried once more, whatever
+  the last call was, and the pass asks neither the daemon nor the folder again. Before, each place judged for itself, and
+  two faults came of it. Where that look failed behind a start that was refused for good, the user was told to send the
+  message again in a while. Where the end of the wait cut off such a start, the last output went out with its old memory.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
   a session that has a summary, a notice says so, once in a session. While the daemon is not up, or where it gave no
   answer, the notice about the project's memory takes its place, at the first one. The reasons are a daemon that is
@@ -2449,6 +2448,11 @@ serve versions 1 and 2 already.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
   the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
   binds, names a workspace or seeds.
+- The result's form: a client may hand its model one form of a result alone, the text blocks or `structuredContent`, so
+  each holds the answer whole with the sentence on the next step and the labels' lines. They stand as one member more,
+  `next_steps`, in `structuredContent` and in the first block's JSON alike, and as blocks of their own. To leave
+  `structuredContent` out was shorter; it stays, since a released page promises it as the same JSON as the first block,
+  and a client that reads it alone would lose the answer.
 - Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
   harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides

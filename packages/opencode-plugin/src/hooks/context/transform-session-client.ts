@@ -937,6 +937,8 @@ interface DeliveryPlan {
     projectRoot: string;
     attempted: Set<string>;
     applied: Set<string>;
+    /** The folder's last answer. Behind the time of a wait it holds, so that nothing is asked past that. */
+    directory?: string;
     /** A pass that waited ends its wait for the receipts then too, not only with the turn. */
     until?: number;
     outcome: TransformPassOutcome;
@@ -1183,10 +1185,10 @@ const REFUSED_CAUSES = {
     large: "it holds more than Eidnara takes in at once, as where many pictures stand in it",
     changed: "another extension of Pi changes what this session sends",
 } as const;
-type RefusalCause = keyof typeof REFUSED_CAUSES | "failed";
+type RefusalCause = keyof typeof REFUSED_CAUSES | "failed" | "unwritten";
 
 /** How many requests in a row are refused for a cause before the user is told of it. */
-const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as const;
+const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3, unwritten: 3 } as const;
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
@@ -1214,6 +1216,12 @@ export function refusedNotice(
 ): string | undefined {
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
     const { refusedFor, servedLastApplied } = outcome;
+    if (refusedFor === "unwritten") {
+        const sent = outcome.hasMemoryBlock
+            ? "with the memory that the session had, also what you marked or erased since"
+            : "without the project's memory";
+        return `Eidnara could not write its store, so the last three requests of this session went out ${sent}. The disk of its data root may be full or read-only. Eidnara's log has the reason.`;
+    }
     if (refusedFor === "failed") {
         const sent = servedLastApplied
             ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
@@ -1238,6 +1246,14 @@ const metBy = (error: unknown): Met | undefined =>
 /** What {@link Met} says of a daemon that no wait mends. */
 const NO_WAIT_MENDS: readonly (Met | undefined)[] = ["failed", "full", "refused", undefined];
 
+/**
+ * SQLite's own sentence where the daemon's store could not be written: behind the words of the storage crate, for the failure
+ * or for that of the cleanup behind it. Those words stand ahead of other failures as well, and another message can quote a
+ * sentence, as in an id or in the name of a table.
+ */
+const STORE_UNWRITTEN =
+    /^(?:\w+: )*storage backend: (?:.*; storage backend: )?(?:database or disk is full|disk I\/O error|attempt to write a readonly database)(?:;|$)/s;
+
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
     // What other sessions hold at the moment passes by.
@@ -1252,8 +1268,12 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
         case "bad_request":
             return "form";
         // The store or the daemon can fail for another cause as well, and pass by.
-        case "invalid_params":
         case "transform_failed":
+            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : "failed";
+        // The read of the project that the pass goes by, ahead of its work.
+        case "authority_project_resolution_failed":
+            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : undefined;
+        case "invalid_params":
         case "internal_error":
             return "failed";
         default:
@@ -1609,7 +1629,7 @@ export function createTransformSessionClient(
             /** A message was edited since the last pass, and with its size the window ends elsewhere. */
             measuresAnew?: boolean;
             /** The daemon gave no answer to a window from the first message on. What was served last can begin at a fold. */
-            ended?: { readonly error: unknown; readonly directory: string | undefined };
+            ended?: { readonly error: unknown };
             /** The request passes the limit by this count, and the pass can wait `until` then. */
             ahead?: {
                 readonly tokens: number;
@@ -2482,6 +2502,7 @@ export function createTransformSessionClient(
             let filter: Uint32Array | undefined;
             let before: number | undefined;
             for (;;) {
+                assertCurrentPass();
                 const remainingMs = Math.floor(deadline - performance.now());
                 if (remainingMs <= 0) {
                     const late = new PassDeclined(sessionId, "discovery_declined", "time budget");
@@ -2591,13 +2612,13 @@ export function createTransformSessionClient(
         let startsAtFirst = false;
         /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
         let ended = rerun?.ended;
-        /** The folder. Behind the time of a wait its last answer holds, so that nothing is asked past it. */
-        let directory = isLate ? ended?.directory : undefined;
         try {
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
             // has waited goes on behind the stop. This one holds nothing that is charged.
-            directory ??= await withinWait(source.preflight());
+            const directory =
+                (isLate && deliveries.directory) || (await withinWait(source.preflight()));
+            deliveries.directory = directory;
             assertCurrentPass();
             routeRoot ??= directory;
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
@@ -2620,14 +2641,13 @@ export function createTransformSessionClient(
                     boundaryIndex = discovered.index;
                 } catch (error) {
                     const isDeclined =
-                        error instanceof PassDeclined &&
-                        (error.reason === "discovery_declined" || isOfTime(error));
+                        error instanceof PassDeclined && error.reason === "discovery_declined";
                     // What was served last can go out again from where it began, so the pass goes on to the
                     // capture that shows whether it still fits, and ends behind it. `discover` throws one error of the
                     // daemon as it is, its refusal of the session.
                     const last = isDeclined || isHostCallError(error) ? lastServedAt() : undefined;
                     if (!last) throw error;
-                    ended = { error, directory };
+                    ended = { error };
                     ({ boundary, index: boundaryIndex } = last);
                 }
                 // The filter of the host's ids is gone with the walk.
@@ -3347,10 +3367,10 @@ export function createTransformSessionClient(
                     : !(caught instanceof PassDeclined) && isTimeUp() && !lease.signal.aborted
                       ? endOfWait(caught)
                       : caught;
-            if (startsAtFirst && !rerun?.ended) {
+            if (!ended) {
                 // A pass that was stopped or overtaken says nothing of its request.
                 const isOver = lease.signal.aborted || source.turn?.aborted === true;
-                if (asksWhole(state.unanswered) && !isOver) {
+                if (startsAtFirst && asksWhole(state.unanswered) && !isOver) {
                     const isRefused = metOf(caught) === "refused";
                     if (doesNotFit(caught) || (isRefused && state.unanswered === "refused"))
                         state.unanswered = "walk";
@@ -3358,15 +3378,18 @@ export function createTransformSessionClient(
                 }
                 const isServable =
                     !(error instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(error.reason);
-                // What was served last began at a fold, so the messages from there on have to be looked at.
-                if (isServable && !failOpenSource && !isOver && lastServedAt()?.boundary) {
+                const last = lastServedAt();
+                // What was served last began at a fold, or the time was over ahead of any look at the messages, so those
+                // from there on have to be looked at.
+                const isUnread = startsAtFirst ? last?.boundary : isOfTime(error) && last;
+                if (isServable && !failOpenSource && !isOver && isUnread) {
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
                         deliveries,
                         timings,
                         startedAt: passStartedAt,
-                        ended: { error: isOfTime(error) ? error : caught, directory },
+                        ended: { error: isOfTime(error) ? error : caught },
                     });
                 }
             }
@@ -3477,7 +3500,7 @@ export function createTransformSessionClient(
                 isTooLong &&
                 !NO_WAIT_MENDS.includes(met) &&
                 // What the pass read of the messages is at fault, as two of one id, and no daemon mends that.
-                !doesNotFit(caught) &&
+                reason !== "unsupported_source" &&
                 state.hasWaitedInVain === undefined &&
                 hasTime
             ) {
@@ -3548,7 +3571,11 @@ export function createTransformSessionClient(
                 ? refusalCause(refusal === error ? caught : refusal)
                 : undefined;
             if (cause) {
-                const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
+                // The store's own words name the cause, whatever has become of the messages since they were sent.
+                const half =
+                    cause === "unwritten"
+                        ? undefined
+                        : sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
                 const row = refusedOnceMore(last, half ? "half" : cause, host);
                 state.refused = row;
