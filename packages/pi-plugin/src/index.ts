@@ -210,6 +210,7 @@ import {
     setTodoSnapshot,
 } from "./tools/todo-view-pi";
 import { PiBranchIndex, type PiBranchReader } from "./transform/pi-branch";
+import { createPiLines, type PiAnchor, type PiLineReader } from "./transform/pi-lines";
 import { cacheWarmedAt, piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
 import {
     createPiTransform,
@@ -219,6 +220,9 @@ import {
 } from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
+/** Prototype of the outside seat h720: with `H720_LINES=1` a line of the session's tree goes by a key of its own. */
+const linesOn = process.env.H720_LINES === "1" || process.env.H720_LINES === "2";
+const lines = createPiLines(process.env.H720_LINES === "2");
 /**
  * The Pi `context` handler folds history through the daemon's window protocol and serves
  * `§N§` tags, so the compaction setting decides whether Eidnara owns compaction on Pi.
@@ -1495,6 +1499,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         WeakRef<BuildSystemPromptOptions> | boolean
     >();
     pi.on("context", async (event, ctx) => {
+        await chooseLine(ctx);
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
@@ -2889,6 +2894,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
     // What was refused can be off the branch now. The next request says whether it still is so.
     pi.on("session_tree", (_event, ctx) => {
+        const own = ownSessionId(ctx);
+        if (own && linesOn) lines.forget(own, ctx.sessionManager as unknown as PiLineReader);
         const sessionId = sessionIdFromContext(ctx);
         if (sessionId) {
             refusedNotices.delete(sessionId);
@@ -3103,7 +3110,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
 
-    function sessionIdFromContext(ctx: unknown): string | undefined {
+    function ownSessionId(ctx: unknown): string | undefined {
         const sm = (
             ctx as {
                 sessionManager?: { getSessionId?: () => string | undefined };
@@ -3111,6 +3118,42 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         ).sessionManager;
         const sessionId = typeof sm?.getSessionId === "function" ? sm.getSessionId() : undefined;
         return typeof sessionId === "string" && sessionId.length > 0 ? sessionId : undefined;
+    }
+    function sessionIdFromContext(ctx: unknown): string | undefined {
+        const sessionId = ownSessionId(ctx);
+        if (!linesOn || sessionId === undefined) return sessionId;
+        return lines.keyOf(sessionId, (ctx as { sessionManager: PiLineReader }).sessionManager);
+    }
+    /** Ahead of a request: the key of the line that the session stands on, by what the daemon holds for each candidate. */
+    async function chooseLine(ctx: ExtensionContext): Promise<void> {
+        const own = ownSessionId(ctx);
+        if (!linesOn || own === undefined) return;
+        try {
+            const projectRoot = resolveCurrentProjectDeps(ctx).projectDir;
+            const asked: string[] = [];
+            const key = await lines.choose(
+                own,
+                ctx.sessionManager as unknown as PiLineReader,
+                async (candidate) => {
+                    asked.push(candidate);
+                    try {
+                        const answer = await moduleClient.call({
+                            sessionId: candidate,
+                            projectRoot,
+                            method: "transform.boundary",
+                            body: { method: "transform.boundary", session_id: candidate },
+                        });
+                        return (answer as { anchors?: PiAnchor[] } | undefined)?.anchors;
+                    } catch {
+                        return undefined;
+                    }
+                },
+            );
+            for (const candidate of asked)
+                if (candidate !== key && candidate !== own) moduleClient.closeSession?.(candidate);
+        } catch (error) {
+            warnFailed(own, "line not chosen:", error);
+        }
     }
 
     /** Pi throws on a context it has replaced, and what logs a failure must not fail itself. */
