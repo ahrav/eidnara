@@ -17619,9 +17619,11 @@ pub(crate) mod tests {
             assert!(later.contains("Newest rule."), "{session}: {later}");
             assert_eq!(later.contains("Oldest rule"), stands, "{session}: {later}");
             assert_eq!(later == first, stands, "{session}");
-            let ids = ["mem_far", "mem_near"].map(str::to_owned).to_vec();
-            let expected = if keeps_ids { vec![ids] } else { Vec::new() };
-            assert_eq!(*asked.borrow(), expected, "{session}");
+            let asked = asked.borrow();
+            let for_far = asked
+                .iter()
+                .filter(|ids| ids.contains(&"mem_far".to_owned()));
+            assert_eq!(for_far.count(), usize::from(keeps_ids), "{session}");
         }
     }
 

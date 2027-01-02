@@ -1803,7 +1803,9 @@ repository.
   read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it. So there the
   rules of the block are asked for by their ids, which its list holds, and one that the store serves no more, or that
   reads otherwise, was withdrawn. A block whose list would be too large to store gives up its last rules until the list
-  fits. A block that an earlier build stored with no ids, or with a list too large to store, is chosen anew once.
+  fits. A block that an earlier build stored is chosen anew once: with a list of no ids where a read is cut
+  short of one of its rules, and with a list that was too large to store at the first read. An added rule can bring
+  that about in the first case, since the old list does not tell a rule that was not reached from a withdrawn one.
   The block is stored with its project. A request of the same session under another project gets that project's block in
   its place, or none. A session that the plugin first took for the user's own loses all that it was served as such, and
   its folds: its next request begins anew, with the block and every message. Until then nothing of that time goes out

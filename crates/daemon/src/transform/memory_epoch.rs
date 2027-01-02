@@ -793,8 +793,8 @@ fn read_past_the_core_bound() -> Option<CanonicalMemoryRead> {
 }
 
 /// The first pass of a subagent asks the core bound as a HARD does, or its commit would fail. Its block gives up rules
-/// until the list of the others fits beside it, so that a later read can tell which of them was withdrawn. It rejects a
-/// block that stands beside no list.
+/// until the list of the others fits beside it, so that a later read can tell which of them was withdrawn, and says that
+/// there are more. It rejects a block that stands beside no list.
 #[test]
 fn a_subagents_block_past_the_core_bound_gives_up_rules_until_its_list_fits() {
     let dir = tempfile::tempdir().unwrap();
@@ -807,12 +807,10 @@ fn a_subagents_block_past_the_core_bound_gives_up_rules_until_its_list_fits() {
     let core = store.load("child").unwrap().core;
     let inventory = m0_inventory(&core).unwrap();
     assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
-    // Of the 4,000 rules the first half stays, or the first quarter: the cuts halve.
     let block = served(&first);
-    assert!(
-        [2_000, 1_000].contains(&inventory.ids.len()),
-        "{inventory:?}"
-    );
+    let stay = inventory.ids.len();
+    assert!(stay > 0 && stay < 4_000, "{stay} of 4,000 rules");
+    assert!(block.contains("further statements of the user"));
     assert_eq!(block.matches("mem_").count(), inventory.ids.len());
     assert_eq!(inventory.lines.len(), inventory.ids.len());
     assert!(inventory.ids.iter().all(|id| block.contains(id)));

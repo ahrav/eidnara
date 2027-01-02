@@ -673,6 +673,7 @@ async fn an_open_subagent_loses_a_withdrawn_rule_that_a_capped_read_did_not_reac
     let capped = serve_as(&handler, CHILD, "child", true).await;
     assert_eq!(project_memory_block(&capped), Some(block.clone()));
 
+    let mut served = block.clone();
     for (statement, stands) in [(PNPM, true), (THURSDAY, false)] {
         let id = memory_id(&handler, &project, &stated(statement));
         let key = format!("withdraw-{id}");
@@ -686,12 +687,13 @@ async fn an_open_subagent_loses_a_withdrawn_rule_that_a_capped_read_did_not_reac
         let later = project_memory_block(&capped).expect("a rule is left");
         assert_eq!(later == block, stands, "{statement}: {later}");
         assert_eq!(later.contains(&stated(THURSDAY)), stands, "{later}");
+        served = later;
     }
 
     canonical_memory::cap_reads_for_test(&bound, (100, 1 << 20));
     let whole = serve_as(&handler, CHILD, "child", true).await;
-    let block = project_memory_block(&whole).expect("the rules that are left");
-    assert!(block.contains(&stated(TUESDAY)), "{block}");
+    assert!(served.contains(&stated(TUESDAY)), "{served}");
+    assert_eq!(project_memory_block(&whole), Some(served));
 }
 
 fn live_statement_records(handler: &Handler, project: &Path) -> Vec<String> {

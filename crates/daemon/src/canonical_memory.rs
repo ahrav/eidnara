@@ -414,14 +414,26 @@ impl CanonicalMemorySnapshot {
         }
     }
 
-    /// The snapshot with the first half of its rows, for a block that is too long with them all. `None` where that
-    /// leaves no row.
+    /// The snapshot with the first half of its entries and the lines that tell what it leaves out, for a block that is
+    /// too long with them all. `None` where that leaves no entry.
     pub(crate) fn halved(&self) -> Option<Self> {
-        let rows = self.rows[..self.rows.len() / 2].to_vec();
+        let tells = |row: &CanonicalMemory| row.category == ALSO_IN_MEMORY_SECTION;
+        let (told, mut rows): (Vec<_>, Vec<_>) = self.rows.iter().cloned().partition(tells);
+        let left_out = rows.split_off(rows.len() / 2);
+        if rows.is_empty() {
+            return None;
+        }
+        let statements = (left_out.iter()).any(|row| is_positive_memory_category(&row.category));
+        let work = (left_out.iter()).any(|row| row.category == CURRENT_WORK_SECTION);
+        let lines = also_in_memory_rows(true, true)
+            .into_iter()
+            .zip([statements, work]);
+        rows.extend(lines.filter_map(|(line, out)| (out || told.contains(&line)).then_some(line)));
         let (as_of, truncated) = (self.known_as_of, self.truncated);
         let mut half = Self::with_row_handle(as_of, truncated, rows, self.row_handle);
+        half.lacks_memories = self.lacks_memories;
         half.stand_in_for(self);
-        (!half.rows.is_empty()).then_some(half)
+        Some(half)
     }
 
     /// Whether the read proves that a memory of `inventory` was withdrawn or reads otherwise now: it
