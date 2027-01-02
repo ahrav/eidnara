@@ -5481,6 +5481,7 @@ fn parsed_usage_survives_each_replay_limit() {
             project_root: setup.project.path().to_path_buf(),
             harness,
             session: "usage-after-parse".to_owned(),
+            principal: None,
         };
         for (limits, bound) in [
             (ModelExecutionLimits::default(), None),
@@ -5581,6 +5582,7 @@ fn only_a_child_that_was_let_go_makes_a_run_a_call() {
                 project_root: setup.project.path().to_path_buf(),
                 harness,
                 session: "let-go".to_owned(),
+                principal: None,
             };
             let supervisor = Supervisor::new(backend);
             runtime.block_on(async {
@@ -5625,6 +5627,7 @@ fn supervisor_delete_reaps_group() {
         project_root: setup.project.path().to_path_buf(),
         harness: Harness::Pi,
         session: "delete-session".to_owned(),
+        principal: None,
     };
     let runtime = rt();
     runtime.block_on(async {
@@ -5654,6 +5657,7 @@ fn supervisor_shutdown_reaps_group() {
         project_root: setup.project.path().to_path_buf(),
         harness: Harness::Pi,
         session: "shutdown-session".to_owned(),
+        principal: None,
     };
     let runtime = rt();
     runtime.block_on(async {
