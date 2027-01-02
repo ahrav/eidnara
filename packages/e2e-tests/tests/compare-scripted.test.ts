@@ -689,7 +689,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const { age, means } of cells) {
             const lived = runOf(main, means, age);
             expect(lived?.sandbox).toBe("off");
-            const members = ["indexes", "sandbox", "sessions", "work_turns"];
+            const members = ["indexes", "sandbox", "sessions", "waits", "work_turns"];
             // The fixture's own route reads the store and keeps no index.
             expect(lived?.indexes).toEqual([]);
             expect(main.scores(means, age).indexes).toEqual([]);
