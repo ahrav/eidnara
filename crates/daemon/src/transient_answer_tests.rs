@@ -2553,12 +2553,14 @@ async fn a_lost_wait_goes_on_until_a_window_shows_the_end() {
 }
 
 /// Of two earlier conversations the nearer one waits behind a message of this window. The other one cannot be read, or it has
-/// taken over the lost wait of one that cannot. The answer to either can stand here. A daemon that stops at the first wait that it
-/// finds keeps the other one's answer, and so does one that asks only whether the other one can be read.
+/// taken over the lost wait of one that cannot, or the session itself has, which was reset since. The answer to either can stand
+/// here. A daemon that stops at the first wait that it finds keeps the other one's answer, and so does one that asks only whether
+/// the other one can be read, or that forgets the session's own wait for the nearer one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_unread_conversation_counts_beside_a_nearer_one_that_waits() {
     let rows = turn("pi");
-    for lost in [None, Some("+"), Some("@+")] {
+    let carried = [(SESSION, "+"), (SESSION, "@+"), ("moved", "@+")];
+    for lost in [None].into_iter().chain(carried.map(Some)) {
         let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
         pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
         let held = store.load(SESSION).unwrap();
@@ -2569,9 +2571,10 @@ async fn an_unread_conversation_counts_beside_a_nearer_one_that_waits() {
         let nearer = waiting(&place_of("s1"));
         store.commit("between", None, &held.core, &nearer).unwrap();
         match lost {
-            Some(lost) => {
-                let carried = waiting(lost);
-                _ = (store.commit(SESSION, held.row_version, &held.core, &carried)).unwrap();
+            Some((by, lost)) => {
+                let (mut carried, at) = (waiting(lost), store.load(by).unwrap().row_version);
+                carried.last_committed_pass_at_ms *= i64::from(by == SESSION);
+                store.commit(by, at, &held.core, &carried).unwrap();
             }
             None => make_unread(&store),
         }

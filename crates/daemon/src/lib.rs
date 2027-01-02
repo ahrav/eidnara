@@ -3997,6 +3997,8 @@ struct PassIntake {
     fold_authority: BindingAuthority,
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
     document_reads: Option<Arc<project_docs::DocumentReads>>,
+    /// Cleared where the pass leaves its descent pending. What the earlier conversations have withheld is told by the rows that a descent copies, so no source is made of such a window.
+    gives_a_source: Arc<AtomicBool>,
     lineage_root: PathBuf,
     /// The count of deletes ahead of the pass's last lineage question, for [`PassStart`].
     deletes: u64,
@@ -11595,7 +11597,7 @@ impl HandlerCore {
             .filter(|authority| authority.bind_seq == Some(bind_seq))
             .unwrap_or_else(|| BindingAuthority::detached(&binding));
         let (charges, page_apply) = held;
-        let edge = (!parsed.descent_sources().is_empty()).then_some(parsed.descent_edge_id);
+        let gives_a_source = Arc::new(AtomicBool::new(true));
         let intake = PassIntake {
             after_commit,
             store,
@@ -11603,6 +11605,7 @@ impl HandlerCore {
             binding,
             fold_authority,
             document_reads,
+            gives_a_source: Arc::clone(&gives_a_source),
             lineage_root,
             deletes,
             first_marks,
@@ -11643,13 +11646,7 @@ impl HandlerCore {
                 .holding(charges),
             Err(failed) => return unit_failed_error(failed),
         };
-        // What the earlier conversations have withheld is told by the rows that a descent copies, so no source is made of a window whose descent is left pending.
-        let is_settled = |offer: &source_capture::Offer| {
-            let meta = self.store()?.load_meta(&offer.session_id).ok()?;
-            let is_pending = meta.lineage_descent_disposition.is_empty();
-            Some(!is_pending || Some(meta.lineage_descent_edge_id) != edge)
-        };
-        let capture = capture.filter(|offer| edge.is_none() || is_settled(offer) == Some(true));
+        let capture = capture.filter(|_| gives_a_source.load(Ordering::Relaxed));
         outcome.after_response(capture.and_then(|offer| self.capture_after_response(offer)))
     }
 
@@ -11751,6 +11748,7 @@ impl HandlerCore {
         }
         // Told here, since a pass can be refused or fail ahead of its summarizer step.
         self.end_retired_wrapup_run(&intake.parsed.session_id);
+        let gives_a_source = Arc::clone(&intake.gives_a_source);
         let (env, start) = match self.start_transform_pass(intake) {
             Ok(started) => started,
             Err(outcome) => return UnitOutcome::Terminal(outcome),
@@ -11759,6 +11757,15 @@ impl HandlerCore {
             Ok(pass) => pass,
             Err(outcome) => return UnitOutcome::Terminal(outcome),
         };
+        // Asked while the pass holds its session's lane, where no other pass moves the edge.
+        if !env.parsed.descent_sources().is_empty() {
+            let meta = env.store.load_meta(&env.parsed.session_id);
+            let is_pending = meta.map_or(true, |meta| {
+                meta.lineage_descent_edge_id == env.parsed.descent_edge_id
+                    && meta.lineage_descent_disposition.is_empty()
+            });
+            gives_a_source.store(!is_pending, Ordering::Relaxed);
+        }
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
         }
@@ -12019,6 +12026,7 @@ impl HandlerCore {
     ) -> Result<(PassEnv, PassStart), PreparedOutcome> {
         let PassIntake {
             after_commit,
+            gives_a_source: _,
             held,
             store,
             mut parsed,

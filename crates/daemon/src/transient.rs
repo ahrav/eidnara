@@ -616,7 +616,7 @@ impl TransientAnswers {
         let mids: Vec<_> = mids.collect();
         let mut known = store.load_block_identities(&request.session_id, &mids)?;
         // A conversation that goes on under a new key takes over in this very pass what is stored under the ones before it.
-        let (mut taken_over, mut is_unread) = (None, false);
+        let (mut taken_over, mut is_unread) = (None, LastWindow::of(meta).is_unread);
         if request.lineage_switched {
             let hops = request
                 .constituents

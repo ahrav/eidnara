@@ -15005,13 +15005,10 @@ impl MemoryStore {
                 None => None,
             };
             // A row of the source's messages that does not decode would stay so in the target, which no pass could read then.
+            let is_taken = matches!(fenced, Some(Some(_)));
             let source = match source {
-                Some(source)
-                    if fenced != Some(None) && block_identities_decode_tx(tx, &source_key)? =>
-                {
-                    Some(source)
-                }
-                _ => None,
+                Some(_) if is_taken && !block_identities_decode_tx(tx, &source_key)? => None,
+                source => source,
             };
             let (Some((_, source_core, source_meta)), None | Some(Some(_))) = (source, &fenced)
             else {
