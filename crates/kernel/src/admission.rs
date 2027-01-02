@@ -250,7 +250,9 @@ pub struct MatchingDecisions {
     /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
     /// oldest; the walk counted every decision it would count of each newer commit it reached.
     pub cut: Option<i64>,
-    /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
+    /// `false` where the walk read the commit index, and passed over the decisions of every other scope on its
+    /// way; `true` where it read the decisions of one or two admitted scopes through the scope index and no row of
+    /// another scope, or read no decision, where no scope that can match is admitted.
     pub by_scope: bool,
 }
 
@@ -3379,6 +3381,8 @@ const CHUNK_ROWS_RESERVED: usize = 1 << 14;
 #[cfg(feature = "test-support")]
 thread_local! {
     static DOMAIN_READS_BY_COMMITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The decision rows that this thread's matching walk may still step to, of its store's budget of them.
+    static WALK_ROWS_LEFT: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
 }
 
 impl KernelStore {
@@ -3386,6 +3390,16 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn take_domain_reads_by_commits_for_test() -> usize {
         DOMAIN_READS_BY_COMMITS.with(|count| count.replace(0))
+    }
+
+    /// Holds each later matching walk of this store to `rows` decision rows that it steps to, of the scopes it
+    /// tests and of any other, a row it steps to again counted again: a walk that steps to one more ends with
+    /// [`KernelError::Deadline`], as it does at its budget's end. The statements that list and judge the scopes and
+    /// that find a walk's first row read no decision row, and the budget does not count what they read; nor does it
+    /// count a row that the walk's snapshot no longer holds, which a walk passes over.
+    #[cfg(feature = "test-support")]
+    pub fn set_matching_walk_rows_for_test(&self, rows: usize) {
+        self.matching_walk_rows.store(rows, Ordering::SeqCst);
     }
 
     /// Which named objects have a governing stale or disputed mark at `requested`.
@@ -3777,33 +3791,37 @@ impl KernelStore {
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
     /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
     /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
-    /// that meets one of its decisions, whatever that decision's text holds. Where exactly one scope
-    /// can match the term, or one alone of those that can names `project`, the walk reads that scope's decisions through the scope index, newest row first, and
-    /// reads no row of another scope, so its cost follows the scope's own decisions. That form rests on the rows
-    /// of the table standing in the order of their commits, which the one writer keeps by appending. The walk
-    /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
-    /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
-    /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
-    /// left out, with no cut. Otherwise the walk reads the commit index and passes over
+    /// that meets one of its decisions, whatever that decision's text holds. Where the scopes that can match are
+    /// listed, the walk judges each of them ahead of its first row, and a scope whose terms do not load counts there
+    /// as one that names `project`. Where one or two of them name it, as the shared scope and the scope of one
+    /// principal do for a reader made by [`crate::ProjectScope::with_entity`], the walk reads their decisions through
+    /// the scope index as one list, newest row first, and reads no row of another scope. Where none names it, the
+    /// walk reads no decision. Two reads of that form do follow what other scopes hold, and neither reads a decision
+    /// row: the terms of each listed scope, loaded to judge it, and the commit index's entries of one commit, the
+    /// newest at or before the walk's position, whatever their scopes, read to find the walk's first row.
+    /// The form by the scopes' rows rests on the rows
+    /// of the table standing in the order of their commits, which the one writer keeps by appending. The store looks at
+    /// that order as it is opened, and the walk asks whether another connection has written since. Where the order is
+    /// not known so, the walk first passes over each row of the scopes it reads, and where one stands out of the order
+    /// it reads the commit index instead, as it does where three or more of the scopes name `project`, and passes over
     /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
     ///
-    /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot
-    /// answers no lists.
+    /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot answers
+    /// no lists. Where they are more than a list keeps, it judges those that no exact `entity` term settles for
+    /// another reader than `project`'s, by a stored value that reads as another's: a scope so left out is not judged
+    /// and fails no walk of this reader, where up to that many scopes it is judged and fails the walk that meets a
+    /// decision of it if its terms do not load.
     ///
-    /// `keeps` is handed each payload with its decision's object id, since a walk that gives way, below, hands them in
-    /// another order than its candidates stand in. It runs while the walk holds a pooled reader and its transaction: it
-    /// does bounded work in memory and calls back into no
-    /// store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each decision
+    /// `keeps` is handed each payload with its decision's object id, in serving order. It runs while the walk holds a
+    /// pooled reader and its transaction: it does bounded work in memory and calls back into no store. `budget`
+    /// stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each decision
     /// it tests: once it sees the budget's end it hands `keeps` no further payload; a payload already past that look can still reach `keeps`.
     ///
     /// The walk tests a commit's decisions once it has listed the commit whole and its bounds keep it, and tests each
-    /// decision once. The bounds are the call's: where a walk of one scope's rows gives way to the commit index, what
-    /// the first walk counted counts for both. The second still tests its first commit whole, so the decisions of
-    /// that commit which stand out of the order of the commits can take the call past either bound; the kernel's one
-    /// writer produces no store with such a decision. A walk of one scope's rows reads a payload of at most 4 KiB with its
+    /// decision once. A walk of the scopes' rows reads a payload of at most 4 KiB with its
     /// row and holds one commit's payloads at a time, at most 32 MiB of them; every other payload is read by its row
     /// when it is tested.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
@@ -3832,17 +3850,22 @@ impl KernelStore {
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
              WHERE dec.rowid=:rowid";
         let read = |tx: &Transaction<'_>, tip| {
+            #[cfg(feature = "test-support")]
+            WALK_ROWS_LEFT.set(self.matching_walk_rows.load(Ordering::SeqCst));
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
             }
-            // A list that does not decode as text ids is judged scope by scope.
-            let decoded = |scopes: &MatchingScopes| serde_json::from_slice(&scopes.0).ok();
+            // An id that is not UTF-8 reads as one that the store does not hold, and leaves the others a list.
+            let decoded =
+                |scopes: &MatchingScopes| serde_json::from_str(&String::from_utf8_lossy(&scopes.0));
             let matching_scope_ids: Option<BTreeSet<String>> =
                 match lists.at(tx, self.incarnation(), scope)? {
-                    Some(lists) => decoded(&lists.matching),
+                    Some(lists) => Some(decoded(&lists.matching)),
                     None => (matching_scopes(tx, scope).map_err(map_sqlite)?)
-                        .and_then(|scopes| decoded(&scopes)),
-                };
+                        .map(|scopes| decoded(&scopes)),
+                }
+                .transpose()
+                .map_err(|_| KernelError::CorruptCanonicalRow)?;
             let mut judge = ScopeJudge {
                 tx,
                 project,
@@ -3863,34 +3886,36 @@ impl KernelStore {
                 requested,
                 largest_payload: bounds.largest_payload,
                 budget,
-                judged: HashMap::new(),
                 tested: 0,
                 tested_bytes: 0,
             };
-            // Of several scopes that can match, those the judge does not admit have no decision tested, so they do not
-            // keep the walk off the one that it does. A scope whose terms do not load counts as admitted: the walk
-            // that meets a decision of it fails.
-            let listed = matching_scope_ids.as_ref();
-            let alone = listed.is_some_and(|ids| ids.len() == 1);
-            let admitted = |id: &&String| alone || judge.admits(id).unwrap_or(true);
-            let read: Vec<_> = listed
-                .into_iter()
-                .flatten()
-                .filter(admitted)
-                .take(2)
-                .collect();
+            // Of the scopes that can match, those the judge does not admit have no decision tested and no row read,
+            // so they do not keep the walk off the ones that it does. A scope whose terms do not load counts as
+            // admitted: the walk that meets a decision of it fails. A third admitted scope tells of too many to read
+            // by their rows.
+            let read: Vec<String> = match &matching_scope_ids {
+                Some(listed) => (listed.iter())
+                    .filter(|id| judge.admits(id).unwrap_or(true))
+                    .take(3)
+                    .cloned()
+                    .collect(),
+                None => reader_scopes(&mut judge)?,
+            };
             let by_scope = match read[..] {
-                [only] => walk_one_scope(tx, new_walk(), only, &mut judge, &mut tests)?,
+                // Where no scope is admitted, no decision is read.
+                [] => Some(new_walk()),
+                [_] | [_, _] => {
+                    // Asked behind the first read of `tx`, whose snapshot then holds no write the answer leaves out.
+                    let in_order = self.rows_known_in_order();
+                    walk_scopes(tx, new_walk(), &read, in_order, &mut judge, &mut tests)?
+                }
                 _ => None,
             };
             let (walk, by_scope) = match by_scope {
                 Some(walk) => (walk, true),
                 None => {
                     let mut walk = new_walk();
-                    // With no scope that can match, no decision is tested.
-                    if !matching_scope_ids.as_ref().is_some_and(BTreeSet::is_empty) {
-                        walk_commits(tx, &mut walk, &mut judge, &mut tests)?;
-                    }
+                    walk_commits(tx, &mut walk, &mut judge, &mut tests)?;
                     (walk, false)
                 }
             };
@@ -4055,11 +4080,7 @@ struct CommitTests<'a, 't> {
     requested: i64,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
-    /// What a walk of one scope's rows that gave way found of the decisions it counted, by row, so that the walk
-    /// by commits behind it counts and tests none of them again.
-    judged: HashMap<i64, bool>,
-    /// The decisions counted, those left untested among them, and their payload bytes, over both walks where one gave
-    /// way: what the bounds are held to.
+    /// The decisions counted, those left untested among them, and their payload bytes: what the bounds are held to.
     tested: usize,
     tested_bytes: u64,
 }
@@ -4074,9 +4095,6 @@ impl CommitTests<'_, '_> {
         // takes few, so the walk asks it here, before each decision it tests.
         if self.budget.is_exhausted() {
             return Err(KernelError::Deadline);
-        }
-        if let Some(kept) = self.judged.get(&row.rowid) {
-            return Ok(*kept);
         }
         self.tested += 1;
         self.tested_bytes += row.payload_bytes;
@@ -4145,6 +4163,10 @@ impl<'a> MatchingWalk<'a> {
         created: i64,
         tests: &mut CommitTests<'_, '_>,
     ) -> Result<bool, KernelError> {
+        #[cfg(feature = "test-support")]
+        WALK_ROWS_LEFT
+            .with(|left| left.get().checked_sub(1).map(|rows| left.set(rows)))
+            .ok_or(KernelError::Deadline)?;
         if self.current != Some(created) {
             if !self.close(tests)? {
                 return Ok(false);
@@ -4161,8 +4183,7 @@ impl<'a> MatchingWalk<'a> {
     /// the walk ends before that commit; the first commit a walk lists and one with none left to count end no walk. The
     /// decisions of a listed commit are tested here, by their ids; those of the commit the walk ends before are not.
     fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
-        let left = |row: &&ListedDecision| !tests.judged.contains_key(&row.rowid);
-        let untested = self.commit.iter().filter(left).count();
+        let untested = self.commit.len();
         if untested > 0
             && !self.listed.is_empty()
             && (tests.tested + untested > self.bounds.decisions
@@ -4219,7 +4240,7 @@ impl<'a> MatchingWalk<'a> {
     }
 }
 
-/// The longest stored payload a walk of one scope's rows reads with the row, in its listing, which spares the
+/// The longest stored payload a walk of the scopes' rows reads with the row, in its listing, which spares the
 /// statement that finds the row again. A working value: it was measured with payloads of about 1,000 bytes alone.
 const WALK_INLINE_PAYLOAD_BYTES: u64 = 4 * 1024;
 
@@ -4239,10 +4260,13 @@ struct ScopeJudge<'a, 't> {
 }
 
 impl ScopeJudge<'_, '_> {
+    /// With no list it refuses each scope that [`READER_SQL`] leaves out, and `CASE` then reads no stored set of it.
     fn admits(&mut self, scope_id: &str) -> Result<bool, KernelError> {
         static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
-                "SELECT EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)",
+                "SELECT CASE WHEN EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)
+                        THEN EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id) ELSE 0 END",
+                *READER_SQL,
                 matching_scopes_sql()
             )
         });
@@ -4258,6 +4282,7 @@ impl ScopeJudge<'_, '_> {
                     rusqlite::named_params! {
                         ":scope_dimension": self.term.dimension.as_str(),
                         ":scope_value": self.term.value,
+                        ":entity": self.project.entity(),
                         ":scope_id": scope_id,
                     },
                     |row| row.get(0),
@@ -4273,15 +4298,110 @@ impl ScopeJudge<'_, '_> {
     }
 }
 
-/// Walks the decisions of `scope_id` through the scope index, newest row first, behind the last row of the newest
-/// commit the walk reads, where `judge` admits the scope when the walk meets its first decision. Answers `None`,
-/// for the walk to be made by the commit index, where a row stands out of the order of the commits: a row whose
-/// commit is newer than that of a row of a higher rowid or than the walk's newest commit, or the scope's newest
-/// row standing at a rowid past that commit's last row while created at or before it.
-fn walk_one_scope<'a>(
+/// The scopes that a walk with no list asks its judge about: those that [`matching_scopes_sql`] can keep, of an exact
+/// value by the same test and of any other term whatever it holds, without those that an exact `entity` term
+/// settles for another reader than the walk's: the scopes of the other principals of a project. So its time follows
+/// the number of scopes the store holds. A term settles so where its stored value is text of printable ASCII, is not
+/// empty and is not the reader's own, a part of what [`crate::ProjectScope::names_stored`] answers for with no load of
+/// the scope. Any other value, one that does not read as text among them, leaves its scope to the judge.
+static READER_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT DISTINCT t.scope_id FROM scope_term t
+              WHERE t.dimension=:scope_dimension
+                AND (t.operator<>'exact' OR t.set_values IS NOT NULL OR t.exact_value=:scope_value OR {} OR {})
+                AND NOT EXISTS(SELECT 1 FROM scope_term e WHERE e.scope_id=t.scope_id AND e.dimension='entity'
+                               AND e.operator='exact' AND e.exact_value IS NOT :entity
+                               AND typeof(e.exact_value)='text' AND e.exact_value<>''
+                               AND e.exact_value NOT GLOB '*[^ -~]*'
+                               AND length(e.exact_value)=octet_length(e.exact_value))",
+        crate::redaction::sql_contains_redaction_placeholder(":scope_value"),
+        crate::redaction::sql_contains_redaction_placeholder("t.exact_value")
+    )
+});
+
+/// The scopes that `judge`, which has no list, admits, at most three. One whose terms do not load counts as admitted,
+/// and an id that is not UTF-8 names no scope that the walk reads. The judge keeps no scope that it refuses here,
+/// which each scope of the store can be.
+fn reader_scopes(judge: &mut ScopeJudge<'_, '_>) -> Result<Vec<String>, KernelError> {
+    let params = rusqlite::named_params! {
+        ":scope_dimension": judge.term.dimension.as_str(),
+        ":scope_value": judge.term.value,
+        ":entity": judge.project.entity(),
+    };
+    let mut statement = judge.tx.prepare_cached(&READER_SQL).map_err(map_sqlite)?;
+    let mut rows = statement.query(params).map_err(map_sqlite)?;
+    let mut read = Vec::new();
+    while let Some(row) = rows.next().map_err(map_sqlite)? {
+        let id = row.get_ref(0).map_err(map_sqlite)?.as_str();
+        read.extend(
+            id.ok()
+                .filter(|id| judge.admits(id).unwrap_or(true))
+                .map(str::to_owned),
+        );
+        judge.verdicts.retain(|_, admitted| *admitted);
+        if read.len() == 3 {
+            break;
+        }
+    }
+    Ok(read)
+}
+
+/// Whether a decision row of the store stands out of the order of the commits, or a later one that this build appends
+/// could: past the greatest rowid the engine numbers a row at random, and a commit past the log's tip is newer than
+/// the next one. No seek tells it, since any one row can stand so: this reads each entry of the commit index once.
+pub(crate) fn rows_out_of_order(store: &rusqlite::Connection) -> rusqlite::Result<bool> {
+    let mut commits = store.prepare(
+        "SELECT MIN(rowid),MAX(rowid),
+                created_commit_seq>(SELECT COALESCE(MAX(commit_seq),0) FROM commit_log)
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         GROUP BY created_commit_seq ORDER BY created_commit_seq",
+    )?;
+    let mut commits = commits.query([])?;
+    let mut last = i64::MIN;
+    while let Some(row) = commits.next()? {
+        if row.get::<_, i64>(0)? < last || row.get(2)? {
+            return Ok(true);
+        }
+        last = row.get(1)?;
+    }
+    // The answer stands until the next look, so each row appended by then needs a number behind this one and under the
+    // greatest: 2^62 are left, more than a store appends.
+    Ok(last > 1 << 62)
+}
+
+/// The rows of two scopes, one arm a scope, which the scope index gives each in the order of its rowids, so the two
+/// merge into one list in that order with no sort. A scope bound as NULL gives no row. Each row names its arm, and
+/// says last whether the snapshot `:requested` no longer holds it: such a row carries no payload, and the walk passes
+/// over it. The arms do not leave it out themselves. The scope index holds no invalidation, so an arm that did
+/// would read on through its retired rows to its first standing one before the statement gave its first row,
+/// whatever the other arm holds ahead of them.
+static SCOPE_ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
+    let arm = |arm: u8| {
+        format!(
+            "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
+                    CASE WHEN length(decision_payload)<=:inline{arm}
+                          AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+                         THEN decision_payload END,{arm},
+                    invalidated_commit_seq IS NOT NULL AND invalidated_commit_seq<=:requested
+             FROM decisions INDEXED BY idx_decisions_scope_fk
+             WHERE scope_id=:scope{arm} AND rowid<=:last_row"
+        )
+    };
+    format!("{} UNION ALL {} ORDER BY 3 DESC", arm(0), arm(1))
+});
+
+/// Walks the decisions of `scopes`, one or two, through the scope index as one list, newest row first, behind the
+/// last row of the newest commit the walk reads, and reads no row of another scope. It enters a row's commit and
+/// then asks `judge` for the row's scope, where the walk meets that scope's first decision behind its position, as
+/// the walk by the commit index does; a scope the judge does not admit is read no further. The walk rests on the rows
+/// standing in the order of their commits. Where the store is not known to hold them so (`in_order`), it first passes
+/// over every row of the scopes, and answers `None`, for the walk to be made by the commit index, where one stands
+/// out of that order: under a row of an older commit, or on the other side of the walk's first row than its commit.
+fn walk_scopes<'a>(
     tx: &Transaction<'_>,
     mut walk: MatchingWalk<'a>,
-    scope_id: &str,
+    scopes: &[String],
+    in_order: bool,
     judge: &mut ScopeJudge<'_, '_>,
     tests: &mut CommitTests<'_, '_>,
 ) -> Result<Option<MatchingWalk<'a>>, KernelError> {
@@ -4290,15 +4410,12 @@ fn walk_one_scope<'a>(
          WHERE created_commit_seq<=:from ORDER BY created_commit_seq DESC LIMIT 1";
     const LAST_ROW_SQL: &str = "SELECT MAX(rowid)
          FROM decisions INDEXED BY idx_decisions_known_as_of WHERE created_commit_seq=:commit";
-    const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
-         FROM decisions INDEXED BY idx_decisions_scope_fk
-         WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
-    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
-                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
-         FROM decisions INDEXED BY idx_decisions_scope_fk
-         WHERE scope_id=:scope AND rowid<=:last_row
-           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-         ORDER BY rowid DESC";
+    // The statement has two arms: any other number of scopes is the commit index's to read.
+    let mut arms = match scopes {
+        [only] => [Some(only.as_str()), None],
+        [first, second] => [Some(first.as_str()), Some(second.as_str())],
+        _ => return Ok(None),
+    };
     let newest: Option<i64> = tx
         .query_row_cached(
             NEWEST_COMMIT_SQL,
@@ -4317,39 +4434,54 @@ fn walk_one_scope<'a>(
             |row| row.get(0),
         )
         .map_err(map_sqlite)?;
-    let newest_row: Option<(i64, i64)> = tx
-        .query_row_cached(
-            NEWEST_ROW_SQL,
-            rusqlite::named_params! {":scope": scope_id},
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(map_sqlite)?;
-    if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
-        return Ok(None);
-    }
     // A payload past the longest one the walk reads is never read, here as by its row.
     let inline = walk.bounds.largest_payload.min(WALK_INLINE_PAYLOAD_BYTES) as i64;
-    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
-    // No payload is read before the scope is judged: the statement first runs with a bound no payload meets, up to
-    // the row at which the walk judges the scope, and runs again from that row on where the scope is admitted.
-    let mut admitted = false;
-    'run: loop {
+    let mut statement = tx.prepare_cached(&SCOPE_ROWS_SQL).map_err(map_sqlite)?;
+    if !in_order {
         let mut rows = statement
             .query(rusqlite::named_params! {
-                ":scope": scope_id,
+                ":scope0": arms[0], ":inline0": -1, ":scope1": arms[1], ":inline1": -1,
+                ":last_row": i64::MAX, ":requested": walk.requested,
+            })
+            .map_err(map_sqlite)?;
+        let mut newer = i64::MAX;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let created: i64 = row.get(0).map_err(map_sqlite)?;
+            let is_past = row.get::<_, i64>(2).map_err(map_sqlite)? > last_row;
+            if created > newer || is_past != (created > walk.from) {
+                return Ok(None);
+            }
+            newer = created;
+        }
+    }
+    // No payload of a scope is read before the scope is judged: its arm first runs with a bound no payload meets, up
+    // to the row at which the walk judges the scope, and the statement runs again from that row on, with the scope's
+    // payloads where it is admitted and without its arm where it is not.
+    let mut is_judged = [false; 2];
+    'run: loop {
+        let inline_of = |arm: usize| if is_judged[arm] { inline } else { -1 };
+        let mut rows = statement
+            .query(rusqlite::named_params! {
+                ":scope0": arms[0],
+                ":inline0": inline_of(0),
+                ":scope1": arms[1],
+                ":inline1": inline_of(1),
                 ":last_row": last_row,
                 ":requested": walk.requested,
-                ":inline": if admitted { inline } else { -1 },
             })
             .map_err(map_sqlite)?;
         while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A row that the snapshot no longer holds is no row of the walk: it enters no commit, has no scope judged
+            // and counts toward no bound.
+            if row.get(6).map_err(map_sqlite)? {
+                continue;
+            }
             let created: i64 = row.get(0).map_err(map_sqlite)?;
-            if created > walk.from || walk.current.is_some_and(|current| created > current) {
-                // The walk by commits that follows tests no decision again.
-                let judged = walk.listed.iter().map(|row| (row.rowid, row.kept));
-                tests.judged.extend(judged);
-                return Ok(None);
+            debug_assert!(created <= walk.current.unwrap_or(walk.from));
+            // Entering the row's commit closes the one before it, which can end the walk there, before the row's
+            // scope is judged: a scope whose terms do not load fails the walks that the walk by commits fails.
+            if !walk.enters(created, tests)? {
+                return Ok(Some(walk));
             }
             if walk.passed(
                 created,
@@ -4361,18 +4493,18 @@ fn walk_one_scope<'a>(
             ) {
                 continue;
             }
-            if !admitted {
+            let arm = usize::from(row.get::<_, bool>(5).map_err(map_sqlite)?);
+            if !is_judged[arm] {
                 // What the statement returned holds no payload of a scope not judged yet.
                 debug_assert_eq!(row.get_ref(4), Ok(rusqlite::types::ValueRef::Null));
-                if !judge.admits(scope_id)? {
-                    return Ok(Some(walk));
+                if let Some(scope_id) = arms[arm]
+                    && !judge.admits(scope_id)?
+                {
+                    arms[arm] = None;
                 }
-                admitted = true;
+                is_judged[arm] = true;
                 last_row = row.get(2).map_err(map_sqlite)?;
                 continue 'run;
-            }
-            if !walk.enters(created, tests)? {
-                return Ok(Some(walk));
             }
             let payload = bytes_column(row, 4).map_err(map_sqlite)?;
             walk.list(row, payload).map_err(map_sqlite)?;
@@ -8138,6 +8270,90 @@ mod tests {
         );
     }
 
+    /// The statement of a walk of one or two scopes' rows merges its two arms, each read through the scope index in
+    /// the order of its rowids, and sorts nothing: no step of its plan builds a temporary B-tree or scans the
+    /// table, so the statement reads the two scopes' rows alone. The plan holds on a fresh store and on one whose
+    /// statistics describe 400,000 decisions in commits of 256 and in 17 scopes.
+    #[test]
+    fn the_rows_of_two_scopes_merge_by_the_scope_index_with_no_sort() {
+        let directory = tempfile::tempdir().unwrap();
+        KernelStore::open(directory.path()).unwrap();
+        let path = directory.path().join("kernel.sqlite");
+        // Each plan is made on a connection of its own, which reads the statistics the store then holds.
+        let plan = || -> Vec<String> {
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .prepare(&format!("EXPLAIN QUERY PLAN {}", *SCOPE_ROWS_SQL))
+                .unwrap()
+                .query_map(
+                    rusqlite::named_params! {
+                        ":scope0": "a", ":inline0": -1, ":scope1": "b", ":inline1": -1,
+                        ":last_row": 1, ":requested": 1,
+                    },
+                    |row| row.get(3),
+                )
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let arm = "SEARCH decisions USING INDEX idx_decisions_scope_fk (scope_id=? AND rowid<?)";
+        let merged = ["MERGE (UNION ALL)", "LEFT", arm, "RIGHT", arm];
+        assert_eq!(plan(), merged);
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "ANALYZE;
+                 DELETE FROM sqlite_stat1;
+                 INSERT INTO sqlite_stat1(tbl,idx,stat) VALUES
+                   ('decisions','idx_decisions_scope_fk','400000 23600'),
+                   ('decisions','idx_decisions_known_as_of','400000 256 256 1'),
+                   ('decisions','sqlite_autoindex_decisions_1','400000 1'),
+                   ('decisions','sqlite_autoindex_decisions_2','400000 1');",
+            )
+            .unwrap();
+        assert_eq!(plan(), merged);
+    }
+
+    /// The statement gives its first row by the same number of the engine's steps whatever history stands behind
+    /// it. One scope holds the store's two newest rows, which stand; the other holds 8 or 800 older rows, each
+    /// retired ahead of the snapshot. A statement whose arms leave retired rows out themselves reads that whole
+    /// history for the second arm's first row, ahead of the first row of all, so its steps grow with the history.
+    #[test]
+    fn the_first_row_of_two_scopes_waits_for_no_retired_history_of_the_other() {
+        let steps_to_the_first_row = |retired: i64| {
+            let directory = tempfile::tempdir().unwrap();
+            KernelStore::open(directory.path()).unwrap();
+            let rows = format!(
+                "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<{retired}+2)
+                 INSERT INTO decisions(decision_id,object_id,scope_id,decision_kind,decision_payload,
+                                       created_commit_seq,invalidated_commit_seq,sensitivity_class)
+                 SELECT 'd'||n,'o'||n,iif(n<={retired},'retired','standing'),'memory',x'7b7d',n,
+                        iif(n<={retired},{retired}+1,NULL),'normal' FROM numbered"
+            );
+            let connection = fixture_rows(directory.path(), &rows);
+            let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let counter = std::sync::Arc::clone(&steps);
+            let count = move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                false
+            };
+            connection.progress_handler(1, Some(count)).unwrap();
+            let mut statement = connection.prepare(&SCOPE_ROWS_SQL).unwrap();
+            let newest = retired + 2;
+            let mut rows = statement
+                .query(rusqlite::named_params! {
+                    ":scope0": "retired", ":inline0": -1, ":scope1": "standing", ":inline1": -1,
+                    ":last_row": newest, ":requested": newest,
+                })
+                .unwrap();
+            let first = rows.next().unwrap().unwrap();
+            let held: (i64, bool) = (first.get(2).unwrap(), first.get(6).unwrap());
+            assert_eq!(held, (newest, false), "the newest row, which stands");
+            steps.load(Ordering::Relaxed)
+        };
+        assert_eq!(steps_to_the_first_row(8), steps_to_the_first_row(800));
+    }
+
     /// A page read by the commits of a scope lists them through the two scope indexes, seeks each in the
     /// registry's commit index and reads them in that index's order with no sort of its own, so it stops once
     /// the page is gathered as the unscoped page statement does. The read of one domain's decisions by a scope's
@@ -8507,6 +8723,389 @@ mod tests {
             None,
         );
         assert_eq!(chunk.map(|chunk| chunk.scope_commits), Ok(true));
+    }
+
+    /// A walk with no list of the scopes that can match judges them one by one and reads by those that name the project
+    /// for its reader, at most three. Beside the scopes of 513 principals, whose exact `entity` terms settle them for
+    /// each other reader, and of 600 whose terms settle nothing, of text beyond ASCII, a reader with no principal is
+    /// given the shared scope alone, and a principal both scopes of her own with it. A scope whose `entity` term is a
+    /// set is judged by the set. One whose terms do not load can be anyone's, and is given to every reader, once: one
+    /// whose `entity` value is no UTF-8, from its first byte on or behind a NUL; one whose two project terms are sets
+    /// that do not parse, which stops no other scope's judging; one with such a set beside the exact value of another
+    /// project; and, where a third term does not load, one whose exact `entity` value is empty and one whose `entity`
+    /// term is a set beside an exact value of another principal. A scope whose id is no UTF-8 is given to none. The
+    /// judge keeps none of the scopes that it refuses on the way.
+    #[test]
+    fn a_walk_with_no_list_reads_by_the_scopes_that_name_the_project_for_its_reader() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let digest = "1".repeat(64);
+        let columns =
+            "scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)".to_string();
+        let numbered = |prefix: &str, last: i64, entity: &str| {
+            format!(
+                "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<{last})
+                 INSERT INTO {columns}
+                 SELECT '{prefix}-'||n,0,'project','exact','{digest}',NULL FROM numbered
+                 UNION ALL SELECT '{prefix}-'||n,1,'entity','exact','{entity}'||n,NULL FROM numbered;"
+            )
+        };
+        let named =
+            "INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
+             SELECT DISTINCT scope_id,hex(scope_id),'memory',1,'normal' FROM scope_term
+             WHERE scope_id NOT IN (SELECT scope_id FROM scopes);";
+        let rows = format!(
+            "{}{}
+             INSERT INTO {columns}
+             VALUES('shared',0,'project','exact','{digest}',NULL),
+                   ('set',0,'project','exact','{digest}',NULL),
+                   ('set',1,'entity','set',NULL,CAST('[\"principal:1\"]' AS BLOB)),
+                   ('of-7-too',0,'project','exact','{digest}',NULL),
+                   ('of-7-too',1,'entity','exact','principal:7',NULL);{named}",
+            numbered("of", 513, "principal:"),
+            numbered("wide", 600, "principal:é"),
+        );
+        let connection = fixture_rows(directory.path(), &rows);
+        let given = |entity: Option<&str>| {
+            let everyone = crate::ProjectScope::new(&digest).unwrap();
+            let project = match entity {
+                Some(entity) => everyone.with_entity(entity),
+                None => everyone,
+            };
+            let scopes = |tx: &Transaction<'_>, _| {
+                let mut judge = judge(tx, &project);
+                let read = reader_scopes(&mut judge)?;
+                assert!(judge.verdicts.values().all(|admitted| *admitted));
+                Ok(read)
+            };
+            let mut ids = store.read_snapshot(0, scopes).unwrap().1;
+            ids.sort();
+            ids
+        };
+        assert_eq!(given(None), ["shared"]);
+        assert_eq!(given(Some("principal:nobody")), ["shared"]);
+        assert_eq!(given(Some("principal:7")), ["of-7", "of-7-too", "shared"]);
+        assert_eq!(given(Some("principal:1")), ["of-1", "set", "shared"]);
+        let of_entity = |value: &str| {
+            format!(
+                "('odd',0,'project','exact','{digest}',NULL),('odd',1,'entity','exact',{value},NULL)"
+            )
+        };
+        let unloaded = "('odd',2,'branch','set',NULL,CAST('not json' AS BLOB))";
+        for (odd, unread) in [
+            (of_entity("CAST(x'ff' AS TEXT)||'principal:9'"), true),
+            (
+                of_entity("'principal:9'||char(0)||CAST(x'ff' AS TEXT)"),
+                true,
+            ),
+            (
+                "('odd',0,'project','set',NULL,CAST('not json' AS BLOB)),
+                 ('odd',1,'project','set',NULL,CAST('not json' AS BLOB))"
+                    .to_string(),
+                true,
+            ),
+            (
+                "('odd',0,'project','exact','another',CAST('not json' AS BLOB))".to_string(),
+                true,
+            ),
+            (format!("{},{unloaded}", of_entity("''")), true),
+            (
+                format!(
+                    "('odd',0,'project','exact','{digest}',NULL),{unloaded},
+                     ('odd',1,'entity','set','principal:9',CAST('[\"principal:1\"]' AS BLOB))"
+                ),
+                true,
+            ),
+            (
+                format!("(CAST(x'ff' AS TEXT)||'odd',0,'project','exact','{digest}',NULL)"),
+                false,
+            ),
+        ] {
+            let insert = format!("INSERT INTO {columns} VALUES{odd};{named}");
+            connection.execute_batch(&insert).unwrap();
+            let by_the_rule: &[&str] = if unread {
+                &["odd", "shared"]
+            } else {
+                &["shared"]
+            };
+            assert_eq!(given(None), by_the_rule, "{odd}");
+            let clear = "DELETE FROM scope_term WHERE scope_id LIKE '%odd'";
+            connection.execute_batch(clear).unwrap();
+        }
+    }
+
+    /// The judge of a walk of `project`'s reader that has no list of the scopes that can match.
+    fn judge<'a, 't>(
+        tx: &'a Transaction<'t>,
+        project: &'a crate::ProjectScope,
+    ) -> ScopeJudge<'a, 't> {
+        ScopeJudge {
+            tx,
+            project,
+            term: ScopeTermFilter {
+                dimension: Dimension::Project,
+                value: project.digest(),
+            },
+            matching: None,
+            verdicts: HashMap::new(),
+        }
+    }
+
+    /// An `entity` value stored as a blob settles nothing, also where its bytes read as another principal's: its
+    /// scope is left to the judge, who cannot load it, and is given to the walk beside the shared scope; the scope of
+    /// another principal's text is left out. The kernel's tables are `STRICT` and refuse a blob where text belongs,
+    /// which one changed bit of a stored row leaves all the same, so the two tables here are plain ones of the
+    /// columns that the walk reads.
+    #[test]
+    fn a_walk_with_no_list_is_given_a_scope_whose_entity_value_is_stored_as_a_blob() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        let digest = "1".repeat(64);
+        db.execute_batch(&format!(
+            "CREATE TABLE scopes(scope_id);
+             INSERT INTO scopes VALUES('shared'),('text'),('blob');
+             CREATE TABLE scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values,range_start,
+                                     range_end,version_range,git_oid,git_start_oid,git_end_oid,payload);
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             VALUES('shared',0,'project','exact','{digest}'),
+                   ('text',0,'project','exact','{digest}'),('text',1,'entity','exact','principal:9'),
+                   ('blob',0,'project','exact','{digest}'),
+                   ('blob',1,'entity','exact',CAST('principal:9' AS BLOB));"
+        ))
+        .unwrap();
+        let tx = db.transaction().unwrap();
+        let project = crate::ProjectScope::new(&digest).unwrap();
+        let project = project.with_entity("principal:7");
+        let mut ids = reader_scopes(&mut judge(&tx, &project)).unwrap();
+        ids.sort();
+        assert_eq!(ids, ["blob", "shared"]);
+    }
+
+    /// Opens a store of `scopes` of the project of `digest`, one of them for `principal:7` alone (`own`), and of
+    /// another project's (`other`), behind what `write` commits under them.
+    fn reopened_store(
+        directory: &std::path::Path,
+        digest: &str,
+        write: impl FnOnce(&dyn Fn(&str, &[&str])),
+    ) -> KernelStore {
+        let store = KernelStore::open(directory).unwrap();
+        let laid = store.commit(scoped_chunk_intent("scopes"), |envelope| {
+            insert_memory_domain(envelope)?;
+            let other = "2".repeat(64);
+            for (id, project, entity) in [
+                ("shared", digest, None),
+                ("own", digest, Some("principal:7")),
+                ("other", &other, None),
+            ] {
+                let mut scope = project_scope(project);
+                scope.scope_id = id.to_string();
+                scope.object_id = format!("scope-object-{id}");
+                scope
+                    .terms
+                    .extend(entity.map(|entity| crate::ScopeTermSpec {
+                        dimension: "entity".to_string(),
+                        operator: "exact".to_string(),
+                        exact_value: Some(entity.to_string()),
+                        ..crate::ScopeTermSpec::default()
+                    }));
+                envelope.insert_scope(scope)?;
+            }
+            Ok(String::new())
+        });
+        laid.unwrap();
+        write(&|key, scopes| commit_under(&store, key, scopes));
+        drop(store);
+        KernelStore::open(directory).unwrap()
+    }
+
+    /// Commits a decision `{key}-{scope}` under each of `scopes`.
+    fn commit_under(store: &KernelStore, key: &str, scopes: &[&str]) {
+        let written = store.commit(scoped_chunk_intent(key), |envelope| {
+            for scope in scopes {
+                insert_decision_under(envelope, &format!("{key}-{scope}"), Some(scope))?;
+            }
+            Ok(String::new())
+        });
+        written.unwrap();
+    }
+
+    /// The candidates of `principal:7`'s walks of the project of `digest` that go on behind each cut, each of at most
+    /// `most` decisions, and whether each went by the scopes' rows.
+    fn pages_of(store: &KernelStore, digest: &str, most: usize) -> (Vec<String>, bool) {
+        let project = crate::ProjectScope::new(digest).unwrap();
+        let project = project.with_entity("principal:7");
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: digest,
+        };
+        let budget = crate::applicability::EvalBudget::unbounded();
+        let bounds = WalkBounds {
+            decisions: most,
+            payload_bytes: u64::MAX,
+            largest_payload: u64::MAX,
+        };
+        let (lists, tip) = (ScopeListSlot::default(), store.tip().unwrap());
+        let (mut after, mut listed, mut by_scope) = (None, Vec::new(), true);
+        loop {
+            let position = after.map(|created_commit_seq| ServingPosition {
+                created_commit_seq,
+                object_id: "",
+            });
+            let keeps = &mut |_: &str, _: &[u8]| true;
+            let found = store
+                .matching_decisions_within_budget(
+                    tip, position, term, &project, None, &lists, bounds, keeps, &budget,
+                )
+                .unwrap();
+            by_scope &= found.by_scope;
+            listed.extend(found.candidates.into_iter().map(|row| row.object_id));
+            after = found.cut;
+            if after.is_none() {
+                return (listed, by_scope);
+            }
+        }
+    }
+
+    thread_local! {
+        /// Each statement that a traced connection of this thread ran to its end, and the engine's steps it has
+        /// taken on that connection, this run's among them.
+        static STATEMENTS: std::cell::RefCell<Vec<(String, i32)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Notes each statement of `connection` in [`STATEMENTS`].
+    fn trace(connection: &rusqlite::Connection) {
+        use rusqlite::trace::{TraceEvent, TraceEventCodes};
+        let note = |event: TraceEvent<'_>| {
+            if let TraceEvent::Profile(statement, _) = event {
+                let steps = statement.get_status(rusqlite::StatementStatus::VmStep);
+                STATEMENTS.with_borrow_mut(|ran| ran.push((statement.sql().into(), steps)));
+            }
+        };
+        connection.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, Some(note));
+    }
+
+    /// A page of a store that the kernel alone wrote reads nothing for the order of its rows: behind an open and a
+    /// commit, the pages of a reader of two scopes run the same statements, each with the same steps of the engine,
+    /// beside one commit of another project as beside forty, which stand between her older rows and her newest, and
+    /// each page runs one statement on the writer's connection, which asks whether another one wrote. A page that
+    /// looks the order up again runs a statement whose steps grow with the commits, one that passes over her rows
+    /// first runs the statement of her rows once more, and one that goes by the commits steps to each of them.
+    #[test]
+    fn the_pages_of_a_store_the_kernel_wrote_take_the_same_steps_beside_any_number_of_commits() {
+        let digest = "1".repeat(64);
+        let statements = |others: usize| {
+            let directory = tempfile::tempdir().unwrap();
+            let store = reopened_store(directory.path(), &digest, |commit| {
+                for older in 0..3 {
+                    commit(&format!("older-{older}"), &["shared", "own"]);
+                }
+                for index in 0..others {
+                    commit(&format!("other-{index}"), &["other"]);
+                }
+            });
+            commit_under(&store, "newest", &["shared", "own"]);
+            trace(&store.lock_writer().unwrap());
+            for reader in &store.readers {
+                trace(&reader.lock().unwrap());
+            }
+            let (listed, by_scope) = pages_of(&store, &digest, 4);
+            assert_eq!((listed.len(), by_scope), (8, true));
+            STATEMENTS.take()
+        };
+        let beside_one = statements(1);
+        let runs = |sql: &str| beside_one.iter().filter(|(ran, _)| ran == sql).count();
+        // Two pages, each of which runs the statement of her rows again where it judges each of her two scopes.
+        assert_eq!((runs(&SCOPE_ROWS_SQL), runs("PRAGMA data_version")), (6, 2));
+        assert_eq!(beside_one, statements(40));
+    }
+
+    /// What the look at the order of the rows found stands through each write of the store's own, a refused one and a
+    /// truncation of its log among them, and through the reads of its pool. It falls with the first write of another
+    /// connection, whatever that writes, and with the writer's own connection, where another takes its place: what was
+    /// written ahead of that one's open it does not tell. A later open looks anew.
+    #[test]
+    fn the_look_at_the_order_of_the_rows_stands_until_another_connection_writes() {
+        let (directory, digest) = (tempfile::tempdir().unwrap(), "1".repeat(64));
+        let store = reopened_store(directory.path(), &digest, |_| {});
+        assert!(store.rows_known_in_order());
+        commit_under(&store, "first", &["shared", "own"]);
+        commit_under(&store, "first", &["shared", "own"]);
+        let refused = store.commit(scoped_chunk_intent("refused"), |envelope| {
+            insert_decision_under(envelope, "lost", Some("own"))?;
+            Err(KernelError::InvalidInput)
+        });
+        assert_eq!(refused.err(), Some(KernelError::InvalidInput));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        assert!(store.checkpoint_truncate(deadline).unwrap());
+        commit_under(&store, "second", &["shared"]);
+        pages_of(&store, &digest, 1);
+        let plain = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let count = "SELECT COUNT(*) FROM decisions";
+        assert_eq!(plain.query_row(count, [], |row| row.get(0)), Ok(3));
+        assert!(store.rows_known_in_order());
+        let writer = store.lock_writer().unwrap();
+        assert!(!store.rows_known_in_order(), "the writer is out");
+        drop(writer);
+        assert!(store.rows_known_in_order());
+        plain
+            .execute_batch("UPDATE decisions SET rowid=rowid+1 WHERE rowid=3")
+            .unwrap();
+        assert!(!store.rows_known_in_order());
+        commit_under(&store, "third", &["shared"]);
+        assert!(!store.rows_known_in_order());
+        drop(store);
+        let store = KernelStore::open(directory.path()).unwrap();
+        assert!(store.rows_known_in_order());
+        let used = store.lock_writer().unwrap();
+        crate::pooled::note_corrupt_class();
+        drop(used);
+        drop(store.lock_writer().unwrap());
+        assert_eq!(store.writer_replacements_for_test(), (1, 1));
+        assert!(!store.rows_known_in_order(), "another connection writes");
+    }
+
+    /// A page that the writer fails to tell whether another connection wrote is answered by the rows of her scopes,
+    /// whose order it sees for itself, and the failure marks the writer as one of any other use does: the next commit
+    /// has a new one. The writer's connection here stands on a file that is no database. A page that drops the error
+    /// leaves that connection in service, and the commit fails on it.
+    #[test]
+    fn a_writer_that_fails_a_page_is_replaced_ahead_of_its_next_use() {
+        let (directory, digest) = (tempfile::tempdir().unwrap(), "1".repeat(64));
+        let store = reopened_store(directory.path(), &digest, |commit| commit("row", &["own"]));
+        let no_database = directory.path().join("no-database");
+        std::fs::write(&no_database, [b'x'; 4096]).unwrap();
+        *store.lock_writer().unwrap() = rusqlite::Connection::open(no_database).unwrap();
+        let listed = vec!["row-own".to_string()];
+        assert_eq!(pages_of(&store, &digest, 1), (listed, true));
+        commit_under(&store, "later", &["own"]);
+        assert_eq!(store.writer_replacements_for_test(), (1, 1));
+    }
+
+    /// A page is answered while the store's writer is out, and lists a row that another connection puts out of order
+    /// behind the writer's commit and ahead of its return, where no look that the writer made at the begin of its
+    /// commit answers for it: her oldest row is put over every row but her newest, and stands behind the bound of the
+    /// first page. Ahead of that write the page goes by the rows of her scopes, whose order it has seen for itself.
+    #[test]
+    fn a_page_sees_a_row_put_out_of_order_between_the_writers_commit_and_its_return() {
+        let (directory, digest) = (tempfile::tempdir().unwrap(), "1".repeat(64));
+        let store = reopened_store(directory.path(), &digest, |commit| {
+            for index in 0..4 {
+                commit(&format!("row-{index}"), &["own"]);
+            }
+        });
+        let listed = ["row-3-own", "row-2-own", "row-1-own", "row-0-own"].map(str::to_string);
+        let mut writer = store.lock_writer().unwrap();
+        let tx = crate::retention::begin_fenced_write(&mut writer, store.lease_epoch()).unwrap();
+        assert!(!store.rows_known_in_order());
+        tx.commit().unwrap();
+        assert_eq!(pages_of(&store, &digest, 1), (listed.to_vec(), true));
+        let other = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let put = "UPDATE decisions SET rowid=100 WHERE object_id='row-3-own';
+                   UPDATE decisions SET rowid=99 WHERE object_id='row-0-own';";
+        other.execute_batch(put).unwrap();
+        assert_eq!(pages_of(&store, &digest, 1), (listed.to_vec(), false));
+        drop(writer);
+        assert_eq!(pages_of(&store, &digest, 1), (listed.to_vec(), false));
     }
 
     /// The domain rule reads by commits where the stored decisions the scope prefilter can keep are at most half
