@@ -24,6 +24,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { main } from "../scripts/eval-compare";
 import type { Arm } from "../src/ab-eval/arms";
+import { CommandArm } from "../src/ab-eval/command-arm";
 import { armOf, compare, livedRun } from "../src/ab-eval/compare";
 import {
     type ConverseBody,
@@ -185,7 +186,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     );
 
     it(
-        "scores two tasks by what their answers give, and a call asked for again in the second",
+        "scores two tasks by what their answers give, and leaves out no call, no index and no stage",
         async () => {
             const [OLD, NOW, WITHDRAWN] = ["30111", "48213", "27654"];
             const SECOND =
@@ -260,7 +261,16 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     })(),
                 };
             };
+            // An index that grows, shrinks and goes, and one that is there at the last look alone, as a daemon's can.
+            const looks = [100, 300, 200].map((bytes) => [{ name: "one", bytes }]);
+            let look = 0;
+            const indexes = spyOn(CommandArm.prototype, "indexes").mockImplementation(() => {
+                const at = look++ % 6;
+                const seen = at === 5 ? [{ name: "two", bytes: 50 }] : (looks[at] ?? []);
+                return seen.map((index) => ({ ...index, made: Date.now() - 1_000 }));
+            });
             const { status, out, printed, heard } = await run("two", { more, upstream: scripted });
+            indexes.mockRestore();
             expect({ status, heard }, printed.join()).toEqual({ status: 0, heard: [] });
             const read = (path: string) => readFileSync(join(out, path), "utf8");
             const { scores, verdicts } = JSON.parse(read("scores.json"));
@@ -279,11 +289,19 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 ...{ duplicate_actions: 0, repeated_actions: 1 },
                 lost: { ...nowhere, final_action: 1 },
                 replaced_entered: { ...nowhere, capture: 2 },
+                history_upkeep: { product_calls: 0, tokens_in: 0, tokens_out: 0 },
+                upkeep_tokens: { tokens_in: 0, tokens_out: 0, lower_bound: false },
             });
             expect(alone).toMatchObject({
                 ...{ correctness: share(1), stale_answers: share(0), cannot_tell: 1 },
                 repeated_actions: 0,
             });
+            for (const { indexes } of scores)
+                expect(indexes).toMatchObject([
+                    { name: "one", bytes: 300 },
+                    { name: "two", bytes: 50 },
+                ]);
+            expect(keyed.indexes[0].stood_ms).toBeWithin(1_000, 60_000);
             expect(verdicts).toEqual({
                 quality: { all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
                 cost: { upkeep: "met" },
@@ -735,7 +753,8 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                         workTurns: [],
                         marks: [],
                     };
-                    return livedRun(arm as Arm, { storedCount: 0, told }).search_route;
+                    const nothing = { history: [], indexes: [] };
+                    return livedRun(arm as Arm, { storedCount: 0, told }, nothing).search_route;
                 };
                 const manifest = join(root, "payload-manifest.json");
                 const production = await started("p", manifest);

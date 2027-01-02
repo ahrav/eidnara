@@ -5,13 +5,13 @@
 use std::collections::BTreeMap;
 
 use eval_core::{
-    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedStages, ComparedToolCall,
-    ComparisonFault, ComparisonLabels, ComparisonLabelsSchema, ComparisonManifest,
-    ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore, ComparisonScores,
-    ComparisonStage, ComparisonThresholds, LivedRun, MemoryMeans, ProjectAge, QualityScores, Ratio,
-    ReplacedValues, ScoreRefused, ScoredMeans, StageCounts, StageText, Tally, TaskLabel,
-    ThresholdBound, ThresholdVerdict, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
-    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
+    ComparedToolCall, ComparisonFault, ComparisonLabels, ComparisonLabelsSchema,
+    ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore,
+    ComparisonScores, ComparisonStage, ComparisonThresholds, LivedIndex, LivedRun, MemoryMeans,
+    ProjectAge, QualityScores, Ratio, ReplacedValues, ScoreRefused, ScoredMeans, StageCounts,
+    StageText, Tally, TaskLabel, ThresholdBound, ThresholdVerdict, Upkeep, WorkTurn, WorkTurns,
+    WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
     parse_comparison_thresholds, quality_scores, score_comparison,
 };
 use serde_json::{Value, json};
@@ -776,7 +776,23 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             request_bytes: 2_048,
             input_tokens: 512,
         };
+        // Nor is what the harness read there, but the product's one call is: 500 tokens in and 30 out.
+        let call = ComparedModelCall {
+            owner: CallOwner::Product,
+            tokens_in: Some(100),
+            cache_read: Some(400),
+            cache_write: Some(0),
+            tokens_out: Some(30),
+            elapsed_ms: 7,
+        };
+        let index = LivedIndex {
+            name: "invented/index".to_string(),
+            bytes: 4_096,
+            stood_ms: 8_000,
+        };
         lived.head.run = Some(LivedRun {
+            history_calls: Some(vec![call]),
+            indexes: Some(vec![index]),
             work_turns: Some(WorkTurns {
                 basis: WorkTurnsBasis::Measured,
                 turns: vec![turn],
@@ -791,7 +807,8 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
     // first is not in what was captured; the second can have been lost at the capture or the
     // retrieval, which were not seen; the third enters at the model input and is not there.
     // The times are 90, 120, 240 and a deadline of 300: rank 2 of 4 is 120, and rank 4 the deadline.
-    // The five scores of cost are worked in `compare_record.rs`.
+    // The five scores of cost are worked in `compare_record.rs`: 310 + 500 tokens in, 22 + 30 out and
+    // 2 + 1 calls of the product.
     let mut expected = json!({
         "schema": "eval-compare-scores/v1",
         "workflow": "invented-workflow",
@@ -820,12 +837,14 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             ]},
             "calls": {"model_calls": 5, "tool_calls": 1},
             "tokens": {"tokens_in": 6175, "tokens_out": 65, "lower_bound": true},
-            "upkeep_tokens": {"tokens_in": 310, "tokens_out": 22, "lower_bound": false},
+            "upkeep_tokens": {"tokens_in": 810, "tokens_out": 52, "lower_bound": false},
+            "history_upkeep": {"product_calls": 1, "tokens_in": 500, "tokens_out": 30, "lower_bound": false},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
                 "processor_ms": 21,
-                "product_calls": 2,
+                "product_calls": 3,
             }},
+            "indexes": [{"name": "invented/index", "bytes": 4096, "stood_ms": 8000}],
         }],
     });
     assert_eq!(serde_json::to_value(score(None)).unwrap(), expected);
@@ -872,11 +891,16 @@ struct Run {
 }
 
 impl Run {
-    /// The fixture's run, with one record for each of `means`.
+    /// The fixture's run, with one record for each of `means`, whose turns of history had no call of
+    /// the product's.
     fn of(means: &[MemoryMeans]) -> Self {
+        let mut records: Vec<_> = means.iter().map(|means| record(*means)).collect();
+        for record in &mut records {
+            record.head.run.get_or_insert_default().history_calls = Some(Vec::new());
+        }
         Self {
             manifest: manifest(),
-            records: means.iter().map(|means| record(*means)).collect(),
+            records,
             labels: labels(),
         }
     }
@@ -1103,6 +1127,14 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
     let entries = serde_json::to_value(run.score(None).unwrap().scores).unwrap();
     let whole = json!({"tokens_in": 310, "tokens_out": 22, "lower_bound": false});
     assert_eq!(entries[1]["upkeep_tokens"], whole);
+    // Of a record that does not list the calls behind the turns of history 332 or more is known.
+    let mut unlisted = run.clone();
+    unlisted.records[0].head.run = None;
+    let more = |direction, value| unlisted.verdict(score, None, direction, ratio(value, 1));
+    assert_eq!(
+        [more(AtMost, 332), more(AtMost, 331)],
+        [NotMeasured, NotMet]
+    );
     // The member is written for an upkeep of `none` as well, and holds no figure.
     for entry in [&entries[2], &entries[3]] {
         assert_eq!(entry.get("upkeep_tokens"), Some(&Value::Null));

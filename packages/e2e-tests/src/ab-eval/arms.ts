@@ -14,7 +14,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import {
     connectionFilePath,
     managedSubtreePath,
@@ -432,6 +432,9 @@ export abstract class Arm {
     }
 
     setTurn(scope: TurnScope | null): void {
+        if (scope?.turn)
+            for (const gateway of [this.main, this.closure])
+                gateway.typing(scope.key, scope.turn.user);
         this.main.scope = scope;
         this.closure.scope = scope && {
             ...scope,
@@ -458,14 +461,32 @@ export abstract class Arm {
         };
     }
 
+    private indexFiles(): string[] {
+        const scan = { cwd: this.hostDataDir, absolute: true };
+        return INDEXES.flatMap((place) => [
+            ...new Bun.Glob(`${place}/search.sqlite`).scanSync(scan),
+        ]);
+    }
+
+    /** Each search index that stands: its place in the daemon's data, its size with its log's, and when it was made. */
+    indexes(): { name: string; bytes: number; made: number }[] {
+        if (!this.host) return [];
+        return this.indexFiles().flatMap((path) => {
+            const [file, log] = ["", "-wal"].map((suffix) =>
+                statSync(`${path}${suffix}`, { throwIfNoEntry: false }),
+            );
+            const name = relative(this.hostDataDir, dirname(path));
+            // One that went since it was listed stood at no look.
+            return file
+                ? [{ name, bytes: file.size + (log?.size ?? 0), made: file.birthtimeMs }]
+                : [];
+        });
+    }
+
     /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
         const stores = join(this.hostDataDir, "eidnara/context");
-        const paths = STORES.map((name) => join(stores, name));
-        for (const place of INDEXES) {
-            const index = new Bun.Glob(`${place}/search.sqlite`);
-            paths.push(...index.scanSync({ cwd: this.hostDataDir, absolute: true }));
-        }
+        const paths = [...STORES.map((name) => join(stores, name)), ...this.indexFiles()];
         const sum = (suffix: string) =>
             paths.reduce((total, path) => {
                 const stat = statSync(`${path}${suffix}`, {

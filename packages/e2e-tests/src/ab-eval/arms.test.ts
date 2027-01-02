@@ -489,6 +489,18 @@ describe("what an arm reads of its processes and its stores", () => {
                 writeFileSync(join(dir, "seed-report.json"), "x".repeat(600_000));
             }
             expect(arm.storeBytes()).toEqual({ file: 84_301, wal: 3_010, shm: 10_000 });
+            // Each of the three by its place, with its own log. An arm with no daemon has none, whatever stands there.
+            expect(arm.indexes()).toEqual([]);
+            arm.host = {} as NonNullable<typeof arm.host>;
+            const named = arm.indexes().map(({ name, bytes, made }) => {
+                expect(Date.now() - made).toBeWithin(0, 60_000);
+                return [name, bytes];
+            });
+            expect(named).toEqual([
+                ["search-families/invented/search", 2_200],
+                ["eidnara/lifecycle/generations/invented", 4_000],
+                ["search-lifecycle/replacement/search", 80_000],
+            ]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

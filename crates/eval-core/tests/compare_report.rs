@@ -516,7 +516,9 @@ fn the_report_says_what_each_arm_lived() {
         by_tools[1],
         "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent of the history \
          called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold \
-         where the agent writes down every message: the best case of that road and not its ordinary one."
+         where the agent writes down every message: the best case of that road and not its ordinary one. \
+         Each of those calls counts under `product_calls`, `upkeep_tokens` and `history_upkeep` as one of the \
+         product's own does, its tokens estimated from the request's bytes."
     );
     assert!(
         by_tools[2].starts_with("- stored memories: "),
@@ -678,16 +680,37 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let tokens = "| tokens | lower_bound false, tokens_in 1100, tokens_out 28 \
                   | lower_bound true, tokens_in 1660, tokens_out 22 |";
     assert_eq!(row("tokens"), tokens);
+    // Eidnara's record here does not list the product's calls behind the turns of history, and says nothing of indexes.
     let upkeep = "| upkeep_tokens | lower_bound false, tokens_in 0, tokens_out 0 \
-                  | lower_bound false, tokens_in 160, tokens_out 12 |";
+                  | lower_bound true, tokens_in 160, tokens_out 12 |";
     assert_eq!(row("upkeep_tokens"), upkeep);
+    let history = "| history_upkeep | lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 \
+                   | not stated; `product_calls` and `upkeep_tokens` are at least what stands here |";
+    assert_eq!(row("history_upkeep"), history);
+    assert_eq!(row("indexes"), "| indexes | not stated | not stated |");
+    // The one of the fresh project lists two calls and two indexes, and the harness alone had none.
+    let first = |name| row_under(&text, "### invented-harness, fresh", name);
+    let history = "| history_upkeep | none | lower_bound false, product_calls 2, tokens_in 350, tokens_out 35 |";
+    assert_eq!(first("history_upkeep"), history);
+    let indexes = "| indexes | none stood \
+                   | (bytes 2048, name eidnara/lifecycle/generations/invented, stood_ms 7000), \
+                   (bytes 1024, name search-lifecycle/replacement/search, stood_ms 500) |";
+    assert_eq!(first("indexes"), indexes);
     // The deadline cut the harness's call of one aged task. In the fresh project one call of the
     // harness has no output figure, and one of the product no figure at all.
     let unmetered = "| calls_missing_a_figure | harness 0, product 0 | harness 1, product 0 |";
     assert_eq!(row("calls_missing_a_figure"), unmetered);
-    let fresh = under(&text, "### invented-harness, fresh");
     let unmetered = "| calls_missing_a_figure | harness 0, product 0 | harness 1, product 1 |";
-    assert!(fresh.contains(&unmetered), "{fresh:?}");
+    assert_eq!(first("calls_missing_a_figure"), unmetered);
+    let history = text_of(|run| {
+        let calls = run_at(run, 2).history_calls.as_mut().unwrap();
+        calls[1].cache_read = None;
+        rescore(run);
+    });
+    assert!(
+        history
+            .contains("| calls_missing_a_figure | harness 0, product 0 | harness 1, product 2 |")
+    );
     // An answer that names both values and settles neither stands beside both shares, and a bound that hangs on it has
     // that word in its own place.
     let untold = text_of(|run| {
@@ -719,7 +742,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     }
     // The scores of an arm, its three names apart, and the count beside them, with the count of
     // unseen inputs in the row of the share that it is of.
-    assert_eq!(scores.len(), 2 + 13);
+    assert_eq!(scores.len(), 2 + 15);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
@@ -875,7 +898,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // of the product, whether or not the scores hold those of the product, and the store. No more
     // tasks are correct than have an answer in time, over all that the record holds: an answer
     // that is gone, a task more, and an answer that came behind the deadline.
-    let other_runs: [fn(&mut ReportedRun); 9] = [
+    let other_runs: [fn(&mut ReportedRun); 11] = [
         |run| run.records[2].rows[0].answer = None,
         |run| run.scores.scores[0].quality.correctness.denominator += 1,
         |run| {
@@ -894,6 +917,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
                 .tokens_in += 1
         },
         |run| run.scores.scores[0].upkeep_tokens = None,
+        |run| run.scores.scores[0].history_upkeep = None,
+        |run| run.scores.scores[0].indexes = None,
         |run| run.scores.scores[0].index_upkeep = eval_core::Upkeep::Log { bytes: 1 },
     ];
     for other_run in other_runs {

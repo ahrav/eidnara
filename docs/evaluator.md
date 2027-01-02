@@ -4757,7 +4757,16 @@ Eidnara, the wait for the product's own work. `stored_memories` is
 a `count` of the distinct texts among the statements that memory serves to a
 search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 `estimated`, and in `turns` for each scripted turn of history its `turn`,
-`requests`, `request_bytes` and `input_tokens`. Each member of `run` is optional
+`requests`, `request_bytes` and `input_tokens`. `history_calls` lists the model
+calls that Eidnara took for the turns of history, in the form of a row's
+`model_calls`: the product's own and, in a harness with its tools alone, for each
+message that was written down the request of the harness's that this took, with
+the owner `harness` and with tokens estimated from its bytes. `indexes` lists each
+search index that stood behind some turn of the arm: its `name`, which is its
+place in the product's data, the largest size that it was seen at with its
+write-ahead log (`bytes`), and how long it stood, from its making to the last turn
+behind which it was seen (`stood_ms`). An empty list says that none stood. Each
+member of `run` is optional
 and left out when absent, and the agreement of a cell compares none of them.
 `search_admission` is open as a fixed input's `value` is: a name that stands
 twice in it is read as its last, and a writer puts its names in their order.
@@ -4780,7 +4789,12 @@ upkeep:
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
-nothing.
+nothing. A call of the product's is listed under the work that it was made for and
+not under the turn that was open: one of its summarizer or of its capture, whose
+request holds the messages that it reads, goes to the newest turn whose typed
+message stands there, be that a task, whose row then lists it, or a turn of
+history; every other call goes to the open turn. The budget of a task counts the
+calls that were made while it was open, whatever they were made for.
 
 In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
@@ -4869,7 +4883,7 @@ as a whole, or in the harness, the workflow, or the age, by that member's name.
 Two records under one digest agree whatever `value` either states. It refuses two
 whose prompts for one task differ, or of which one lacks the task, by the task.
 
-The five scores of cost are functions of a record's rows. A sum past `u64` stays
+The five scores of cost are functions of a record. A sum past `u64` stays
 at `u64::MAX`, which is then a lower bound:
 
 - **Latency** (`latency_cost`): a `LatencySummary` with one attempt a row. A
@@ -4883,10 +4897,12 @@ at `u64::MAX`, which is then a lower bound:
   was held. A sum past `u64` makes it true as well.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
-  time is a running total; and the sum of the rows' `product_calls`. The tokens of
-  those calls are `upkeep_tokens_cost`, summed as `tokens_cost` sums the harness's
-  and a lower bound under the same two conditions. A call of the product behind a
-  turn of history stands in no row and is in no figure. Work that ends after the last
+  time is a running total; and the sum of the rows' `product_calls` and of the calls
+  in the head's `history_calls`. The tokens of all of these are
+  `upkeep_tokens_cost`, summed as `tokens_cost` sums the harness's, and a lower bound
+  under the same two conditions and where a record of an arm with Eidnara lists no
+  `history_calls`. `history_upkeep` is what the history alone took of both, and is
+  absent for such a record. Work that ends after the last
   reading is in no score. The harness alone reads `none`, which is not a zero. A
   record with no rows has no upkeep score, which is not `none` either.
 
@@ -5015,6 +5031,9 @@ by the names above, `cannot_tell`, `unseen_inputs`, `lost`, and `replaced_entere
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
+`history_upkeep` holds the same members with the `product_calls` beside them, and is
+`null` too where the record lists no `history_calls`. `indexes` is the head's list, or
+`null` where it has none.
 A means that was asked for and left no record has no entry. With a thresholds file
 the output holds `verdicts`, with a word under each section and key; without one it
 holds figures alone. The ids of the workflow and the harnesses and the keys of the
@@ -5102,7 +5121,8 @@ inputs in which the two are equal and those in which they are not. It says of
 each arm what its head's `run` holds and which limit (`censored`) stopped how
 many of its tasks; says how to read the scores; prints each share
 (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
-denominator, with the count of `cannot_tell` behind the two that it is of; each percentile of a latency whose `bound` is `lower` as "at
+denominator, with the count of `cannot_tell` behind the two that it is of; each
+search index by its name, size and time, or "none stood"; each percentile of a latency whose `bound` is `lower` as "at
 least", and each other score as the count, the sum or the reading that the
 scores hold; and prints the misses by stage as the scores count them, the fault
 registry's rows, behind a sentence that they are no record of the run and that

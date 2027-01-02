@@ -8,11 +8,12 @@ use eval_core::{
     BinaryDigest, COMPARISON_SCORES_SCHEMA, CallOwner, CallsCost, CellDisagreement, CensorReason,
     ComparedBinary, ComparedCheckout, ComparedModelCall, ComparedStages, ComparedStart,
     ComparedToolCall, ComparisonFault, ComparisonKind, ComparisonRecord, ComparisonRefused,
-    ComparisonRow, ComparisonStage, LatencySummary, LivedRun, LivedSandbox, LivedSearchRoute,
-    LivedSessions, MemoryMeans, PercentileBound, Reachability, Stage, StageKind, StageText,
-    StoreBytes, StoredMemories, TokensCost, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
-    calls_cost, cell_agreement, latency_cost, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, tokens_cost, upkeep_cost, upkeep_tokens_cost,
+    ComparisonRow, ComparisonStage, LatencySummary, LivedIndex, LivedRun, LivedSandbox,
+    LivedSearchRoute, LivedSessions, MemoryMeans, PercentileBound, Reachability, Stage, StageKind,
+    StageText, StoreBytes, StoredMemories, TokensCost, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
+    calls_cost, cell_agreement, history_upkeep, latency_cost, parse_comparison_labels,
+    parse_comparison_manifest, parse_comparison_record, tokens_cost, upkeep_cost,
+    upkeep_tokens_cost,
 };
 use serde_json::{Value, json};
 
@@ -244,18 +245,28 @@ fn the_products_calls_have_tokens_of_their_own() {
     };
     // The fixture's product calls stand in its first and its last row: 150 + 160 = 310 in, with no
     // cached token, and 10 + 12 = 22 out. The harness's call that was cut off is none of them.
-    assert_eq!(upkeep_tokens_cost(&fixture_rows()), cost(310, 22, false));
+    let fixture = parse_comparison_record(RECORD).unwrap();
+    assert_eq!(upkeep_tokens_cost(&fixture), cost(310, 22, true));
+    assert_eq!(
+        upkeep_tokens_cost(&listing(&fixture, Vec::new())),
+        cost(310, 22, false)
+    );
     assert_eq!(tokens_cost(&fixture_rows()), cost(6_175, 65, true));
     // The same calls beside a log.
     let keyed = record_of("keyed", [r#"{"log":{"bytes":900}}"#; 4]);
-    let keyed = parse_comparison_record(&keyed).unwrap().rows;
+    let keyed = parse_comparison_record(&keyed).unwrap();
     assert_eq!(upkeep_tokens_cost(&keyed), cost(310, 22, false));
     let (harness, product) = (CallOwner::Harness, CallOwner::Product);
     let used = |model_calls| {
-        upkeep_tokens_cost(&[ComparisonRow {
+        let rows = vec![ComparisonRow {
             model_calls,
             ..row()
-        }])
+        }];
+        let record = ComparisonRecord {
+            rows,
+            ..fixture.clone()
+        };
+        upkeep_tokens_cost(&listing(&record, Vec::new()))
     };
     // 1,000 + 9,000 + 500 = 10,500 a call.
     assert_eq!(
@@ -306,12 +317,65 @@ fn the_products_calls_have_tokens_of_their_own() {
         assert_eq!(used(vec![call]), cost(tokens_in, 200, true));
     }
     // A row that its deadline cut off adds its product calls as any other row does.
-    let stopped = ComparisonRow {
+    let rows = vec![ComparisonRow {
         censored: Some(CensorReason::HardDeadlineMs),
         model_calls: vec![model_call(product)],
         ..row()
+    }];
+    let stopped = listing(&ComparisonRecord { rows, ..fixture }, Vec::new());
+    assert_eq!(upkeep_tokens_cost(&stopped), cost(10_500, 200, false));
+}
+
+/// `record` with `calls` as those that Eidnara took for the turns of history.
+fn listing(record: &ComparisonRecord, calls: Vec<ComparedModelCall>) -> ComparisonRecord {
+    let mut record = record.clone();
+    record.head.run.get_or_insert_default().history_calls = Some(calls);
+    record
+}
+
+/// Rejects a cost that leaves out the calls behind the turns of history, as the build of before did
+/// (310 and 22, and 2 calls), one that reads a record without the list as one with no such call, and
+/// one that takes a figure which never arrived in the history for none.
+#[test]
+fn what_eidnara_cost_holds_the_calls_of_the_history() {
+    let fixture = parse_comparison_record(RECORD).unwrap();
+    let of = |record: &ComparisonRecord| {
+        let calls = match upkeep_cost(record) {
+            Some(Upkeep::Index { product_calls, .. }) => product_calls,
+            other => panic!("{other:?}"),
+        };
+        let TokensCost {
+            tokens_in,
+            tokens_out,
+            lower_bound,
+        } = upkeep_tokens_cost(record);
+        let history = history_upkeep(record);
+        let history =
+            history.map(|of| (of.product_calls, of.tokens.tokens_in, of.tokens.tokens_out));
+        (calls, tokens_in, tokens_out, lower_bound, history)
     };
-    assert_eq!(upkeep_tokens_cost(&[stopped]), cost(10_500, 200, false));
+    assert_eq!(of(&fixture), (2, 310, 22, true, None));
+    // Each call reads 10,500 tokens and writes 200. One of them is the harness's own, of a harness
+    // with the tools alone.
+    let (harness, product) = (CallOwner::Harness, CallOwner::Product);
+    let calls = vec![
+        model_call(product),
+        model_call(product),
+        model_call(harness),
+    ];
+    let listed = listing(&fixture, calls.clone());
+    let all = (2 + 3, 310 + 31_500, 22 + 600, false, Some((3, 31_500, 600)));
+    assert_eq!(of(&listed), all);
+    // None of them is a call of the harness for a task.
+    assert_eq!(tokens_cost(&listed.rows), tokens_cost(&fixture.rows));
+    let mut cut = calls;
+    cut[1].tokens_out = None;
+    let all = (5, 31_810, 422, true, Some((3, 31_500, 400)));
+    assert_eq!(of(&listing(&fixture, cut)), all);
+    assert_eq!(
+        of(&listing(&fixture, Vec::new())),
+        (2, 310, 22, false, Some((0, 0, 0)))
+    );
 }
 
 /// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's
@@ -320,7 +384,11 @@ fn the_products_calls_have_tokens_of_their_own() {
 fn upkeep_is_the_last_reading_and_the_sum_of_the_products_calls() {
     let lived = |readings: Vec<Upkeep>| {
         let row = |upkeep| ComparisonRow { upkeep, ..row() };
-        upkeep_cost(&readings.into_iter().map(row).collect::<Vec<_>>())
+        let rows = readings.into_iter().map(row).collect();
+        upkeep_cost(&ComparisonRecord {
+            rows,
+            ..parse_comparison_record(RECORD).unwrap()
+        })
     };
     assert_eq!(
         lived(vec![index(5_120, 120, 1), index(8_192, 200, 1)]),
@@ -344,7 +412,8 @@ fn upkeep_is_the_last_reading_and_the_sum_of_the_products_calls() {
     assert_eq!(lived(Vec::new()), None);
     // The fixture's write-ahead log shrinks from 2,048 bytes to 0 at the last task, and its rows
     // hold 1, 0, 0 and 1 calls of the product.
-    assert_eq!(upkeep_cost(&fixture_rows()), Some(index(8_192, 21, 2)));
+    let fixture = parse_comparison_record(RECORD).unwrap();
+    assert_eq!(upkeep_cost(&fixture), Some(index(8_192, 21, 2)));
 }
 
 /// `text` with the first `from` on line `line` replaced.
@@ -374,7 +443,7 @@ fn record_of(means: &str, upkeep: [&str; 4]) -> String {
 fn a_reader_that_takes_index_upkeep_alone_fails_on_the_other_kinds() {
     let kept = |means, upkeep| {
         let record = parse_comparison_record(&record_of(means, upkeep)).unwrap();
-        upkeep_cost(&record.rows)
+        upkeep_cost(&record)
     };
     assert_eq!(kept("none", [r#""none""#; 4]), Some(Upkeep::None));
     let log = [600, 700, 900, 800].map(|bytes| format!(r#"{{"log":{{"bytes":{bytes}}}}}"#));
@@ -861,6 +930,19 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
             basis: WorkTurnsBasis::Estimated,
             turns: vec![turn(1, 2, 2_048, 512), turn(2, 1, 4_096, 1_024)],
         }),
+        history_calls: Some(vec![ComparedModelCall {
+            owner: CallOwner::Product,
+            tokens_in: Some(300),
+            cache_read: Some(0),
+            cache_write: Some(0),
+            tokens_out: None,
+            elapsed_ms: 40,
+        }]),
+        indexes: Some(vec![LivedIndex {
+            name: "invented/index".to_string(),
+            bytes: 4_096,
+            stood_ms: 8_000,
+        }]),
     };
     assert_eq!(record.head.run, Some(lived));
     let unseen = r#"{"unseen":"no route counts them"}"#;
@@ -872,6 +954,11 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
         (r#"{"count":7}"#, unseen),
         ("[true,false]", "[]"),
         (r#""paused_ms":4000"#, r#""paused_ms":0"#),
+        (r#""stood_ms":8000"#, r#""stood_ms":0"#),
+        (
+            r#""owner":"product","tokens_in":300"#,
+            r#""owner":"harness","tokens_in":null"#,
+        ),
         (
             r#"{"state":"invented","waiting":0}"#,
             r#""an invented word""#,

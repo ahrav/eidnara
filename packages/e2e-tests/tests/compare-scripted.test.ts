@@ -688,7 +688,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const { age, means } of cells) {
             const lived = runOf(main, means, age);
             expect(lived?.sandbox).toBe("off");
-            const members = ["sandbox", "sessions", "work_turns"];
+            const members = ["indexes", "sandbox", "sessions", "work_turns"];
+            // The fixture's own route reads the store and keeps no index.
+            expect(lived?.indexes).toEqual([]);
+            expect(main.scores(means, age).indexes).toEqual([]);
             // No payload stands here and the inputs state no pace, so no arm pauses; each session stood open all the same.
             expect(lived?.sessions).toMatchObject({
                 count: WORKFLOW.projects[age].sessions.length,
@@ -700,7 +703,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 // The one search of the last task, which the fixture's own route gave.
                 expect(lived?.fused_searches).toEqual([false]);
                 // The daemon's fixture is started without the fused route, so its status has nothing to say of one.
-                members.push("fused_searches", "search_route", "stored_memories");
+                members.push("fused_searches", "history_calls", "search_route", "stored_memories");
                 // Each statement of an earlier session was stored, the replaced one of the aged project too.
                 const said = [SAID.port, SAID.limitBefore, SAID.limit, SAID.topic];
                 const inAged = [SAID.portBefore, SAID.other];
@@ -1070,24 +1073,34 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(workTurns.map(({ turn, requests }) => [turn, requests])).toEqual(history);
             expect(workTurns.every(({ requestBytes }) => requestBytes > 0)).toBe(true);
         }
-        // The tokens of the product's calls behind the history, with those of the rows, are what the model gave them.
+        // What the scores say that the product cost is what the model gave it, in the history and in the tasks. Of the
+        // history's calls the build of before had no score.
         const product = main.asked.filter(({ caller }) => PRODUCT_CALLERS.includes(caller));
-        const turns = main.reports.flatMap(({ workTurns }) => workTurns);
-        const rows = main.reports.flatMap(({ means, age }) => main.record(means, age).rows);
-        const inRows = rows
-            .flatMap((row) => row.model_calls)
-            .filter(({ owner }) => owner === "product");
+        const scored = AGES.map((age) => main.scores("eidnara", age));
+        const inHistory = scored.map(({ history_upkeep }) => history_upkeep);
         for (const [of, usage] of [
             ["tokens_in", "inputTokens"],
             ["tokens_out", "outputTokens"],
         ] as const) {
-            const behind = sum(turns.map(({ productTokens }) => productTokens[of]));
-            expect(behind).toBeGreaterThan(0);
-            expect(behind + sum(inRows.map((call) => call[of] ?? Number.NaN))).toBe(
+            expect(sum(inHistory.map((told) => told[of]))).toBeGreaterThan(0);
+            expect(sum(scored.map(({ upkeep_tokens }) => upkeep_tokens[of]))).toBe(
                 sum(product.map((call) => call.usage?.[usage] ?? Number.NaN)),
             );
         }
-        expect(turns.some(({ productTokens }) => productTokens.lower_bound)).toBe(false);
+        expect(sum(scored.map((told) => told.index_upkeep.index.product_calls))).toBe(
+            product.length,
+        );
+        for (const [at, age] of AGES.entries()) {
+            // Each message of the history was read for what it says, and each of the tasks' prompts. The product's reviewer
+            // can ask once more on its own clock.
+            const turns = WORKFLOW.projects[age].sessions.flat();
+            const typed = turns.filter((turn) => !("task" in turn)).length;
+            expect(inHistory[at].product_calls).toBeWithin(typed, typed + 3);
+            expect(inHistory[at].lower_bound).toBe(false);
+            for (const { model_calls } of main.record("eidnara", age).rows)
+                expect(model_calls.some(({ owner }) => owner === "product")).toBe(true);
+            expect(scored[at].upkeep_tokens.lower_bound).toBe(false);
+        }
         // The run goes on behind the stopped turn.
         for (const { workTurns } of short.reports)
             expect(workTurns.map(({ turn, requests }) => [turn, requests])).toEqual([
@@ -1193,6 +1206,11 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
                 search_route: "tool_mode",
                 stored_memories: { count: 3 },
             });
+            // Each message of the history was written down by a call of the harness's own, which Eidnara cost.
+            const written = head.run?.history_calls ?? [];
+            expect(written.map(({ owner }) => owner)).toEqual(Array(3).fill("harness"));
+            for (const { tokens_in, tokens_out } of written)
+                expect([(tokens_in ?? 0) > 20, (tokens_out ?? 0) > 20]).toEqual([true, true]);
             // No plugin reads anything here, so the product asks no model. The index is the daemon's all the same.
             expect(rows[0]?.model_calls.map(({ owner }) => owner)).toEqual(
                 Array(4).fill("harness"),

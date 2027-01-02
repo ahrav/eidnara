@@ -235,6 +235,25 @@ pub struct LivedRun {
     pub stored_memories: Option<StoredMemories>,
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub work_turns: Option<WorkTurns>,
+    /// The model calls that Eidnara took for the turns of history: the product's own and, in a harness
+    /// with its tools alone, the harness's that wrote a message down, whose tokens are an estimate.
+    /// `None` says nothing of how many there were.
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub history_calls: Option<Vec<ComparedModelCall>>,
+    /// Each search index that stood behind some turn of the arm.
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub indexes: Option<Vec<LivedIndex>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LivedIndex {
+    /// Its place in the product's data.
+    pub name: String,
+    /// The largest size that it was seen at, with its log beside it.
+    pub bytes: u64,
+    /// From its making to the last turn behind which it stood.
+    pub stood_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -728,23 +747,57 @@ pub fn calls_cost(rows: &[ComparisonRow]) -> CallsCost {
 /// A sum past `u64` stays at `u64::MAX`, and a null figure adds nothing to one; either makes the
 /// cost a lower bound.
 pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
-    tokens_of(rows, CallOwner::Harness)
+    tokens_of(calls_of(rows, CallOwner::Harness))
 }
 
-/// What the product's own calls read and wrote, summed as [`tokens_cost`] sums the harness's. It
-/// reads no row's upkeep: [`score_comparison`] leaves the figure out for an upkeep of `none`.
-pub fn upkeep_tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
-    tokens_of(rows, CallOwner::Product)
+/// The calls of Eidnara's that no row holds, or `None` where the record does not list them. An arm
+/// without Eidnara has none.
+pub(crate) fn history_calls(record: &ComparisonRecord) -> Option<&[ComparedModelCall]> {
+    let listed = record
+        .head
+        .run
+        .as_ref()
+        .and_then(|run| run.history_calls.as_deref());
+    let without = matches!(record.head.means, MemoryMeans::None | MemoryMeans::Keyed);
+    listed.or(without.then_some(&[]))
 }
 
-fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
+/// What the product's own calls read and wrote, in the tasks and in the turns of history, summed as
+/// [`tokens_cost`] sums the harness's. A record that does not list those of the history gives a lower
+/// bound. [`score_comparison`] leaves the figure out for an upkeep of `none`.
+pub fn upkeep_tokens_cost(record: &ComparisonRecord) -> TokensCost {
+    let history = history_calls(record);
+    let calls = calls_of(&record.rows, CallOwner::Product);
+    let mut cost = tokens_of(calls.chain(history.into_iter().flatten()));
+    cost.lower_bound |= history.is_none();
+    cost
+}
+
+/// How much of `product_calls` and `upkeep_tokens` was the history's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryUpkeep {
+    pub product_calls: usize,
+    #[serde(flatten)]
+    pub tokens: TokensCost,
+}
+
+/// `None` where the record does not list the calls.
+pub fn history_upkeep(record: &ComparisonRecord) -> Option<HistoryUpkeep> {
+    let calls = history_calls(record)?;
+    Some(HistoryUpkeep {
+        product_calls: calls.len(),
+        tokens: tokens_of(calls.iter()),
+    })
+}
+
+fn tokens_of<'a>(calls: impl Iterator<Item = &'a ComparedModelCall>) -> TokensCost {
     let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
     let mut add = |sum: &mut u64, figure: Option<u64>| {
         let total = figure.and_then(|figure| sum.checked_add(figure));
         lower_bound |= total.is_none();
         *sum = sum.saturating_add(figure.unwrap_or_default());
     };
-    for call in calls_of(rows, owner) {
+    for call in calls {
         for figure in [call.tokens_in, call.cache_read, call.cache_write] {
             add(&mut tokens_in, figure);
         }
@@ -757,20 +810,24 @@ fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
     }
 }
 
-/// What the means cost to keep over `rows`, in the order they were lived: the last row's
+/// What the means cost to keep over the rows, in the order they were lived: the last row's
 /// readings, each of which stands for the rows before it too, and the sum of the product's
-/// calls. `None` where there is no row to read.
+/// calls, with those of the history that the record lists. `None` where there is no row to read.
 /// The rows are ones that [`parse_comparison_record`] has read: it holds each `product_calls` to
 /// the calls listed. A call of the product in a `log` row is not counted here, and its tokens are
 /// in [`upkeep_tokens_cost`]; one in a `none` row is in no score.
 /// The `product_calls` sum saturates at `u64::MAX` on overflow, yielding a lower bound.
-pub fn upkeep_cost(rows: &[ComparisonRow]) -> Option<Upkeep> {
-    let mut last = rows.last()?.upkeep.clone();
+pub fn upkeep_cost(record: &ComparisonRecord) -> Option<Upkeep> {
+    let mut last = record.rows.last()?.upkeep.clone();
     if let Upkeep::Index { product_calls, .. } = &mut last {
-        *product_calls = rows.iter().fold(0, |sum, row| match row.upkeep {
-            Upkeep::Index { product_calls, .. } => product_calls.saturating_add(sum),
-            Upkeep::None | Upkeep::Log { .. } => sum,
-        });
+        let history = history_calls(record).map_or(0, <[_]>::len) as u64;
+        *product_calls = record
+            .rows
+            .iter()
+            .fold(history, |sum, row| match row.upkeep {
+                Upkeep::Index { product_calls, .. } => product_calls.saturating_add(sum),
+                Upkeep::None | Upkeep::Log { .. } => sum,
+            });
     }
     Some(last)
 }
@@ -1127,11 +1184,13 @@ pub struct MeansScores {
     pub latency: LatencySummary,
     pub calls: CallsCost,
     pub tokens: TokensCost,
-    /// The tokens of the product's own calls in the record's rows, so a call behind a turn of
-    /// history is in no figure. `None` for an upkeep of `none`, where a zero would state a
-    /// measurement that nobody made.
+    /// `None` for an upkeep of `none`, where a zero would state a measurement that nobody made.
     pub upkeep_tokens: Option<TokensCost>,
+    /// `None` for an upkeep of `none` too, and for a record that does not list these calls.
+    pub history_upkeep: Option<HistoryUpkeep>,
     pub index_upkeep: Upkeep,
+    /// As the record states them, or `None` where it does not.
+    pub indexes: Option<Vec<LivedIndex>>,
 }
 
 /// One means of one harness at one age.
@@ -1291,16 +1350,20 @@ pub fn score_comparison(
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
-        for ComparisonRecord { head, rows } in held.iter().filter(|at| at.head.workflow == *id) {
-            let index_upkeep = upkeep_cost(rows).ok_or_else(other_tasks)?;
+        for record in held.iter().filter(|at| at.head.workflow == *id) {
+            let ComparisonRecord { head, rows } = record;
+            let index_upkeep = upkeep_cost(record).ok_or_else(other_tasks)?;
+            let is_kept = index_upkeep != Upkeep::None;
             scores.push(MeansScores {
                 scored: of(head),
                 quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
                 tokens: tokens_cost(rows),
-                upkeep_tokens: (index_upkeep != Upkeep::None).then(|| upkeep_tokens_cost(rows)),
+                upkeep_tokens: is_kept.then(|| upkeep_tokens_cost(record)),
+                history_upkeep: history_upkeep(record).filter(|_| is_kept),
                 index_upkeep,
+                indexes: head.run.as_ref().and_then(|run| run.indexes.clone()),
             });
         }
     }

@@ -1057,6 +1057,56 @@ describe("what a request offers and what its turn did", () => {
             }
         }
 
+        it("says of a call of the product's the turn whose message it holds, where another is open", () =>
+            withGateway(
+                async () => ({ output: { message: { content: [] } }, usage: {} }),
+                async (gateway, send, heard) => {
+                    gateway.typing("0:0", 'The "batch" stays at 512.\nOk?');
+                    gateway.typing("0:1", prompt);
+                    const capture = (of: string) => ({
+                        system: text("Extract durable project memory from the new messages."),
+                        messages: [
+                            {
+                                role: "user",
+                                content: text(
+                                    JSON.stringify({ messages: [of], existing_memories: [] }),
+                                ),
+                            },
+                        ],
+                    });
+                    const summary = (of: string) => ({
+                        messages: [
+                            {
+                                role: "user",
+                                content: text(`<new_messages>\n${of}\n</new_messages>`),
+                            },
+                        ],
+                    });
+                    const older = 'The "batch" stays at 512.\nOk?';
+                    await send(capture(older));
+                    await send(summary(`[1] U: ${older}`));
+                    // One that holds the open turn's own message too, or no message at all, is for the open turn.
+                    await send(summary(`[1] U: ${older}\n[2] U: ${prompt}`));
+                    await send(capture("An invented text."));
+                    // The agent's own request holds all of its history, and is for its turn all the same.
+                    await send({
+                        messages: [{ role: "user", content: text(older) }, ask],
+                        toolConfig: bash,
+                    });
+                    gateway.scope = null;
+                    await send(capture(prompt));
+                    const made = heard.map(({ record: of }) => [of.caller, of.turn, of.madeFor]);
+                    expect(made).toEqual([
+                        ["memory_capture", "0:1", "0:0"],
+                        ["history_summarizer", "0:1", "0:0"],
+                        ["history_summarizer", "0:1", undefined],
+                        ["memory_capture", "0:1", undefined],
+                        ["main", "0:1", undefined],
+                        ["memory_capture", null, "0:1"],
+                    ]);
+                },
+            ));
+
         it("gives the last request that the model was shown, where that one holds the prompt", () =>
             withGateway(
                 async () => ({ usage: {} }),

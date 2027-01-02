@@ -13,10 +13,10 @@ import {
     livedRun,
     type Means,
     marksOf,
-    productBehind,
     type RecordHead,
     type RecordRow,
     recordText,
+    shareOut,
 } from "./compare";
 import { type HarnessFile, readHarness } from "./harness-file";
 
@@ -51,8 +51,7 @@ describe("recordText", () => {
         expect(text).toBe(`${line}\n`);
         // The same from what the driver holds of an arm behind its last session.
         const turn = (turn: string, requests: number, requestBytes: number, tokens: number) => ({
-            ...{ turn, requests, requestBytes, estimatedInputTokens: tokens, productCalls: 3 },
-            productTokens: { tokens_in: 7, tokens_out: 5, lower_bound: true },
+            ...{ turn, requests, requestBytes, estimatedInputTokens: tokens },
         });
         const told = {
             searchAdmission: { waiting: 0, state: "invented" },
@@ -63,18 +62,26 @@ describe("recordText", () => {
         };
         const arm = (memory: Means, sandboxDir: string) =>
             ({ spec: { memory }, ctx: { sandboxDir } }) as Pick<Arm, "spec" | "ctx">;
-        const lived = livedRun(arm("eidnara", "/invented"), { storedCount: 7, told });
+        const cached = { cache_write: 0, cache_read: 0 };
+        const call = { elapsed_ms: 40, tokens_out: null, ...cached, tokens_in: 300 };
+        const behind = {
+            history: [{ ...call, owner: "product" as const }],
+            indexes: [{ stood_ms: 8_000, bytes: 4_096, name: "invented/index" }],
+        };
+        const lived = livedRun(arm("eidnara", "/invented"), { storedCount: 7, told }, behind);
         expect(recordText({ ...head, run: lived }, [])).toBe(`${line}\n`);
         // An arm that gives none of it leaves the member out: the reader takes no null.
         const unread = { ...told, searchAdmission: null };
-        const bare = livedRun(arm("eidnara_off", ""), { storedCount: undefined, told: unread });
+        const nothing = { storedCount: undefined, told: unread };
+        const bare = livedRun(arm("eidnara_off", ""), nothing, behind);
         const { search_admission: _, stored_memories: __, ...rest } = lived;
         expect(bare).toEqual({ ...rest, sandbox: "off" });
         expect("search_admission" in bare || "stored_memories" in bare).toBe(false);
-        expect(livedRun(arm("keyed", ""), { storedCount: undefined, told: unread })).toEqual({
+        expect(livedRun(arm("keyed", ""), nothing, { history: [], indexes: [] })).toEqual({
             sandbox: "off",
             sessions: told.sessions,
             work_turns: lived.work_turns,
+            indexes: [],
         });
     });
 
@@ -89,26 +96,41 @@ describe("recordText", () => {
         );
     });
 
-    it("sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived", () => {
-        const call = (turn: string, reported?: object, role = "closure", status = 200) =>
-            ({ turn, role, status, caller: "main", ms: 1, reported }) as unknown as Heard;
-        const whole = [
-            call("0:1", { inputTokens: 100, cacheReadInputTokens: 20, outputTokens: 3 }),
-            call("0:1", { inputTokens: 1_000, cacheWriteInputTokens: 400, outputTokens: 50 }),
-            // The agent's own call, and one behind another turn.
-            call("0:1", { inputTokens: 7_000, outputTokens: 7_000 }, "main"),
-            call("0:2", { inputTokens: 9_000, outputTokens: 9_000 }),
+    it("puts a call of the product's under the work that it was made for, and not under the turn that was open", () => {
+        const call = (turn: string | null, inputTokens: number, madeFor?: string) =>
+            ({
+                ...{ turn, role: "closure", status: 200, caller: "memory_capture", ms: 1 },
+                ...{ reported: { inputTokens, outputTokens: 1 }, ...(madeFor && { madeFor }) },
+            }) as unknown as Heard;
+        const row = (upkeep: unknown) =>
+            ({ model_calls: [{ owner: "harness" }], upkeep }) as unknown as RecordRow;
+        const index = () => row({ index: { product_calls: 0 } });
+        const rows = new Map([
+            ["1:0", index()],
+            ["1:2", index()],
+            ["1:4", row("none")],
+        ]);
+        const product = [
+            call("0:0", 10),
+            call("1:0", 20),
+            // Made for the history while a task was open, for a task behind a later turn, and behind no turn.
+            call("1:0", 30, "0:0"),
+            call("1:3", 40, "1:2"),
+            call(null, 50),
+            call(null, 60, "1:2"),
+            call("1:4", 70),
         ];
-        const tokens = { tokens_in: 1_520, tokens_out: 53 };
-        expect(productBehind(whole, "0:1")).toEqual({
-            productCalls: 2,
-            productTokens: { ...tokens, lower_bound: false },
-        });
-        const cut = call("0:1", undefined, "closure", 500);
-        expect(productBehind([...whole, cut], "0:1")).toEqual({
-            productCalls: 3,
-            productTokens: { ...tokens, lower_bound: true },
-        });
+        const read = (calls: RecordRow["model_calls"]) => calls.map((of) => of.tokens_in);
+        expect(read(shareOut(product, rows))).toEqual([10, 30, 50]);
+        const told: unknown[] = [...rows.values()].map(({ model_calls, upkeep }) => [
+            read(model_calls),
+            upkeep,
+        ]);
+        expect(told).toEqual([
+            [[undefined, 20], { index: { product_calls: 1 } }],
+            [[undefined, 40, 60], { index: { product_calls: 2 } }],
+            [[undefined, 70], "none"],
+        ]);
     });
 
     it("takes from each search of the product's what its result says of the route", () => {

@@ -54,12 +54,20 @@ export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
 export const ownerOf = ({ role, caller }: Pick<CallRecord, "role" | "caller">) =>
     role === "closure" || PRODUCT_CALLERS.includes(caller) ? "product" : "harness";
 
+/** Those of them whose request holds the messages that it is for. Another call is for the turn in which it is made. */
+const OF_MESSAGES: readonly Caller[] = ["history_summarizer", "memory_capture"];
+
+/** What a text leaves of itself in a request that quotes, escapes or wraps it. */
+const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+
 export interface CallRecord {
     ts: number;
     arm: string;
     role: "main" | "closure";
     caller: Caller;
     turn: string | null;
+    /** For a call of the product's, the turn that it was made for, where that is another than the open one. */
+    madeFor?: string;
     status: number;
     ms: number;
     firstByteMs: number | null;
@@ -434,6 +442,8 @@ export class BedrockGateway {
      * leaves none, since the harness asks for it again; one that the harness gave up leaves those it had asked for.
      */
     readonly toolCalls: AskedTool[] = [];
+    /** The line of each typed message by which a request of the product's shows it, in the order of the turns. */
+    private readonly typed: { key: string; line: string }[] = [];
     scriptMismatches = 0;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
@@ -618,7 +628,9 @@ export class BedrockGateway {
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );
+        const madeFor = this.madeFor(body, caller);
         const base: CallBase = {
+            ...(madeFor && { madeFor }),
             invalidToolPairing: orphanToolResult(body),
             ts: Date.now(),
             arm: this.options.arm,
@@ -716,6 +728,24 @@ export class BedrockGateway {
             Date.now() + REQUEST_DEADLINE_MS,
         );
         await this.forward(modelId, streaming, body, sink, base, started, deadlineAt, budget);
+    }
+
+    /** Takes what the user typed in the turn `key`, by which a later call of the product's says what it is for. */
+    typing(key: string, text: string): void {
+        const lines = text.split("\n").map(squeezed);
+        const line = lines.reduce((longest, line) =>
+            line.length > longest.length ? line : longest,
+        );
+        this.typed.push({ key, line });
+    }
+
+    /** The newest turn whose message stands in the request, where that is not the open one. */
+    private madeFor(body: ConverseBody, caller: Caller): string | undefined {
+        if (!OF_MESSAGES.includes(caller)) return undefined;
+        const shown = squeezed(requestText(body));
+        const newest = [...this.typed].reverse();
+        const of = newest.find(({ line }) => line !== "" && shown.includes(line));
+        return of?.key === this.scope?.key ? undefined : of?.key;
     }
 
     /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */

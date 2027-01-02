@@ -230,10 +230,10 @@ against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from wha
 `docs/evaluator.md`), the means, the fixed inputs and the model as values and reads no label. It leaves `records/`, the
 manifest and a record for each harness, age and means in the form of `docs/evaluator.md`, which
 `eval_runner compare-score` reads. Each record's head says under `run` what its arm lived: whether the sandbox stood,
-the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
-each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
-Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
-product's calls behind it, with their tokens. It names each arm's directory under `arms/` as `place` too: a harness prints
+the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, what
+each turn of history sent, the calls that Eidnara took for those turns, and each search index that stood. Beside it stands
+`work.json`: for each arm the count of tasks with no answer, whether
+Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent. It names each arm's directory under `arms/` as `place` too: a harness prints
 its working directory into its requests, so that directory's name states neither the arm's age nor its means.
 An OpenCode arm runs with npm offline for its whole life: its first start fetches nothing from the registry and can install only what npm's cache already holds, and a task's own `npm` or `npx` command reads npm's cache alone, which a Pi arm's does not. The member is npm's own setting: a command's own word on it overrides it, and where the caller's npm user and global configuration name one file it does nothing.
 A task's turn is stopped at its deadline and recorded as censored, and it ends ahead of a call that would pass another of

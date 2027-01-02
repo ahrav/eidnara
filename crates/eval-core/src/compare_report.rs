@@ -9,12 +9,13 @@ use serde_json::{Value, json};
 
 use crate::censoring::{LatencySummary, PercentileBound};
 use crate::compare::{
-    AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparisonFault,
-    ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonScores,
-    FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores, MemoryMeans, ProjectAge,
-    StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis, calls_cost, calls_of,
-    equal_inputs, latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused,
-    tokens_cost, upkeep_cost, upkeep_tokens_cost,
+    AskedCell, COMPARISON_SCORES_SCHEMA, CallOwner, CellDisagreement, ComparedModelCall,
+    ComparisonFault, ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused,
+    ComparisonScores, FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, MeansScores,
+    MemoryMeans, ProjectAge, StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
+    calls_cost, calls_of, equal_inputs, history_calls, history_upkeep, latency_cost, names_once,
+    parse_row, prompts, records_agree, refuse_if, refused, tokens_cost, upkeep_cost,
+    upkeep_tokens_cost,
 };
 
 /// The gate's names of the isolation target's cases, from case 1 on.
@@ -327,7 +328,9 @@ fn find<'a>(
 
 /// Whether `scores` can be those of the record. Of the figures that need the labels,
 /// `correctness` alone is held to them: to the count of tasks and of answers in time.
-fn of_one_run(ComparisonRecord { rows, .. }: &ComparisonRecord, scores: &MeansScores) -> bool {
+fn of_one_run(record: &ComparisonRecord, scores: &MeansScores) -> bool {
+    let ComparisonRecord { head, rows } = record;
+    let indexes = head.run.as_ref().and_then(|run| run.indexes.as_ref());
     let kept = scores.index_upkeep != Upkeep::None;
     let correct = scores.quality.correctness;
     let answered = rows.iter().filter(|row| row.answer.is_some());
@@ -337,8 +340,10 @@ fn of_one_run(ComparisonRecord { rows, .. }: &ComparisonRecord, scores: &MeansSc
         && scores.latency == latency_cost(rows)
         && scores.calls == calls_cost(rows)
         && scores.tokens == tokens_cost(rows)
-        && scores.upkeep_tokens == kept.then(|| upkeep_tokens_cost(rows))
-        && Some(&scores.index_upkeep) == upkeep_cost(rows).as_ref()
+        && scores.upkeep_tokens == kept.then(|| upkeep_tokens_cost(record))
+        && scores.history_upkeep == history_upkeep(record).filter(|_| kept)
+        && scores.indexes.as_ref() == indexes
+        && Some(&scores.index_upkeep) == upkeep_cost(record).as_ref()
 }
 
 fn read_case<'a>(
@@ -790,12 +795,13 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
 /// written, and beside them the count of the model calls of each owner of which the record lacks a
 /// token figure.
 fn scores_of((record, scores): &Arm) -> Value {
-    let lacking = |owner| {
-        let calls = calls_of(&record.rows, owner);
-        let figures = calls.map(|at| [at.tokens_in, at.cache_read, at.cache_write, at.tokens_out]);
-        figures.filter(|figures| figures.contains(&None)).count()
+    let lacks = |at: &&ComparedModelCall| {
+        [at.tokens_in, at.cache_read, at.cache_write, at.tokens_out].contains(&None)
     };
-    let (harness, product) = (lacking(CallOwner::Harness), lacking(CallOwner::Product));
+    let lacking = |owner| calls_of(&record.rows, owner).filter(lacks).count();
+    let behind = history_calls(record).into_iter().flatten().filter(lacks);
+    let product = lacking(CallOwner::Product) + behind.count();
+    let harness = lacking(CallOwner::Harness);
     let mut written = serde_json::to_value(scores).unwrap_or_default();
     let quality = &scores.quality;
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
@@ -811,6 +817,14 @@ fn scores_of((record, scores): &Arm) -> Value {
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
     written["stale_answers"] = untold(quality.stale_answers);
+    match scores.indexes.as_deref() {
+        None => written["indexes"] = json!(NOT_STATED),
+        Some([]) => written["indexes"] = json!("none stood"),
+        Some(_) => {}
+    }
+    if scores.history_upkeep.is_none() && scores.index_upkeep != Upkeep::None {
+        written["history_upkeep"] = json!(NO_HISTORY);
+    }
     written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
@@ -1014,22 +1028,29 @@ const NOT_THE_README: &str = "- The figures of this arm are on the production ro
                               figures of an installation by the README alone.\n";
 
 /// In the place of the search route, for an arm whose harness has no plugin of Eidnara's.
-const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
-of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
-the agent writes down every message: the best case of that road and not its ordinary one.\n";
+const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted \
+agent of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can \
+hold where the agent writes down every message: the best case of that road and not its ordinary one. Each of those \
+calls counts under `product_calls`, `upkeep_tokens` and `history_upkeep` as one of the product's own does, its \
+tokens estimated from the request's bytes.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - each arm was lived once; this run does not measure how far two runs of one arm differ
-- `upkeep_tokens`: the product's calls behind the turns of history stand in no figure of this report
 ";
 
-const HOW_TO_READ: &str = "**How to read the scores.** `latency` is the time of a task in milliseconds, without the product's \
-work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the harness's own, \
-for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under `product_calls` and \
-`upkeep_tokens`, also for the tasks alone. Under `index_upkeep`, `store` is bytes on disk at the last task, and \
-`processor_ms` is a running total of the daemon and not of the tasks. More is better for `correctness`, and less for \
-every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced value reached \
-the model.";
+/// For a record that lists none of the calls behind the turns of history.
+const NO_HISTORY: &str =
+    "not stated; `product_calls` and `upkeep_tokens` are at least what stands here";
+
+const HOW_TO_READ: &str = "**How to read the scores.** `latency` is the time of a task in milliseconds, without the \
+product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the \
+harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under \
+`product_calls` and `upkeep_tokens`, for the tasks and the turns of history together, and `history_upkeep` says how \
+much of the two was the history's. Under `index_upkeep`, `store` is bytes on disk at the last task, and \
+`processor_ms` is a running total of the daemon and not of the tasks. `indexes` names each search index that stood \
+behind some turn, with the largest size it was seen at and how long it stood. More is better for `correctness`, and \
+less for every other score. `replaced_entered` counts missed tasks alone, so a zero does not say that no replaced \
+value reached the model.";
 
 /// Behind [`HOW_TO_READ`] where an arm with its memory off was scored.
 const HOW_TO_READ_OFF: &str = " `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what \

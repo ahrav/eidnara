@@ -23,6 +23,7 @@ import {
     type CallRecord,
     type ConverseBody,
     converseRequest,
+    estimateTokens,
     ownerOf,
     promptAt,
     type ReportedUsage,
@@ -145,6 +146,13 @@ export interface LivedRun {
         basis: "estimated";
         turns: { turn: number; requests: number; request_bytes: number; input_tokens: number }[];
     };
+    /**
+     * The model calls that Eidnara took for the turns of history: the product's own and, in a harness with its tools
+     * alone, the harness's that wrote a message down, whose tokens are estimates.
+     */
+    history_calls?: ModelCall[];
+    /** Each search index that stood behind some turn, with the largest size that it was seen at. */
+    indexes: { name: string; bytes: number; stood_ms: number }[];
 }
 
 export interface RecordHead {
@@ -204,11 +212,11 @@ const ORDER = `
     max_no_progress_iterations context_window_tokens
     run sandbox search_route search_admission fused_searches sessions stored_memories count
     open_ms paused_ms
-    work_turns basis turns turn requests request_bytes input_tokens tasks
+    work_turns basis turns turn requests request_bytes input_tokens history_calls indexes tasks
     task prompt_digest answer censored refused
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input final_action text unseen
-    log bytes index store file wal shm processor_ms product_calls`.split(/\s+/);
+    log bytes stood_ms index store file wal shm processor_ms product_calls`.split(/\s+/);
 
 /** The members that hold any JSON, whose own members stand by their names. */
 const OPEN = ["value", "search_admission"];
@@ -299,6 +307,10 @@ export type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
+    /** The calls of the harness's in turns of history that wrote a message down. */
+    written: ModelCall[];
+    /** Each index that stood at some look, by its name. */
+    indexes: Map<string, LivedRun["indexes"][number]>;
     /** What the open turn may spend. A turn of history has no budget. */
     budget?: TaskBudget;
     /** How many messages the product's capture still holds whose call a budget refused. It asks again when it will. */
@@ -403,6 +415,11 @@ async function live(living: LivingArm, key: string, turn: ArmTurn, deadlineMs: n
     const isQueued = isCaptured && arm.main.mainTurn(key) !== undefined;
     await settled(living, isQueued ? done + 1 : 0);
     living.budget = undefined;
+    for (const { name, bytes, made } of arm.indexes()) {
+        const largest = Math.max(bytes, living.indexes.get(name)?.bytes ?? 0);
+        const stood_ms = Math.round(Date.now() - made);
+        living.indexes.set(name, { name, bytes: largest, stood_ms });
+    }
     return result;
 }
 
@@ -635,7 +652,7 @@ function modelCall({ role, caller, status, ms, reported }: Heard): ModelCall {
     };
 }
 
-function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep"] {
+function upkeepOf(arm: Arm): RecordRow["upkeep"] {
     if (arm.spec.memory === "none") return "none";
     if (arm.spec.memory === "keyed") return { log: { bytes: arm.keyedLog().length } };
     const processor = procStats(arm.hostPid());
@@ -647,14 +664,29 @@ function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep
             // The daemon's own process since its start, with its answers to this driver and without the harnesses that
             // it runs for its model calls.
             processor_ms: Math.round(processor.cpuMs),
-            product_calls: modelCalls.filter(({ owner }) => owner === "product").length,
+            product_calls: 0,
         },
     };
 }
 
 /**
- * Asks one task and reads its row, the stages before a keyed log takes the turn and the upkeep behind it, and how many
- * distinct texts Eidnara's statements hold.
+ * Puts each of the product's calls into the row of the task that it was made for, whatever turn was open, and returns those
+ * that were made for the history.
+ */
+export function shareOut(product: readonly Heard[], rows: ReadonlyMap<string, RecordRow>) {
+    const history: ModelCall[] = [];
+    for (const call of product) {
+        const row = rows.get(call.madeFor ?? call.turn ?? "");
+        (row?.model_calls ?? history).push(modelCall(call));
+        if (row && typeof row.upkeep === "object" && "index" in row.upkeep)
+            row.upkeep.index.product_calls += 1;
+    }
+    return history;
+}
+
+/**
+ * Asks one task and reads its row, which holds no call of the product's yet, the stages before a keyed log takes the turn
+ * and the upkeep behind it, and how many distinct texts Eidnara's statements hold.
  */
 async function taskRow(
     living: LivingArm,
@@ -692,7 +724,7 @@ async function taskRow(
     const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
-    const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
+    const own = calls.filter((call) => call.turn === at.id && ownerOf(call) === "harness");
     const row: RecordRow = {
         task: task.id,
         prompt_digest: sha256(task.prompt),
@@ -700,7 +732,7 @@ async function taskRow(
         censored: timedOut ? "hard_deadline_ms" : (limit ?? null),
         ...(!timedOut && refused && { refused }),
         elapsed_ms: timedOut ? time.task_deadline_ms : Math.round(ms),
-        model_calls: modelCalls,
+        model_calls: own.map(modelCall),
         tool_calls: main.toolCalls
             .filter(({ turn }) => turn === at.id)
             .map(({ name, input }) => ({ name, key: sha256(canonicalJson([name, input])) })),
@@ -709,7 +741,7 @@ async function taskRow(
             model_input: request ? { text: requestText(request) } : NO_REQUEST,
             final_action: error === undefined ? { text: answer } : { unseen: stopped ?? error },
         },
-        upkeep: upkeepOf(arm, modelCalls),
+        upkeep: upkeepOf(arm),
     };
     return { row, stored, marks: marksOf({ task: task.id }, result) };
 }
@@ -736,16 +768,6 @@ export interface WorkTurn {
     requests: number;
     requestBytes: number;
     estimatedInputTokens: number;
-    /**
-     * The product's own model calls behind the turn, heard by the end of the wait behind it, which stand in no row of the
-     * record. One that starts later still is in no count.
-     */
-    productCalls: number;
-    /**
-     * Their tokens, the input with what each call read from a cache and wrote to one. A figure that never arrived adds
-     * nothing, and the sums are then a lower bound.
-     */
-    productTokens: { tokens_in: number; tokens_out: number; lower_bound: boolean };
 }
 
 /** What one arm of a run did, beside its record. */
@@ -777,25 +799,6 @@ export interface ArmReport {
 const total = (figures: (number | null)[]) =>
     figures.reduce<number>((all, figure) => all + (figure ?? 0), 0);
 
-/** What the product's own calls behind the turn `id` were. */
-export function productBehind(
-    calls: readonly Heard[],
-    id: string,
-): Pick<WorkTurn, "productCalls" | "productTokens"> {
-    const own = calls.filter((call) => call.turn === id).map(modelCall);
-    const product = own.filter(({ owner }) => owner === "product");
-    const read = product.flatMap((call) => [call.tokens_in, call.cache_read, call.cache_write]);
-    const written = product.map(({ tokens_out }) => tokens_out);
-    return {
-        productCalls: product.length,
-        productTokens: {
-            tokens_in: total(read),
-            tokens_out: total(written),
-            lower_bound: [...read, ...written].includes(null),
-        },
-    };
-}
-
 /** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
     living: LivingArm,
@@ -804,7 +807,7 @@ async function workTurn(
     deadlineMs: number,
     marks: TurnMark[],
 ): Promise<WorkTurn> {
-    const { arm, calls } = living;
+    const { arm, calls, written } = living;
     const { id, turn: index } = at;
     const scripted = steps.map((step) =>
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
@@ -821,6 +824,13 @@ async function workTurn(
         throw new Error(`history turn ${id} reached no request of the agent`);
     arm.logTurn({ ...at, user, answer });
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
+    // Each call of the arm's own took one request more than the harness alone would have sent, which is the last.
+    for (const [place, call] of sent.slice(sent.length - own.length).entries()) {
+        const bytes = Buffer.byteLength(JSON.stringify(own[place]?.input));
+        const tokens = { tokens_in: call.estimatedInputTokens, tokens_out: estimateTokens(bytes) };
+        const cached = { cache_read: 0, cache_write: 0, elapsed_ms: Math.round(call.ms) };
+        written.push({ owner: "harness", ...tokens, ...cached });
+    }
     const sum = (of: "requestBytes" | "estimatedInputTokens") =>
         total(sent.map((call) => call[of]));
     return {
@@ -828,7 +838,6 @@ async function workTurn(
         requests: sent.length,
         requestBytes: sum("requestBytes"),
         estimatedInputTokens: sum("estimatedInputTokens"),
-        ...productBehind(calls, id),
     };
 }
 
@@ -846,7 +855,7 @@ async function livedSessions(
 ) {
     const { arm } = living;
     const { time } = inputs;
-    const rows: RecordRow[] = [];
+    const rows = new Map<string, RecordRow>();
     const workTurns: WorkTurn[] = [];
     const fusedSearches: boolean[] = [];
     const marks: TurnMark[] = [];
@@ -872,7 +881,7 @@ async function livedSessions(
                 storedCount = stored;
                 marks.push(...asked.marks);
                 recordLine(row);
-                rows.push(row);
+                rows.set(at.id, row);
                 fusedSearches.push(...fusedOf(arm.main.mainTurn(at.id)?.exchanges ?? []));
             } else {
                 workTurns.push(await workTurn(living, at, turn, time.history_deadline_ms, marks));
@@ -897,6 +906,7 @@ async function livedSessions(
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
     { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
+    { history, indexes }: { history: ModelCall[]; indexes: LivedRun["indexes"] },
 ): LivedRun {
     const { searchAdmission, fusedSearches, sessions, workTurns } = told;
     const route = ctx.productionSearchManifest ? "production" : "fixture_scan";
@@ -918,6 +928,8 @@ export function livedRun(
                 input_tokens: estimatedInputTokens,
             })),
         },
+        ...(runsEidnara(spec) && { history_calls: history }),
+        indexes,
     };
 }
 
@@ -978,6 +990,7 @@ async function runArm(
     writeRepo(project, workdir);
     initRepo(workdir, project.commit_date);
     const calls: Heard[] = [];
+    const product: Heard[] = [];
     const models = new Set<unknown>();
     const spec = armOf(harness, means, name);
     const context: ArmContext = {
@@ -993,7 +1006,10 @@ async function runArm(
             outputTokens: inputs.model.output_tokens,
         },
         enforceWindow: true,
-        onCall: (call, reported) => calls.push({ ...call, reported }),
+        onCall: (call, reported) => {
+            calls.push({ ...call, reported });
+            if (ownerOf(call) === "product") product.push({ ...call, reported });
+        },
         fixtureBin: comparison.fixtureBin,
         upstream: (command, sent) => {
             models.add(command.input.modelId);
@@ -1001,6 +1017,7 @@ async function runArm(
         },
     };
     const arm = harness.command ? new CommandArm(spec, context, harness) : makeArm(spec, context);
+    const living: LivingArm = { arm, calls, held: 0, written: [], indexes: new Map() };
     let lived: Awaited<ReturnType<typeof livedSessions>>;
     try {
         await arm.start();
@@ -1008,7 +1025,7 @@ async function runArm(
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
             throw new Error("the daemon runs another build than the manifest states");
         }
-        lived = await livedSessions({ arm, calls, held: 0 }, comparison, cell);
+        lived = await livedSessions(living, comparison, cell);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });
@@ -1016,7 +1033,9 @@ async function runArm(
     await arm.stop();
     models.delete(inputs.model.identifier);
     if (models.size > 0) throw new Error(`the arm ${name} called ${[...models]} too`);
-    const { rows, storedCount = 0, told } = lived;
+    const { storedCount = 0, told } = lived;
+    const history = [...shareOut(product, lived.rows), ...living.written];
+    const rows = [...lived.rows.values()];
     const unanswered = rows.filter((row) => row.answer === null);
     const head: RecordHead = {
         schema: "eval-compare-record/v1",
@@ -1025,7 +1044,7 @@ async function runArm(
         workflow: workflow.id,
         age,
         fixed: fixedInputs(comparison, cell),
-        run: livedRun(arm, lived),
+        run: livedRun(arm, lived, { history, indexes: [...living.indexes.values()] }),
         tasks: rows.length,
     };
     // The scorer refuses all records beside one that was cut short, so each gets its name once it is whole.

@@ -181,7 +181,8 @@ describe("a harness from outside the tree", () => {
             expect(input.split("\n").slice(0, 3)).toEqual([HERE, "Noted.", ASKED]);
             // One call a turn of history in order, with nothing of Eidnara, which was not there.
             expect(head.run).toMatchObject({ sandbox: "off", work_turns: { basis: "estimated" } });
-            expect(Object.keys(head.run ?? {})).toEqual(["sandbox", "sessions", "work_turns"]);
+            const members = ["sandbox", "sessions", "work_turns", "indexes"];
+            expect(Object.keys(head.run ?? {})).toEqual(members);
             expect(
                 head.run?.work_turns.turns.map(({ turn, requests }) => [turn, requests]),
             ).toEqual([
