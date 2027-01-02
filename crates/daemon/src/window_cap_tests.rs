@@ -1724,6 +1724,7 @@ mod request_loop {
                 chunk_head: None,
                 failures,
                 overruns,
+                held_short: None,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             });
@@ -1801,6 +1802,7 @@ mod request_loop {
                 chunk_head: Some(counted.to_string()),
                 failures: 0,
                 overruns: 4,
+                held_short: None,
                 model_chain_digest: history_summarizer::model_chain_digest(&chain),
                 token_budget: 32_000,
             };
