@@ -3028,7 +3028,7 @@ that holds no memory and was composed from no read: while automatic injection is
 served rebuilds m0 as `HARD` with the project's memory, and a withheld read leaves m0 as it is until then. The first
 pass of a route opened with memory on does the same behind a route of the session opened with memory off. An m0 with no
 readable inventory, such as one a build before the inventory composed or one an earlier build stored, rebuilds once at
-the next pass on every additive profile, and that `HARD` records a readable inventory. An inventory past 256 KiB, or one
+the next pass on every additive profile and under Eidnara fold authority, and that `HARD` records a readable inventory. An inventory past 256 KiB, or one
 that lists an item and whose core would pass the 512 KiB that a lineage copy scans the whole core under after a `HARD`
 or a `SOFT`, is recorded as oversized: such an m0 holds no epoch and rebuilds at the first one, or at the next pass if
 it had already held one. A pending state-sync epoch waits for an available read. Every other profile, and a session

@@ -12258,17 +12258,15 @@ impl HandlerCore {
             }
             *env.composed.lock().expect("composed set mutex") = composed.map(|(served, _)| served);
         }
-        if let Some(served) = pass.composed_serve.take() {
-            *env.composed.lock().expect("composed set mutex") = Some(served);
-        }
         // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it as it ends.
         if pass.boundary_read_error.is_some() {
-            self.record_use_outcome(env);
+            self.record_use_outcome(env, true);
         }
         pass.finished()
     }
 
-    fn record_use_outcome(&self, env: &PassEnv) {
+    /// `touches`: whether the job advances `last_transform_at` as well, which a pass that committed nothing does not.
+    fn record_use_outcome(&self, env: &PassEnv, touches: bool) {
         // A read at sequence 0 precedes every commit, so its serve has no commit to name.
         let composed = env.composed.lock().expect("composed set mutex").take();
         let Some(served) = composed.filter(|served| served.known_as_of() != 0) else {
@@ -12313,6 +12311,9 @@ impl HandlerCore {
                     write_budget,
                 ),
             };
+            if !touches {
+                return write;
+            }
             if let Some(touch) = use_outcome_writer::touch_after_serve(
                 &kernel,
                 &project,
@@ -12435,7 +12436,7 @@ impl HandlerCore {
             .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
             .map_err(|error| {
                 // The run before it committed the block that the next pass replays.
-                self.record_use_outcome(env);
+                self.record_use_outcome(env, true);
                 self.reject_transform(&env.receipt, &env.parsed, error)
             })?;
         pass.result.edited_mids.extend(edited);
@@ -12737,8 +12738,14 @@ impl HandlerCore {
                 return outcome;
             }
         }
-        self.record_use_outcome(env);
+        self.record_use_outcome(env, true);
         let touch = pass.result.response.committed && self.touch_wanted(env);
+        // The block of an m0 that was composed for this answer alone is stored nowhere, so only the run that is answered counts.
+        // A record of it carries this pass's time, and a committed pass touches the others behind its answer.
+        if let Some(served) = pass.result.composed_serve.take() {
+            *env.composed.lock().expect("composed set mutex") = Some(served);
+            self.record_use_outcome(env, false);
+        }
         let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
         if matches!(outcome, PreparedOutcome::Response(_)) {
             self.after_pass(env, touch, Some(now_ms()));

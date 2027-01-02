@@ -1467,6 +1467,7 @@ async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
 /// commits nothing, and once for a set. The stored m0 and the record of the first root stay as they are.
 #[tokio::test(flavor = "current_thread")]
 async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set() {
+    const SESSION: &str = "composed-for-a-second-root";
     let producer = Arc::new(ProducerState::default());
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(producer, default_test_config()).await;
@@ -1481,31 +1482,87 @@ async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set()
     );
     let segments = [("a", 1), ("t2", 2)];
     let segments = segments.map(|(mid, at)| transform::tests::comp(at - 1, at, at, mid, "S"));
-    store.replace_history_segments("ses", &segments).unwrap();
+    store.replace_history_segments(SESSION, &segments).unwrap();
     let full = vec![ck("a", 1, "raw"), ck("t2", 2, "two"), ck("t3", 3, "tail")];
-    let first = call_transform(&handler, full).await;
+    let asked = |route: u16, mut asked: TransformRequest| {
+        asked.session_id = SESSION.to_owned();
+        let asked = if route == 8 {
+            transform::tests::switched(asked)
+        } else {
+            asked
+        };
+        serde_json::to_value(asked).unwrap()
+    };
+    handler.bind_route(test_route(9), binding(project.to_str().unwrap(), SESSION));
+    handler.bind_route(test_route(8), binding(other.to_str().unwrap(), SESSION));
+    let whole = asked(9, transform_request(full, 0, 200_000));
+    let first = call_transform_request_on_channel(&handler, 9, whole).await;
     assert_eq!(first["action"], "HARD", "{first}");
-    fold_authority_handler_tests::bind_with(&handler, &other, 8, default_test_config());
-    for (fails, commits) in [(true, true), (false, false), (false, false)] {
+    let served = |root: &Path| {
+        let binding = bound(root);
+        let served = kernel.served_set(binding.kernel_project.digest(), &binding.harness, SESSION);
+        served.unwrap().unwrap_or_default()
+    };
+    // A revert of a switched session defers the rebuild that the other root's rules ask for.
+    let reverted = || {
+        let window = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+        asked(8, transform_request(window, 0, 200_000))
+    };
+
+    // The boundary cannot be read behind the composition, so the answer fails and nobody received the block.
+    let StorageBackend::Sqlite { path } =
+        dev_descriptor_at(dir.path().join("data").to_str().unwrap()).backend
+    else {
+        panic!("the test store is SQLite");
+    };
+    let rename = |path: &str, from: &str, to: &str| {
+        let beside = rusqlite::Connection::open(path).unwrap();
+        beside
+            .execute(&format!("ALTER TABLE {from} RENAME TO {to}"), [])
+            .unwrap();
+    };
+    let at = path.clone();
+    crate::transform::install_transform_attempt_hook(
+        &format!("rendered_boundary:{SESSION}"),
+        move || {
+            rename(&at, "history_segments", "moved");
+        },
+    );
+    let failed = handler
+        .handle_transform_applied_for_test(test_route(8), reverted())
+        .await;
+    assert!(
+        matches!(failed, PreparedOutcome::Error { .. }),
+        "{failed:?}"
+    );
+    handler.use_outcome_writes.settled().await;
+    assert_eq!(served(&other), []);
+    rename(&path, "moved", "history_segments");
+
+    let mut recorded = Vec::new();
+    for (fails, records) in [(true, 0), (false, 1), (false, 1)] {
         *handler.use_outcome_fault.lock().unwrap() = fails.then_some(None);
-        // A revert of a switched session defers the rebuild that the other root's rules ask for.
-        let reverted = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
-        let asked = transform::tests::switched(transform_request(reverted, 0, 200_000));
-        let asked = serde_json::to_value(asked).unwrap();
-        let answer = call_transform_request_on_channel(&handler, 8, asked).await;
+        // A later clock makes a touch of this pass observable.
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        let answer = call_transform_request_on_channel(&handler, 8, reverted()).await;
         handler.use_outcome_writes.settled().await;
         assert_eq!(answer["action"], "SOFT+", "{answer}");
-        assert_eq!(answer["committed"], json!(commits), "{answer}");
+        assert_eq!(answer["committed"], json!(false), "{answer}");
         let shown = answer.to_string();
         let held = ["Rule a.", "Rule b.", "Rule c."].map(|rule| shown.contains(rule));
         assert_eq!(held, [false, true, true], "{answer}");
-        let ids: Vec<Vec<String>> = (served(&handler, &other).into_iter())
-            .map(|record| record.decision_object_ids)
-            .collect();
-        let expected: &[&[&str]] = if fails { &[] } else { &[&["mem-b", "mem-c"]] };
-        assert_eq!(ids, expected);
+        let stands = served(&other);
+        assert_eq!(stands.len(), records);
+        for record in &stands {
+            assert_eq!(record.decision_object_ids, ["mem-b", "mem-c"]);
+        }
+        // The second time the set replays, and a pass that commits nothing touches no record.
+        if !recorded.is_empty() {
+            assert_eq!(stands, recorded);
+        }
+        recorded = stands;
     }
-    assert_eq!(served(&handler, &project).len(), 1);
-    let stored = format!("{:?}", store.load("ses").unwrap().core);
+    assert_eq!(served(&project).len(), 1);
+    let stored = format!("{:?}", store.load(SESSION).unwrap().core);
     assert!(!stored.contains("Rule b."), "{stored}");
 }

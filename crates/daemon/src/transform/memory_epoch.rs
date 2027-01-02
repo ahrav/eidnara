@@ -2451,15 +2451,18 @@ fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_r
         assert_eq!(outcome(&withdrawn), HARD_EPOCH, "{profile}");
         assert!(!served(&withdrawn).contains("src/lib.rs"), "{profile}");
 
-        // With the switch off a refold leaves one as well.
-        let mut s = holding_behind_a_fold(profile);
-        s.ctx.folding_epoch_hold = false;
-        s.ctx.project_memory = canonical_read(5, &[FIRST]);
-        s.ctx.history_budget_tokens = 1.0;
-        add_ready_note(&s);
-        let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
-        assert_eq!(outcome(&refolded), expected, "{profile}");
-        assert_eq!(s.inventory().unwrap().project, s.ctx.memory_project);
+        // With the switch off a refold leaves one as well, also through a turned path.
+        for root_moved in [false, true] {
+            let mut s = holding_behind_a_fold(profile);
+            s.ctx.folding_epoch_hold = false;
+            s.ctx.root_moved = root_moved;
+            s.ctx.project_memory = canonical_read(5, &[FIRST]);
+            s.ctx.history_budget_tokens = 1.0;
+            add_ready_note(&s);
+            let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(outcome(&refolded), expected, "{profile}");
+            assert_eq!(s.inventory().unwrap().project, s.ctx.memory_project);
+        }
     }
 }
 

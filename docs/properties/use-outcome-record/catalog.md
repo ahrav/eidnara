@@ -141,8 +141,9 @@ composed from the pass's own read, and the response's `project_memory` names
 that read; with memory off that m0 holds no memory and the member is absent, as
 for a changed principal until a pass rebuilds m0. On both, the composed m0 is not
 stored, and neither is the composition it names.
-The rows of the second get a use-outcome serve of their own, also where the pass
-commits nothing (`crates/daemon/src/use_outcome_writer_tests.rs#an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set`).
+The rows of the second are handed to the use-outcome writer once the answer is made,
+also where the pass commits nothing, and like those of a fold they get no record
+where the Kernel or a slot of the writer is not free (`crates/daemon/src/use_outcome_writer_tests.rs#an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set`).
 Creating or rebuilding a folding subagent's block is not a replay
 or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the

@@ -44,7 +44,7 @@ impl Roots {
                 format!("{name}-only document"),
             )
             .unwrap();
-            root.to_str().unwrap().to_string()
+            canonical_root(&root).to_str().unwrap().to_string()
         };
         let (a, b) = (root("alpha"), root("beta"));
         Self::at(dir, a, b, profile, folds)
@@ -1033,10 +1033,9 @@ fn an_m0_without_an_inventory_is_served_to_no_root_and_made_anew_once() {
         let s = Roots::new(profile, true);
         s.pass(&s.a, DEFER);
         s.defer_grown(&s.ctx(&s.b), 1);
-        let a = canonical_root(&s.a).display().to_string();
         let pruned = format!(
             "DELETE FROM transform_session_roots WHERE project_root = '{}'",
-            a.replace('\'', "''")
+            s.a.replace('\'', "''")
         );
         s.sql(&pruned);
         let loaded = s.store.load(SESSION).unwrap();
