@@ -787,17 +787,14 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         (DuplicateActions, None, ratio(2, 1)),
         // The median, and not the deadline at the rank of p95.
         (Latency, None, ratio(120, 1)),
-        // 5 model calls of the harness and 3 tool calls; 6,175 tokens in and 65 out; 8,192 + 512 +
-        // 256 bytes.
+        // 5 model calls of the harness and 3 tool calls; 6,175 tokens in and 65 out.
         (Calls, None, ratio(8, 1)),
         (Tokens, None, ratio(6_240, 1)),
-        (IndexUpkeep, None, ratio(8_960, 1)),
         // 3 of 3 beside 2 of 3, which in binary fractions is more than a third.
         (MissedEvidence, beside_keyed, ratio(1, 3)),
-        // 1 of 4 beside 2 of 4, 8 calls beside 5, and 8,960 bytes beside 900.
+        // 1 of 4 beside 2 of 4, and 8 calls beside 5.
         (Correctness, beside_keyed, ratio(-1, 4)),
         (Calls, beside_keyed, ratio(3, 1)),
-        (IndexUpkeep, beside_keyed, ratio(8_060, 1)),
     ] {
         let judged = |direction, value| run.verdict(score, against, direction, value);
         let above = figure.checked_add(step).unwrap();
@@ -806,6 +803,23 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         assert_eq!(judged(AtMost, figure), Met, "{score:?}");
         assert_eq!(judged(AtLeast, above), NotMet, "{score:?}");
         assert_eq!(judged(AtMost, below), NotMet, "{score:?}");
+    }
+
+    // The outside seat h672's prototype: the store is its file of 8,192 bytes at least and its
+    // three files of 8,192 + 512 + 256 bytes at most, alone and beside a log of 900 bytes. A bound
+    // inside that range is not shown to hold or to be missed.
+    for (against, least, most) in [(None, 8_192, 8_960), (beside_keyed, 7_292, 8_060)] {
+        let judged = |direction, value| run.verdict(IndexUpkeep, against, direction, value);
+        let (least, most) = (ratio(least, 1), ratio(most, 1));
+        assert_eq!(judged(AtLeast, least), Met);
+        assert_eq!(judged(AtMost, most), Met);
+        assert_eq!(
+            judged(AtLeast, least.checked_add(step).unwrap()),
+            NotMeasured
+        );
+        assert_eq!(judged(AtMost, most.checked_sub(step).unwrap()), NotMeasured);
+        assert_eq!(judged(AtLeast, most.checked_add(step).unwrap()), NotMet);
+        assert_eq!(judged(AtMost, least.checked_sub(step).unwrap()), NotMet);
     }
 
     // The scorer treats the `stale_answers` share (zero denominator) and the upkeep difference
@@ -1040,7 +1054,8 @@ fn a_count_past_the_limit_of_a_ratio_is_judged_exactly() {
     const LIMIT: u64 = 9_007_199_254_740_991;
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
     if let Upkeep::Index { store, .. } = &mut run.records[0].rows[3].upkeep {
-        (store.file, store.wal) = (LIMIT, 2);
+        // All of it in the file, so that the figure is one number.
+        (store.file, store.wal) = (LIMIT + 2, 0);
     }
     run.records[1].rows[3].upkeep = Upkeep::Log { bytes: LIMIT + 1 };
     let keyed = Some(MemoryMeans::Keyed);

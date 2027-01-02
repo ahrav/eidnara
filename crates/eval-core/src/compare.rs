@@ -1163,12 +1163,14 @@ impl MeansScores {
     /// `none` have no figure.
     fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
         let (quality, calls) = (&self.quality, &self.calls);
-        let (mut unseen, mut background, mut lower) = (0, 0, false);
+        // `below` is how far the least figure can lie under the one counted, and `background` how
+        // far the greatest can lie over it.
+        let (mut below, mut background, mut lower) = (0, 0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
             ComparisonScore::MissedEvidence => {
-                unseen = quality.unseen_inputs as i128;
+                below = quality.unseen_inputs as i128;
                 background = quality.background_inputs as i128;
                 share(quality.missed_evidence)
             }
@@ -1192,6 +1194,10 @@ impl MeansScores {
                 Upkeep::None => return None,
                 Upkeep::Log { bytes } => ((*bytes).into(), 1),
                 Upkeep::Index { store, .. } => {
+                    // A checkpoint folds the pages of the write-ahead log into the file or drops
+                    // them, and when it runs is no work of the means: the store holds the file's
+                    // bytes at least and those of the three files at most.
+                    below = i128::from(store.wal) + i128::from(store.shm);
                     let files = [store.file, store.wal, store.shm];
                     (files.into_iter().map(i128::from).sum(), 1)
                 }
@@ -1199,7 +1205,7 @@ impl MeansScores {
         };
         // A task of the background may have missed its evidence too: the share is at most this.
         let most = (!lower).then_some((numerator + background, denominator));
-        (denominator > 0).then_some((Some((numerator - unseen, denominator)), most))
+        (denominator > 0).then_some((Some((numerator - below, denominator)), most))
     }
 }
 

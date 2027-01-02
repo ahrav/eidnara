@@ -282,6 +282,8 @@ export type Heard = CallRecord & { reported?: ReportedUsage };
 interface LivingArm {
     arm: Arm;
     calls: Heard[];
+    /** How long the driver waited behind each turn for the work that the turn left, in milliseconds. */
+    waits: number[];
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -361,7 +363,7 @@ async function indexed(arm: Arm): Promise<void> {
 }
 
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
-async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
+async function live({ arm, calls, waits }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
     const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
@@ -371,8 +373,10 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     arm.assertAlive(key, result.error);
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
-    await settled({ arm, calls }, isQueued ? done + 1 : 0);
+    const from = performance.now();
+    await settled({ arm, calls, waits }, isQueued ? done + 1 : 0);
     if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
+    waits.push(Math.round(performance.now() - from));
     return result;
 }
 
@@ -701,6 +705,11 @@ export interface ArmReport {
     failures: string[];
     /** Whether an arm with Eidnara's memory on held a statement behind the last task, or null for another means. */
     stored: boolean | null;
+    /**
+     * The time that the driver waited behind the arm's turns for the work that each left, which stands in no turn's
+     * time: the count of the turns, the sum and the longest wait, in milliseconds. The next turn starts behind it.
+     */
+    waited?: { turns: number; total_ms: number; max_ms: number };
     /** The state of the daemon's fused search route, or null where it reported none. */
     searchAdmission: unknown;
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
@@ -737,7 +746,7 @@ export function productBehind(
 
 /** Lives one turn of history as it is written, says what it sent, and adds the turn's mark to `marks`. */
 async function workTurn(
-    { arm, calls }: LivingArm,
+    { arm, calls, waits }: LivingArm,
     at: { id: string; session: number; turn: number },
     { user, steps }: Exclude<WorkflowTurn, { task: string }>,
     deadlineMs: number,
@@ -748,7 +757,7 @@ async function workTurn(
         "text" in step ? { kind: "text" as const, ...step } : { kind: "tool" as const, ...step },
     );
     const turn: Turn = { index, kind: "filler", user, steps: scripted, factIds: [] };
-    const { answer, error, ...met } = await live({ arm, calls }, id, turn, deadlineMs);
+    const { answer, error, ...met } = await live({ arm, calls, waits }, id, turn, deadlineMs);
     marks.push(...marksOf({ turn: id }, met));
     // A turn that was not lived as written leaves another history than the workflow states.
     if (error !== undefined) throw new Error(`history turn ${id} ended in ${error}`);
@@ -815,13 +824,24 @@ async function livedSessions(
         await arm.closeSession();
         await Bun.sleep(time.session_gap_ms);
     }
-    return { rows, storedCount, told: { searchAdmission, fusedSearches, workTurns, marks } };
+    const { waits } = living;
+    const waited = {
+        turns: waits.length,
+        total_ms: waits.reduce((sum, wait) => sum + wait, 0),
+        max_ms: Math.max(0, ...waits),
+    };
+    return {
+        rows,
+        storedCount,
+        told: { searchAdmission, fusedSearches, workTurns, marks },
+        waited,
+    };
 }
 
 /** What a record's head says of the arm that lived it. A member that the arm cannot give is left out. */
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
-    { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
+    { storedCount, told }: Pick<Awaited<ReturnType<typeof livedSessions>>, "storedCount" | "told">,
 ): LivedRun {
     const { searchAdmission, fusedSearches, workTurns } = told;
     return {
@@ -923,7 +943,7 @@ async function runArm(
         if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
             throw new Error("the daemon runs another build than the manifest states");
         }
-        lived = await livedSessions({ arm, calls }, comparison, cell);
+        lived = await livedSessions({ arm, calls, waits: [] }, comparison, cell);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });
@@ -964,6 +984,7 @@ async function runArm(
             `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
         ),
         stored: means === "eidnara" ? storedCount > 0 : null,
+        waited: lived.waited,
         ...told,
     };
 }

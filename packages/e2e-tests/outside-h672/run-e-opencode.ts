@@ -122,7 +122,8 @@ const INPUTS: GivenInputs = {
     },
 };
 
-const FORWARD: Means[] = ["none", "keyed", "eidnara", "eidnara_off"];
+// `H672_MEANS` names fewer means, and `H672_KEEP` keeps each run's whole directory in the seat's room.
+const FORWARD = (process.env.H672_MEANS ?? "none,keyed,eidnara,eidnara_off").split(",") as Means[];
 const ORDERS: Means[][] = { both: [FORWARD, [...FORWARD].reverse()], forward: [FORWARD], backward: [[...FORWARD].reverse()] }[
     orders
 ] ?? [FORWARD];
@@ -130,7 +131,7 @@ const table = join(KEPT, `${name}-table.jsonl`);
 const sum = (of: { tokens_in: number; tokens_out: number } | null) => (of ? of.tokens_in + of.tokens_out : null);
 for (let run = 0; run < Number(runs); run++) {
     for (const means of ORDERS) {
-        const id = `${name}-${means[0] === "none" ? "forward" : "backward"}-${run + 1}`;
+        const id = `${name}-${means.join() === FORWARD.join() ? "forward" : "backward"}-${run + 1}`;
         const { scores, wallMs, kept } = await lived({
             name: id,
             workflow: WORKFLOW,
@@ -140,6 +141,7 @@ for (let run = 0; run < Number(runs); run++) {
             harness: HARNESS,
             fixtureBin: join(REPO, "target/release/examples/direct_host_fixture"),
             inputs: INPUTS,
+            keepRun: process.env.H672_KEEP === "1",
         });
         const times: { arm: string; place: number; lasted_ms: number }[] = await Bun.file(join(kept, "arm-times.json")).json();
         for (const arm of scores.scores) {
