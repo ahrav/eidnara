@@ -1603,18 +1603,14 @@ fn run_and_settle(
         };
         *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
     }
-    let mut owed = None;
+    let mut owed = Vec::new();
     if let Order::EraseRecord(object_id) = order {
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
-        owed = super::erase::owe_cut(store, waiting, &plan.project, object_id, deadline)
+        owed = super::erase::owe_cuts(store, waiting, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
     }
-    let receipt = run(store, &plan, budget).inspect_err(|_| {
-        if let Some(owed) = &owed {
-            waiting.take_back(store, owed);
-        }
-    })?;
+    let receipt = run(store, &plan, budget).inspect_err(|_| waiting.take_back(store, &owed))?;
     let project = &plan.project;
     let settled = match order {
         // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for

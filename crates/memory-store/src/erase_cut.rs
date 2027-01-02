@@ -59,17 +59,18 @@ pub type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// Longer than any pass works: a plugin waits five seconds for one.
 const PASSES_END_WITHIN: Duration = Duration::from_secs(10);
 
-/// What the erase of one memory owes, stored from ahead of its commit until it is done: the commit overwrites the one other
-/// copy of the texts, and a daemon that ends behind it finds here what to look for. Its row stays behind that without a text.
+/// What the erase of one decision owes, stored from ahead of its commit until it is done: the commit overwrites the one
+/// other copy of the texts, and a daemon that ends behind it finds here what to look for. Its row stays behind that without a
+/// text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwedCut {
     /// The root of the sessions that were served the memory, or its [`crate::marked_root`] for the one person it is kept for.
     pub root: String,
     /// The capture queues of the same, as [`MemoryStore::abandon_captures_of_project`] takes them.
     pub queue: String,
-    /// The first id of the memory's record.
+    /// The object id of the decision, which is one revision of a memory.
     pub record: String,
-    /// The memory's texts as a JSON array.
+    /// Its texts as a JSON array.
     pub texts: String,
     pub since_ms: i64,
 }
@@ -110,18 +111,29 @@ impl MemoryStore {
         }
     }
 
-    pub fn owe_cut(&self, owed: &OwedCut, deadline: Instant) -> Result<(), MemoryStoreError> {
-        let row = params![
-            owed.root,
-            OWED_TOOL,
-            owed.queue,
-            owed.record,
-            owed.texts,
-            owed.since_ms
-        ];
+    pub fn owe_cuts(&self, owed: &[OwedCut], deadline: Instant) -> Result<(), MemoryStoreError> {
         let owe = "INSERT OR REPLACE INTO facade_mutation_ledger VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
-        (self.inner).with_conn_fenced_within(deadline, |tx| tx.execute(owe, row))?;
-        Ok(())
+        self.write_owed(owed, deadline, |tx, owed| {
+            let (root, queue, record) = (&owed.root, &owed.queue, &owed.record);
+            let row = params![root, OWED_TOOL, queue, record, owed.texts, owed.since_ms];
+            tx.execute_cached(owe, row)
+        })
+    }
+
+    /// One write for the rows of them all, and none for no row.
+    fn write_owed(
+        &self,
+        owed: &[OwedCut],
+        deadline: Instant,
+        write: impl Fn(&GuardedConn<'_>, &OwedCut) -> rusqlite::Result<usize>,
+    ) -> Result<(), MemoryStoreError> {
+        if owed.is_empty() {
+            return Ok(());
+        }
+        let written = self.inner.with_conn_fenced_within(deadline, |tx| {
+            owed.iter().try_for_each(|owed| write(tx, owed).map(drop))
+        });
+        Ok(written?)
     }
 
     /// What is owed, the oldest first.
@@ -148,9 +160,9 @@ impl MemoryStore {
     }
 
     /// Takes the texts of `owed` from the store: once they are `cut`, or with the whole row where its erase was never committed.
-    pub fn settle_cut(
+    pub fn settle_cuts(
         &self,
-        owed: &OwedCut,
+        owed: &[OwedCut],
         cut: bool,
         deadline: Instant,
     ) -> Result<(), MemoryStoreError> {
@@ -161,35 +173,45 @@ impl MemoryStore {
         let settle = format!(
             "{settle} WHERE identity_scope = ?1 AND tool = ?2 AND action = ?3 AND command_id = ?4"
         );
-        let row = params![owed.root, OWED_TOOL, owed.queue, owed.record];
-        let settled = (self.inner).with_conn_fenced_within(deadline, |tx| tx.execute(&settle, row));
+        let settled = self.write_owed(owed, deadline, |tx, owed| {
+            let row = params![owed.root, OWED_TOOL, owed.queue, owed.record];
+            tx.execute_cached(&settle, row)
+        });
         self.mark_text_cleared();
-        Ok(settled.map(drop)?)
+        settled
     }
 
-    /// Whether an earlier release erased `record`, which owed nothing, and a session of `root` stands that began by then. What it
-    /// keeps of the record cannot be looked for: the text is gone. A session without a dated message counts as one.
+    /// Whether an earlier release erased one of the decisions `records`, which owed nothing, and a session of `root` stands that
+    /// began by then. What it keeps of them cannot be looked for: the text is gone. A session without a dated message counts as
+    /// one.
     pub fn was_never_cut(
         &self,
         root: &str,
-        record: &str,
+        records: &[&str],
         erased_at_ms: i64,
         deadline: Instant,
     ) -> Result<bool, MemoryStoreError> {
-        let never = "SELECT NOT EXISTS(SELECT 1 FROM facade_mutation_ledger WHERE tool = ?1 AND command_id = ?2)
+        let never = "SELECT EXISTS(SELECT 1 FROM json_each(?2) AS erased WHERE NOT EXISTS(
+                       SELECT 1 FROM facade_mutation_ledger WHERE tool = ?1 AND command_id = erased.value))
                AND EXISTS(SELECT 1 FROM transform_session_roots AS served WHERE project_root = ?3 AND ?4 >= COALESCE(
                        (SELECT MIN(created_at_ms) FROM tags WHERE tags.session_id = served.session_id), 0))";
-        let row = params![OWED_TOOL, record, root, erased_at_ms];
+        let records = serde_json::json!(records).to_string();
+        let row = params![OWED_TOOL, records, root, erased_at_ms];
         let never = (self.inner).with_conn_within(deadline, |conn| {
             conn.query_row(never, row, |row| row.get(0))
         })?;
         Ok(never)
     }
 
-    /// Cuts the texts of `owed` out of what is stored of each of its sessions. A pass that began ahead of this call can hold
+    /// Cuts the `texts`, a JSON array, out of what is stored of each session of `root`. A pass that began ahead of this call can hold
     /// a text that it read ahead of the erase, so the cut waits for those. It ends each session's run of the summarizer, whose
     /// prompt can hold one. Answers `false` where a pass works on, or `until` ended the wait or the cut between two sessions.
-    pub fn cut_sessions(&self, owed: &OwedCut, until: Until<'_>) -> Result<bool, MemoryStoreError> {
+    pub fn cut_sessions(
+        &self,
+        root: &str,
+        texts: &str,
+        until: Until<'_>,
+    ) -> Result<bool, MemoryStoreError> {
         if !self.await_passes(until) {
             return Ok(false);
         }
@@ -197,7 +219,7 @@ impl MemoryStore {
             let sessions = "SELECT session_id FROM transform_session_roots WHERE project_root = ?1";
             self.inner.with_conn_within(until.0, |conn| {
                 let mut sessions = conn.prepare_cached(sessions)?;
-                let sessions = sessions.query_map([&owed.root], |row| row.get::<_, String>(0))?;
+                let sessions = sessions.query_map([root], |row| row.get::<_, String>(0))?;
                 sessions.collect::<Result<BTreeSet<_>, _>>()
             })
         };
@@ -207,7 +229,7 @@ impl MemoryStore {
                 return Ok(false);
             }
             let was_cut = (self.inner)
-                .with_conn_fenced_within(until.0, |tx| cut_session(tx, &session, &owed.texts));
+                .with_conn_fenced_within(until.0, |tx| cut_session(tx, &session, texts));
             self.mark_text_cleared();
             was_cut?;
             cut.insert(session);
@@ -298,12 +320,16 @@ mod tests {
     const SAID: &str = "The staging deploy port is 4321.";
     const KEPT: &str = "The harbor light is green.";
 
+    fn texts() -> String {
+        serde_json::json!([SAID]).to_string()
+    }
+
     fn owed(root: &str) -> OwedCut {
         OwedCut {
             root: root.to_owned(),
             queue: "project".to_owned(),
             record: "mem_1".to_owned(),
-            texts: serde_json::json!([SAID]).to_string(),
+            texts: texts(),
             since_ms: 1,
         }
     }
@@ -388,7 +414,7 @@ mod tests {
         let (kept, elsewhere) = (cells(&store, "kept"), cells(&store, "elsewhere"));
         assert!(
             store
-                .cut_sessions(&owed("/project"), (later(), NEVER))
+                .cut_sessions("/project", &texts(), (later(), NEVER))
                 .unwrap()
         );
         for (column, cell) in cells(&store, "said") {
@@ -522,7 +548,7 @@ mod tests {
         );
         assert!(
             store
-                .cut_sessions(&owed("/project"), (later(), NEVER))
+                .cut_sessions("/project", &texts(), (later(), NEVER))
                 .unwrap()
         );
         let loaded = store.load("open").unwrap();
@@ -543,7 +569,7 @@ mod tests {
         lay(&store, "first", SAID);
         assert!(
             !store
-                .cut_sessions(&owed("/project"), (later(), &|| true))
+                .cut_sessions("/project", &texts(), (later(), &|| true))
                 .unwrap()
         );
         assert!(
@@ -563,7 +589,7 @@ mod tests {
         // The wait for the passes asks first, so a pass has to stand for the question to come behind the list.
         assert!(
             store
-                .cut_sessions(&owed("/project"), (later(), &is_over))
+                .cut_sessions("/project", &texts(), (later(), &is_over))
                 .unwrap()
         );
         assert!(begun.get());
@@ -585,20 +611,20 @@ mod tests {
         let ahead = store.begin_pass();
         assert!(
             !store
-                .cut_sessions(&owed("/project"), (soon(), NEVER))
+                .cut_sessions("/project", &texts(), (soon(), NEVER))
                 .unwrap()
         );
         let _behind = store.begin_pass();
         assert!(
             !store
-                .cut_sessions(&owed("/project"), (soon(), NEVER))
+                .cut_sessions("/project", &texts(), (soon(), NEVER))
                 .unwrap(),
             "the first one still works"
         );
         drop(ahead);
         assert!(
             !store
-                .cut_sessions(&owed("/project"), (soon(), NEVER))
+                .cut_sessions("/project", &texts(), (soon(), NEVER))
                 .unwrap(),
             "and now the second one does"
         );
@@ -616,15 +642,15 @@ mod tests {
                 ..owed("/other\0person")
             },
         );
-        store.owe_cut(&other, later()).unwrap();
-        store.owe_cut(&one, later()).unwrap();
+        let both = [other.clone(), one.clone()];
+        store.owe_cuts(&both, later()).unwrap();
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         assert_eq!(
             store.owed_cuts(later()).unwrap(),
             [one.clone(), other.clone()]
         );
-        store.settle_cut(&one, true, later()).unwrap();
+        store.settle_cuts(&[one], true, later()).unwrap();
         assert_eq!(store.owed_cuts(later()).unwrap(), [other]);
     }
 }

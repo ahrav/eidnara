@@ -236,7 +236,7 @@ const OWED_CUTS: FamilyRows = Kind(
     "facade_mutation_ledger",
     "what an erase owes",
     Words,
-    &[Delivered("settle_cut")],
+    &[Delivered("settle_cuts")],
 );
 
 impl DurableWriteFamily {

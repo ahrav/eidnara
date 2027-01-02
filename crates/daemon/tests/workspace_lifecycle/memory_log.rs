@@ -91,7 +91,7 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
 
     // A release without the cut left no row of it.
     let owed_nothing = "DELETE FROM facade_mutation_ledger WHERE tool='erase_cut'";
-    assert_eq!(memory.execute(owed_nothing, []), Ok(1));
+    assert!(memory.execute(owed_nothing, []).unwrap() > 0);
     let (status, erase, stderr) = erase_in(&root, &args, &rule);
     let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
     assert_eq!((status, erase), (0, unsearched), "{stderr}");
