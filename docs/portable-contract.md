@@ -2431,8 +2431,11 @@ says so.
   each record carried keeps its revisions. It keeps its key where the file goes to the workspace or the project that it
   was written from: an unmapped workspace of the same id, or a project whose root has the same real path, whatever id
   stands beside it. Under any other, each record carried has a key of that workspace, the same at every import of that file
-  there, and a captured memory that names another by its key names the one that it has there. A key that a host kept from
-  before, from that workspace or an earlier one that the record was handed on from, is an earlier key of the record
+  there, and a captured memory that names another by its key names the one that it has there. That key has 512 bytes at
+  the most, so a file is refused there with nothing stored where it would bring a record whose key leaves no room for
+  what the workspace adds to it: one of another form than this provider's own writers give, with more than 495 bytes
+  ahead of such an addition. A key that a host kept from before, from that workspace or an earlier one that the record was
+  handed on from, is an earlier key of the record
   there: a Read by it answers `changed` with the key and the revision that the record has there, and a Find that returns
   the record gives that key. In the workspace that the record was first written in, a key that it was given elsewhere leads
   to nothing. A file that is

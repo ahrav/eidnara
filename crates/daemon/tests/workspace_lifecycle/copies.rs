@@ -12,7 +12,7 @@ use super::import::{
     INTO, NAMED, RECEIVER, ask_as, because, done, exported, held, import_in, import_of, new_id,
     opened, read_as, roots, whole,
 };
-use super::moved::damage;
+use super::moved::{damage, with};
 use super::scene::*;
 use super::show::stored;
 use super::support::gateway_process::{find, read};
@@ -257,11 +257,12 @@ async fn no_host_is_told_what_another_workspace_erased() {
 /// file's is another memory's: where the workspace holds such a one, where another workspace erased one, and where one stands
 /// ahead of it in the same file, the file is stored whole. Two memories of one file whose keys open alike are of no file
 /// that an export writes, and where a caller of the daemon gave a workspace two such, the import of either is refused with
-/// nothing written. A row that is to take the place of another is none that an import carries.
+/// nothing written. So is the import of a memory whose second id opens as the one of another memory that stands there,
+/// under each workspace. A row that is to take the place of another is none that an import carries.
 ///
 /// Rejects a check that goes by the beginning of a key, an import that gives two memories one key and counts both, one that
-/// takes the first of two memories for the file's, and a daemon that folds a memory into one that stands by the word of a
-/// file.
+/// takes the first of two memories for the file's, one that stores a second id behind which no export of the workspace is
+/// written, and a daemon that folds a memory into one that stands by the word of a file.
 #[tokio::test]
 async fn an_import_knows_a_memory_by_what_opens_its_key_and_by_no_less() {
     let roots = roots();
@@ -285,6 +286,24 @@ async fn an_import_knows_a_memory_by_what_opens_its_key_and_by_no_less() {
     let formless = because("the file is of another form");
     assert_eq!(import(&[one.clone(), two]), formless);
     assert_eq!(stored(&roots.to), before);
+
+    let second = |end: &str| key('d', end).replacen("mem_", "dec_", 1);
+    let other = with(
+        &line("other", 1, "", "live", ""),
+        "decision_id",
+        &second("89abcdef"),
+    );
+    for (named, project, end) in [(NAMED, &subject, "01234567"), (INTO, &receiver, "76543210")] {
+        let mut held = insert(&format!("held-{end}"), "held");
+        held["spec"]["decision_id"] = json!(second(end));
+        put(&daemon, project, "held", vec![held]).await;
+        let before = stored(&roots.to);
+        let lines = [line("new", 1, "", "live", ""), other.clone()];
+        std::fs::write(&roots.file, whole(&lines)).unwrap();
+        let taken = because("line 3 has the second id of another memory that the workspace holds");
+        assert_eq!(import_of(&roots.to, &named, &roots.file, &[]), taken);
+        assert_eq!(stored(&roots.to), before);
+    }
 
     let pair = ["01234567", "89abcdef"].map(|end| insert(&key('a', end), end));
     put(&daemon, &subject, "pair", pair.to_vec()).await;

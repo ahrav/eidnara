@@ -492,7 +492,8 @@ fn compared<'a>(
     held: &'a [Revision],
     people: &People<'a>,
 ) -> Result<Compared<'a>, String> {
-    let second_ids: BTreeSet<&str> = held.iter().map(|row| row.decision_id.as_str()).collect();
+    // No file holds two second ids that open alike, so none of this workspace would take both.
+    let second_ids: HashSet<_> = held.iter().map(|row| stem_of(&row.decision_id)).collect();
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
@@ -518,7 +519,7 @@ fn compared<'a>(
             }
             continue;
         }
-        if stands.is_none() && second_ids.contains(row.decision_id.as_str()) {
+        if stands.is_none() && second_ids.contains(&stem_of(&row.decision_id)) {
             return Err(format!(
                 "line {number} has the second id of another memory that the workspace holds"
             ));

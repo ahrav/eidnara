@@ -30,7 +30,7 @@ pub fn damage(root: &Path, sql: &str) {
 }
 
 /// `line` with `text` in the place of its member `member`'s.
-fn with(line: &str, member: &str, text: &str) -> String {
+pub fn with(line: &str, member: &str, text: &str) -> String {
     let row: Value = serde_json::from_str(line).unwrap();
     let old = format!("\"{member}\":{}", row[member]);
     line.replacen(&old, &format!("\"{member}\":{}", json!(text)), 1)
