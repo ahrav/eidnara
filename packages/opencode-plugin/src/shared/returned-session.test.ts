@@ -1,14 +1,19 @@
 import { describe, expect, it } from "bun:test";
+import { HostCallError } from "./host-client/errors";
 import { parseReturnedArgs, type ReturnedInput, takeSessionBack } from "./returned-session";
 
-const TAKEN_BACK =
-    "## Eidnara Memory: Session Taken Back\n\nEidnara takes memory from this session again, also from what was said in it ahead of its delete. Deleting it again ends that.";
+const ELSEWHERE =
+    "What a delete in another folder or under another name took stays out here too, until you type /eidnara-memory-mark returned there.";
+const TAKEN_BACK = `## Eidnara Memory: Session Taken Back\n\nThe delete of this session keeps none of its messages out of memory here any more, also none that came ahead of it. Deleting it again ends that. ${ELSEWHERE}`;
+const NOTHING_RELEASED = `## Eidnara Memory: Nothing Released Here\n\nEidnara's daemon found no delete of this session in this folder under this name, so it changed nothing. ${ELSEWHERE}`;
 
 /** The answer where the daemon says `state`, with the order of the word and of the new offer. */
 async function answered(state: unknown, input: Partial<ReturnedInput> = {}) {
     const order: string[] = [];
     const answer = await takeSessionBack({
         harness: "OpenCode",
+        sessionId: "ses",
+        projectRoot: "/project",
         call: async () => {
             order.push("word");
             return { state, session_id: "ses" };
@@ -36,38 +41,74 @@ describe("returned", () => {
             });
     });
 
-    it("hands the session's messages in again behind the daemon's yes, and says how many may be read", async () => {
-        // Fails where the offer goes ahead of the word, which the daemon would answer with nothing stored.
+    it("hands the session's messages in again behind the daemon's yes, and says how many are queued", async () => {
+        // Fails where the offer goes ahead of the word, which the daemon would answer with nothing stored, and where the
+        // text takes a job for a message that was not read yet, or none for one that was not handed in.
         const { answer, order } = await answered("returned");
         expect(order).toEqual(["word", "offer"]);
         expect(answer).toEqual({
             kind: "returned",
-            text: `${TAKEN_BACK}\n\n2 messages from its last 48 hours may now be read for memory. A long one counts as several.`,
+            text: `${TAKEN_BACK}\n\n2 messages from its last 48 hours are queued to be read for memory now, or were before. A long one counts as several.`,
         });
         for (const [taken, says] of [
             [
                 1,
-                "1 message from its last 48 hours may now be read for memory. It can be a part of a longer one.",
+                "1 message from its last 48 hours is queued to be read for memory now, or was before. It can be a part of a longer one.",
             ],
-            [0, "None of its messages from the last 48 hours was left to hand in."],
-            [undefined, "Its messages were not handed in just now."],
+            [0, "None of its messages from the last 48 hours was queued just now."],
+            [
+                undefined,
+                "The hand-in of its messages from the last 48 hours did not come to its end just now. Some of them may have been taken.",
+            ],
         ] as const) {
             const offered = await answered("returned", { offerAgain: async () => taken });
             expect(offered.answer?.text).toStartWith(`${TAKEN_BACK}\n\n${says}`);
         }
         const inPi = await answered("returned", { harness: "Pi" });
         expect(inPi.answer?.text).toEndWith(
-            "What the agent said in it is handed in with your next request.",
+            "Older text of the agent's that is still in the conversation can be handed in with your next request.",
         );
     });
 
-    it("says that nothing was held back, and offers nothing, where the daemon keeps nothing out", async () => {
+    it("offers nothing where the daemon found no delete to end, and does not say that none keeps a message out", async () => {
         const { answer, order } = await answered("not_deleted");
         expect(order).toEqual(["word"]);
-        expect(answer?.kind).toBe("not_deleted");
-        expect(answer?.text).toStartWith(
-            "## Eidnara Memory: Nothing Was Held Back\n\nNo delete of this session holds its messages back in this folder under this name, so nothing was changed.",
-        );
+        expect(answer).toEqual({ kind: "not_deleted", text: NOTHING_RELEASED });
+    });
+
+    it("offers the messages again at the line behind one with no answer, and where this process held the session itself", async () => {
+        // The daemon can have taken the session back behind the lost answer. Fails where the next line goes by its
+        // "not_deleted" alone, where a line of another session or folder is owed the offer, and where a clear no is.
+        const text = `${NOTHING_RELEASED}\n\nThe session's messages were offered again.\n\n2 messages`;
+        const lost = async () => {
+            throw new Error("the connection ended");
+        };
+        const unsent = async () => {
+            throw new HostCallError("not_sent", "no connection");
+        };
+        const owes = async (input: Partial<ReturnedInput> = {}) =>
+            (await answered("not_deleted", input)).order.includes("offer");
+        await answered(undefined, { call: lost });
+        expect([await owes({ sessionId: "another" }), await owes({ projectRoot: "/b" })]).toEqual([
+            false,
+            false,
+        ]);
+        for (const lose of [lost, async () => ({ state: "a later word" })]) {
+            await answered(undefined, { call: lose });
+            const { answer, order } = await answered("not_deleted");
+            expect(order).toEqual(["word", "offer"]);
+            expect(answer?.kind).toBe("not_deleted");
+            expect(answer?.text).toStartWith(text);
+            expect(await owes()).toBe(false);
+        }
+        await answered("store_failed");
+        expect(await owes()).toBe(false);
+        await answered(undefined, { call: unsent });
+        expect(await owes()).toBe(false);
+        await answered(undefined, { call: lost });
+        await answered("returned");
+        expect(await owes()).toBe(false);
+        expect(await owes({ wasHeldHere: true })).toBe(true);
     });
 
     it("claims nothing where no answer says so, and names the line to type again", async () => {
@@ -82,7 +123,7 @@ describe("returned", () => {
             expect(order).not.toContain("offer");
             expect(answer?.kind).toBe("failed");
             expect(answer?.text).toContain("\n/eidnara-memory-mark returned");
-            expect(answer?.text).not.toContain("takes memory from this session again");
+            expect(answer?.text).not.toContain("keeps none of its messages out");
         }
     });
 

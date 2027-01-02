@@ -1593,15 +1593,16 @@ describe("eidnara hook", () => {
         const child = () => hostSession(SESSION, "/project", { parentID: "parent" });
 
         /** A hook whose reads of the session answer `read`, or fail where there is none; the daemon
-         * answers a checkpoint `capture`, and the word that the session is back with a yes. */
+         * answers a checkpoint `capture`, and the word that the session is back `returns`. */
         function unnamedHook(
             read?: () => unknown,
             capture: () => unknown = () => ({ state: "accepted" }),
+            returns: () => unknown = () => ({ state: "returned" }),
         ) {
             useTempDataHome("capture-unnamed-");
             __sessionDirectoryTest.setRetryDelayMs(0);
             const fake = createFakeModuleClient(({ method }) => {
-                if (method === "memory.capture.return") return { state: "returned" };
+                if (method === "memory.capture.return") return returns();
                 return method === "memory.capture.next" ? { state: "ready" } : capture();
             });
             const client = createClientMock();
@@ -1715,7 +1716,7 @@ describe("eidnara hook", () => {
 
             calls.length = 0;
             const said = await answerOf(typed("returned"));
-            expect(said).toContain("2 messages from its last 48 hours may now be read for memory.");
+            expect(said).toContain("2 messages from its last 48 hours are queued to be read");
             const methods = calls.map(({ method }) => method);
             expect(methods.slice(0, 2)).toEqual(["memory.capture.return", "memory.capture"]);
             expect(offered()).toEqual(["native-1", "native-2"]);
@@ -1723,6 +1724,66 @@ describe("eidnara hook", () => {
             await prompt("native-3");
             await idle();
             expect(offered().at(-1)).toBe("native-3");
+        });
+
+        /** Types `/eidnara-memory-mark returned` in the session, and gives the answer. */
+        const takeBack = (hook: ReturnType<typeof unnamedHook>["hook"]) =>
+            answerOf(
+                hook["command.execute.before"](
+                    {
+                        command: "eidnara-memory-mark",
+                        sessionID: SESSION,
+                        arguments: "returned",
+                    },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+
+        it("reads a session from its start behind its user's word, also where an earlier checkpoint ends late", async () => {
+            // The daemon held the session, so it took nothing of what the earlier ones sent. Fails where the answer to one
+            // that was under way at the word has the next turn read from where that one did, or skip what it sent.
+            const nothing = { state: "accepted", jobs: [] };
+            const late = Promise.withResolvers<unknown>();
+            const answers: unknown[] = [nothing, late.promise, { state: "disabled" }, nothing];
+            const { hook, updated, stored, idle, offered } = unnamedHook(own, () =>
+                answers.shift(),
+            );
+            await updated(own());
+            stored("native-1", Date.now());
+            await idle();
+            stored("native-2", Date.now());
+            const turn = idle();
+            while (offered().length < 2) await Bun.sleep(1);
+            expect(offered()).toEqual(["native-1", "native-2"]);
+            expect(await takeBack(hook)).toContain("did not come to its end just now");
+            late.resolve(nothing);
+            await turn;
+            await idle();
+            const all = ["native-1", "native-2"];
+            expect(offered().slice(2)).toEqual([...all, ...all]);
+            expect(answers).toEqual([]);
+        });
+
+        it("offers a session again at the second line where the answer to the first was lost", async () => {
+            // The first had the daemon take the session back. Fails for a second line that goes by "not_deleted" alone.
+            const words: (() => unknown)[] = [
+                () => {
+                    throw new Error("the connection ended");
+                },
+                () => ({ state: "not_deleted" }),
+            ];
+            const { hook, updated, stored, idle, offered } = unnamedHook(
+                own,
+                () => ({ state: "accepted", jobs: [] }),
+                () => words.shift()?.(),
+            );
+            await updated(own());
+            stored("native-1", Date.now());
+            await idle();
+            expect(await takeBack(hook)).toContain("Eidnara Memory: Failed");
+            expect(offered()).toEqual(["native-1"]);
+            expect(await takeBack(hook)).toContain("The session's messages were offered again.");
+            expect(offered()).toEqual(["native-1", "native-1"]);
         });
 
         /** Lets a prompt wait for a name for `forMs`, and looks for one each millisecond. */

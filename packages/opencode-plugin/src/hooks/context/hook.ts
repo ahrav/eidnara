@@ -1186,6 +1186,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const failureBefore = waitingSessions.peek(sessionId);
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
+        const isForgotten = captureCheckpoint.untilForgotten(sessionId);
         let scope: MemoryCaptureScope | undefined;
         let isOffering = false;
         readingSessions.set(sessionId, guard);
@@ -1304,8 +1305,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (isWhole && waitingSessions.peek(sessionId) === failureBefore)
                 waitingSessions.delete(sessionId);
             // This one can run during a turn, whose answer it does not offer while a prompt stands behind it already.
-            // So the end of the turn reads from where the last one did.
-            if (isFurther) return;
+            // So the end of the turn reads from where the last one did. Behind the user's word that the session is back the
+            // transcript is read from its start, which one that began ahead of the word does not end.
+            if (isFurther || isForgotten()) return;
             if (stored.length > 0 && readAgainFrom.peek(sessionId) === again)
                 readAgainFrom.delete(sessionId);
             // An accepted checkpoint read every message, so the first unknown command is the transcript's.

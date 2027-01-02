@@ -166,6 +166,8 @@ export function registerEidnaraMemoryMarkCommand(
                 const answer = await deps.lifetimes.run(sessionId, async (signal) =>
                     takeSessionBack({
                         harness: "Pi",
+                        sessionId,
+                        projectRoot,
                         call: () =>
                             callDaemonSession(deps.daemon, ctx, method, {
                                 method,

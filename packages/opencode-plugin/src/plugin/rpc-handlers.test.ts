@@ -1399,16 +1399,23 @@ describe("registerRpcHandlers", () => {
             other.live.deletedSessions.add("ses-on-deleted");
             const params = { sessionId: "ses-on-deleted", directory: terminalAt };
             const answer = await terminal.handlers.get("status-detail")?.(params);
-            expect((answer as never as StatusDetail).captureStatus).toBeUndefined();
-            end();
-            // The daemon's own word that it was deleted is shown there.
-            const gone = two(() => otherAt, { capture: "deleted" });
-            gone.other.live.deletedSessions.add("ses-on-deleted");
-            const told = await gone.terminal.handlers.get("status-detail")?.(params);
-            expect((told as never as StatusDetail).captureStatus).toStartWith(
-                "You deleted this session, so Eidnara takes no memory from what you type here",
+            expect((answer as never as StatusDetail).captureStatus).toBe(
+                "You deleted this session, and this OpenCode hands in nothing of what you type here for memory while it remembers that. To have it read for memory again now, with what was said in it before, type /eidnara-memory-mark returned here.",
             );
-            gone.end();
+            end();
+            // The daemon's own word that it was deleted is shown there, beside the instance's. Fails where the end of the
+            // daemon's hold stands alone, since the instance's outlasts it. An instance that saw no delete is not named.
+            for (const isSeen of [true, false]) {
+                const gone = two(() => otherAt, { capture: "deleted" });
+                if (isSeen) gone.other.live.deletedSessions.add("ses-on-deleted");
+                const told = await gone.terminal.handlers.get("status-detail")?.(params);
+                const said = (told as never as StatusDetail).captureStatus;
+                expect(said).toStartWith(
+                    "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted.",
+                );
+                expect(said?.includes("This OpenCode hands in nothing of it either")).toBe(isSeen);
+                gone.end();
+            }
             // Nor is it told of the file of its project that turned capture off, whose sentence says that what is said can be read.
             const off = two(() => otherAt, { capture: "off" });
             off.other.live.deletedSessions.add("ses-off-deleted");

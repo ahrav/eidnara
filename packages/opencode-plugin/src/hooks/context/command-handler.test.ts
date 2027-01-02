@@ -2268,7 +2268,7 @@ describe("createEidnaraCommandHandler", () => {
             const method = "memory.capture.return";
             const said = await answerOf(run(COMMAND, "ses-back", "returned"));
             expect(said).toStartWith("Eidnara Memory: Session Taken Back\n\n");
-            expect(said).toContain("3 messages from its last 48 hours may now be read for memory.");
+            expect(said).toContain("3 messages from its last 48 hours are queued to be read");
             const sent = { method, projectRoot: "/repo/project" };
             expect(calls).toEqual([
                 expect.objectContaining({ ...sent, body: { method, session_id: "ses-back" } }),

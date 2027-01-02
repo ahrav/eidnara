@@ -5512,6 +5512,26 @@ describe("capture work has a lane of its own", () => {
         await expect(second).resolves.toBe("second");
     });
 
+    test("no prompt waits for the word that a session is back, and the word waits for no capture", async () => {
+        const { call, sent, open, answer } = capturing("memory.capture");
+        const stored = call("memory.capture");
+        open();
+        await Bun.sleep(0);
+        const word = call("memory.capture.return");
+        for (const method of ["transform.boundary", "transform"] as const)
+            await expect(call(method)).resolves.toEqual({ method });
+        expect(sent).toEqual([
+            "memory.capture",
+            "memory.capture.return",
+            "transform.boundary",
+            "transform",
+        ]);
+        answer("stored");
+        answer("returned");
+        await expect(stored).resolves.toBe("stored");
+        await expect(word).resolves.toBe("returned");
+    });
+
     test.each([
         ["session.status", { looks: true }],
         ["memory.capture.drop", { all: false, preview: true }],

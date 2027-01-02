@@ -13,6 +13,7 @@ import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     captureStatusText,
+    isOneOf,
     memoryOffBeside,
     memoryStatusText,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -150,7 +151,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
                     // as it holds.
                     const { capture } = daemonStatus;
-                    const isOfALook = ["on", "unanswered", "deleted"].includes(String(capture));
+                    const isOfALook = isOneOf(capture, ["on", "unanswered", "deleted"]);
                     let found = isOfALook ? { capture } : {};
                     const opened = { ...dialogDeps, queue: () => queue };
                     const isShown = await showStatusDialog(pi, ctx, opened, {

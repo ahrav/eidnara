@@ -793,8 +793,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             let statusRead = false;
 
             const returned = isMemoryMark ? parseReturnedArgs(input.arguments) : undefined;
-            if (returned?.ok && deps.isSessionDeleted?.(sessionId))
-                await deps.comesBack?.(sessionId);
+            const wasHeldHere = returned?.ok && deps.isSessionDeleted?.(sessionId) === true;
+            if (wasHeldHere) await deps.comesBack?.(sessionId);
 
             const held = deps.heldNotice?.(sessionId);
             if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
@@ -846,6 +846,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         const body = { method, session_id: sessionId };
                         const back = await takeSessionBack({
                             harness: "OpenCode",
+                            sessionId,
+                            projectRoot: project,
+                            wasHeldHere,
                             call: () => callRust(method, body, undefined, project),
                             offerAgain: async () => deps.offerAgain?.(sessionId),
                             isCancelled,

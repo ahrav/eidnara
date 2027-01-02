@@ -1718,6 +1718,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Session entries are immutable and append-only, so a branch that still ends in the last
     // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
     const checkpointedLeafBySession = new Map<string, string>();
+    /** The sessions that their user took back behind a delete, each until a checkpoint of its whole branch is accepted. An
+     * entry of before the last 48 hours ends the read of any other branch, and recent ones can stand ahead of it. */
+    const readWhole = new Set<string>();
     // The entries that a fork inherited, noted at its first start. They stay for the runtime, which Pi
     // ends at each change of session: the last checkpoint reads the branch behind
     // `session_before_switch`, which has released the session by then.
@@ -2529,6 +2532,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
         const sessionId = readableSessionId(ctx);
+        const isForgotten = sendCapture.untilForgotten(sessionId ?? "");
         try {
             // Every read of the branch offers what was typed: new user entries pair first.
             pairTypedSafely(sessionId, ctx.sessionManager);
@@ -2543,6 +2547,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 ctx.sessionManager,
                 captureStart(scope.sessionId, ctx.sessionManager),
                 notBefore,
+                readWhole.has(scope.sessionId),
             );
             // By then the user can have gone to another branch, or the folder to another project.
             if (turn?.isNext && !(await turn.isNext())) return undefined;
@@ -2575,7 +2580,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
             if (accepted === "accepted") {
-                if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
+                // One that began ahead of the user's word that the session is back says nothing of what came ahead of it.
+                if (leaf && !isForgotten()) {
+                    checkpointedLeafBySession.set(scope.sessionId, leaf);
+                    readWhole.delete(scope.sessionId);
+                }
                 unconfirmedCheckpoints.delete(scope.projectRoot);
                 // A checkpoint that had nothing to send asked no daemon whose session it is.
                 const refused = foreignSessions.get(scope.sessionId);
@@ -2601,6 +2610,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = ctx.sessionManager.getSessionId();
         sendCapture.forget(sessionId);
         checkpointedLeafBySession.delete(sessionId);
+        readWhole.add(sessionId);
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         await checkpointAndDrainMemory(ctx, { offer });
         return offer.jobs;

@@ -720,6 +720,9 @@ describe("what is told of messages that were given up", () => {
     });
 });
 
+/** A value of a daemon's answer that no conversion gives a text of. */
+const NO_TEXT = { toString: null };
+
 describe("what a status says of memory", () => {
     it("names what capture gave up on and its days, behind what else it says", () => {
         const at = (day: number) => new Date(2026, 11, day, 12).getTime();
@@ -1026,7 +1029,7 @@ describe("what a status says of memory", () => {
             expect(of("deleted")).toBe(
                 "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted. To have it read for memory again now, with what was said in it before, type /eidnara-memory-mark returned here.",
             );
-            for (const capture of ["off", undefined, true, "a later word"])
+            for (const capture of ["off", undefined, true, "a later word", ["deleted"], NO_TEXT])
                 expect(of(capture)).toBeUndefined();
             for (const capture of ["on", "unanswered", "refused", "deleted"])
                 expect(of(capture, false)).toBeUndefined();
@@ -1160,6 +1163,32 @@ describe("memory capture checkpoint", () => {
             ["other-ses", 2],
             ["ses", 2],
         ]);
+    });
+
+    it("goes by no answer to what it sent ahead of the word to forget, and by each one to what it sent since", async () => {
+        // Fails where a late answer puts back what the word let go of, as of a session that a user has just taken back.
+        const sent: [string, PromiseWithResolvers<unknown>][] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: ({ sessionId }) => {
+                const answer = Promise.withResolvers<unknown>();
+                sent.push([sessionId, answer]);
+                return answer.promise;
+            },
+        });
+        const offer = (sessionId: string) => capture({ ...scope, sessionId, messages: [message] });
+        const isForgotten = ["ses", "other-ses"].map(capture.untilForgotten);
+        const late = [offer("ses"), offer("other-ses")];
+        capture.forget("ses");
+        expect(isForgotten.map((is) => is())).toEqual([true, false]);
+        expect(capture.untilForgotten("ses")()).toBe(false);
+        for (const [, { resolve }] of sent) resolve({ state: "accepted", jobs: [] });
+        await Promise.all(late);
+        const again = ["ses", "other-ses", "ses"].map(offer);
+        sent[2]?.[1].resolve({ state: "accepted", jobs: [] });
+        sent[3]?.[1].resolve({ state: "accepted", jobs: [] });
+        await Promise.all(again);
+        await offer("ses");
+        expect(sent.map(([sessionId]) => sessionId)).toEqual(["ses", "other-ses", "ses", "ses"]);
     });
 
     it("counts no jobs of a checkpoint that did not come to its end", async () => {

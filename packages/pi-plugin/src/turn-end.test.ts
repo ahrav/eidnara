@@ -362,6 +362,83 @@ it("the_word_that_a_deleted_session_is_back_hands_in_again_what_was_answered_wit
     expect(sent).toHaveLength(3);
 });
 
+/** The transport with a daemon that answers each checkpoint and each word that a session is back from `answers`, in order.
+ * Gives the ids of each checkpoint and `word` for each word. */
+function answering(answers: unknown[]) {
+    const sent: (string[] | "word")[] = [];
+    const transport = moduleTransport.HostModuleTransport.prototype;
+    const route = spyOn(transport, "hasSessionRoute").mockReturnValue(true);
+    const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
+        const isWord = method === "memory.capture.return";
+        if (!isWord && method !== "memory.capture") return { state: "ready" };
+        const { messages } = body as { messages: { id: string }[] };
+        sent.push(isWord ? "word" : messages.map(({ id }) => id));
+        const answer = await answers.shift();
+        if (answer instanceof Error) throw answer;
+        return answer ?? { state: "accepted", jobs: [] };
+    });
+    undo.push(() => {
+        call.mockRestore();
+        route.mockRestore();
+    });
+    return sent;
+}
+
+const HOURS_MS = 60 * 60 * 1000;
+
+it("the_word_offers_the_whole_branch_also_past_an_old_entry_and_goes_on_to_at_the_next_turn", async () => {
+    // The entries of a branch need not stand in the order of their times. Fails for a read that ends at the first entry of
+    // before the last 48 hours, for one that offers that entry, and where a hand-in that failed leaves the next turn to a
+    // read of that kind. What the agent said recently goes with the word and waits for no request.
+    const pi = await openPi();
+    const at = (id: string, role: string, hours: number) => {
+        const made = entry(id, role, `${id} has port 4567.`);
+        const time = Date.now() - hours * HOURS_MS;
+        Object.assign(made, { timestamp: new Date(time).toISOString() });
+        Object.assign(made.message, { timestamp: time, stopReason: "stop" });
+        return made;
+    };
+    pi.branch.push(at("old", "user", 72), at("said", "assistant", 1), at("last", "user", 1));
+    const returned = { state: "returned", session_id: SESSION };
+    const sent = answering([undefined, returned, { state: "disabled" }]);
+    const takeBack = () => pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    await pi.emit("agent_end");
+    expect(sent.splice(0)).toEqual([["said", "last"]]);
+    await takeBack();
+    const whole = ["first", "said", "last"];
+    expect(sent.splice(0)).toEqual(["word", whole]);
+    for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
+    expect(sent).toEqual([whole]);
+});
+
+it("a_checkpoint_that_was_under_way_at_the_word_ends_no_read_behind_it", async () => {
+    // Fails where its late answer stores how far the branch was read, or what was offered.
+    const pi = await openPi();
+    const late = Promise.withResolvers<unknown>();
+    const returned = { state: "returned", session_id: SESSION };
+    const sent = answering([late.promise, returned, { state: "disabled" }]);
+    const turn = pi.emit("agent_end");
+    await eventually(() => sent.length === 1);
+    await pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    late.resolve({ state: "accepted", jobs: [] });
+    await turn;
+    await pi.emit("agent_end");
+    expect(sent).toEqual([["first"], "word", ["first"], ["first"]]);
+});
+
+it("a_second_line_offers_the_session_again_where_the_answer_to_the_first_was_lost", async () => {
+    const pi = await openPi();
+    const sent = answering([
+        undefined,
+        new Error("the connection ended"),
+        { state: "not_deleted" },
+    ]);
+    await pi.emit("agent_end");
+    for (let line = 0; line < 2; line += 1)
+        await pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    expect(sent).toEqual([["first"], "word", "word", ["first"]]);
+});
+
 it("with_the_daemon_up_agent_end_keeps_its_order", async () => {
     const order: string[] = [];
     evictionIsDue();

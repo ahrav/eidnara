@@ -74,10 +74,12 @@ import {
 } from "../shared/kernel-client";
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
+    captureHeldHereText,
     captureNoStands,
     captureStatusText,
     currentExtractionNotice,
     isOfLoadedProject,
+    isOneOf,
     memoryOffBeside,
     memoryStatusText,
     projectCaptureOffText,
@@ -1149,7 +1151,7 @@ export function registerRpcHandlers(
         // Where no instance here runs the session, the daemon's "on", "refused" or "deleted" goes before what this one read
         // as it started: the daemon says the last two only of a session whose memory and capture were on at the bind.
         const answered = typeof inputs !== "string" && inputs.moduleStatus?.capture;
-        const isOn = ["on", "refused", "deleted"].includes(String(answered));
+        const isOn = isOneOf(answered, ["on", "refused", "deleted"]);
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
             const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
@@ -1206,13 +1208,10 @@ export function registerRpcHandlers(
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const changed = newNameLine(inputs.person);
         const isUnnamed = !inputs.person && !changed;
-        // The daemon's own word on the deletion holds there too.
-        const isDeleted = isGone && !detail.isSubagent && answered === "deleted";
-        const capture = captureStatusText(
-            inputs.moduleStatus,
-            offers === true || isDeleted,
-            isUnnamed,
-        );
+        const capture =
+            isGone && !detail.isSubagent
+                ? captureHeldHereText(inputs.moduleStatus)
+                : captureStatusText(inputs.moduleStatus, offers === true, isUnnamed);
         if (capture !== undefined) detail.captureStatus = capture;
         // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
         // for none yet. Without an owner nobody here knows whether they refuse it.

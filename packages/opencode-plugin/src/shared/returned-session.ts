@@ -1,10 +1,13 @@
 /**
  * `/eidnara-memory-mark returned`, which OpenCode and Pi share: the user's word that a session which was deleted is back,
- * typed in that session. Behind a delete the daemon takes nothing of a session until it starts again, and then nothing
- * that was said in it ahead of the delete. No harness tells a plugin of an import, and a session that is opened again can
+ * typed in that session. Behind a delete the daemon takes nothing of a session until it starts again or 4,096 others were
+ * deleted, and then nothing that was said in it ahead of the delete. No harness tells a plugin of an import, and a session that is opened again can
  * be a mere reopening, so only this line says that the user means the return. No tool of a model sends it.
  */
 
+import { BoundedSessionMap } from "./bounded-session-map";
+import { caughtField } from "./guarded-read";
+import { isHostCallError } from "./host-client/errors";
 import { countsParts } from "./memory-capture";
 import { MEMORY_MARK_COMMAND, RETURNED_WORD } from "./memory-mark-command";
 
@@ -21,9 +24,15 @@ export function parseReturnedArgs(raw: string): ParsedReturnedArgs | undefined {
 
 export interface ReturnedInput {
     harness: "OpenCode" | "Pi";
+    sessionId: string;
+    /** The folder that the line is for. */
+    projectRoot: string;
+    /** Whether this process held the session back by itself until the line came, whatever the daemon says of it. */
+    wasHeldHere?: boolean;
     /** Sends one `memory.capture.return` on the session's route. */
     call: () => Promise<Record<string, unknown>>;
-    /** Hands in again what the session holds of the last 48 hours, and answers how many parts of it the daemon took.
+    /** Hands in again what the session holds of the last 48 hours, and answers how many jobs the daemon named for it: one for
+     * each part that is queued now or was before, and none for a part that it holds for a later pass or passes over.
      * `undefined` where the hand-in did not come to its end, as with capture off. */
     offerAgain: () => Promise<number | undefined>;
     /** Whether the session that asked is gone. */
@@ -35,45 +44,67 @@ export interface ReturnedAnswer {
     text: string;
 }
 
-function countText(taken: number | undefined): string {
-    if (taken === undefined)
-        return "Its messages were not handed in just now. Those of the last 48 hours are handed in behind your next turn if capture is on; /eidnara-status says whether it is.";
-    if (taken === 0)
-        return "None of its messages from the last 48 hours was left to hand in. What you type here from now on can be read for memory.";
-    const messages = taken === 1 ? "message" : "messages";
-    return `${taken} ${messages} from its last 48 hours may now be read for memory.${countsParts(taken)}`;
+/** The sessions whose last line got no answer that says what became of it, each with its folder. The daemon can have taken
+ * such a session back, and then says at the next line that no deletion holds it. */
+const unanswered = new BoundedSessionMap<string>(64);
+
+function countText(named: number | undefined): string {
+    if (named === undefined)
+        return "The hand-in of its messages from the last 48 hours did not come to its end just now. Some of them may have been taken. The rest is handed in as you go on here if capture is on; /eidnara-status says whether it is.";
+    if (named === 0)
+        return "None of its messages from the last 48 hours was queued just now. What you type here from now on can be read for memory.";
+    const [messages, are, were] =
+        named === 1 ? ["message", "is", "was"] : ["messages", "are", "were"];
+    return `${named} ${messages} from its last 48 hours ${are} queued to be read for memory now, or ${were} before.${countsParts(named)}`;
 }
 
 /** `undefined` where the session that asked is gone. */
 export async function takeSessionBack(input: ReturnedInput): Promise<ReturnedAnswer | undefined> {
+    const { sessionId, projectRoot } = input;
     if (input.isCancelled()) return undefined;
     let state: unknown;
     let why = "";
+    let isUnsent = false;
     try {
         ({ state } = await input.call());
     } catch (error) {
+        isUnsent = isHostCallError(error) && caughtField(error, "kind") === "not_sent";
         why = error instanceof Error ? `\n\n${error.message}` : "";
     }
+    const isOwed = input.wasHeldHere === true || unanswered.peek(sessionId) === projectRoot;
+    const isAnswered = ["returned", "not_deleted"].includes(state as string);
+    if (isAnswered) unanswered.delete(sessionId);
+    else if (state !== "store_failed" && !isUnsent) unanswered.set(sessionId, projectRoot);
     if (input.isCancelled()) return undefined;
-    if (state === "not_deleted")
-        return {
-            kind: "not_deleted",
-            text: "## Eidnara Memory: Nothing Was Held Back\n\nNo delete of this session holds its messages back in this folder under this name, so nothing was changed. If you deleted it in another folder or under another name, type the line there.",
-        };
-    if (state !== "returned")
+    if (!isAnswered)
         return {
             kind: "failed",
             text: `## Eidnara Memory: Failed\n\nNo answer says that the session was taken back. To try again, run:\n${LINE}${why}`,
         };
-    const taken = await input.offerAgain();
+    const elsewhere = `What a delete in another folder or under another name took stays out here too, until you type ${LINE} there.`;
+    if (state === "not_deleted") {
+        const text = [
+            "## Eidnara Memory: Nothing Released Here",
+            `Eidnara's daemon found no delete of this session in this folder under this name, so it changed nothing. ${elsewhere}`,
+        ];
+        if (isOwed)
+            text.push(
+                "The session's messages were offered again.",
+                countText(await input.offerAgain()),
+            );
+        return { kind: "not_deleted", text: text.join("\n\n") };
+    }
+    const named = await input.offerAgain();
     return {
         kind: "returned",
         text: [
             "## Eidnara Memory: Session Taken Back",
-            "Eidnara takes memory from this session again, also from what was said in it ahead of its delete. Deleting it again ends that.",
-            countText(taken),
+            `The delete of this session keeps none of its messages out of memory here any more, also none that came ahead of it. Deleting it again ends that. ${elsewhere}`,
+            countText(named),
             ...(input.harness === "Pi"
-                ? ["What the agent said in it is handed in with your next request."]
+                ? [
+                      "Older text of the agent's that is still in the conversation can be handed in with your next request.",
+                  ]
                 : []),
         ].join("\n\n"),
     };

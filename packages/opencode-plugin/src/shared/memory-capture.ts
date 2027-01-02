@@ -16,6 +16,7 @@ import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
+import { BoundedSessionMap } from "./bounded-session-map";
 import { type CaptureQueue, shownMoment, triedMessagesText } from "./capture-queue";
 import { parseDaemonFoldAuthority } from "./fold-authority-status";
 import { caughtField } from "./guarded-read";
@@ -444,7 +445,7 @@ export function memoryStatusText(
     const capture = record(status)?.capture;
     const isSummarized = !isUnsummarized && isStillSummarized(status);
     // The sentence of the daemon's own off, and behind it what waits and what is lost.
-    const isAnswered = ["on", "refused", "deleted", "unanswered"].includes(String(capture));
+    const isAnswered = isOneOf(capture, ["on", "refused", "deleted", "unanswered"]);
     if (offers === false && isAnswered)
         return `${waitingStatusText({ capture: "off" }, undefined, undefined, isSummarized)} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
@@ -488,7 +489,7 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
  * cause stands alone there, with when a message of another session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    const isKeptOut = ["refused", "deleted"].includes(String(record(status)?.capture));
+    const isKeptOut = isOneOf(record(status)?.capture, ["refused", "deleted"]);
     if (!isKeptOut || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
@@ -545,6 +546,12 @@ const refusedSessionRemedy = () =>
 const TAKEN_FOR_ANOTHER =
     "for another folder, or under another name than the one it has now, or under none";
 
+/** Whether the daemon's `capture` is one of `words`. Any other value, one that is no string among them, is a word that
+ * this build does not know. */
+export function isOneOf(capture: unknown, words: readonly unknown[]): boolean {
+    return words.includes(capture);
+}
+
 /** What a status says of capture that is refused for the session, `offers` as in {@link captureStatusText}. */
 export function captureRefusalText(status: unknown, offers: boolean): string | undefined {
     if (!offers || record(status)?.capture !== "refused") return undefined;
@@ -552,7 +559,19 @@ export function captureRefusalText(status: unknown, offers: boolean): string | u
 }
 
 /** What a status says of a session that the daemon knows as deleted, in the README's words. */
-const CAPTURE_OF_DELETED = `You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted. To have it read for memory again now, with what was said in it before, type /${MEMORY_MARK_COMMAND} ${RETURNED_WORD} here.`;
+const CAPTURE_OF_DELETED =
+    "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted.";
+const TO_HAVE_IT_READ = `To have it read for memory again now, with what was said in it before, type /${MEMORY_MARK_COMMAND} ${RETURNED_WORD} here.`;
+
+/** What a status says of capture of a session that this OpenCode saw deleted and hands in nothing of while it remembers
+ * that, whatever the daemon would take. `undefined` where the daemon's answer calls capture off or refused, or gives none. */
+export function captureHeldHereText(status: unknown): string | undefined {
+    const capture = record(status)?.capture;
+    if (capture === "deleted")
+        return `${CAPTURE_OF_DELETED} This OpenCode hands in nothing of it either while it remembers the delete, also behind such a start. ${TO_HAVE_IT_READ}`;
+    if (!isOneOf(capture, ["on", "unanswered"])) return undefined;
+    return `You deleted this session, and this OpenCode hands in nothing of what you type here for memory while it remembers that. ${TO_HAVE_IT_READ}`;
+}
 
 /**
  * What a status says of capture that is on, that is refused for the session, that takes nothing of it since it was
@@ -572,7 +591,7 @@ export function captureStatusText(
         return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
-    if (capture === "deleted") return CAPTURE_OF_DELETED;
+    if (capture === "deleted") return `${CAPTURE_OF_DELETED} ${TO_HAVE_IT_READ}`;
     return captureRefusalText(status, offers);
 }
 
@@ -2087,10 +2106,19 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
  * the outcome.
  * `forget` has the next checkpoints of a session send again what the daemon has answered, for a session that the daemon
- * took nothing of until its user said that it is back. */
+ * took nothing of until its user said that it is back. An answer to what was sent ahead of that acknowledges nothing.
+ * `untilForgotten` answers whether `forget` has come for the session since, for a caller that keeps a mark of its own of
+ * how far it has read. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
+    /** The last `forget` of each session, by a token of its own. Past the bound an offer under way counts as forgotten. */
+    const forgotten = new BoundedSessionMap<object>(64);
+    const untilForgotten = (sessionId: string) => {
+        const last = forgotten.peek(sessionId);
+        return () => forgotten.peek(sessionId) !== last;
+    };
     const forget = (sessionId: string): void => {
+        forgotten.set(sessionId, {});
         for (const key of acknowledged.keys())
             if (key.split("\0")[1] === sessionId) acknowledged.delete(key);
     };
@@ -2109,6 +2137,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         let stopped = false;
         let mismatch: Error | undefined;
         let jobs = 0;
+        const isForgotten = untilForgotten(input.sessionId);
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2175,7 +2204,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             }
             const named = (response as { jobs?: unknown } | null)?.jobs;
             if (Array.isArray(named)) jobs += named.length;
-            for (const [key, digest] of batchKeys) {
+            for (const [key, digest] of isForgotten() ? [] : batchKeys) {
                 acknowledged.set(key, digest);
                 if (acknowledged.size > ACK_CACHE_ENTRIES) {
                     const oldest = acknowledged.keys().next().value;
@@ -2213,5 +2242,5 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         if (input.offer) input.offer.jobs = jobs;
         return "accepted";
     };
-    return Object.assign(checkpoint, { forget });
+    return Object.assign(checkpoint, { forget, untilForgotten });
 }
