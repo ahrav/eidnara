@@ -1,0 +1,875 @@
+Ptmux;P+q4d73\[?1016$p[?2027$p[?2031$p[?1004$p[?2004$p[?2026$p\
+             ▄
+█
+▀
+ █
+▄
+ ▀
+/
+┃
+Ask anything…
+ "What is the tech stack of this project?"
+Build
+·
+Claude Haiku 4.5 (US)
+Amazon Bedrock
+╹
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+tab
+agents
+ctrl+p
+commands
+/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-term/repo:trunk
+1.19.5
+[1 q
+/update
+ to install v1.19.6
+FILL 80 topic1
+New session - 2027-01-02T08:19:23.
+388Z
+▣
+ ·
+ Claude Haiku 4.5 (US)
+Context
+0 tokens
+0% used
+$0.00 spent
+▼
+ Eidnara
+v0.1.0
+HistorySummarizer
+unknown
+HistorySegments
+Memory
+Memories
+LSP
+LSPs are disabled
+/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-
+term/
+repo:trunk
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+■
+⬝
+esc
+interrupt
+•
+Open
+Code
+ 1.19.5
+D
+ploy bra
+ch
+% us
+d
+Eidnara memory
+This request went out without the project's memory:
+Eidnara's daemon is not up yet.
+idle
+0
+Count of
+…
+to/w/oc-1.19.5-term/repo
+tats
+Total tokens
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic1 pass. The topi
+and each row is read again by the next step of the same topic1 pass. The topic1 module keep
+read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of
+33,549 tokens
+the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work
+17% used
+of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows
+topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row
+The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps
+in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass.
+module keeps its ledger of ordinary work in plain
+33.5K (17%)
+13
+ 2.7s
+/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-term/repo
+33.5K (17%) ·
+$0.13
+8.7%
+ / 65%
+13K / 150K
+Everything else*
+13K (100%)
+* System prompt, tools, memory and
+conversation, not measured apart.
+Hygiene excludes reasoning.
+His
+orySummarizer
+Stats
+13K
+FILL 80 topic2
+c1 module keeps its ledger of ordinary work in plain rows
+s its ledger of ordinary work in plain rows and each row is
+ordinary work in plain rows and each row is read again by
+in plain rows and each row is read again by the next step
+and each row is read again by the next step of the same
+ is read again by the next step of the same topic1 pass.
+⚠️
+ Eidnara began a new store
+Eidnara found no store at /data/tsw/tmp/h686.6ZSzto/d/
+oc-1.19.5-term/eidnara/context and begins a new,
+empty one. If you had memory here before, its disk
+may not be mounted, or `XDG_DATA_HOME` is not set as
+it was then: close every harness and run
+`XDG_DATA_HOME='/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-
+term' eidnara daemon stop`. Once it says `(stopped)`
+or `(already_stopped)`, mount the disk or set the
+variable, and open the harness again. What was saved
+until then stays in the new store.
+of th
+ same topic1 pass. The to
+ic1 module keeps its ledge
+ of
+ord
+ar
+work in plain
+rows and each row is read again by the next step
+ same
+top
+c1 pass. The
+c1 module k
+eps
+its
+ledg
+r of ordinary work in plain rows
+and each row i
+ read again by the next step of the same
+c1 pass.
+The topic1 module
+keeps its ledger
+of ordinary work in plain
+rows
+nd
+each row i
+ read
+aga
+mo
+ule keeps
+ts le
+ger of
+ordinary work in
+plain rows and each row is read again by the ne
+its ledger
+of
+ordi
+ary
+work
+in
+plain rows and each row is read again by the next
+step of th
+step of the same topic1
+pass. The topi
+and each row
+is read again by th
+ next
+tep of the
+same topic1 pass. The topic1 module keep
+read again
+by th
+n
+xt step
+of the
+same topic1
+pass. The topic1 module keeps its ledger of
+the n
+xt step of
+the same t
+pic1 pass. The topic1
+m
+dule ke
+ps its ledger of ordinary work
+pass. The topic1 module keep
+plain rows
+same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain
+is
+pass. The topic1 module keeps its ledger of ordinary
+lain row
+ and each row is
+by
+ps its ledger of ordinary work in
+plain rows and
+ach row
+is read again by
+n by the next
+tep of th
+ same topic1 pass.
+The topic1
+plain rows and each row is read again by the next step of the same topic1 pass.
+plain
+ Claude Haiku 4.5 (US) ·
+54
+097
+2
+1
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic2 pass. The topi
+and each row is read again by the next step of the same topic2 pass. The topic2 module keep
+read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of
+the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work
+of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows
+topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row
+The topic2 module keeps its ledger of ordinary work in plain rows and each row is read agai
+module keeps its ledger of ordinary work in plain rows and each row is read again by the ne
+its ledger of ordinary work in plain rows and each row is read again by the next step of th
+ordinary work in plain rows and each row is read again by the next step of the same topic2
+of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass.
+The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps
+in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+ 102ms
+28
+22.4%
+34
+9 (
+34K (100%)
+* System prompt, tool
+, memory and
+conv
+rsation, not measured apart.
+Hygiene
+0.0% ·
+ 0 / 18,219 tok
+34K
+FILL 80 topic3
+ same topic2 pass. The to
+ic2 module keeps its ledge
+c2 pass. The
+c2 module k
+c2 pass.
+The topic2 module
+step of the same topic2
+same topic2 pass. The topic2 module keep
+same topic2
+pass. The topic2 module keeps its ledger of
+pic2 pass. The topic2
+pass. The topic2 module keep
+same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain
+pass. The topic2 module keeps its ledger of ordinary
+ same topic2 pass.
+The topic2
+plain rows and each row is read again by the next step of the same topic2 pass.
+7
+610
+3
+6
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic3 pass. The topi
+and each row is read again by the next step of the same topic3 pass. The topic3 module keep
+read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of
+the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work
+of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows
+topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row
+The topic3 module keeps its ledger of ordinary work in plain rows and each row is read agai
+ordinary work in plain rows and each row is read again by the next step of the same topic3
+of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass.
+The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps
+in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+ 132ms
+45
+36
+5
+FILL 80 topic4
+ same topic3 pass. The to
+ic3 module keeps its ledge
+c3 pass. The
+c3 module k
+c3 pass.
+The topic3 module
+step of the same topic3
+same topic3 pass. The topic3 module keep
+same topic3
+pass. The topic3 module keeps its ledger of
+pic3 pass. The topic3
+pass. The topic3 module keep
+same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain
+pass. The topic3 module keeps its ledger of ordinary
+ same topic3 pass.
+The topic3
+plain rows and each row is read again by the next step of the same topic3 pass.
+95
+123
+48
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic4 pass. The topi
+and each row is read again by the next step of the same topic4 pass. The topic4 module keep
+read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of
+the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work
+of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows
+topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row
+The topic4 module keeps its ledger of ordinary work in plain rows and each row is read agai
+ordinary work in plain rows and each row is read again by the next step of the same topic4
+of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass.
+The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps
+in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+ 137ms
+64
+⚠
+ Last summary failed: the daemon
+could not call amazon-bedrock/us.
+anthropic.claude-haiku-4-5-
+20251001-v1:0. /eidnara-status
+says what to do.
+49.8%
+75K / 150K
+9 (0%)
+75K (100%)
+Hygien
+last try failed
+75K
+FILL 80 topic5
+ same topic4 pass. The to
+ic4 module keeps its ledge
+c4 pass. The
+c4 module k
+c4 pass.
+The topic4 module
+step of the same topic4
+same topic4 pass. The topic4 module keep
+same topic4
+pass. The topic4 module keeps its ledger of
+pic4 pass. The topic4
+pass. The topic4 module keep
+same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain
+pass. The topic4 module keeps its ledger of ordinary
+ same topic4 pass.
+The topic4
+plain rows and each row is read again by the next step of the same topic4 pass.
+115,6
+6 tokens
+11
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic5 pass. The topi
+and each row is read again by the next step of the same topic5 pass. The topic5 module keep
+read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of
+the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work
+of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows
+topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row
+The topic5 module keeps its ledger of ordinary work in plain rows and each row is read agai
+ordinary work in plain rows and each row is read again by the next step of the same topic5
+of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass.
+The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps
+in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+ 99ms
+86
+63
+4
+9
+FILL 80 topic6
+ same topic5 pass. The to
+ic5 module keeps its ledge
+c5 pass. The
+c5 module k
+c5 pass.
+The topic5 module
+step of the same topic5
+same topic5 pass. The topic5 module keep
+same topic5
+pass. The topic5 module keeps its ledger of
+pic5 pass. The topic5
+pass. The topic5 module keep
+same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain
+pass. The topic5 module keeps its ledger of ordinary
+ same topic5 pass.
+The topic5
+plain rows and each row is read again by the next step of the same topic5 pass.
+149
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic6 pass. The topi
+and each row is read again by the next step of the same topic6 pass. The topic6 module keep
+read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of
+the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work
+of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows
+topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row
+The topic6 module keeps its ledger of ordinary work in plain rows and each row is read agai
+ordinary work in plain rows and each row is read again by the next step of the same topic6
+of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass.
+The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps
+in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+ 106ms
+10
+77.1%
+116K / 150K
+116
+FILL 80 topic7
+ same topic6 pass. The to
+ic6 module keeps its ledge
+c6 pass. The
+c6 module k
+c6 pass.
+The topic6 module
+step of the same topic6
+same topic6 pass. The topic6 module keep
+same topic6
+pass. The topic6 module keeps its ledger of
+pic6 pass. The topic6
+pass. The topic6 module keep
+same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain
+pass. The topic6 module keeps its ledger of ordinary
+ same topic6 pass.
+The topic6
+plain rows and each row is read again by the next step of the same topic6 pass.
+663
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic7 pass. The topi
+and each row is read again by the next step of the same topic7 pass. The topic7 module keep
+For its model calls, Eidnara's daemon runs OpenCode 1.
+read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of
+19.6 alone and has no copy, so it cannot fold history
+the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work
+or so
+t
+memories
+for this
+session. This installati
+of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows
+brings none. Install it wi
+h `npm install
+-g opencode-
+topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row
+ai@1.19.6`. Then st
+rt again. O
+ let Op
+nCode
+compact
+The topic7 module keeps its ledger of ordinary work in plain rows and each row is read agai
+by itself:
+set `compaction.enabled` to
+`false` in
+eidn
+ra.jsonc and run `eidnara doctor --harness
+opencode --force`, and
+tart again
+ Run `eidnara
+ordinary work in plain rows and each row is read again by the next step of the same topic7
+doctor` for det
+ils.
+and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass.
+The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps
+in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows
+ 104ms
+90.8%
+136K / 150K
+FILL 80 topic8
+ same topic7 pass. The to
+ic7 module keeps its ledge
+c7 pass. The
+c7 module k
+c7 pass.
+The topic7 module
+step of the same topic7
+same topic7 pass. The topic7 module keep
+same topic7
+pass. The topic7 module keeps its ledger of
+pic7 pass. The topic7
+plain rows and each row is read again by the next step of the same topic7 pass.
+The topic7
+pass. The topic7 module keep
+same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain
+pass. The topic7 module keeps its ledger of ordinary
+ same topic7 pass.
+77
+176
+89
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic8 pass. The topi
+and each row is read again by the next step of the same topic8 pass. The topic8 module keep
+read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of
+the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work
+of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows
+65
+topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row
+The topic8 module keeps its ledger of ordinary work in plain rows and each row is read agai
+ordinary work in plain rows and each row is read again by the next step of the same topic8
+and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass.
+The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps
+in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows
+ 112ms
+4.5%
+57
+FILL 80 topic9
+ same topic8 pass. The to
+ic8 module keeps its ledge
+c8 pass. The
+c8 module k
+c8 pass.
+The topic8 module
+step of the same topic8
+same topic8 pass. The topic8 module keep
+same topic8
+pass. The topic8 module keeps its ledger of
+pic8 pass. The topic8
+plain rows and each row is read again by the next step of the same topic8 pass.
+The topic8
+pass. The topic8 module keep
+same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain
+pass. The topic8 module keeps its ledger of ordinary
+ same topic8 pass.
+690
+ 147ms
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work
+in plain rows and each row is read again by the next step of the same topic9 pass. The topi
+and each row is read again by the next step of the same topic9 pass. The topic9 module keep
+read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of
+the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work
+of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows
+96
+topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row
+The topic9 module keeps its ledger of ordinary work in plain rows and each row is read agai
+ordinary work in plain rows and each row is read again by the next step of the same topic9
+and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is
+read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by
+the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step
+of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same
+topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass.
+The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps
+in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows
+18
+FILL 80 topic10
+ same topic9 pass. The to
+ic9 module keeps its ledge
+c9 pass. The
+c9 module k
+c9 pass.
+The topic9 module
+step of the same topic9
+same topic9 pass. The topic9 module keep
+same topic9
+pass. The topic9 module keeps its ledger of
+pic9 pass. The topic9
+plain rows and each row is read again by the next step of the same topic9 pass.
+The topic9
+pass. The topic9 module keep
+same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain
+pass. The topic9 module keeps its ledger of ordinary
+ same topic9 pass.
+218
+109% used
+8.2K (10
+in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows
+and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row
+is read again by the next step of the same topic10 pass. The topic10 module keeps its ledge
+by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary
+step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plai
+same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and e
+pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is re
+topic10 module keeps its ledger of ordinary work in plain rows and each row is read again b
+ordinary work in plain rows and each row is read again by the next step of the same topic10
+in plain rows and each row is read again by the next step of the same topic10 pass. The top
+and each row is read again by the next step of the same topic10 pass. The topic10 module ke
+is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again
+by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next
+step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the
+same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10
+pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The
+topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10
+module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps
+its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of
+ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work
+same topic10 pass. The topic10 module keeps its ledger of ordinary w
+ 125ms
+29
+31
+8
+98
+FILL 80 topic11
+pass. The topic10
+module keeps its
+ledger of ordinary work in plain rows and each row is read again by
+th
+ nex
+ st
+p of
+the same topic10
+pass. The
+topic10 module ke
+ps
+its ledger of ordinary
+work in plain rows and each row is read again by the next step of the same topic10 p
+ss. The
+topic10
+ledger of ordinary work in plain row
+ and
+ach row is read
+again
+ n
+its l
+dg
+r of ordinary work in
+lain
+row
+ and each row
+the next step of th
+pla
+n rows and each row is read again by the next
+step of the
+same
+in plain rows
+nd each
+r
+w is rea
+ again by
+the
+f the same topic10 pass. The top
+and eac
+ row
+s read again by the next step of the same top
+c10 pass. The topic10
+dule
+k
+is read
+again by the
+next step of the same topic10 pass. The topic10 module
+keeps its ledge
+same topic10 pass. The topic10
+ordinary
+s
+ep of the same topic10 pass.
+The topic10 module keeps its ledger of ordinary work in plai
+same topic10 pass. The
+pic10 module keep
+plain rows and e
+ledger of ordinary work in plain rows and each row is re
+work in plain rows and each row is read again b
+xt step of the same to
+ic10
+pas
+. The topic10
+module keeps
+the next step of the same topic10 pa
+s. Th
+ topic10 module
+keeps
+r of
+topic10 pass.
+The
+topic10 modul
+ keeps its ledger of
+ordinary work
+f the same topic10 pass. The topi
+10 module keeps its
+ledger
+of ordinary work
+eps its ledger of ordinary work in plain rows
+in pl
+ws and each
+plain rows and each
+row is r
+ad again
+xt
+The topic10 module keeps its ledger of ordinary work in plain
+and each row is read again by the n
+ep of the
+plain rows and each row is
+read again by th
+same topic10
+w
+model r
+fused this request
+as t
+o
+lo
+g, and
+Eidnara can make no summary
+this session. Type /
+compac
+, and OpenC
+de make
+ one, in place of any that
+Eid
+ara made. Your message is still in the session:
+send a short one
+behind that,
+such as "go
+n".
+n rows and each row is read again by the next step of the
+ach row is read again by the next step of the same topic10
+ad again by the next step of the same topic10 pass. The
+y the next step of the same topic10 pass. The topic10
+xt st
+e sam
+undefined: Input is too long
+f
+requeste
+model.
+ pass
+ic10 module keeps its ledger of ordinary work in plain rows
+eps its ledger of ordinary work in plain rows and each row
+r of ordinary work in plain rows and each row is read again
+work in plain rows and each row is read again by the next
+ordinary work in plain rows and each row is rea
+ again by the
+next step of th
+ same topic10 pass. The topic10 module
+keeps its ledger of
+in plain rows and each row is
+ead
+ b
+the next step
+of the same topic10 pass.
+The topic10 module k
+eps i
+s ledg
+f ordin
+ry work
+an
+ each row
+s rea
+ again
+by the next step
+of the same topic10
+pass. Th
+ topic10
+modul
+eps its
+ste
+ of the
+ame topic10 pas
+. The
+c10 module keeps its ledger of
+nary work
+in plain rows and each row is read again by the
+next
+pass. The topic10 module keeps
+dger of ordinary work in plain rows and
+ach
+is r
+ad again by the next step of the
+topic10 module keeps its ledger of ordinary work in plain rows and each
+row is
+read again by the
+ext step of
+me
+pic10 p
+ledger of ordinary work in plain
+rows and each row is
+ead again by the next step of
+the same
+pass.
+The topic10
+rk in
+plain rows and each row
+read
+gain by
+the next
+step
+of the same topic10 p
+opic10 module keeps
+its ledger of
+of ordinary work in plain rows
+by the next
+dger of ordinary w
+undefined: Input is too long for requested model.
+ 91ms
+ts ledger of ordinary work in plain rows and each row
+ordinary work in plain rows and each row is read again
+in plain rows and each row is read again by the next
+FILL 80 topic12
+Eidnara's memory and project documents do not fit
+this model's context window beside this session: with
+them the request is about 221,150 tokens, and the
+model can use 150,000, so its requests go out without
+them. They come back with a later message that leaves
+room, or once a summary or a compaction has made room.
+ A smaller memory.injection_budget_tokens, or fewer
+or shorter files in project_docs.files, makes them
+take less of it.
+y the
+undefined: Input is too
+l
+ng for reques
+ed model.
+xt step of the same topic10 pass. The topic10 module keeps
+in plain row
+module keeps its ledger of ordinary work in plain rows
+s and each row is read again by the next step of the
+FILL 80 topic13
+ same topic10 pass
+. The topic10 module keeps its ledger of ordinary work
+/compact               Compact session
+/eidnara-wrapup
+ Compact older live history while keeping the newest messages raw
+/review
+ review changes [commit|branch|pr], defaults to uncommitted
+/eidnara-memory-mark
+ List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined,
+/compact
+─────────────────────────────────────────────────────────────────────── Compaction ───────────────────────────────────────────────────────────────────────
+Compaction
+ Claude Haiku 4.5
+(US)
+ead again by the next st
+of the sam
+Session too large to compact - context exceeds model limit even after stripping media
+ 47ms
+ next step of the same topic10 pass. The topic10
+ep of the same topic10 pass. The topic10 module keeps
+e topic10 pass. The topic10 module keeps its ledger of
+go on
+ 115ms
+20.0% ·
+ 36,43
+1,8
+tok
+198K
+/eidnara-status        Show Eidnara status, pending queue, cache TTL, and debug info
+/eidnara-status
+[0 q
+Session
+Deploy branch
+Continue
+opencode -s ses_d2a849b83ffef1R0ZdhbNKVzuZ
+--- exit 0

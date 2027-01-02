@@ -1,0 +1,8 @@
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-recon
+Remediation: run_daemon_start
+Versions: release=0.1.0
+Daemon stop: stopped (already_stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

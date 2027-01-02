@@ -51,3 +51,16 @@ be changed to run it elsewhere. The rig starts daemons under data roots of its o
 no key: the keys in `cellenv.sh`, `lib.ts` and `vday.ts` are made-up words of no account. One or two runs a cell; the
 model is a script, so the records show what the product does with what a model answers, and not what a real model
 answers.
+
+## Added behind the first commit
+
+- `rig/term.sh`, `rig/tty3.ts`, `rig/gen-steps.ts`: a harness's own terminal at a pseudo terminal, the long session typed key by key; what the terminal drew stands in `logs/term-<cell>.raw.txt` with the second of each key
+  (`pi-1.9.1-term`, `oc-1.19.5-term`).
+- `rig/mix.sh`: one data root, two releases (`out/mix-pi191.json`, `out/mix-node26.json`, and their `-seed` days).
+- `rig/words.ts`: the words of the start's warning by the rule of `wordsIn`.
+- `out/oc-1.19.5-remedy-limit.json`, `out/pi-1.9.1-compoff-limit.json`: the long session with `compaction.enabled: false`
+  beside the summarizer, the road that the notices name. `out/pi-1.9.1-slow.json`: the long session over eleven minutes.
+- One test in the product's tree, which fails at the default branch on purpose:
+  `packages/opencode-plugin/src/shared/credential-notice.test.ts`, "a Pi of a release outside the lock is shown how to
+  let Pi compact by itself" (the request `OUTSIDE-use-pi-start-warning-drops-the-road`). Every other change of this
+  branch stands under `outside/h686/`.

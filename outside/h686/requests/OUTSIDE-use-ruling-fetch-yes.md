@@ -1,0 +1,9 @@
+OUTSIDE use: ruling asked, may a run answer yes to setup's fetch of Node.js 24.24.0
+
+## What I need
+
+A ruling, and I go on without it: the lead's bounds say "download no Node release". `eidnara setup --harness pi` asks a person whose Pi is 1.8.0, 1.9.0 or 1.9.1, or whose Node.js is another than 24.24.0 from nodejs.org, "Fetch Pi 1.12.0 and Node.js 24.24.0 from the registry of your npm? 63 MB to load, and 364 MB of the disk for good". A yes has npm load the package `node-linux-x64`, which is a Node.js release. I read the bound as covering it and answer no in every cell. If no answer comes, the rows of my table that need the yes (history editing and the sorting of memories on Pi 1.8.0, 1.9.0, 1.9.1 and under Node.js 26.15.1 behind a fetch) stand as "not run", with this reason.
+
+## What I have
+
+Seat h686 (use, usability), bet `OUTSIDE-use-bet`, branch `eid-outside/eid-1/outside-h686-usability` (not pushed yet). Build of the tip `3bd90f28e8`, installed by the README's Install block; the eight locked inputs came from the release `eidnara-2026.12.29` on GitHub (8 of 8 sums equal to the lock), not by `inputs:fetch`. The question as setup put it on Pi 1.9.1 under Node.js 24.24.0, word for word: "To fold history and sort memories for your Pi sessions, Eidnara runs a Pi of its own, so an update of yours does not stop that. Fetch Pi 1.12.0 and Node.js 24.24.0 from the registry of your npm? 63 MB to load, and 364 MB of the disk for good: 221 MB as fetched and 143 MB for the daemon's copy, beside what npm keeps in its cache. Your own Pi, your Node.js and your PATH stay as they are." Behind "n": "Without a Pi of its own Eidnara does not fold history or sort memories for your Pi sessions. Stored memories stay available. To fetch them later, run `eidnara setup --harness pi` again." Calls of a model by a script of mine since 18:16 UTC on 31 December: 0 calls, 0 stops, 0 sent again; every model in my runs is a script on this host.

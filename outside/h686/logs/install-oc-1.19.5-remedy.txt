@@ -1,0 +1,53 @@
+### eidnara doctor --harness opencode --force (behind compaction.enabled: false in the user file)
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.5 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.
+│
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 f979359d0bac4fae0dbd3cbab54db905042018a49595b9f3bd7bd72f94b0da7a)
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-remedy/c/opencode/opencode.jsonc
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-remedy/c/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara config loads successfully
+│
+◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/opencode)
+│
+▲  WARN Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.
+│
+●  Fold authority: OpenCode's native compaction folds (compaction.enabled is false)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+▲  WARN No compaction manager is active: Eidnara compaction is off and OpenCode auto-compaction is disabled
+│
+▲  WARN Conflict: no fold authority: Eidnara compaction is off (no summarizer model is configured, history_summarizer.disable is true, Eidnara's compaction is turned off in its config, or its config is refused) and OpenCode's compaction.auto is false
+│
+◆  PASS Fixed: Enabled auto-compaction
+│
+▲  WARN Restart OpenCode for conflict fixes to take effect
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/opencode)
+│
+●  Log file: /data/tsw/tmp/h686.6ZSzto/t/oc-1.19.5-remedy/eidnara-1001/opencode/data-home-ef670c3cd3f9d460/eidnara.log (not yet created)
+│
+●  Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 9 / WARN 4 / FAIL 1
+│
+└  Fixed 1 issue(s); 1 issue(s) still need manual attention. Restart OpenCode to apply the fixes.
+
+### exit 1

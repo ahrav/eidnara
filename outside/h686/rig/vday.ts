@@ -15,6 +15,7 @@ const dataRoot = `${S}/d/${cell}`;
 const cfgCell = process.env.H686_CONFIG_CELL || cell;
 const LIMIT = process.env.H686_MODE === "limit";
 const SORT = process.env.H686_MODE === "sort";
+const SEED = process.env.H686_MODE === "seed";
 const home = `${S}/p/${cfgCell}/h`;
 const configHome = `${S}/p/${cfgCell}/c`;
 const repo = `${root}/repo`;
@@ -203,7 +204,7 @@ if (!LIMIT && !SORT) {
 }
 
 // ---- S3: the long session: a rule and a tool's result, turns of 80 KB until a summary stands in a request (eight at most), eidnara_reduce, a rule ----
-if (!SORT) {
+if (!SORT && !SEED) {
     const label = `${cell}-s3`;
     const s = await open(label);
     opened(s, "S3 opened");
@@ -214,6 +215,7 @@ if (!SORT) {
     let foldedAt = -1;
     const turns: Array<Record<string, unknown>> = [];
     for (let n = 1; n <= (LIMIT ? 14 : 8); n++) {
+        if (process.env.H686_SLOW && n >= 5) await sleep(Number(process.env.H686_SLOW) * 1000);
         const from = records(label).length;
         const toldFrom = s.told.length;
         let answer: string;
@@ -252,7 +254,7 @@ if (!SORT) {
 }
 
 // ---- S2: the next session: what it is given unasked, a question the agent searches for, the tool's memory by a search and by its id ----
-if (!LIMIT && !SORT) {
+if (!LIMIT && !SORT && !SEED) {
     const label = `${cell}-s2`;
     const s = await open(label);
     opened(s, "S2 opened");

@@ -1,0 +1,28 @@
+Ptmux;P+q4d73\[?1016$p[?2027$p[?2031$p[?1004$p[?2004$p[?2026$p\
+             ▄
+█
+▀
+ █
+▄
+ ▀
+/
+┃
+Ask anything…
+ "Fix a TODO in the codebase"
+Build
+·
+Claude Haiku 4.5 (US)
+Amazon Bedrock
+╹
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+tab
+agents
+ctrl+p
+commands
+/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-recon/repo:trunk
+1.19.5
+[1 q
+/update
+ to install v1.19.6
+[0 q
+--- exit 0
