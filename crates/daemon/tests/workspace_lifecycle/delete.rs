@@ -266,6 +266,7 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
 /// publish, so a call that looks once finds it behind.
 #[tokio::test]
 async fn a_delete_that_worked_answers_done_at_its_first_call() {
+    use sha2::Digest as _;
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     ClaimMaterializer::register(&store, NOW).unwrap();
@@ -276,7 +277,7 @@ async fn a_delete_that_worked_answers_done_at_its_first_call() {
     let elsewhere = tempfile::tempdir().unwrap();
     let route = daemon.bind_root(9, elsewhere.path()).await;
     // The request's commit, and behind the first request's a batch.
-    for (key, commits) in [("delete", 2), ("anew", 1)] {
+    for (times, (key, commits)) in [("delete", 2), ("anew", 1)].into_iter().enumerate() {
         let theirs = commit_request(elsewhere.path(), key, key, others(key));
         let written = daemon.call_on(route, theirs).await;
         assert_eq!(state_kind(&written), "available", "{written}");
@@ -296,6 +297,13 @@ async fn a_delete_that_worked_answers_done_at_its_first_call() {
         consumer.join().unwrap();
         assert_eq!(first["receipt"]["replayed"], false, "{key}");
         assert_gone(root, &texts);
+        // Each delete names the project in the Kernel's list of taken-back objects ahead of its batches: a block of the
+        // project can hold a file's line, which no batch names.
+        let scope = format!("project:{}", daemon.project_digest());
+        let named = &sha2::Sha256::digest(scope)[..16];
+        let list = std::fs::read(root.join("eidnara/context/kernel/taken-back")).unwrap();
+        let listed = list[16..].chunks(16).filter(|entry| entry == &named);
+        assert_eq!(listed.count(), times + 1, "{key}");
     }
 }
 

@@ -703,6 +703,8 @@ impl KernelStore {
                 // Behind the hand-over, because connections closed at an error let SQLite remove the
                 // installed `-wal`, and behind the generation, because the error must refuse old tokens.
                 let removed = remove_restore_marker(&self.db_path, &recovery.root);
+                // The store is another now: the list of what was taken back from the one before is emptied and named anew.
+                let removed = removed.and(self.taken_back.make_anew());
                 #[cfg(feature = "test-support")]
                 let removed = match fault {
                     Some(RestoreFault::MarkerRemoval) => removed.and(Err(KernelError::Io)),

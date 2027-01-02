@@ -1950,6 +1950,10 @@ pub struct TransformResponse {
     /// of its scope id), on a settled pass with a composed block: a host that serves this answer once more goes by it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub taken_back_project: Option<String>,
+    /// The name of that list as the store has it (`KernelStore::taken_back_list`), beside `taken_back_project`: a host finds
+    /// the list by itself, and a list under another name is not the one of the store that gave this answer.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub taken_back_list: Option<String>,
     /// The module omits `descent_edge_id` on ordinary, subagent, defer-only protocol-error, and pending-build-skew responses.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub lineage_switch_consumed_id: Option<u64>,
@@ -2023,6 +2027,7 @@ impl TransformResponse {
             project_memory: None,
             project_memory_epoch: None,
             taken_back_project: None,
+            taken_back_list: None,
             lineage_switch_consumed_id: None,
             lineage_descent_disposition: None,
             cache_ttl: None,
@@ -4551,6 +4556,7 @@ fn apply_additive_only(
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             taken_back_project: None,
+            taken_back_list: None,
             lineage_switch_consumed_id: replayed_edge,
             lineage_descent_disposition: replayed_edge
                 .map(|_| LineageDescentDisposition::Replay.as_str().to_string()),
@@ -7280,6 +7286,7 @@ fn apply_once(
                 && !matches!(plan, PassPlan::Hard | PassPlan::MigrateHard))
             .then(|| HELD_PROJECT_MEMORY_EPOCH.to_string()),
             taken_back_project: None,
+            taken_back_list: None,
             lineage_switch_consumed_id: lineage_state.acknowledge_edge,
             lineage_descent_disposition: lineage_state.disposition.map(str::to_string),
             cache_ttl: None,

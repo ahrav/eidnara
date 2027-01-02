@@ -320,14 +320,23 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     for (here, there) in &others {
         let ((told, mut answer), (_, mut expected)) = (here.pass().await, there.pass().await);
         // Neither pass read its store behind the rows that both were laid down with, nor ahead of its store.
+        let mut named = Vec::new();
         for (answer, daemon) in [(&mut answer, &with), (&mut expected, &without)] {
             let read_at = answer["project_memory"]["known_as_of"].take();
             let read_at = read_at.as_i64().unwrap();
             assert!((laid..=daemon.tip()).contains(&read_at), "{read_at}");
-            // Each answer names its own project as the Kernel's list of taken-back objects does.
-            let named = answer["taken_back_project"].take();
-            assert_eq!(named.as_str().map(str::len), Some(32), "{named}");
+            // Each answer names its own project and its own store's list, as the Kernel's list of taken-back objects does.
+            for member in ["taken_back_project", "taken_back_list"] {
+                let name = answer[member].take();
+                let name = name.as_str().unwrap().to_owned();
+                let is_entry = name.len() == 32
+                    && name.bytes().all(|byte| b"0123456789abcdef".contains(&byte));
+                assert!(is_entry, "{member}: {name}");
+                named.push(name);
+            }
         }
+        // Two projects and two stores: a name that both answers share would name neither.
+        assert!(named[0] != named[2] && named[1] != named[3], "{named:?}");
         let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
         assert_eq!(answer, expected, "{}", here.session);
         assert!(

@@ -67,16 +67,17 @@ fn mark_stale(envelope: &mut Envelope<'_>, object_id: &str) -> Result<(), Kernel
     envelope.record_admission(request).map(|_| ())
 }
 
-/// The entries of the list in `root`, behind the 16 bytes of its making.
+/// The entries of the list in `root`, behind the 16 bytes of its name.
 fn entries(root: &std::path::Path) -> Vec<String> {
     let bytes = std::fs::read(root.join("taken-back")).unwrap();
     let hex = |entry: &[u8]| entry.iter().map(|byte| format!("{byte:02x}")).collect();
     bytes[16..].chunks(16).map(hex).collect()
 }
 
-/// A list that named the new version of a correction, an admission decision in the place of its subject, an object
-/// that the commit itself made, or nothing at a replay, would cut a block that holds the memory still, or keep one
-/// whose memory is gone.
+/// A list that named the new version of a correction, an admission decision in the place of its subject, or an object
+/// that the commit itself made, would cut a row that holds the memory still, or keep one whose memory is gone. One
+/// that had its entry only behind the commit would keep a rule of a commit that stood while its answer was lost; an
+/// entry at a replay is then one too many.
 #[test]
 fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     let root = tempfile::tempdir().unwrap();
@@ -112,18 +113,36 @@ fn a_commit_lists_what_it_took_back_or_changed_and_nothing_that_it_made() {
     assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND]);
 
     assert!(commit(&store, "retired", retire));
-    assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND, SECOND]);
+    assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND]);
+
+    // A commit that fails behind its changes has its entry all the same, and leaves the store as it was.
+    let intent = CommitIntent {
+        producer: "kernel-taken-back-test".to_string(),
+        operation_key: "failed".to_string(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    };
+    let failed = store.commit_with_fault_after_events_for_test(intent, |envelope| {
+        mark_stale(envelope, "domain-object").map(|()| String::new())
+    });
+    assert_eq!(failed.unwrap_err(), KernelError::Fault);
+    assert_eq!(entries(root.path()), [FIRST, DOMAIN, SECOND, DOMAIN]);
+    assert!(!commit(&store, "failed", |envelope| mark_stale(
+        envelope,
+        "domain-object"
+    )));
 
     // An act that changes no row names its object itself, under the name that an answer gives for it.
     store
         .record_taken_back(&["domain-object".to_string()])
         .unwrap();
-    assert_eq!(entries(root.path()).last().unwrap(), DOMAIN);
+    assert_eq!(entries(root.path()).len(), 6);
     assert_eq!(kernel::taken_back_entry("domain-object"), DOMAIN);
 }
 
 /// A list that an open kept past its bound would grow without end, and one kept with a cut entry would shift every
-/// later one. A list made anew under the same first bytes would read, to a holder of an older answer, as one that
+/// later one. A list made anew under the same name would read, to a holder of an older answer, as one that
 /// nothing was appended to.
 #[test]
 fn an_open_makes_a_list_anew_that_is_over_its_bound_or_cut_and_keeps_any_other() {
@@ -147,4 +166,42 @@ fn an_open_makes_a_list_anew_that_is_over_its_bound_or_cut_and_keeps_any_other()
         assert_eq!(made.len(), 16);
         assert_ne!(made, kept[..16]);
     }
+}
+
+/// A list that kept its name across a restore would read, to a holder of an answer of the store before, as one that
+/// nothing was appended to, though the store that it is of is another. A name that the store gave otherwise than the
+/// file has it would make every reader's list one of another store.
+#[test]
+fn a_restore_names_the_list_anew_and_the_store_names_it_as_the_file_has_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempfile::tempdir().unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(destination.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let named = |store: &KernelStore| {
+        let bytes = std::fs::read(root.path().join("taken-back")).unwrap();
+        let hex: String = bytes[..16]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(store.taken_back_list().unwrap(), hex);
+        (hex, bytes.len())
+    };
+    let backup = store
+        .backup(kernel::BackupRequest {
+            destination_directory: destination.path().to_path_buf(),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    store
+        .record_taken_back(&["domain-object".to_string()])
+        .unwrap();
+    let (before, length) = named(&store);
+    assert_eq!(length, 32);
+
+    store.restore(&backup.destination_path).unwrap();
+    let (after, length) = named(&store);
+    assert_eq!(length, 16);
+    assert_ne!(after, before);
 }

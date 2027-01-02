@@ -1625,21 +1625,26 @@ fn run_and_settle(
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
         Order::EraseProject => {
             let by = (operator_id, receipt.commit_seq);
-            super::erase::erase_project(store, project, by, waiting, data_home, budget)
+            // A delete takes the block of each session of the project: its batches name the memories, and no commit
+            // names a file that the block holds. So the list names the project ahead of the first batch, at each repeat.
+            store
+                .record_taken_back(&[project.scope_id()])
+                .and_then(|()| {
+                    super::erase::erase_project(store, project, by, waiting, data_home, budget)
+                })
                 .map(|erase| ("erase", erase))
         }
         Order::SetArchived(archived) => {
             let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
             let act = (operator_id, archived, may_restore);
             let set = super::archive::set(store, project, act, waiting, bindings, budget);
-            // An archive takes the block of each session of the project and changes no row, so the list names the project.
-            let named = if archived {
-                vec![project.scope_id()]
-            } else {
-                Vec::new()
-            };
-            let listed = store.record_taken_back(&named);
-            set.and_then(|archive| listed.map(|()| ("archive", archive)))
+            // An archive takes the block of each session of the project and changes no row, so the list names the project
+            // behind an archive that was written, at each repeat of it.
+            set.and_then(|archive| {
+                let named = archived.then(|| project.scope_id());
+                let listed = store.record_taken_back(named.as_slice());
+                listed.map(|()| ("archive", archive))
+            })
         }
     };
     let settled = settled.map_err(behind_the_commit);

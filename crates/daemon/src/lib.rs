@@ -12817,6 +12817,8 @@ impl HandlerCore {
         {
             let scope_id = env.binding.kernel_project.scope_id();
             response.taken_back_project = Some(kernel::taken_back_entry(&scope_id));
+            let store = self.kernel.kernel_store().ok();
+            response.taken_back_list = store.and_then(|store| store.taken_back_list().ok());
         }
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
@@ -56802,6 +56804,10 @@ mod tests {
             named.collect::<String>(),
             "{response}"
         );
+        // And the list by the name that the store has for it, which is that of the file beside the store.
+        let list = kernel.taken_back_list().unwrap();
+        assert_eq!(response["taken_back_list"], list, "{response}");
+        assert_eq!(list.len(), 32, "{list}");
         assert_eq!(
             response["history_summarizer"]["project_memory"],
             json!({

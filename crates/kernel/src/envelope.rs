@@ -2263,9 +2263,7 @@ fn commit_prepared_with_writer(
 
     if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
-        let taken_back = taken_back_ids(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
-        store.record_taken_back(&taken_back)?;
         if repair_alignment {
             // The commit is already durable, so a stopped or failed repair cannot change its outcome.
             let _ = match stopped {
@@ -2381,6 +2379,11 @@ fn commit_prepared_with_writer(
             )?;
         }
     }
+    // The list has its entries as soon as the commit's changes stand in the transaction, and so ahead of the commit: a
+    // commit that stood without them would leave a reader of the list with a rule that is gone.
+    if !envelope.changes.is_empty() {
+        store.record_taken_back(&taken_back_ids(&tx, commit_seq)?)?;
+    }
     after_events()?;
     for (index, change) in envelope.changes.iter().enumerate() {
         let ordinal = i64::try_from(index).map_err(|_| KernelError::InvalidInput)?;
@@ -2445,13 +2448,8 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
-    let taken_back = match envelope.changes.is_empty() {
-        true => Vec::new(),
-        false => taken_back_ids(&tx, commit_seq)?,
-    };
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
-    store.record_taken_back(&taken_back)?;
     store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
         commit_seq,
@@ -2516,8 +2514,8 @@ fn commit_affects_alignment(tx: &Transaction<'_>, commit_seq: i64) -> Result<boo
 
 /// The objects that the commit `commit_seq` took back or changed, for the store's list of them: the object that a
 /// change replaced, the subject of an admission decision, and the object of each other change that inserts nothing.
-/// An object that the commit itself made is none of them. Read from committed rows, as
-/// [`commit_affects_alignment`] is, so that a replay names what the commit named.
+/// An object that the commit itself made is none of them. Read from the commit's own rows ahead of its end, as
+/// [`commit_affects_alignment`] is.
 fn taken_back_ids(tx: &Transaction<'_>, commit_seq: i64) -> Result<Vec<String>, KernelError> {
     let sql = "SELECT change_kind,object_id,payload FROM change_event WHERE commit_seq=?1";
     let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
