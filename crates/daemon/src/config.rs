@@ -442,6 +442,11 @@ impl DaemonConfig {
         self.memory_before_archive.is_some()
     }
 
+    /// Whether an archive alone keeps the project's memory from the route.
+    pub(crate) fn is_kept_back(&self) -> bool {
+        self.memory_before_archive == Some(true)
+    }
+
     /// Turns memory off for an archived project, whatever the files say, or puts back what they say.
     pub(crate) fn set_archived(&mut self, archived: bool) {
         let says = (self.memory_before_archive).unwrap_or(self.memory_enabled);

@@ -953,45 +953,145 @@ async fn an_operation_of_another_shape_does_not_parse() {
     assert_eq!(daemon.tip(), tip);
 }
 
-/// A live row names its principal twice. Behind a newer hand-in a plain page at the first snapshot serves that revision
-/// with the marker, an empty rationale and neither name, and a matching page there finds no row by the old field.
+/// What a read answers of a snapshot that the store no longer holds as it was.
+fn interrupted() -> Value {
+    json!({"state": {"kind": "unavailable", "reason": "snapshot_diverged"}})
+}
+
+/// A snapshot holds three references and a note, and the middle reference is handed in again or retired beneath it. Each
+/// read of the snapshot that comes to that row is refused, whatever it asks for, since nothing tells what the row held;
+/// each other one, a page that ends ahead of it, one that begins behind it, one of another domain and every one of another
+/// principal among them, is answered as it was, byte for byte but for the tip. A read at the tip is served. Behind a
+/// project's delete a page at an earlier commit shows each row that the delete took with the marker, and it is still
+/// refused where it comes to the one that the host took back.
+///
+/// Rejects a page that shows the marker in the place of the row, one that leaves the row out of what a word finds, one that
+/// is refused wherever the snapshot holds such a row, and a refusal that takes a project's delete for a host's overwrite.
 #[tokio::test]
-async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
-    let daemon = KernelDaemon::start().await;
-    let alice = alice(&daemon).await;
-    told(
-        &daemon,
-        alice,
-        "first",
-        refer("lanternquay", 3, 7, &["cobaltmooring"]),
-    )
-    .await;
-    let first = daemon.tip();
-    let plain = read_request(daemon.project(), SESSION, "explicit_search", Some(first));
-    let mut matching = plain.clone();
-    matching["matching"] = json!("cobaltmooring");
-    matching["decisions_of"] = json!(REFERENCES);
-    let read = async |request: &Value| {
-        let mut answer = daemon.call_on(alice, request.clone()).await;
-        assert_eq!(state_kind(&answer), "available", "{answer}");
-        let rows = answer["rows"].as_array_mut().unwrap().iter_mut();
-        let payloads = rows.map(|row| row["decision"]["payload"].take());
-        payloads.collect::<Vec<_>>()
-    };
-    let live = json!({
-        "summary": "lanternquay", "rationale": r#"[3,["cobaltmooring"]]"#, "author": "alice", "applies_to": "alice",
-    });
-    assert_eq!(read(&plain).await, std::slice::from_ref(&live));
-    assert_eq!(read(&matching).await, [live]);
-    told(
-        &daemon,
-        alice,
-        "newer",
-        refer("lanternquay", 4, 8, &["ambertiller"]),
-    )
-    .await;
-    assert_eq!(read(&plain).await, [marker()]);
-    assert_eq!(read(&matching).await, [] as [Value; 0]);
+async fn a_snapshot_that_lost_a_reference_is_refused_and_no_page_of_it_changes() {
+    for overwrite in [
+        refer("russethalyard", 4, 8, &["saltcopper"]),
+        retire("russethalyard", 3, 7),
+    ] {
+        let daemon = KernelDaemon::start().await;
+        let alice = alice(&daemon).await;
+        let bob = bind_as(&daemon, 9, daemon.project(), "test", SESSION, Some("bob")).await;
+        daemon.commit("note", vec![insert("note", "note")]).await;
+        for (key, field) in [
+            ("lanternquay", "cobaltmooring"),
+            ("russethalyard", "ambertiller"),
+            ("mapleoar", "cobaltmooring"),
+        ] {
+            told(&daemon, alice, key, refer(key, 3, 7, &[field])).await;
+        }
+        let first = daemon.tip();
+        let asking = |members: Value| {
+            let mut request =
+                read_request(daemon.project(), SESSION, "explicit_search", Some(first));
+            let members = members.as_object().unwrap().clone();
+            request.as_object_mut().unwrap().extend(members);
+            request
+        };
+        let whole = daemon.call_on(alice, asking(json!({}))).await;
+        let places: Vec<Value> = (whole["rows"].as_array().unwrap().iter())
+            .map(|row| {
+                let of = |member: &str| row["object"][member].clone();
+                json!({"object_id": of("object_id"), "created_commit_seq": of("created_commit_seq")})
+            })
+            .collect();
+        let [newest, lost, oldest, note] = &places[..] else {
+            panic!("{whole}");
+        };
+        let word = |query: &str, more: Value| {
+            let mut members = json!({"matching": query, "decisions_of": REFERENCES});
+            let more = more.as_object().unwrap().clone();
+            members.as_object_mut().unwrap().extend(more);
+            members
+        };
+        let by_id = |place: &Value| json!({"object_ids": [place["object_id"]]});
+        let reads = [
+            (alice, json!({}), true),
+            (alice, json!({"before": newest}), true),
+            (alice, json!({"before": lost}), false),
+            (alice, by_id(lost), true),
+            (alice, by_id(newest), false),
+            (alice, by_id(note), false),
+            (alice, word("ambertiller", json!({})), true),
+            (alice, word("cobaltmooring", json!({})), true),
+            (alice, word("nobodys", json!({})), true),
+            (alice, word("cobaltmooring", json!({"top": 1})), true),
+            (
+                alice,
+                word("cobaltmooring", json!({"top": 1, "room": 9})),
+                true,
+            ),
+            (alice, word("cobaltmooring", json!({"max_rows": 1})), false),
+            (
+                alice,
+                word("cobaltmooring", json!({"before": newest})),
+                true,
+            ),
+            (
+                alice,
+                word("cobaltmooring", json!({"before": oldest})),
+                false,
+            ),
+            (alice, word("cobaltmooring", json!({"before": lost})), false),
+            (
+                alice,
+                json!({"matching": "note0001", "decisions_of": "memory"}),
+                false,
+            ),
+            (bob, json!({}), false),
+            (bob, word("cobaltmooring ambertiller", json!({})), false),
+        ];
+        let mut stood = Vec::new();
+        for (route, members, _) in &reads {
+            let mut answer = daemon.call_on(*route, asking(members.clone())).await;
+            assert_eq!(state_kind(&answer), "available", "{members}: {answer}");
+            answer["tip"].take();
+            stood.push(answer);
+        }
+        let held = json!({
+            "summary": "mapleoar", "rationale": r#"[3,["cobaltmooring"]]"#, "author": "alice", "applies_to": "alice",
+        });
+        assert_eq!(whole["rows"][0]["decision"]["payload"], held);
+        assert_eq!(object_ids(&stood[11]).len(), 1);
+        assert_eq!(stood[11]["next"], *newest);
+        assert_eq!(object_ids(&stood[14]).len(), 1);
+
+        told(&daemon, alice, "overwrite", overwrite.clone()).await;
+        let mut changed = Vec::new();
+        for ((route, members, comes_to_it), stood) in reads.iter().zip(&stood) {
+            let mut answer = daemon.call_on(*route, asking(members.clone())).await;
+            if answer.get("tip").is_some() {
+                answer["tip"].take();
+            }
+            let expected = if *comes_to_it { &interrupted() } else { stood };
+            if answer != *expected {
+                changed.push(format!("{members} was {stood}\n  and is {answer}"));
+            }
+        }
+        assert_eq!(changed, [""; 0], "behind {overwrite}");
+
+        let tip = read_request(daemon.project(), SESSION, "explicit_search", None);
+        let rows = object_ids(&daemon.call_on(alice, tip).await).len();
+        let is_newer = overwrite["op"] == "refer_reference";
+        assert_eq!(rows, 3 + usize::from(is_newer));
+        let behind = daemon.tip();
+        let deleted = send(&daemon, alice, "delete", delete()).await;
+        assert_eq!(erased(&deleted), &done());
+        let marked = read_request(daemon.project(), SESSION, "explicit_search", Some(behind));
+        let marked = daemon.call_on(alice, marked).await;
+        assert_eq!(state_kind(&marked), "available", "{marked}");
+        let marked = marked["rows"].as_array().unwrap();
+        assert_eq!(marked.len(), rows);
+        for row in marked {
+            assert_eq!(row["decision"]["payload"], marker(), "{row}");
+        }
+        let still = daemon.call_on(alice, asking(json!({}))).await;
+        assert_eq!(still, interrupted());
+    }
 }
 
 /// Where memory is off a plugin's route refuses both operations as it does every write, and a `cli` route takes both.
@@ -1548,13 +1648,18 @@ fn store_as_an_older_build(daemon: &KernelDaemon, id: &str, rationale: &str) {
     assert_eq!(store.execute(sql, [rationale, id]).unwrap(), 1);
 }
 
-const WITHHELD: &str = "<REDACTED:secret>";
+/// What a page serves of [`let_pass`].
+fn masked(revision: i64) -> String {
+    let field = json!({"password": "<REDACTED:password>"}).to_string();
+    json!([revision, [field, "cobaltmooring"]]).to_string()
+}
 
-/// A plain and a matching page withhold the revision and all fields of a reference in which this build finds a secret, and
-/// serve its order. A query finds it by its key and by no word of a clean field. Rejects a mask of the stored array alone,
-/// which serves the secret, and one of the served row that the term test does not read.
+/// A plain and a matching page mask the secret that this build finds in a field of a reference, and serve its revision, its
+/// order and the rest of its fields. A query finds it by its key and by a word of the other field, and by no word of the
+/// secret. Rejects a mask of the stored array alone, which serves the secret, one of the served row that the term test does
+/// not read, and a placeholder for the whole array.
 #[tokio::test]
-async fn a_page_withholds_the_fields_of_a_reference_that_an_older_scanner_let_pass() {
+async fn a_page_masks_the_one_secret_in_a_reference_that_an_older_scanner_let_pass() {
     let daemon = KernelDaemon::start().await;
     let alice = alice(&daemon).await;
     told(
@@ -1571,16 +1676,18 @@ async fn a_page_withholds_the_fields_of_a_reference_that_an_older_scanner_let_pa
     for answer in [plain, page(&daemon, alice, REFERENCES, "lanternquay").await] {
         assert_eq!(object_ids(&answer), [&*id]);
         let row = &answer["rows"][0];
-        assert_eq!(row["decision"]["payload"]["rationale"], WITHHELD);
+        assert_eq!(row["decision"]["payload"]["rationale"], masked(3));
         assert_eq!(row["object"]["source_revision"], 7);
     }
-    assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
+    let found = [("lanternquay".to_owned(), masked(3))];
+    assert_eq!(served(&daemon, alice, "cobaltmooring").await, found);
+    assert_eq!(served(&daemon, alice, "kq7").await, []);
 }
 
-/// A rationale of that form is withheld in the domain `memory` too, and a clean one beside it is served as it is stored.
-/// Rejects a rule that goes by the domain, and one that withholds each rationale of the form.
+/// A rationale of that form is masked so in the domain `memory` too, and a clean one beside it is served as it is stored.
+/// Rejects a rule that goes by the domain, and one that spells each rationale of the form anew.
 #[tokio::test]
-async fn a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one_as_it_is_stored() {
+async fn a_page_masks_a_memorys_rationale_of_the_form_and_serves_a_clean_one_as_it_is_stored() {
     let daemon = KernelDaemon::start().await;
     let alice = alice(&daemon).await;
     let clean = r#"[ 3, ["a \"quoted\" word","cobaltmooring"] ]"#;
@@ -1609,11 +1716,10 @@ async fn a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one
                 .to_owned()
         };
         let served: BTreeSet<_> = rows.map(of).collect();
-        assert_eq!(
-            served,
-            BTreeSet::from([clean.to_owned(), WITHHELD.to_owned()])
-        );
+        assert_eq!(served, BTreeSet::from([clean.to_owned(), masked(3)]));
     }
     let found = page(&daemon, alice, "memory", "cobaltmooring").await;
-    assert_eq!(object_ids(&found), ["clean"]);
+    assert_eq!(object_ids(&found), ["clean", "older"]);
+    let found = page(&daemon, alice, "memory", "kq7").await;
+    assert_eq!(object_ids(&found), [""; 0]);
 }

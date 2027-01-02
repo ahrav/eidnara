@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use daemon::dispatch::PreparedOutcome;
-use daemon::kernel_route_fixtures::route_request;
+use daemon::kernel_route_fixtures::{read_request, route_request};
 use kernel::CommitIntent;
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
@@ -20,7 +20,8 @@ use super::support::gateway_process::{
     show_command, workspace_command,
 };
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_reason,
+    KernelDaemon, SESSION, StartOptions, commit_request, envelope, object_ids, retire_decision,
+    state_reason,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -523,6 +524,92 @@ async fn an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay() {
     assert_eq!(again["archive"]["at_ms"].as_i64(), recorded(tip + 1));
     let page = daemon.read("explicit_search", None, None).await;
     assert_eq!(page["rows"], json!([]), "{page}");
+}
+
+/// A snapshot read in pages, with an archive between two of them. Under the archive every read that names a commit is
+/// refused with the word that a write there is, on each route of the project; one that names none, or the state ahead of
+/// the first commit, is the page of a project with no memory, and the list that a user asks for is served as it was.
+/// Behind the restore each read of the snapshot is what it was, byte for byte but for the tip. Rejects an empty page that
+/// says that it is the whole answer, and a refusal that the restore does not end.
+#[tokio::test]
+async fn an_archive_between_two_pages_refuses_the_snapshot_until_the_restore() {
+    let daemon = KernelDaemon::start().await;
+    for id in ["first", "second", "third"] {
+        daemon.commit(id, vec![insert(id, "note")]).await;
+    }
+    let operator = daemon.bind_another(9, "cli").await;
+    let plugin = daemon.bind_another(10, "pi").await;
+    let archive = async |key: &str, archived: bool| {
+        let operations = vec![set("operator-1", archived)];
+        let request = commit_request(daemon.project(), key, key, operations);
+        let answer = daemon.call_on(operator, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    };
+    let asking = |as_of: Option<i64>, members: Value| {
+        let mut request = read_request(daemon.project(), SESSION, "explicit_search", as_of);
+        let members = members.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(members);
+        request
+    };
+    let words = json!({"matching": "note0001", "decisions_of": "memory", "max_rows": 1});
+    let page = daemon.call_on(plugin, asking(None, words.clone())).await;
+    let snapshot = page["known_as_of"].as_i64();
+    assert_eq!(
+        (object_ids(&page).len(), &page["truncated"]),
+        (1, &json!(true))
+    );
+    let mut next = words.clone();
+    next["before"] = page["next"].clone();
+    let mut ranked = words.clone();
+    ranked["top"] = json!(1);
+    let reads = [
+        words,
+        next,
+        ranked,
+        json!({}),
+        json!({"object_ids": ["first"]}),
+    ];
+    let look = async |as_of: Option<i64>, more: Value| {
+        let mut answers = Vec::new();
+        for (route, members) in [operator, plugin]
+            .iter()
+            .flat_map(|route| reads.iter().map(move |read| (*route, read)))
+        {
+            let mut members = members.clone();
+            members
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            let mut answer = daemon.call_on(route, asking(as_of, members)).await;
+            if answer.get("tip").is_some() {
+                answer["tip"].take();
+            }
+            answers.push(answer);
+        }
+        answers
+    };
+    let stood = look(snapshot, json!({})).await;
+    assert!(
+        stood.iter().all(|answer| !object_ids(answer).is_empty()),
+        "{stood:?}"
+    );
+
+    archive("archive", true).await;
+    let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+    for (answer, stood) in look(snapshot, json!({})).await.iter().zip(&stood) {
+        assert_eq!(*answer, refused, "{stood}");
+    }
+    let empty = json!({
+        "gated": false, "known_as_of": 0, "rows": [], "state": {"kind": "available"}, "tip": null, "truncated": false,
+    });
+    for as_of in [None, Some(0)] {
+        for answer in look(as_of, json!({})).await {
+            assert_eq!(answer, empty);
+        }
+    }
+    assert_eq!(look(snapshot, json!({"user_list": true})).await, stood);
+    archive("restore", false).await;
+    assert_eq!(look(snapshot, json!({})).await, stood);
 }
 
 /// The whole answer to an archive or a restore that is applied, whose own commit stands at `commit_seq`.

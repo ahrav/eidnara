@@ -433,7 +433,7 @@ impl WaitingMessages {
 
 /// The key of a batch of the project's delete, or with no `batch` the prefix of every one. No route of the project makes
 /// such a key of a caller's: `erase_batch` stands where the family of its request does.
-fn batch_key(project: &ProjectBinding, batch: &str) -> String {
+pub(super) fn batch_key(project: &ProjectBinding, batch: &str) -> String {
     format!("{}:erase_batch:{batch}", project.digest())
 }
 

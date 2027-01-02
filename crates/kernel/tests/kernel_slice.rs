@@ -3509,3 +3509,53 @@ fn the_newest_decisions_of_a_lineage_are_the_ones_of_its_greatest_revisions() {
         assert!(rows.iter().all(|row| row.1 == 4), "{rows:?}");
     }
 }
+
+/// Who took a decision's text is told by the commit that did: by its producer and by the start of its key, both. A text that
+/// stands was taken by nobody, a second overwrite of one that is gone counts for nothing, and a decision that is not named
+/// moves no answer. Rejects an answer by the producer or by the key alone, and one that asks the newest overwrite.
+#[test]
+fn an_overwrite_is_told_by_the_commit_that_made_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let insert = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.insert_domain(domain())?;
+        (0..4).try_for_each(|index| envelope.insert_decision(decision(index)).map(drop))?;
+        Ok(String::new())
+    };
+    store.commit(intent("insert", '1'), insert).unwrap();
+    let id = |index: i64| format!("decision-object-{index}");
+    let overwrite = |producer: &str, key: &str, index: i64| {
+        let intent = CommitIntent {
+            producer: producer.to_string(),
+            ..intent(key, '2')
+        };
+        let written = store.commit(intent, |envelope| {
+            let object_id = id(index);
+            let target = RemediationTarget::DecisionPayload { object_id };
+            envelope.remediate_text(target, "operator", 1)?;
+            Ok(String::new())
+        });
+        written.unwrap();
+    };
+    overwrite("ours", "batch:1", 0);
+    overwrite("ours", "other:batch:", 1);
+    overwrite("theirs", "batch:1", 2);
+    overwrite("theirs", "again", 0);
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let by_another = |named: &[i64]| {
+        let ids: Vec<String> = named.iter().map(|index| id(*index)).collect();
+        let asked = store.overwritten_by_another(&ids, ("ours", "batch:"), &budget);
+        asked.unwrap()
+    };
+    for (named, expected) in [
+        (&[][..], false),
+        (&[0], false),
+        (&[1], true),
+        (&[2], true),
+        (&[3], false),
+        (&[0, 3], false),
+        (&[3, 0, 2], true),
+    ] {
+        assert_eq!(by_another(named), expected, "{named:?}");
+    }
+}

@@ -630,7 +630,7 @@ pub fn redact_windowed_durable_text(
 
 /// What scans of one text found, ahead of any mark. A text can be scanned in more than one setting, as by itself and
 /// behind its name. A mark that the first scan sets can hide a larger secret from the second one, so the findings of all
-/// of them are joined and the marks are set once.
+/// of them are joined and the marks are set once. They stand in the order of their places, and no two overlap.
 #[derive(Debug, Default)]
 pub struct Findings(Vec<scanner::Replacement>);
 
@@ -643,10 +643,12 @@ impl Findings {
     /// What was found inside `range`, for the text that stands there by itself. A finding that reaches out of it is cut.
     #[must_use]
     pub fn within(&self, range: Range<usize>) -> Self {
-        Self((self.0.iter().filter_map(|found| found.within(&range))).collect())
+        let found = scanner::reaching_into(&self.0, &range).iter();
+        Self(found.filter_map(|found| found.within(&range)).collect())
     }
 
-    /// The same findings in another spelling of the text, in which the byte at an offset stands `to` another one.
+    /// The same findings in another spelling of the text, in which the byte at an offset stands `to` another one, and a later
+    /// byte behind it.
     #[must_use]
     pub fn moved(self, to: impl Fn(usize) -> usize) -> Self {
         Self((self.0.into_iter().map(|found| found.moved(&to))).collect())
@@ -655,7 +657,7 @@ impl Findings {
     #[must_use]
     pub fn join(mut self, more: Self) -> Self {
         self.0.extend(more.0);
-        self
+        Self(scanner::merge(self.0))
     }
 
     /// `input`, the text of the findings, with one mark for each group of them that overlap.
@@ -1031,6 +1033,29 @@ fn is_label_segment(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each part of a text has the findings that stand in it, in whatever order the scans were joined. Rejects a join that
+    /// leaves the later scan's findings behind the earlier one's, which a look for one place passes over.
+    #[test]
+    fn a_part_keeps_its_findings_whatever_order_they_were_joined_in() {
+        let parts = ["lantern", "harbor", "mapleoar"].map(|word| {
+            let secret = [word, "!kq7-9"].concat();
+            format!("{word} GPG_PASSPHRASE={secret} set ")
+        });
+        let starts = [0, parts[0].len(), parts[0].len() + parts[1].len()];
+        let mut joined = Findings::default();
+        for at in [1, 2, 0] {
+            let found = find_windowed_durable_text(&parts[at]).unwrap();
+            joined = joined.join(found.moved(|place| place + starts[at]));
+        }
+        for (part, start) in parts.iter().zip(starts) {
+            let marked = joined.within(start..start + part.len()).mark(part).unwrap();
+            let word = part.split(' ').next().unwrap();
+            let shown = format!("{word} GPG_PASSPHRASE=<REDACTED:password> set ");
+            assert_eq!(marked.text, shown);
+        }
+        assert!(joined.within(0..starts[1] - 5).within(0..8).is_empty());
+    }
 
     #[test]
     fn a_marker_of_either_shape_leaves_a_text_without_its_words() {

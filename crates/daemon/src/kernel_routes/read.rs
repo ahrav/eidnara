@@ -25,8 +25,7 @@ use super::payload_terms::{
     APPLIES_TO, AUTHOR, PayloadTerms, RATIONALE, SUMMARY, Tokens, canonical_tokens,
 };
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
-use super::serving;
-use super::{InvalidReason, KernelOutcome, read_unit, state_only};
+use super::{InvalidReason, KernelOutcome, erase, read_unit, reference, serving, state_only};
 use crate::HandlerCore;
 use crate::canonical_memory;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
@@ -190,7 +189,7 @@ impl ReadRequest {
 }
 
 /// A position in serving order (`created_commit_seq` descending, `object_id` ascending): a row's, as the row reports it in `object`, or a commit's with an empty `object_id`, as a matching page's `next` names one.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadCursor {
     created_commit_seq: i64,
@@ -583,6 +582,8 @@ fn newest_page(
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
+    #[cfg(test)]
+    canonical_memory::run_read_cut("snapshot");
     // The kernel keeps rows whose scope names another project for certain out of each chunk. A chunk read by the
     // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
     // rows with no scope and the rows whose scope has no project term, which the scope filter below drops.
@@ -1117,6 +1118,9 @@ fn ranked_rows(
 /// once the text of a page of two rows or more passes the budget: the encoder cuts such a page. So a page holds of
 /// these texts the budget, one such batch and one row at most, and beside them the object ids of the walk's candidates and the ids
 /// of its rows' approvals.
+///
+/// A page of the domain of the hosts' references whose walk comes to one that was overwritten since is refused
+/// ([`hold_to_snapshot`]), whatever the query: its text is gone, and with it what tells whether the page held it.
 #[allow(clippy::too_many_arguments)] // The page's position travels with its query, its route's lists and its budget.
 fn matching_page(
     store: &KernelStore,
@@ -1127,7 +1131,7 @@ fn matching_page(
     matching: &Matching,
     lists: &ScopeListSlot,
     budget: &EvalBudget,
-) -> Result<(Page, Option<ReadCursor>, Option<RankedCount>), KernelError> {
+) -> Result<PlacedPage, KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
@@ -1137,6 +1141,8 @@ fn matching_page(
     // that ranks. A payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
     // rows, as a plain page's read fails.
     let mut matched: HashMap<String, usize> = HashMap::new();
+    let of_references = matching.domain_id == reference::DOMAIN_ID;
+    let mut emptied: Vec<String> = Vec::new();
     let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
@@ -1150,6 +1156,9 @@ fn matching_page(
             largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
         },
         &mut |object_id, payload| {
+            if of_references && payload.ends_with(br#""rationale":""}"#) {
+                emptied.push(object_id.to_owned());
+            }
             let count = matching.count(payload, &mut scratch);
             if matching.top.is_some()
                 && let Some((true, count)) = count
@@ -1160,6 +1169,8 @@ fn matching_page(
         },
         budget,
     )?;
+    #[cfg(test)]
+    canonical_memory::run_read_cut("walked");
     let listed: HashMap<&str, &MatchingCandidate> = walk
         .candidates
         .iter()
@@ -1197,15 +1208,28 @@ fn matching_page(
             Some(lists),
         )
     };
-    let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
-    if let Some((rows, count)) = ranked {
+    // The rows of a page that ends at `next`, held to its snapshot.
+    let held = |rows: PageRows, next: Option<ReadCursor>, count| {
+        let is_reached = |row: &VisibleRow| {
+            (next.as_ref()).is_none_or(|end| !end.position().precedes(&row.object))
+        };
+        let mut lost = Vec::new();
+        if !emptied.is_empty() {
+            lost = visible(&emptied)?.rows;
+            lost.retain(is_reached);
+        }
+        hold_to_snapshot(store, project, &rows, &lost, budget)?;
         let page = Page {
             known_as_of: requested,
             tip: walk.tip,
             rows,
-            truncated: walk_end.is_some(),
+            truncated: next.is_some(),
         };
-        return Ok((page, walk_end, Some(count)));
+        Ok((page, next, count))
+    };
+    let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
+    if let Some((rows, count)) = ranked {
+        return held(rows, walk_end, Some(count));
     }
     let page_budget = MAX_READ_ROW_BYTES as u64;
     let mut rest = &walk.candidates[..];
@@ -1249,13 +1273,83 @@ fn matching_page(
             break Some(ReadCursor::of(row));
         }
     };
-    let page = Page {
-        known_as_of: requested,
-        tip: walk.tip,
-        rows,
-        truncated: next.is_some(),
+    held(rows, next, None)
+}
+
+/// A page, with the position and the count that stand beside it where it is a matching one.
+type PlacedPage = (Page, Option<ReadCursor>, Option<RankedCount>);
+
+/// The page of a read by `object_ids`, of a query, or of the surface's first rows after `before`, held to its snapshot
+/// ([`hold_to_snapshot`]). A read that names no commit, and comes to a row that was overwritten since it began, is made
+/// once more, at the tip that the overwrite left.
+#[allow(clippy::too_many_arguments)] // What a read asks for travels with its route's lists and its budget.
+fn asked_page(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    surface: Surface,
+    as_of: Option<i64>,
+    before: Option<ReadCursor>,
+    (object_ids, matching): (Option<&[String]>, Option<&Matching>),
+    lists: &ScopeListSlot,
+    budget: &EvalBudget,
+) -> Result<PlacedPage, KernelError> {
+    let read = |before: Option<ReadCursor>| {
+        // An id filter is matched in the kernel query, which reads every named row; a matching read, which `matching`
+        // refuses beside an id filter, pages the walk's candidates; a plain read pages the surface in serving order.
+        let page = match (object_ids, matching) {
+            (Some(ids), _) => Page::from(read_visible_page(
+                store,
+                project,
+                surface,
+                as_of,
+                RowSelection::Objects(ids),
+                before.as_ref(),
+                (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+                true,
+                Some(budget),
+                Some(lists),
+            )?),
+            (None, Some(matching)) => {
+                return matching_page(
+                    store, project, surface, as_of, before, matching, lists, budget,
+                );
+            }
+            (None, None) => newest_page(store, project, surface, as_of, before, budget)?,
+        };
+        hold_to_snapshot(store, project, &page.rows, &[], budget)?;
+        Ok((page, None, None))
     };
-    Ok((page, next, None))
+    match read(before.clone()) {
+        Err(KernelError::FutureSnapshot) if as_of.is_none() => read(before),
+        page => page,
+    }
+}
+
+/// Refuses a page whose snapshot the store no longer holds as it was: of the `rows` that it serves, or of the `lost` ones
+/// that its walk came to, one is a host's reference that `refer_reference` or `retire_reference` overwrote since. The
+/// refusal is that of a snapshot which the store does not have, behind which a reader begins anew. A row that
+/// `erase_project` took is served as the overwrite left it, which Section 7.17 of the wire document states, so the
+/// commit that overwrote a row is asked for, where a page comes to one at all.
+fn hold_to_snapshot(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    rows: &PageRows,
+    lost: &[VisibleRow],
+    budget: &EvalBudget,
+) -> Result<(), KernelError> {
+    let is_emptied = |(row, decision): &&(VisibleRow, Option<PageDecision>)| {
+        row.object.domain_id == reference::DOMAIN_ID
+            && (decision.as_ref()).is_some_and(|decision| decision.rationale_json() == br#""""#)
+    };
+    let served = rows.iter().filter(is_emptied).map(|(row, _)| row);
+    let ids: Vec<String> = (served.chain(lost))
+        .map(|row| row.object.object_id.clone())
+        .collect();
+    let batches = erase::batch_key(project, "");
+    if !ids.is_empty() && store.overwritten_by_another(&ids, (erase::PRODUCER, &batches), budget)? {
+        return Err(KernelError::FutureSnapshot);
+    }
+    Ok(())
 }
 
 pub(crate) fn read_visible(
@@ -1536,22 +1630,29 @@ pub(crate) fn read_visible_page(
 /// is written anew as a string, the name of a member as well, and all else stays as it is spelled. An object is one where
 /// the portable gateway reads a capture's record from it, however deep it goes and whatever its numbers are.
 ///
-/// The rationale of a host's reference is judged as its hand-in is, by each field and by all of them as they are stored:
-/// an escape can hide a secret from the scan of the whole, and two fields can make one together, which a mask would leave
-/// in both. So the placeholder stands for all of a rationale that this build would refuse.
+/// A number and the strings behind it in an array, as a host's reference stores them, are masked one by one too. An escape
+/// can hide a secret from the scan of the whole, so each string is scanned by itself as well. Two can make a secret
+/// together, of which the scan of the whole finds a part that stands on the end of one and not where the secret ends. So each
+/// string behind such an end is one placeholder.
 fn masked_rationale(rationale: &str) -> String {
-    if let Ok((_, fields)) = serde_json::from_str::<(i64, Vec<String>)>(rationale) {
-        let is_clean = |text: &str| masked_text(text) == text;
-        let is_kept = is_clean(rationale) && fields.iter().all(|field| is_clean(field));
-        return if is_kept { rationale } else { UNJUDGED }.to_owned();
-    }
-    if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_err() {
+    let in_whole = if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_ok() {
+        Some(Findings::default())
+    } else {
+        let array = serde_json::from_str::<(i64, Vec<String>)>(rationale);
+        array
+            .ok()
+            .and_then(|_| find_windowed_durable_text(rationale).ok())
+    };
+    let Some(in_whole) = in_whole else {
         return masked_text(rationale);
-    }
+    };
     let bytes = rationale.as_bytes();
     let mut shown = String::with_capacity(rationale.len());
     // Where the text begins that is not copied yet, and where the next token is looked for.
     let (mut kept, mut at) = (0, 0);
+    // Where the text of the token before this one ends, and whether the scan of the whole found something that stands on the
+    // end of one.
+    let (mut ended, mut is_torn) = (0, false);
     // The name whose value comes next, as a JSON string.
     let mut name: Option<String> = None;
     while let Some(byte) = bytes.get(at) {
@@ -1573,7 +1674,16 @@ fn masked_rationale(rationale: &str) -> String {
         }
         let token = &rationale[start..at];
         let is_name = *byte == b'"' && rationale[at..].trim_ascii_start().starts_with(':');
-        let masked = masked_token(token, name.take().as_deref());
+        let quote = usize::from(*byte == b'"');
+        is_torn |= !in_whole.within(ended..start + quote).is_empty();
+        ended = at - quote;
+        let here = in_whole.within(start + quote..ended);
+        let here = here.moved(|place| place + quote);
+        let masked = if is_torn {
+            Some(json_string(UNJUDGED))
+        } else {
+            masked_token(token, name.take().as_deref(), here)
+        };
         if let Some(masked) = &masked {
             shown.push_str(&rationale[kept..start]);
             shown.push_str(masked);
@@ -1592,8 +1702,9 @@ fn masked_rationale(rationale: &str) -> String {
 const UNJUDGED: &str = "<REDACTED:secret>";
 
 /// The JSON string to put in the place of `token`, a string or a number of a JSON text and the value of the member `name`
-/// where it has one; `None` where it stays as it is. A token that cannot be judged gives way to a placeholder, and no other with it.
-fn masked_token(token: &str, name: Option<&str>) -> Option<String> {
+/// where it has one, in which the scan of that text found what stands `here`; `None` where it stays as it is. A token that
+/// cannot be judged gives way to a placeholder, and no other with it.
+fn masked_token(token: &str, name: Option<&str>, here: Findings) -> Option<String> {
     let unjudged = || Some(json_string(UNJUDGED));
     let is_string = token.starts_with('"');
     // The token as this build spells it, and what it tells by itself.
@@ -1609,6 +1720,10 @@ fn masked_token(token: &str, name: Option<&str>) -> Option<String> {
     } else {
         (token.to_owned(), Findings::default())
     };
+    // What was found here has its places in the stored spelling.
+    if value != token && !here.is_empty() {
+        return unjudged();
+    }
     // Both scans see the value as it is stored: a mark of the first could hide a larger secret from the second.
     let named = if let Some(name) = name {
         let head = format!("{{{name}: ");
@@ -1622,7 +1737,7 @@ fn masked_token(token: &str, name: Option<&str>) -> Option<String> {
     } else {
         Findings::default()
     };
-    let found = named.join(alone);
+    let found = named.join(alone).join(here);
     if found.is_empty() {
         return None;
     }
@@ -1965,12 +2080,12 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
+        // The list that a user asks for is read on every route as on one whose memory is on.
         let bound = if request.get("user_list") == Some(&Value::Bool(true)) {
-            // The list that a user asks for is read on every route as on one whose memory is on.
             self.kernel_request::<ReadRequest>(entry.route, request, OPERATION)
-                .map(|(scope, parsed)| (Some(scope), parsed))
+                .map(|(scope, parsed)| (Ok(scope), parsed))
         } else {
-            self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION)
+            self.kernel_switched_request::<ReadRequest>(entry.route, request, OPERATION)
         };
         let (scope, parsed) = match bound {
             Ok(bound) => bound,
@@ -1999,10 +2114,15 @@ impl HandlerCore {
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
+        // The archive can have come behind the snapshot that the read names, and keeps its rows back. An empty page would say
+        // that it holds none.
+        if matches!(scope, Err(true)) && parsed.as_of > Some(0) {
+            return state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
+        }
         // Any other read of a route whose memory is off is answered here, behind the checks that ask nothing of the store
         // and ahead of the store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to
         // its floor alone, since only the store knows the tip.
-        let Some(scope) = scope else {
+        let Ok(scope) = scope else {
             if parsed.as_of.is_some_and(|as_of| as_of < 0) {
                 return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
             }
@@ -2059,55 +2179,29 @@ impl HandlerCore {
                     return state_only(outcome);
                 }
             }
-            // An id filter is matched in the kernel query, which reads every named row; a matching read, which
-            // `matching` refuses beside an id filter, pages the walk's candidates; a plain read pages the surface in
-            // serving order.
             let stopped = || budget.is_exhausted();
-            let body = match (object_ids.as_deref(), &matching) {
-                (Some(ids), _) => {
-                    let selection = RowSelection::Objects(ids);
-                    let caps = (MAX_READ_ROWS, MAX_READ_ROW_BYTES);
-                    let keeps_first_row = true;
-                    read_visible_page(
-                        &store,
-                        &project,
-                        surface,
-                        as_of,
-                        selection,
-                        before.as_ref(),
-                        caps,
-                        keeps_first_row,
-                        Some(budget),
-                        Some(&lists),
-                    )
-                    .map(|response| encode(&Page::from(response), Pager::plain(gated), &stopped))
-                }
-                (None, Some(matching)) => matching_page(
-                    &store, &project, surface, as_of, before, matching, &lists, budget,
-                )
-                .map(|(page, next, count)| {
-                    let next = next.as_ref().map(ReadCursor::position);
-                    encode(&page, Pager::Matching { next, count }, &stopped)
-                }),
-                (None, None) => {
-                    let page = newest_page(&store, &project, surface, as_of, before, budget);
-                    page.map(|page| {
-                        // A pass's own read, of functions that take no budget. Its own end is not the page's.
-                        let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
-                        let fit = fit.filter(|_| !time.is_exhausted());
-                        let fitted =
-                            fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
-                        let left_out = fitted
-                            .filter(|_| !time.is_exhausted())
-                            .and_then(|fitted| of_page(fitted, page.known_as_of));
-                        encode(&page, Pager::Plain { gated, left_out }, &stopped)
-                    })
-                }
+            let asked = (object_ids.as_deref(), matching.as_ref());
+            let page = asked_page(
+                &store, &project, surface, as_of, before, asked, &lists, budget,
+            );
+            let (page, next, count) = match page {
+                Ok(page) => page,
+                Err(error) => return state_only(KernelOutcome::from(error)),
             };
-            match body {
-                Ok(body) => page_outcome(body),
-                Err(error) => state_only(KernelOutcome::from(error)),
-            }
+            let pager = if matching.is_some() {
+                let next = next.as_ref().map(ReadCursor::position);
+                Pager::Matching { next, count }
+            } else {
+                // A pass's own read, of functions that take no budget. Its own end is not the page's.
+                let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
+                let fit = fit.filter(|_| !time.is_exhausted());
+                let fitted = fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
+                let left_out = fitted
+                    .filter(|_| !time.is_exhausted())
+                    .and_then(|fitted| of_page(fitted, page.known_as_of));
+                Pager::Plain { gated, left_out }
+            };
+            page_outcome(encode(&page, pager, &stopped))
         })
         .await
     }
@@ -2499,25 +2593,135 @@ mod tests {
         }
     }
 
-    /// The fields of a host's reference that an older scanner let pass are withheld where one holds a secret, also behind an
-    /// escape of the array, and where two make one together. No query finds them. Rejects either scan alone.
+    /// A secret that an older scanner let pass in a rationale of the form of a host's reference is masked in the string that
+    /// holds it, also behind an escape of the array, and all else of the array is served and found. Where two strings make
+    /// one together, nothing tells where it ends, so each string behind the end of the first is withheld. No query finds a
+    /// secret. Rejects a placeholder for the whole array, either scan alone, and a mask of the array as one text, which leaves
+    /// the second half of a secret and takes the quotes along.
     #[test]
-    fn the_fields_of_a_reference_that_this_build_would_refuse_are_withheld() {
-        let secret = ["lantern", "!kq7-9"].concat();
+    fn a_secret_in_the_array_of_a_reference_is_masked_where_it_stands() {
+        let (half, other) = ("lantern", "!kq7-9");
+        let secret = [half, other].concat();
+        let mark = "<REDACTED:password>";
         let clean = r#"[4,["a \"field\"","deploy"]]"#;
         assert_eq!(masked_rationale(clean), clean);
-        let escaped = json!([4, [json!({"password": secret}).to_string(), "deploy"]]).to_string();
-        let halves = json!([4, ["GPG_PASSPHRASE=", secret, "deploy"]]).to_string();
-        let plain = json!([4, [format!("GPG_PASSPHRASE={secret}"), "deploy"]]).to_string();
-        assert_eq!(masked_text(&escaped), escaped);
         assert_eq!(masked_rationale(UNJUDGED), UNJUDGED);
-        for rationale in [escaped, halves, plain] {
-            assert_eq!(masked_rationale(&rationale), UNJUDGED);
+        let named = |secret: &str| format!("GPG_PASSPHRASE={secret}");
+        let object = |secret: &str| json!({"password": secret}).to_string();
+        let set = |secret: &str| format!("{} set", named(secret));
+        for (stored, shown, deploys) in [
+            (
+                json!([set(&secret), "deploy"]),
+                json!([set(mark), "deploy"]),
+                true,
+            ),
+            (
+                json!([object(&secret), "deploy"]),
+                json!([object(mark), "deploy"]),
+                true,
+            ),
+            (
+                json!(["deploy", named(&secret)]),
+                json!(["deploy", named(mark)]),
+                true,
+            ),
+            (
+                json!([named(""), secret, "deploy"]),
+                json!([named(""), UNJUDGED, UNJUDGED]),
+                false,
+            ),
+            (
+                json!([named(half), other, "deploy"]),
+                json!([named(mark), UNJUDGED, UNJUDGED]),
+                false,
+            ),
+            // By itself the first two letters are too short for a secret.
+            (
+                json!([named("la"), "ntern!kq7-9", "deploy"]),
+                json!([named(mark), UNJUDGED, UNJUDGED]),
+                false,
+            ),
+        ] {
+            let of = |fields: Value| json!([4, fields]).to_string();
+            let (rationale, shown) = (of(stored), of(shown));
+            assert_eq!(masked_rationale(&rationale), shown);
+            assert_eq!(masked_rationale(&shown), shown);
             let summary = "a key".to_owned();
             let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
-            for (query, held) in [("lantern", false), ("deploy", false), ("key", true)] {
+            for (query, held) in [
+                (half, false),
+                ("kq7", false),
+                ("deploy", deploys),
+                ("key", true),
+            ] {
                 let matching = Matching::new(query, "", MAX_READ_ROWS);
-                assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+                let holds = matching.holds(&payload, &mut Vec::new());
+                assert_eq!(holds, held, "{query} in {shown}");
+            }
+        }
+    }
+
+    /// A page that names no commit, and whose reference the host takes back once the page has its snapshot, is read anew and
+    /// holds what stands behind that, by either road: in the surface's order, and for a query between its walk and its reads.
+    /// One that names its commit is refused. Rejects a page at the tip that serves the overwritten row, and one that reads
+    /// anew where its asker named the commit.
+    #[test]
+    fn a_page_at_the_tip_is_read_anew_where_a_reference_is_overwritten_beneath_it() {
+        use crate::kernel_route_fixtures::{
+            decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, verify_decision,
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let store = Arc::new(KernelStore::open(directory.path()).unwrap());
+        let project = ProjectBinding::new(directory.path());
+        let root = directory.path().to_owned();
+        // As `refer_reference` writes one: the text of the row ahead of it goes in the same commit.
+        let hand_in = move |store: &KernelStore, ends: Option<&str>, id: &str| {
+            let written = store.commit(intent(id), |envelope| {
+                let (_, scope) = ensure_route_scope(envelope, &root)?;
+                ensure_domain(envelope, reference::DOMAIN_ID)?;
+                if let Some(ended) = ends {
+                    let object_id = ended.to_owned();
+                    let target = kernel::RemediationTarget::DecisionPayload { object_id };
+                    envelope.remediate_text(target, "host", 1)?;
+                    envelope.retire_decision(ended)?;
+                }
+                let (domain, kind) = (reference::DOMAIN_ID, "host_reference");
+                let mut spec = decision_spec_in_domain(id, &scope, domain, kind, "harbor");
+                spec.payload.rationale = "[1,[]]".to_owned();
+                envelope.insert_decision(spec)?;
+                verify_decision(envelope, id)?;
+                Ok(String::new())
+            });
+            written.unwrap();
+        };
+        hand_in(&store, None, "row-0");
+        let matching = Matching::new("harbor", reference::DOMAIN_ID, MAX_READ_ROWS);
+        let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+        let mut last = 0;
+        for (cut, query) in [("snapshot", None), ("walked", Some(&matching))] {
+            for names_it in [false, true] {
+                let (ended, next) = (format!("row-{last}"), format!("row-{}", last + 1));
+                last += 1;
+                let (writer, hand_in, id) = (Arc::clone(&store), hand_in.clone(), next.clone());
+                canonical_memory::cut_read_for_test(cut, move || {
+                    hand_in(&writer, Some(&ended), &id)
+                });
+                let tip = store.tip().unwrap();
+                let (surface, asked) = (Surface::ExplicitSearch, (None, query));
+                let as_of = names_it.then_some(tip);
+                let page = asked_page(
+                    &store, &project, surface, as_of, None, asked, &lists, &budget,
+                );
+                assert_eq!(store.tip().unwrap(), tip + 1, "{cut}");
+                if names_it {
+                    assert_eq!(page.err(), Some(KernelError::FutureSnapshot), "{cut}");
+                    continue;
+                }
+                let (page, ..) = page.unwrap();
+                let ids: Vec<_> = (page.rows.iter())
+                    .map(|(row, _)| row.object.object_id.as_str())
+                    .collect();
+                assert_eq!((page.known_as_of, ids), (tip + 1, vec![&*next]), "{cut}");
             }
         }
     }

@@ -193,6 +193,15 @@ pub(super) fn within(replacements: Vec<Replacement>, range: Range<usize>) -> Vec
     merged
 }
 
+/// Those of `merged`, the output of [`merge`], that reach into `range`, found without a look at each of the others.
+pub(super) fn reaching_into<'a>(
+    merged: &'a [Replacement],
+    range: &Range<usize>,
+) -> &'a [Replacement] {
+    let behind = &merged[merged.partition_point(|found| found.end <= range.start)..];
+    &behind[..behind.partition_point(|found| found.start < range.end)]
+}
+
 /// `merged` must hold the output of [`merge`]: sorted by start and overlap-free.
 ///
 /// Re-merges only the `merged` suffix with `end > earliest`, because earlier clusters cannot

@@ -4666,6 +4666,9 @@ once the `project_root`, the body and its members have passed the checks that
 ask nothing of the store, `kernel.chain` answers `available` with `absent` at
 each position of `ids`, and `kernel.read` answers `available` with an
 untruncated page of no row and no `next`, its `known_as_of` and `tip` 0.
+A `kernel.read` that names an `as_of` above 0 on a route of an archived project, where the configuration left the route's
+memory on, is answered `invalid` with `admission_policy` in the place of that page: the snapshot holds the rows that the
+archive keeps back, and the page would say that it holds none. Behind the restore the same read is served.
 A `kernel.read` that carries `user_list` as `true` is the exception: it is served as on a route whose memory is on, the Kernel's state and its store read and answered as there. `user_list` is an optional boolean of `kernel.read`; absent, it is `false`, and when the body is parsed, `null` or any other value that is not a boolean is refused with `invalid_params`. A client sets it only for the list and its count that a user asks for, including the list's related reads, and for a target read needed for one of the three marks excepted below; it never sets it for a model tool or for a read whose rows feed a model. The daemon cannot check that: the member is the client's word, grants no access that the route does not have, and changes nothing on a route whose memory is on. A daemon that predates the member refuses a read that carries it with `invalid_params`, on a route of either kind.
 Where
 this document asks that `memory.enabled` hold or permit, a route whose memory is
@@ -4813,16 +4816,16 @@ build; the length of an encoded page, and the row at which its byte budget ends
 it, can differ with them.
 
 Asked without `top` and read at one snapshot (`as_of`) from the first page to the one that says `truncated: false`,
-each page sending the `next` of the page before it as `before`, and no erase, batch of an `erase_project` or overwrite
-of a host's reference landing between the reads (Sections 7.16, 7.17 and 7.22), the matching pages hold exactly the
-rows that the plain pages of that snapshot hold, that are decision objects of the domain `decisions_of`, and of which
-at least one of two texts holds a term of the query: the summary, a line feed and rationale, as the page serves them; or,
-where that rationale is a JSON object whose member `source` is the string `memory_capture`, what was said in it, which is its members
+each page sending the `next` of the page before it as `before`, and no erase and no batch of an `erase_project`
+landing between the reads (Sections 7.16 and 7.17), the matching pages hold exactly the rows that the plain pages of
+that snapshot hold, that are decision objects of the domain `decisions_of`, and of which at least one of two texts
+holds a term of the query: the summary, a line feed and rationale, as the page serves them; or, where that rationale
+is a JSON object whose member `source` is the string `memory_capture`, what was said in it, which is its members
 `lead` and `quote`, each where it decodes as a string, joined by ` […] ` where both do, as `said` in
 `crates/portable-gateway/src/find.rs` reads them. A page, plain or matching,
 masks in a decision's kind and its two texts what the secret scanner of the
-running build finds, each by itself, but for a rationale of the form that Section 7.22
-gives: an earlier build stored what its own scanner did not know. So do the answer to
+running build finds, each by itself: an earlier build stored what its own
+scanner did not know. Section 7.22 says where the marks stand in a rationale of the form of a host's reference. So do the answer to
 `kernel.project.export` (Section 7.23), the page
 of history segments of `session.status`, the content and the condition
 of the note that `note.evaluation.next` hands out, and the notes that
@@ -4842,10 +4845,11 @@ match is no edit to that field, and any other nonblank text is treated as an edi
 ready reason (Section 7.14) is neither a content nor a condition. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The rows are the same JSON values in the
-same order where no erase, batch of an `erase_project` or overwrite of a host's reference lands between the reads
-(Sections 7.16, 7.17 and 7.22), with equal `known_as_of`, and with equal `tip` where no commit lands between the
-reads. The equality at one snapshot does not include a page answered as with memory off: an archive can intervene
-between requests at the same `as_of` (Section 7.12). The equality is
+same order where no erase and no batch of an `erase_project` lands between the reads (Sections 7.16 and 7.17), with
+equal `known_as_of`, and with equal `tip` where no commit lands between the reads. Two other things can come between
+the reads, and neither changes a page: a read that comes to a row whose text an operation of Section 7.22 overwrote since
+is answered `unavailable` with `snapshot_diverged`, and one of an archived project `invalid` with `admission_policy`
+(Section 7.12), each with no `rows` member. The equality is
 stated for a store whose decision rows its one writer wrote, which stand in
 commit order. A matching page answers `gated: false`.
 
@@ -5090,7 +5094,7 @@ An `available` answer from the commit of either operation carries the member `re
 
 Under `stands`, `retired` and `missing`, and under a `done` that repeats what stands, no row changed; but where a build that predates these operations retired a reference with its text, a `retire_reference` of its key overwrites that text and answers `done`. Where the id that a key derives to is held by a row that is no host reference, as a caller of an earlier build could store one, `refer_reference` and `retire_reference` answer `invalid:already_exists` and change nothing. Of two hand-ins of one key at once the later is judged by the row that the earlier one left.
 
-An unoverwritten row holds the key in `payload.summary`, and in `payload.rationale` the text of a JSON array of the revision and the array of the fields, as `[4,["a field","another"]]`; `source_revision` is the order, and `payload.author` and `payload.applies_to` name the principal. A reference is a row of the domain whose `object.source_kind` is `host_reference`. A row of the domain with another source kind is one that a caller of an earlier build stored, and is no reference. In any domain a rationale can be a JSON array of a signed 64-bit integer and an array of strings, as a reference's is. A page serves `<REDACTED:secret>` for that whole rationale where the running build would mask the stored array or any of its strings, and the stored text otherwise. A reference then shows neither its revision nor its fields; `source_revision` still gives its order. A matching page tests the query's terms against both served texts; the encoding adds no member names to either text. A page that serves an overwritten revision at an earlier `as_of` carries `[redacted:operator]` for its summary, an empty rationale and neither `author` nor `applies_to`, as in Section 7.16. A page of `explicit_search` that names no domain returns the rows too, with `domain_id` `host-references`, and the search projection publishes none of them.
+An unoverwritten row holds the key in `payload.summary`, and in `payload.rationale` the text of a JSON array of the revision and the array of the fields, as `[4,["a field","another"]]`; `source_revision` is the order, and `payload.author` and `payload.applies_to` name the principal. A reference is a row of the domain whose `object.source_kind` is `host_reference`. A row of the domain with another source kind is one that a caller of an earlier build stored, and is no reference. In any domain a rationale can be a JSON array of a signed 64-bit integer and an array of strings, as a reference's is. A page masks in each of its strings what the scanner of the running build finds in that string as it decodes and what it finds there in the stored array, and serves the rest of the array as it is stored. Where a finding in the stored array goes on past the end of a string, two of them can hold one secret, and each string behind that end is `<REDACTED:secret>`. A matching page tests the query's terms against both served texts; the encoding adds no member names to either text. A `kernel.read` at an earlier `as_of` serves no revision that either operation overwrote since, and no page as if there had been none: where it comes to a row that the surface served the route at that snapshot and that was overwritten so, it is answered `unavailable` with `snapshot_diverged` and no `rows` member. A page for a query of the domain comes to each such row between its `before` and its end, whatever the query, since nothing tells any more what the row held. A page that ends ahead of the row, one that begins behind it and one of another domain are served. A read that names no `as_of` and comes to a row that was overwritten while the page was made is made once more, at the newer tip, ahead of that answer. A revision that an `erase_project` overwrote is served as Section 7.17 says. A page of `explicit_search` that names no domain returns the rows too, with `domain_id` `host-references`, and the search projection publishes none of them.
 
 A request sent again under its operation key and digest that passes the checks ahead of the look-up of a receipt is answered from the receipt of its commit, whatever reference it names, and runs no checkpoint, also where the first answer was lost or was an error behind a commit that stands. Where a later commit overwrote the reference that the first one wrote, it answers `invalid:operation_key_reused`, as Section 7.16 says behind an erase. So a caller gives each hand-in and each retirement an operation key of its own. The TypeScript client sends neither `refer_reference` nor `retire_reference`, and its fake kernel answers each `invalid:invalid_input`.
 

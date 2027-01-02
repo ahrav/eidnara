@@ -411,6 +411,34 @@ impl KernelStore {
         .map(|(_, sizes)| sizes)
     }
 
+    /// Whether a commit overwrote the text of one of the decisions `object_ids` by [`crate::Envelope::remediate_text`] and
+    /// was none of `producer`'s under a key that begins with `key`. Each such overwrite is a change event of its commit, and
+    /// one that finds the text gone writes none. It reads at the tip, on the limited reader.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::Deadline`] where `budget` ends first, and else the SQLite classification of a read that fails.
+    pub fn overwritten_by_another(
+        &self,
+        object_ids: &[String],
+        (producer, key): (&str, &str),
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<bool, KernelError> {
+        const SQL: &str = "SELECT EXISTS(SELECT 1 FROM json_each(?1) named
+                 CROSS JOIN change_event event ON event.object_id=named.value
+                 JOIN commit_log made ON made.commit_seq=event.commit_seq
+             WHERE event.change_kind=?2
+               AND NOT (made.producer=?3 AND substr(made.operation_key,1,length(?4))=?4))";
+        let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
+        let reader = crate::envelope::SnapshotReader::Limited(budget);
+        self.read_snapshot_with(0, reader, |tx, _| {
+            let asked = rusqlite::params![ids, super::OPERATOR_REMEDIATION_KIND, producer, key];
+            tx.query_row_cached(SQL, asked, |row| row.get(0))
+                .map_err(crate::map_sqlite)
+        })
+        .map(|(_, overwritten)| overwritten)
+    }
+
     /// The decisions of `domain_id` under the scope `scope_id` that a commit after `after` and up to `through` created,
     /// live or not, whose stored payload bytes `accepts` takes.
     ///

@@ -196,7 +196,7 @@ impl<D: Daemon> Sending<'_, D> {
     /// Whether memory is on for the binding's route: by the configuration that the route was opened with, which the daemon
     /// does not ask of a command-line client's commit, and by no archive of the workspace, which an operator sets and ends
     /// at any time. So each write asks. A read of no object at snapshot 1 answers snapshot 0 where memory
-    /// is off. An `unavailable` state, as of a store that is not open or holds no commit, does not say that it is off, so the
+    /// is off, and is refused by the admission policy where the workspace is archived. An `unavailable` state, as of a store that is not open or holds no commit, does not say that it is off, so the
     /// write goes on, and the daemon refuses its commit where an archive stands. Only the two shapes that the daemon gives
     /// are a verdict: a whole page of no row, which names no position to read on from, and a state alone with its reason.
     async fn memory_is_on(&self) -> Option<bool> {
@@ -217,6 +217,7 @@ impl<D: Daemon> Sending<'_, D> {
             (Some(AVAILABLE), Some(0)) => Some(false),
             (Some(AVAILABLE), Some(1)) => Some(true),
             (Some("unavailable"), _) if is_bare => Some(true),
+            (Some("invalid"), _) if is_bare && reason == "admission_policy" => Some(false),
             _ => None,
         }
     }

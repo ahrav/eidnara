@@ -63,9 +63,9 @@ const DECISION: &str = "decision";
 const REFERENCES_DOMAIN: &str = "host-references";
 const REFERENCE_KIND: &str = "host_reference";
 
-/// A term that finds each reference whose fields a page does not show: one that was retired or handed in again since the
-/// page's state has the summary `[redacted:operator]`, and one that the running scan masks the rationale
-/// `<REDACTED:secret>`. Sections 7.16 and 7.22 of that document state both.
+/// A term that finds each reference whose fields a page does not show: one that a delete of the workspace's memory took
+/// since the page's state has the summary `[redacted:operator]`, and one that the running scan cannot read the rationale
+/// `<REDACTED:secret>`. Sections 7.13 and 7.17 of that document state both.
 const WITHHELD_TERM: &str = "redacted";
 
 /// Whether a page can have masked `key`: nothing tells a mark of the page's from one that the key held as it was handed in.
@@ -231,6 +231,17 @@ struct State {
 #[derive(Deserialize)]
 struct Refusal {
     state: State,
+}
+
+/// What [`page`] takes the daemon's refusal of a read of an archived workspace for: the page of a route whose memory is off.
+const PAGE_AT_ZERO: &str =
+    r#"{"state":{"kind":"available"},"known_as_of":0,"rows":[],"truncated":false}"#;
+
+/// The kind and the reason of an answer that is a state alone. Such a one is short, so no page is read for them.
+fn refusal(body: &[u8]) -> Option<(String, String)> {
+    let answer = (body.len() < 256).then(|| serde_json::from_slice::<Refusal>(body));
+    let state = answer?.ok()?.state;
+    Some((state.kind, state.reason?))
 }
 
 fn refuses_root(body: &[u8]) -> bool {
@@ -486,9 +497,9 @@ impl Row {
             })
     }
 
-    /// The object id and the reference of a row that keeps one, as a candidate of its source. `None` for a row of another
-    /// writer, for one that the page serves masked or overwritten, which shows no field to match or no key to name, and for a
-    /// key or a revision that no answer can carry.
+    /// The object id and the reference of a row that keeps one, as a candidate of its source, with the fields as the page shows
+    /// them. `None` for a row of another writer, for one with no field to match or no key to name, as one whose text was
+    /// overwritten or whose key is masked, and for a key or a revision that no answer can carry.
     fn reference(self) -> Option<(String, Candidate)> {
         let payload = self.decision?.payload;
         let key = payload.summary;
@@ -497,9 +508,10 @@ impl Row {
         }
         let (revision, fields): (_, Vec<String>) = serde_json::from_str(&payload.rationale).ok()?;
         let length: usize = fields.iter().map(String::len).sum();
+        // A mark in a field can be longer than the secret that it stands for.
         let fits = revision <= MAX_REVISION
             && fields.len() <= MAX_CANDIDATE_FIELDS
-            && length <= MAX_REFERENCE_FIELDS_TOTAL_BYTES;
+            && (length <= MAX_REFERENCE_FIELDS_TOTAL_BYTES || is_masked(&payload.rationale));
         let reference = Candidate {
             source: HOST_REFERENCES_SOURCE.to_owned(),
             key,
@@ -804,10 +816,12 @@ impl Referred {
 /// in the order of their keys. It finds a word of a key or a revision too, so [`candidates`] counts the terms in the fields
 /// alone. Each reference read counts toward `scan_bound`, and the read stops ahead of the next one.
 ///
-/// One that was retired or handed in again since the snapshot, also while the daemon made the page, has its text
-/// overwritten, and a page can mask the fields of one that stands. Nothing tells whether either held a term. So each page
-/// is asked for these rows too, and where it serves one, a reference can be missing and the report is `read_interrupted`. So
-/// it is for a query whose terms leave that word no room, more than 4,087 bytes of them, which is asked alone.
+/// Where one was retired or handed in again since the snapshot, the daemon refuses each later page that comes to it. The
+/// read then begins anew at the tip, once; where that happens again, it ends with `read_interrupted` and no reference. One
+/// that a delete of the workspace's memory took has its text overwritten, and the fields of one that stands can be past the
+/// running scan. Nothing tells whether either held a term. So each page is asked for these rows too, and where it serves
+/// one, a reference can be missing and the report is `read_interrupted`. So it is for a query whose terms leave that word
+/// no room, more than 4,087 bytes of them, which is asked alone.
 ///
 /// A first page that fails is `unavailable`. A later one that does ends the read with `read_interrupted` and the references
 /// of the pages ahead of it, and a budget that ends leaves none. The first page's state stands in `snapshot` also where the
@@ -836,6 +850,7 @@ async fn read_references<D: Daemon>(
         best: None,
     };
     let mut cursor: Option<NextPage> = None;
+    let mut has_begun_anew = false;
     let gap = loop {
         let rows =
             (cursor.as_ref()).map_or(Rows::Tip(Some(asked)), |next| Rows::Next(next, Some(asked)));
@@ -843,6 +858,16 @@ async fn read_references<D: Daemon>(
         let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
             if cursor.is_none() {
                 return Ok(Referred::none(Coverage::Unavailable));
+            }
+            if budget.has_diverged.swap(false, Ordering::Relaxed) {
+                // What was read stands beside an unknown number that is gone, each of which can have ranked ahead of it.
+                ids.clear();
+                read.clear();
+                if !has_begun_anew {
+                    has_begun_anew = true;
+                    (cursor, *snapshot, withheld) = (None, None, 0);
+                    continue;
+                }
             }
             break Some(budget.gap());
         };
@@ -961,6 +986,8 @@ pub(crate) struct Budget<'a> {
     clock: &'a Clock,
     /// The gateway's marks of its daemon, which its calls set.
     met: &'a Met,
+    /// Set by a page that the daemon refused, since the snapshot that it was asked at lost a reference.
+    has_diverged: AtomicBool,
 }
 
 impl<'a> Budget<'a> {
@@ -978,6 +1005,7 @@ impl<'a> Budget<'a> {
             deadline,
             clock,
             met,
+            has_diverged: AtomicBool::new(false),
         })
     }
 
@@ -1671,6 +1699,15 @@ pub(crate) async fn page<D: Daemon>(
             answer = daemon.read(source.route, whole, left).await;
             is_refused |= answer == Err(CallFailed::InvalidParams);
         }
+    }
+    let refused = answer.as_ref().ok().and_then(|body| refusal(body));
+    match (refused.as_ref()).map(|(kind, reason)| (kind.as_str(), reason.as_str())) {
+        // An archive that came behind the snapshot. At the tip its workspace is read as one whose memory is off.
+        Some(("invalid", "admission_policy")) => answer = Ok(PAGE_AT_ZERO.into()),
+        Some(("unavailable", "snapshot_diverged")) => {
+            budget.has_diverged.store(true, Ordering::Relaxed);
+        }
+        _ => {}
     }
     let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
     let answered = decoded(budget, source.is_own, answer, keep);

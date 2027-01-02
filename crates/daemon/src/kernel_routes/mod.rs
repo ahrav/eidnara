@@ -778,20 +778,34 @@ impl HandlerCore {
     }
 
     /// [`Self::kernel_request`] for a call that answers as over an empty store. The scope is `None` where memory is off in the
-    /// configuration the route was opened with: the route then answers as a project with no memory. The handler's work
-    /// for that answer reads neither the store nor its state; the waits it shares with other requests, for the bindings
-    /// and for the host's output, stand outside it.
+    /// configuration the route was opened with, and where its project is archived: the route then answers as a project with
+    /// no memory. The handler's work for that answer reads neither the store nor its state; the waits it shares with other
+    /// requests, for the bindings and for the host's output, stand outside it.
     pub(crate) fn kernel_memory_request<T: DeserializeOwned>(
         &self,
         channel: RouteHandle,
         request: Value,
         operation: &str,
     ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
+        let (scope, parsed) = self.kernel_switched_request(channel, request, operation)?;
+        Ok((scope.ok(), parsed))
+    }
+
+    /// [`Self::kernel_memory_request`] for a call that tells an archive from the configuration. In the place of the scope
+    /// stands whether an archive alone keeps the memory back.
+    pub(crate) fn kernel_switched_request<T: DeserializeOwned>(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+        operation: &str,
+    ) -> Result<(Result<RouteScope, bool>, T), PreparedOutcome> {
         let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
-        let scope = memory_on
-            .then(|| self.scope_of(channel, binding))
-            .transpose()?
-            .filter(|scope| !scope.archived);
+        let scope = if memory_on {
+            let scope = self.scope_of(channel, binding)?;
+            if scope.archived { Err(true) } else { Ok(scope) }
+        } else {
+            Err(binding.config.is_kept_back())
+        };
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
     }
