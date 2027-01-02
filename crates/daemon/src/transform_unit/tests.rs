@@ -105,6 +105,12 @@ impl UnitRunner for JoinedUnitRunner {
 }
 
 impl JoinedUnitRunner {
+    /// Runs `hook` ahead of the next unit, on that unit's own thread.
+    pub(super) fn before_next_unit(&self, hook: impl FnOnce() + Send + 'static) {
+        let mut before = self.before_unit.lock().unwrap();
+        before.push_back(Box::new(hook));
+    }
+
     pub(super) fn cancel(&self) {
         self.worker.cancel.cancel();
     }

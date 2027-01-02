@@ -2048,15 +2048,23 @@ impl HandlerCore {
         read_unit(entry.runner, move |budget| {
             // A page joins its rows to what later reads find under their ids and its snapshot, and after a restore through
             // this handle both can name another project's row. So the history is taken ahead of the first read.
-            let history = store.capture_commit_read_target_within_budget(budget);
+            let captured = store.preview_within_budget(budget, |preview| Ok(preview.incarnation()));
+            let (tip, history) = match captured {
+                Ok(captured) => captured,
+                Err(error) => return state_only(KernelOutcome::from(error)),
+            };
+            // Asked behind the last read, and ahead of an error or a refusal, which the mix can be the cause of. The caller's
+            // request is whole, so it is told to send it again.
+            let stands = || {
+                let stands = store.require_incarnation(history);
+                stands.map_err(|_| KernelError::Busy)
+            };
+            #[cfg(test)]
+            crate::canonical_memory::run_read_cut("gate");
             if let Some((now_ms, unserved)) = gate {
-                let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
-                    store
-                        .outbox_lag_excluding_within_budget(now_ms, unserved, budget)
-                        .map(|lag| (tip, lag))
-                });
-                let outcome = match lag {
-                    Ok((tip, lag)) => {
+                let lag = store.outbox_lag_excluding_within_budget(now_ms, unserved, budget);
+                let outcome = match stands().and(lag) {
+                    Ok(lag) => {
                         as_of.get_or_insert(tip);
                         serving::project(serving::decide(&lag), surface)
                     }
@@ -2111,13 +2119,7 @@ impl HandlerCore {
                     })
                 }
             };
-            // Asked behind the last read of each form of page, and ahead of an error, which the mix can be the cause of. The
-            // caller's request is whole, so it is told to send it again.
-            let body = history.and_then(|history| {
-                let stands = store.require_incarnation(history.incarnation);
-                stands.map_err(|_| KernelError::Busy).and(body)
-            });
-            match body {
+            match stands().and(body) {
                 Ok(body) => page_outcome(body),
                 Err(error) => state_only(KernelOutcome::from(error)),
             }

@@ -29102,40 +29102,15 @@ pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
     }
 }
 
-/// Runs a unit behind `cut` on the unit's own thread, where the cut points of a read are set.
-struct Behind(std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>);
-
-impl transform_unit::UnitRunner for Behind {
-    fn run_unit(
-        &self,
-        work: Box<dyn FnOnce() -> transform_unit::UnitOutcome + Send>,
-    ) -> std::pin::Pin<
-        Box<
-            dyn Future<Output = Result<transform_unit::UnitOutcome, BlockingWorkFailed>>
-                + Send
-                + 'static,
-        >,
-    > {
-        let cut = self.0.lock().unwrap().take();
-        let unit = tokio::task::spawn_blocking(move || {
-            cut.into_iter().for_each(|cut| cut());
-            work()
-        });
-        Box::pin(async move { Ok(unit.await.unwrap()) })
-    }
-
-    fn cancel_signal(&self) -> host_runtime::CancelSignal {
-        host_runtime::CancelSignal::observing(Default::default())
-    }
-}
-
 /// The findings C44 and C45 of the review round on ticket #2479. A restore through the store's own handle lands between the
 /// reads of a page, and the restored history holds the page's memory under another project, at a commit that the page's
 /// snapshot admits. Each form of page, a plain one, one by ids and a matching one, answers that the store is busy and holds
 /// no text of either project. With no restore the same page is served, and the same request sent again reads the restored
-/// history alone. The memory's text is long, so that a plain page reads it apart from its row.
+/// history alone. The memory's text is long, so that a plain page reads it apart from its row. A gated read whose gate meets
+/// the restore is answered so too, where the gate of either history refuses it for a reason of its own.
 ///
-/// Rejects a page whose later reads are of another history than its first, and a restore that blames the request.
+/// Rejects a page whose later reads are of another history than its first, a gate that answers for one, and a restore that
+/// blames the request.
 #[tokio::test]
 async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_histories() {
     let own = format!("harbor {}", "own ".repeat(20_000));
@@ -29150,13 +29125,16 @@ async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_historie
         let (key, kind) = ("the memory", "PROJECT_RULES");
         kernel_route_fixtures::commit_verified_memory(store, key, "mem-shared", &scope, kind, text);
     };
-    for (form, member) in [
-        ("plain", json!({})),
-        ("by ids", json!({"object_ids": ["mem-shared"]})),
+    let gate = json!({"state": {"kind": "unavailable", "reason": "no_required_consumer"}});
+    for (form, cut_at, member) in [
+        ("plain", "texts", json!({})),
+        ("by ids", "texts", json!({"object_ids": ["mem-shared"]})),
         (
             "matching",
+            "texts",
             json!({"matching": "harbor", "decisions_of": "memory"}),
         ),
+        ("gated", "gate", json!({"gated": true})),
     ] {
         for restores in [false, true] {
             let (handler, _store, dir, project) = delivery_handler(capture_config()).await;
@@ -29179,14 +29157,15 @@ async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_historie
             let reached = Arc::new(AtomicUsize::new(0));
             let (at_cut, restored) = (Arc::clone(&reached), Arc::clone(&kernel));
             let cut = move || {
-                canonical_memory::cut_read_for_test("texts", move || {
+                canonical_memory::cut_read_for_test(cut_at, move || {
                     at_cut.fetch_add(1, Ordering::SeqCst);
                     if restores {
                         restored.restore(&backup).unwrap();
                     }
                 });
             };
-            let runner = Behind(std::sync::Mutex::new(Some(Box::new(cut))));
+            let runner = blocking_unit_tests::JoinedUnitRunner::default();
+            runner.before_next_unit(cut);
             let answer = body(
                 handler
                     .dispatch_value_on(test_route(FIRST), request.clone(), &runner)
@@ -29195,10 +29174,13 @@ async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_historie
             let case = format!("{form}, restores {restores}");
             assert_eq!(reached.load(Ordering::SeqCst), 1, "{case}");
             if !restores {
-                assert_eq!(
-                    answer["rows"][0]["decision"]["payload"]["summary"], own,
-                    "{case}"
-                );
+                let text = &answer["rows"][0]["decision"]["payload"]["summary"];
+                let serves = if form == "gated" {
+                    answer == gate
+                } else {
+                    *text == own
+                };
+                assert!(serves, "{case}: {answer}");
                 continue;
             }
             let busy = json!({"kind": "unavailable", "reason": "store_busy"});
@@ -29206,7 +29188,8 @@ async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_historie
             let again = handler
                 .dispatch_value_for_test(test_route(FIRST), request)
                 .await;
-            assert_eq!(body(again)["rows"], json!([]), "{case}");
+            let again = body(again);
+            assert!(again == gate || again["rows"] == json!([]), "{case}");
         }
     }
 }
