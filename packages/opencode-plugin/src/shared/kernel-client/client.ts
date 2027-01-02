@@ -47,6 +47,7 @@ import {
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
+    responseBody,
     type Sensitivity,
 } from "./wire";
 
@@ -440,6 +441,8 @@ export class KernelClient {
     private readonly defaultDeadlineMs: number;
     private readonly clock: MonotonicClock | undefined;
     readonly tokens: TokenStore;
+    /** Whether an answer named an operator's archive of the project, which withholds its memory (host wire protocol, section 7.20). */
+    hasMetArchive = false;
 
     /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded and with its secrets masked. */
     private internal(method: string, error: unknown): MemoryState {
@@ -659,6 +662,7 @@ export class KernelClient {
                 ? {}
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
+        if (responseBody(invoked.raw)?.archived === true) this.hasMetArchive = true;
         if (parsed.state.kind !== "available" || parsed.payload === null) {
             // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for four answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup, and so does one with a transient result that waits (`unsupported_retention`). Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
             const undecodable =

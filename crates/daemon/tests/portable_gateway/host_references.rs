@@ -379,9 +379,9 @@ async fn a_find_of_memory_and_references_is_byte_equal_beside_the_workspaces_hid
     assert_ne!(asked().await, before);
 }
 
-/// KTD13: a Find of an archived workspace reports `host_references` `unavailable`, and both forms are `denied` there, on a
-/// binding made ahead of the archive. The restore gives the reference back, and the same binding writes again. Rejects
-/// a gateway that keeps the `denied` for the binding's life.
+/// KTD13: a Find of an archived workspace names no reference, and both forms are `denied` there, on a binding made ahead of
+/// the archive. The restore gives the reference back, and the same binding writes again. Rejects a gateway that keeps the
+/// `denied` for the binding's life.
 #[tokio::test]
 async fn an_archived_workspace_names_no_reference_until_its_restore() {
     let daemon = Daemon::start().await;
@@ -389,9 +389,8 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     host.hand_in(&["doc-1"], "delta").await;
     order(&daemon, MemoryAct::Archive).await;
     let stored = commits(&daemon);
-    let withheld = json!({"source": SOURCE, "outcome": "unavailable"});
     for query in ["delta", &"x".repeat(4096)] {
-        assert_eq!(host.found(query, 8).await, (vec![], withheld.clone()));
+        assert_eq!(host.found(query, 8).await, (vec![], complete()));
     }
     for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1, 2)] {
         assert_eq!(host.write("a-lamp", form).await, said("denied"));
@@ -924,8 +923,8 @@ async fn a_find_past_the_scan_bound_ranks_the_newest_references() {
 }
 
 /// The contract's one state: a workspace that is archived, and a memory that is retired ahead of a reference, behind the read
-/// that confirmed the memory leave neither as a result, and both sources say so: `unavailable` behind the archive. A write
-/// of another record there changes nothing. Rejects a Find that keeps a memory which its own last read shows gone.
+/// that confirmed the memory leave neither as a result, and both sources say so. A write of another record there changes
+/// nothing. Rejects a Find that keeps a memory which its own last read shows gone.
 #[tokio::test]
 async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
     for lands in ["archive", "both retired", "another"] {
@@ -956,15 +955,11 @@ async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
         let find = host.find(json!({"sources": ["memory", SOURCE]}));
         let answer = meanwhile(find, &waits, landing).await;
         let of_memory = |mut report: Value| {
-            report["source"] = json!("memory");
-            if report["freshness"] == "stale" {
-                report["freshness"] = json!("current");
-            }
+            (report["source"], report["freshness"]) = (json!("memory"), json!("current"));
             report
         };
         let (keys, report) = match lands {
             "another" => (vec![&*memory.0, "doc-1"], complete()),
-            "archive" => (vec![], json!({"source": SOURCE, "outcome": "unavailable"})),
             _ => (vec![], partial("read_interrupted")),
         };
         assert_eq!(keys_of(&answer), keys, "{lands}");
@@ -973,8 +968,8 @@ async fn a_memory_that_is_gone_at_the_references_last_read_is_no_result() {
     }
 }
 
-/// A restore that lands behind the references' page, which an archive withheld, and ahead of the memory's leaves a memory
-/// and no reference: the references are `unavailable`. The next Find names both. Rejects a page at 0 that is taken for
+/// A restore that lands behind the references' page, which an archive left empty, and ahead of the memory's leaves a memory
+/// and no reference: the references do not say `complete`. The next Find names both. Rejects a page at 0 that is taken for
 /// the state that the memory was then read at.
 #[tokio::test]
 async fn a_restore_between_the_references_and_the_memory_is_told() {
@@ -993,8 +988,8 @@ async fn a_restore_between_the_references_and_the_memory_is_told() {
     let answer = meanwhile(host.find(both.clone()), &waits, landing).await;
     assert_eq!(keys_of(&answer), [&*memory]);
     let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-    let withheld = json!({"source": SOURCE, "outcome": "unavailable"});
-    assert_eq!(answer["sources"], json!([current, withheld]));
+    let torn = partial("read_interrupted");
+    assert_eq!(answer["sources"], json!([current, torn]));
     let answer = host.find(both).await;
     assert_eq!(keys_of(&answer), [&*memory, "doc-1"]);
     assert_eq!(answer["sources"][1], complete());

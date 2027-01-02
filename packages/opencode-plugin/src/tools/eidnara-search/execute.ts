@@ -307,7 +307,12 @@ export async function executeEidnaraSearch(
     if (answer.status === "invalid" && client.connectionIdentity() !== connection) {
         answer = await searchPass(pass);
     }
-    const full = await withSummaries(await withNewestVersions(pass, answer));
+    let memories = await withNewestVersions(pass, answer);
+    // An archive that a later call of the search met withholds what an earlier one had read.
+    if (client.hasMetArchive && memories.status === "complete" && memories.prePack.length > 0) {
+        memories = await completeFrom([]);
+    }
+    const full = await withSummaries(memories);
     const found = await summaries;
     const hasHit = !("hasFailed" in found) && found.length > 0;
     // A memory or a summary that was found and has no room in the answer is a hit too. A search of the summaries that failed is

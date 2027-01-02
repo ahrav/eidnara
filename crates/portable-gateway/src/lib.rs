@@ -1250,8 +1250,8 @@ impl<D: Daemon> Gateway<D> {
     /// gives the result its label by that caution, as the section "What Read serves" states. The whole Find has
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
     /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, a source whose own route
-    /// alone ended, or whose workspace an operator archived, answers `unavailable` beside the others, and a Find whose
-    /// budget has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
+    /// alone ended answers `unavailable` beside the others, and a Find whose budget
+    /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
     /// no row beyond its answer, which holds no store position, score or count of rows read.
     ///
     /// # Panics
@@ -1337,8 +1337,8 @@ impl<D: Daemon> Gateway<D> {
     /// the head's content, its rationale as the section "What Read serves" gives it, and provenance from that same
     /// read, with the label by that section's rule, from the caution of the lookup that
     /// resolved the key. The Read has one budget, `deadline_ms` from
-    /// `received`; a spent budget, a daemon lost at any call, the end of the source's own route, an operator's archive of
-    /// its workspace, a call the daemon answers with an error, an answer
+    /// `received`; a spent budget, a daemon lost at any call, the end of the source's own route,
+    /// a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
     /// id or more than one row, a head's row at another revision than the lookup before its read named, a head's
     /// row that the contract serves with the labeled mark where that lookup gave no caution, a chain state the

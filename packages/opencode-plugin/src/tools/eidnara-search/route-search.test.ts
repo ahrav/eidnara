@@ -1135,6 +1135,75 @@ describe("eidnara_search through the fused route", () => {
         }
     });
 
+    it("gives no memory that it had read once a later answer names an archive of the project, at whichever call the archive lands, on the route and on the fallback", async () => {
+        const words = ["300 clients", "500 now"];
+        for (const fallback of [false, true]) {
+            /** Answers as the daemon does behind an archive, from the call `lands` of the memory on. */
+            class ArchivedTransport extends FakeKernelTransport {
+                lands = Number.POSITIVE_INFINITY;
+                asked = 0;
+                override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                    const isOfMemory = ["kernel.read", "kernel.chain"].includes(args.method);
+                    if (!isOfMemory || this.asked++ < this.lands) return super.call(args);
+                    const { ids } = args.body as { ids?: string[] };
+                    const empty = {
+                        known_as_of: 0,
+                        rows: [],
+                        tip: 0,
+                        truncated: false,
+                        gated: false,
+                    };
+                    const answer = {
+                        archived: true,
+                        state: { kind: "available" },
+                        ...(ids ? { chains: ids.map(() => ({ state: "absent" })) } : empty),
+                    };
+                    // The transport hands back either form.
+                    return fallback ? { result: answer } : answer;
+                }
+            }
+            const searched = async (lands?: number) => {
+                const transport = new ArchivedTransport(new FakeKernel());
+                if (lands !== undefined) transport.lands = lands;
+                const { kernel, run } = harness(transport);
+                kernel.seedDecision({
+                    object_id: id(2),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: "Assistant reported: The client limit is 500 now.",
+                    source_id: "memory_capture",
+                });
+                kernel.seedDecision({
+                    object_id: id(1),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: "User stated: The gateway admits at most 300 clients.",
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        contested_by: { memory: id(2), stated_seq: 1 },
+                    }),
+                    source_id: "memory_capture",
+                    labeled: false,
+                });
+                kernel.routeReply = () =>
+                    fallback
+                        ? { kind: "terminal", terminal: "disabled" }
+                        : fused([{ object: id(1) }]);
+                const execution = await run({ query: fallback ? id(1) : "gateway clients" });
+                expect(execution.status).toBe("complete");
+                return { asked: transport.asked, text: execution.text };
+            };
+            const open = await searched();
+            for (const word of words) expect(open.text).toContain(word);
+            expect(open.asked).toBeGreaterThanOrEqual(3);
+            for (let lands = 0; lands < open.asked; lands++) {
+                const { text } = await searched(lands);
+                for (const word of words) expect(text).not.toContain(word);
+                expect(text).toContain("No results found");
+                // A search that the archive stood ahead of keeps its note on the ranking.
+                if (fallback && lands === 0) expect(text).toContain("the daemon's ranking is off");
+            }
+        }
+    });
+
     it("reads a contesting observation at the snapshot the fallback's scan read", async () => {
         const observation = "Assistant reported: The limit is 500 now.";
         class CommittingTransport extends FakeKernelTransport {

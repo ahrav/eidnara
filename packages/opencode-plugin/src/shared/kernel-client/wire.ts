@@ -167,7 +167,7 @@ function oneOf<const T extends readonly string[]>(set: T, value: unknown): value
 }
 
 /** The transport hands back either the body or `{result: body}`. */
-function responseBody(raw: unknown): Record<string, unknown> | null {
+export function responseBody(raw: unknown): Record<string, unknown> | null {
     if (!isRecord(raw)) return null;
     if (isRecord(raw.result) && !("state" in raw)) return raw.result;
     return raw;

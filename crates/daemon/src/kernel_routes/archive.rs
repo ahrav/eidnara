@@ -172,7 +172,7 @@ pub(super) fn set(
         actor: operator_id.to_owned(),
         cause: "operator's archive or restore of a project".to_owned(),
     };
-    let mut stood = false;
+    let (mut stood, mut seen) = (false, None);
     let stopped = || budget.is_exhausted();
     let stored = |until| {
         let (_, commits) = store.preview(until, |preview| preview.commits_of(PRODUCER, digest))?;
@@ -207,18 +207,24 @@ pub(super) fn set(
     let committed =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
             // The log holds this commit too by now, so what stood is what the others say.
-            let mut commits = envelope.commits_of(PRODUCER, digest)?;
-            commits.retain(|commit| commit.operation_key != operation_key);
-            let before = read(commits).remove(digest).unwrap_or_default();
+            let commits = envelope.commits_of(PRODUCER, digest)?;
+            let state_of = |commits| read(commits).remove(digest).unwrap_or_default();
+            let mut others = commits.clone();
+            others.retain(|commit| commit.operation_key != operation_key);
+            let before: Archive = state_of(others);
             stood = before.is_archived() == archived;
+            seen = Some(if stood { before } else { state_of(commits) });
             if stood {
                 return Err(KernelError::NotFound);
             }
             Ok(String::new())
         });
     // A commit whose acknowledgement could not be recorded answers an error and stands, so the routes are set by the log
-    // ahead of that answer. The read has a time of its own; where it fails too, a repeat sets the routes.
-    let member = publish(stored(Instant::now() + super::erase::READ_WAIT)?);
+    // ahead of that answer. The read has a time of its own. Where it fails behind a commit that is known to stand, or behind
+    // a state that stood, the routes are set by what the commit saw of the log; else a repeat sets them.
+    let read_back = stored(Instant::now() + super::erase::READ_WAIT);
+    let known = seen.filter(|_| stood || committed.is_ok());
+    let member = publish(read_back.or_else(|error| known.ok_or(error))?);
     #[cfg(test)]
     crate::memory_capture::step_for_test(&waiting.held, "published");
     drop(gate);
@@ -366,6 +372,50 @@ pub(crate) mod tests {
         assert!(gate.try_lock().is_ok());
         let bindings = bindings.lock().unwrap();
         assert!(bindings.restored_at_ms(project.digest()).is_some());
+    }
+
+    /// An archive whose commit stands withholds the project also where no reader of the Kernel is free behind the commit
+    /// for as long as the read of the log may wait, and so does a repeat behind an archive that the routes never learned
+    /// of. Each answers with the act that stands. Rejects a daemon that leaves the routes open there until somebody
+    /// repeats the request: each read served the archived project's memory meanwhile.
+    #[test]
+    fn an_archive_that_stands_is_at_the_routes_where_the_log_cannot_be_read_behind_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
+        let projects = ["new", "stood"].map(|name| {
+            std::fs::create_dir(dir.path().join(name)).unwrap();
+            ProjectBinding::new(&dir.path().join(name))
+        });
+        log_archive(&store, projects[1].digest(), ARCHIVED, 0);
+        let bindings = Mutex::default();
+        let archive = |project: &ProjectBinding| {
+            let waiting = WaitingMessages {
+                store: None,
+                gate: Arc::default(),
+                held: Arc::default(),
+                routes: Arc::default(),
+            };
+            let cancel = CancelSignal::observing(CancellationToken::new());
+            let longest = Some(Duration::from_secs(30));
+            let budget = RequestBudget::derive(cancel, Some(30_000), longest).unwrap();
+            let act = ("operator-2", true, true);
+            set(&store, project, act, &waiting, &bindings, budget.shared())
+        };
+        let answers = store.with_readers_held_for_test(|| {
+            std::thread::scope(|scope| {
+                let acts = projects.each_ref().map(|it| scope.spawn(|| archive(it)));
+                acts.map(|act| act.join().unwrap().unwrap())
+            })
+        });
+        let operators = answers.map(|answer| answer["operator_id"].clone());
+        assert_eq!(operators, ["operator-2", "operator-1"]);
+        let bindings = bindings.into_inner().unwrap();
+        for project in &projects {
+            assert!(bindings.is_archived(project.digest()));
+            let stored = load(&store, project.digest()).unwrap();
+            let newest = stored[project.digest()].newest();
+            assert_eq!(bindings.archives[project.digest()].newest(), newest);
+        }
     }
 
     /// The routes keep the state of the newest commit where an older reading of the log comes behind it, as that of a call

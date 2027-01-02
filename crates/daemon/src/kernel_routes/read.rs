@@ -2024,7 +2024,7 @@ impl HandlerCore {
             .then(|| (parsed.clock_ms(), self.kernel.unserved_consumers()));
         let store = scope.store;
         let project = scope.project;
-        let digest = project.digest().to_owned();
+        let digest = (!is_user_list).then(|| project.digest().to_owned());
         let lists = scope.scope_lists;
         let fit = parsed.block_room.then(|| {
             let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
@@ -2113,10 +2113,10 @@ impl HandlerCore {
             }
         })
         .await;
-        if is_user_list {
-            return outcome;
+        match digest {
+            Some(digest) => self.unless_archived(&digest, outcome, off),
+            None => outcome,
         }
-        self.unless_archived(&digest, outcome, off)
     }
 }
 
