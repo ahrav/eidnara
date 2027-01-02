@@ -893,10 +893,10 @@ export class BedrockGateway {
         const anchor = prompted < 0 ? turnStart(messages) : prompted;
         if (anchor < 0) return null;
         // A block of memory can stand in the same message, ahead of the prompt's own text.
-        const prompt = messages[anchor]?.content
-            .map(({ text }) => (typeof text === "string" ? text : ""))
-            .filter((text) => text.includes(turn.user.slice(0, 80)))
-            .at(-1);
+        const holding = (messages[anchor]?.content ?? [])
+            .map(({ text }) => String(text ?? ""))
+            .filter((text) => text.includes(turn.user.slice(0, 80)));
+        const prompt = holding.includes(turn.user) ? turn.user : holding.at(-1);
         // OpenCode can sum up a turn with its prompt and asks on with a word of its own alone, which is the turn's next step.
         const key = this.scope?.key;
         const next =
