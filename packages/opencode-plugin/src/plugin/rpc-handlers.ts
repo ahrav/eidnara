@@ -47,7 +47,7 @@ import { formatSearchAdmission } from "../shared/admission-status";
 import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { CaptureQueue } from "../shared/capture-queue";
-import { newNameLine } from "../shared/changed-name";
+import { newNameLine, REFUSED_STATUS_ADVICE, refusedStatusAdvice } from "../shared/changed-name";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -1110,7 +1110,7 @@ export function registerRpcHandlers(
             return { ...answers, ownership: { ...owner.ownership, foldAuthority } };
         } catch (error) {
             sessionLog(sessionId, "[rpc] session.status unavailable:", error);
-            return unconfirmedDaemonOf(error) ?? "";
+            return unconfirmedDaemonOf(error) ?? refusedStatusAdvice(error) ?? "";
         }
     };
 
@@ -1152,7 +1152,8 @@ export function registerRpcHandlers(
         const isOn = answered === "on" || answered === "refused";
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
-            const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]
+            const advice = inputs === REFUSED_STATUS_ADVICE && inputs;
+            const stillHolds = [advice, unread ?? written, standing, unreadLines, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";

@@ -8,6 +8,7 @@ import { configurePrincipal } from "@eidnara/opencode/hooks/context/module-trans
 import { NOT_UP_STATUS } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { setHarness } from "@eidnara/opencode/shared/harness";
+import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
@@ -1254,6 +1255,20 @@ describe("Pi /eidnara-status", () => {
             "**Compaction:** disabled (a cause). Pi's own compaction, if it is on, owns the context window.",
         );
         expect(entry?.text).not.toContain("### Module Cache");
+        expect(entry?.text).not.toContain("set it again");
+    });
+
+    // The daemon says one text for a session of another folder and of another person, and so does the status.
+    it("says behind the daemon's refusal of the session what a user who took a name out can do", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => {
+            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+        });
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        const [entry] = await run("eidnara-status");
+        expect(entry?.text).toContain(
+            "Session status is unavailable: start anew.\nIf you set a name (`principal` in your Eidnara configuration) earlier, set it again.",
+        );
     });
 
     it.each([

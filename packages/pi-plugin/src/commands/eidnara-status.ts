@@ -6,7 +6,7 @@ import {
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
-import { newNameLine } from "@eidnara/opencode/shared/changed-name";
+import { newNameLine, refusedStatusAdvice } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -126,10 +126,12 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
 
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
+            let statusAdvice: string | undefined;
             try {
                 daemonStatus = await readDaemonStatus(true);
             } catch (error) {
                 statusError = clip(getErrorMessage(error), 500);
+                statusAdvice = refusedStatusAdvice(error);
                 sessionLog(sessionId, `rust session.status failed: ${statusError}`);
                 logFact("error", errorFields(error), sessionId);
                 if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
@@ -202,6 +204,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     lines.push(
                         "",
                         `Session status is unavailable: ${statusError ?? "no response"}`,
+                        ...(statusAdvice ? [statusAdvice] : []),
                     );
                 }
                 if (tailHygiene !== undefined) {

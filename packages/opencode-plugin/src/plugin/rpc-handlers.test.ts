@@ -24,6 +24,7 @@ import type { RustModeModuleClient } from "../hooks/context/transform-session-cl
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
+import { HostCallError } from "../shared/host-client/errors";
 import {
     setSessionOutdated,
     UNCONFIRMED_DAEMON,
@@ -479,6 +480,18 @@ describe("registerRpcHandlers", () => {
             expect(await said("ses-one")).toBe(`${ONE}${behind}`);
             expect(await said("ses-two")).toBe(`${TWO}${behind}`);
             expect(await said("ses-none")).toBe(behind.trim() || undefined);
+        }
+    });
+
+    test("status-detail says behind the daemon's refusal of the session what a user who took a name out can do", async () => {
+        const refusal = new HostCallError("terminal", "start anew.", "session_unresolved");
+        for (const [status, advice] of [
+            [refusal, "If you set a name (`principal` in your Eidnara configuration) earlier, set it again."],
+            [new Error("no answer"), undefined],
+        ] as const) {
+            const { handlers } = register({}, status);
+            const detail = await handlers.get("status-detail")?.({ sessionId: "ses-refused" });
+            expect((detail as { stillHolds?: string }).stillHolds).toBe(advice);
         }
     });
 

@@ -1183,6 +1183,20 @@ describe("createEidnaraCommandHandler", () => {
 
             expect(text).toContain("**Compaction:** disabled at plugin startup (a cause) ");
             expect(text).toContain("Session status is unavailable: daemon unavailable");
+            expect(text).not.toContain("set it again");
+        });
+
+        // The daemon says one text for a session of another folder and of another person, and so does the status.
+        it("says behind the daemon's refusal of the session what a user who took a name out can do", async () => {
+            const { run } = setup(() => {
+                throw new HostCallError("terminal", "start anew.", "session_unresolved");
+            });
+
+            const text = await answerOf(run("eidnara-status", "ses-refused"));
+
+            expect(text).toContain(
+                "Session status is unavailable: start anew. If you set a name (`principal` in your Eidnara configuration) earlier, set it again.",
+            );
         });
 
         const NOT_UP =

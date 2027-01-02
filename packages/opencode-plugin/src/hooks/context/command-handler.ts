@@ -8,7 +8,7 @@ import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
 import { beginAugmentationWait } from "../../shared/augmentation-wait";
-import { newNameLine } from "../../shared/changed-name";
+import { newNameLine, refusedStatusAdvice } from "../../shared/changed-name";
 import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
@@ -907,7 +907,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
                         reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
-                    statusError = error instanceof Error ? error.message : String(error);
+                    const message = error instanceof Error ? error.message : String(error);
+                    statusError = [message, refusedStatusAdvice(error) ?? []].flat().join(" ");
                 }
                 statusRead = rustStatus !== undefined;
                 const queue = statusRead ? await deps.moduleClient.captureQueue?.() : undefined;
