@@ -1,0 +1,8 @@
+# 0 before the offer: 12:52:58
+/data/tsw/tmp/h699.wuYfzp/proj2  directory: here  memories stored: 11  waiting: 1 (cli)
+# 1 after the offer, before the drop: 12:52:58
+/data/tsw/tmp/h699.wuYfzp/proj2  directory: here  memories stored: 11  waiting: 2 (cli)
+# 2 after mirel's drop-waiting and drop-waiting --yes in Pi: 12:53:32
+/data/tsw/tmp/h699.wuYfzp/proj2  directory: here  memories stored: 11  waiting: 2 (cli)
+# 3 after the host was handed the work and gave it back cancelled: 12:53:32
+/data/tsw/tmp/h699.wuYfzp/proj2  directory: here  memories stored: 11  waiting: 2 (cli)

@@ -1,0 +1,7 @@
+mirel > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"principal":"mirel","host_session":"g-o","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+mirel < {"request_id":"b-1","version":2,"handle":"0ecb31175ce910766f1bafc5fd8b9d499743c39c3e1330539f41bf83bf038b2b","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"mirel"}}
+mirel > {"capture":{"request_id":"c-2","handle":"0ecb31175ce910766f1bafc5fd8b9d499743c39c3e1330539f41bf83bf038b2b","deadline_ms":5000,"offer":{"parts":[{"id":"p31","by":"user","text":"Name each branch after its ticket cq14."}]}}}
+mirel < {"request_id":"c-2","outcome":"accepted"}
+mirel : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3628,"wait_us":25,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"c-2","outcome":"accepted","duration_us":4638,"wait_us":15}
+{"event":"input_ended"}

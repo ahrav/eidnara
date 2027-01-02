@@ -48,7 +48,22 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `run-j.ts`, `run-j.log` | what a `write_id` tells one person of another's write |
 | `run-k.ts`, `run-k.log` | a typed sentence that waits, and who is handed it as work |
 | `run-n.ts`, `run-n-offer*.log`, `run-n-work*.log`, `roads-phase10-drop.*`, `eidnara-projects-d2.txt` | a host's sentence that waits for mirel, her `drop-waiting` in Pi ("No message of this project in Pi … waits"), the host's work afterwards, and what `eidnara projects` prints of it: `waiting: 1 (cli)` |
+| `run-o.ts`, `run-o-offer.log`, `run-o-projects.txt`, `roads-phase12-drop.*`, `run-o-work.log` | the same in one order with a sentence of its own (cq14, host session `g-o`): `eidnara projects` reads `waiting: 1 (cli)` before the offer and `waiting: 2 (cli)` after it, after mirel's drop in Pi and after the host's work was handed back `cancelled` |
+| `roads-phase11-status.*` | `/eidnara-status` in mirel's Pi session beside the host's waiting sentence: no word of what waits |
 | `roads-phase8.*` | a reader who names nobody on the same daemon: none of the two people's own memories |
 | `roads-phase9-proto.*` | `show` with the second prototype built |
 | `run-m.ts`, `run-m.log`, `export-m.jsonl` | two sentences under one part id |
 | `roads-phase5.json`, `roads-phase6.json`, `roads-phase7.json` (with their logs), `run-l.ts`, `run-l.log`, `custody-pi-seen13-show.json`, `custody-pi13-show.log` | what `/eidnara-memory-mark show` says of a memory's source: a sentence that Pi captured, one that a host handed in through the gateway (as the user's, as another's words, as the assistant's), a note of the memory tool, a record that a gateway wrote or corrected, a seeded record of another lineage |
+
+## The prototypes on this branch, and what fails by design
+
+| Commit | What it changes | What was measured |
+| --- | --- | --- |
+| `535a727dbc` | four files of the plugins' search and `get`: a search's header ends `(for this user alone)` and `get` holds `"keptFor":"this user alone"` on the reader's own rows | marked rows in Pi: 0 of 3 and 0 of 2 on the tip, 3 of 3 and 2 of 2 with it; in OpenCode 0 of 3 and 0 of 1, then 3 of 3 and 1 of 1 |
+| `03ae86d23c` | `packages/opencode-plugin/src/shared/memory-show.ts`: `show` ends the answer for a sentence that a host handed in with what is known of its time, and no longer sends its reader to Pi's session file or to `opencode export` | its unit test: 60 pass and 1 fail on the tip's source, 61 pass with it; `roads-phase9-proto.json` holds the answers in Pi |
+
+Two tests fail by design and state a gap that no commit of this branch closes: "says in get that a memory is marked
+stale, as a search's answer says it" in `packages/e2e-tests/tests/custody-pi.test.ts` and in
+`packages/e2e-tests/tests/custody-opencode.test.ts`. `get-says-stale.patch` makes the Pi one pass and breaks three unit
+tests, so it stayed a patch. The live tests under `packages/e2e-tests/tests/` are no part of `bun run check:repo`,
+which passes on this branch.

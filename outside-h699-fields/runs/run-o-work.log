@@ -1,0 +1,9 @@
+mirel > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"principal":"mirel","host_session":"g-o","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+mirel < {"request_id":"b-1","version":2,"handle":"522cff40de6452a0cf57915441a1810a160507a9b11347e6bf6c06f6caea1ebd","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"mirel"}}
+work: {"outcome":"work","holds_cq14":true,"holds_cq13":false}
+mirel > {"capture":{"request_id":"c-3","handle":"522cff40de6452a0cf57915441a1810a160507a9b11347e6bf6c06f6caea1ebd","deadline_ms":5000,"result":{"work_id":"415e1172fcdad8e56485743b2e8db461","outcome":"cancelled"}}}
+mirel < {"request_id":"c-3","outcome":"taken"}
+mirel : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3602,"wait_us":24,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"c-2","outcome":"work","duration_us":6172,"wait_us":11}
+{"event":"answered","request_id":"c-3","outcome":"taken","duration_us":1659,"wait_us":8}
+{"event":"input_ended"}
