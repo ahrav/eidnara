@@ -1,0 +1,21 @@
+// A first run with no fault: start, one put, one read, and the sync calls the library saw.
+import { Scene, bound, put, short, sleep } from "./lib.ts";
+const root = process.argv[2];
+const sc = new Scene(root);
+const t0 = Date.now();
+const s = sc.start();
+console.log("start:", s.status, s.out.trim().slice(0, 300), s.err.trim().slice(0, 300), `${Date.now() - t0} ms`);
+console.log("daemon pid", sc.daemonPid());
+const g = await bound(sc, "A");
+sc.mark("put");
+const w = await g.write("W1", put("the quillfen marker lives in harbor one"));
+console.log("put:", JSON.stringify(w));
+const r = await g.read(w.key, w.revision);
+console.log("read:", JSON.stringify(r).slice(0, 300));
+await sleep(2500);
+sc.mark("end");
+await g.close();
+for (const l of sc.syncs()) console.log(l.role === "#" ? `# ${l.path}` : `${l.idx} ${l.role} ${l.call} ${l.result} ${l.size} ${l.path} ${l.note}`);
+const st = sc.stop();
+console.log("stop:", st.status, st.out.trim().slice(0, 200));
+process.exit(0);

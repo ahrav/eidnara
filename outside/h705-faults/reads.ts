@@ -1,0 +1,31 @@
+// The reads that a start makes of the two stores, by file: a rule is written, the daemon is ended by SIGKILL, and
+// the next start runs with the library writing down each read.
+import { Scene, bound, put, short, sleep } from "./lib.ts";
+const root = process.argv[2];
+const sc = new Scene(root);
+sc.start();
+const g = await bound(sc, "A");
+const w = await g.write("W1", put("the quillfen marker lives in harbor one"));
+await sleep(3500);
+await g.close();
+await sc.killAndWait();
+sc.forget();
+sc.rlog(true);
+sc.mark("begin");
+const s = sc.start();
+const h = await bound(sc, "B", "ws", { session: "s-2" });
+const r = await h.read(w.key, 1);
+const f = await h.find("quillfen");
+sc.mark("end");
+sc.rlog(false);
+console.log("put", short(w), "start", s.status, "read", short(r), "find", short(f));
+const all = sc.syncs();
+const from = all.findIndex((l) => l.role === "#" && l.path === "begin");
+const win = all.slice(from + 1).filter((l) => l.result === "r");
+const by: Record<string, number> = {};
+for (const l of win) by[`${l.role} ${l.call} ${l.path}`] = (by[`${l.role} ${l.call} ${l.path}`] ?? 0) + 1;
+console.log(JSON.stringify(by, null, 1));
+for (const l of win.filter((l) => /kernel\.sqlite/.test(l.path)).slice(0, 60)) console.log(`${l.idx} ${l.role} ${l.call} ${l.size} ${l.path} ${l.note}`);
+await h.close();
+sc.stop();
+process.exit(0);
