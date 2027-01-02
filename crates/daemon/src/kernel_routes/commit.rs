@@ -1831,6 +1831,7 @@ impl HandlerCore {
             gate: Arc::clone(&self.capture_commit_gate),
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
+            search: self.lifecycle_owner(),
         };
         let is_reference = matches!(
             *plan.operations,

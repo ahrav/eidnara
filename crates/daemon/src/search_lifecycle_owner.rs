@@ -351,9 +351,8 @@ impl SearchLifecycleOwner {
         *self.slice_tap.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(tap));
     }
 
-    /// Ends the slice loop's idle wait as a recorded request does, so a test meets the next slice at once.
-    #[cfg(feature = "test-support")]
-    pub fn wake_slices_for_test(&self) {
+    /// Ends the slice loop's idle wait as a recorded request does, for a caller that waits for what the next slice does.
+    pub fn wake_slices(&self) {
         self.requested.notify_one();
     }
 

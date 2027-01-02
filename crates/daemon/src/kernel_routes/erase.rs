@@ -29,6 +29,7 @@ use crate::memory_capture::{
     CommitGate, DeletedSessions, STATEMENT_DOMAIN_ID, approving_statement,
 };
 use crate::request_budget::SharedBudget;
+use crate::search_lifecycle_owner::SearchLifecycleOwner;
 use crate::search_replacement::selection::residue::built_from;
 
 pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
@@ -245,7 +246,7 @@ pub(super) fn settle(
     waiting.drop_starts(project, |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
-    let behind = consumer_behind(store, commit_seq, budget);
+    let behind = consumer_behind(store, commit_seq, waiting, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
     let emptied = |within| {
@@ -329,8 +330,17 @@ fn left_outside(
 /// failed.
 type ConsumerBehind = (i64, Option<ConsumerTipSnapshot>);
 
-/// Waits for the claim consumer to pass `commit_seq` as [`await_consumer`] does, on the store's own reads.
-fn consumer_behind(store: &KernelStore, commit_seq: i64, budget: &SharedBudget) -> ConsumerBehind {
+/// Waits for the claim consumer to pass `commit_seq` as [`await_consumer`] does, on the store's own reads. The consumer runs
+/// in the slices of the search lifecycle, which sleep five seconds between two, so they are woken ahead of the wait.
+fn consumer_behind(
+    store: &KernelStore,
+    commit_seq: i64,
+    waiting: &WaitingMessages,
+    budget: &SharedBudget,
+) -> ConsumerBehind {
+    if let Some(search) = &waiting.search {
+        search.wake_slices();
+    }
     let read = |budget: &_| store.capture_consumer_tip_within_budget(budget, CLAIM_CONSUMER);
     (commit_seq, await_consumer(read, commit_seq, budget))
 }
@@ -368,12 +378,14 @@ fn await_consumer(
 }
 
 /// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
-/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
+/// the messages for the sessions they came from, and the routes, which hold those that no pass has shown. Beside them
+/// stands the owner of the slices that the claim consumer runs in, where there is one.
 pub(super) struct WaitingMessages {
     pub(super) store: Option<Arc<MemoryStore>>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
     pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
+    pub(super) search: Option<Arc<SearchLifecycleOwner>>,
 }
 
 impl WaitingMessages {
@@ -527,7 +539,7 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         retired.chain(newest).fold(commit_seq, i64::max)
     };
-    let behind = consumer_behind(store, ended, budget);
+    let behind = consumer_behind(store, ended, waiting, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     answer(left_outside(
         store,
@@ -1066,6 +1078,7 @@ mod tests {
                 gate: Arc::clone(&gate),
                 held: Arc::default(),
                 routes: Arc::default(),
+                search: None,
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1266,6 +1279,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
+            search: None,
         };
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {
@@ -1319,6 +1333,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
+            search: None,
         };
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
@@ -1349,6 +1364,7 @@ mod tests {
             gate: Arc::default(),
             held: Arc::default(),
             routes: Arc::default(),
+            search: None,
         };
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();

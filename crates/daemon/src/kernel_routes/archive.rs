@@ -326,6 +326,7 @@ pub(crate) mod tests {
                 gate: Arc::clone(&gate),
                 held: Arc::new(Mutex::new(held)),
                 routes: Arc::default(),
+                search: None,
             };
             let cancel = CancelSignal::observing(CancellationToken::new());
             let longest = Some(Duration::from_secs(30));

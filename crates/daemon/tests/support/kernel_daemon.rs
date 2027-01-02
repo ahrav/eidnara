@@ -461,7 +461,7 @@ impl KernelDaemon {
             owner.tap_slice_events_for_test(tap);
             *held_slice = Some(release);
         }
-        owner.wake_slices_for_test();
+        owner.wake_slices();
         let find = tokio::time::timeout(Duration::from_secs(120), finds.recv()).await;
         let find =
             find.unwrap_or_else(|_| panic!("no slice found it: {:?}", owner.lifecycle_record()));

@@ -1,5 +1,6 @@
-//! The files that the claim materializer published from a record. The daemon of these tests runs no claim maintenance;
-//! each test runs the production materializer on the daemon's store, as the search lifecycle's owner does.
+//! The files that the claim materializer published from a record. The daemon of these tests runs no claim maintenance, but
+//! for the one of them that says so; each other test runs the production materializer on the daemon's store, as the search
+//! lifecycle's owner does.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
@@ -15,7 +16,7 @@ use daemon::claim_sources::{
 use daemon::dispatch::PreparedOutcome;
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{egress_request, ingest_request, intent, sha256_hex};
-use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
+use daemon::search_lifecycle_owner::{CLAIM_SLICE_BOUNDS, SLICE_IDLE, SliceEvent};
 use kernel::{
     ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest, CommitIntent,
     CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProjectScope,
@@ -24,9 +25,12 @@ use kernel::{
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use super::delete::delete;
 use super::route::{write, write_within};
 use super::scene::*;
-use super::support::kernel_daemon::{KernelDaemon, SESSION, commit_request, retire_decision};
+use super::support::kernel_daemon::{
+    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision,
+};
 use super::support::query_route::commit_bounds;
 
 pub const OBJECTS: &str = "eidnara/context/kernel/artifacts/objects";
@@ -160,6 +164,37 @@ pub fn put_back(kept: rusqlite::Connection) {
                         (SELECT observation_payload FROM payloads_kept k
                          WHERE k.object_id=observations.object_id);";
     kept.execute_batch(put_back).unwrap();
+}
+
+/// An erase and a delete have the claim consumer run behind their commit. It runs in the slices of the search lifecycle,
+/// which run here and have just gone to sleep for five seconds, and each answer is `done` well ahead of their end. Rejects an
+/// erase that waits for the consumer's next turn.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_erase_has_the_sleeping_claim_consumer_run_at_once() {
+    let options = StartOptions {
+        claim_sources: true,
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
+    let owner = daemon.handler().search_lifecycle().expect("the slices run");
+    let (sleeps, mut asleep) = tokio::sync::mpsc::unbounded_channel();
+    owner.tap_slice_events_for_test(move |event| {
+        if matches!(event, SliceEvent::Idle) {
+            let _ = sleeps.send(());
+        }
+    });
+    for (key, operation) in [("erase", erase("note")), ("delete", delete())] {
+        let note = insert(if key == "erase" { "note" } else { "other" }, key);
+        write(&daemon, &format!("{key}-note"), vec![note]).await;
+        while asleep.try_recv().is_ok() {}
+        owner.wake_slices();
+        asleep.recv().await.expect("the loop runs");
+        let begun = Instant::now();
+        let answer = write_within(&daemon, key, operation, 30_000).await;
+        assert_eq!(answer["erase"], done(), "{key}: {answer}");
+        let took = begun.elapsed();
+        assert!(took < SLICE_IDLE.mul_f32(0.8), "{key}: {took:?}");
+    }
 }
 
 /// Erases the record `object_id` and runs the claim consumer past the erase, until the erase answers `done`.
