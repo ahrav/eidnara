@@ -1187,6 +1187,53 @@ async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_sta
     assert_ended(&daemon, &message, &text);
 }
 
+/// A project is bound by a link above a directory that is gone. What its sessions stored while the directory stood is under
+/// the directory's own name: the erase ends the message there that says the memory's words, and cuts the session's stored
+/// text. Rejects an erase that goes by the bound name alone and answers `done`.
+#[tokio::test]
+async fn an_erase_reaches_what_stands_under_the_own_name_of_a_gone_directory() {
+    let daemon = start_opencode().await;
+    let scratch = tempfile::tempdir().unwrap();
+    let above = std::fs::canonicalize(scratch.path()).unwrap();
+    std::fs::create_dir(above.join("real")).unwrap();
+    std::os::unix::fs::symlink(above.join("real"), above.join("link")).unwrap();
+    let (own, bound) = (above.join("real/own"), above.join("link/own"));
+    let route = daemon.bind_root_as(9, &bound, "opencode").await;
+    let (store, said) = (daemon.store(), prose("said", 12));
+    let send = async |key: &str, operation: Value| {
+        let request = commit_request(&bound, key, key, vec![operation]);
+        daemon.call_on(route, request).await
+    };
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    assert_eq!(send("note", note).await["state"]["kind"], "available");
+    let text = format!("We say: {said}");
+    let message = capture(&store, &own, "msg", &text, now_ms());
+    let memory = daemon.memory_store().unwrap();
+    let stored = format!(
+        "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses-gone','{}',1);
+         INSERT INTO tags(session_id,tag_number,block_id,kind,token_count,created_at_ms,source_bytes)
+         VALUES ('ses-gone',1,'msg#0','message',9,1,CAST('{text}' AS BLOB))",
+        own.display()
+    );
+    let direct = Connection::open(daemon.data_home().join(MEMORY_STORE)).unwrap();
+    direct.execute_batch(&stored).unwrap();
+    let at_work = memory.begin_pass(&bound);
+    send("erase", erase("note")).await;
+    materialize(&store);
+    assert_eq!(
+        send("erase", erase("note")).await["erase"]["state"],
+        "pending"
+    );
+    drop((at_work, memory));
+    send("erase", erase("note")).await;
+    materialize(&store);
+    assert_eq!(send("erase", erase("note")).await["erase"], done());
+    assert!(descriptor_of(&store, &message).is_none() && !published(&daemon, &text));
+    let kept = "SELECT CAST(source_bytes AS TEXT) FROM tags WHERE session_id='ses-gone'";
+    let kept = direct.query_row(kept, [], |row| row.get::<_, String>(0));
+    assert_eq!(kept.as_deref(), Ok("[redacted:operator]"));
+}
+
 /// A consumer that is behind keeps the file of a message that the erase ended, and the first maintenance pass behind its step
 /// takes the file, with no repeat of the erase. Rejects a pass that leaves it to the collector's grace.
 #[tokio::test]

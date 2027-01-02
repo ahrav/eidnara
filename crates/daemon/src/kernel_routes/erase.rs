@@ -133,9 +133,14 @@ fn stored_texts(
     Ok(Some([texts, masked].concat()))
 }
 
+/// The project, and the one of the directory's own name that its sessions and sources can stand under.
+fn names(project: &ProjectBinding) -> impl Iterator<Item = &ProjectBinding> {
+    std::iter::once(project).chain(project.named.as_deref())
+}
+
 /// Whom the rows under the scope `scope_id` of the project are served to, by the terms of the scope: the root of the sessions,
 /// as the Memory Store keeps it, and their capture queues. They are the project's, or those of each person that the rows are
-/// kept for.
+/// kept for, and the same of the directory's own name where that is another ([`ProjectBinding::named`]).
 fn readers(
     envelope: &Envelope<'_>,
     project: &ProjectBinding,
@@ -143,22 +148,23 @@ fn readers(
 ) -> Result<Vec<(String, String)>, KernelError> {
     let terms = scope_id.map(|id| envelope.scope_terms(id)).transpose()?;
     let terms = terms.flatten().unwrap_or_default();
-    let (root, digest) = (project.root(), project.digest());
     let text = |root: &Path| root.to_string_lossy().into_owned();
     let Some(term) = terms.iter().find(|term| term.dimension == "entity") else {
-        return Ok(vec![(text(root), digest.to_owned())]);
+        let of = |it: &ProjectBinding| (text(it.root()), it.digest().to_owned());
+        return Ok(names(project).map(of).collect());
     };
     let persons = (term.exact_value.iter()).chain(term.set_values.iter().flatten());
-    let of = |person: &String| {
-        (
-            text(&marked_root(root, person)),
-            format!("{digest}:{person}"),
-        )
+    let of = |person: &'_ String| {
+        let person = person.clone();
+        names(project).map(move |it| {
+            let root = text(&marked_root(it.root(), &person));
+            (root, format!("{}:{person}", it.digest()))
+        })
     };
-    let readers = Vec::from_iter(persons.map(of));
+    let readers = Vec::from_iter(persons.flat_map(of));
     // A term that names nobody tells no reader.
-    let names = !readers.is_empty();
-    names.then_some(readers).ok_or(KernelError::InvalidInput)
+    let is_named = !readers.is_empty();
+    is_named.then_some(readers).ok_or(KernelError::InvalidInput)
 }
 
 /// What the erase of the decisions `ids` will owe, without those whose text was overwritten.
@@ -521,11 +527,16 @@ fn erase_member(
 /// The newest commit that ended a source message of the project for an erase. Where that cannot be read no projection is known
 /// to be clean.
 fn ended_last(store: &KernelStore, project: &ProjectBinding) -> i64 {
-    let under = source_capture::erased_under(project.digest());
     let newest = store.preview(Instant::now() + READ_WAIT, |preview| {
-        preview.newest_commit_under(source_capture::PRODUCER, &under)
+        let newest = names(project).map(|it| {
+            let under = source_capture::erased_under(it.digest());
+            preview.newest_commit_under(source_capture::PRODUCER, &under)
+        });
+        newest.collect::<Result<Vec<_>, _>>()
     });
-    newest.map_or(i64::MAX, |(_, newest)| newest.unwrap_or(0))
+    newest.map_or(i64::MAX, |(_, newest)| {
+        newest.into_iter().flatten().max().unwrap_or(0)
+    })
 }
 
 /// Clears what the overwritten `decisions` left outside their rows, those of one record or of the `whole` project, and names
@@ -967,10 +978,14 @@ fn clear_claims(
             (deadline, stopped),
         )?);
     }
-    let under = source_capture::erased_under(project.digest());
     let (_, messages) = store.preview(Instant::now() + READ_WAIT, |preview| {
-        preview.artifacts_ended_under(source_capture::PRODUCER, &under)
+        let ended = names(project).map(|it| {
+            let under = source_capture::erased_under(it.digest());
+            preview.artifacts_ended_under(source_capture::PRODUCER, &under)
+        });
+        ended.collect::<Result<Vec<_>, _>>()
     })?;
+    let messages = Vec::from_iter(messages.into_iter().flatten());
     digests.extend(messages.iter().cloned());
     let mut held = BTreeSet::new();
     for digest in digests {

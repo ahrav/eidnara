@@ -90,19 +90,15 @@ impl MemoryStore {
         self.passes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Waits until each pass over the project of `root` that began ahead of this call has ended. Answers `false` where `until`
+    /// Waits until each pass over the project of `root`, or over one whose directory is gone and had that name, that began ahead of this call has ended. Answers `false` where `until`
     /// ends the wait.
     pub fn await_passes(&self, root: &str, (deadline, stopped): Until<'_>) -> bool {
         let deadline = deadline.min(Instant::now() + PASSES_END_WITHIN);
         let root = of_person(root).0;
-        let is_of_project = |pass: &&Weak<str>| pass.upgrade().is_some_and(|at| *at == *root);
-        let mut ahead: Vec<_> = self
-            .passes()
-            .0
-            .iter()
-            .filter(is_of_project)
-            .cloned()
-            .collect();
+        let leads_there = |at: &str| at == root || *crate::lineage_root(at) == *Path::new(root);
+        // A file system can wait, and each pass begins under the lock.
+        let mut ahead = self.passes().0.clone();
+        ahead.retain(|pass| pass.upgrade().is_some_and(|at| leads_there(&at)));
         loop {
             ahead.retain(|pass| pass.strong_count() > 0);
             if ahead.is_empty() || stopped() || Instant::now() >= deadline {
