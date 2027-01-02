@@ -11,14 +11,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
+    BindBody, BindRequest, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
     HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
     Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
 };
 use serde::Serialize;
 
-use crate::identity::maps;
-use crate::{Cause, Daemon, Gateway, Received, word};
+use crate::identity::{Identity, maps};
+use crate::{Cause, Daemon, Gateway, GatewayConfig, Received, word};
 
 /// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,9 +65,10 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// those it asks for); the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
-/// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
-/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
-/// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
+/// `duration_us`, `wait_us`, `request_id` when available, `message` on the line of a Bind answered `bound` whose directory
+/// lies below the root that it took, `data_root` on that of each Bind answered `bound`, which is the path of
+/// [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on the
+/// line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -81,9 +82,7 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 ///
 /// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read, or `write`
 /// that reads its pair, whose request for a page the daemon does not take, `serve` logs one `another_build` event, whose
-/// `message` says what to do. It logs that event once. Behind the line of a bound Bind whose directory lies below its root
-/// and has memories under its own path, it logs one `folder_memory_not_served` with their number, `memories`, where the
-/// daemon gave that in time. The Bind asks for it ahead of its answer, so `duration_us` holds the time.
+/// `message` says what to do. It logs that event once.
 ///
 /// A failed write or flush of `log` is ignored; a failed read of `input`, or a failed write or flush of `output`,
 /// ends `serve` with its error, with no `answered` line for that answer and no final event.
@@ -181,9 +180,9 @@ async fn respond<D: Daemon>(
         let mut line = Note::answered(&answered, took, waited);
         let root = gateway.config.data_root.as_deref();
         line.data_root = root.filter(|_| answered.outcome == "bound");
+        line.message = below_root(&answered, &gateway.config);
         note(log, &line);
         note_another_build(gateway, log);
-        note_folder_memories(gateway, log);
     }
     gateway.close_ended().await;
     written
@@ -201,15 +200,6 @@ pub(crate) fn note_another_build<D: Daemon>(gateway: &mut Gateway<D>, log: &mut 
                 ..Note::event("another_build")
             },
         );
-    }
-}
-
-/// Writes the log's one `folder_memory_not_served` event, which names no path.
-pub(crate) fn note_folder_memories<D: Daemon>(gateway: &mut Gateway<D>, log: &mut impl Write) {
-    if let Some(memories) = gateway.take_folder_memories() {
-        let message = "The mapped directory lies below its project's root, and memories are stored under its own path that this binding does not reach. A gateway started with --own-root and that directory serves that project, as its own people, memory switch and archive allow.";
-        let line = serde_json::json!({"event": "folder_memory_not_served", "memories": memories, "message": message});
-        note(log, &line);
     }
 }
 
@@ -432,6 +422,8 @@ pub(crate) struct Answered {
     form: Option<&'static str>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
+    /// A Bind that was answered `bound`.
+    bound: Option<BindRequest>,
 }
 
 impl Answered {
@@ -448,9 +440,20 @@ impl Answered {
             cause: None,
             form: None,
             mapped: None,
+            bound: None,
         })
     }
 }
+
+/// The `message` on the log's line of a Bind answered `bound` whose directory lies below the root that it took. It is looked
+/// up behind the answer.
+pub(crate) fn below_root(answered: &Answered, config: &GatewayConfig) -> Option<&'static str> {
+    let identity = Identity::of(answered.bound.as_ref()?).ok()?;
+    identity.root_above(config).map(|_| BELOW_ROOT)
+}
+
+/// It names no path.
+const BELOW_ROOT: &str = "This binding serves the memory of the root above the mapped directory. What is kept for the directory by itself, as from before a .git stood above it, is counted by `eidnara-host workspace show --workspace any --own-root <directory>` and served by a gateway that is started with --own-root <directory>.";
 
 /// The refusal of a line that version 1 does not define.
 #[derive(Serialize)]
@@ -581,11 +584,13 @@ pub(crate) async fn answer<D: Daemon>(
                     (*refusal == Refusal::MalformedRequest).then_some(Fault::PRINCIPAL_HOLDS_NUL),
                 ),
             };
+            let is_bound = outcome == "bound";
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered {
                 fault,
                 cause,
                 mapped: Some(maps(&request)),
+                bound: is_bound.then_some(request),
                 ..answered
             })
         }
@@ -618,7 +623,7 @@ pub(crate) async fn answer<D: Daemon>(
 pub(crate) struct Note<'a> {
     event: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    message: Option<&'static str>,
+    pub(crate) message: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) request_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]

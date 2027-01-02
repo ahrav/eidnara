@@ -5,8 +5,6 @@
 
 use std::path::{Path, PathBuf};
 
-use std::sync::atomic::Ordering;
-
 use portable_contract::{BindRequest, ReachRequest, ReachSource, Request};
 use portable_gateway::{Gateway, OwnRoot, SeedStanding, WorkspaceShow, seed_as};
 use serde_json::{Value, json};
@@ -16,7 +14,7 @@ use super::process::run;
 use super::reach::{bind_of, complete};
 use super::scripted::{find_request, read_request};
 use super::write_effects::{Writer, correct, pair_of, put, retire, writing};
-use super::{Daemon, ScriptedHost, bind_request, decoded, find, handle_of, serve_all, start};
+use super::{Daemon, bind_request, decoded, find, handle_of, serve_all, start};
 use crate::support::gateway_process::{ended, workspace_command};
 
 /// The six statements that the folder kept while it was a project by itself, in the order of their bytes. These and each
@@ -45,6 +43,20 @@ fn mapped(version: u32, directory: &Path) -> BindRequest {
         bind_request("b-1", &[version], "ws-folder", "alice"),
         directory,
     )
+}
+
+/// A `reach` that maps the alias `folder` to the project of a session in `directory`.
+fn reaching(handle: &str, directory: &Path) -> ReachRequest {
+    ReachRequest {
+        request_id: "h-1".to_owned(),
+        handle: handle.to_owned(),
+        sources: vec![ReachSource {
+            source: "folder".to_owned(),
+            workspace: "any".to_owned(),
+            directory: Some(directory.to_str().unwrap().to_owned()),
+            existing_project: true,
+        }],
+    }
 }
 
 /// Stores `text` in the project of `directory` in the name of `principal`, and returns its key.
@@ -104,7 +116,7 @@ async fn read(gateway: &Gateway, handle: &str, source: &str, key: &str) -> Value
 /// A gateway that the operator started with `own_root` as a root of its own, or with none.
 fn gateway_with(daemon: &Daemon, own_root: Option<&Path>) -> Gateway {
     let own_root = own_root.map(|it| OwnRoot::new(it.to_str().unwrap()).unwrap());
-    let config = daemon.config().with_own_root(own_root);
+    let config = daemon.config().with_own_root(own_root, false);
     Gateway::new(config).with_clock(start)
 }
 
@@ -167,18 +179,8 @@ async fn a_reach_maps_the_folder_beside_the_checkout() {
     let mut gateway = gateway_with(&daemon, Some(&folder));
     let bind = mapping(bind_of("ws-own", &["folder"]), &above);
     let handle = handle_of(&gateway.bind(&bind).await);
-    let entry = ReachSource {
-        source: "folder".to_owned(),
-        workspace: "any".to_owned(),
-        directory: Some(folder.to_str().unwrap().to_owned()),
-        existing_project: true,
-    };
-    let reach = ReachRequest {
-        request_id: "h-1".to_owned(),
-        handle: handle.clone(),
-        sources: vec![entry],
-    };
-    let answer = serde_json::to_value(gateway.reach(&reach).await).unwrap();
+    let answer = gateway.reach(&reaching(&handle, &folder)).await;
+    let answer = serde_json::to_value(answer).unwrap();
     assert_eq!(answer["outcome"], "reached", "{answer}");
     assert_eq!(texts_of(&gateway, &handle, "memory").await, [CHECKOUTS]);
     assert_eq!(texts_of(&gateway, &handle, "folder").await, KEPT);
@@ -249,126 +251,94 @@ async fn a_write_in_a_folder_of_its_own_stays_there() {
     assert_eq!(root.found("ledger").await.len(), 2);
 }
 
-/// A folder whose real path came to lead to another checkout since the operator named it is refused, to a Bind and to an
-/// act of `workspace`, and that checkout's memory is given to neither. Rejects an own root that is one more candidate in
-/// the search for a `.git`: where it no longer fits, the search goes on to a project that nobody named.
+/// Once the real path of the named folder leads to another checkout, a Bind and an entry of a `reach` that are spelled by it
+/// are refused, and an act of `workspace` also where the name that the operator gave was a link that leads there since. That
+/// checkout's memory is given to none of them, and the folder above is bound as before. Rejects an own root that is one more
+/// candidate in the search for a `.git`: where it no longer fits, the search goes on to a project that nobody named.
 #[tokio::test]
 async fn a_folder_that_came_to_lead_elsewhere_is_refused() {
     let daemon = Daemon::start().await;
-    let (_, folder, _) = grown(&daemon, "grown").await;
+    let (above, folder, _) = grown(&daemon, "grown").await;
     let (_, other, _) = grown(&daemon, "other").await;
-    let own_root = OwnRoot::new(folder.to_str().unwrap());
-    let config = daemon.config().with_own_root(own_root);
-    std::fs::rename(&folder, folder.with_file_name("moved")).unwrap();
-    std::os::unix::fs::symlink(&other, &folder).unwrap();
-    let bind = mapped(2, &folder);
-    assert_eq!(texts(&daemon, None, &bind).await, [CHECKOUTS]);
-    let answer = Gateway::new(config.clone()).bind(&bind).await;
-    let answer = serde_json::to_value(answer).unwrap();
-    assert_eq!(answer["refusal"], "directory_unresolved", "{answer}");
+    let (link, lead) = (
+        above.join("link"),
+        std::os::unix::fs::symlink::<&Path, &Path>,
+    );
+    lead(&folder, &link).unwrap();
+    let named = |path: &Path| OwnRoot::new(path.to_str().unwrap()).unwrap();
+    let plain = daemon.config().with_own_root(Some(named(&folder)), false);
+    let alone = daemon.config().with_own_root(Some(named(&link)), true);
     let show = WorkspaceShow {
         workspace: "any".to_owned(),
-        directory: bind.directory,
+        directory: Some(link.to_str().unwrap().to_owned()),
     };
+    assert!(show.send(&alone).await.is_ok());
+    std::fs::remove_file(&link).unwrap();
+    lead(&other, &link).unwrap();
     assert!(show.send(&daemon.config()).await.is_ok());
-    let refused = show.send(&config).await.err();
+    let refused = show.send(&alone).await.err();
     assert_eq!(refused.as_deref(), Some("directory_unresolved"));
+
+    std::fs::create_dir(other.join("src")).unwrap();
+    std::fs::rename(&folder, folder.with_file_name("moved")).unwrap();
+    lead(&other, &folder).unwrap();
+    let mut gateway = Gateway::new(plain.clone());
+    let bind = mapping(bind_of("ws-own", &["folder"]), &above);
+    let handle = handle_of(&gateway.bind(&bind).await);
+    for spelled in [folder.clone(), folder.join("src"), folder.join("../api")] {
+        let bind = mapped(2, &spelled);
+        assert_eq!(texts(&daemon, None, &bind).await, [CHECKOUTS]);
+        let answer = Gateway::new(plain.clone()).bind(&bind).await;
+        let answer = serde_json::to_value(answer).unwrap();
+        assert_eq!(answer["refusal"], "directory_unresolved", "{answer}");
+        let answer = gateway.reach(&reaching(&handle, &spelled)).await;
+        let answer = serde_json::to_value(answer).unwrap();
+        assert_eq!(answer["refusal"], "directory_unresolved", "{answer}");
+    }
 }
 
-/// The log says once, behind the line of the Bind, that the mapped folder has memories which the binding does not reach,
-/// how many, and the option's name; it names no path. The caller is told nothing of it: but for the handle the answer is
-/// the one that each other Bind has. The log says so of no Bind of the root, of a folder that kept nothing, of one in a
-/// gateway started with the option, or of one whose checkout turned memory off. Rejects a gateway that leaves the operator
-/// with a Find that is `complete` and lacks the six, one that says so at each Bind below a root or behind each line, and
-/// one that hands the number to the host.
+/// The line of a bound Bind whose directory lies below the root that it took tells the operator so, and how to count and to
+/// serve what is kept for the directory by itself; it names no path. No other line has it, that of a second Bind among
+/// them. The caller is told nothing: but for the handle each of these answers is the same. Rejects a gateway that leaves
+/// the operator with a Find that is `complete` and lacks the six, and one that says so to the host.
 #[tokio::test]
-async fn the_log_tells_an_operator_of_a_folders_memories_that_the_binding_does_not_reach() {
+async fn the_log_tells_an_operator_that_a_bind_took_the_root_above_its_folder() {
     let daemon = Daemon::start().await;
     let (above, folder, _) = grown(&daemon, "grown").await;
-    let empty = above.join("services/web");
-    std::fs::create_dir(&empty).unwrap();
-    let settings = above.join(".eidnara");
-    std::fs::create_dir(&settings).unwrap();
-    let mut told_all = Vec::new();
-    for (own_root, directory, memory, told) in [
-        (None, &folder, "{}", Some(6)),
-        (None, &above, "{}", None),
-        (None, &empty, "{}", None),
-        (Some(&*folder), &folder, "{}", None),
-        (None, &folder, r#"{"memory": {"enabled": false}}"#, None),
+    let mut all = Vec::new();
+    for (own_root, directory, told) in [
+        (None, &folder, true),
+        (None, &above, false),
+        (Some(&*folder), &folder, false),
+        (Some(&*folder), &above, false),
     ] {
-        std::fs::write(settings.join("eidnara.jsonc"), memory).unwrap();
         let mut gateway = gateway_with(&daemon, own_root);
         let requests = [(); 2].map(|()| Request::Bind(mapped(2, directory)));
         let (mut answers, log) = serve_all(&mut gateway, &requests).await;
         let handle = answers[0].as_object_mut().unwrap().remove("handle");
         assert!(handle.unwrap().is_string(), "{answers:?}");
         assert_eq!(answers[1]["refusal"], "already_bound", "{answers:?}");
-        told_all.push(answers);
-        let events: Vec<_> = log.iter().map(|line| &line["event"]).collect();
-        let Some(memories) = told else {
-            assert_eq!(events, ["answered", "answered", "input_ended"]);
-            continue;
+        all.push(answers);
+        let says: Vec<_> = log.iter().map(|line| line["message"].as_str()).collect();
+        let named = |message: &str| {
+            ["workspace show", "--own-root", "grown"].map(|it| message.contains(it))
         };
-        let line = "folder_memory_not_served";
-        assert_eq!(events, ["answered", line, "answered", "input_ended"]);
-        assert_eq!(log[1]["memories"], memories);
-        let said = log[1].to_string();
-        assert!(
-            said.contains("--own-root") && !said.contains("grown"),
-            "{said}"
+        assert_eq!(
+            says[0].map(named),
+            told.then_some([true, true, false]),
+            "{says:?}"
         );
+        assert_eq!(says[1..], [None, None], "{says:?}");
         gateway.close().await;
     }
-    assert!(told_all.iter().all(|it| *it == told_all[0]), "{told_all:?}");
+    assert!(all.iter().all(|answers| *answers == all[0]), "{all:?}");
 }
 
-/// The gateway asks for the folder's number on the one route of its binding and opens none for it, and a daemon that gives
-/// no number, or gives it late, costs the Bind a moment and the log its line, and nothing else. Rejects a second route,
-/// whose open would bring the folder's settings into the daemon and whose failed close would end the connection, and a
-/// Bind that waits for the number as long as for its route.
-#[tokio::test]
-async fn a_bind_asks_for_its_folders_number_on_its_own_route_and_does_not_hang_on_it() {
-    let host = ScriptedHost::start();
-    let scratch = std::fs::canonicalize(host.scratch.path()).unwrap();
-    let above = scratch.join("above");
-    let folder = above.join("services/api");
-    std::fs::create_dir_all(&folder).unwrap();
-    std::fs::create_dir(above.join(".git")).unwrap();
-    let number = json!({"state": {"kind": "available"}, "memories": 6, "kept_for_one_principal": 0,
-        "archive": {"state": "open"}});
-    let number = Some(number.to_string());
-    for (at, (gives, late)) in [(true, false), (false, false), (true, true)]
-        .into_iter()
-        .enumerate()
-    {
-        let told = gives && !late;
-        *host.script.shown.lock().unwrap() = number.clone().filter(|_| gives);
-        host.script.holds_folder.store(late, Ordering::SeqCst);
-        let mut gateway = Gateway::new(host.config());
-        let begun = std::time::Instant::now();
-        let bind = [Request::Bind(mapped(2, &folder))];
-        let (answers, log) = serve_all(&mut gateway, &bind).await;
-        assert!(begun.elapsed() < std::time::Duration::from_secs(3));
-        host.script.holds_folder.store(false, Ordering::SeqCst);
-        assert!(answers[0]["handle"].is_string(), "{answers:?}");
-        assert!(!gateway.lost());
-        assert_eq!(log.len(), if told { 3 } else { 2 }, "{log:?}");
-        assert_eq!(host.opens().len(), at + 1);
-        let sent = host.script.requests.lock().unwrap().pop().unwrap();
-        let root = (&sent["project_root"], &sent["folder"]);
-        assert_eq!(root, (&json!(above), &json!("services/api")));
-        gateway.close().await;
-    }
-}
-
-/// The program's own words: a tool server started with `--own-root` finds the folder's memory, and one without it tells of
-/// them on standard error alone. Each act of `workspace` with `--own-root` is done to the folder's memory and to none of
+/// The program's own words: a tool server started with `--own-root` finds the folder's memory, and one without it says on
+/// standard error alone that it took the root above, and replies as one whose Bind maps that root. Each act of `workspace` with `--own-root` is done to the folder's memory and to none of
 /// the checkout's, whose state and number stay. With `--directory` an erase answers as for a key never written, `show`
-/// counts the checkout's, and each of the others refuses a folder below the root, as they did. A tool server whose Bind
-/// maps the checkout beside the option does not start. Rejects an option that the program takes and does not hand on, for
-/// each of its places, one that an act reads as the checkout's directory, and a server of the checkout's memory under a
-/// launch that names the folder.
+/// counts the checkout's, and each of the others refuses a folder below the root, as they did. Rejects an option that the program takes and does not hand on, for
+/// each of its places, and one that an act reads as the checkout's directory.
 #[tokio::test]
 async fn the_program_takes_a_folder_as_a_root_of_its_own() {
     let daemon = Daemon::start().await;
@@ -384,28 +354,23 @@ async fn the_program_takes_a_folder_as_a_root_of_its_own() {
     let (bind, checkouts) = (launch(Path::new(folder)), launch(&above));
     let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_find",
         "arguments": {"query": "ledger", "sources": ["memory"], "limit": 9}}});
-    let served = |options: &[&str]| {
-        let args = [&["--tools", &bind], options].concat();
+    let replied = |bind: &str, options: &[&str]| {
+        let args = [&["--tools", bind], options].concat();
         let output = run(root, &args, format!("{call}\n").as_bytes());
-        let [out, log] = [output.stdout, output.stderr].map(|it| String::from_utf8(it).unwrap());
-        let reply: Value = serde_json::from_str(&out).unwrap();
-        let found: Value =
-            serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-        let count = found["results"].as_array().unwrap().len();
-        let members: Vec<_> = found.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(members, ["request_id", "results", "sources"]);
-        (count, log.contains("folder_memory_not_served"))
+        let log = String::from_utf8(output.stderr).unwrap();
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        (reply, log.contains("the root above the mapped directory"))
     };
-    assert_eq!(served(&[]), (1, true));
-    assert_eq!(served(&["--own-root", folder]), (6, false));
-    let output = run(root, &["--tools", &checkouts, "--own-root", folder], b"");
-    let log = String::from_utf8(output.stderr).unwrap();
-    assert_eq!(
-        (output.status.code(), output.stdout.len()),
-        (Some(3), 0),
-        "{log}"
-    );
-    assert!(log.contains(r#""outcome":"directory_unresolved""#), "{log}");
+    let served = |options: &[&str]| {
+        let (reply, _) = replied(&bind, options);
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        let found: Value = serde_json::from_str(text).unwrap();
+        found["results"].as_array().unwrap().len()
+    };
+    let (below, at_root) = (replied(&bind, &[]), replied(&checkouts, &[]));
+    assert_eq!((below.1, at_root.1), (true, false));
+    assert_eq!(below.0, at_root.0);
+    assert_eq!([served(&[]), served(&["--own-root", folder])], [1, 6]);
 
     let workspace_at = |act: &str, at: [&str; 2], rest: &[&str]| {
         let order = [&["--workspace", "any"], &at[..], rest].concat();
@@ -428,9 +393,14 @@ async fn the_program_takes_a_folder_as_a_root_of_its_own() {
     assert_eq!(status, 1, "{line}");
     assert!(line.contains("no memory of that workspace"), "{line}");
     assert_eq!(counts(), [open(1), open(6)]);
-    let (_, line, told) = workspace("erase-record", "--own-root", &erase);
-    assert!(line.contains("\"state\""), "{line} {told}");
-    assert_eq!(served(&["--own-root", folder]), (5, false));
+    // An erase and a delete end with status 1 where a part of them is left to do.
+    let ends = |(status, line, told): (i32, String, String), is_order: bool| {
+        let said: Value = serde_json::from_str(&line).unwrap();
+        let is_done = !is_order || said["state"] == "done";
+        assert_eq!(status, i32::from(!is_done), "{line} {told}");
+    };
+    ends(workspace("erase-record", "--own-root", &erase), true);
+    assert_eq!(served(&["--own-root", folder]), 5);
 
     let (file, operator) = (daemon.scratch.path().join("file"), ["--operator", "me"]);
     let (to, from) = (["--operator", "me", "--to"], ["--operator", "me", "--from"]);
@@ -443,8 +413,7 @@ async fn the_program_takes_a_folder_as_a_root_of_its_own() {
     ] {
         let (status, line, told) = workspace(act, "--directory", rest);
         assert_eq!((status, &*line), (1, ""), "{act} {told}");
-        let (_, line, told) = workspace(act, "--own-root", rest);
-        assert!(line.starts_with('{'), "{act} {told}");
+        ends(workspace(act, "--own-root", rest), act == "delete-memory");
         let left = (left, state.to_owned());
         assert_eq!(counts(), [open(1), left], "{act}");
     }
@@ -456,8 +425,9 @@ async fn the_program_takes_a_folder_as_a_root_of_its_own() {
     assert_eq!(counts(), [open(1), open(0)]);
 }
 
-/// A root of its own that does not stand, is no directory, or holds a `..`, ends the program with its usage. So does a
-/// second root beside it, also in the place of a value that was left out, and nothing is asked of a daemon then. Rejects
+/// A root of its own that does not stand, is no directory, holds a `..` or is longer than a Bind's directory can be, ends the
+/// program with its usage. So does a second root beside it, also in the place of a value that was left out. A tool server
+/// whose Bind comes to another root than the folder does not start, and asks no daemon. Rejects
 /// one that starts: its Bind would go by the `.git` above and serve the checkout's memory to a host whose operator named
 /// the folder; one that reads `link/..` as the system does where a Bind reads it by its spelling; and a delete whose
 /// operator is the word `--own-root`.
@@ -472,7 +442,8 @@ async fn the_program_refuses_a_root_of_its_own_that_it_cannot_take() {
     let paths = ["gone", "file", "link/..", "checkout/.."].map(|name| real.join(name));
     let paths = paths.iter().map(|path| path.to_str().unwrap());
     let no_path = "--own-root requires the absolute path of a directory";
-    for path in paths.chain(["", "."]) {
+    let long = format!("{}{}", folder.display(), "/".repeat(4096));
+    for path in paths.chain(["", ".", &long]) {
         let served = run(scratch.path(), &["--own-root", path], b"");
         let act = ["--workspace", "any", "--own-root", path];
         let shown = ended(workspace_command(scratch.path(), "show", &act));
@@ -481,19 +452,30 @@ async fn the_program_refuses_a_root_of_its_own_that_it_cannot_take() {
         assert!(told.contains(no_path), "{told}");
     }
     let folder = folder.to_str().unwrap();
-    let (any, once) = ("--workspace any --own-root", "--own-root stands once");
+    let (any, once) = ("--workspace|any|--own-root", "--own-root stands once");
     for (rest, why) in [
-        (format!("{any} {folder} --operator --own-root"), once),
-        (format!("{any} {folder} --directory {folder}"), once),
+        (format!("{any}|{folder}|--operator|--own-root"), once),
+        (format!("{any}|{folder}|--directory|{folder}"), once),
         (
-            format!("--workspace any --operator --own-root {folder}"),
+            format!("--workspace|any|--operator|--own-root|{folder}"),
             "--operator requires",
         ),
         (any.to_owned(), no_path),
     ] {
-        let rest: Vec<&str> = rest.split(' ').collect();
+        let rest: Vec<&str> = rest.split('|').collect();
         let (status, line, told) = ended(workspace_command(&real, "delete-memory", &rest));
         assert_eq!((status, &*line), (2, ""), "{rest:?} {told}");
         assert!(told.contains(why), "{rest:?} {told}");
     }
+    std::fs::create_dir(real.join("checkout/.git")).unwrap();
+    let bind = serde_json::to_value(Request::Bind(mapped(2, &real.join("checkout")))).unwrap();
+    let launch = ["--tools", &bind["bind"].to_string(), "--own-root", folder];
+    let served = run(&real, &launch, b"");
+    let log = String::from_utf8(served.stderr).unwrap();
+    assert_eq!(
+        (served.status.code(), served.stdout.len()),
+        (Some(3), 0),
+        "{log}"
+    );
+    assert!(log.contains(r#""outcome":"directory_unresolved""#), "{log}");
 }

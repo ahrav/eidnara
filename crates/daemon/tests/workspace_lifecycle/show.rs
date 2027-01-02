@@ -310,47 +310,6 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     );
 }
 
-/// A directory below the route's root is counted as the project that its own path is the root of, on the root's route and
-/// with no route of its own. A path that leads out of the root answers `project_mismatch`, and a route whose memory is off,
-/// here by an archive, is told nothing of the directory while its own project still reads its count.
-///
-/// Rejects a count of the root under the directory's name, a member that reaches a project outside of the root by `..`, by
-/// an absolute path or by a link, and a number that a route whose memory is off can learn of another project.
-#[tokio::test]
-async fn a_folder_below_the_root_is_counted_on_the_roots_route() {
-    let daemon = KernelDaemon::start().await;
-    let project = std::fs::canonicalize(daemon.project()).unwrap();
-    let (folder, elsewhere) = (project.join("deep/below"), tempfile::tempdir().unwrap());
-    std::fs::create_dir_all(&folder).unwrap();
-    std::os::unix::fs::symlink(elsewhere.path(), project.join("link")).unwrap();
-    write(&daemon, "note", vec![insert("note", "note")]).await;
-    let route = bind_as(&daemon, 8, &folder, "test", SESSION, None).await;
-    let rows = ["one", "two", "three"].map(|id| insert(id, id)).to_vec();
-    let written = daemon
-        .call_on(route, commit_request(&folder, "own", "own", rows))
-        .await;
-    assert_eq!(state_kind(&written), "available", "{written}");
-    let ask = async |folder: &str| {
-        let mut ask = route_request(METHOD, SESSION, &project);
-        ask["folder"] = json!(folder);
-        daemon.call(ask).await
-    };
-    assert_eq!(ask("deep/below").await, numbers(3, 0));
-    assert_eq!(ask("deep").await, numbers(0, 0));
-    assert_eq!(ask("").await, numbers(1, 0));
-    let refused = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
-    for outside in ["..", "deep/../..", "/", "link"] {
-        assert_eq!(ask(outside).await, refused("project_mismatch"), "{outside}");
-    }
-    let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
-    write(&daemon, "archive", vec![archive]).await;
-    for folder in ["deep/below", ".."] {
-        assert_eq!(ask(folder).await, refused("admission_policy"), "{folder}");
-    }
-    let own = daemon.call(route_request(METHOD, SESSION, &project)).await;
-    assert_eq!(own["memories"], 1, "{own}");
-}
-
 /// An answer without the numbers is its state alone: another project's root is refused ahead of the body, whose further
 /// member no answer names, and a scope that names a second project leaves the count unread. An unready Kernel is asked in
 /// `kernel_routes.rs`.

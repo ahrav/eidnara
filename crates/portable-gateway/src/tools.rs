@@ -25,7 +25,9 @@ use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 
 use crate::seed::present;
-use crate::serve::{Answered, Arrival, Note, Served, answer, note, note_another_build, refused};
+use crate::serve::{
+    Answered, Arrival, Note, Served, answer, below_root, note, note_another_build, refused,
+};
 use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
@@ -196,8 +198,9 @@ async fn bind<D: Daemon>(
     let bound = member("request_id").zip(member("handle"));
     // The rest of the answer names the workspace and the principal, which the log does not hold.
     answer.retain(|member, _| ["version", "capabilities", "versions"].contains(&member.as_str()));
-    let mapped = answered.mapped;
+    let (mapped, below) = (answered.mapped, below_root(&answered, &gateway.config));
     let mut answered = Note::answered(&answered, took, Duration::ZERO);
+    answered.message = below;
     if bound.is_none() {
         answered.request_id = None;
     }
@@ -209,7 +212,6 @@ async fn bind<D: Daemon>(
     };
     note(log, &launched);
     note_another_build(gateway, log);
-    crate::serve::note_folder_memories(gateway, log);
     Ok(bound)
 }
 

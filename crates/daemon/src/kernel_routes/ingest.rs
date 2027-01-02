@@ -618,7 +618,7 @@ fn finish_upload(store: &KernelStore, upload: Upload) -> FinishOutcome {
 
 /// The refusal of each upload step on a route whose memory is off, on a `cli` route too. It comes ahead of the upload's
 /// own state, so the steps of an upload begun under an earlier binding of the route are refused as well.
-pub(super) fn refused_with_memory_off(_: &SessionBinding) -> Option<PreparedOutcome> {
+fn refused_with_memory_off(_: &SessionBinding) -> Option<PreparedOutcome> {
     Some(state_only(KernelOutcome::invalid(
         InvalidReason::AdmissionPolicy,
     )))

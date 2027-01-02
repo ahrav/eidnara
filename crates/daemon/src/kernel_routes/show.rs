@@ -6,8 +6,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::ingest::refused_with_memory_off;
-use super::{InvalidReason, KernelOutcome, ProjectBinding, kernel_response, read_unit, state_only};
+use super::{InvalidReason, KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::dispatch::PreparedOutcome;
@@ -15,25 +14,18 @@ use crate::transform_unit::PassEntry;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ShowRequest {
-    /// A directory below the route's root, relative to it, whose own project is answered for in the place of the route's.
-    #[serde(default)]
-    folder: String,
-}
+struct ShowRequest {}
 
 impl HandlerCore {
-    /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds, but for a `folder`.
+    /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds.
     pub(crate) async fn handle_kernel_project_show(
         &self,
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
         let named = request["project_root"].clone();
-        let asks_folder = request.get("folder").is_some();
-        let off = |it: &_| asks_folder.then(|| refused_with_memory_off(it)).flatten();
-        let method = "kernel.project.show";
-        let bound = self.kernel_request_behind_switch(entry.route, request, method, off);
-        let (scope, ShowRequest { folder }) = match bound {
+        let bound = self.kernel_request(entry.route, request, "kernel.project.show");
+        let (scope, ShowRequest {}) = match bound {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -43,17 +35,10 @@ impl HandlerCore {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         read_unit(entry.runner, move |budget| {
-            let root = scope.project.root();
-            let project = match &*folder {
-                "" => scope.project.clone(),
-                folder => ProjectBinding::new(&root.join(folder)),
-            };
-            if !project.root().starts_with(root) {
-                return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
-            }
             let counted = scope.store.preview_within_budget(budget, |preview| {
-                let count = preview.count_project_decisions(project.scope(), MEMORY_DOMAIN_ID)?;
-                let archive = super::archive::state_in(preview, project.digest())?;
+                let project = scope.project.scope();
+                let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
+                let archive = super::archive::state_in(preview, scope.project.digest())?;
                 Ok((count, archive))
             });
             match counted {

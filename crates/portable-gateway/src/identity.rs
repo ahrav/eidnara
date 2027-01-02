@@ -10,22 +10,23 @@ use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 
-/// A directory that the operator named as the root of a project, by its real path, which a Bind of the same words maps.
+/// A directory that the operator named as the root of a project: its real path as the name led to it then.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OwnRoot(pub(crate) PathBuf);
+pub struct OwnRoot(PathBuf);
 
 impl OwnRoot {
-    /// `None` where `named` is no absolute path of a directory, where its real path is not UTF-8, and where it holds a
-    /// `..`, which a Bind takes off the spelling and the system follows behind a link.
-    pub fn new(named: &str) -> Option<Self> {
+    /// Refuses what is no directory by its absolute path, in the words behind the option's name. A `..` is refused too: a
+    /// Bind takes it off the spelling, and the system follows it behind a link.
+    pub fn new(named: &str) -> Result<Self, &'static str> {
+        let fits = named.len() <= portable_contract::MAX_DIRECTORY_BYTES;
         let is_plain = named.starts_with('/') && named.split('/').all(|part| part != "..");
-        let real = std::fs::canonicalize(named).ok()?;
-        (is_plain && real.is_dir() && real.to_str().is_some()).then_some(Self(real))
-    }
-
-    /// The directory's real path, which is UTF-8.
-    pub fn path(&self) -> &Path {
-        &self.0
+        let real = (fits && is_plain).then(|| std::fs::canonicalize(named).ok());
+        (real.flatten())
+            .filter(|real| real.is_dir() && real.to_str().is_some())
+            .map(Self)
+            .ok_or(
+                "requires the absolute path of a directory, of at most 4096 bytes and without `..`",
+            )
     }
 }
 
@@ -190,12 +191,13 @@ impl<'a> Identity<'a> {
         }
     }
 
-    /// The real path of a mapped directory and the root that it is mapped to, where the first lies below the second.
-    pub(crate) fn below_root(&self, config: &GatewayConfig) -> Option<(PathBuf, PathBuf)> {
+    /// The root that a mapped directory is mapped to, where the directory's real path lies below it.
+    pub(crate) fn root_above(&self, config: &GatewayConfig) -> Option<PathBuf> {
         let Statement::Mapped(directory) = self.statement else {
             return None;
         };
-        real_and_root(directory, config).filter(|(real, root)| real != root)
+        let (real, root) = real_and_root(directory, config)?;
+        (real != root).then_some(root)
     }
 
     /// The internal session of the workspace, the principal and the host session.
@@ -218,9 +220,9 @@ impl<'a> Identity<'a> {
     }
 
     /// The root the daemon's route is opened with, or Bind's refusal for the identity: `reserved_path_present` or
-    /// `directory_unresolved`.
+    /// `directory_unresolved`, the second also for another root than the one that the operator named alone.
     pub(crate) fn resolved(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
-        match self.statement {
+        let root = match self.statement {
             Statement::Mapped(directory) => {
                 mapped_root(directory, config).ok_or(Refusal::DirectoryUnresolved)
             }
@@ -228,7 +230,12 @@ impl<'a> Identity<'a> {
                 Err(Refusal::ReservedPathPresent)
             }
             Statement::Unmapped => Ok(unmapped_root(self.workspace)),
-        }
+        }?;
+        let alone = config.own_root.as_ref().filter(|_| config.own_root_alone);
+        let is_other = alone.is_some_and(|own| own.0 != root);
+        (!is_other)
+            .then_some(root)
+            .ok_or(Refusal::DirectoryUnresolved)
     }
 }
 
@@ -242,12 +249,10 @@ impl<'a> Identity<'a> {
 /// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
 /// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
 /// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
-/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry, and where
-/// its real path has become the way to another directory since, a Bind of that path is given no other project's root.
+/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry, and once
+/// its real path leads elsewhere, no directory that is spelled by it is mapped.
 fn mapped_root(directory: &Path, config: &GatewayConfig) -> Option<PathBuf> {
-    let (_, root) = real_and_root(directory, config)?;
-    let is_own = (config.own_root.as_ref()).is_some_and(|own| own.0 == directory);
-    (!is_own || root == directory).then_some(root)
+    real_and_root(directory, config).map(|(_, root)| root)
 }
 
 /// The real path of `directory` and the root of [`mapped_root`], or `None` where that gives none.
@@ -262,11 +267,15 @@ fn real_and_root(directory: &Path, config: &GatewayConfig) -> Option<(PathBuf, P
         }
     }
     let real = std::fs::canonicalize(&lexical).ok()?;
+    let own_root = config.own_root.as_ref().map(|own| &*own.0);
+    let named = own_root.filter(|own| lexical.starts_with(own));
+    if named.is_some_and(|own| std::fs::canonicalize(own).ok().as_deref() != Some(own)) {
+        return None;
+    }
     if !real.is_dir() {
         return None;
     }
     real.to_str()?;
-    let own_root = config.own_root.as_ref().map(|own| &*own.0);
     let root = real
         .ancestors()
         .find(|candidate| own_root == Some(*candidate) || candidate.join(".git").exists())

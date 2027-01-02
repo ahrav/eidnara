@@ -2234,19 +2234,19 @@ says so.
 - On builds that support it, the operator can start a gateway with `--own-root <directory>`, and that directory is then a
   project's root for this gateway, as if it held a `.git` entry. It is the operator's word alone: no request gives it and
   no answer tells of it. What this document says of a mapped Bind and of the project that the product's integrations use
-  describes a gateway started without the option, since the integrations do not read it. A Bind, or an entry of a `reach`, that maps the directory, or one below it with no nearer
-  `.git`, reaches the project at the directory's own real path and nothing of a checkout above it. It is one project like
-  any other, with its own memory, principals, receipts and workspace identity. So a host reaches what was kept for a
-  plain folder before a `.git` came to stand above it, and where a Bind maps the checkout and a `reach` the folder, one
-  gateway serves both, each under its own source. A project file of the checkout above it that turns memory off turns it
-  off for the directory too. That file counts as it reads when the binding is made: one that gives no JSON object turns
-  memory off, an absent one sets nothing and is not looked for twice, and no earlier version stands in for it. In the
-  gateway's tool mode a launch whose Bind does not come to the directory is refused with `directory_unresolved`. An
-  operator gives the `eidnara-host workspace` commands the same word in the place of `--directory`; where this document
-  speaks of such a command with or without `--directory`, one with `--own-root` has a directory. Without the option each
-  Bind and each command reaches what it did. Where the directory of a Bind lies below the root that it took, and memories
-  are stored under the directory's own path, the gateway's log says so behind the Bind, with their number, if the daemon
-  counted them in time; it asks nothing of this for an entry of a `reach`. The pinned build does not have the option.
+  describes a gateway started without the option, since the integrations do not read it. A Bind, or an entry of a
+  `reach`, that maps the directory, or one below it with no nearer `.git`, reaches the project at the directory's own
+  real path and nothing of a checkout above it. It is one project like any other, with its own memory, principals,
+  receipts and workspace identity. So a host reaches what was kept for a plain folder before a `.git` came to stand above
+  it, and where a Bind maps the checkout and a `reach` the folder, one gateway serves both, each under its own source. A
+  project file of the checkout above it that turns memory off turns it off for the directory too. That file counts as it
+  reads when the Bind or the `reach` maps the directory: one that gives no JSON object turns memory off, an absent one
+  sets nothing, and no earlier version stands in for it. In the gateway's tool mode a launch whose Bind comes to another
+  root is refused with `directory_unresolved`. An operator gives the `eidnara-host workspace` commands the same word in
+  the place of `--directory`; where this document speaks of such a command with or without `--directory`, one with
+  `--own-root` has a directory. Without the option each Bind and each command reaches what it did, and where the
+  directory of a bound Bind lies below the root that it took, the gateway's log says so and names the option. The pinned
+  build does not have the option.
 - The gateway connects to a daemon that already runs. It never starts a daemon and sends no start request, and
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway

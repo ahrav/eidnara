@@ -575,8 +575,7 @@ const ERASE_NAMES: [&str; 5] = [
     "--principal",
 ];
 
-/// Parses the arguments of `workspace`. `--own-root` stands once and in the place of `--directory`, and the act is given the
-/// folder's real path as its directory, so that it goes to no other one where a link of the given path has changed.
+/// Parses the arguments of `workspace`. `--own-root` stands once and in the place of `--directory`.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let Some(at) = args.iter().position(|arg| *arg == "--own-root") else {
         return parse_act(args);
@@ -586,8 +585,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         return Err("--own-root stands once, and in the place of --directory".to_owned());
     }
     let root = own_root(args.get(at + 1).copied().unwrap_or_default())?;
-    let directory = root.path().to_string_lossy();
-    let act = parse_act(&[&args[..at], &["--directory", &directory], &args[at + 2..]].concat())?;
+    let act = parse_act(&[&args[..at], &["--directory"], &args[at + 1..]].concat())?;
     Ok(Command::AtOwnRoot(Box::new(act), root))
 }
 
@@ -1029,7 +1027,8 @@ fn gateway_serve(scan_bound: usize, own_root: Option<OwnRoot>, tools: Option<&To
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
     }
-    let mut config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(own_root);
+    let mut config = portable_gateway::GatewayConfig::new(connection_file)
+        .with_own_root(own_root, tools.is_some());
     if let Ok(root) = host_runtime::data_dir_path(None) {
         config = config.with_data_root(&root);
     }
@@ -1195,7 +1194,7 @@ fn erase_record(erase: &portable_gateway::RecordErase, at: Option<OwnRoot>) -> i
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1242,7 +1241,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder, at: Option<OwnRoot>) -> i
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1285,7 +1284,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow, at: Option<OwnRoot>) -
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1310,7 +1309,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport, at: Option<OwnRo
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1334,7 +1333,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport, at: Option<OwnRo
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
         let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
@@ -1560,8 +1559,7 @@ fn parse_serving(args: &[&str], tools: Option<ToolLaunch>) -> Result<GatewayMode
 /// The folder that `--own-root` names. One that does not stand is refused here: a Bind would pass it by and take the root
 /// above it, which is another project's.
 fn own_root(directory: &str) -> Result<OwnRoot, String> {
-    let why = "--own-root requires the absolute path of a directory, without `..` in it";
-    OwnRoot::new(directory).ok_or_else(|| why.to_owned())
+    OwnRoot::new(directory).map_err(|why| format!("--own-root {why}"))
 }
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text and a
@@ -5223,7 +5221,7 @@ mod tests {
     #[test]
     fn a_tool_modes_launch_takes_its_deadline_and_scan_bound() {
         let default = portable_gateway::DEFAULT_SCAN_BOUND;
-        let root = || OwnRoot::new("/");
+        let root = || OwnRoot::new("/").ok();
         for (options, deadline_ms, folder, bound) in [
             (&[][..], 5000, None, default),
             (&["--deadline-ms", "1", "--scan-bound", "7"], 1, None, 7),

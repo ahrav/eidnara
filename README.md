@@ -67,8 +67,8 @@ sessions, and a long session keeps working inside its context window where the h
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A session's project is the Git worktree root of its
   working directory, or that directory outside a repository, in Pi and in OpenCode. A folder below
-  that root for which Eidnara already holds a memory or a message, as an earlier release of the OpenCode plugin left
-  them, stays a project of its own in OpenCode; a message that waits counts under the name it was sent under alone, so
+  that root for which Eidnara already holds a memory or a message, as an earlier release of the OpenCode plugin or a
+  host's [`--own-root`](#a-folder-as-a-root-of-its-own) left them, stays a project of its own in OpenCode; a message that waits counts under the name it was sent under alone, so
   one sent before you set a name does not keep the folder apart once a name is set. A `false` for `memory.enabled` in
   the project file at the root of the innermost checkout that holds an OpenCode session's directory turns memory off
   for that session too. A preference stated in one project,
@@ -1294,9 +1294,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 
   The gateway writes its log on standard error as JSON lines: one for each answer, behind the answer, and one as it ends
   with status 0 or 1; where it fails while it serves, it ends with 3 and a plain line. A gateway built from this
-  checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build, and one
-  `folder_memory_not_served` line behind a bound Bind, where memories are stored for the mapped folder that the binding does
-  not reach, as [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. The
+  checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build, and a
+  `message` to the line of a bound Bind whose folder lies below the root that it took, as
+  [A folder as a root of its own](#a-folder-as-a-root-of-its-own) says. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
   Bind, `data_root`, the directory whose memory the gateway serves.
@@ -1806,22 +1806,25 @@ These are the names that the model sees; a headless run denies a call that needs
 
 A plain folder can have memories from the time before a `.git` came to stand above it, and a folder inside a checkout can
 have some that OpenCode goes by there. A tool server or a gateway whose launch maps such a folder goes by the checkout, as
-Pi does there, and does not reach them. Its log on standard error then says so in one line behind the line of the Bind,
-with the event `folder_memory_not_served`. Its `memories` is the number of memories stored under the folder's own path,
-those of each person among them. The line is left out where the daemon did not give the number in time, so a log
-without it does not show that there are none, and it is never written for the folder of a `reach`. The agent is not told.
+Pi does there, and does not reach them. Whenever the folder of a Bind lies below the root that it took, the line of that
+Bind in the log on standard error says so in its `message`, whether or not anything is kept for the folder. The agent is
+not told. This counts what is kept for it:
 
-To reach them, name the folder with `--own-root`, by its absolute path, and map it in `<bind>` as the `directory`:
+```sh
+eidnara-host workspace show --workspace any --own-root /home/you/harbor/api
+```
+
+To reach it, name the folder with `--own-root`, by its absolute path, and map it in `<bind>` as the `directory`:
 
 ```sh
 eidnara-host gateway --tools '<bind>' --own-root /home/you/harbor/api
 ```
 
 This server takes the folder for a project's root, as an empty `.git` in it would, and puts nothing into it. It finds,
-reads and writes what is kept for the folder and nothing of the checkout's. For the checkout's memory register a second
-server without the option. A server whose `<bind>` comes to another root than the folder is refused with
-`directory_unresolved` in its log and status 3. A host that runs `eidnara-host gateway --own-root <folder>` can have both in one gateway: its
-Bind maps the checkout, and a `reach` maps an alias to the folder.
+reads and writes what is kept for the folder and nothing of the checkout's. Where `<bind>` comes to another root, the
+server does not start: its log holds `directory_unresolved`, and its status is 3. For the checkout's memory register a
+second server without the option. A host that runs `eidnara-host gateway --own-root <folder>` can have both in one
+gateway: its Bind maps the checkout, and a `reach` maps an alias to the folder.
 
 Each command of `eidnara-host workspace`, which are `show`, `archive`, `restore`, `export`, `import`, `erase-record` and
 `delete-memory`, takes `--own-root <folder>` in the place of `--directory <folder>`. It is then done to what is kept for
@@ -1829,14 +1832,15 @@ that folder alone, and the checkout's memory stays as it is. What this page says
 holds for it, but for the refusal of a folder below the root.
 
 Pi, OpenCode and `gateway --seed` do not read the option: in the folder they go on as [What it does](#what-it-does) and
-[the seeding statement](#the-contract-releases-pinned-build) say, and a statement seeded there is stored for the checkout
-unless the folder holds a `.git`. What a server, a gateway or an import stores for the folder can be its first memory. New
-OpenCode sessions in that folder then go by the folder and no longer by the checkout, as they do where it held one before.
+[the seeding statement](#the-contract-releases-pinned-build) say. So a statement that is seeded there is stored for the
+checkout, also while the folder is archived. What a server, a gateway or an import stores for the folder can be its first
+memory: OpenCode then goes by the folder for the memory block and the capture of a session that it opens there, and
+`eidnara_search` and `eidnara_memory` stay with the checkout.
 
 A `false` for `memory.enabled` in the checkout's project file holds for the folder as well, as that file reads when the
-server starts: one that gives no JSON object turns memory off, an absent one sets nothing, and no earlier version stands
-in for it. A path that is not absolute, holds a `..` or leads to no directory is refused with status 2. The contract
-release's pinned build does not have the option.
+Bind or the `reach` maps the folder: one that gives no JSON object turns memory off, an absent one sets nothing, and no
+earlier version stands in for it. A path that is not absolute, holds a `..` or leads to no directory is refused with
+status 2. The contract release's pinned build does not have the option.
 
 ## Turning Eidnara off
 
@@ -2339,7 +2343,7 @@ command again; every other cause is one of an erase, and that section says what 
 until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
 an earlier release erased holds for a delete too.
 
-To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them. A statement goes by the nearest `.git`, and the seeding mode has no `--own-root`: for a folder whose memory you deleted with that option, put an empty `.git` into the folder first and remove it once the statements are stored, or they land in the checkout's memory.
+To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them. The seeding mode goes by the nearest `.git` and has no `--own-root`: for a folder whose memory you deleted with that option, have a server that is started with it write the texts, since a seeded one would be stored for the checkout.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
@@ -2676,7 +2680,8 @@ A `true` there turns nothing on below that another file turned off.
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
 session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches, for
-a gateway and for a directory that an OpenCode server had open before the file broke. It brings back no new memory, no
+a gateway and for a directory that an OpenCode server had open before the file broke, but not for the file of the checkout
+above a folder that a gateway was started for with [`--own-root`](#a-folder-as-a-root-of-its-own). It brings back no new memory, no
 new summary and no review where the file is your own: they wait until it is right. A project whose own file is broken has
 no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In

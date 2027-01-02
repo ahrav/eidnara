@@ -1,7 +1,7 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
 //! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
-//! through `kernel.chain`, the `kernel.commit` of a `write`, the three steps of the capture queue and the number of a
-//! folder's memories through `kernel.project.show`, and nothing else; and [`Wire`], the seam over the internal client.
+//! through `kernel.chain`, the `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else;
+//! and [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
 //! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
@@ -34,9 +34,6 @@ pub const HARNESS: &str = "cli";
 
 /// The surface every page of a scan reads: the one the plugins' explicit search reads.
 const SURFACE: &str = "explicit_search";
-
-/// How long a Bind waits for the count of its folder's memories, which the log alone names.
-const FOLDER_LIMIT: Duration = Duration::from_millis(200);
 
 /// The daemon's refusal of a request whose members or values it does not take.
 pub(crate) const INVALID_PARAMS: &str = "host.invalid_params";
@@ -389,12 +386,6 @@ pub trait Daemon: Sync {
         async { Ok(()) }
     }
 
-    /// How many memories a directory below the route's root has as a project by itself, where the daemon says so soon enough
-    /// for a Bind to wait for it. The default says nothing.
-    fn kept_in(&self, _: &Self::Route, _: &Path) -> impl Future<Output = Option<u64>> + Send {
-        async { None }
-    }
-
     /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
     /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
     /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default, for an
@@ -495,14 +486,6 @@ impl Daemon for Wire {
         let ended = Unreachable::Down(Cause::ConnectionRetired);
         let is_live = first.client.is_live();
         opened.map_err(|failed| if is_live { failed } else { ended })
-    }
-
-    async fn kept_in(&self, route: &Route, folder: &Path) -> Option<u64> {
-        let mut asked = route.body("kernel.project.show");
-        asked["folder"] = (folder.strip_prefix(&route.project_root).ok()?.to_str()?).into();
-        let shown = tokio::time::timeout(FOLDER_LIMIT, route.request(&asked)).await;
-        let (memories, ..) = crate::show::held(shown.ok()?).ok()?;
-        Some(memories)
     }
 
     async fn held(&self, route: &Route) -> Result<(), Unreachable> {

@@ -618,6 +618,10 @@ fn an_option_the_tool_mode_does_not_take_is_a_usage_error() {
         &["--tools", bind, "--scan-bound", "1", "--deadline-ms", "1"],
         &["--tools", bind, "--scan-bound", "1", "--own-root", "/"],
         &["--tools", bind, "--own-root", "zebrine"],
+        &["--tools", bind, "--own-root"],
+        &["--tools", bind, "--own-root", "/", "--own-root", "/"],
+        &["--own-root"],
+        &["--own-root", "/", "--own-root", "/"],
         &["--deadline-ms", "1"],
         &["--scan-bound", "1", "--tools", bind],
     ] {
