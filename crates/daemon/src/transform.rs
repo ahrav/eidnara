@@ -8774,13 +8774,14 @@ fn message_to_carry(
     })
 }
 
-/// The texts of the message `mid` in `tag_rows`, as they are stored and in the order of their blocks.
+/// The texts of the message `mid` in `tag_rows`, as they are stored and in the order of their blocks. What an erase left of
+/// one is no text of the message.
 fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &'a str> {
     let texts = tag_rows.iter().filter_map(|row| {
         let (_, index) = split_block_id(&row.block_id).filter(|(of, _)| *of == mid)?;
         let text = std::str::from_utf8(&row.source_bytes).ok()?;
-        (row.kind == TaggableKind::Message.as_store_kind() && !text.trim().is_empty())
-            .then_some((index, text))
+        let is_text = !text.trim().is_empty() && !has_no_text(row);
+        (row.kind == TaggableKind::Message.as_store_kind() && is_text).then_some((index, text))
     });
     texts.collect()
 }
