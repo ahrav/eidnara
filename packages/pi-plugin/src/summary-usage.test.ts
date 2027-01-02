@@ -144,11 +144,36 @@ it("prices a difference of several calls at the model's base price and one long 
     ]);
 });
 
-it("adds nothing for a row without a model, without whole counts or without a start, and does not throw", () => {
+// Rejects the second project's tokens left out, which the build of 2 January 2027 did: its rows had the daemon's one
+// start, and so the note of the first project's.
+it("adds the counts of two projects that share the session's id", () => {
+    const first = row("anthropic/opus", 1, [1_000, 50, 0, 0], { since_ms: SINCE });
+    const second = row("anthropic/opus", 1, [900, 40, 0, 0], { since_ms: SINCE + 1 });
+    const held = unbookedSummaries({ since_ms: 1, session: [first] }, "ses-1", [], listed).map(
+        (record) => ({ type: "usage", ...record }),
+    );
+    const counts = ([, , counts]: unknown[]) => counts;
+    expect(added([second], held).map(counts)).toEqual([[900, 40, 0, 0]]);
+    expect(added([first], held)).toEqual([]);
+});
+
+// Rejects the tokens of a ninth model left out, which the build of 2 January 2027 did, and a second entry for them.
+it("adds the row whose models the daemon does not name, with its tokens and no cost", () => {
+    const session = [row("anthropic/opus", 1, [7, 5, 0, 0]), row(undefined, 3, [900, 40, 30, 2])];
+    const [, unnamed] = unbookedSummaries({ since_ms: SINCE, session }, "ses-1", [], listed);
+    expect(unnamed).toMatchObject({ provider: "eidnara", model: "unnamed-model", note: NOTE });
+    const { cost, ...counts } = unnamed?.usage ?? {};
+    const tokens = { input: 900, output: 40, cacheRead: 30, cacheWrite: 2, totalTokens: 972 };
+    expect([counts, cost?.total]).toEqual([tokens, 0]);
+    const held = [entry("anthropic/opus", [7, 5, 0, 0]), { type: "usage", ...unnamed }];
+    expect(added(session, held)).toEqual([]);
+});
+
+it("adds nothing for a row without whole counts, without a start or with an odd name, and does not throw", () => {
     const counts: Counts = [10, 5, 0, 0];
     const named = row("anthropic/opus", 1, counts);
     for (const odd of [
-        row(undefined, 1, counts),
+        { ...named, model: null },
         row("opus", 1, counts),
         row("/opus", 1, counts),
         { ...named, kind: "sorting" },

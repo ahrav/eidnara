@@ -19,6 +19,7 @@ pub mod memory_classifier_ledger;
 pub mod memory_reviewer_jobs;
 pub mod memory_reviewer_ledger;
 pub mod summarizer_timeline;
+pub mod summary_usage;
 pub(crate) mod task_lease;
 
 use cache_stability::{DurabilityClass, FrozenUnit};
@@ -10115,7 +10116,8 @@ impl MemoryStore {
     /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
     /// the tool, the action and the command: a command of those is a duplicate from here on, with an empty answer, until
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
-    /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
+    /// push it past the 512 that stand. The counts of the session's summaries go for each project that the deletion is
+    /// for, and stand for any other. An opening takes none where the store records no transform of any session, or
     /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row but the marks where the
     /// store holds lineage of the session and `asked` has it proven, the host's word that some is on the project of the route that
     /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. In
@@ -10232,6 +10234,7 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
+            deleted += summary_usage::delete_counts(tx, session_id, &taken.projects)?;
             Ok(Some((deleted, taken, self.said_times())))
         })?;
         let Some((deleted, taken, mut times)) = deletion else {

@@ -3483,3 +3483,10 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+  - **The counts of a session's summaries stand in the Memory Store, one for each daemon that made one (#1324).** In the
+    daemon's memory they were lost at its stop and behind 256 other sessions, ahead of the time when Pi added them. They
+    stand in `cache_state` under a key that no session can have, as the switch of capture does, since a table of their
+    own would change the store's baseline and refuse every store there is. One count that grows from daemon to daemon
+    would be smaller, and was rejected: a store that is put back from a copy would hold less than Pi's file, and what is
+    summarized next would stay out until the count had passed the old figure. Evidence:
+    `crates/daemon/src/model_usage.rs#each_daemon_begins_a_count_of_its_own_up_to_64`.

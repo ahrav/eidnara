@@ -1416,7 +1416,8 @@ async fn a_plugins_extraction_is_counted_once_for_each_lease_and_read_by_each_se
         assert_eq!(counted_for_the_project(&other).await, row(counts), "{case}");
     }
     let elsewhere = binding_of(&project.join("other-project"), "pi", "first");
-    assert!(handler.model_usage.status(&elsewhere).is_none());
+    let store = handler.store().unwrap();
+    assert!(handler.model_usage.status(&store, &elsewhere).is_none());
 }
 
 /// Rejects a count ahead of the check of the lease's model, an invalid report that takes its answer along, and a refusal

@@ -2707,7 +2707,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Adds to Pi's totals what the daemon's summaries of the session took, by {@link unbookedSummaries}, where Eidnara
      * folds here; an opening asks for a session that has a file alone, since one without has no summary yet. It asks the
-     * daemon once and never rejects: a daemon that does not answer in time is asked at the next turn's end or opening.
+     * daemon once and never rejects: a daemon that does not answer in time is asked at the next turn's end or opening, and
+     * its store keeps the counts until then.
      * The session's file on disk is the record beside this Pi's own entries, since another Pi can have the session
      * open. It is read only where the entries in memory lack something, and where it is within the reader's bound:
      * past it memory decides, which a second Pi on such a file can add to twice. What another Pi has added shows in

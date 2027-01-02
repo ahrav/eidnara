@@ -7641,13 +7641,13 @@ impl HandlerCore {
         PreparedHistorySummarizerAction::FireReady(Box::new(PreparedHistorySummarizerFiring {
             diagnostics,
             task: HistorySummarizerFiringTask {
+                usage_scope: self.history_summarizer_usage_scope(&store, binding, &firing),
                 store,
                 session_id: parsed.session_id.clone(),
                 project_path: project_path.to_string(),
                 project_root: binding.project_root.clone(),
                 harness: binding.harness.clone(),
                 project_slug,
-                usage_scope: self.history_summarizer_usage_scope(binding, &firing),
                 firing,
                 live_guard,
                 connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
@@ -7840,13 +7840,13 @@ impl HandlerCore {
         };
         let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
         PreparedWrapupAction::FireReady(Box::new(HistorySummarizerFiringTask {
+            usage_scope: self.history_summarizer_usage_scope(&store, binding, &firing),
             store,
             session_id: parsed.session_id.clone(),
             project_path,
             project_root: binding.project_root.clone(),
             harness: binding.harness.clone(),
             project_slug,
-            usage_scope: self.history_summarizer_usage_scope(binding, &firing),
             firing,
             live_guard,
             connect_failure_commit_hook: Arc::clone(&self.connect_failure_commit_hook),
@@ -7907,13 +7907,14 @@ impl HandlerCore {
 
     fn history_summarizer_usage_scope(
         &self,
+        store: &Arc<MemoryStore>,
         binding: &SessionBinding,
         firing: &AssembledHistorySummarizerFiring,
     ) -> Option<model_usage::PendingCall> {
         if firing.placeholder_output.is_some() {
             return None;
         }
-        self.model_usage.prepare_summary(binding)
+        self.model_usage.prepare_summary(store, binding)
     }
 
     async fn execute_history_summarizer_firing_task(
@@ -9230,7 +9231,7 @@ impl HandlerCore {
                     capture.forget_session(&session_id, &deleted.projects);
                 }
                 core.model_usage
-                    .forget_session(&session_id, &deleted.projects);
+                    .forget_session(&store, &session_id, &deleted.projects);
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()
@@ -9678,7 +9679,7 @@ impl HandlerCore {
         if let Some(says) = self.capture_says(looked, &store, &binding).await {
             response["capture"] = json!(says);
         }
-        if let Some(usage) = self.model_usage.status(&binding) {
+        if let Some(usage) = self.model_usage.status(&store, &binding) {
             response["model_usage"] = json!(usage);
         }
         if self
@@ -30578,7 +30579,8 @@ mod tests {
 
     /// How many extraction calls the daemon counts for `project`, `null` for none.
     fn extraction_calls(handler: &Handler, project: &Path) -> Value {
-        let counted = json!(handler.model_usage.status(&capture_binding(project, "pi")));
+        let (store, binding) = (handler.store().unwrap(), capture_binding(project, "pi"));
+        let counted = json!(handler.model_usage.status(&store, &binding));
         counted["project"][0]["calls"].clone()
     }
 
@@ -55971,6 +55973,7 @@ mod tests {
             )
         };
         assert!(status().await.get("model_usage").is_none());
+        let began = now_ms();
         let gate = Arc::clone(&handler.capture_commit_gate);
         let (holding, held) = tokio::sync::oneshot::channel();
         let (release, released) = std::sync::mpsc::channel();
@@ -55996,11 +55999,13 @@ mod tests {
         assert_eq!(wrapup["rounds"], 1, "{wrapup}");
         assert!(!store.load_history_segments("ses").unwrap().is_empty());
         let shown = status().await;
+        let since_ms = shown["model_usage"]["session"][0]["since_ms"].as_i64();
+        assert!((began..=now_ms()).contains(&since_ms.unwrap()));
         assert_eq!(
             shown["model_usage"]["session"],
             json!([{
                 "kind": "summary", "model": "test/model", "calls": 1, "unreported": 0, "refused": 0,
-                "input": 31, "output": 17, "cache_read": 5, "cache_write": 2
+                "since_ms": since_ms, "input": 31, "output": 17, "cache_read": 5, "cache_write": 2
             }])
         );
         assert!(shown["model_usage"].get("project").is_none());
@@ -56050,8 +56055,11 @@ mod tests {
         let wrapup = ask(json!({"method": "session.wrapup", "session_id": "ses", "keep": 5})).await;
         assert_eq!(wrapup["disposition"], "completed", "{wrapup}");
         let shown = ask(json!({"method": "session.status", "session_id": "ses"})).await;
+        // The rows of one count began together.
+        let since_ms = &shown["model_usage"]["session"][0]["since_ms"];
+        assert!(since_ms.is_i64(), "{shown}");
         let row = |model: &str, refused: u64, report: &Value| {
-            let mut row = json!({"kind": "summary", "model": model, "calls": 1, "unreported": 0, "refused": refused});
+            let mut row = json!({"kind": "summary", "model": model, "calls": 1, "unreported": 0, "refused": refused, "since_ms": since_ms});
             row.as_object_mut()
                 .unwrap()
                 .extend(report.as_object().unwrap().clone());
@@ -56061,6 +56069,59 @@ mod tests {
             shown["model_usage"]["session"],
             json!([row("test/first", 1, &first), row("test/model", 0, &second)])
         );
+        host.end().await;
+    }
+
+    /// The daemon that starts behind the one that counted a summary shows it, under the same start. The count stands ahead
+    /// of the summary, so a daemon that is killed between the two has lost no tokens. Fails for the build of 2 January
+    /// 2027, whose counts ended with the daemon that had made them, and for one that counts behind the publication.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_counted_summary_stands_in_the_status_of_the_next_daemon() {
+        use crate::history_summarizer_producer::host_tests::TestHost;
+
+        let report = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+        let host = TestHost::answering(&report, |request| {
+            history_summarizer_output_for_prompt(&request.prompt)
+        })
+        .await;
+        let start = |store: Option<&Arc<MemoryStore>>| {
+            let (config, resolver) = (default_test_config(), Arc::new(MissingSessionResolver));
+            let made = handler_with_factory(host.producer_factory(), config, resolver, "pi");
+            if let Some(store) = store {
+                made.0.install_store_for_test(Arc::clone(store));
+            }
+            made
+        };
+        let route = test_route(7);
+        let bind = |handler: &Handler, project: &Path| {
+            let binding = SessionBinding {
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            };
+            handler.bind_route(route, binding);
+        };
+        let ask = async |handler: &Handler, request: Value| {
+            tool_body(handler.dispatch_value(route, request).await)
+        };
+        let status = json!({"method": "session.status", "session_id": "ses"});
+        let (first, store, _dir, project) = start(None);
+        let counted_first = "CREATE TRIGGER counted_first BEFORE INSERT ON history_segments
+            WHEN NOT EXISTS (SELECT 1 FROM cache_state WHERE json_extract(meta, '$.counts[0].rows[0].calls') = 1)
+            BEGIN SELECT RAISE(ABORT, 'published ahead of its count'); END";
+        store.execute_tag_sql_for_test(counted_first).unwrap();
+        bind(&first, &project);
+        cache_wrapup_messages(&first, wrapup_messages(20, 40));
+        let wrapup = json!({"method": "session.wrapup", "session_id": "ses", "keep": 5});
+        let wrapup = ask(&first, wrapup).await;
+        assert_eq!(wrapup["disposition"], "completed", "{wrapup}");
+        let counted = ask(&first, status.clone()).await["model_usage"]["session"].clone();
+        assert_eq!(counted[0]["input"], 31, "{counted}");
+        drop(first);
+        let (next, _own, _next_dir, _) = start(Some(&store));
+        bind(&next, &project);
+        let shown = ask(&next, status).await;
+        assert_eq!(shown["model_usage"]["session"], counted, "{shown}");
         host.end().await;
     }
 

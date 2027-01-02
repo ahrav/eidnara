@@ -123,7 +123,7 @@ async fn drained(rig: &Rig) -> (usize, Vec<u64>) {
 /// The calls of kind review that the host's accounting holds for the project.
 fn review_calls(rig: &Rig) -> Value {
     let binding = binding_with_harness(rig.project.to_str().unwrap(), "pi", "s1");
-    let status = json!(rig.handler.model_usage.status(&binding));
+    let status = json!(rig.handler.model_usage.status(&rig.store, &binding));
     let rows = status["project"].as_array().unwrap();
     let review = rows.iter().find(|row| row["kind"] == "review");
     review.unwrap()["calls"].clone()

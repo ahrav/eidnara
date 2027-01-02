@@ -61,15 +61,27 @@ describe("the model calls of Eidnara", () => {
         ]);
     });
 
-    it("say of a row that began later when it did, on a line of its own", () => {
+    // Rejects a count of summaries that is said to lack what came before it, and one from before the daemon's start
+    // that is said to have begun with it.
+    it("say when a project's row began later, and when a session's count began under an earlier daemon", () => {
         const since_ms = 1_766_880_000_000;
-        const linesFrom = (own: unknown) =>
-            linesOf({ since_ms, session: [{ ...SUMMARIES, refused: 0, since_ms: own }] });
-        const [first, ...more] = linesFrom(since_ms + 86_400_000);
-        expect(first).toStartWith("- Summaries of this session: 14 calls, ");
+        const own = (kind: string, began: unknown) => [
+            { ...SUMMARIES, kind, refused: 0, since_ms: began },
+        ];
+        const [later, earlier] = [since_ms + 86_400_000, since_ms - 86_400_000];
+        const [first, ...more] = linesOf({ since_ms, project: own("sorting", later) });
+        expect(first).toStartWith("- Sorting of memories, for the whole project: 14 calls, ");
         expect(more).toHaveLength(1);
         expect(more[0]).toMatch(/^ {2}- Counted since .*20\d\d.* alone\.$/);
-        for (const own of [since_ms, undefined, 0, "x"]) expect(linesFrom(own)).toHaveLength(1);
+        const [count, ...begun] = linesOf({ since_ms, session: own("summary", earlier) });
+        expect(count).toStartWith("- Summaries of this session: 14 calls, ");
+        expect(begun).toHaveLength(1);
+        expect(begun[0]).toMatch(/^ {2}- Counted since .*20\d\d.*, by earlier daemons as well\.$/);
+        expect(linesOf({ since_ms, session: own("summary", later) })).toHaveLength(1);
+        for (const odd of [since_ms, undefined, 0, "x"]) {
+            expect(linesOf({ since_ms, session: own("summary", odd) })).toHaveLength(1);
+            expect(linesOf({ since_ms, project: own("sorting", odd) })).toHaveLength(1);
+        }
     });
 
     // Rejects a line for each row, a sum without the counts that one model reported beside one that reported none, and
@@ -102,7 +114,7 @@ describe("the model calls of Eidnara", () => {
         // The rows of a session began together, and the line says so once.
         const [first, later] = [reached, other].map((row) => ({
             ...row,
-            since_ms: since_ms + 86_400_000,
+            since_ms: since_ms - 86_400_000,
         }));
         const lines = linesOf({ since_ms, session: [first, later] });
         expect(lines.filter((line) => line.includes("Counted since "))).toHaveLength(1);

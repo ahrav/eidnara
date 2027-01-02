@@ -1,6 +1,6 @@
 /**
  * What a status says of the model calls of Eidnara and the tokens they took, by `model_usage` of `session.status`: the
- * numbers that came with the answers, since the daemon started. It names no price and adds up the rows of one kind
+ * numbers that came with the answers, since the daemon started, and those of the session's summaries also from before. It names no price and adds up the rows of one kind
  * alone, and where nobody counted it says so in place of a zero.
  */
 
@@ -77,13 +77,19 @@ function linesOf(row: Row, scope: string, since: unknown): string[] {
         unreported === calls || unreported === 0
             ? ""
             : ` ${shown(unreported)} of them reported no usage.`;
-    const from = row.since_ms === since ? undefined : timeOf(row.since_ms);
+    const began = row.since_ms === since ? undefined : timeOf(row.since_ms);
+    // A count of summaries begins with the session's first and outlives the daemon. Any other that begins late lacks calls.
+    const isOlder = countOf(row.since_ms) < countOf(since);
+    const from =
+        kind !== "summary" ? " alone" : isOlder ? ", by earlier daemons as well" : undefined;
     return [
         `- ${name}${scope}: ${some(calls, "call", "calls")}, ${counts}.${untold}`,
         ...(refused === 0
             ? []
             : [`  - Answers among them that Eidnara could not use: ${shown(refused)}.`]),
-        ...(from === undefined ? [] : [`  - Counted since ${from} alone.`]),
+        ...(began === undefined || from === undefined
+            ? []
+            : [`  - Counted since ${began}${from}.`]),
     ];
 }
 

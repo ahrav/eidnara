@@ -82,9 +82,16 @@ const LAPSED: RowEnd = Clock(
 );
 const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
 
-/// The switch of capture has a row of its own beside these: [`DurableWriteFamily::MemoryCapture`] names it. A reset is no
-/// end: it empties the core and keeps the last firings, in which the beginning of a refused answer can stand.
+/// The switch of capture has a row of its own beside these, which [`DurableWriteFamily::MemoryCapture`] names, and so has
+/// each count of [`SUMMARY_COUNTS`]. A reset is no end: it empties the core and keeps the last firings, in which the beginning of a refused answer can stand.
 const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
+/// The names of the models, and numbers. A deletion takes those of the projects that it is for.
+const SUMMARY_COUNTS: FamilyRows = Kind(
+    "cache_state",
+    "what a session's summaries took",
+    Neither,
+    &[DELETE],
+);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
 /// The result of a tool that the user lists as transient, and what the model answers to it, has a fixed word here in the
@@ -318,6 +325,7 @@ impl DurableWriteFamily {
             Self::Tags => &[TAGS],
             Self::HistorySummarizerSideChannels => &[
                 STATE,
+                SUMMARY_COUNTS,
                 SEGMENTS,
                 All(
                     "history_summarizer_side_channel_outbox",
@@ -785,7 +793,14 @@ mod tests {
         let of_themselves: &[&str] =
             &["that some call retires", "of an owner that nothing retires"];
         let expected: [(&str, &[&str]); 12] = [
-            ("cache_state", &["a session's", "the switch of capture"]),
+            (
+                "cache_state",
+                &[
+                    "a session's",
+                    "the switch of capture",
+                    "what a session's summaries took",
+                ],
+            ),
             ("candidates", &["an accepted proposal", "any other"]),
             (
                 "durable_text_redactions",

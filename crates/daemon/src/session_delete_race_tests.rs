@@ -1005,10 +1005,10 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
         assert_eq!(pins(), [1]);
         let usage = &handler.model_usage;
         for binding in [&own, &theirs] {
-            let run = usage.prepare_summary(binding).unwrap();
+            let run = usage.prepare_summary(&store, binding).unwrap();
             assert!(run.observe(None).is_some());
         }
-        let late = [&own, &theirs].map(|binding| usage.prepare_summary(binding).unwrap());
+        let late = [&own, &theirs].map(|binding| usage.prepare_summary(&store, binding).unwrap());
 
         if is_for_both {
             let (core, meta) = (CoreState::empty(), ModuleMeta::default());
@@ -1033,7 +1033,7 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
                 ("what was handed in", checkpoint(&handed_in).is_none()),
                 (
                     "the usage",
-                    json!(usage.status(&theirs))["session"].is_array(),
+                    json!(usage.status(&store, &theirs))["session"].is_array(),
                 ),
             ];
             assert_eq!(held, held.map(|(name, _)| (name, stays)), "the other's");
@@ -1046,9 +1046,9 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
         assert_eq!(is_queued, stays, "{queued:?}");
         let late = late.map(|run| run.observe(None).is_some());
         assert_eq!(late, [false, stays], "late runs");
-        let new = [&own, &theirs].map(|binding| usage.prepare_summary(binding).is_some());
+        let new = [&own, &theirs].map(|binding| usage.prepare_summary(&store, binding).is_some());
         assert_eq!(new, [false, stays], "new runs");
-        assert!(usage.status(&own).is_none());
+        assert!(usage.status(&store, &own).is_none());
     }
 }
 

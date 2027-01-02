@@ -40,6 +40,7 @@ use crate::history_summarizer_validate::{
 use crate::memory_reviewer::handoff::{
     self, Handoff, HandoffError, HandoffRequest, HandoffTarget, PreparedActivation,
 };
+use crate::model_usage::{self, AttachedCall, PendingCall};
 use crate::summarizer_failures::AdmittedRun;
 use crate::transform::MAX_CAS_RETRIES;
 use host_runtime::model_execution::backend::{
@@ -1888,7 +1889,7 @@ pub struct HistorySummarizerFireRequest<'a> {
     /// Told how the firing ended as soon as the session's row holds it, ahead of any cleanup that a cancellation can cut off. It is told nothing of the daemon's own placeholder, which is no run of a model.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
     /// Reservation from the live session scope. Each actual attempt borrows a separate slot.
-    pub(crate) usage_scope: Option<&'a crate::model_usage::PendingCall>,
+    pub(crate) usage_scope: Option<&'a PendingCall>,
     /// The producer sends `HISTORY_SUMMARIZER_SYSTEM_PROMPT` through `system`, never concatenates it into `prompt`, and omits `system` when the value is empty.
     pub system: &'a str,
     pub prompt: &'a str,
@@ -2770,7 +2771,7 @@ where
         );
         let pending_usage = request
             .usage_scope
-            .and_then(|scope| crate::model_usage::PendingCall::fork(scope, model));
+            .and_then(|scope| PendingCall::fork(scope, model));
         let mut starting = live_run.lock().await;
         let is_ended = || {
             let cancelled = request.cancelled;
@@ -2878,7 +2879,7 @@ where
             }
         };
 
-        let mut accounting = crate::model_usage::attach(pending_usage, || {
+        let mut accounting = model_usage::attach(pending_usage, || {
             producer.claim_usage_receipt(&handle.run_id)
         });
         let mut awaiting = producer_started(
@@ -2916,6 +2917,8 @@ where
             }
             awaited = producer.await_output(&handle.run_id) => awaited,
         };
+        // Ahead of each write that follows the run: a daemon that ends between the two has lost a summary, and no count.
+        let mut credit = accounting.as_mut().and_then(AttachedCall::settle);
         let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
@@ -3064,6 +3067,8 @@ where
         };
 
         *live_run.lock().await = None;
+        // A run that met the limit of the first wait has settled since.
+        credit = credit.or_else(|| accounting.as_mut().and_then(AttachedCall::settle));
         // Counts only if validation refuses the answer.
         model_failures.note(index, model, ModelFailureCause::UnusableAnswer, None);
         let behind = PassesBehindAttempt::read(request.store, request.session_id);
@@ -3100,10 +3105,7 @@ where
         let row_version = match publish_result {
             Ok(row_version) => row_version,
             Err(HistorySummarizerDriveError::Validation(err)) => {
-                if let Some(credit) = accounting
-                    .as_mut()
-                    .and_then(crate::model_usage::AttachedCall::settle)
-                {
+                if let Some(credit) = credit {
                     credit.refuse();
                 }
                 if falls_back {

@@ -2850,15 +2850,18 @@ when its answer arrives, to the session that is open in the Pi that made it, als
 session. It stays out where that session's file is gone or another Pi has written to it since, and while you stand at an
 earlier point of the session after `/tree`. Summaries are added at the end of the agent's turn, and a moment after a
 session with earlier turns opens in Pi's interactive modes, so one that ends after you quit is added when you open the
-session again or at the end of its next turn. What was not yet added when the daemon stops or restarts stays out, and so
-does what the daemon had counted for a session when it dropped that count to keep to 256 sessions. So do calls that
-reported no tokens, as a cancelled one, summaries by a model beyond the first eight that the daemon counts for the
-session or by one whose name looks like a secret or is longer than 512 bytes, the sorting of memories and hosted
-reviews, which belong to the project and not to one session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls
-counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses
-reported after reading messages for memory. There is no row for a kind with no counted call.
-These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
-or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
+session again or at the end of its next turn. The daemon keeps what a session's summaries took in its store until the
+session is deleted there, so what was not yet added when it stops or restarts is added later, however many other
+sessions it has counted since. Where a session goes on in another folder, each folder has a count of its own, which is
+added while the session is open there. Summaries by a model beyond the first 64 that the daemon counts for the session,
+or by one whose name looks like a secret or is longer than 512 bytes, are added together under the name
+`eidnara/unnamed-model`, with their tokens and no cost. Calls that reported no tokens stay out, as a cancelled one or one
+that the end of the daemon cut off, and so do the sorting of memories and hosted reviews, which belong to the project
+and not to one session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls counted for this session and, for
+the project, the sorting and hosted review calls and the calls that harnesses reported after reading messages for
+memory. There is no row for a kind with no counted call. The count of the session's summaries stands in the daemon's
+store, and the others stay in the running daemon. The status does not count direct reviews under an owner's recorded
+approval or the other calls that your harness makes itself, such as `/eidnara-aug`. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
 A sorting and a reading of your messages for memory go on when you press your harness's stop key. A message is read for

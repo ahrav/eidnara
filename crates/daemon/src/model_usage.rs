@@ -1,5 +1,6 @@
-//! Bounded, process-local accounting for daemon-owned model runs, and for the extraction calls that a harness runs
-//! under the daemon's lease and reports with its submit.
+//! Bounded accounting for daemon-owned model runs, and for the extraction calls that a harness runs under the daemon's
+//! lease and reports with its submit. What a project's calls took stands in this process, and what a session's
+//! summaries took in the Memory Store, where the next daemon finds it: Pi's plugin adds it to Pi's own totals.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -8,37 +9,37 @@ use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use host_runtime::model_execution::usage::{
     MAX_TOKEN_COUNT, RunObservation, TokenUsage, UsageReceipt,
 };
+use host_runtime::reportln;
 use memory_store::summarizer_timeline::FAILED_MODEL_MAX_BYTES;
-use serde::Serialize;
+use memory_store::summary_usage::{SummaryCount, SummaryScope};
+use memory_store::{MemoryStore, MemoryStoreError};
+use serde::{Deserialize, Serialize};
 
 use crate::SessionBinding;
 use crate::memory_capture::{DELETED_SESSIONS_BYTES_BOUND, DeletedSessions};
 
 const LIMITS: Limits = Limits {
-    sessions: 256,
     projects: 64,
     pending: 128,
 };
 const SCOPE_BYTES: usize = 512;
-/// The `summary` rows of a session that name a model. The runs of a further model share the row without a name.
-const NAMED_ROWS: usize = 8;
-/// Bounded keys, rows, pending registrations, and recent deletions. No request text is retained.
-pub(crate) const RETAINED_BYTES_BOUND: u64 = 2048
-    * (LIMITS.sessions + LIMITS.projects + LIMITS.pending) as u64
-    + (LIMITS.sessions * NAMED_ROWS * 2 * FAILED_MODEL_MAX_BYTES) as u64
-    + DELETED_SESSIONS_BYTES_BOUND;
+/// The `summary` rows of a count that name a model. The runs of a further model share the row without a name.
+const NAMED_ROWS: usize = 64;
+/// A session's summaries have a count for each daemon that made one, up to this many; then the newest goes on.
+const COUNTS: usize = 64;
+/// A session has one live firing, which registers itself and its attempt, and a host has 1,024 routes.
+const SUMMARY_RUNS: usize = 2 * 1024;
+/// Bounded keys, rows, registrations, and recent deletions. No request text is retained.
+pub(crate) const RETAINED_BYTES_BOUND: u64 =
+    2048 * (LIMITS.projects + LIMITS.pending + SUMMARY_RUNS) as u64 + DELETED_SESSIONS_BYTES_BOUND;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Kind {
     Summary,
     Sorting,
     Review,
     Extraction,
-}
-
-impl Kind {
-    const ALL: [Self; 4] = [Self::Summary, Self::Sorting, Self::Review, Self::Extraction];
 }
 
 /// The project-wide calls. A summary always belongs to a session instead. An extraction is a harness's own call, and the
@@ -51,63 +52,13 @@ pub(crate) enum ProjectKind {
 
 #[derive(Clone, PartialEq, Eq)]
 enum Scope {
-    Session {
-        project: String,
-        harness: String,
-        session: String,
-    },
+    Session(SummaryScope),
     Project(String),
 }
 
-impl Scope {
-    fn matches_session(&self, project: &str, harness: &str, session: &str) -> bool {
-        matches!(self, Self::Session { project: p, harness: h, session: s }
-            if p == project && h == harness && s == session)
-    }
-
-    fn is_session(&self) -> bool {
-        matches!(self, Self::Session { .. })
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-enum Totals {
-    #[default]
-    Empty,
-    Reported(TokenUsage),
-    Overflow,
-}
-
-#[derive(Clone, Copy, Default)]
-struct Counts {
-    calls: u64,
-    unreported: u64,
-    refused: u64,
-    totals: Totals,
-}
-
-impl Counts {
-    fn observe(&mut self, usage: Option<TokenUsage>) -> bool {
-        if self.calls == MAX_TOKEN_COUNT {
-            return false;
-        }
-        self.calls += 1;
-        if let Some(usage) = usage {
-            self.totals = match self.totals {
-                Totals::Empty => Totals::Reported(usage),
-                Totals::Reported(total) => total
-                    .checked_add(usage)
-                    .map_or(Totals::Overflow, Totals::Reported),
-                Totals::Overflow => Totals::Overflow,
-            };
-        } else {
-            self.unreported += 1;
-        }
-        true
-    }
-}
-
-#[derive(Serialize)]
+/// What the counted runs of one kind took, and for a session's summaries those of one model. The store keeps a
+/// session's rows in this form.
+#[derive(Clone, Serialize, Deserialize)]
 struct Row {
     kind: Kind,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -121,6 +72,54 @@ struct Row {
     tokens: Option<TokenUsage>,
 }
 
+impl Row {
+    fn observe(&mut self, usage: Option<TokenUsage>) -> bool {
+        if self.calls == MAX_TOKEN_COUNT {
+            return false;
+        }
+        let is_first_report = self.calls == self.unreported;
+        self.calls += 1;
+        match usage {
+            None => self.unreported += 1,
+            Some(usage) if is_first_report => self.tokens = Some(usage),
+            // Behind a sum that was no exact number any more the row has no counts.
+            Some(usage) => self.tokens = self.tokens.and_then(|sum| sum.checked_add(usage)),
+        }
+        true
+    }
+}
+
+/// The row among `rows` that counts a run of `kind` by `model`, made where there is none yet: the one without a name
+/// where [`NAMED_ROWS`] others have theirs.
+fn row_of<'a>(rows: &'a mut Vec<Row>, kind: Kind, model: Option<&str>) -> &'a mut Row {
+    let names = |row: &Row| row.kind == kind && row.model.as_deref() == model;
+    let is_full = rows.iter().filter(|row| row.model.is_some()).count() >= NAMED_ROWS;
+    let model = model.filter(|_| !is_full || rows.iter().any(names));
+    let held = (rows.iter()).position(|row| row.kind == kind && row.model.as_deref() == model);
+    let at = held.unwrap_or_else(|| {
+        rows.push(Row {
+            kind,
+            model: model.map(str::to_owned),
+            calls: 0,
+            unreported: 0,
+            refused: 0,
+            since_ms: None,
+            tokens: None,
+        });
+        rows.len() - 1
+    });
+    &mut rows[at]
+}
+
+/// The rows as a status shows them, each with the beginning of its count: those with a name first.
+fn shown(mut rows: Vec<Row>, since_ms: Option<i64>) -> Vec<Row> {
+    rows.sort_by_key(|row| (row.model.is_none(), row.kind));
+    for row in &mut rows {
+        row.since_ms = since_ms;
+    }
+    rows
+}
+
 /// Snapshot of observed accounts for one bound route.
 #[derive(Serialize)]
 pub(crate) struct Status {
@@ -131,37 +130,55 @@ pub(crate) struct Status {
     project: Vec<Row>,
 }
 
+/// What the calls of one project took.
 struct Account {
-    scope: Scope,
+    project: String,
     identity: Arc<()>,
     since_ms: Option<i64>,
-    counts: [Counts; Kind::ALL.len()],
-    /// A session's summaries by model, in the order of each one's first counted run, [`NAMED_ROWS`] at most.
-    named: Vec<(String, Counts)>,
+    rows: Vec<Row>,
 }
 
-impl Account {
-    fn rows(&self) -> Vec<Row> {
-        let named =
-            (self.named.iter()).map(|(model, counts)| (Kind::Summary, Some(model), *counts));
-        let unnamed =
-            (Kind::ALL.into_iter().zip(self.counts)).map(|(kind, counts)| (kind, None, counts));
-        named
-            .chain(unnamed)
-            .filter(|(_, _, counts)| counts.calls != 0)
-            .map(|(kind, model, counts)| Row {
-                kind,
-                model: model.cloned(),
-                calls: counts.calls,
-                unreported: counts.unreported,
-                refused: counts.refused,
-                since_ms: self.since_ms,
-                tokens: match counts.totals {
-                    Totals::Reported(tally) => Some(tally),
-                    Totals::Empty | Totals::Overflow => None,
-                },
-            })
-            .collect()
+/// A summary's run, and the store that counts it.
+struct Summary {
+    store: Arc<MemoryStore>,
+    scope: SummaryScope,
+    model: Option<String>,
+    usage: Option<TokenUsage>,
+    now_ms: i64,
+    daemon_ms: i64,
+}
+
+impl Summary {
+    /// Counts the run in the store, and says when the count that holds it began. A daemon begins a count of its own: a
+    /// store that is put back from a copy then holds each count as the daemon that made it had left it, and what is
+    /// counted behind that has a beginning that no reader has seen.
+    fn write(&self) -> Result<i64, MemoryStoreError> {
+        let add = |counts: &mut Vec<SummaryCount<Row>>, earliest_ms: i64| {
+            let own = (counts.iter()).position(|count| count.daemon_ms == self.daemon_ms);
+            if own.is_none() && counts.len() < COUNTS {
+                counts.push(SummaryCount {
+                    since_ms: self.now_ms.max(earliest_ms),
+                    daemon_ms: self.daemon_ms,
+                    rows: Vec::new(),
+                });
+            }
+            let at = own.unwrap_or(counts.len() - 1);
+            let count = &mut counts[at];
+            row_of(&mut count.rows, Kind::Summary, self.model.as_deref()).observe(self.usage);
+            count.since_ms
+        };
+        self.store.change_summary_counts(&self.scope, add)
+    }
+
+    /// Counts the run's answer as refused, in the count that holds the run. Where a deletion has ended that one, nothing is
+    /// written.
+    fn refuse(&self, since_ms: i64) -> Result<(), MemoryStoreError> {
+        let refuse = |counts: &mut Vec<SummaryCount<Row>>, _| {
+            if let Some(count) = counts.iter_mut().find(|count| count.since_ms == since_ms) {
+                row_of(&mut count.rows, Kind::Summary, self.model.as_deref()).refused += 1;
+            }
+        };
+        self.store.change_summary_counts(&self.scope, refuse)
     }
 }
 
@@ -174,26 +191,31 @@ struct Registration {
 }
 
 struct Limits {
-    sessions: usize,
     projects: usize,
     pending: usize,
 }
 
 struct State {
+    /// The start of this daemon.
+    since_ms: i64,
     limits: Limits,
     pending: Vec<Registration>,
     /// The newest deletions, shared by registration and forgetting without the capture writer's gate.
     forgotten: DeletedSessions,
     /// Oldest observed account first. A status read or an unsent run does not touch it.
     accounts: Vec<Account>,
-    partial_sessions: bool,
     partial_projects: bool,
+    /// The summaries that the store did not take when they were counted. No firing begins while it takes no write, so
+    /// these are runs that were live then.
+    unwritten: Vec<Summary>,
 }
 
 impl State {
-    fn registration_room(&mut self) -> bool {
+    /// Whether a run of `kind` has room. A summary always has: its firing holds more than its registration does.
+    fn registration_room(&mut self, kind: Kind) -> bool {
         self.pending.retain(|run| run.identity.strong_count() != 0);
-        self.pending.len() < self.limits.pending
+        let others = self.pending.iter().filter(|run| run.kind != Kind::Summary);
+        kind == Kind::Summary || others.count() < self.limits.pending
     }
 
     fn register(&mut self, scope: Scope, kind: Kind, model: Option<String>) -> Arc<()> {
@@ -207,80 +229,43 @@ impl State {
         identity
     }
 
-    /// Counts a run in the row of its model, or in the one without a name, and says which: the place among the named.
+    /// Hands the store what it did not take before.
+    fn write_again(&mut self) {
+        self.unwritten.retain(|run| run.write().is_err());
+    }
+
     fn observed(
         &mut self,
-        scope: Scope,
+        project: String,
         kind: Kind,
-        model: Option<String>,
         usage: Option<TokenUsage>,
         now_ms: i64,
-    ) -> Option<(Weak<()>, Option<usize>)> {
-        let mut account =
-            if let Some(pos) = self.accounts.iter().position(|kept| kept.scope == scope) {
-                self.accounts.remove(pos)
-            } else {
-                let session = scope.is_session();
-                let capacity = if session {
-                    self.limits.sessions
-                } else {
-                    self.limits.projects
-                };
-                if capacity == 0 {
-                    return None;
-                }
-                let same_class = |account: &Account| account.scope.is_session() == session;
-                if self
-                    .accounts
-                    .iter()
-                    .filter(|account| same_class(account))
-                    .count()
-                    == capacity
-                {
-                    let pos = self.accounts.iter().position(same_class)?;
-                    let evicted = self.accounts.remove(pos);
-                    self.pending.retain(|run| run.scope != evicted.scope);
-                    if session {
-                        self.partial_sessions = true;
-                    } else {
-                        self.partial_projects = true;
-                    }
-                }
-                let partial = if session {
-                    self.partial_sessions
-                } else {
-                    self.partial_projects
-                };
-                Account {
-                    scope,
-                    identity: Arc::new(()),
-                    since_ms: partial.then_some(now_ms),
-                    counts: [Counts::default(); Kind::ALL.len()],
-                    named: Vec::new(),
-                }
-            };
-        let named = &mut account.named;
-        let row = model.and_then(|model| {
-            let held = named.iter().position(|(name, _)| *name == model);
-            if held.is_none() && named.len() < NAMED_ROWS {
-                named.push((model, Counts::default()));
-                return Some(named.len() - 1);
+    ) -> Option<Weak<()>> {
+        let held = (self.accounts.iter()).position(|account| account.project == project);
+        let mut account = if let Some(pos) = held {
+            self.accounts.remove(pos)
+        } else {
+            if self.accounts.len() == self.limits.projects {
+                let evicted = self.accounts.remove(0);
+                let scope = Scope::Project(evicted.project);
+                self.pending.retain(|run| run.scope != scope);
+                self.partial_projects = true;
             }
-            held
-        });
-        let counts = match row {
-            Some(at) => &mut named[at].1,
-            None => &mut account.counts[kind as usize],
+            Account {
+                project,
+                identity: Arc::new(()),
+                since_ms: self.partial_projects.then_some(now_ms),
+                rows: Vec::new(),
+            }
         };
-        let counted = counts.observe(usage);
-        let identity = counted.then(|| (Arc::downgrade(&account.identity), row));
+        let counted = row_of(&mut account.rows, kind, None).observe(usage);
+        let identity = counted.then(|| Arc::downgrade(&account.identity));
         self.accounts.push(account);
         identity
     }
 }
 
 pub(crate) struct ModelUsage {
-    since_ms: i64,
     state: Arc<Mutex<State>>,
 }
 
@@ -293,42 +278,45 @@ impl Default for ModelUsage {
 impl ModelUsage {
     fn new(since_ms: i64, limits: Limits) -> Self {
         Self {
-            since_ms,
             state: Arc::new(Mutex::new(State {
+                since_ms,
                 limits,
                 pending: Vec::new(),
                 forgotten: DeletedSessions::default(),
                 accounts: Vec::new(),
-                partial_sessions: false,
                 partial_projects: false,
+                unwritten: Vec::new(),
             })),
         }
     }
 
     /// Registers the owning session while its binding still admits this run. No call is counted.
-    pub(crate) fn prepare_summary(&self, binding: &SessionBinding) -> Option<PendingCall> {
-        self.prepare_session(
-            binding.kernel_project.digest(),
-            &binding.harness,
-            &binding.session,
-        )
+    pub(crate) fn prepare_summary(
+        &self,
+        store: &Arc<MemoryStore>,
+        binding: &SessionBinding,
+    ) -> Option<PendingCall> {
+        self.prepare_session(store, scope_of(binding))
     }
 
-    fn prepare_session(&self, project: &str, harness: &str, session: &str) -> Option<PendingCall> {
+    fn prepare_session(
+        &self,
+        store: &Arc<MemoryStore>,
+        scope: SummaryScope,
+    ) -> Option<PendingCall> {
+        let (project, session) = (&scope.project, &scope.session);
         if session.len() > MAX_ROUTE_SESSION_BYTES
             || project
                 .len()
-                .saturating_add(harness.len())
+                .saturating_add(scope.harness.len())
                 .saturating_add(session.len())
                 > SCOPE_BYTES
         {
             return None;
         }
-        self.prepare(Kind::Summary, || Scope::Session {
-            project: project.to_owned(),
-            harness: harness.to_owned(),
-            session: session.to_owned(),
-        })
+        let mut call = self.prepare(Kind::Summary, || Scope::Session(scope))?;
+        call.store = Some(Arc::clone(store));
+        Some(call)
     }
 
     /// Registers a run owned by the given bound project digest, not by its disposable child session.
@@ -346,71 +334,83 @@ impl ModelUsage {
 
     fn prepare(&self, kind: Kind, scope: impl FnOnce() -> Scope) -> Option<PendingCall> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if !state.registration_room() {
+        if !state.registration_room(kind) {
             return None;
         }
         let scope = scope();
-        if let Scope::Session {
-            project, session, ..
-        } = &scope
-            && (state.forgotten).contains_in(session, std::slice::from_ref(project))
+        if let Scope::Session(of) = &scope
+            && (state.forgotten).contains_in(&of.session, std::slice::from_ref(&of.project))
         {
             return None;
         }
         Some(PendingCall {
             identity: state.register(scope, kind, None),
             state: Arc::downgrade(&self.state),
+            store: None,
         })
     }
 
-    /// Forgets a successfully deleted session in each of `projects`, which its deletion was for: under each harness, and
-    /// with the runs that had not settled yet. Project-wide counts remain. So does another project's session of the same
+    /// Forgets a session that `store` has deleted, in each of `projects`, which its deletion was for: under each harness,
+    /// and with the runs that had not settled yet. What one of these has counted since the deletion goes as well.
+    /// Project-wide counts remain. So does another project's session of the same
     /// id. Once the deletions of the id that the list holds were for more than four projects together, no project
     /// registers a new run of it, and what another project has counted or registered by then stays.
-    pub(crate) fn forget_session(&self, session: &str, projects: &BTreeSet<String>) {
-        let belongs = |scope: &Scope| {
-            matches!(scope, Scope::Session { project, session: kept, .. }
-                if kept == session && projects.contains(project))
-        };
+    pub(crate) fn forget_session(
+        &self,
+        store: &MemoryStore,
+        session: &str,
+        projects: &BTreeSet<String>,
+    ) {
+        let belongs = |of: &SummaryScope| of.session == session && projects.contains(&of.project);
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if session.len() <= MAX_ROUTE_SESSION_BYTES {
             // Nobody asks this list for a deletion by its number.
             state.forgotten.insert(session, 0, projects.clone());
         }
-        state.pending.retain(|run| !belongs(&run.scope));
-        let before = state.accounts.len();
-        state.accounts.retain(|account| !belongs(&account.scope));
-        state.partial_sessions |= state.accounts.len() != before;
+        (state.pending).retain(|run| !matches!(&run.scope, Scope::Session(of) if belongs(of)));
+        state.unwritten.retain(|run| !belongs(&run.scope));
+        if let Err(error) = store.forget_summary_counts(session, projects) {
+            reportln!("daemon: counts of a deleted session's summaries not looked for: {error}");
+        }
     }
 
-    pub(crate) fn status(&self, binding: &SessionBinding) -> Option<Status> {
-        self.read(
-            binding.kernel_project.digest(),
-            &binding.harness,
-            &binding.session,
-        )
+    pub(crate) fn status(&self, store: &MemoryStore, binding: &SessionBinding) -> Option<Status> {
+        self.read(store, &scope_of(binding))
     }
 
-    fn read(&self, project: &str, harness: &str, session: &str) -> Option<Status> {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let session = state
-            .accounts
-            .iter()
-            .find(|entry| entry.scope.matches_session(project, harness, session))
-            .map_or_else(Vec::new, Account::rows);
-        let project = state
-            .accounts
-            .iter()
-            .find(|entry| matches!(&entry.scope, Scope::Project(digest) if digest == project))
-            .map_or_else(Vec::new, Account::rows);
+    fn read(&self, store: &MemoryStore, scope: &SummaryScope) -> Option<Status> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.write_again();
+        let project = (state.accounts.iter())
+            .find(|account| account.project == scope.project)
+            .map_or_else(Vec::new, |account| {
+                shown(account.rows.clone(), account.since_ms)
+            });
+        let since_ms = state.since_ms;
+        drop(state);
+        let counts = store.summary_counts(scope).unwrap_or_else(|error| {
+            reportln!("daemon: the counts of a session's summaries not read: {error}");
+            Vec::new()
+        });
+        let session: Vec<_> = (counts.into_iter())
+            .flat_map(|count| shown(count.rows, Some(count.since_ms)))
+            .collect();
         if session.is_empty() && project.is_empty() {
             return None;
         }
         Some(Status {
-            since_ms: self.since_ms,
+            since_ms,
             session,
             project,
         })
+    }
+}
+
+fn scope_of(binding: &SessionBinding) -> SummaryScope {
+    SummaryScope {
+        project: binding.kernel_project.digest().to_owned(),
+        harness: binding.harness.clone(),
+        session: binding.session.clone(),
     }
 }
 
@@ -418,6 +418,8 @@ impl ModelUsage {
 pub(crate) struct PendingCall {
     identity: Arc<()>,
     state: Weak<Mutex<State>>,
+    /// Where a summary is counted.
+    store: Option<Arc<MemoryStore>>,
 }
 
 impl PendingCall {
@@ -433,19 +435,20 @@ impl PendingCall {
         });
         let state = self.state.upgrade()?;
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-        if !state.registration_room() {
-            return None;
-        }
         let identity = Arc::downgrade(&self.identity);
         let parent = state
             .pending
             .iter()
             .find(|run| run.identity.ptr_eq(&identity))?;
         let (scope, kind) = (parent.scope.clone(), parent.kind);
+        if !state.registration_room(kind) {
+            return None;
+        }
         let named = written.filter(|written| kind == Kind::Summary && written == model);
         Some(Self {
             identity: state.register(scope, kind, named),
             state: self.state.clone(),
+            store: self.store.clone(),
         })
     }
 
@@ -463,13 +466,37 @@ impl PendingCall {
             .pending
             .iter()
             .position(|run| run.identity.ptr_eq(&identity))?;
-        let run = state.pending.swap_remove(pos);
-        let (account, named) = state.observed(run.scope, run.kind, run.model, usage, now_ms)?;
+        let Registration {
+            scope, kind, model, ..
+        } = state.pending.swap_remove(pos);
+        let counted = match scope {
+            Scope::Project(project) => {
+                Counted::Project(state.observed(project, kind, usage, now_ms)?)
+            }
+            Scope::Session(scope) => {
+                state.write_again();
+                let run = Summary {
+                    store: self.store?,
+                    scope,
+                    model,
+                    usage,
+                    now_ms,
+                    daemon_ms: state.since_ms,
+                };
+                match run.write() {
+                    Ok(since_ms) => Counted::Session(Box::new(run), since_ms),
+                    Err(error) => {
+                        reportln!("daemon: a summary's count waits for the store: {error}");
+                        state.unwritten.push(run);
+                        return None;
+                    }
+                }
+            }
+        };
         Some(Call {
-            account,
+            counted,
             state: self.state,
-            kind: run.kind,
-            named,
+            kind,
         })
     }
 }
@@ -510,39 +537,54 @@ impl Drop for AttachedCall {
     }
 }
 
+/// The count that holds a run.
+enum Counted {
+    Project(Weak<()>),
+    /// The run, and when its count began.
+    Session(Box<Summary>, i64),
+}
+
 /// The answer validator can count a whole refused answer only against its original account.
-#[derive(Debug)]
 pub(crate) struct Call {
-    account: Weak<()>,
+    counted: Counted,
     state: Weak<Mutex<State>>,
     kind: Kind,
-    /// The place of the run's row among the account's named ones.
-    named: Option<usize>,
+}
+
+impl std::fmt::Debug for Call {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Call").field("kind", &self.kind).finish()
+    }
 }
 
 impl Call {
     pub(crate) fn refuse(self) {
-        let (Some(account), Some(state)) = (self.account.upgrade(), self.state.upgrade()) else {
+        let Some(state) = self.state.upgrade() else {
             return;
         };
+        // Held for a session's count as well: a deletion ends the count under it.
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = state
-            .accounts
-            .iter_mut()
-            .find(|entry| Arc::ptr_eq(&entry.identity, &account))
-        {
-            let counts = match self.named {
-                Some(at) => &mut entry.named[at].1,
-                None => &mut entry.counts[self.kind as usize],
-            };
-            counts.refused += 1;
+        match self.counted {
+            Counted::Project(identity) => {
+                let held = |account: &&mut Account| {
+                    Arc::as_ptr(&account.identity) == Weak::as_ptr(&identity)
+                };
+                if let Some(account) = state.accounts.iter_mut().find(held) {
+                    row_of(&mut account.rows, self.kind, None).refused += 1;
+                }
+            }
+            Counted::Session(run, since_ms) => {
+                if let Err(error) = run.refuse(since_ms) {
+                    reportln!("daemon: a refused summary not counted as refused: {error}");
+                }
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -553,212 +595,336 @@ mod tests {
         .unwrap()
     }
 
+    fn of(project: &str, harness: &str, session: &str) -> SummaryScope {
+        SummaryScope {
+            project: project.into(),
+            harness: harness.into(),
+            session: session.into(),
+        }
+    }
+
+    /// A daemon's accounting beside the store that it counts in.
+    struct Rig {
+        usage: ModelUsage,
+        store: Arc<MemoryStore>,
+        dir: tempfile::TempDir,
+    }
+
+    fn rig(limits: Limits) -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        Rig {
+            usage: ModelUsage::new(1, limits),
+            store: Arc::new(MemoryStore::open_for_test(dir.path(), "usage")),
+            dir,
+        }
+    }
+
+    impl Rig {
+        fn summary(&self, project: &str, harness: &str, session: &str) -> Option<PendingCall> {
+            self.usage
+                .prepare_session(&self.store, of(project, harness, session))
+        }
+
+        /// The rows that a status of the session shows, `null` for none.
+        fn rows(&self, project: &str, harness: &str, session: &str) -> Value {
+            let status = self.usage.read(&self.store, &of(project, harness, session));
+            json!(status)["session"].clone()
+        }
+
+        fn project(&self, project: &str) -> Value {
+            json!(self.usage.read(&self.store, &of(project, "pi", "none")))
+        }
+
+        fn delete(&self, session: &str, projects: &[&str]) {
+            let projects = projects.iter().map(|&project| project.into()).collect();
+            self.usage.forget_session(&self.store, session, &projects);
+        }
+    }
+
+    fn row(model: &str, since_ms: i64, calls: u64, refused: u64, input: u64) -> Value {
+        json!({ "kind": "summary", "model": model, "calls": calls, "unreported": 0, "refused": refused,
+            "since_ms": since_ms, "input": input, "output": 2 * calls, "cache_read": 0, "cache_write": 0 })
+    }
+
     #[test]
     fn unobserved_runs_do_not_displace_a_visible_account() {
-        let usage = ModelUsage::new(
-            1,
-            Limits {
-                sessions: 1,
-                projects: 1,
-                pending: 3,
-            },
-        );
-        let first = usage.prepare_session("root", "pi", "a").unwrap();
+        let rig = rig(Limits {
+            projects: 1,
+            pending: 3,
+        });
+        let sorting = |project: &str| rig.usage.prepare_project(project, ProjectKind::Sorting);
+        let first = sorting("a").unwrap();
         let first = first.observe_at(Some(tally(7)), 2).unwrap();
-        let original = json!(usage.read("root", "pi", "a").unwrap());
+        let original = rig.project("a");
         assert_eq!(
             original,
             json!({
                 "since_ms": 1,
-                "session": [{ "kind": "summary", "calls": 1, "unreported": 0, "refused": 0,
+                "project": [{ "kind": "sorting", "calls": 1, "unreported": 0, "refused": 0,
                     "input": 7, "output": 2, "cache_read": 0, "cache_write": 0 }]
             })
         );
-        let unsent = usage.prepare_session("root", "pi", "b").unwrap();
-        drop(unsent);
-        assert_eq!(json!(usage.read("root", "pi", "a").unwrap()), original);
-        assert!(usage.read("root", "pi", "b").is_none());
+        drop(sorting("b").unwrap());
+        assert_eq!(rig.project("a"), original);
+        assert!(rig.project("b").is_null());
 
-        let late = usage.prepare_session("root", "pi", "a").unwrap();
-        let replaces = usage.prepare_session("root", "pi", "b").unwrap();
+        let late = sorting("a").unwrap();
+        let replaces = sorting("b").unwrap();
         assert!(replaces.observe_at(None, 4).is_some());
         first.refuse();
         assert!(late.observe_at(Some(tally(5)), 5).is_none());
-        assert!(usage.read("root", "pi", "a").is_none());
+        assert!(rig.project("a").is_null());
         assert_eq!(
-            json!(usage.read("root", "pi", "b").unwrap()),
+            rig.project("b"),
             json!({
                 "since_ms": 1,
-                "session": [{ "kind": "summary", "calls": 1, "unreported": 1, "refused": 0, "since_ms": 4 }]
+                "project": [{ "kind": "sorting", "calls": 1, "unreported": 1, "refused": 0, "since_ms": 4 }]
             })
+        );
+    }
+
+    /// Each of 300 sessions keeps its count, and the daemon that starts next shows it and goes on from it. Fails for the
+    /// build of 2 January 2027, which kept 256 sessions in its own memory.
+    #[test]
+    fn a_session_keeps_its_count_behind_300_others_and_a_new_daemon() {
+        let mut rig = rig(LIMITS);
+        for at in 0..300 {
+            let firing = rig.summary("root", "pi", &format!("s{at}")).unwrap();
+            let run = firing.fork("a/model").unwrap();
+            assert!(run.observe_at(Some(tally(1000 + at)), 5).is_some());
+        }
+        rig.usage = ModelUsage::new(7, LIMITS);
+        for at in 0..300 {
+            let counted = rig.rows("root", "pi", &format!("s{at}"));
+            assert_eq!(counted, json!([row("a/model", 5, 1, 0, 1000 + at)]));
+        }
+    }
+
+    /// Each daemon begins a count of its own and leaves those of before as they stand, so what it counts is told from what
+    /// a store lacks that was put back from an older copy. Behind 64 of them the newest goes on, and no run is lost. Fails
+    /// for one count that grows from daemon to daemon.
+    #[test]
+    fn each_daemon_begins_a_count_of_its_own_up_to_64() {
+        let mut rig = rig(LIMITS);
+        for start in 1..=66 {
+            rig.usage = ModelUsage::new(start, LIMITS);
+            for input in [1000, 1] {
+                let run = (rig.summary("root", "pi", "s").unwrap().fork("a/model")).unwrap();
+                let run = run.observe_at(Some(tally(input)), 100 * start).unwrap();
+                if input == 1 {
+                    run.refuse();
+                }
+            }
+        }
+        let mut rows: Vec<_> = (1..=64)
+            .map(|start| row("a/model", 100 * start, 2, 1, 1001))
+            .collect();
+        rows[63] = row("a/model", 6400, 6, 3, 3003);
+        assert_eq!(rig.rows("root", "pi", "s"), json!(rows));
+    }
+
+    /// Two projects, and a second harness, that count one session id in one millisecond each have a count of their own,
+    /// and no two begin alike: by the beginning Pi's plugin tells whose entries a file holds. Nor does one that begins
+    /// behind them by a clock that was set back. Fails for the build of 2 January 2027, whose rows had the one start of
+    /// the daemon.
+    #[test]
+    fn no_two_counts_of_one_session_id_begin_alike() {
+        let rig = rig(LIMITS);
+        let counts = [
+            (("a", "pi"), 50, 50),
+            (("b", "pi"), 50, 51),
+            (("a", "opencode"), 50, 52),
+            (("c", "pi"), 20, 53),
+            (("d", "pi"), 90, 90),
+        ];
+        for ((project, harness), now_ms, _) in counts {
+            let run = rig.summary(project, harness, "s").unwrap();
+            let run = run.fork("a/model").unwrap();
+            assert!(run.observe_at(Some(tally(7)), now_ms).is_some());
+        }
+        for ((project, harness), _, began) in counts {
+            let counted = rig.rows(project, harness, "s");
+            assert_eq!(
+                counted,
+                json!([row("a/model", began, 1, 0, 7)]),
+                "{project} {harness}"
+            );
+        }
+    }
+
+    /// What the store does not take when a run is counted it gets at the next status, once, and with the next run's
+    /// count, and the time is that of the run. A deletion that comes first leaves nothing to write.
+    #[test]
+    fn a_count_that_the_store_refuses_is_written_when_it_takes_one_again() {
+        let rig = rig(LIMITS);
+        let count = |session: &str, input, now_ms| {
+            let run = rig.summary("root", "pi", session).unwrap();
+            let run = run.fork("a/model").unwrap();
+            run.observe_at(Some(tally(input)), now_ms).is_some()
+        };
+        let refuse = "CREATE TRIGGER refuses BEFORE INSERT ON cache_state BEGIN SELECT RAISE(ABORT, 'full'); END";
+        let sql = |sql: &str| rig.store.execute_tag_sql_for_test(sql).unwrap();
+        sql(refuse);
+        assert!(!count("a", 7, 5) && !count("a", 11, 6) && !count("deleted", 1, 6));
+        assert!(rig.rows("root", "pi", "a").is_null());
+        rig.delete("deleted", &["root"]);
+        sql("DROP TRIGGER refuses");
+        for _ in 0..2 {
+            let counted = rig.rows("root", "pi", "a");
+            assert_eq!(counted, json!([row("a/model", 5, 2, 0, 18)]));
+        }
+        assert!(rig.rows("root", "pi", "deleted").is_null());
+        sql(refuse);
+        assert!(!count("b", 3, 8));
+        sql("DROP TRIGGER refuses");
+        assert!(count("b", 4, 9));
+        assert_eq!(
+            rig.rows("root", "pi", "b"),
+            json!([row("a/model", 8, 2, 0, 7)])
         );
     }
 
     #[test]
     fn deletion_clears_the_session_under_each_harness_and_project_of_it_and_no_project_counts() {
-        let usage = ModelUsage::default();
-        let original = usage
-            .prepare_session("linked", "pi", "s")
-            .unwrap()
-            .observe(None)
-            .unwrap();
-        assert!(
-            usage
-                .prepare_session("named", "pi", "s")
-                .unwrap()
-                .observe(None)
-                .is_some()
-        );
-        let other_harness = usage.prepare_session("linked", "opencode", "s").unwrap();
-        let elsewhere = usage.prepare_session("other", "pi", "s").unwrap();
-        let firing_scope = usage.prepare_session("named", "pi", "s").unwrap();
+        let rig = rig(LIMITS);
+        let summary = |project, harness| rig.summary(project, harness, "s").unwrap();
+        let original = summary("linked", "pi").observe(None).unwrap();
+        assert!(summary("named", "pi").observe(None).is_some());
+        let other_harness = summary("linked", "opencode");
+        let elsewhere = summary("other", "pi");
+        let firing_scope = summary("named", "pi");
         let pending = firing_scope.fork("a-model").unwrap();
-        assert!(
-            usage
-                .prepare_project("named", ProjectKind::Review)
-                .unwrap()
-                .observe(None)
-                .is_some()
-        );
-        usage.forget_session("s", &["linked", "named"].map(String::from).into());
+        let review = rig.usage.prepare_project("named", ProjectKind::Review);
+        assert!(review.unwrap().observe(None).is_some());
+        // The store has deleted the session by now, and a run of it is counted ahead of the call below.
+        let both = ["linked", "named"].map(String::from).into();
+        rig.store.forget_summary_counts("s", &both).unwrap();
+        assert!(summary("linked", "pi").observe(None).is_some());
+        rig.delete("s", &["linked", "named"]);
         assert!(elsewhere.observe(None).is_some());
-        assert!(usage.prepare_session("other", "pi", "s").is_some());
-        assert!(usage.read("linked", "pi", "s").is_none());
-        let named = json!(usage.read("named", "pi", "s").unwrap());
-        assert!(named.get("session").is_none());
-        assert_eq!(
-            named["project"],
-            json!([{ "kind": "review", "calls": 1, "unreported": 1, "refused": 0 }])
-        );
+        assert!(rig.summary("other", "pi", "s").is_some());
+        assert_eq!(rig.rows("other", "pi", "s")[0]["calls"], 1);
         assert!(pending.observe(Some(tally(12))).is_none());
         assert!(other_harness.observe(Some(tally(12))).is_none());
         assert!(firing_scope.fork("a-model").is_none());
-        assert!(usage.prepare_session("linked", "pi", "s").is_none());
-        assert!(usage.prepare_session("named", "pi", "s").is_none());
-        assert!(
-            usage
-                .prepare_session("linked", "pi", "new")
-                .unwrap()
-                .observe_at(None, 7)
-                .is_some()
-        );
         original.refuse();
+        for project in ["linked", "named"] {
+            assert!(rig.summary(project, "pi", "s").is_none());
+            for harness in ["pi", "opencode"] {
+                assert!(rig.rows(project, harness, "s").is_null());
+                let scope = of(project, harness, "s");
+                let held = rig.store.summary_counts::<Row>(&scope).unwrap();
+                assert!(held.is_empty(), "{project} {harness}");
+            }
+        }
         assert_eq!(
-            json!(usage.read("linked", "pi", "new").unwrap())["session"],
+            rig.project("named")["project"],
+            json!([{ "kind": "review", "calls": 1, "unreported": 1, "refused": 0 }])
+        );
+        let new = rig.summary("linked", "pi", "new").unwrap();
+        assert!(new.observe_at(None, 7).is_some());
+        assert_eq!(
+            rig.rows("linked", "pi", "new"),
             json!([
                 { "kind": "summary", "calls": 1, "unreported": 1, "refused": 0, "since_ms": 7 }
             ])
         );
     }
 
+    /// Whether any file of the store's directory holds `word`: the database and its journals.
+    fn holds(rig: &Rig, word: &str) -> bool {
+        let files = std::fs::read_dir(rig.dir.path()).unwrap();
+        let bytes = files.map(|file| std::fs::read(file.unwrap().path()).unwrap());
+        (bytes.flatten().collect::<Vec<u8>>().windows(word.len())).any(|at| at == word.as_bytes())
+    }
+
     /// A session's summaries stand in one row a model: the chain's first, whose answer was refused, its second, whose
-    /// answer was refused behind the counts of six later models, and the six of a chain that took its place while the
-    /// session ran. A ninth and a tenth model share the row without a name with a name that the store would redact and
-    /// one that it would cut, each call once, and a later call of the first model still counts in its own row. Fails for
-    /// one row a session, for a refusal that lands in another model's row, for a ninth named row, and for a row that
-    /// names what `model_failures` hides. Behind an eviction the rows of a session's two models carry the one start of
-    /// their account. A named attempt of another kind than a summary counts and is refused in its own kind's row, which
-    /// names no model.
+    /// answer was refused behind the counts of 62 later models, and those 62. Two more models share the row without a name
+    /// with a name that the store would redact and one that it would cut, each call once, and a later call of the first
+    /// model still counts in its own row. Fails for one row a session, for a refusal that lands in another model's row, for
+    /// a 65th named row, for a row or a file of the store that holds a word of the name that looks like a secret, and for
+    /// rows of one count that begin apart.
+    /// A named attempt of another kind than a summary counts and is refused in its own kind's row, which names no model.
     #[test]
-    fn a_session_has_a_summary_row_for_each_of_its_first_eight_models_and_one_for_the_rest() {
-        let row = |model: &str, calls: u64, refused: u64, input: u64| {
-            json!({ "kind": "summary", "model": model, "calls": calls, "unreported": 0, "refused": refused,
-                "input": input, "output": 2 * calls, "cache_read": 0, "cache_write": 0 })
-        };
-        let usage = ModelUsage::new(1, LIMITS);
-        let firing = usage.prepare_session("root", "pi", "s").unwrap();
+    fn a_session_has_a_summary_row_for_each_of_its_first_64_models_and_one_for_the_rest() {
+        let rig = rig(LIMITS);
+        let firing = rig.summary("root", "pi", "s").unwrap();
         let count = |model: &str, input| {
             let attempt = firing.fork(model).unwrap();
-            attempt.observe(Some(tally(input))).unwrap()
+            attempt.observe_at(Some(tally(input)), 3).unwrap()
         };
         count("a/first", 7).refuse();
         let second = count("b/second", 11);
-        // Ahead of the eighth model, so that no room among the named is what keeps them out.
+        // Ahead of the 64th model, so that no room among the named is what keeps them out.
         count("custom/m/password=hunter-two", 100);
         count(&"m".repeat(FAILED_MODEL_MAX_BYTES + 1), 1000);
-        let later = ["c", "d", "e", "f", "g", "h"];
-        for model in later {
+        let later: Vec<_> = (3..=64).map(|at| format!("later/{at}")).collect();
+        for model in &later {
             count(model, 1);
         }
-        count("i/ninth", 50);
-        count("j/tenth", 60).refuse();
+        count("i/65th", 50);
+        count("j/66th", 60).refuse();
         second.refuse();
         count("a/first", 30);
-        let mut rest = row("", 4, 1, 1210);
+        let mut rest = row("", 3, 4, 1, 1210);
         rest.as_object_mut().unwrap().remove("model");
-        let mut rows = vec![row("a/first", 2, 1, 37), row("b/second", 1, 1, 11)];
-        rows.extend(later.map(|model| row(model, 1, 0, 1)));
+        let mut rows = vec![row("a/first", 3, 2, 1, 37), row("b/second", 3, 1, 1, 11)];
+        rows.extend(later.iter().map(|model| row(model, 3, 1, 0, 1)));
         rows.push(rest);
-        assert_eq!(
-            json!(usage.read("root", "pi", "s").unwrap())["session"],
-            json!(rows)
-        );
+        assert_eq!(rig.rows("root", "pi", "s"), json!(rows));
+        assert!(holds(&rig, "a/first") && holds(&rig, "later/64"));
+        assert!(!holds(&rig, "hunter") && !holds(&rig, "custom/m") && !holds(&rig, "mmmm"));
 
-        let one = Limits {
-            sessions: 1,
-            projects: 1,
-            pending: 3,
-        };
-        let usage = ModelUsage::new(1, one);
-        let evicted = usage.prepare_session("root", "pi", "a").unwrap();
-        assert!(evicted.fork("x").unwrap().observe_at(None, 2).is_some());
-        let firing = usage.prepare_session("root", "pi", "b").unwrap();
-        assert!(firing.fork("y").unwrap().observe_at(None, 3).is_some());
-        assert!(firing.fork("z").unwrap().observe_at(None, 5).is_some());
-        let began = |model: &str| json!({ "kind": "summary", "model": model, "calls": 1, "unreported": 1, "refused": 0, "since_ms": 3 });
+        let sorting = rig.usage.prepare_project("root", ProjectKind::Sorting);
+        let attempt = sorting.unwrap().fork("a/first").unwrap();
+        attempt.observe(None).unwrap().refuse();
         assert_eq!(
-            json!(usage.read("root", "pi", "b").unwrap())["session"],
-            json!([began("y"), began("z")])
-        );
-
-        let sorting = usage.prepare_project("root", ProjectKind::Sorting).unwrap();
-        sorting
-            .fork("a/first")
-            .unwrap()
-            .observe(None)
-            .unwrap()
-            .refuse();
-        assert_eq!(
-            json!(usage.read("root", "pi", "none").unwrap()),
+            rig.project("root"),
             json!({ "since_ms": 1, "project": [{ "kind": "sorting", "calls": 1, "unreported": 1, "refused": 1 }] })
         );
     }
 
     #[test]
     fn a_poisoned_usage_lock_still_reserves_and_counts_a_call() {
-        let usage = ModelUsage::new(1, LIMITS);
-        let held = std::panic::catch_unwind(|| {
-            let _guard = usage.state.lock().unwrap();
+        let rig = rig(LIMITS);
+        let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = rig.usage.state.lock().unwrap();
             panic!("poison the usage mutex");
-        });
-        assert!(held.is_err() && usage.state.is_poisoned());
-        usage
-            .prepare_session("root", "pi", "s")
-            .unwrap()
-            .observe(None)
-            .unwrap();
+        }));
+        assert!(held.is_err() && rig.usage.state.is_poisoned());
+        let run = rig.summary("root", "pi", "s").unwrap();
+        run.observe_at(None, 3).unwrap();
         assert_eq!(
-            json!(usage.read("root", "pi", "s").unwrap())["session"],
-            json!([{ "kind": "summary", "calls": 1, "unreported": 1, "refused": 0 }])
+            rig.rows("root", "pi", "s"),
+            json!([{ "kind": "summary", "calls": 1, "unreported": 1, "refused": 0, "since_ms": 3 }])
         );
     }
 
+    /// A project's run that finds no slot is not counted. A summary needs none: each of 200 sessions that fold at the same
+    /// time has its firing and its attempt counted. Fails for the build of 2 January 2027, where the 65th had no place.
     #[test]
-    fn pending_slots_are_bounded_and_a_discarded_preparation_frees_its_slot() {
-        let usage = ModelUsage::new(
-            1,
-            Limits {
-                sessions: 1,
-                projects: 1,
-                pending: 1,
-            },
-        );
-        let pending = usage.prepare_project("root", ProjectKind::Sorting).unwrap();
-        assert!(usage.prepare_session("root", "pi", "s").is_none());
-        assert!(usage.read("root", "pi", "s").is_none());
+    fn a_projects_slots_are_bounded_and_each_summary_has_room() {
+        let rig = rig(Limits {
+            projects: 1,
+            pending: 1,
+        });
+        let pending = rig.usage.prepare_project("root", ProjectKind::Sorting);
+        assert!(pending.is_some());
+        let sorting = || rig.usage.prepare_project("root", ProjectKind::Sorting);
+        assert!(sorting().is_none());
+        let live: Vec<_> = (0..200)
+            .map(|at| {
+                let firing = rig.summary("root", "pi", &format!("s{at}")).unwrap();
+                let run = firing.fork("a/model").unwrap();
+                (firing, run)
+            })
+            .collect();
+        assert!(sorting().is_none());
         drop(pending);
-        assert!(usage.prepare_session("root", "pi", "s").is_some());
-        assert!(usage.read("root", "pi", "s").is_none());
+        assert!(sorting().is_some());
+        for (at, (_firing, run)) in live.into_iter().enumerate() {
+            assert!(run.observe(None).is_some(), "{at}");
+        }
     }
 
     /// Behind deletions for more than four projects no project registers a run of the id, until 4,096 other sessions have
@@ -767,40 +933,43 @@ mod tests {
     /// the accounts of a project that no deletion was for.
     #[test]
     fn a_session_deleted_for_five_projects_registers_no_run_until_4096_others_are_deleted() {
-        let usage = ModelUsage::default();
-        let ahead = usage.prepare_session("sixth", "pi", "s").unwrap();
-        let five = ["first", "second", "third", "fourth", "fifth"];
-        usage.forget_session("s", &five.map(String::from).into());
-        assert!(usage.prepare_session("sixth", "pi", "s").is_none());
+        let rig = rig(LIMITS);
+        let ahead = rig.summary("sixth", "pi", "s").unwrap();
+        rig.delete("s", &["first", "second", "third", "fourth", "fifth"]);
+        assert!(rig.summary("sixth", "pi", "s").is_none());
         assert!(ahead.observe(None).is_some());
-        assert!(usage.read("sixth", "pi", "s").is_some());
+        assert!(rig.rows("sixth", "pi", "s").is_array());
         for other in 1..=4096 {
-            assert!(usage.prepare_session("sixth", "pi", "s").is_none());
-            usage.forget_session(&format!("other-{other}"), &["first".to_owned()].into());
+            assert!(rig.summary("sixth", "pi", "s").is_none());
+            rig.delete(&format!("other-{other}"), &["first"]);
         }
-        assert!(usage.prepare_session("sixth", "pi", "s").is_some());
+        assert!(rig.summary("sixth", "pi", "s").is_some());
     }
 
+    /// Both for the accounts of this process and for a count in the store, which a later daemon goes on with.
     #[test]
     fn a_whole_refusal_counts_once_and_overflow_never_becomes_a_smaller_total() {
-        let usage = ModelUsage::new(1, LIMITS);
+        let rig = rig(LIMITS);
         for input in [Some(MAX_TOKEN_COUNT), Some(1), None, Some(5)] {
-            let call = usage
-                .prepare_project("root", ProjectKind::Sorting)
-                .unwrap()
-                .observe(input.map(tally))
-                .unwrap();
-            if input.is_none() {
-                call.refuse();
+            let sorting = rig.usage.prepare_project("root", ProjectKind::Sorting);
+            for run in [sorting, rig.summary("root", "pi", "s")] {
+                let call = run
+                    .unwrap()
+                    .observe_at(input.map(tally), 3)
+                    .expect("a counted call");
+                if input.is_none() {
+                    call.refuse();
+                }
             }
         }
         assert_eq!(
-            json!(usage.read("root", "opencode", "s").unwrap()),
+            json!(rig.usage.read(&rig.store, &of("root", "pi", "s"))),
             json!({
                 "since_ms": 1,
+                "session": [{ "kind": "summary", "calls": 4, "unreported": 1, "refused": 1, "since_ms": 3 }],
                 "project": [{ "kind": "sorting", "calls": 4, "unreported": 1, "refused": 1 }]
             })
         );
-        assert!(usage.read("other", "opencode", "s").is_none());
+        assert!(rig.project("other").is_null());
     }
 }

@@ -5,6 +5,8 @@ import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 
 /** The `kind` of the usage entries that hold the daemon's summaries of a session in Pi's own totals. */
 export const SUMMARY_KIND = "eidnara_summary";
+/** What an entry names for the row whose models the daemon does not name. Pi lists no such model, so it costs nothing. */
+const UNNAMED = "eidnara/unnamed-model";
 
 /**
  * A copy of `usage` with a cost that Pi's totals can add, which read `cost.total` unasked: its own where that total is
@@ -24,21 +26,18 @@ export function withCost(
 }
 
 /**
- * What Pi's totals lack of the session's summaries, by `model_usage` of `session.status`: for each `summary` row that
- * names a model, what each of its four counts has above the sum of the usage entries among `held` with this kind, the
- * row's note, and the two parts of the row's `model` at its first `/`, as the daemon writes them. The note names the
- * session and the start of the count, the row's own `since_ms` or else `model_usage`'s, so a fork, a daemon that started
- * again and a count that began anew each find none of the entries of before. A row without `model` has no price and
- * adds nothing.
+ * What Pi's totals lack of the session's summaries, by `model_usage` of `session.status`: for each `summary` row, what
+ * each of its four counts has above the sum of the usage entries among `held` with this kind, the row's note, and the
+ * two parts of the row's `model` at its first `/`, as the daemon writes them. The note names the session and the start
+ * of the count, the row's own `since_ms`, which no other count of the session's id has: a fork, another project that
+ * the session went on in and a count that began anew each find none of the entries of another.
  *
  * `listed` is the model of this Pi that a row's name means, for the price alone; without one the tokens cost nothing.
  * A difference of one call has the price of that request. One that can hold several, since the row reports more calls
  * than entries stand for it, has the model's base price, and never the tier for one long request. So has one call
  * behind an entry that held several: what an entry held is not on file.
  *
- * Two Pi processes on one session that both read the file ahead of either's append add a difference twice. A session
- * that two projects count under one start has two rows for one note, and what the second has below the first is not
- * added.
+ * Two Pi processes on one session that both read the file ahead of either's append add a difference twice.
  */
 export function unbookedSummaries(
     usage: unknown,
@@ -49,7 +48,8 @@ export function unbookedSummaries(
     const records: UsageRecord[] = [];
     const { since_ms: since, session } = isRecord(usage) ? usage : {};
     for (const row of Array.isArray(session) ? session.filter(isRecord) : []) {
-        const name = row.kind === "summary" && typeof row.model === "string" ? row.model : "";
+        const { kind, model: told = UNNAMED } = row;
+        const name = kind === "summary" && typeof told === "string" ? told : "";
         const slash = name.indexOf("/");
         const began = isTokenCount(row.since_ms) ? row.since_ms : since;
         const start = new Date(isTokenCount(began) ? began : Number.NaN);

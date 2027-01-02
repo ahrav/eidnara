@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The largest count that both wire readers can represent as an exact integer.
@@ -10,7 +10,7 @@ pub const MAX_TOKEN_COUNT: u64 = (1 << 53) - 1;
 
 /// A representable tally. Input excludes cache reads and writes; output includes reasoning.
 /// The tally describes what the harness reported, not what the provider billed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenUsage {
     input: u64,
     output: u64,
