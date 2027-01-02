@@ -29,8 +29,10 @@ or `evidence_identity`. A `retrieval.query` then answers `lane_unavailable`, and
 both plugins read the stored memories and say so. With both records in place the
 next slice records the rebuild. As in any rebuild, a query that arrives while a
 slice holds the manager waits for it and can end as `deadline`. A replacement that
-a version 8 daemon had selected and not completed when it stopped is not taken up:
-`search disable` and then `search recover` build it anew (Disable and recovery).
+a version 8 daemon had selected and not completed when it stopped is not taken up,
+and every slice stays blocked. `search disable` and `search recover` clear that only
+where the replacement was the home's first build; the version 8 daemon completes it
+when it is started again within the record's deadline.
 A data home without admission records serves no projection, before and after.
 
 ## Records
