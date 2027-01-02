@@ -4,7 +4,8 @@
  * or a sign-in. The daemon drops them by the write
  * that a delete of the project makes, so the message is not queued anew where its own session offers it again within 30 days. A fork
  * has another id, and what it offers is new to the daemon. The deletion of the session takes that memory of a drop away as
- * well, and the daemon then passes over what the session said ahead of the deletion. The yes to a question covers what
+ * well, and the daemon then passes over what the session said ahead of the deletion, until its user says with
+ * `/eidnara-memory-mark returned` that it is back. The yes to a question covers what
  * the question counted: the daemon says up to where it counted, and the dialog or the line that is a yes names that.
  */
 
@@ -116,13 +117,13 @@ function promise({ count, reviewOf }: Waiting, harness: DropWaitingInput["harnes
     const [noMemory, them, their, atAModel] =
         count === 1
             ? [
-                  "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again.",
+                  "Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and then say in it that it is back.",
                   "it",
                   "its",
                   "unless a model has it or has read it already",
               ]
             : [
-                  "Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again.",
+                  "Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and then say in it that it is back.",
                   "them",
                   "their",
                   "but for one that a model has or has read already",

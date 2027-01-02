@@ -99,6 +99,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    type CaptureOffer,
     captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
@@ -1399,6 +1400,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             return memoryExtractionNotice(config, admission);
         },
         offersCapture: (ctx) => memoryAutoCaptureEnabled(resolveCurrentProjectDeps(ctx).config),
+        offerAgain,
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
@@ -1696,7 +1698,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * that one waited for is shared and goes on. */
     const endOverdue = new AbortController();
     const sendCapture = createMemoryCaptureCheckpoint(captureClient);
-    const captureCheckpoint: typeof sendCapture = (input) =>
+    const captureCheckpoint = (input: Parameters<typeof sendCapture>[0]) =>
         sendCapture({ signal: endOverdue.signal, ...input });
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
@@ -2509,8 +2511,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
     /** A turn's checkpoint sends nothing more once `stop` says so. One that Pi goes on behind reads its
-     * scope and messages as the turn ends, and sends them if `isNext` still says so behind its waits. */
-    type Turn = { stop?: () => boolean; isNext?: () => Promise<boolean>; isLast?: true };
+     * scope and messages as the turn ends, and sends them if `isNext` still says so behind its waits. `offer` is the
+     * caller's own, where it reads what became of it. */
+    type Turn = {
+        stop?: () => boolean;
+        isNext?: () => Promise<boolean>;
+        isLast?: true;
+        offer?: CaptureOffer;
+    };
     /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
      * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
@@ -2541,7 +2549,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // The checkpoint ahead of this one can have stored its leaf, and in another project's root.
             const stored = checkpointedLeafBySession.get(scope.sessionId);
             const left = entries.slice(entries.findIndex(({ id }) => id === stored) + 1);
-            const offer = { handed: false, maybeStored: false };
+            const offer = turn?.offer ?? { handed: false, maybeStored: false };
             const typed = typedFor(scope.sessionId);
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
                 notBefore,
@@ -2586,6 +2594,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
         }
         return scope;
+    }
+    /** Behind the user's word that a deleted session is back: reads the branch from its start again, and hands in what the
+     * daemon has answered before as well. */
+    async function offerAgain(ctx: ExtensionContext): Promise<number | undefined> {
+        const sessionId = ctx.sessionManager.getSessionId();
+        sendCapture.forget(sessionId);
+        checkpointedLeafBySession.delete(sessionId);
+        const offer: CaptureOffer = { handed: false, maybeStored: false };
+        await checkpointAndDrainMemory(ctx, { offer });
+        return offer.jobs;
     }
     async function checkpointAndDrainMemory(ctx: ExtensionContext, turn?: Turn): Promise<void> {
         const scope = await checkpointMemory(ctx, turn);

@@ -334,6 +334,34 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     expect(await forget("yes")).toBe(0);
 });
 
+it("the_word_that_a_deleted_session_is_back_hands_in_again_what_was_answered_with_nothing_stored", async () => {
+    // Fails where the command leaves what this process has offered, or offers it ahead of the daemon's yes.
+    const pi = await openPi();
+    const transport = moduleTransport.HostModuleTransport.prototype;
+    const route = spyOn(transport, "hasSessionRoute").mockReturnValue(true);
+    const sent: unknown[] = [];
+    const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
+        if (method === "memory.capture.return") {
+            sent.push(body);
+            return { state: "returned", session_id: SESSION };
+        }
+        if (method !== "memory.capture") return { state: "ready" };
+        sent.push((body as { messages: { id: string }[] }).messages.map(({ id }) => id));
+        return { state: "accepted", jobs: [] };
+    });
+    undo.push(() => {
+        call.mockRestore();
+        route.mockRestore();
+    });
+    for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
+    expect(sent).toEqual([["first"]]);
+    await pi.commandHandlers.get("eidnara-memory-mark")?.("returned", pi.ctx);
+    const word = { method: "memory.capture.return", session_id: SESSION };
+    expect(sent).toEqual([["first"], word, ["first"]]);
+    await pi.emit("agent_end");
+    expect(sent).toHaveLength(3);
+});
+
 it("with_the_daemon_up_agent_end_keeps_its_order", async () => {
     const order: string[] = [];
     evictionIsDue();

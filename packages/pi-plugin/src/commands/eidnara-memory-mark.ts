@@ -31,6 +31,11 @@ import {
     runMemoryMarkCommand,
 } from "@eidnara/opencode/shared/memory-mark-command";
 import { renderMemoryShow } from "@eidnara/opencode/shared/memory-show";
+import {
+    parseReturnedArgs,
+    type ReturnedAnswer,
+    takeSessionBack,
+} from "@eidnara/opencode/shared/returned-session";
 import { callDaemonSession, type DaemonSessionDeps } from "./daemon-session-routes";
 import { answerCommand, type CtxStatusLevel, resolveSessionId } from "./pi-command-utils";
 
@@ -55,9 +60,17 @@ const DROP_LEVEL: Record<DropWaitingAnswer["kind"], CtxStatusLevel> = {
     failed: "error",
 };
 
+const RETURNED_LEVEL: Record<ReturnedAnswer["kind"], CtxStatusLevel> = {
+    returned: "success",
+    not_deleted: "info",
+    failed: "error",
+};
+
 export interface RegisterEidnaraMemoryMarkDeps {
-    /** For `drop-waiting`, which the daemon answers on the session's own route. */
+    /** For `drop-waiting` and `returned`, which the daemon answers on the session's own route. */
     daemon: DaemonSessionDeps;
+    /** Hands in again what the session holds of the last 48 hours, as `ReturnedInput.offerAgain` says. */
+    offerAgain?: (ctx: ExtensionCommandContext) => Promise<number | undefined>;
     kernelClient: KernelClientResolver;
     /** Ended where the session's routes are released, which Pi does before it invalidates a command's `ctx`. */
     lifetimes: CommandLifetimes;
@@ -147,6 +160,27 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(host, ctx, shown, `drop-waiting: ${kind}`, { sessionId });
                 return;
             }
+            const returned = parseReturnedArgs(args ?? "");
+            if (returned?.ok && projectRoot !== undefined) {
+                const method = "memory.capture.return";
+                const answer = await deps.lifetimes.run(sessionId, async (signal) =>
+                    takeSessionBack({
+                        harness: "Pi",
+                        call: () =>
+                            callDaemonSession(deps.daemon, ctx, method, {
+                                method,
+                                session_id: sessionId,
+                            }),
+                        offerAgain: async () => deps.offerAgain?.(ctx),
+                        isCancelled: () => signal.aborted || isCancelled(),
+                    }),
+                );
+                if (answer === undefined || isCancelled()) return;
+                const { kind, text } = answer;
+                const shown = { title, text, level: RETURNED_LEVEL[kind] };
+                answerCommand(host, ctx, shown, `returned: ${kind}`, { sessionId });
+                return;
+            }
             const asked = parseMemoryMarkArgs(args ?? "");
             if (!asked.ok && asked.help) {
                 const text = formatMemoryMarkUsage(asked);
@@ -213,7 +247,8 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(host, ctx, answer, "showed a stored memory", { sessionId });
                 return;
             }
-            const parsed = drops?.ok === false ? drops : (show ?? asked);
+            const malformed = [drops, returned].find((form) => form?.ok === false);
+            const parsed = malformed?.ok === false ? malformed : (show ?? asked);
             if (!parsed.ok) {
                 const text = formatMemoryMarkUsage(parsed);
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");

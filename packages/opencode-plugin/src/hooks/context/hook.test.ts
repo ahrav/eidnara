@@ -1593,16 +1593,17 @@ describe("eidnara hook", () => {
         const child = () => hostSession(SESSION, "/project", { parentID: "parent" });
 
         /** A hook whose reads of the session answer `read`, or fail where there is none; the daemon
-         * answers a checkpoint `capture`. */
+         * answers a checkpoint `capture`, and the word that the session is back with a yes. */
         function unnamedHook(
             read?: () => unknown,
             capture: () => unknown = () => ({ state: "accepted" }),
         ) {
             useTempDataHome("capture-unnamed-");
             __sessionDirectoryTest.setRetryDelayMs(0);
-            const fake = createFakeModuleClient(({ method }) =>
-                method === "memory.capture.next" ? { state: "ready" } : capture(),
-            );
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.return") return { state: "returned" };
+                return method === "memory.capture.next" ? { state: "ready" } : capture();
+            });
             const client = createClientMock();
             client.session.get = mock(async () => {
                 if (!read) throw new Error("starting");
@@ -1687,6 +1688,41 @@ describe("eidnara hook", () => {
             await prompt("native-agent-next");
             await idle();
             expect(offered()).toEqual([]);
+        });
+
+        it("offers what a session said again once its user says that it is back, and nothing of it before", async () => {
+            // Fails where the word leaves this instance's own memory of the deletion, or what it has offered already.
+            const jobs = ["a".repeat(64), "b".repeat(64)];
+            const { hook, live, prompt, updated, deleted, idle, calls, offered } = unnamedHook(
+                own,
+                () => ({ state: "accepted", jobs }),
+            );
+            const typed = (words: string) =>
+                hook["command.execute.before"](
+                    { command: "eidnara-memory-mark", sessionID: SESSION, arguments: words },
+                    { parts: [{ type: "text", text: "" }] },
+                );
+            await updated(own());
+            await prompt("native-1");
+            await idle();
+            expect(offered()).toEqual(["native-1"]);
+            await deleted();
+            // It is back, as by an import. The user goes on in it.
+            await updated(own());
+            await prompt("native-2");
+            await idle();
+            expect(offered()).toEqual(["native-1"]);
+
+            calls.length = 0;
+            const said = await answerOf(typed("returned"));
+            expect(said).toContain("2 messages from its last 48 hours may now be read for memory.");
+            const methods = calls.map(({ method }) => method);
+            expect(methods.slice(0, 2)).toEqual(["memory.capture.return", "memory.capture"]);
+            expect(offered()).toEqual(["native-1", "native-2"]);
+            expect(live.deletedSessions.has(SESSION)).toBe(false);
+            await prompt("native-3");
+            await idle();
+            expect(offered().at(-1)).toBe("native-3");
         });
 
         /** Lets a prompt wait for a name for `forMs`, and looks for one each millisecond. */
@@ -15560,10 +15596,10 @@ describe("rust-mode guidance fetch", () => {
                         await hook["experimental.chat.messages.transform"]({}, { messages });
                     },
                     /** What the command answers. */
-                    commands: (sessionID: string, command = "eidnara-flush") =>
+                    commands: (sessionID: string, command = "eidnara-flush", words = "") =>
                         answerOf(
                             hook["command.execute.before"](
-                                { command, sessionID, arguments: "" },
+                                { command, sessionID, arguments: words },
                                 { parts: [] },
                             ),
                         ),
@@ -15834,6 +15870,26 @@ describe("rust-mode guidance fetch", () => {
                     `memory.capture ${BACK}`,
                 ]);
                 expect([noted(), saysSo()]).toEqual([0, 1]);
+            });
+
+            // Rejects a word that lets go of a deletion which the daemon has not confirmed: it would be sent behind the word,
+            // and take the session again.
+            it("keeps a session held whose deletion is not confirmed, whatever its user says of its return", async () => {
+                const { hook, failing, note, sent, commands } = laterProcess();
+                const info = { id: BACK };
+                await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                await note(BACK);
+                failing.set(BACK, off());
+                sent();
+                const word = () => commands(BACK, "eidnara-memory-mark", "returned");
+                expect(await word()).toBe(`/eidnara-memory-mark: Unavailable\n\n${HELD}`);
+                expect(sent()).toEqual([`session.delete ${BACK}`]);
+                failing.clear();
+                await word();
+                expect(sent().slice(0, 2)).toEqual([
+                    `session.delete ${BACK}`,
+                    `memory.capture.return ${BACK}`,
+                ]);
             });
 
             const MEMORY = `mem_${"a".repeat(32)}`;

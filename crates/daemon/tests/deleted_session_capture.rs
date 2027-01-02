@@ -274,3 +274,56 @@ async fn a_deletion_whose_truncation_fails_keeps_the_session_out_all_the_same() 
     drop(store);
     second.shutdown().await;
 }
+
+/// A session that was deleted comes back, and its user says so in it. What was said ahead of the delete, what was said
+/// behind it and what bears no time are then taken at once, in the life of the daemon that deleted it and behind a restart.
+/// No restart, no offer and no second life of the daemon brings that by itself. The word holds until the next delete, and
+/// where nothing is kept out the answer says that. Fails for a daemon that waits for a restart behind the word, that goes on
+/// passing over what its mark dates, and that keeps the word behind a later delete.
+#[tokio::test]
+async fn a_session_that_its_user_takes_back_is_captured_again_with_what_was_said_ahead_of_its_delete()
+ {
+    let start = |data| start_pi(data, false);
+    let word = json!({"method": "memory.capture.return", "session_id": SESSION});
+    let delete = json!({"method": "session.delete", "session_id": SESSION});
+    let returned = json!({"state": "returned", "session_id": SESSION});
+    let not_deleted = json!({"state": "not_deleted", "session_id": SESSION});
+    let said = |id: &str, at_ms: Option<i64>| {
+        let mut said = json!({"id": id, "role": "user", "text": format!("Tag {id} by hand.")});
+        if let Some(at_ms) = at_ms {
+            said["created_at_ms"] = json!(at_ms);
+        }
+        said
+    };
+    let later = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let later = i64::try_from(later.unwrap().as_millis()).unwrap() + 3_600_000;
+    let all = [
+        said("ahead", Some(1)),
+        said("undated", None),
+        said("later", Some(later)),
+    ];
+    let ids = ["ahead", "undated", "later"];
+    let offer = json!({"method": "memory.capture", "session_id": SESSION, "messages": all});
+    let nothing = json!({"state": "accepted", "jobs": []});
+
+    let first = start(None).await;
+    assert_eq!(first.call(word.clone()).await, not_deleted);
+    for _ in 0..2 {
+        assert_eq!(first.call(delete.clone()).await["ok"], true);
+        assert_eq!(first.call(offer.clone()).await, nothing);
+        assert_eq!(first.call(word.clone()).await, returned);
+        assert_eq!(first.call(word.clone()).await, not_deleted);
+        let taken = first.call(offer.clone()).await;
+        assert_eq!(taken["jobs"], json!(jobs_of(&first, &ids)), "{taken}");
+    }
+    assert_eq!(first.call(delete).await["ok"], true);
+
+    let second = start(Some(first.shutdown_keeping_data().await)).await;
+    let taken = second.call(offer.clone()).await;
+    assert_eq!(taken["jobs"], json!(jobs_of(&second, &ids[1..])), "{taken}");
+    assert_eq!(second.call(word.clone()).await, returned);
+    let taken = second.call(offer).await;
+    assert_eq!(taken["jobs"], json!(jobs_of(&second, &ids)), "{taken}");
+    assert_eq!(second.call(word).await, not_deleted);
+    second.shutdown().await;
+}

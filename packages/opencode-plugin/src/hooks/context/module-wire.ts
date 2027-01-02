@@ -868,6 +868,7 @@ export type ModuleMethod =
     | "memory.capture.submit"
     | "memory.capture.status"
     | "memory.capture.drop"
+    | "memory.capture.return"
     | "memory.review.classify.next"
     | "memory.review.classify.submit"
     | "transform"

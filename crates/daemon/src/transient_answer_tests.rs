@@ -3352,8 +3352,10 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let marked = marked.expect("the deletion came to its mark");
-        // It waits for the gate too. The daemon takes nothing of the session for as long as it knows the id.
-        super::capture_consent_tests::forget_the_deletions(&handler);
+        // It waits for the gate too. The daemon takes nothing of the session until its user says that it is back.
+        let word = json!({ "method": "memory.capture.return", "session_id": SESSION });
+        let word = handler.handle_memory_capture_return(test_route(7), &word);
+        assert_eq!(tool_body(word.await)["state"], "returned");
         let mut said = assistant("m1", "say");
         said["created_at_ms"] = json!(marked + 1);
         let request =
@@ -3372,7 +3374,8 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
     assert_eq!(held(&handler, 7), ["m1"], "behind the purge");
     pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
     settled(&handler).await;
-    assert_eq!(queued(&dir), ["", "m1"]);
+    // Her word ended the mark of the deletion.
+    assert_eq!(queued(&dir), ["m1"]);
     assert_eq!(held(&handler, 7), [""; 0]);
 }
 

@@ -1178,7 +1178,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
-    const checkpointMemory = async (sessionId: string, isFurther = false) => {
+    const checkpointMemory = async (sessionId: string, isFurther = false, offer?: CaptureOffer) => {
         // A close makes attempts of its own, which are further checkpoints.
         if (captureClosed || (isCaptureClosing && !isFurther)) return;
         // A session with no name yet gets it below, and each batch asks again.
@@ -1289,6 +1289,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 }),
                 stop: () => guard.stop() || captureDisabled(sessionId),
                 signal: captureStop.signal,
+                offer,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
@@ -1364,6 +1365,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (scope && !guard.stop() && !captureDisabled(sessionId) && !scope.isOver?.())
                 memoryCaptureDrain.schedule(scope);
         }
+    };
+    /** Behind the user's word that a deleted session is back: reads its transcript from the start again, and hands in what
+     * the daemon has answered before as well. */
+    const offerAgain = async (sessionId: string): Promise<number | undefined> => {
+        captureWatermark.delete(sessionId);
+        readAgainFrom.delete(sessionId);
+        captureCheckpoint.forget(sessionId);
+        const offer: CaptureOffer = { handed: false, maybeStored: false };
+        await checkpointMemory(sessionId, false, offer);
+        return offer.jobs;
     };
     /** The sessions whose opening this instance has heard of. */
     const openedSessions = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
@@ -1723,6 +1734,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Lets go of a held session. One that was deleted anew meanwhile is held no more, and stays deleted. */
     const release = (sessionId: string) =>
         heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
+    /** Lets go of a session that this instance saw deleted, as its user says in it that it is back. It is met anew, so one
+     * whose deletion is noted and not confirmed is held. */
+    const comesBack = async (sessionId: string): Promise<void> => {
+        deletedSessions.delete(sessionId);
+        metSessions.delete(sessionId);
+        await meetSession(sessionId, true);
+    };
     const confirmDeletion = async (sessionId: string, projectRoot: string): Promise<void> => {
         await resendDeletionOf(moduleClient, sessionId).catch(() => {});
         if (openDeletionOf(moduleClient, sessionId, heldSessions.get(sessionId)?.deletion)) {
@@ -2201,6 +2219,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionDirectory: (id) =>
             hasRoot(id) && namedDirectoryBySession.has(id) && sessionDirectoryBySession.get(id),
         isSessionDeleted: isDeleted,
+        comesBack,
+        offerAgain,
         heldNotice: (sessionId) => (heldSessions.has(sessionId) ? HELD_NOTICE : undefined),
         lifetimes: commandLifetimes,
         isSubagentSession,

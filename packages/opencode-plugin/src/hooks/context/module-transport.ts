@@ -888,8 +888,8 @@ function refusedRoute(last: HostCallError): HostCallError {
  * The lanes of a session. A call that hands out or takes back capture work can wait on the daemon's store for seconds, and
  * one that offers messages to capture on the user's configuration file. No request of the session needs the answer. Such
  * calls keep their order among themselves in two lanes of their own, so that no other call queues behind one, and no
- * message waits for the work. The same holds for what the user asks by a command that waits on that file: a status that
- * looks at it, and the drop of what waits. No prompt queues behind these here. In the daemon all of them share one store.
+ * message waits for the work. The same holds for what the user asks by a command that waits on that file or on the daemon's
+ * gate: a status that looks at it, the drop of what waits, and the word that a deleted session is back. No prompt queues behind these here. In the daemon all of them share one store.
  */
 function lanesOf(sessionId: string) {
     return {
@@ -903,7 +903,7 @@ function lanesOf(sessionId: string) {
 function laneFor(sessionId: string, method: ModuleMethod, body: unknown): string {
     const { calls, offers, capture, asked } = lanesOf(sessionId);
     if (method === "memory.capture") return offers;
-    if (method === "memory.capture.drop") return asked;
+    if (method === "memory.capture.drop" || method === "memory.capture.return") return asked;
     if (method === "session.status" && isRecord(body) && body.looks === true) return asked;
     return method === "memory.capture.next" || method === "memory.capture.submit" ? capture : calls;
 }

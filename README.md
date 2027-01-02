@@ -360,7 +360,11 @@ sessions, and a long session keeps working inside its context window where the h
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
   statements. `opencode session delete` at a shell does so too in a folder where the plugin is on, and waits two seconds
   at most for the daemon's answer. The session's id stays with these statements, and, for at least 30 days, in a note of
-  the delete that holds no text.
+  the delete that holds no text. Where you bring such a session back, as with `opencode import`, Eidnara takes no memory
+  from it until its daemon starts again, or 4,096 other sessions were deleted, and behind that, for at least 30 days from
+  the delete, still none from what was said in it before. An OpenCode that was open during the delete offers nothing of the
+  session until you start it again. Opening the session again or turning Eidnara on again changes none of this. To have it
+  read for memory again at once, with what was said in it before, type `/eidnara-memory-mark returned` in that session.
   Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
@@ -1017,7 +1021,8 @@ What a fresh install does:
   Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
-  that session can offer the messages again. Where
+  that session can offer the messages again, and so can the session itself where you delete it, bring it back and type
+  `/eidnara-memory-mark returned` in it. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
   said from the store of sources, which keeps it that long and which a drop leaves as it is, so they can send what you
   dropped and change a memory by it. The review of one memory that is under way at that moment goes on. A memory that was
@@ -2070,7 +2075,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   it: it shows the file.
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
-  for memory goes as well, and no memory comes of it. One that waits under another `principal` can stay, and where
+  for memory goes as well, and no memory comes of it unless you take the session back, as below. One that waits under another `principal` can stay, and where
   Eidnara knows of a name the answer says so. Where Eidnara has no note of the session under that name, or
   the yes was given under none, the command then no longer shows it, and an opening under that name reads the message. One that was read already, as when you opened Pi, can be a memory by
   then, and that memory stays. Where source capture or memory review is turned on, the session's
@@ -2101,7 +2106,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   type there until its daemon starts again, or 4,096 other sessions were deleted; `/eidnara-status` says so there. Behind
   that it takes what you type there as new, and still takes no memory from what you typed there ahead of the delete, also
   where you put the file back. It knows the delete for at least 30 days: what the agent said in a file that you put back
-  later than that can be read again. That Pi also writes a file at the
+  later than that can be read again. Opening the session again or turning Eidnara on again changes none of this. To have the session read for memory again at once, with what was said in it before, type
+  `/eidnara-memory-mark returned` in it: the answer says how many messages of its last 48 hours may now be read. Deleting
+  the session again ends that. That Pi also writes a file at the
   old place, which Pi itself does not list. The command shows the session again once you have closed that Pi and
   removed that file by hand.
 

@@ -66,6 +66,7 @@ import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-de
 import type { UnservedAddresses } from "../../shared/moved-address";
 import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
+import { parseReturnedArgs, takeSessionBack } from "../../shared/returned-session";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
@@ -688,6 +689,11 @@ interface CommandHandlerDeps extends ReplyDeps {
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
+    /** Behind the user's word that a session which this instance saw deleted is back: lets go of that deletion here, or
+     * holds the session where its deletion is noted and not confirmed, which `heldNotice` then tells. */
+    comesBack?: (sessionId: string) => Promise<void>;
+    /** Hands in again what the session holds of the last 48 hours, as `ReturnedInput.offerAgain` says. */
+    offerAgain?: (sessionId: string) => Promise<number | undefined>;
     /** What each command says in a session of which nothing goes to the daemon yet. */
     heldNotice?: (sessionId: string) => string | undefined;
     /** Ended by the owner of the session's routes, so that a memory command under way opens none again. */
@@ -786,6 +792,10 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
             let result = "";
             let statusRead = false;
 
+            const returned = isMemoryMark ? parseReturnedArgs(input.arguments) : undefined;
+            if (returned?.ok && deps.isSessionDeleted?.(sessionId))
+                await deps.comesBack?.(sessionId);
+
             const held = deps.heldNotice?.(sessionId);
             if (held) reply(deps, target, `## /${input.command}: Unavailable\n\n${held}`);
 
@@ -826,6 +836,22 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                             await executeMemoryList(deps, sessionId, listed, signal),
                         );
                     }
+                    const isCancelled = () =>
+                        signal.aborted || deps.isSessionDeleted?.(sessionId) === true;
+                    if (returned) {
+                        if (!returned.ok) return formatMemoryMarkUsage(returned);
+                        const method = "memory.capture.return";
+                        const project = await deps.namedProjectRoot?.(sessionId);
+                        if (project === undefined) return memoryListReply(NO_PROJECT);
+                        const body = { method, session_id: sessionId };
+                        const back = await takeSessionBack({
+                            harness: "OpenCode",
+                            call: () => callRust(method, body, undefined, project),
+                            offerAgain: async () => deps.offerAgain?.(sessionId),
+                            isCancelled,
+                        });
+                        return back?.text ?? throwSentinel(input.command);
+                    }
                     if (!drops) return executeMemoryMark(deps, sessionId, input.arguments, signal);
                     if (!drops.ok) return formatMemoryMarkUsage(drops);
                     const method = "memory.capture.drop";
@@ -841,8 +867,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                                 undefined,
                                 project,
                             ),
-                        isCancelled: () =>
-                            signal.aborted || deps.isSessionDeleted?.(sessionId) === true,
+                        isCancelled,
                     });
                     return dropped?.text ?? throwSentinel(input.command);
                 });

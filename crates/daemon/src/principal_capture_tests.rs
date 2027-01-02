@@ -2305,6 +2305,56 @@ async fn a_delete_that_names_nobody_keeps_no_earlier_message_of_hers_out() {
     }
 }
 
+/// Her word that a deleted session is back opens it on routes that name her. On one that names nobody it stays closed to
+/// every message, and on bob's to what bears no time, until each of them says so. Fails for a word by the project.
+#[tokio::test]
+async fn a_word_of_hers_opens_the_session_on_her_own_routes_alone() {
+    let rig = Rig::new().await;
+    let (nobody, bob) = ((43, ALICE.1, None), (44, ALICE.1, BOB.2));
+    rig.open(nobody);
+    rig.open(bob);
+    let core = &rig.handler.core;
+    let request = json!({"method": "session.delete", "session_id": ALICE.1});
+    let deleted = core.handle_session_delete_value(test_route(ALICE.0), &request);
+    assert_eq!(body(deleted.await)["ok"], true);
+    let word = async |route: Route| {
+        let request = json!({"method": "memory.capture.return", "session_id": route.1});
+        let answer = core.handle_memory_capture_return(test_route(route.0), &request);
+        body(answer.await)["state"].clone()
+    };
+    // How many of two messages are taken, the one with a time of ahead of the delete and the other with none. What a route
+    // has queued goes again, since it keeps the session to that route's queue.
+    let taken = async |route: Route| {
+        let request = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": [
+            {"id": "m1", "role": "user", "text": RULE, "created_at_ms": 1},
+            {"id": "m2", "role": "user", "text": RULE}]});
+        let answer = core.handle_memory_capture(test_route(route.0), &request);
+        let answer = body(answer.await);
+        assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+        let gone = "DELETE FROM memory_capture_jobs WHERE message_id<>'';";
+        rig.store.execute_tag_sql_for_test(gone).unwrap();
+        answer["jobs"].as_array().unwrap().len()
+    };
+    assert_eq!(
+        [taken(ALICE).await, taken(nobody).await, taken(bob).await],
+        [0, 0, 1]
+    );
+    assert_eq!(word(ALICE).await, "returned");
+    assert_eq!(
+        [taken(ALICE).await, taken(nobody).await, taken(bob).await],
+        [2, 0, 1]
+    );
+    assert_eq!(word(ALICE).await, "not_deleted");
+    assert_eq!(
+        [word(nobody).await, word(bob).await],
+        ["returned", "returned"]
+    );
+    assert_eq!(
+        [taken(ALICE).await, taken(nobody).await, taken(bob).await],
+        [2, 2, 2]
+    );
+}
+
 /// The status of a session counts what waits in the queue of its route, and dates it.
 #[tokio::test]
 async fn a_status_counts_and_dates_what_waits_in_the_routes_own_queue() {

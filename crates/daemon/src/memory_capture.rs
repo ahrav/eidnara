@@ -2383,6 +2383,15 @@ impl CaptureCheckpointMemo {
         }
     }
 
+    /// Forgets which fragments of the session the project's queue has, or has passed over, so that the next pass offers them
+    /// again. A checkpoint that is out keeps its epoch, since no deletion came behind it.
+    fn offer_again(&mut self, project: &str, session: &str) {
+        if let Some(memo) = self.sessions.get_mut(&session_in(project, session)) {
+            memo.seen.clear();
+            memo.order.clear();
+        }
+    }
+
     /// Lets go of the session's memo in each of `projects`.
     pub(crate) fn remove_session(&mut self, session: &str, projects: &BTreeSet<String>) {
         for project in projects {
@@ -3167,6 +3176,44 @@ impl HandlerCore {
                 ReviewReads::Memories => answer["review_of"] = json!("memories"),
             }
             respond(answer)
+        })
+        .await
+        .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
+    }
+
+    /// Takes a session that was deleted back into capture, at the word of its user, who types
+    /// `/eidnara-memory-mark returned` in it. What its deletion keeps out of the route's queues is taken there from here on,
+    /// also what was said ahead of the delete. It asks no switch of capture, and no tool of a model reaches it. A
+    /// reopening, a restart or an offer brings no such word, and the daemon cannot tell an import from these.
+    pub(crate) async fn handle_memory_capture_return(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let method = "memory.capture.return";
+        let (session, binding) = match self.memory_capture_binding(channel, request, method, &[]) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let gate = Arc::clone(&self.capture_commit_gate);
+        let memo = Arc::clone(&self.capture_memo);
+        kernel_routes::blocking(move || {
+            let queues = capture_queues(&binding);
+            let mut deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            // The marks go first: a failure leaves the session as it was.
+            let Ok(was_marked) = store.end_deletion_marks(&session, &queues) else {
+                return respond(json!({"state":"store_failed"}));
+            };
+            let was_held = deleted.take_back(&session, &queues) || was_marked;
+            if was_held {
+                (memo.lock().unwrap_or_else(PoisonError::into_inner))
+                    .offer_again(&capture_project(&binding), &session);
+            }
+            let state = if was_held { "returned" } else { "not_deleted" };
+            respond(json!({"state":state,"session_id":session}))
         })
         .await
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))

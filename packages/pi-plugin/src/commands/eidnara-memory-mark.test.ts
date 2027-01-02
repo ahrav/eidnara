@@ -94,8 +94,10 @@ function harness(
     const { memoryOffSources } = options;
     resolver.kernel.memoryOff = memoryOffSources !== undefined;
     const lifetimes = createCommandLifetimes();
-    /** What the daemon got for `drop-waiting`. */
+    /** What the daemon got for `drop-waiting` and `returned`. */
     const drops: unknown[] = [];
+    /** The sessions whose messages were handed in again behind `returned`. */
+    const offeredAgain: string[] = [];
     /** The calls of `session.status`. */
     const statuses: unknown[] = [];
     registerEidnaraMemoryMarkCommand(pi, {
@@ -108,6 +110,7 @@ function harness(
                         return { result: options.status ?? {} };
                     }
                     drops.push(body);
+                    if (request.method === "memory.capture.return") return { state: "returned" };
                     const { preview } = body as { preview: boolean };
                     const bound = preview ? { through: THROUGH } : { since: 0 };
                     return {
@@ -132,6 +135,10 @@ function harness(
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
         offersCapture: () => options.offersCapture ?? true,
+        offerAgain: async (ctx) => {
+            offeredAgain.push(ctx.sessionManager.getSessionId());
+            return 4;
+        },
         autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
@@ -174,6 +181,7 @@ function harness(
     };
     return {
         drops,
+        offeredAgain,
         statuses,
         kernel: resolver.kernel,
         entries,
@@ -207,7 +215,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to become memories? A long one counts as several. One that a model gives back or has read before you answer is dropped as well, if it still waits by then. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to become memories? A long one counts as several. One that a model gives back or has read before you answer is dropped as well, if it still waits by then. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and then say in it that it is back. The drop keeps a model from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);
@@ -221,6 +229,30 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.entries.at(-1)?.level).toBe("success");
         expect(JSON.stringify(logged)).toContain("drop-waiting: dropped");
         expect(JSON.stringify(logged)).not.toContain("2 messages");
+    });
+
+    it("says that a deleted session is back on the session's own route, and how much of it may be read", async () => {
+        const h = harness();
+        const word = { method: "memory.capture.return", session_id: "ses-1" };
+        const logged = await loggedBy(() => h.run("returned"));
+        expect(h.drops).toEqual([word]);
+        expect(h.confirmations).toEqual([]);
+        const entry = h.entries.at(-1);
+        expect(entry?.level).toBe("success");
+        expect(entry?.text).toContain(
+            "4 messages from its last 48 hours may now be read for memory.",
+        );
+        expect(entry?.text).toContain(
+            "What the agent said in it is handed in with your next request.",
+        );
+        expect(h.offeredAgain).toEqual(["ses-1"]);
+        expect(JSON.stringify(logged)).toContain("returned: returned");
+
+        const wrong = await h.run("returned ses-2");
+        expect(wrong.text).toContain("Invalid Arguments\n\nUsage: /eidnara-memory-mark returned");
+        const homeless = harness({ project: null });
+        expect((await homeless.run("returned")).text).toContain("no project");
+        expect([h.drops.length, homeless.drops.length]).toEqual([1, 0]);
     });
 
     it("drops nothing where Pi has no dialog, the session went during it, or a word is wrong", async () => {

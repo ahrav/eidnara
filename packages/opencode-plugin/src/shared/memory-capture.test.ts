@@ -11,6 +11,7 @@ import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    type CaptureOffer,
     captureCameOnNotice,
     captureFragments,
     captureStatusText,
@@ -1023,7 +1024,7 @@ describe("what a status says of memory", () => {
             expect(of("unanswered")).toEndWith("gave no answer in time.");
             expect(of("refused")).not.toContain(unnamed);
             expect(of("deleted")).toBe(
-                "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted.",
+                "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted. To have it read for memory again now, with what was said in it before, type /eidnara-memory-mark returned here.",
             );
             for (const capture of ["off", undefined, true, "a later word"])
                 expect(of(capture)).toBeUndefined();
@@ -1127,6 +1128,47 @@ describe("memory capture checkpoint", () => {
         await capture({ ...scope, messages });
         for (const one of messages) await capture({ ...scope, messages: [one] });
         expect(calls).toHaveLength(1);
+    });
+
+    it("offers a session's messages again once it is told to forget them, and counts the jobs of what was taken", async () => {
+        // Fails for a session told by the end of its id, for one that forgets every session, and for a count of messages sent.
+        const sent: unknown[] = [];
+        let jobs: string[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async ({ sessionId, body }) => {
+                sent.push([sessionId, (body as { messages: unknown[] }).messages.length]);
+                return { state: "accepted", jobs };
+            },
+        });
+        const messages = [message, { ...message, id: "another" }];
+        const offerOf = async (sessionId: string) => {
+            const offer: CaptureOffer = { handed: false, maybeStored: false };
+            await capture({ ...scope, sessionId, messages, offer });
+            return offer.jobs;
+        };
+        for (const id of ["ses", "other-ses"]) expect(await offerOf(id)).toBe(0);
+        jobs = ["a".repeat(64)];
+        capture.forget("ses");
+        for (const [id, taken] of [
+            ["ses", 1],
+            ["ses", 0],
+            ["other-ses", 0],
+        ] as const)
+            expect(await offerOf(id)).toBe(taken);
+        expect(sent).toEqual([
+            ["ses", 2],
+            ["other-ses", 2],
+            ["ses", 2],
+        ]);
+    });
+
+    it("counts no jobs of a checkpoint that did not come to its end", async () => {
+        const capture = createMemoryCaptureCheckpoint({
+            call: async () => ({ state: "disabled" }),
+        });
+        const offer: CaptureOffer = { handed: false, maybeStored: false };
+        await capture({ ...scope, messages: [message], offer });
+        expect(offer.jobs).toBeUndefined();
     });
 
     it("preserves all UTF-8 text while bounding each request", async () => {

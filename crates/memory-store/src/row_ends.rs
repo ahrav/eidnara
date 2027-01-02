@@ -567,14 +567,15 @@ impl DurableWriteFamily {
                     ],
                 ),
                 // It names a session, a queue and a time. `session.delete` leaves it, and a later one moves its time.
+                // The user's word that the session is back takes it.
                 Kind(
                     "memory_capture_jobs",
                     "the mark of a deletion",
                     Neither,
-                    &[Clock(
-                        "prune_terminal_captures",
-                        "CAPTURE_REPLAY_RETENTION_MS",
-                    )],
+                    &[
+                        Clock("prune_terminal_captures", "CAPTURE_REPLAY_RETENTION_MS"),
+                        Call("memory.capture.return"),
+                    ],
                 ),
                 // The host refuses the key of this row as a session's, so `session.delete` does not reach it.
                 Kind(

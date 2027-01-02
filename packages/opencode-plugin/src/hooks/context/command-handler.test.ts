@@ -2258,6 +2258,32 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("sends the word that a deleted session is back on its route, and has its messages handed in again", async () => {
+            const again = mock(async () => 3);
+            const { run, calls } = setup(({ body }) => ({ state: "returned", ...body }), {
+                resolveProjectRoot: () => "/launch",
+                namedProjectRoot: async () => "/repo/project",
+                offerAgain: again,
+            });
+            const method = "memory.capture.return";
+            const said = await answerOf(run(COMMAND, "ses-back", "returned"));
+            expect(said).toStartWith("Eidnara Memory: Session Taken Back\n\n");
+            expect(said).toContain("3 messages from its last 48 hours may now be read for memory.");
+            const sent = { method, projectRoot: "/repo/project" };
+            expect(calls).toEqual([
+                expect.objectContaining({ ...sent, body: { method, session_id: "ses-back" } }),
+            ]);
+            expect(again.mock.calls).toEqual([["ses-back"]]);
+            const wrong = await answerOf(run(COMMAND, "ses-back", "returned ses-other"));
+            expect(wrong).toBe(
+                "Eidnara Memory: Invalid Arguments\n\nUsage: /eidnara-memory-mark returned",
+            );
+            const nowhere = setup(undefined, { namedProjectRoot: async () => undefined });
+            const refused = await answerOf(nowhere.run(COMMAND, "ses-back", "returned"));
+            expect(refused).toContain("OpenCode did not say for certain which project");
+            expect([calls.length, nowhere.calls.length]).toEqual([1, 0]);
+        });
+
         it("drops what waits for a model behind --yes, on the route of the session", async () => {
             const { run, calls } = setup(
                 ({ body }) => ({

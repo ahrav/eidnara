@@ -22,7 +22,7 @@ import { caughtField } from "./guarded-read";
 import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
-import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
+import { MEMORY_MARK_COMMAND, markableId, RETURNED_WORD } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
@@ -552,8 +552,7 @@ export function captureRefusalText(status: unknown, offers: boolean): string | u
 }
 
 /** What a status says of a session that the daemon knows as deleted, in the README's words. */
-const CAPTURE_OF_DELETED =
-    "You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted.";
+const CAPTURE_OF_DELETED = `You deleted this session, so Eidnara takes no memory from what you type here until its daemon starts again, or 4,096 other sessions were deleted. To have it read for memory again now, with what was said in it before, type /${MEMORY_MARK_COMMAND} ${RETURNED_WORD} here.`;
 
 /**
  * What a status says of capture that is on, that is refused for the session, that takes nothing of it since it was
@@ -2044,6 +2043,8 @@ export interface CaptureOffer {
     handed: boolean;
     /** The daemon took text of a batch, or may have: a lost answer proves neither. */
     maybeStored: boolean;
+    /** How many parts of messages the daemon named a job for, once the checkpoint has come to its end. */
+    jobs?: number;
 }
 
 /** Whether a refusal proves that the daemon queued none of the batch. `store_failed` does not: the
@@ -2084,10 +2085,16 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * session, the daemon records each message that it refuses, so the later batches are sent too; where rows of
  * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
  * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
- * the outcome. */
+ * the outcome.
+ * `forget` has the next checkpoints of a session send again what the daemon has answered, for a session that the daemon
+ * took nothing of until its user said that it is back. */
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
-    return async (input: {
+    const forget = (sessionId: string): void => {
+        for (const key of acknowledged.keys())
+            if (key.split("\0")[1] === sessionId) acknowledged.delete(key);
+    };
+    const checkpoint = async (input: {
         sessionId: string;
         projectRoot: string;
         model?: string;
@@ -2101,6 +2108,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         let disabled = false;
         let stopped = false;
         let mismatch: Error | undefined;
+        let jobs = 0;
         const prefix = `${input.projectRoot}\0${input.sessionId}\0`;
         let batch: OfferedMessage[] = [];
         let batchKeys: Array<[string, string]> = [];
@@ -2165,6 +2173,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 // What was refused is not acknowledged.
                 batchKeys = [];
             }
+            const named = (response as { jobs?: unknown } | null)?.jobs;
+            if (Array.isArray(named)) jobs += named.length;
             for (const [key, digest] of batchKeys) {
                 acknowledged.set(key, digest);
                 if (acknowledged.size > ACK_CACHE_ENTRIES) {
@@ -2200,6 +2210,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         if (disabled) return "disabled";
         if (stopped) return "stopped";
         if (mismatch) throw mismatch;
+        if (input.offer) input.offer.jobs = jobs;
         return "accepted";
     };
+    return Object.assign(checkpoint, { forget });
 }

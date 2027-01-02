@@ -17585,6 +17585,9 @@ impl HandlerCore {
                 }
                 "memory.capture.status" => self.handle_memory_capture_status(channel, &request),
                 "memory.capture.drop" => self.handle_memory_capture_drop(channel, &request).await,
+                "memory.capture.return" => {
+                    self.handle_memory_capture_return(channel, &request).await
+                }
                 "memory_classifier.run_task" => {
                     self.handle_memory_classifier_run_task(channel, &request)
                         .await
@@ -28731,6 +28734,7 @@ mod tests {
             "memory.capture.submit",
             "memory.capture.status",
             "memory.capture.drop",
+            "memory.capture.return",
         ] {
             for (field, value) in [
                 ("project_root", json!("/another-project")),
@@ -28760,6 +28764,11 @@ mod tests {
                     "memory.capture.drop" => {
                         handler
                             .handle_memory_capture_drop(test_route(7), &request)
+                            .await
+                    }
+                    "memory.capture.return" => {
+                        handler
+                            .handle_memory_capture_return(test_route(7), &request)
                             .await
                     }
                     _ => handler.handle_memory_capture_status(test_route(7), &request),

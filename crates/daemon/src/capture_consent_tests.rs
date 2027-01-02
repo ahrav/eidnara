@@ -22,6 +22,7 @@ async fn answer(handler: &HandlerCore, method: &str, fields: Value) -> Value {
         "memory.capture" => handler.handle_memory_capture(route, &request).await,
         "memory.capture.next" => handler.handle_native_capture_next(route, &request).await,
         "memory.capture.submit" => handler.handle_native_capture_submit(route, &request).await,
+        "memory.capture.return" => handler.handle_memory_capture_return(route, &request).await,
         other => panic!("no such method: {other}"),
     })
 }
@@ -1425,6 +1426,74 @@ async fn a_pass_behind_a_delete_stores_nothing_until_the_daemon_forgets_it() {
         assert_eq!(memo_len(), 4);
         (handler.capture_memo.lock().unwrap()).remove_session("ses", &of_the_project);
     }
+}
+
+/// The user's word opens a deleted session to capture at once, to a pass as to a hand-in, and the status says so. What a
+/// pass had counted as taken for its time, behind what stands for a restart, is offered by the next pass and queued. Fails
+/// for a word that leaves the count of an earlier pass, and for one that ends the mark or the daemon's list alone.
+#[tokio::test]
+async fn a_pass_behind_the_users_word_stores_what_its_agent_said_ahead_of_the_delete() {
+    for restarts in [true, false] {
+        let (handler, store, _dir, project) = capturing().await;
+        let binding = capture_binding(&project, "pi");
+        let ask = async |method: &str| {
+            let request = json!({"method": method, "session_id": "ses", "looks": true});
+            tool_body(
+                handler
+                    .dispatch_value_for_test(test_route(7), request)
+                    .await,
+            )
+        };
+        let delete = json!({"method": "session.delete", "session_id": "ses"});
+        let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+        assert_eq!(tool_body(deleted)["ok"], true);
+        if restarts {
+            forget_the_deletions(&handler);
+        }
+        let mut reply = [
+            capture_ingress("ahead", "assistant", "Deploy on Mondays.", 1),
+            capture_ingress("undated", "assistant", "Tag on Fridays.", 1),
+        ];
+        reply[0].ck.meta.created_at_ms = Some(1);
+        reply[1].ck.meta.created_at_ms = None;
+        let request = capture_transform_request(&reply);
+        let pass =
+            || handler.checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 2);
+        pass().await;
+        let undated: &[&str] = if restarts { &["undated"] } else { &[] };
+        assert_eq!(queued_messages(&store), undated, "restarts: {restarts}");
+
+        let word = answer(&handler, "memory.capture.return", json!({})).await;
+        assert_eq!(word, json!({"state": "returned", "session_id": "ses"}));
+        assert_eq!(ask("session.status").await["capture"], "on");
+        pass().await;
+        let mut queued = queued_messages(&store);
+        queued.sort();
+        assert_eq!(queued, ["ahead", "undated"], "restarts: {restarts}");
+    }
+}
+
+/// A word that the store does not write down opens nothing: the answer is a failure, and a later word is taken. Fails for
+/// a word that the daemon's list takes ahead of the store.
+#[tokio::test]
+async fn a_word_that_the_store_does_not_take_opens_nothing() {
+    let (handler, store, _dir, _project) = capturing().await;
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    let fails = "CREATE TRIGGER fails BEFORE DELETE ON memory_capture_jobs
+                 BEGIN SELECT RAISE(ABORT,'kept'); END;";
+    store.execute_tag_sql_for_test(fails).unwrap();
+    let word = answer(&handler, "memory.capture.return", json!({})).await;
+    assert_eq!(word, json!({"state": "store_failed"}));
+    let messages = [said("dated", Some(now_ms() + 1)), said("undated", None)];
+    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 0));
+    store
+        .execute_tag_sql_for_test("DROP TRIGGER fails;")
+        .unwrap();
+    let word = answer(&handler, "memory.capture.return", json!({})).await;
+    assert_eq!(word["state"], "returned");
+    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 2));
 }
 
 /// The gate names four projects of one id, and an id deleted for a fifth counts as deleted for every one. That is of the

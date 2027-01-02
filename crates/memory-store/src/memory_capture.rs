@@ -1079,6 +1079,24 @@ impl MemoryStore {
         self.inner.with_conn(read).map_err(Into::into)
     }
 
+    /// Ends the marks that the deletions of `session_id` left in `queues`, at the word of the user that the session is
+    /// back, and answers whether one stood there. What was said ahead of the deletion is taken there again. The marks of
+    /// other queues stand, another person's and another project's among them. The caller holds the daemon's capture commit
+    /// gate, so that no deletion comes between this and what the daemon keeps of the word.
+    pub fn end_deletion_marks(
+        &self,
+        session_id: &str,
+        queues: &[String],
+    ) -> Result<bool, MemoryStoreError> {
+        let marks: Vec<_> = (queues.iter().map(|key| mark_job_id(key, session_id))).collect();
+        let marks = serde_json::to_string(&marks).expect("job ids serialize");
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+            let end = format!("DELETE FROM memory_capture_jobs WHERE job_id IN (SELECT value FROM json_each(?1)) AND {IS_MARK}");
+            let ended = tx.tx().execute_cached(&end, [&marks])?;
+            Ok(WriteDisposition::Applied(ended > 0))
+        })
+    }
+
     pub(crate) fn resume_memory_capture_after_open(
         &self,
         now_ms: i64,
@@ -8739,6 +8757,35 @@ mod tests {
         let deleted = store.delete_session_of(&flagged, "/notes", &own, asked, BTreeSet::new(), 6);
         assert_eq!(deleted.unwrap().unwrap().rows, 0);
         assert_eq!(marks_of(&store), [(ACME.to_owned(), 5)]);
+    }
+
+    /// The user's word ends the marks of the queues that it names, and answers whether one stood there. Another person's,
+    /// nobody's and another project's stand, and so does a row with no message id that holds a text. Fails for an end by the
+    /// session's id alone, for one of a whole project, and for one that takes what is no mark.
+    #[test]
+    fn a_word_that_the_session_is_back_ends_the_marks_of_its_own_queues() {
+        let alice = format!("{ACME}:principal:alice");
+        let (_dir, store) = session_of(&[], &[]);
+        for (project, at) in [(&alice, 5), (&GLOBEX.to_owned(), 6)] {
+            let own = [project.clone()];
+            assert_eq!(deletes(&store, &own, false, at).unwrap().rows, 0);
+        }
+        let of = |key: &str, at: i64| (key.to_owned(), at);
+        let all = [of(ACME, 5), of(&alice, 5), of(GLOBEX, 6)];
+        assert_eq!(marks_of(&store), all);
+        let word = |session: &str, key: &str| store.end_deletion_marks(session, &[key.to_owned()]);
+        assert!(!word("session", INITECH).unwrap());
+        assert!(!word("another", &alice).unwrap());
+        assert_eq!(marks_of(&store), all);
+        assert!(word("session", &alice).unwrap());
+        assert!(!word("session", &alice).unwrap());
+        assert_eq!(marks_of(&store), [of(ACME, 5), of(GLOBEX, 6)]);
+        let holds_a_text = format!(
+            "UPDATE memory_capture_jobs SET abandoned_at_ms=NULL,text='A fact.' WHERE project='{ACME}';"
+        );
+        store.execute_tag_sql_for_test(&holds_a_text).unwrap();
+        assert!(!word("session", ACME).unwrap());
+        assert_eq!(queues_of(&store), [ACME, GLOBEX]);
     }
 
     /// A mark that the store does not write fails its deletion, which then takes nothing: a first one that a trigger keeps
