@@ -1,0 +1,11 @@
+README.md: #2806 (bfe71dd0f4) changes 2 sentences of the sheet on file at eidnara-2026.12.29.
+
+1. C2, section "What it does"
+   was: With `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the stored path goes only when all of the store is deleted.
+   now: With `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the record of the path goes when that project's memory is deleted, as [Deleting one project's memory](#deleting-one-projects-memory) says, or with all of the store; the prompt text of a session that was given the list keeps the path until a later request of that session replaces that text, what is stored of that session is deleted, or all of the store is.
+   reason: 
+
+2. C+, section "Turning Eidnara off"
+   was: OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on; `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
+   now: OpenCode: `compaction.auto` set to `false` while Eidnara compaction was on, and `compaction.prune` with it: by setup, unless you declined its repair, and by `eidnara doctor --force` and the conflict dialog only where it was `true`; `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
+   reason: 

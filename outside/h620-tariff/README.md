@@ -97,3 +97,12 @@ H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<director
   Bind and one Find to a gateway. The tip's payload was built by the README's Install block with the eight locked
   inputs taken from the release `eidnara-2026.12.29` and checked against the lock, and `bun run inputs:fetch` was
   not run.
+
+## What the last commits added
+
+- `twins.ts`, `out/twins-*.txt`, `readings/twins-*.txt`: for each event that takes a fact or a sentence away, the two
+  nearest units of the other pages at the tip, and one reader's reading of 138 such events.
+- `release-1-reader/store-open.sh` with its output: a daemon whose Kernel store opens 8 seconds behind its start.
+- `out/readme-after-the-tip/`: what `tariff.ts --report` prints for the three commits that touched the README
+  between the tip that the seat read (`efa303331b`) and `5636505c33`, with the release of 29 December on file: none
+  and none, and two sentences for #2806.
