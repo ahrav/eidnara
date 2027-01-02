@@ -1,0 +1,11 @@
+{
+  "name": "a binding that lists capture and no infer is denied an offer, a work and a result",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture"], "expect": {"bound": {"unsupported": [{"operation": "capture", "reason": "needs_inference"}]}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta it is"}]}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {}}, "expect": "denied"}}
+  ]
+}

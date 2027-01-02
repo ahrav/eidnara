@@ -411,9 +411,10 @@ pub fn generate(seed: u64) -> Sequence {
                 };
                 let workspace = rng.pick(&bindable);
                 let versions = match rng.below(20) {
-                    0 => vec![3],
-                    1 => vec![4, 3],
-                    2 | 3 => vec![2, 1],
+                    0 => vec![4],
+                    1 => vec![5, 4],
+                    2 => vec![2, 1],
+                    3 => vec![3, 1],
                     _ => vec![1],
                 };
                 // The store accepts a Bind ahead of the loss that offers version 1 and names a workspace that resolves,

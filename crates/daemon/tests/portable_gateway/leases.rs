@@ -90,21 +90,20 @@ fn failures(root: &Path) -> Vec<u32> {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-/// A Bind of version 2 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
+/// A Bind of version 3 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
 /// Find, Read, `capture` and `infer`.
 fn bind_of([workspace, principal, session]: [&str; 3]) -> BindRequest {
     let operations = ["find", "read", "capture", "infer"].map(str::to_owned);
     BindRequest {
         host_session: session.to_owned(),
         operations: operations.to_vec(),
-        ..bind_request("b-1", &[2], workspace, principal)
+        ..bind_request("b-1", &[3], workspace, principal)
     }
 }
 
-/// [`bind_of`] under version 3, with `end`.
+/// [`bind_of`] with `end`.
 fn bind_that_ends(names: [&str; 3]) -> BindRequest {
     let mut bind = bind_of(names);
-    bind.versions = vec![3];
     bind.operations.push("end".to_owned());
     bind
 }
@@ -885,40 +884,24 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
     }
 }
 
-/// Under version 2 an `end` takes back nothing that was handed in or leased ahead of it. A part of `user` that waits at the `end` of the
-/// binding's one alias is the next piece of that binding, and the lease of that piece, which stands at the `end` of the
-/// whole binding, is settled by a `result` on a new binding of the same names. That binding has reached nothing, and
-/// takes a part of `assistant` that names no source.
+/// Under version 2 an `end` takes back nothing that was handed in or leased ahead of it. This build serves `capture` from
+/// version 3 on alone, so a binding of that version hands the parts in, and one of version 2 with the same three names
+/// ends. The lease that stood is settled by its `result`, and the part that waited is the next piece. Rejects an `end` that
+/// takes back whatever its binding's version is.
 #[tokio::test]
 async fn an_end_under_version_2_takes_back_no_waiting_part_and_no_standing_lease() {
     let daemon = Daemon::start().await;
     let names = ["ws-alpha", "p-1", "s-1"];
-    let mut bind = bind_of(names);
-    bind.sources.push("notes".to_owned());
-    bind.operations.extend(["reach", "end"].map(str::to_owned));
-    let mut host = Host::on(daemon.gateway(), &bind).await;
-    let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
-    let reached = json!(host.gateway.reach(&reach).await);
-    assert_eq!(reached["outcome"], "reached", "{reached}");
+    let host = Host::bind(&daemon, names).await;
     assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
-    let ended = host.gateway.end(&end_request(&host.handle, Some("notes")));
-    assert_eq!(json!(ended)["outcome"], "ended");
-    // As the serving loop does ahead of its next line, so the part outlives the close of the alias's route.
-    host.gateway.close_ended().await;
     let leased = host.work().await;
-    assert_eq!(sources(&leased), [KITE]);
-    let gone = daemon.ended_connections().await;
-    let ended = host.gateway.end(&end_request(&host.handle, None));
-    assert_eq!(json!(ended)["outcome"], "ended");
-    host.gateway.close_ended().await;
-    // The lease outlives the first binding's connection, which the daemon has given up by now.
-    daemon.await_ended_connections(gone + 1).await;
-    let second = Host::bind(&daemon, names).await;
-    assert_eq!(second.hands_back(&leased, &[KITE]).await, "taken");
-    assert_eq!(second.summaries("delta").await, [stated(KITE)]);
-    // The first binding's `reach` marks that binding alone: one of the same names that has reached nothing takes the part.
-    let unnamed = [("a-lamp", "assistant", LAMP)];
-    assert_eq!(second.offer(&unnamed).await, "accepted");
+    assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    let mut of_2 = bind_that_ends(names);
+    of_2.versions = vec![2];
+    Host::on(daemon.gateway(), &of_2).await.ends().await;
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(sources(&host.work().await), [LAMP]);
 }
 
 /// Under version 3 an `end` of an alias takes back nothing: a part of `user` that waits then is the next piece of the binding. An `end` of

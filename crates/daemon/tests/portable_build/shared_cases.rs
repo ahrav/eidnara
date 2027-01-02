@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     Case, CaseResult, Provider as _, ProviderError, Report, ScriptedProvider, Step, StoreState,
-    fixtures_dir, fixtures_version_2_dir, load_cases, run_dir,
+    fixtures_dir, fixtures_version_2_dir, fixtures_version_3_dir, load_cases, run_dir,
 };
 use portable_contract::DEADLINE_MS;
 use rustix::process::Signal;
@@ -118,22 +118,22 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
 }
 
 /// The variables of the joint run: the commit of the checkout in its 40 digits, which each report names as the host's
-/// revision, and an existing directory that takes the four reports.
+/// revision, and an existing directory that takes the six reports.
 const JOINT_COMMIT: &str = "EIDNARA_JOINT_COMMIT";
 const JOINT_REPORTS: &str = "EIDNARA_JOINT_REPORTS";
 
-/// The joint run of both case directories, every shared case among their files: each directory once on the scripted
+/// The joint run of the three case directories, every shared case among their files: each directory once on the scripted
 /// provider in the mode that serves a `write`, `optional_operations().with_write()`, and once on a real build of this
 /// checkout, whose provider is told the `eidnara-host` that ran, so that the report names its digest. The reports are
 /// written as `<directory>-scripted.json` and `<directory>-real.json`. Each run passes, and the two of a directory name
 /// one host revision, contract version, set of bound versions and case set. The scripted provider serves every case,
-/// and the real build all but the nine of `fixtures` that need Find on `derived` or `cautioned` and the five of version
-/// 2 that need `select`, `summarize` or `edit`: a run that leaves another case not served fails. Run it as
+/// and the real build all but the nine of `fixtures` that need Find on `derived` or `cautioned` and the thirteen of version
+/// 2 that need `select`, `summarize` or `edit`, or `capture` under version 1 or 2: a run that leaves another case not served fails. Run it as
 /// `EIDNARA_JOINT_COMMIT=$(git rev-parse HEAD) EIDNARA_JOINT_REPORTS=<directory> cargo test --locked -p daemon --test
-/// portable_build -- --ignored both_case_directories`; it prints the path of the `eidnara-host` that ran.
+/// portable_build -- --ignored each_case_directory`; it prints the path of the `eidnara-host` that ran.
 #[test]
 #[ignore = "the joint run: set EIDNARA_JOINT_COMMIT and EIDNARA_JOINT_REPORTS and run with --ignored"]
-fn both_case_directories_run_on_the_scripted_provider_and_on_a_real_build() {
+fn each_case_directory_runs_on_the_scripted_provider_and_on_a_real_build() {
     let commit = std::env::var(JOINT_COMMIT).expect("the commit of the checkout");
     let is_whole = commit.len() == 40 && commit.bytes().all(|digit| digit.is_ascii_hexdigit());
     assert!(is_whole, "{JOINT_COMMIT} holds the commit's 40 digits");
@@ -143,7 +143,11 @@ fn both_case_directories_run_on_the_scripted_provider_and_on_a_real_build() {
         "{JOINT_REPORTS} names an existing directory"
     );
     println!("eidnara-host: {BIN}");
-    for (dir, unserved) in [(fixtures_dir(), 9), (fixtures_version_2_dir(), 5)] {
+    for (dir, unserved) in [
+        (fixtures_dir(), 9),
+        (fixtures_version_2_dir(), 13),
+        (fixtures_version_3_dir(), 0),
+    ] {
         let name = dir.file_name().and_then(|name| name.to_str());
         let name = name.expect("the directory's name");
         let build = Build::new();

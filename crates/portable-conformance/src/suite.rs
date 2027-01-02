@@ -13,15 +13,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
-    KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
-    decode_request, has_rules_of_2,
+    Addition, Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome,
+    EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm, Retention,
+    Scope, SourceReport, WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, decode_answer, decode_request, has_rules_of_2,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -213,6 +213,7 @@ fn report(
         issued_work: HashSet::from([unleased().work_id]),
         classes: HashMap::new(),
         further: None,
+        captures: HashMap::new(),
     };
     let mut reports: Vec<CaseReport> = cases
         .iter()
@@ -304,6 +305,9 @@ struct Run<'p> {
     /// The operations beside Find and Read that `memory` lists in the run's first bound answer, which each later one of
     /// either version lists alike.
     further: Option<HashSet<Operation>>,
+    /// Whether a binding listed `capture` of `memory`, for the versions of which [`Addition::Capture`] is one and for the
+    /// others.
+    captures: HashMap<bool, bool>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -915,12 +919,27 @@ impl Run<'_> {
                 let further: HashSet<Operation> = (offered.iter())
                     .filter(|needed| needed.source == MEMORY_SOURCE)
                     .map(|needed| needed.operation)
-                    .filter(|operation| !matches!(operation, Operation::Find | Operation::Read))
+                    .filter(|operation| {
+                        !matches!(
+                            operation,
+                            Operation::Find | Operation::Read | Operation::Capture
+                        )
+                    })
                     .collect();
                 let first = self.further.get_or_insert_with(|| further.clone());
                 if *first != further {
                     return Err(format!(
                         "a build lists each further operation of `memory` for every binding of either version, and this one lists {further:?}, not the run's first {first:?}"
+                    ));
+                }
+                let captures = is_listed(Operation::Capture);
+                let of_addition = Addition::Capture.is_in(bound);
+                if *self.captures.entry(of_addition).or_insert(captures) != captures
+                    || self.captures.get(&false) == Some(&true)
+                        && self.captures.get(&true) == Some(&false)
+                {
+                    return Err(format!(
+                        "a build lists `capture` of `memory` for every binding of versions 1 and 2 or for none, and for every binding of version 3 or for none, and for these too where it lists it for those, and a binding of version {bound} differs from one ahead of it"
                     ));
                 }
                 // Ahead of the needs: a build that does not serve the case is held to this all the same.
@@ -1140,7 +1159,8 @@ impl Run<'_> {
         let (id, malformed) = judged(&sent.line());
         let own =
             (state.grants.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway));
-        let malformed = malformed || own.is_some_and(|grant| grant.is_unfit(&sent.request));
+        let malformed = malformed
+            || own.is_some_and(|grant| grant.is_unfit(|version| sent.request.unfit(version)));
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
         let is_met = match (expect, &answer.body) {
@@ -1266,6 +1286,13 @@ impl Run<'_> {
             let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
             self.saw_version_2(answer.body != CaptureBody::Refused { refusal: MALFORMED });
             let (id, malformed) = judged(&sent.line());
+            let own = (state.grants.get(gateway))
+                .filter(|_| handle_of.is_none_or(|other| other == gateway));
+            let is_unfit = |grant: &Grant| match decode_request(&sent.line()) {
+                Ok(Request::Capture(request)) => grant.is_unfit(|version| request.unfit(version)),
+                _ => false,
+            };
+            let malformed = malformed || own.is_some_and(is_unfit);
             echoed(id.as_deref(), answer.request_id.as_deref())?;
             let is_early = capture.expect == CaptureExpect::Work
                 && answer.body == CaptureBody::Answered(CaptureOutcome::Idle);
@@ -2101,7 +2128,9 @@ fn found(
         return Err(format!("{listed:?} are neither all found nor all absent"));
     }
     if let Some(expected) = &expect.references {
-        let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE;
+        // Under version 2 the name can be an alias, whose results are memories.
+        let is_alias = state.of_records(gateway, HOST_REFERENCES_SOURCE);
+        let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE && !is_alias;
         let named = results
             .iter()
             .filter(of_source)

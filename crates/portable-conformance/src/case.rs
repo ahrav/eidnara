@@ -22,12 +22,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    Addition, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage,
-    EndRequest, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label,
-    MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES,
-    Operation, PutForm, REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm,
-    Refusal, ResultForm, Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason,
-    WorkOutcome, WriteForm, WriteRequest, decode_request, expired, has_rules_of_2, query_terms,
+    Addition, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, CaptureRequest,
+    CorrectForm, Coverage, EndRequest, Fault, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH, ReachRequest, ReachSource,
+    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SourceReport,
+    Unsupported, UnsupportedReason, WorkOutcome, WriteForm, WriteRequest, decode_request, expired,
+    has_rules_of_2, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -216,7 +217,8 @@ pub struct Case {
     /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists the sources that the contract names alone, so
-    /// a case that needs another source binds version 1 first.
+    /// a case that needs another source binds version 1 first, and one that needs what a build serves from version 3 on alone,
+    /// as `capture` of a build of this source, binds that version first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, and of
@@ -2194,9 +2196,10 @@ impl Grant {
         self.version.is_some_and(has_rules_of_2)
     }
 
-    /// Whether the `write` holds what the binding's version does not define, so that it is refused as malformed.
-    pub(crate) fn is_unfit(&self, request: &WriteRequest) -> bool {
-        (self.version).is_some_and(|version| request.unfit(version).is_some())
+    /// Whether `unfit`, that of a `write` or a `capture`, tells what the binding's version does not define, so that the
+    /// request is refused as malformed. Behind an `end` of the binding its handle names none, and so no version.
+    pub(crate) fn is_unfit(&self, unfit: impl Fn(u32) -> Option<Fault>) -> bool {
+        !self.is_over() && (self.version).is_some_and(|version| unfit(version).is_some())
     }
 
     /// Whether the version of the binding names the source.
@@ -2256,8 +2259,8 @@ impl Grant {
     /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
     /// ahead of any of them being taken in: `None` where nothing keeps the `offer` out. A part names an alias, a source that
     /// this crate does not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes
-    /// are not `durable`, or a part of `assistant` names none on a binding that a `reach` has mapped, also behind an `end`
-    /// of its aliases.
+    /// are not `durable`, or a part of `assistant` names none on a binding of version 3 that a `reach` has mapped, also
+    /// behind an `end` of its aliases.
     pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
         let mut named = form.named_sources();
         let is_denied = |source: &str| {
@@ -2266,8 +2269,10 @@ impl Grant {
         if named.clone().any(is_denied) {
             return Some(CaptureExpect::Denied);
         }
+        let asks_source = self.aliases.is_some()
+            && (self.version).is_some_and(|it| Addition::PartSource.is_in(it));
         let is_refused = named.any(|source| source != MEMORY_SOURCE)
-            || self.aliases.is_some() && form.leaves_a_source_out();
+            || asks_source && form.leaves_a_source_out();
         is_refused.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
     }
 
@@ -3295,7 +3300,7 @@ impl WriteCall {
         let request = self.request(format!("{REQUEST_IDS}1"), "h".into(), KeyRef::placeholder);
         let is_taken = takes_form(&self.source, &request.form);
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
-        let is_unfit = grant.is_some_and(|grant| grant.is_unfit(&request));
+        let is_unfit = grant.is_some_and(|grant| grant.is_unfit(|version| request.unfit(version)));
         let extra = Map::new();
         if is_unfit || decode_request(&Sent { request, extra }.line()).is_err() {
             return match self.expect {
@@ -3611,7 +3616,12 @@ impl CaptureCall {
             _ => None,
         };
         let sent = self.sent(format!("{REQUEST_IDS}1"), "h".into(), &unleased());
-        if decode_request(&sent.line()).is_err() {
+        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
+        let fits = |request: &CaptureRequest| {
+            !grant.is_some_and(|grant| grant.is_unfit(|version| request.unfit(version)))
+        };
+        if !matches!(decode_request(&sent.line()), Ok(Request::Capture(request)) if fits(&request))
+        {
             return match self.expect {
                 CaptureExpect::Refused(Refusal::MalformedRequest) => Ok(()),
                 _ => Err("the call's request is malformed, so it is refused".into()),

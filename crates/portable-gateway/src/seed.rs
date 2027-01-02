@@ -618,6 +618,22 @@ mod tests {
             assert_eq!(refusal(&whole), None, "{whole}");
             let raw = serde_json::value::to_raw_value(&whole).unwrap();
             assert_eq!(STATEMENT.fault("", &raw), None, "{whole}");
+            for blank in ["", " ", "\t\n\u{85}"] {
+                let mut unnamed = whole.clone();
+                let form = [
+                    "/write/put/memory/category",
+                    "/write/correct/memory/category",
+                ];
+                let held = form.into_iter().find(|at| whole.pointer(at).is_some());
+                let Some(category) = held.and_then(|at| unnamed.pointer_mut(at)) else {
+                    continue;
+                };
+                *category = json!(blank);
+                assert_eq!(refusal(&unnamed).as_deref(), Some(BLANK_CATEGORY));
+                // A caller that decodes the statement itself meets the same refusal as it seeds it.
+                let decoded: Option<SeedLine> = serde_json::from_value(unnamed).ok();
+                assert_eq!(decoded.expect("it decodes").refusal(), Some(BLANK_CATEGORY));
+            }
             let mut found = vec![String::new()];
             pointers(&whole, "", &mut found);
             for pointer in found {
@@ -1357,13 +1373,17 @@ impl Form {
     }
 }
 
+/// The refusal of a statement whose category is white space alone, which the store would keep.
+const BLANK_CATEGORY: &str = "the memory's category is blank";
+
 /// The refusal of an `own` statement that names no `author`.
 const OWN_WITHOUT_AUTHOR: &str = "the statement is its author's own and names no author";
 
 impl SeedLine {
     /// The statement `text` encodes, or the reason it encodes none: the first member at fault by its path in the
     /// statement's form and the rule it broke, or, where the form finds no fault, as in text that is no JSON or
-    /// repeats a member, the kind of the decoding error and its place. An `own` statement with no `author` is none. The
+    /// repeats a member, the kind of the decoding error and its place. An `own` statement with no `author` is none, and one
+    /// whose category is blank. The
     /// reason holds no part of `text`, which can hold memory text.
     pub fn parse(text: &str) -> Result<Self, String> {
         let line: Self = serde_json::from_str(text).map_err(|error| {
@@ -1379,10 +1399,21 @@ impl SeedLine {
             });
             format!("the statement does not decode: {reason}")
         })?;
-        if line.own && line.author.is_none() {
-            return Err(OWN_WITHOUT_AUTHOR.to_owned());
+        line.refusal()
+            .map_or(Ok(line), |fault| Err(fault.to_owned()))
+    }
+
+    /// Why the statement is none though it decodes, which a caller that decoded it itself has not asked.
+    fn refusal(&self) -> Option<&'static str> {
+        if self.own && self.author.is_none() {
+            return Some(OWN_WITHOUT_AUTHOR);
         }
-        Ok(line)
+        match &self.write {
+            SeedWrite::Put { memory, .. } | SeedWrite::Correct { memory, .. } => {
+                memory.category.trim().is_empty().then_some(BLANK_CATEGORY)
+            }
+            SeedWrite::Retire { .. } => None,
+        }
     }
 
     /// Writes the statement as [`seed_as`] does for its workspace, as the principal and host session the mode binds
@@ -1399,8 +1430,8 @@ impl SeedLine {
         config: &GatewayConfig,
         managed_dir: &Path,
     ) -> Result<Written, SeedError> {
-        if self.own && self.author.is_none() {
-            return Err(SeedError::Rejected(OWN_WITHOUT_AUTHOR.to_owned()));
+        if let Some(fault) = self.refusal() {
+            return Err(SeedError::Rejected(fault.to_owned()));
         }
         let own_publication = route::own_publication(config.connection_file());
         if !marked(config, managed_dir) {

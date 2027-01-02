@@ -714,6 +714,36 @@ fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
     assert!(passes(ScriptedProvider::new(), case(steps)));
 }
 
+/// Behind an `end` of the whole binding its handle names none, so a form that the binding's version does not define is
+/// `denied` there and refused ahead of it, as a provider answers it. Rejects a loader that keeps the ended binding's version.
+#[test]
+fn a_form_of_a_later_version_is_denied_behind_the_end_of_its_binding() {
+    let refer = |expect: Value| {
+        let form = json!({"refer": {"key": "k", "revision": 1, "order": 1, "fields": ["delta"]}});
+        json!({"write": {"gateway": "g", "source": "host_references", "write_id": "w", "deadline_ms": 1000,
+            "form": form, "expect": expect}})
+    };
+    let malformed = json!({"refused": "malformed_request"});
+    for is_over in [false, true] {
+        for (expect, loads) in [(json!("denied"), is_over), (malformed.clone(), !is_over)] {
+            let bound = bind("g", &[2], "find write end", json!({"bound": {}}));
+            let ended = is_over.then(|| end("", "ended"));
+            let steps = [
+                vec![bound],
+                Vec::from_iter(ended),
+                vec![refer(expect.clone())],
+            ]
+            .concat();
+            let case = case(steps);
+            assert_eq!(case.check().is_ok(), loads, "{is_over}: {expect}");
+            if loads {
+                let provider = ScriptedProvider::both_versions().with_write();
+                assert!(passes(provider, case), "{is_over}: {expect}");
+            }
+        }
+    }
+}
+
 /// The answer to a well-formed `end` that no binding allows shows whether the build serves version 2, and `ended` shows
 /// that it does, as the answers to a `reach` do.
 #[test]
@@ -1641,6 +1671,7 @@ fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
 #[test]
 fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
     let refused = json!({"refused": "unsupported_use"});
+    let malformed = json!({"refused": "malformed_request"});
     let lost = json!({"store": "unavailable"});
     let [accepted, denied, unavailable] = ["accepted", "denied", "unavailable"].map(Value::from);
     let every = "memory host_records north host_references";
@@ -1677,9 +1708,10 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
     ];
     let of = |version: u32| rows.into_iter().map(move |row| (version, row));
     for (version, (listed, words, sources, is_lost, answer)) in of(2).chain(of(3)) {
-        let is_alias = version == 2 && sources == "host_references";
-        let answer = if is_alias { &denied } else { answer };
-        for word in [&accepted, &denied, &refused, &unavailable] {
+        // Version 2 defines no `source` of a part, whatever it names and whatever the binding allows.
+        let holds_source = version == 2 && !sources.is_empty();
+        let answer = if holds_source { &malformed } else { answer };
+        for word in [&accepted, &denied, &refused, &unavailable, &malformed] {
             let mut bind = bind("g", &[version], words, json!({"bound": {}}));
             bind["bind"]["sources"] = listed.split(' ').collect();
             let mut offer = offer(word.clone());

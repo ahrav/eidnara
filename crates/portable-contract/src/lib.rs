@@ -97,6 +97,14 @@ pub enum Addition {
     /// What an `end` without `source` takes back beside the binding: each part that waits under its workspace, principal and
     /// host session, and every lease on one.
     TakeBack,
+    /// The operation `capture` of `memory` as builds of this source serve it. Version 2 defines the request too, and they
+    /// serve it under no binding of that version.
+    Capture,
+    /// The `source` of a part of an `offer`, and the refusal of a part of `assistant` that states none on a binding that a
+    /// `reach` has mapped.
+    PartSource,
+    /// The refusal of a `write` whose `category` is white space alone.
+    CategoryOfText,
 }
 
 impl Addition {
@@ -104,7 +112,11 @@ impl Addition {
     #[must_use]
     pub const fn is_in(self, version: u32) -> bool {
         let first = match self {
-            Self::References | Self::TakeBack => CONTRACT_VERSION_3,
+            Self::References
+            | Self::TakeBack
+            | Self::Capture
+            | Self::PartSource
+            | Self::CategoryOfText => CONTRACT_VERSION_3,
         };
         first <= version && version <= CONTRACT_VERSION_3
     }
