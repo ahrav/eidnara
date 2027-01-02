@@ -38,7 +38,12 @@ process.on("exit", () => {
 const { _resetAddressesForTesting, watchAddresses } = await import(
     "@eidnara/opencode/shared/provider-address"
 );
+// A list that cannot be read holds for the life of a process, and each test stands for one of its own.
+const { _resetUnreadListForTesting } = await import(
+    "@eidnara/opencode/hooks/context/module-transport"
+);
 beforeEach(() => {
+    _resetUnreadListForTesting();
     _resetAddressesForTesting();
     watchAddresses("a test", { current: () => ({}) });
 });
