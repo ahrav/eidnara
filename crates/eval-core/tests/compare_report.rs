@@ -768,7 +768,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     }
     // The scores of an arm, its three names apart, and the count beside them, with the count of
     // unseen inputs in the row of the share that it is of.
-    assert_eq!(scores.len(), 2 + 16);
+    assert_eq!(scores.len(), 2 + 17);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \

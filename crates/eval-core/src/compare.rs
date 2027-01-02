@@ -253,6 +253,10 @@ pub struct LivedRun {
     /// `None` says nothing of how many there were.
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub history_calls: Option<Vec<ComparedModelCall>>,
+    /// The model calls that the harness made of itself for the turns of history, whose agent a script
+    /// plays: its compactions and titles. `None` says nothing of how many there were.
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub harness_history_calls: Option<Vec<ComparedModelCall>>,
     /// Each search index that stood behind some turn of the arm.
     #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
     pub indexes: Option<Vec<LivedIndex>>,
@@ -838,6 +842,23 @@ pub fn history_upkeep(record: &ComparisonRecord) -> Option<HistoryUpkeep> {
     })
 }
 
+/// What the harness's own calls for the turns of history came to. They are in no other score.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarnessHistory {
+    pub model_calls: usize,
+    #[serde(flatten)]
+    pub tokens: TokensCost,
+}
+
+/// `None` where the record does not list the calls.
+pub fn harness_history(record: &ComparisonRecord) -> Option<HarnessHistory> {
+    let calls = record.head.run.as_ref()?.harness_history_calls.as_deref()?;
+    Some(HarnessHistory {
+        model_calls: calls.len(),
+        tokens: tokens_of(calls.iter()),
+    })
+}
+
 fn tokens_of<'a>(calls: impl Iterator<Item = &'a ComparedModelCall>) -> TokensCost {
     let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
     let mut add = |sum: &mut u64, figure: Option<u64>| {
@@ -1337,6 +1358,8 @@ pub struct MeansScores {
     pub upkeep_tokens: Option<TokensCost>,
     /// `None` for an upkeep of `none` too, and for a record that does not list these calls.
     pub history_upkeep: Option<HistoryUpkeep>,
+    /// `None` for a record that does not list these calls.
+    pub harness_history: Option<HarnessHistory>,
     pub index_upkeep: Upkeep,
     /// As the record states them, or `None` where it does not.
     pub indexes: Option<Vec<LivedIndex>>,
@@ -1524,6 +1547,7 @@ pub fn score_comparison(
                 tokens: tokens_cost(rows),
                 upkeep_tokens: is_kept.then(|| upkeep_tokens_cost(record)),
                 history_upkeep: history_upkeep(record).filter(|_| is_kept),
+                harness_history: harness_history(record),
                 index_upkeep,
                 indexes: head.run.as_ref().and_then(|run| run.indexes.clone()),
             });

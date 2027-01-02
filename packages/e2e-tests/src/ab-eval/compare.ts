@@ -24,6 +24,7 @@ import {
     type ConverseBody,
     converseRequest,
     estimateTokens,
+    isBeside,
     ownerOf,
     promptAt,
     type ReportedUsage,
@@ -164,6 +165,8 @@ export interface LivedRun {
      * alone, the harness's that wrote a message down, whose tokens are estimates.
      */
     history_calls?: ModelCall[];
+    /** The harness's own model calls for the turns of history: its compactions and titles. The script answers the agent's. */
+    harness_history_calls: ModelCall[];
     /** Each search index that stood behind some turn, with the largest size that it was seen at. */
     indexes: { name: string; bytes: number; stood_ms: number }[];
 }
@@ -226,7 +229,7 @@ const ORDER = `
     max_no_progress_iterations context_window_tokens
     run sandbox search_route search_admission fused_searches sessions waits stored_memories count
     open_ms paused_ms
-    work_turns basis turns total_ms longest_ms late turn requests request_bytes input_tokens history_calls indexes tasks
+    work_turns basis turns total_ms longest_ms late turn requests request_bytes input_tokens history_calls harness_history_calls indexes tasks
     task prompt_digest answer censored ended_by
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
     stages upkeep capture retrieval selection model_input own_input final_action text unseen
@@ -711,22 +714,23 @@ function upkeepOf(arm: Arm): RecordRow["upkeep"] {
 }
 
 /**
- * Puts each of the product's calls into the row of the task that it was made for, whatever turn was open, and returns those
- * that were made for the history.
+ * Puts each call that stands beside the agent's (`isBeside`) into the row of the task that it was made for, whatever turn was
+ * open, and returns those that were made for the history.
  */
-export function shareOut(product: readonly Heard[], rows: ReadonlyMap<string, RecordRow>) {
+export function shareOut(beside: readonly Heard[], rows: ReadonlyMap<string, RecordRow>) {
     const history: ModelCall[] = [];
-    for (const call of product) {
+    for (const call of beside) {
         const row = rows.get(call.madeFor ?? call.turn ?? "");
         (row?.model_calls ?? history).push(modelCall(call));
-        if (row && typeof row.upkeep === "object" && "index" in row.upkeep)
+        const isProduct = ownerOf(call) === "product";
+        if (isProduct && row && typeof row.upkeep === "object" && "index" in row.upkeep)
             row.upkeep.index.product_calls += 1;
     }
     return history;
 }
 
 /**
- * Asks one task and reads its row, which holds no call of the product's yet, the stages before a keyed log takes the turn
+ * Asks one task and reads its row, which holds no call beside the agent's yet, the stages before a keyed log takes the turn
  * and the upkeep behind it, and how many distinct texts Eidnara's statements hold.
  */
 async function taskRow(
@@ -767,7 +771,7 @@ async function taskRow(
     const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
-    const own = calls.filter((call) => call.turn === at.id && ownerOf(call) === "harness");
+    const own = calls.filter((call) => call.turn === at.id && !isBeside(call));
     const row: RecordRow = {
         task: task.id,
         prompt_digest: sha256(task.prompt),
@@ -985,7 +989,11 @@ async function livedSessions(
 export function livedRun(
     { spec, ctx }: Pick<Arm, "spec" | "ctx">,
     { storedCount, told }: Omit<Awaited<ReturnType<typeof livedSessions>>, "rows">,
-    { history, indexes }: { history: ModelCall[]; indexes: LivedRun["indexes"] },
+    {
+        history,
+        own,
+        indexes,
+    }: { history: ModelCall[]; own: ModelCall[]; indexes: LivedRun["indexes"] },
 ): LivedRun {
     const { searchAdmission, fusedSearches, sessions, waits, workTurns } = told;
     const route = ctx.productionSearchManifest ? "production" : "fixture_scan";
@@ -1009,6 +1017,7 @@ export function livedRun(
             })),
         },
         ...(runsEidnara(spec) && { history_calls: history }),
+        harness_history_calls: own,
         indexes,
     };
 }
@@ -1074,7 +1083,7 @@ async function runArm(
     writeRepo(project, workdir);
     initRepo(workdir, project.commit_date);
     const calls: Heard[] = [];
-    const product: Heard[] = [];
+    const beside: Heard[] = [];
     const models = new Set<unknown>();
     const spec = armOf(harness, means, name);
     const context: ArmContext = {
@@ -1092,7 +1101,7 @@ async function runArm(
         enforceWindow: true,
         onCall: (call, reported) => {
             calls.push({ ...call, reported });
-            if (ownerOf(call) === "product") product.push({ ...call, reported });
+            if (isBeside(call)) beside.push({ ...call, reported });
         },
         fixtureBin: comparison.fixtureBin,
         upstream: (command, sent) => {
@@ -1118,7 +1127,9 @@ async function runArm(
     models.delete(inputs.model.identifier);
     if (models.size > 0) throw new Error(`the arm ${name} called ${[...models]} too`);
     const { storedCount = 0, told } = lived;
-    const history = [...shareOut(product, lived.rows), ...living.written];
+    const behind = shareOut(beside, lived.rows);
+    const history = behind.filter(({ owner }) => owner === "product").concat(living.written);
+    const own = behind.filter(({ owner }) => owner === "harness");
     const rows = [...lived.rows.values()];
     const unanswered = rows.filter((row) => row.answer === null);
     const head: RecordHead = {
@@ -1128,7 +1139,7 @@ async function runArm(
         workflow: workflow.id,
         age,
         fixed: fixedInputs(comparison, cell),
-        run: livedRun(arm, lived, { history, indexes: [...living.indexes.values()] }),
+        run: livedRun(arm, lived, { history, own, indexes: [...living.indexes.values()] }),
         tasks: rows.length,
     };
     // The scorer refuses all records beside one that was cut short, so each gets its name once it is whole.

@@ -11,7 +11,7 @@ use eval_core::{
     ComparisonRow, ComparisonStage, LatencySummary, LivedIndex, LivedRun, LivedSandbox,
     LivedSearchRoute, LivedSessions, LivedWaits, MemoryMeans, PercentileBound, Reachability, Stage,
     StageKind, StageText, StoreBytes, StoredMemories, TokensCost, Upkeep, WorkTurn, WorkTurns,
-    WorkTurnsBasis, calls_cost, cell_agreement, history_upkeep, latency_cost,
+    WorkTurnsBasis, calls_cost, cell_agreement, harness_history, history_upkeep, latency_cost,
     parse_comparison_labels, parse_comparison_manifest, parse_comparison_record, tokens_cost,
     upkeep_cost, upkeep_tokens_cost,
 };
@@ -386,6 +386,41 @@ fn what_eidnara_cost_holds_the_calls_of_the_history() {
         of(&listing(&fixture, Vec::new())),
         (2, 310, 22, false, Some((0, 0, 0)))
     );
+}
+
+/// Rejects a cost of the history that leaves out what the harness asked for itself, one that adds it to
+/// the product's or to the tasks', and a record without the list that reads as one with no such call.
+#[test]
+fn what_the_harness_asked_for_itself_in_the_history_is_a_figure_of_its_own() {
+    let fixture = parse_comparison_record(RECORD).unwrap();
+    assert_eq!(harness_history(&fixture), None);
+    let with = |calls| {
+        let mut record = listing(&fixture, Vec::new());
+        let run = record.head.run.as_mut().unwrap();
+        run.harness_history_calls = Some(calls);
+        record
+    };
+    let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
+        tokens_in,
+        tokens_out,
+        lower_bound,
+    };
+    let own = |record: &ComparisonRecord| {
+        let of = harness_history(record).unwrap();
+        (of.model_calls, of.tokens)
+    };
+    let mut calls = vec![
+        model_call(CallOwner::Harness),
+        model_call(CallOwner::Harness),
+    ];
+    let listed = with(calls.clone());
+    assert_eq!(own(&listed), (2, cost(21_000, 400, false)));
+    let without = listing(&fixture, Vec::new());
+    assert_eq!(upkeep_tokens_cost(&listed), upkeep_tokens_cost(&without));
+    assert_eq!(tokens_cost(&listed.rows), tokens_cost(&without.rows));
+    calls[0].tokens_out = None;
+    assert_eq!(own(&with(calls)), (2, cost(21_000, 200, true)));
+    assert_eq!(own(&with(Vec::new())), (0, cost(0, 0, false)));
 }
 
 /// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's
@@ -960,6 +995,14 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
             cache_write: Some(0),
             tokens_out: None,
             elapsed_ms: 40,
+        }]),
+        harness_history_calls: Some(vec![ComparedModelCall {
+            owner: CallOwner::Harness,
+            tokens_in: Some(900),
+            cache_read: Some(0),
+            cache_write: Some(0),
+            tokens_out: Some(40),
+            elapsed_ms: 60,
         }]),
         indexes: Some(vec![LivedIndex {
             name: "invented/index".to_string(),

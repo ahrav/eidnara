@@ -4779,7 +4779,9 @@ search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
 calls that Eidnara took for the turns of history, in the form of a row's
 `model_calls`: the product's own and, in a harness with its tools alone, for each
 message that was written down the request of the harness's that this took, with
-the owner `harness` and with tokens estimated from its bytes. `indexes` lists each
+the owner `harness` and with tokens estimated from its bytes. `harness_history_calls`
+lists in the same form what the harness of any arm asked of the model for those turns,
+whose agent the script plays: its compactions and titles. `indexes` lists each
 search index that stood behind some turn of the arm: its `name`, which is its
 place in the product's data, the largest size that it was seen at with its
 write-ahead log (`bytes`), and how long it stood, from its making to the last turn
@@ -4808,12 +4810,14 @@ upkeep:
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
-nothing. A call of the product's is listed under the work that it was made for and
-not under the turn that was open. A summary goes to the newest turn whose typed
-message stands in its request, be that a task, whose row then lists it, or a turn of
-history, and where none stands there to the turn of the summary ahead of it.
-Every other call goes to the open turn. The budget of a task counts each call that
-was made while it was open, whatever it was made for.
+nothing. A summary, the product's or a compaction of the harness's own, is listed
+under the work that it was made for and not under the turn that was open. It goes to
+the newest turn whose typed message stands in its request, be that a task, whose row
+then lists it, or a turn of history, and where none stands there to the turn of the
+product's summary ahead of it. A compaction that comes ahead of the agent's first
+request in the open turn is of what stood before, whatever its request holds. Every
+other call goes to the open turn. The budget of a task counts no summary that was made
+for an earlier turn, and each other call that was made while it was open.
 
 In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
@@ -4926,7 +4930,10 @@ at `u64::MAX`, which is then a lower bound:
   `upkeep_tokens_cost`, summed as `tokens_cost` sums the harness's, and a lower bound
   under the same two conditions and where a record of an arm with Eidnara lists no
   `history_calls`. `history_upkeep` is what the history alone took of both, and is
-  absent for such a record. Work that ends after the last
+  absent for such a record. `harness_history` is the count and the tokens of the
+  head's `harness_history_calls`, in no other score and absent where the head lacks them:
+  an arm without Eidnara sums up its own history there, so the cost of an arm's history is
+  both. Work that ends after the last
   reading is in no score. The harness alone reads `none`, which is not a zero. A
   record with no rows has no upkeep score, which is not `none` either.
 
@@ -5093,7 +5100,8 @@ by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `back
 bytes, as a rule above what a provider would count. It is
 `null` too where the record lists no `history_calls`; the `product_calls` of such a
 record's `index_upkeep` are then a lower bound, as its `upkeep_tokens` say of
-themselves. `indexes` is the head's list, or
+themselves. `harness_history` has the form of `tokens` with `model_calls` beside it, or
+`null` where the record lists no `harness_history_calls`. `indexes` is the head's list, or
 `null` where it has none.
 A means that was asked for and left no record has no entry. With a thresholds file
 the output holds `verdicts`, with a word under each section and key; without one it

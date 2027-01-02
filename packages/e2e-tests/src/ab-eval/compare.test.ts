@@ -19,6 +19,7 @@ import {
     shareOut,
     turned,
 } from "./compare";
+import type { Caller } from "./gateway";
 import { type HarnessFile, readHarness } from "./harness-file";
 import type { WorkflowTurn } from "./workflow";
 
@@ -69,6 +70,12 @@ describe("recordText", () => {
         const call = { elapsed_ms: 40, tokens_out: null, ...cached, tokens_in: 300 };
         const behind = {
             history: [{ ...call, owner: "product" as const }],
+            own: [
+                {
+                    ...{ elapsed_ms: 60, tokens_out: 40, ...cached, tokens_in: 900 },
+                    owner: "harness" as const,
+                },
+            ],
             indexes: [{ stood_ms: 8_000, bytes: 4_096, name: "invented/index" }],
         };
         const lived = livedRun(arm("eidnara", "/invented"), { storedCount: 7, told }, behind);
@@ -80,11 +87,12 @@ describe("recordText", () => {
         const { search_admission: _, stored_memories: __, ...rest } = lived;
         expect(bare).toEqual({ ...rest, sandbox: "off" });
         expect("search_admission" in bare || "stored_memories" in bare).toBe(false);
-        expect(livedRun(arm("keyed", ""), nothing, { history: [], indexes: [] })).toEqual({
+        expect(livedRun(arm("keyed", ""), nothing, { history: [], own: [], indexes: [] })).toEqual({
             sandbox: "off",
             sessions: told.sessions,
             waits: told.waits,
             work_turns: lived.work_turns,
+            harness_history_calls: [],
             indexes: [],
         });
     });
@@ -100,10 +108,11 @@ describe("recordText", () => {
         );
     });
 
-    it("puts a call of the product's under the work that it was made for, and not under the turn that was open", () => {
-        const call = (turn: string | null, inputTokens: number, madeFor?: string) =>
+    it("puts a call beside the agent's under the work that it was made for, and not under the turn that was open", () => {
+        const call = (turn: string | null, inputTokens: number, madeFor?: string, own?: Caller) =>
             ({
-                ...{ turn, role: "closure", status: 200, caller: "memory_capture", ms: 1 },
+                ...{ turn, role: own ? "main" : "closure", status: 200, ms: 1 },
+                caller: own ?? "memory_capture",
                 ...{ reported: { inputTokens, outputTokens: 1 }, ...(madeFor && { madeFor }) },
             }) as unknown as Heard;
         const row = (upkeep: unknown) =>
@@ -114,7 +123,7 @@ describe("recordText", () => {
             ["1:2", index()],
             ["1:4", row("none")],
         ]);
-        const product = [
+        const beside = [
             call("0:0", 10),
             call("1:0", 20),
             // Made for the history while a task was open, for a task behind a later turn, and behind no turn.
@@ -123,15 +132,24 @@ describe("recordText", () => {
             call(null, 50),
             call(null, 60, "1:2"),
             call("1:4", 70),
+            // The harness's own: a title of a session's first turn, and compactions of the history and of a task.
+            call("0:0", 80, undefined, "title"),
+            call("1:0", 90, "0:0", "native_compaction"),
+            call("1:3", 100, "1:0", "native_compaction"),
         ];
         const read = (calls: RecordRow["model_calls"]) => calls.map((of) => of.tokens_in);
-        expect(read(shareOut(product, rows))).toEqual([10, 30, 50]);
+        const history = shareOut(beside, rows);
+        expect(read(history)).toEqual([10, 30, 50, 80, 90]);
+        expect(history.map(({ owner }) => owner)).toEqual([
+            ...Array(3).fill("product"),
+            ...Array(2).fill("harness"),
+        ]);
         const told: unknown[] = [...rows.values()].map(({ model_calls, upkeep }) => [
             read(model_calls),
             upkeep,
         ]);
         expect(told).toEqual([
-            [[undefined, 20], { index: { product_calls: 1 } }],
+            [[undefined, 20, 100], { index: { product_calls: 1 } }],
             [[undefined, 40, 60], { index: { product_calls: 2 } }],
             [[undefined, 70], "none"],
         ]);

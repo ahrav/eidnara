@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { TaskBudget } from "./budget";
 import {
     BedrockGateway,
     type CallRecord,
@@ -1106,6 +1107,47 @@ describe("what a request offers and what its turn did", () => {
                         ["history_summarizer", undefined],
                         ["history_summarizer", undefined],
                         ["main", undefined],
+                    ]);
+                },
+            ));
+
+        it("says of a compaction of the harness's own which turn it is of, and charges the open task with no other", () =>
+            withGateway(
+                async () => ({ output: { message: { content: [] } }, usage: {} }),
+                async (gateway, send, heard) => {
+                    const [first, second] = ["Set the port to 7.", "Set the host to b."];
+                    for (const [key, of] of Object.entries({
+                        "0:0": first,
+                        "0:2": second,
+                        "0:1": prompt,
+                    }))
+                        gateway.typing(key, of);
+                    const budget = new TaskBudget({
+                        ...{ max_model_calls: 1, max_tool_calls: 9, max_tokens_in: 9_999 },
+                        ...{ max_tokens_out: 9_999, max_no_progress_iterations: 9 },
+                    });
+                    gateway.scope = { ...(gateway.scope as TurnScope), budget };
+                    const compaction = (...of: string[]) => ({
+                        system: text("You are a context summarization assistant."),
+                        messages: of.map((typed) => ({ role: "user", content: text(typed) })),
+                    });
+                    const agent = { messages: [ask], toolConfig: bash };
+                    // Ahead of the agent's first request all that the harness sums up stood there before, its new prompt aside.
+                    await send(compaction(first, second, prompt));
+                    await send(compaction("[Assistant]: a part with no typed message"));
+                    expect(budget.spent).toBeUndefined();
+                    await send(agent);
+                    await send(compaction(first, second));
+                    expect(budget.spent).toBeUndefined();
+                    // Behind it, one that holds the task's own prompt is the task's, and a charge of it.
+                    await send(compaction(first, second, prompt));
+                    expect(budget.spent).toMatchObject({ limit: "max_model_calls", by: "harness" });
+                    expect(heard.map(({ record: of }) => [of.caller, of.madeFor])).toEqual([
+                        ["native_compaction", "0:2"],
+                        ["native_compaction", "0:2"],
+                        ["main", undefined],
+                        ["native_compaction", "0:2"],
+                        ["native_compaction", undefined],
                     ]);
                 },
             ));

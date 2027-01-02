@@ -466,6 +466,26 @@ describe("a harness from outside the tree", () => {
         WINDOW_MS,
     );
 
+    it("counts what the harness sums up of its history under the history, and charges no task with it", async () => {
+        const inputs = inventedInputs(WINDOW_MS);
+        // The task's one request takes the whole budget.
+        inputs.budget.max_model_calls = 1;
+        const env = { ...stated().command.env, INVENTED_MODE: "compact" };
+        await lived("compacts", {
+            harnesses: [parseHarness(JSON.stringify(stated({ env })))],
+            means: ["none"],
+            inputs,
+            workflow: workflowOf([[turn("One."), turn("Two."), { task: "task-1" }]]),
+        });
+        const { head, rows } = record("compacts", "none");
+        expect(rows).toMatchObject([{ censored: null, model_calls: [{ owner: "harness" }] }]);
+        expect([rows[0]?.answer === null, rows[0]?.model_calls.length]).toEqual([false, 1]);
+        // One ahead of the second turn and one ahead of the task, and none of what the script answered.
+        const own = head.run?.harness_history_calls ?? [];
+        expect(own.map(({ owner }) => owner)).toEqual(["harness", "harness"]);
+        expect(head.run && "history_calls" in head.run).toBe(false);
+    });
+
     it("lists the tool call of an answer that went out ahead of the one past the limit, as the tool's server does", async () => {
         const inputs = inventedInputs(WINDOW_MS);
         inputs.budget.max_tool_calls = 1;

@@ -13,9 +13,9 @@ use crate::compare::{
     ComparisonFault, ComparisonKind, ComparisonManifest, ComparisonRecord, ComparisonRefused,
     ComparisonScores, FixedInput, LivedRun, LivedSandbox, LivedSearchRoute, LivedWaits,
     MeansScores, MemoryMeans, ProjectAge, StoredMemories, Tally, Upkeep, WorkTurn, WorkTurns,
-    WorkTurnsBasis, calls_cost, calls_of, equal_inputs, history_calls, history_upkeep,
-    latency_cost, names_once, parse_row, prompts, records_agree, refuse_if, refused, tokens_cost,
-    upkeep_cost, upkeep_tokens_cost,
+    WorkTurnsBasis, calls_cost, calls_of, equal_inputs, harness_history, history_calls,
+    history_upkeep, latency_cost, names_once, parse_row, prompts, records_agree, refuse_if,
+    refused, tokens_cost, upkeep_cost, upkeep_tokens_cost,
 };
 
 /// The gate's names of the isolation target's cases, from case 1 on.
@@ -351,6 +351,7 @@ fn of_one_run(record: &ComparisonRecord, scores: &MeansScores) -> bool {
         && scores.tokens == tokens_cost(rows)
         && scores.upkeep_tokens == kept.then(|| upkeep_tokens_cost(record))
         && scores.history_upkeep == history_upkeep(record).filter(|_| kept)
+        && scores.harness_history == harness_history(record)
         && scores.indexes.as_ref() == indexes
         && Some(&scores.index_upkeep) == upkeep_cost(record).as_ref()
 }
@@ -872,6 +873,9 @@ fn scores_of((record, scores): &Arm) -> Value {
     if scores.history_upkeep.is_none() && scores.index_upkeep != Upkeep::None {
         written["history_upkeep"] = json!(NO_HISTORY);
     }
+    if scores.harness_history.is_none() {
+        written["harness_history"] = json!(NOT_STATED);
+    }
     written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
@@ -1094,7 +1098,10 @@ const HOW_TO_READ: &str = "**How to read the scores.** `latency` is the time of 
 product's work behind the turn; with fewer than 20 tasks its p95 is the slowest one. `calls` and `tokens` are the \
 harness's own, for the tasks alone, and `tokens_in` counts cached tokens in full. The product's own stand under \
 `product_calls` and `upkeep_tokens`, for the tasks and the turns of history together, and `history_upkeep` says how \
-much of the two was the history's. Under `index_upkeep`, `size` is what the daemon's stores hold at the last task, the \
+much of the two was the history's. `harness_history` is what the harness itself asked of the model for the turns of \
+history, its compactions and its titles, and is in no other score: an arm without Eidnara sums up its own history there, and \
+one with it leaves that to the product, whose summaries stand under `upkeep_tokens`. So what an arm's history cost is the \
+sum of both. Under `index_upkeep`, `size` is what the daemon's stores hold at the last task, the \
 count of their pages times the size of one, and a bound on `index_upkeep` is on it; a record that leaves it out has no \
 such figure. `store` is the bytes of their files at that moment, and `processor_ms` is a running total of the daemon and not of the tasks. `indexes` names each search index that stood \
 behind some turn, with the largest size it was seen at and how long it stood. More is better for `correctness`, and \

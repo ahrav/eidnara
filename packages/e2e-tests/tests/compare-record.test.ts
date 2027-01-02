@@ -1126,7 +1126,7 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                         workTurns: [],
                         marks: [],
                     };
-                    const nothing = { history: [], indexes: [] };
+                    const nothing = { history: [], own: [], indexes: [] };
                     return livedRun(arm as Arm, { storedCount: 0, told }, nothing).search_route;
                 };
                 const manifest = join(root, "payload-manifest.json");

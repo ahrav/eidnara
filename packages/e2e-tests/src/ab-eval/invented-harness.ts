@@ -68,12 +68,15 @@ const messages = flag("--go-on") ? read(session + ".json") : [];
 console.log(JSON.stringify({ kind: "start", session }));
 messages.push({ role: "user", content: [{ text: rest[0] }] });
 write(session + ".json", messages);
-const send = () =>
+const send = (body = { messages, toolConfig: { tools } }) =>
     fetch(INVENTED_URL + "/model/" + flag("--model") + "/converse-stream", {
         method: "POST",
         headers: { authorization: "Bearer " + INVENTED_KEY },
-        body: JSON.stringify({ messages, toolConfig: { tools } }),
+        body: JSON.stringify(body),
     });
+// It sums up what stands in its session ahead of its first request, with the new prompt beside it.
+if (INVENTED_MODE === "compact" && messages.length > 1)
+    await (await send({ system: [{ text: "You are a context summarization assistant." }], messages })).arrayBuffer();
 if (INVENTED_MODE === "quit") {
     void send();
     while (!existsSync(process.env.INVENTED_HEARD)) await Bun.sleep(10);

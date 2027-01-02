@@ -64,6 +64,10 @@ interface Typed {
 /** What a text leaves of itself in a request that quotes, escapes or wraps it. */
 const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
 
+/** Whether the call stands beside the agent's own requests: one of the product's, or a compaction or a title of the harness's. */
+export const isBeside = (call: Pick<CallRecord, "role" | "caller">) =>
+    ownerOf(call) === "product" || ["native_compaction", "title"].includes(call.caller);
+
 /**
  * Whether the call, refused, would be made again in a later task and be a charge of that one: the product's own are, and so
  * is a compaction of the harness's, which its next prompt would begin with.
@@ -77,7 +81,7 @@ export interface CallRecord {
     role: "main" | "closure";
     caller: Caller;
     turn: string | null;
-    /** For a call of the product's, the turn that it was made for, where that is another than the open one. */
+    /** For a summary, the product's or the harness's own, the turn that it is of, where that is another than the open one. */
     madeFor?: string;
     status: number;
     ms: number;
@@ -697,7 +701,8 @@ export class BedrockGateway {
             });
             return;
         }
-        const budget = scope?.budget;
+        // What was made for an earlier turn is no charge of the task that is open.
+        const budget = madeFor === undefined ? scope?.budget : undefined;
         // The model is not asked, so this is no call of the task: no record holds it. One that would come again in a later
         // task goes out all the same, and stands in the row that it ends.
         if (budget && !budget.takes(projected, ownerOf(base)) && !comesAgain(base))
@@ -764,20 +769,27 @@ export class BedrockGateway {
     }
 
     /**
-     * The turn that a summary of the daemon's is of, where that is not the open one: the newest whose message stands in the
-     * request. Two messages can share their longest line, so one that stands whole goes first. A part of a long turn can
-     * hold no typed message, and is of the turn of the part ahead of it.
+     * The turn that a summary of the daemon's, or a compaction of the harness's own, is of, where that is not the open one:
+     * the newest whose message stands in the request. Two messages can share their longest line, so one that stands whole
+     * goes first. A part of a long turn that the daemon sums up can hold no typed message, and is of the turn of the part
+     * ahead of it. A compaction ahead of the agent's first request in the open turn is of what stood before, also where the
+     * harness sends the new prompt with it.
      */
     private summaryOf(body: ConverseBody, caller: Caller): string | undefined {
-        if (caller !== "history_summarizer") return undefined;
+        const isHarness = caller === "native_compaction";
+        if (!isHarness && caller !== "history_summarizer") return undefined;
+        const open = this.scope?.key;
+        const isEarly = isHarness && this.newest.turn !== open;
         // What stands ahead of the new messages is memory of earlier work, and can quote what was typed there.
         const request = requestText(body);
         const text = squeezed(request.slice(Math.max(0, request.indexOf("<new_messages>\n"))));
-        const newest = [...this.typed].reverse();
+        const newest = this.typed.filter(({ key }) => !isEarly || key !== open).reverse();
         const by = (way: number) =>
             newest.find(({ shown }) => shown[way] && text.includes(shown[way]))?.key;
-        this.summarized = by(0) ?? by(1) ?? this.summarized;
-        return this.summarized === this.scope?.key ? undefined : this.summarized;
+        const ahead = isEarly ? newest[0]?.key : undefined;
+        const turn = by(0) ?? by(1) ?? (isHarness ? ahead : this.summarized);
+        if (!isHarness) this.summarized = turn;
+        return turn === open ? undefined : turn;
     }
 
     /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */
