@@ -3762,8 +3762,8 @@ impl CaptureWork {
         // the stated time of the statement and the repeat, which counts from its arrival where it has no time. Beside
         // such a one the queue is not asked for the statement's message, and the repeat is recorded.
         //
-        // A repeat is recorded too where another statement that stands was typed between the two and could correct the
-        // repeated one: by the times on record the block would else show that other statement as the user's newer word.
+        // A repeat is recorded too where another statement that stands was typed between the two and could have corrected
+        // the repeated one: a block would else show that other statement as the user's newer word.
         let observed = [crate::OBSERVATIONAL_HARNESS];
         let behind = || {
             let mut last = None;
@@ -6829,16 +6829,16 @@ pub(crate) fn is_user_statement(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SaidAt {
     pub ms: i64,
-    /// Whether this is the time that the message was given, which a line can show. Otherwise it is the time at which the
-    /// daemon took the message in, which is no earlier and orders the statement alone.
-    pub is_typed: bool,
+    /// Whether a line may show it: it is the time that the message was given. The time at which the daemon took the message
+    /// in is no earlier, and orders the statement alone.
+    pub may_show: bool,
 }
 
 /// When the user said the statement that capture row `decision` records, the newest repeat on record counted. `None`
 /// where the record holds no time.
 pub(crate) fn said_at(decision: &kernel::DecisionRow) -> Option<SaidAt> {
     let record = newest_record(decision)?;
-    let at = |ms, is_typed| SaidAt { ms, is_typed };
+    let at = |ms, may_show| SaidAt { ms, may_show };
     let arrival = || record.get(ARRIVED_AT_MS)?.as_i64();
     (said_at_of(&record).map(|ms| at(ms, true))).or_else(|| Some(at(arrival()?, false)))
 }

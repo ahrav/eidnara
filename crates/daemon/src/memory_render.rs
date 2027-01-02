@@ -1528,7 +1528,7 @@ mod tests {
                     mark: String::new(),
                     said_at: at_ms.map(|ms| SaidAt {
                         ms,
-                        is_typed: false,
+                        may_show: false,
                     }),
                     content: (*content).to_owned(),
                 })

@@ -3101,7 +3101,8 @@ async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
 
 /// The session's own statement that a fold brought in gives when it was said, as that of another session does: the later
 /// one of the two is then known. One whose record holds no such time gives none, and no time of its recording where the
-/// block lists a file either. Such a block gives the times also where a line gives way to them.
+/// block lists a file either. Such a block gives the times also where a line gives way to them, but for the session's own
+/// statements, whose share of the budget then has no room for them.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_in_the_block_gives_when_it_was_said() {
     let s = OwnSession::new().await;
@@ -3150,12 +3151,13 @@ async fn an_own_statement_in_the_block_gives_when_it_was_said() {
     .map(Some);
     assert_eq!(lines(4_000.0), (true, expected.clone()));
     let mut gave_way = 0;
-    for budget in (160..400).step_by(4) {
+    for budget in (160..1_600).step_by(16) {
         let (_, lines) = lines(f64::from(budget));
-        gave_way += usize::from(lines.iter().flatten().count() == 2);
-        for (line, expected) in lines.iter().zip(&expected) {
-            assert!(line.is_none() || line == expected, "{budget}: {line:?}");
-        }
+        gave_way += usize::from(lines[0].is_some() && lines[1] == Some(id(1)));
+        assert!(
+            lines[0].is_none() || lines[0] == expected[0],
+            "{budget}: {lines:?}"
+        );
     }
     assert!(gave_way > 0);
 }

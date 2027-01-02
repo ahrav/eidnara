@@ -471,13 +471,31 @@ impl CanonicalMemorySnapshot {
         let is_lasting = |row: &&CanonicalMemory| is_positive_memory_category(&row.category);
         let stated = own.rows.iter().filter(is_lasting);
         let lasting = stated.clone().chain(self.rows.iter().filter(is_lasting));
+        let mut lasting: Vec<_> = lasting.cloned().collect();
+        let mut current_work = of(CURRENT_WORK_SECTION);
+        // Where the share of these statements has no room for their times they give none, and then no line of the block
+        // does, but for the others beside a listed file.
+        let lacks_time = |row: &CanonicalMemory| {
+            row.mark.is_empty() && row.said_at.is_some_and(|at| at.may_show)
+        };
+        if stated.clone().any(lacks_time) {
+            let held_back = if self.lists_files {
+                stated.clone().count()
+            } else {
+                usize::MAX
+            };
+            let lines = lasting.iter_mut().chain(&mut current_work);
+            for at in lines.take(held_back).filter_map(|row| row.said_at.as_mut()) {
+                at.may_show = false;
+            }
+        }
         let mut block = fitted(
             (self.known_as_of, self.truncated, self.lists_files),
             [
                 of(crate::memory_render::UNREAD_DOCS_SECTION),
                 of(crate::memory_render::NAMED_FILES_SECTION),
-                lasting.cloned().collect(),
-                of(CURRENT_WORK_SECTION),
+                lasting,
+                current_work,
                 of(ALSO_IN_MEMORY_SECTION),
             ],
             budget,
@@ -3596,6 +3614,48 @@ mod tests {
             with > 20 && without > 20 && gave_way > 20,
             "{with} {without} {gave_way}"
         );
+    }
+
+    /// The session's own statements keep to their quarter of the budget with their times: where they have no room for them
+    /// there, no line of the block gives one. The block holds the lines that it holds where no record has a time.
+    #[test]
+    fn a_sessions_own_statements_give_their_times_within_their_quarter() {
+        let tokens = crate::token_cache::cached_estimate_tokens;
+        let entries = |kind: &str, count: i64, is_timed: bool| -> Vec<_> {
+            let statement = |n: i64| {
+                let text = format!("The {kind} module {n:02} logs to a file of its own.");
+                let at = is_timed.then_some(MORNING + n * 3_600_000);
+                said(&format!("{kind}-{n:02}"), &text, at)
+            };
+            (0..count).rev().map(statement).collect()
+        };
+        let (mut with, mut held_back) = (0, 0);
+        for budget in (240..2_800).step_by(16).map(f64::from) {
+            let [timed, untimed] = [true, false].map(|is_timed| {
+                let asked =
+                    snapshot_of(&entries("own", 12, is_timed), own_statements_budget(budget));
+                snapshot_of(&entries("other", 2, is_timed), budget).with_own(asked, budget)
+            });
+            assert_eq!(timed.served_ids(), untimed.served_ids(), "{budget}");
+            assert!(block_tokens(&timed) as f64 <= budget, "{budget}");
+            let own: Vec<_> = (timed.rows().iter())
+                .filter(|row| row.object_id.starts_with("own-"))
+                .collect();
+            let lines = own
+                .iter()
+                .map(|row| tokens(&(render_memory_line(row) + "\n")))
+                .sum::<usize>();
+            assert!(lines as f64 <= budget / 4.0, "{budget}: {lines}");
+            let facts: Vec<_> = (timed.rows().iter())
+                .filter(|row| row.category == "PROJECT_RULES")
+                .collect();
+            let dated = facts.iter().filter(|row| !row.mark.is_empty()).count();
+            assert!(dated == 0 || dated == facts.len(), "{budget}");
+            with += usize::from(dated > 0 && !own.is_empty());
+            let room = budget - block_tokens(&timed) as f64;
+            held_back += usize::from(dated == 0 && !own.is_empty() && room > 300.0);
+        }
+        assert!(with > 5 && held_back > 5, "{with} {held_back}");
     }
 
     /// The order of the lines is a part of the block's revision, also where no line shows it: two reads of the same lines
