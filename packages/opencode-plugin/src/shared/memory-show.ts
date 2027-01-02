@@ -37,6 +37,11 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
+/** The session that the gateway opens for a host of the portable contract: a digest (`internal_session` in `crates/portable-gateway/src/identity.rs`, which changes with it). */
+const HOST_SESSION = /^gw-[0-9a-f]{64}$/;
+const BY_HOST =
+    "  handed in by a host on the portable contract: no file of Pi or of OpenCode has it, and the host's own names for the session and the message are not kept";
+
 /** A writer other than the plugins chooses its ids, and the user names one here. */
 const ANY_ID = /^/;
 
@@ -70,6 +75,12 @@ function whole(text: string): string {
 /** A quotation of a writer's text, character for character: as a JSON string it stays inside its marks. */
 function quoted(text: string): string {
     return whole(JSON.stringify(text));
+}
+
+/** Whether capture took the row's sentence from what a host handed in. */
+function isByHost(row: ReadRow): boolean {
+    const session = captureRecordOf(row)?.session;
+    return typeof session === "string" && HOST_SESSION.test(session);
 }
 
 function sourceLines(row: ReadRow): string[] {
@@ -107,6 +118,7 @@ function sourceLines(row: ReadRow): string[] {
             ? `  quoted sentence: ${quoted(line.quote)}`
             : `  ${row.decision?.decision_kind === "PASTED_TEXT" ? "no quoted sentence (a pasted block)" : `quoted sentence: ${NOT_RECORDED}`}`,
         ...(line.recorded_by === undefined ? [] : ["  recorded by a session review"]),
+        ...(isByHost(row) ? [BY_HOST] : []),
     ];
 }
 
@@ -174,7 +186,7 @@ async function earlierLines(
     objectId: string,
     newest: (ListedMemory & { newestId: string }) | undefined,
     signal: AbortSignal | undefined,
-): Promise<string[] | undefined> {
+): Promise<{ row: ReadRow; lines: string[] } | undefined> {
     const answer = await client.replacement(objectId, { signal });
     const replaced = isAvailable(answer) ? answer.replaced : undefined;
     if (replaced === undefined || (newest === undefined && !replaced.isLast)) return undefined;
@@ -199,9 +211,9 @@ async function earlierLines(
         text === ERASED && row.decision?.payload.rationale === ""
             ? [`${named}. Its text was erased.`]
             : [`${named}: ${quoted(text)}`, ...sourceLines(row), ...back];
-    if (newest === undefined) return said;
+    if (newest === undefined) return { row, lines: said };
     const both = `${objectId} is an earlier version of ${markableId(newest.newestId)}; this answer has both.`;
-    return [both, "", ...said, "", "The newest version:"];
+    return { row, lines: [both, "", ...said, "", "The newest version:"] };
 }
 
 /** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */
@@ -230,7 +242,7 @@ export async function renderMemoryShow(
     }
     const lines = memory
         ? [
-              ...(earlier ?? (newest ? [newest.sentence] : [])),
+              ...(earlier?.lines ?? (newest ? [newest.sentence] : [])),
               memory.listed,
               "",
               ...sourceLines(memory.row),
@@ -238,8 +250,10 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+              isByHost(memory.row) && (!earlier || isByHost(earlier.row))
+                  ? "This answer says no time."
+                  : "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
           ]
-        : (earlier ?? [noMemoryText(projectRoot, markableId(objectId))]);
+        : (earlier?.lines ?? [noMemoryText(projectRoot, markableId(objectId))]);
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };
 }

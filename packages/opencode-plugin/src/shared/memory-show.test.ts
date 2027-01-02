@@ -87,6 +87,70 @@ describe("the source", () => {
         );
     });
 
+    const BY_HOST =
+        "  handed in by a host on the portable contract: no file of Pi or of OpenCode has it, and the host's own names for the session and the message are not kept";
+    // The ids are of the forms that each writer gives them. Rejects the way to Pi's file and to OpenCode's export for what
+    // neither holds, and no way for what one of them does.
+    test.each([
+        ["Pi", "01a2d54a-eb47-769f-90fa-42bbd02692f7", "0f18f9e0", [], TIME],
+        ["OpenCode", "ses_d2ab55153ffePU2cUeNkeREhsJ", "msg_2d54abaaa0019bnvVf8DVJmNob", [], TIME],
+        [
+            "a host of the portable contract",
+            `gw-${"0123456789abcdef".repeat(4)}`,
+            `part-${"fedcba9876543210".repeat(4)}`,
+            [BY_HOST],
+            "This answer says no time.",
+        ],
+    ])("of a sentence from %s says where its time is, or that no file has it", async (_from, session, message, more, time) => {
+        const h = harness();
+        h.capture(1, { session, message });
+        const lines = (await h.show(id(1))).split("\n");
+        expect(lines.slice(3, -3)).toEqual([
+            "Source, as the stored line names it:",
+            "  who spoke: the user",
+            `  session: ${session}`,
+            `  message: ${message}`,
+            '  quoted sentence: "Always run clippy."',
+            ...more,
+        ]);
+        expect(lines.at(-1)).toBe(time);
+    });
+
+    test("of two versions from a host and from a harness says of each where it is from", async () => {
+        const host = { session: `gw-${"0".repeat(64)}` };
+        for (const [first, second] of [
+            [host, {}],
+            [{}, host],
+            [host, host],
+        ]) {
+            const h = harness();
+            h.capture(1, first);
+            const line = {
+                source: "memory_capture",
+                session: "ses-later",
+                quote: "Use tabs.",
+                ...second,
+            };
+            const rule = {
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Use tabs.",
+                labeled: false,
+            };
+            h.kernel.seedCorrection(id(1), {
+                ...rule,
+                object_id: id(2),
+                rationale: JSON.stringify(line),
+            });
+            const shown = await h.show(id(1));
+            const [earlier = "", newest = ""] = shown.split("\nThe newest version:\n");
+            expect([earlier, newest].map((it) => it.includes(BY_HOST))).toEqual([
+                first === host,
+                second === host,
+            ]);
+            expect(shown.endsWith(TIME)).toBe(first !== host || second !== host);
+        }
+    });
+
     test("of a captured memory whose text an agent wrote later is what it was rewritten from, and names no speaker", async () => {
         const h = harness();
         // As a rewrite with the memory tool left it: capture's lineage and record, and the agent's text.

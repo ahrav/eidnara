@@ -164,6 +164,9 @@ sessions, and a long session keeps working inside its context window where the h
 - **Where a rule came from.** `/eidnara-memory-mark show <object_id>` says what Eidnara holds of a memory's source: who
   spoke, the session and the message it was captured from, the sentence it quotes, whether it can enter the block, and
   what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
+  Of a sentence that a host handed in by the [portable contract](docs/portable-contract.md) it says so and names no
+  harness's file, since none has it; its session and message stand there as digests, and the host's own names for them
+  are not kept.
   For the id of an earlier version it gives that version's own text and source and how to have it back, and the newest
   version behind it. Of a version whose text was erased it says so and gives neither text nor source. Where the list
   shows the newest version no more, as behind an archive or a reject, `show` shows no earlier one either. The session that says behind the turn which rule your correction replaced names it by its
