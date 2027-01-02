@@ -95,14 +95,15 @@ test("the native addon job runs both fixture shards and the payload", () => {
     ]);
 });
 
-// The test is ignored where the tag is absent, so a step that is lost, or that runs in a shallow checkout, ends it unseen.
-test("a job with the whole history runs the client of the contract's release", () => {
+// Every other run passes the test over, so a step that is lost, or that names another test, ends it unseen.
+test("the payload's job fetches the tag of the contract's release and runs its client on the build", () => {
     const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
-        jobs: Record<string, { steps: { uses?: string; with?: Record<string, unknown>; run?: string }[] }>;
+        jobs: Record<string, Job | undefined>;
     };
-    const steps = jobs.gates?.steps ?? [];
-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"));
-    expect(checkout?.with?.["fetch-depth"]).toBe(0);
-    const runs = steps.map((step) => step.run?.trim());
-    expect(runs).toContain("cargo +1.98 test --locked -p portable-conformance --test filed_client -- --ignored");
+    const source = readFileSync(join(ROOT, "crates/daemon/tests/portable_build/filed_client.rs"), "utf8");
+    const name = source.match(/#\[ignore = .*\]\nfn (\w+)/)?.[1];
+    const runs = jobs["native-addon"]?.steps.map((step) => step.run ?? "") ?? [];
+    const step = runs.find((run) => run.includes(`filed_client::${name}\n`));
+    expect(step).toContain("tag=refs/tags/contract-release-1\n");
+    expect(step).toContain('grep -Fq "test $test ... ok"');
 });
