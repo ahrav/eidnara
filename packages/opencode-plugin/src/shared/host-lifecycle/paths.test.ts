@@ -432,6 +432,8 @@ describe("a data root with a link on the way to it", () => {
             const door = path.join(at, "eidnara", "run");
             const file = path.join(door, "connection.json");
             mkdirSync(door, { recursive: true });
+            // Whatever the umask of this run is.
+            chmodSync(path.dirname(door), 0o755);
             writeFileSync(file, "fixture");
             const other = (process.geteuid?.() ?? 0) + 1;
             // The directory `named` belongs to the other user and has `mode`.
