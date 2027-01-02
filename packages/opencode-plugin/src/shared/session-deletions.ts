@@ -1,6 +1,6 @@
 /**
  * Deletions of sessions that the daemon has not confirmed. OpenCode reports a deletion once, and a
- * daemon that is off, or whose store is refused, does not take it. So a deletion is noted in a small
+ * daemon that is off, or whose store is refused, does not take it, and a plugin that is off asks none. So it is noted in a small
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
  * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, and ahead
  * of all else of a session that comes back under its id, until
@@ -23,6 +23,7 @@ import { writeFileAtomicSync } from "./atomic-file";
 import { getDataDir, getEidnaraStorageDir } from "./data-path";
 import { isHostCallError } from "./host-client/errors";
 import { defaultConnectionFilePath } from "./host-lifecycle/paths";
+import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
 import { log, sessionLog } from "./logger";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
@@ -278,12 +279,14 @@ async function send(
  * Deletes a session in the daemon. The note is on disk before this returns its promise, so a process
  * that ends ahead of the daemon's answer leaves it for the next one. The request waits for that of `earlier`, a deletion
  * of the same session at another root: behind an answer the session's routes are closed, those of a second request too.
+ * `unnoted` says in the log what becomes of a deletion whose note cannot be written.
  */
 export async function deleteDaemonSession(
     client: DeletingClient,
     sessionId: string,
     projectRoot: string,
     earlier?: Promise<void>,
+    unnoted = "so it is sent once",
 ): Promise<void> {
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
@@ -294,9 +297,27 @@ export async function deleteDaemonSession(
         writeFileAtomicSync(file, JSON.stringify(deletion));
         isNoted = true;
     } catch (error) {
-        sessionLog.warn(sessionId, "its deletion is not noted, so it is sent once:", error);
+        sessionLog.warn(sessionId, `its deletion is not noted, ${unnoted}:`, error);
     }
     await send(client, file, deletion, isNoted, earlier);
+}
+
+/** Notes the deletion of a session at each of `roots` for a plugin that asks no daemon, being off or without a hook: as a client
+ * of `store` does whose daemon does not answer, so that the next one of this data home sends the notes. A store that the
+ * user's file names is noted always: its directories can be away in that minute. For the default store none is written
+ * where neither the directory of its connection file stands nor the store's own beside it, as the release lays them, so
+ * that a machine on which Eidnara has stored nothing gets no directory. A lookup that is refused counts as standing, and
+ * a data root that is refused has no such file and goes by the directory that the notes lie in. A note that cannot be
+ * written is lost, and the log says so. */
+export function noteDeletion(store: string | undefined, sessionId: string, roots: Set<string>) {
+    const file = defaultConnectionFilePath(getDataDir);
+    const run = file && dirname(file);
+    const signs = run ? [run, join(dirname(run), STORAGE_SUBDIRECTORY)] : [getEidnaraStorageDir()];
+    if (store === "managed-default" && signs.every((at) => touchedAt(at) === undefined)) return;
+    const off = { store, deleteSession: () => Promise.reject(new Error("no daemon is asked")) };
+    const lost = "and it is lost, since this plugin asks no daemon";
+    for (const root of roots)
+        deleteDaemonSession(off, sessionId, root, undefined, lost).catch(() => {});
 }
 
 /**

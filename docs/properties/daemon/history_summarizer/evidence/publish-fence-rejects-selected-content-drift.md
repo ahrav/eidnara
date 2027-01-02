@@ -185,8 +185,9 @@ Dependencies:
   summarizer is shown the call, the status, the size and the fixed words
   `output withheld` (#2491), which an edit cannot make stale. Where a pass
   between the fire and the commit changes the entry between a digest and the word, as under a list that newly takes a
-  result that was kept, or under an empty one, the entries differ and the commit is rejected. A result that already has the
-  word keeps it when its tool is named, and since #2396 while the list names any tool; a shell line that the user ran in
+  result that was kept, the entries differ and the commit is rejected. A result that already has the
+  word keeps it when its tool is named, and since #2423 whatever the list names, but for a word that has the mark of an
+  unreadable list, whose repair changes the word or the mark and so rejects the commit; a shell line that the user ran in
   Pi goes by the list alone. A pass
   that meets the message with a late blank stores the entries of the new list
   too, without the blank
@@ -203,6 +204,9 @@ Dependencies:
   #2073 the same holds of a transient answer: its text, its reasoning and its calls
   have the fixed word, and the chunk fingerprint counts no byte of them
   (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
+  Since #2361 it holds of a summary that the harness made itself, while a tool is
+  listed (`crates/daemon/src/transient.rs#is_a_summary`): the summarizer is shown
+  the size of its text. A block more, or one of another kind, is seen.
   Since #2362 it holds of a shell line that the user ran in Pi while the list takes `bash`
   (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
   stale command or end of the line, which the summarizer is shown beside the output's size

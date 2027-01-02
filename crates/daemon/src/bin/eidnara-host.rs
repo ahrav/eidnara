@@ -609,14 +609,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         operator: required(operator, "--operator")?,
         principal,
     };
-    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
-        return Err("--workspace requires 1 to 256 bytes".to_owned());
-    }
-    if (erase.directory.as_deref()).is_some_and(|directory| {
-        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
-    }) {
-        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
-    }
+    check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
     if (erase.principal.as_deref())
         .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
@@ -650,10 +643,17 @@ fn workspace_values<const N: usize>(
     Ok(values)
 }
 
-/// Holds a workspace and a directory to a Bind's bounds.
+/// Holds a workspace and a directory to a Bind's bounds, and refuses a workspace with no directory that is spelled as
+/// `eidnara projects` names a project whose path the store does not keep: alone it is read as the id of a host's
+/// workspace of that spelling, and an act would answer for that one and not for the listed project. A workspace that a
+/// host keeps under an id of that spelling is refused with it. Beside a directory the gateway holds such a name to the
+/// directory's project, but for a read.
 fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), String> {
     if workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if directory.is_none() && portable_gateway::is_listed_name(workspace) {
+        return Err("--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; an id of this spelling that is your host's own is refused alone by every `workspace` command, and beside a folder `show` takes it and prints the folder's project, not that workspace".to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
@@ -1247,8 +1247,8 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
-const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
-const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
@@ -1331,7 +1331,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     }
 }
 
-const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred";
+const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot";
 const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every

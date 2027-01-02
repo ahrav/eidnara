@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use serde_json::{Value, json};
 use support::embedding_fixtures::{GENERATION, identity, kernel_incarnation_id};
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use support::projection_gate::{campaign_json, manifest_json_with, open_gate, write_records};
+use support::query_route::insert;
 use tokio_util::sync::CancellationToken;
 
 fn limits() -> QueryRouteLimits {
@@ -1007,15 +1009,12 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
     let created = daemon
         .commit(
             "create",
-            vec![json!({"op": "insert_decision", "spec": {
-                "decision_id": "rule-decision",
-                "object_id": "rule",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                "source_id": "rule-lineage",
-                "source_revision": 1,
-            }})],
+            vec![insert(
+                "rule",
+                "PROJECT_RULES",
+                "Keep the public contract explicit.",
+                "because rule",
+            )],
         )
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
@@ -1026,6 +1025,54 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
         assert_eq!(entry["canonical"]["source_revision"], 1, "{served}");
     }
     assert!(serde_json::to_vec(&served).unwrap().len() <= 65_536);
+    daemon.shutdown().await;
+}
+
+/// The handler judges expiry by the wall clock in milliseconds: of ten memories that say the word it answers the live one and the rejected approach that expires in an hour, and none of the eight that expired as they were written and say it more often. The plugins' search gives each decision of the answer a place of its limit, an expired one too, so a search of five finds the live memory.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn the_handler_answers_the_live_memories_among_eight_expired_by_the_wall_clock() {
+    let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
+    daemon
+        .handler()
+        .set_query_route_limits(Some(QueryRouteLimits::production()))
+        .unwrap();
+    let approach = |words: &str, expires_at: i64| {
+        format!(
+            "Trigger: {words}\nRejected strategy: {words}\nRejection reason: {words}\nExpires at: {expires_at}"
+        )
+    };
+    // Behind the daemon's start, so an instant that it kept from there would leave these in.
+    let expired = approach("zeta zeta", now());
+    let lasting = approach("a zeta call", now() + 3_600_000);
+    let mut memories: Vec<Value> = (0..8)
+        .map(|n| insert(&format!("expired-{n}"), "REJECTED_APPROACH", &expired, ""))
+        .collect();
+    // Each control character is stored in six bytes, so the two payloads are over 1 MiB, the bound of a causal record.
+    let long = "\u{1}".repeat(180 * 1024);
+    memories[0]["spec"]["payload"]["rationale"] = json!(long);
+    memories.push(insert("lasting", "REJECTED_APPROACH", &lasting, &long));
+    let live = "The gateway retries a zeta call once.";
+    memories.push(insert("live", "PROJECT_RULES", live, ""));
+    let created = daemon.commit("create", memories).await;
+    assert_eq!(created["state"]["kind"], "available", "{created}");
+    daemon.handler().resume_claim_sources_for_test();
+    let started = Instant::now();
+    loop {
+        let answer = body(daemon.outcome(request(daemon.project(), "zeta")).await);
+        let served: BTreeSet<&str> = answer["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|entry| entry["canonical"]["decision_object_id"].as_str().unwrap())
+            .collect();
+        // The claim sources publish a commit's memories in the order of their ids, so the expired ones are in the index by then.
+        if served.is_superset(&BTreeSet::from(["lasting", "live"])) {
+            assert_eq!(served, BTreeSet::from(["lasting", "live"]));
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(30), "{answer}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     daemon.shutdown().await;
 }
 
@@ -1061,27 +1108,8 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
         .commit(
             "create",
             vec![
-                json!({"op": "insert_decision", "spec": {
-                    "decision_id": "paste-decision",
-                    "object_id": "paste",
-                    "domain_id": "memory",
-                    "decision_kind": "PASTED_TEXT",
-                    "payload": {
-                        "summary": "From a user message: The staging import stopped again after the schema change, this is what the worker printed:\n```\n14:02:12 row 8841: column \"region\" is null\n```",
-                        "rationale": "{\"source\":\"memory_capture\",\"session\":\"ses\",\"message\":\"native-user-1\",\"lifetime\":\"status\",\"speaker\":\"other\"}",
-                    },
-                    "source_id": "paste-lineage",
-                    "source_revision": 1,
-                }}),
-                json!({"op": "insert_decision", "spec": {
-                    "decision_id": "rule-decision",
-                    "object_id": "rule",
-                    "domain_id": "memory",
-                    "decision_kind": "PROJECT_RULES",
-                    "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                    "source_id": "rule-lineage",
-                    "source_revision": 1,
-                }}),
+                insert("paste", "PASTED_TEXT", "From a user message: The staging import stopped again after the schema change, this is what the worker printed:\n```\n14:02:12 row 8841: column \"region\" is null\n```", "{\"source\":\"memory_capture\",\"session\":\"ses\",\"message\":\"native-user-1\",\"lifetime\":\"status\",\"speaker\":\"other\"}"),
+                insert("rule", "PROJECT_RULES", "Keep the public contract explicit.", "because rule"),
             ],
         )
         .await;
@@ -1109,28 +1137,17 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_finding_is_found_through_the_route_by_words_of_its_summary_and_of_its_evidence() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
-    let decision = |id: &str, kind: &str, summary: &str, rationale: &str| {
-        json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("{id}-decision"),
-            "object_id": id,
-            "domain_id": "memory",
-            "decision_kind": kind,
-            "payload": {"summary": summary, "rationale": rationale},
-            "source_id": format!("{id}-lineage"),
-            "source_revision": 1,
-        }})
-    };
     let created = daemon
         .commit(
             "create",
             vec![
-                decision(
+                insert(
                     "finding",
                     "FINDING",
                     "The nightly import stops at the staging queue.",
                     "src/queue.rs:41 returns AttemptsExhausted",
                 ),
-                decision(
+                insert(
                     "rule",
                     "PROJECT_RULES",
                     "Keep the public contract explicit.",
@@ -1181,20 +1198,13 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
         .handler()
         .set_query_route_limits(Some(QueryRouteLimits::production()))
         .unwrap();
-    let created = daemon
-        .commit(
-            "create",
-            vec![json!({"op": "insert_decision", "spec": {
-                "decision_id": "rule-decision",
-                "object_id": "rule",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                "source_id": "rule-lineage",
-                "source_revision": 1,
-            }})],
-        )
-        .await;
+    let rule = "Keep the public contract explicit.";
+    let expired = "Trigger: a rewrite\nRejected strategy: by hand\nRejection reason: it drifts\nExpires at: 1";
+    let memories = vec![
+        insert("expired", "REJECTED_APPROACH", expired, ""),
+        insert("rule", "PROJECT_RULES", rule, "because rule"),
+    ];
+    let created = daemon.commit("create", memories).await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
     let project = daemon.project().to_owned();
@@ -1222,6 +1232,14 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
     assert_eq!(direct["lanes"]["exact"]["status"], "complete");
     assert_eq!(direct["lanes"]["lexical"]["status"], "undeclared");
     assert_eq!(direct["lanes"]["dense"]["status"], "undeclared");
+
+    // An expired rejected approach is resolved and proven, and claim validation leaves it out of the direct answer too.
+    let expired = body(daemon.outcome(request(&project, "id:expired")).await);
+    assert_eq!(
+        daemon.handler().last_exact_route_for_test(),
+        Some(ExactRoute::Direct)
+    );
+    assert_eq!(expired["entries"], json!([]), "{expired}");
 
     let mixed = body(
         daemon
@@ -1471,15 +1489,12 @@ async fn a_search_answers_its_other_lanes_where_the_embedding_call_outlives_its_
     let created = daemon
         .commit(
             "create",
-            vec![json!({"op": "insert_decision", "spec": {
-                "decision_id": "rule-decision",
-                "object_id": "rule",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Keep the public contract explicit.", "rationale": "because rule"},
-                "source_id": "rule-lineage",
-                "source_revision": 1,
-            }})],
+            vec![insert(
+                "rule",
+                "PROJECT_RULES",
+                "Keep the public contract explicit.",
+                "because rule",
+            )],
         )
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");

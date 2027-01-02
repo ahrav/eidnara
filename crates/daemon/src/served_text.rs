@@ -141,6 +141,26 @@ pub(crate) fn served_in_wholes<'a>(
     Some(shown.map(|(part, found)| marked(part, found?)).collect())
 }
 
+/// Whether the whole of `parts`, which `joint` holds together, masks a place that the look at each part by itself
+/// keeps. The places count and not the labels of their marks, since one secret can have another label in the whole.
+/// `None` where a scan fails.
+pub(crate) fn masks_more_together(parts: &[&str], joint: &str) -> Option<bool> {
+    let together = found_in(&parts.join(joint))?;
+    let marks = |found: Findings, part: &str| Some(found.mark(part).ok()?.detections);
+    let place = |mark: &context_core::redaction::Detection| (mark.offset, mark.length);
+    let mut start = 0;
+    for part in parts {
+        let alone = found_in(part)?;
+        let both = (together.within(start..start + part.len())).join(alone.within(0..part.len()));
+        let (both, alone) = (marks(both, part)?, marks(alone, part)?);
+        if !both.iter().map(place).eq(alone.iter().map(place)) {
+            return Some(true);
+        }
+        start += part.len() + joint.len();
+    }
+    Some(false)
+}
+
 /// Puts [`served`] of each text in its place.
 pub(crate) fn serve<'a>(texts: impl IntoIterator<Item = &'a mut String>) {
     for text in texts {
