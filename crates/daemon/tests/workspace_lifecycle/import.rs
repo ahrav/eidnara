@@ -1949,6 +1949,41 @@ async fn an_import_under_another_id_takes_no_name_from_the_files_own_workspace()
     drop(daemons.map(FixtureProcess::shutdown));
 }
 
+/// A memory that `ada` wrote by the contract's `write` goes to another data root under the same id, with her name. There
+/// she sends the same write again, as a host does that has no answer to it: the answer is the first root's, the key with
+/// its first revision, and no row of the store changes. Under the same `write_id` with another text the answer is
+/// `unavailable`, and nothing is written either.
+///
+/// Rejects a build that answers `unavailable` to a write whose memory an import brought, which the host then sends again
+/// with no end, and one that takes another text under the taken id for the first.
+#[tokio::test]
+async fn a_write_sent_again_behind_an_import_under_its_id_is_answered_as_its_first_send() {
+    let (roots, daemons) = seeding_roots().await;
+    let members = json!({"operations": ["read", "write"]});
+    let put = |root: &Path, summary: &str| {
+        let content = json!({"category": "FACT", "summary": summary, "rationale": ""});
+        let asked = ask_as(root, &members, "ada", |handle| {
+            vec![
+                json!({"write": {"request_id": "w-1", "handle": handle, "source": "memory",
+                "write_id": "lamp", "deadline_ms": 5000, "put": {"content": content}}}),
+            ]
+        });
+        parsed(&asked)[0].clone()
+    };
+    let first = put(&roots.from, "the lamp is lit at dusk");
+    assert_eq!(first["outcome"], "written", "{first}");
+    exported(&roots.from, &NAMED, &roots.file);
+    let imported = import_in(&roots.to, &roots.file, &["ada=ada"]);
+    assert_eq!(imported, done([1, 1, 0], 0));
+    let behind = stored(&roots.to);
+    assert_eq!(put(&roots.to, "the lamp is lit at dusk"), first);
+    let other = put(&roots.to, "the lamp is lit at dawn");
+    assert_eq!(other["outcome"], "unavailable", "{other}");
+    assert_eq!(stored(&roots.to), behind);
+    assert_eq!(live(&roots.to, &NAMED), 1);
+    drop(daemons.map(FixtureProcess::shutdown));
+}
+
 /// The id of the kind `mem` or `dec` that the id `old` of a file becomes in the workspace of the term `here`, which is not
 /// the file's: the kind and 32 digits of the SHA-256 over the rule's tag and the two words, each behind its length as eight
 /// big-endian bytes.

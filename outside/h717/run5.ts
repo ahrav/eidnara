@@ -5,7 +5,8 @@ import { writeFileSync } from "node:fs";
 import { OUT, S, say, startRoot, transcriptTo, ws } from "./lib";
 import { Session } from "./session";
 
-transcriptTo("run5-transcript.log");
+const TAG = process.env.H717_TAG ?? "run5";
+transcriptTo(`${TAG}-transcript.log`);
 const [A, B] = ["a", "b"];
 for (const root of [A, B]) startRoot(root);
 const ID = process.env.H717_W ?? "ws-31";
@@ -19,7 +20,7 @@ const content = { category: "FACT", summary: "replaymark the pilot boat is moore
 const put = (session: Session, id: string, write_id: string, what = content) =>
     session.ask("write", id, { source: "memory", write_id, deadline_ms: 5000, put: { content: what } });
 
-const first = await Session.open(A, ID, "ana", "a-replay");
+const first = await Session.open(A, ID, "ana", `a-replay-${TAG}`);
 const written = await put(first, "p-1", "h717-replay-0001");
 row(`a: put under write_id h717-replay-0001: ${written.raw}`);
 row(`a: the same put again: ${(await put(first, "p-2", "h717-replay-0001")).raw}`);
@@ -27,7 +28,7 @@ row(`a: archive: ${out(ws(A, "archive", ID))}`);
 const file = `${S}/files/run5-${ID}.jsonl`;
 row(`a: export: ${out(ws(A, "export", ID, ["--to", file]))}`);
 row(`b: import: ${out(ws(B, "import", ID, ["--from", file, "--principal", "ana=ana"]))}`);
-const second = await Session.open(B, ID, "ana", "b-replay");
+const second = await Session.open(B, ID, "ana", `b-replay-${TAG}`);
 const found = await second.find("f-1", "replaymark pilot");
 row(`b: Find of the text: ${found.raw}`);
 for (const n of [1, 2, 3]) row(`b: the same put (same write_id, same content), send ${n}: ${(await put(second, `p-b${n}`, "h717-replay-0001")).raw}`);
@@ -42,7 +43,7 @@ row(`b: a correct of the imported record by the key that a gave: ${corrected.raw
 row(`b: show: ${ws(B, "show", ID).out.trim()}`);
 await first.close();
 await second.close();
-const log = Bun.file(`${OUT}/gw-b-replay.err`);
+const log = Bun.file(`${OUT}/gw-b-replay-${TAG}.err`);
 row(`b: the gateway's log lines of the three sends: ${(await log.text()).split("\n").filter((line) => line.includes("p-b")).join(" | ")}`);
-writeFileSync(`${OUT}/run5-table.txt`, rows.join("\n") + "\n");
+writeFileSync(`${OUT}/${TAG}-table.txt`, rows.join("\n") + "\n");
 say("run 5 ended");

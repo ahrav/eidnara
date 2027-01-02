@@ -9,7 +9,9 @@
 #   run3.ts  a mistyped id, a seeded name that the import brought, a session open before the import, a person not named,
 #            another id on two roots
 #   run4.ts  the prototype's guard (H717_CMD names the command built from this branch)
-#   run5.ts  a host's put sent again under its write_id behind a hand-over under the same id
+#   run5.ts  a host's put sent again under its write_id behind a hand-over under the same id (H717_GW names the gateway)
+#   run6.ts  the import cut short: its process killed, or the daemon stopped under it, then the same command to its end
+#   run7.ts  a project named by its folder, on the same path under another data root and as a clone at another path
 #
 # H717_SCRATCH is a directory of your own, 60 bytes or fewer in its path; H717_PAYLOAD is a payload built by the README's
 # Install block (packages/host-linux-x64-gnu). Each daemon gets a data root under the scratch directory and an empty

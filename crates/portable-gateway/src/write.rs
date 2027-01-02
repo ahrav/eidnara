@@ -289,8 +289,24 @@ impl<D: Daemon> Sending<'_, D> {
         let operation = json!({"op": "insert_decision", "spec": spec});
         let written = written(&new.object_id, new.revision);
         let object_id = Some(&*new.object_id);
-        let said = self.commit(operation, SOURCE_KIND, object_id, false, written);
-        said.await?.ok()
+        let said = self.commit(operation, SOURCE_KIND, object_id, false, written.clone());
+        match said.await? {
+            Ok(answer) => Some(answer),
+            // The put's own id stands and no receipt of it: an import under the same id brought the memory that an
+            // earlier send of this write stored under another data root. The id is made from the workspace, the principal
+            // and the `write_id`, so where a Read of it at its first revision gives the same texts, this is that write.
+            Err(reason) if reason == "invalid:already_exists" => {
+                let pair = (&*new.object_id, new.revision);
+                let read = judged(self.daemon, &self.writer.source, self.budget, pair);
+                match read.await?.0 {
+                    ReadOutcome::Content {
+                        content: stands, ..
+                    } if stands == *content => Some(written),
+                    _ => None,
+                }
+            }
+            Err(_) => None,
+        }
     }
 
     async fn change(&self, change: Change<'_>) -> Option<WriteBody> {

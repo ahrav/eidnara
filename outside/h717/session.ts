@@ -1,6 +1,9 @@
 // h717: one gateway session (a host's binding), kept open across the operator's acts.
 import { H, S, envOf, log } from "./lib";
 
+/** The program that serves a session: the payload's, or the one that H717_GW names. */
+const GATEWAY = process.env.H717_GW ?? H;
+
 export interface Answer {
     raw: string;
     val: any;
@@ -31,7 +34,7 @@ export class Session {
         more: object = {},
     ): Promise<Session> {
         const session = new Session(root, workspace, principal, name);
-        session.proc = Bun.spawn([H, "gateway"], {
+        session.proc = Bun.spawn([GATEWAY, "gateway"], {
             env: envOf(root),
             stdin: "pipe",
             stdout: "pipe",
