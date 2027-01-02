@@ -3131,6 +3131,7 @@ where
         // Behind the harness's limit nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let limit = limit.filter(|_| by_a_model);
         let ends_at = sent + limit.unwrap_or_else(completion_wait_budget);
+        let refused_late = AtomicBool::new(false);
         let wait = async {
             let id = &handle.run_id;
             let now = tokio::time::Instant::now;
@@ -3144,12 +3145,15 @@ where
             if matches!(producer.status(id).await, Ok(RunState::Terminal)) {
                 return producer.await_output(id).await;
             }
-            // One that is at work is at its limit, whatever ends this look, and has a last second only where its name came late.
+            // One that is at work is at its limit, whatever ends this look, and has a last second only where its name came late. A text that its provider can refuse for its content then goes to no next model all the same.
             if named_at < ends_at {
                 return Err(at_its_bound(limit));
             }
             let looked = within_bound(limit, now() + LATE_LOOK, producer.await_output(id)).await;
-            looked.map_err(|_| at_its_bound(limit))
+            looked.map_err(|err| {
+                refused_late.store(ended_in_content_doubt(&err), Ordering::Relaxed);
+                at_its_bound(limit)
+            })
         };
         let mut awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
@@ -3269,6 +3273,7 @@ where
                 );
                 let behind = PassesBehindAttempt::read(request.store, request.session_id);
                 let falls_back = decision.try_next_model
+                    && !refused_late.load(Ordering::Relaxed)
                     && cancellation_confirmed_stopped(&cancel_result)
                     && !behind.is_message_gone;
                 passes_behind = Some(behind);
@@ -12193,7 +12198,7 @@ mod tests {
         }
     }
 
-    /// A run whose name came behind the limit's end and that is at work still has passed its limit, whatever ends the look at it: a failure of its own, as of a run that the repeated send began, or a connection that breaks. It counts as a run at its limit, and where its cancel is confirmed the next model is asked. Where it is not, the run stays among those at the host.
+    /// A run whose name came behind the limit's end and that is at work still has passed its limit, whatever ends the look at it: a failure of its own, as of a run that the repeated send began, or a connection that breaks. It counts as a run at its limit. The next model is asked behind a broken connection whose run is confirmed to have ended, and no next model is shown a text that the first one's provider refused. Where the cancel is not confirmed, the run stays among those at the host.
     #[tokio::test(start_paused = true)]
     async fn a_run_at_work_behind_its_limit_counts_at_the_limit_whatever_ends_the_look() {
         let ms = Duration::from_millis;
@@ -12208,11 +12213,16 @@ mod tests {
                     cancel_is_unconfirmed,
                     ..Default::default()
                 };
-                let chain = ["anthropic/a"];
+                let chain = ["anthropic/a", "openai/b"];
                 let (stored, elapsed, state) =
                     fire_under(limits.clone(), &chain, &mut provider).await;
-                assert_eq!((stored, elapsed), (false, ms(2_000)));
+                if breaks_after.is_some() && !cancel_is_unconfirmed {
+                    assert_eq!(provider.asked, chain);
+                    continue;
+                }
+                assert_eq!(provider.asked, ["anthropic/a"]);
                 assert_eq!(provider.cancels, ["run-1"]);
+                assert_eq!((stored, elapsed), (false, ms(2_000)));
                 assert_eq!(counts(&state), Some((0, 1)));
                 assert_eq!(held_short(&state), [None, Some((1_000, 1)), None, None]);
                 assert_eq!(told_limits(&state), [Some(1_000)]);
