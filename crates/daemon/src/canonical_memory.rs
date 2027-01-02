@@ -2092,7 +2092,7 @@ fn served_objects(
 }
 
 /// `common`, a read that its caps cut short, with each memory of `ids` that the store still serves, asked for by its id at
-/// the same commit. Of those it proves what a read that reached every memory does.
+/// the same commit. So it [`shows`](CanonicalMemorySnapshot::shows) each of them that was not withdrawn.
 pub(crate) fn with_memories(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -2123,7 +2123,6 @@ pub(crate) fn with_memories(
     }
     let mut whole = common.clone();
     whole.shown.extend(asked.shown);
-    whole.lacks_memories = false;
     Ok(whole)
 }
 

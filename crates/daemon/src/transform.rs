@@ -934,7 +934,7 @@ fn subagent_block_stands(core: &CoreState, ctx: &ProducerContext<'_>) -> bool {
             None if inventory.ids.len() < inventory.lines.len() => false,
             None => (ctx.memories_by_id)
                 .and_then(|ask| ask(read, &inventory.ids))
-                .is_none_or(|whole| whole.disproves(&inventory) == Some(false)),
+                .is_none_or(|whole| whole.shows(&inventory)),
         },
         Some(CanonicalMemoryRead::Withheld(_)) | None => ctx.injects_memory(),
     }

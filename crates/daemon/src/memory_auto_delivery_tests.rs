@@ -636,9 +636,24 @@ async fn an_open_subagent_loses_a_withdrawn_rule_that_a_capped_read_did_not_reac
         vec![fact(THURSDAY)]
     })
     .await;
+    // A question contests the rule, so its line is more than its text.
+    let question = "Did we move the release cut from Thursday to Tuesday?";
+    let asked = [("m5", "user", question)];
+    capture(&handler, SECOND, "s2", &asked, |_, existing| {
+        vec![Extracted {
+            quote: question.to_string(),
+            replaces: ids_containing(existing, "Thursday"),
+            ..Extracted::default()
+        }]
+    })
+    .await;
     let first = serve_as(&handler, CHILD, "child", true).await;
     let block = project_memory_block(&first).expect("the child starts with the block");
-    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    let days = contest_days(&handler, &project, &stated(THURSDAY));
+    assert!(
+        shows_contest(&block, THURSDAY, days, &stated(question)),
+        "{block}"
+    );
     // Three newer rules, so that a cap of one leaves a rule out behind each withdrawal too.
     let newer = [
         ("m2", "user", PNPM),
