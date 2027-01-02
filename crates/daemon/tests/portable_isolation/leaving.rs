@@ -113,7 +113,7 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
     };
     let (mut open, mut queues) = (Vec::new(), Vec::new());
     // The store keeps the block that a session was served, so the hosts' records are made behind these passes.
-    for project in project {
+    if let Some(project) = project {
         for (name, rule) in [("tovik", HIS_RULE), ("mirel", HERS[4])] {
             let pi = ("pi", "owned-llmrunner");
             let says = Session::open(site, project, pi, &format!("{name}-says"), Some(name)).await;
