@@ -197,6 +197,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     sourceKind?: SourceKind;
     assertedSourceClass?: string;
     assertedTaintClass?: string;
+    /** The inserts could not be compared with every memory of the project, which the daemon then does in a later pass. No part of the digest. */
+    uncompared?: boolean;
     /** `false` leaves the tokens of the receipt out of the token cache. */
     cacheTokens?: boolean;
     /** {@link KernelTransportCall.expectedPerson} of the name that the commit was previewed under. Over a route of another name the commit is not sent, and the answer is `snapshot_diverged`, or `outcome_unknown` where an earlier send of it lost its answer. The read that fetches a missing token asks for no name. */
@@ -854,6 +856,7 @@ export class KernelClient {
             operations: args.operations,
             source_kind: sourceKind,
             ...(preview ? { preview: true } : {}),
+            ...(args.uncompared ? { uncompared: true } : {}),
             ...(args.assertedSourceClass === undefined
                 ? {}
                 : { asserted_source_class: args.assertedSourceClass }),

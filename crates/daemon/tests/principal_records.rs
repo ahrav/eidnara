@@ -14,6 +14,7 @@ use std::path::Path;
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{commit_verified_memory, route_identity};
 use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
+use daemon::memory_reviewer::lifecycle::sweep_and_sample;
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::DecisionAttribution;
 use serde_json::{Value, json};
@@ -1467,5 +1468,157 @@ async fn an_insert_in_a_session_of_another_principal_has_to_say_that_it_is_the_p
     let request = merged(request, json!({"session_id": "hers"}));
     let answer = daemon.outcome_on(alice.route, request).await;
     assert!(matches!(answer, PreparedOutcome::Error { code, .. } if code == "invalid_params"));
+    daemon.shutdown().await;
+}
+
+/// A memory that its writer could not compare with every memory of the project is stored, and the daemon's next pass
+/// takes it out where an older one of the same reader, category and lineage stands with the same stored text. The older
+/// one stays, and so does each memory that differs in one of these, that the person marked since, or that was stored
+/// without the word. A later pass has nothing left to compare.
+#[tokio::test]
+async fn a_second_copy_that_was_not_compared_ends_at_the_next_pass_and_the_older_one_stays() {
+    let daemon = KernelDaemon::start().await;
+    let everybody = Reader::open(&daemon, 21, daemon.project(), "n", None).await;
+    let alice = Reader::open(&daemon, 22, daemon.project(), "a", Some("alice")).await;
+    let secret = ["DB_PASS", "WORD="].concat();
+    let note = |id: &str, text: &str| of_the_tool(row(id, 1, text));
+    let of_category = |id: &str, text: &str, category: &str| {
+        let mut spec = note(id, text);
+        spec["decision_kind"] = json!(category);
+        spec
+    };
+    let mark = |id: &str| json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
+    for (key, spec) in [
+        ("old", note("old", "the harbor opens at six")),
+        (
+            "masked",
+            note("masked", &format!("it wants {secret}q7RzKp2vX9mT")),
+        ),
+        ("stale", note("stale", "a rule that was marked")),
+        ("gone", note("gone", "a rule that was archived")),
+        (
+            "kind",
+            of_category("kind", "one text of two kinds", "NAMING"),
+        ),
+        (
+            "other",
+            on("another_lineage", row("other", 1, "another writer's words")),
+        ),
+        ("shared", note("shared", "hers and everybody's")),
+    ] {
+        everybody.committed(key, vec![insert(spec)]).await;
+    }
+    alice
+        .committed(
+            "hers",
+            vec![insert(alone(note("hers", "opens in the viewer")))],
+        )
+        .await;
+    everybody.committed("mark", vec![mark("stale")]).await;
+    everybody
+        .committed("retire", vec![retire_decision("gone")])
+        .await;
+    let uncompared = json!({"uncompared": true});
+    for (reader, id, spec) in [
+        (&everybody, "copy", note("copy", "the harbor opens at six")),
+        (
+            &everybody,
+            "copy-2",
+            note("copy-2", "the harbor opens at six"),
+        ),
+        (
+            &everybody,
+            "copy-masked",
+            note("copy-masked", &format!("it wants {secret}pW4sLn8bYc3Q")),
+        ),
+        (
+            &alice,
+            "copy-hers",
+            alone(note("copy-hers", "opens in the viewer")),
+        ),
+        (
+            &everybody,
+            "kept-text",
+            note("kept-text", "the harbor opens at six."),
+        ),
+        (
+            &everybody,
+            "kept-stale",
+            note("kept-stale", "a rule that was marked"),
+        ),
+        (
+            &everybody,
+            "kept-gone",
+            note("kept-gone", "a rule that was archived"),
+        ),
+        (
+            &everybody,
+            "kept-kind",
+            note("kept-kind", "one text of two kinds"),
+        ),
+        (
+            &everybody,
+            "kept-other",
+            note("kept-other", "another writer's words"),
+        ),
+        (
+            &alice,
+            "kept-hers",
+            alone(note("kept-hers", "hers and everybody's")),
+        ),
+        (
+            &everybody,
+            "kept-marked",
+            note("kept-marked", "the harbor opens at six"),
+        ),
+    ] {
+        let answer = reader
+            .commit_with(id, vec![insert(spec)], uncompared.clone())
+            .await;
+        assert_eq!(answer["receipt"]["replayed"], false, "{id}: {answer}");
+    }
+    everybody
+        .committed("mark-since", vec![mark("kept-marked")])
+        .await;
+    let plain = insert(note("kept-plain", "the harbor opens at six"));
+    everybody.committed("plain", vec![plain]).await;
+    // The word is no part of the request's digest, so a commit sent again without it is the same one.
+    let again = insert(note("copy", "the harbor opens at six"));
+    let again = everybody.commit("copy", vec![again]).await;
+    assert_eq!(again["receipt"]["replayed"], true, "{again}");
+
+    let pass = || {
+        let (memory, kernel) = (daemon.memory_store().unwrap(), daemon.store());
+        let now = 1_800_000_000_000;
+        sweep_and_sample(&memory, Some(&kernel), now, None, &|| false).unwrap()
+    };
+    let served = async |reader: &Reader<'_>| {
+        let mut ids = object_ids(&reader.read(json!({})).await);
+        ids.sort();
+        ids
+    };
+    let before = [served(&everybody).await, served(&alice).await];
+    let first = pass();
+    assert!(first.healthy && first.advanced);
+    let without = |ids: &[String], gone: &[&str]| -> Vec<String> {
+        ids.iter()
+            .filter(|id| !gone.contains(&id.as_str()))
+            .cloned()
+            .collect()
+    };
+    let gone = ["copy", "copy-2", "copy-masked", "copy-hers"];
+    assert_eq!(
+        before[1]
+            .iter()
+            .filter(|id| gone.contains(&id.as_str()))
+            .count(),
+        4
+    );
+    assert_eq!(served(&everybody).await, without(&before[0], &gone));
+    assert_eq!(served(&alice).await, without(&before[1], &gone));
+    let tip = daemon.tip();
+    let second = pass();
+    assert!(second.healthy && !second.advanced);
+    assert_eq!(daemon.tip(), tip, "nothing is owed any more");
     daemon.shutdown().await;
 }

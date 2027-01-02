@@ -1,4 +1,4 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures and each captured message that a memory once cited, once no live row cites it and no memory review holds it, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session, an erased record or a message behind its last citation left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures and each captured message that a memory once cited, once no live row cites it and no memory review holds it, takes out the second copy of a memory that its writer could not compare with every memory of the project, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Behind that it asks its collector again for the artifacts that a deleted session, an erased record or a message behind its last citation left. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
@@ -39,6 +39,15 @@ const CITATION_END_PAGE: NonZeroUsize =
     NonZeroUsize::new(kernel::MAX_EXPIRED_CAPTURES_PER_CALL).unwrap();
 /// How long the read of [`end_uncited_captures`] waits for a pooled reader.
 const CITATION_READ_WAIT: Duration = Duration::from_secs(5);
+
+/// The kind of the event that marks a memory whose writer could not compare it with every memory of the project.
+pub(crate) const UNCOMPARED: &str = "uncompared";
+/// The kind of the event behind which such a memory owes no comparison any more.
+const COMPARED: &str = "compared";
+/// The kind of a commit of [`end_second_copies`], which leads its operation key.
+const COPY_END: &str = "second-copy-end";
+/// The most marked memories that one pass compares, in one commit. Each is compared with its project's memories.
+const COPY_PAGE: NonZeroUsize = NonZeroUsize::new(16).unwrap();
 
 /// Whether the deployment owner's activation record admits MemoryReviewer disclosure, from a closed set: `open`, or the closed reason's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -386,7 +395,7 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Ends one page of the captured messages whose last citation ended ([`kernel::Envelope::captures_past_their_last_citation`]), [`CITATION_END_PAGE`] at most, and returns whether it made a commit. The commit lists the page anew under the writer, so that a message which a row came to cite, or a review to hold, since the read stays. Where either listing is empty, nothing is committed.
+/// Ends one page of the captured messages whose last citation ended ([`kernel::Envelope::captures_past_their_last_citation`]), [`CITATION_END_PAGE`] at most, and returns whether it made a commit. A message which a row came to cite, or a review to hold, since the read stays.
 fn end_uncited_captures(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -394,19 +403,74 @@ fn end_uncited_captures(
     let page = |envelope: &kernel::Envelope<'_>| {
         envelope.captures_past_their_last_citation(now_ms, CITATION_END_PAGE)
     };
+    end_page(
+        kernel,
+        now_ms,
+        (CITATION_END, "last citation ended"),
+        page,
+        |envelope, id| envelope.retire_evidence(id).map(drop),
+    )
+}
+
+/// The mark of a memory that owes a comparison, or the event behind which it owes none.
+pub(crate) fn comparison_event(kind: &str, now_ms: i64) -> kernel::DecisionEventSpec {
+    kernel::DecisionEventSpec {
+        event_kind: kind.to_owned(),
+        payload: kernel::DecisionEventPayload {
+            summary: "with every memory of the project".to_owned(),
+        },
+        evidence_id: None,
+        recorded_at: now_ms,
+    }
+}
+
+/// Compares one page of the memories that were stored with the mark [`UNCOMPARED`], and returns whether it made a commit. One whose
+/// stored text an older memory of the same reader, category and lineage holds is a second copy and is retired, and the older one
+/// stays ([`kernel::Envelope::owed_comparisons`]). Each other one stands and owes nothing from then on.
+fn end_second_copies(
+    kernel: &kernel::KernelStore,
+    now_ms: i64,
+) -> Result<bool, kernel::KernelError> {
+    let page = |envelope: &kernel::Envelope<'_>| {
+        envelope.owed_comparisons(UNCOMPARED, COMPARED, COPY_PAGE)
+    };
+    end_page(
+        kernel,
+        now_ms,
+        (COPY_END, "second copy ended"),
+        page,
+        |envelope, (object_id, decision_id, is_copy)| {
+            if *is_copy {
+                return envelope.retire_decision(object_id).map(drop);
+            }
+            envelope
+                .append_decision_event(decision_id, comparison_event(COMPARED, now_ms))
+                .map(drop)
+        },
+    )
+}
+
+/// Lists what is owed by `page` and does `end` to each in one commit, and returns whether it made one. The commit lists the page anew under the writer, so what changed since the read counts. Where either listing is empty, nothing is committed.
+fn end_page<T>(
+    kernel: &kernel::KernelStore,
+    now_ms: i64,
+    (kind, cause): (&str, &str),
+    page: impl Fn(&kernel::Envelope<'_>) -> Result<Vec<T>, kernel::KernelError>,
+    end: impl Fn(&mut kernel::Envelope<'_>, &T) -> Result<(), kernel::KernelError>,
+) -> Result<bool, kernel::KernelError> {
     let (tip, owed) =
         kernel.preview(Instant::now() + CITATION_READ_WAIT, |preview| page(preview))?;
     if owed.is_empty() {
         return Ok(false);
     }
     // The commit judges the page anew, so nothing rests on a receipt. The time beside the tip keeps an earlier one, whoever left it, from answering for this pass.
-    let operation_key = format!("{CITATION_END}:{tip}@{now_ms}");
+    let operation_key = format!("{kind}:{tip}@{now_ms}");
     let intent = kernel::CommitIntent {
         producer: source_capture::PRODUCER.to_owned(),
         request_digest: identity_digest(operation_key.as_bytes()),
         operation_key,
         actor: "daemon".to_owned(),
-        cause: "last citation ended".to_owned(),
+        cause: cause.to_owned(),
     };
     let mut none_left = false;
     let receipt = kernel.commit(intent, |envelope| {
@@ -415,8 +479,8 @@ fn end_uncited_captures(
         if none_left {
             return Err(kernel::KernelError::NotFound);
         }
-        for id in &owed {
-            envelope.retire_evidence(id)?;
+        for one in &owed {
+            end(envelope, one)?;
         }
         Ok(String::new())
     });
@@ -426,7 +490,7 @@ fn end_uncited_captures(
     Ok(!receipt?.replayed)
 }
 
-/// Returns whether capture expiry, the end of uncited captures, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps and the end of uncited captures run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after them. Last, behind the collection, the collector is asked again for what the commits of [`ENDED_BY`] left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
+/// Returns whether capture expiry, the end of uncited captures, the end of second copies, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps and the end of uncited captures run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The second copies end behind them, and then the use-outcome sweep runs. Last, behind the collection, the collector is asked again for what the commits of [`ENDED_BY`] left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -447,8 +511,12 @@ fn kernel_slice(
     if cancelled() {
         return Ok(None);
     }
-    // A failure here is the slice's answer behind the steps below, which need nothing of it.
+    // A failure of one of these two is the slice's answer behind the steps below, which need nothing of them.
     let ended = end_uncited_captures(kernel, now_ms);
+    if cancelled() {
+        return Ok(None);
+    }
+    let compared = end_second_copies(kernel, now_ms);
     if cancelled() {
         return Ok(None);
     }
@@ -468,7 +536,7 @@ fn kernel_slice(
         return Ok(None);
     };
     let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
-    let ended = ended?;
+    let ended = ended? | compared?;
     advanced |= ended || maintained || reclaimed > 0;
     Ok(Some(advanced))
 }

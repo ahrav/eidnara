@@ -268,6 +268,51 @@ impl Envelope<'_> {
         })
     }
 
+    /// The live decisions that an event of the kind `owed` names and none of the kind `settled`, `max_rows` at most and
+    /// the oldest first: the object id of each, its decision id, and whether it is a second copy. It is one where
+    /// nothing was recorded of it behind the admission that it was written with, and where an older live decision of the
+    /// same scope, kind and lineage, which stands `active`, holds the same stored summary, byte for byte.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn owed_comparisons(
+        &self,
+        owed: &str,
+        settled: &str,
+        max_rows: std::num::NonZeroUsize,
+    ) -> Result<Vec<(String, String, bool)>, KernelError> {
+        let max_rows = i64::try_from(max_rows.get()).unwrap_or(i64::MAX);
+        self.tx
+            .prepare_cached(
+                "SELECT u.object_id,u.decision_id,
+                   (SELECT COUNT(*) FROM admission_decisions a WHERE a.subject_object_id=u.object_id)=1
+                   AND EXISTS(SELECT 1 FROM decisions o JOIN object_registry og USING(object_id)
+                     WHERE o.scope_id=u.scope_id AND o.decision_kind=u.decision_kind
+                       AND og.source_id=ug.source_id AND o.invalidated_commit_seq IS NULL
+                       AND o.created_commit_seq<u.created_commit_seq
+                       AND json_extract(CAST(o.decision_payload AS TEXT),'$.summary')
+                          =json_extract(CAST(u.decision_payload AS TEXT),'$.summary')
+                       AND (SELECT a.disposition FROM admission_decisions a
+                            WHERE a.subject_object_id=o.object_id AND a.commit_seq IS NOT NULL
+                            ORDER BY a.commit_seq DESC,a.admission_decision_id DESC LIMIT 1)=?3)
+                 FROM decision_events e JOIN decisions u USING(decision_id)
+                 JOIN object_registry ug ON ug.object_id=u.object_id
+                 WHERE e.event_kind=?1 AND u.invalidated_commit_seq IS NULL
+                   AND NOT EXISTS(SELECT 1 FROM decision_events s
+                                  WHERE s.decision_id=e.decision_id AND s.event_kind=?2)
+                 ORDER BY u.created_commit_seq,u.decision_id LIMIT ?4",
+            )
+            .and_then(|mut statement| {
+                let active = crate::Disposition::Active.as_str();
+                let row = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+                statement
+                    .query_map(params![owed, settled, active, max_rows], row)?
+                    .collect()
+            })
+            .map_err(map_sqlite)
+    }
+
     /// Appends one event of `event_kind` and `summary` citing each of `evidence_ids`, in order, to one live decision. The rows, ordinals, and change records equal one [`Self::append_decision_event`] per id; the decision, its first ordinal, the shared text, and the liveness of every cited evidence row are resolved once. Every id is checked as an identity before any is checked live.
     pub(crate) fn append_decision_citations(
         &mut self,

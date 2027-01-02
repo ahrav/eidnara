@@ -31,6 +31,7 @@ interface Commit {
     intent: { operation_key: string };
     operations: { spec: object }[];
     preview?: boolean;
+    uncompared?: boolean;
 }
 
 interface CommitReply {
@@ -125,7 +126,7 @@ describe("a create asked again under another call id", () => {
         "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
     const STANDS = (id: string) =>
         `${NOTE} These words are stored already as ${id}; nothing was written. Its reason is the one this answer gives; to give it another, revise ${id}.`;
-    const NOT_COMPARED = `${NOTE} This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.`;
+    const NOT_COMPARED = `${NOTE} This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words. Where the stored text of both is the same, a later pass of the daemon takes this one out, and the older one stays.`;
     const ARGS = { category: "ARCHITECTURE", content: CONTENT, reason: "asked for" };
     const EQUAL = { decision_kind: "ARCHITECTURE", summary: CONTENT, rationale: "asked for" };
     const create = async (client: KernelClient, args: EidnaraMemoryArgs, call: string) =>
@@ -576,6 +577,14 @@ describe("a create asked again under another call id", () => {
         arrange(kernel, transport);
         const answer = await create(client, ARGS, "call-1");
         expect(answer).toMatchObject({ outcome: "applied", note: NOT_COMPARED });
+        // The daemon is told, beside the digest, that this one owes a comparison; a create that was compared says nothing of it.
+        const [owed] = sentCommits(transport);
+        expect(owed?.uncompared).toBe(true);
+        const compared = harness();
+        await create(compared.client, ARGS, "call-1");
+        const [whole] = sentCommits(compared.transport);
+        expect(whole).not.toContainKey("uncompared");
+        expect(whole?.intent).toEqual(owed?.intent as Commit["intent"]);
         const equal = kernel.liveRows().filter((row) => row.decision?.payload.summary === CONTENT);
         expect(equal.map((row) => row.object_id).sort()).toEqual(["mem_a", answer.objectId].sort());
     });
@@ -3391,7 +3400,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     const STANDS =
         " These words are stored already as mem_a; nothing was written. Its reason is the one this answer gives; to give it another, revise mem_a";
     const NOT_COMPARED =
-        " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
+        " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words. Where the stored text of both is the same, a later pass of the daemon takes this one out, and the older one stays.";
     // Rejects a look that passes over her own notes or the project's, one that takes her note for the project's, an answer that names another reader than the memory has, and one that advises a revise of the project's memory which the tool refuses.
     test.each([
         ["her own note", ["mem_a"], undefined, "already stored", `${FOR_ALICE}${STANDS}.`],

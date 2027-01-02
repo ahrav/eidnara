@@ -25,7 +25,7 @@ const NOON = Date.UTC(2027, 2, 1, 12);
 const [PAST, SOON] = [Date.UTC(2027, 1, 17), Date.UTC(2027, 2, 31)];
 const NOTE =
     "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
-const NOT_COMPARED = `${NOTE} This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.`;
+const NOT_COMPARED = `${NOTE} This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words. Where the stored text of both is the same, a later pass of the daemon takes this one out, and the older one stays.`;
 /** What the answer says of a memory that stands, with what it says of an expiry that is kept. */
 const stands = (id: string, kept = ""): string =>
     `${NOTE} These words are stored already as ${id}; nothing was written.${kept} Its reason is the one this answer gives; to give it another, revise ${id}.`;

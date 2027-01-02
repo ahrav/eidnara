@@ -104,6 +104,7 @@ use super::{
 };
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
+use crate::memory_reviewer::lifecycle;
 use crate::request_budget::{RequestBudget, SharedBudget};
 use crate::transform_unit::UnitRunner;
 
@@ -147,6 +148,11 @@ struct CommitRequest {
     asserted_taint_class: Option<String>,
     #[serde(default)]
     deadline_ms: Option<u64>,
+    /// The caller could not compare the inserts with every memory of the project, so a later pass owes them that
+    /// ([`crate::memory_reviewer::lifecycle::UNCOMPARED`]). It stands beside the operations, so that it is no part of
+    /// their digest: a commit sent again can say another thing and is the same one.
+    #[serde(default)]
+    uncompared: bool,
     /// Judges each disposition operation without writing: no commit-log row,
     /// no receipt, and no token check, so the intent is parsed but never
     /// recorded. One insert alone is answered with its summary as the store would hold it. Refused for every other
@@ -561,6 +567,8 @@ struct CommitPlan {
     /// principals' routes alone served ([`HandlerCore::is_anothers`]). What one of them had the agent keep can be asked
     /// for again there, and the route's own reader, a person or the whole project, is not hers.
     goes_by_another: bool,
+    /// [`CommitRequest::uncompared`].
+    uncompared: bool,
     deadline: Duration,
     /// The caller as a dispute row records it: the derived classes and the
     /// reporting session, which names the serving record the row links. Each
@@ -1348,6 +1356,10 @@ fn apply(
                 let spec = spec.into_spec(&plan.source_kind, &scope_id);
                 let outcome = envelope.insert_attributed_decision(spec, attribution)?;
                 admit(envelope, &outcome.object_id, plan.classes)?;
+                if plan.uncompared {
+                    let event = lifecycle::comparison_event(lifecycle::UNCOMPARED, crate::now_ms());
+                    envelope.append_decision_event(&outcome.decision_id, event)?;
+                }
                 result.touched.push(outcome.object_id);
             }
             Operation::SupersedeDecision {
@@ -1811,6 +1823,7 @@ impl HandlerCore {
             },
             project: scope.project,
             goes_by_another,
+            uncompared: parsed.uncompared,
             deadline,
         };
         let store = scope.store;

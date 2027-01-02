@@ -436,7 +436,7 @@ function writtenMemory(
 
 /** What the `note` of a create says behind its other words where the look for an equal memory could not compare the project's. */
 const NOT_COMPARED =
-    " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
+    " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words. Where the stored text of both is the same, a later pass of the daemon takes this one out, and the older one stays.";
 
 /** The answer to a create whose route came to name another person than the one whom the create is kept for while the call ran. This delivery sent no commit. */
 const MOVED_ROUTE =
@@ -1232,6 +1232,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             client.commit({
                 ...createMutation,
                 operations: [{ op: "insert_decision", spec }],
+                ...(equal === "not_compared" && { uncompared: true }),
                 ...(expectedPerson && { expectedPerson }),
             });
         let result = await commit();
