@@ -108,6 +108,69 @@ pub fn is_mark_on(marked: &Path, root: &Path, term: &str) -> bool {
     mark.is_some_and(|(at, who)| who == term && canonical_root(at) == root)
 }
 
+/// Stands between the harness's id of a session and the reader in an [`own_session`], and ends the name of a session whose
+/// id could be read as such a name. An identity of the Kernel takes it.
+const OWN: char = '\u{241E}';
+
+/// How many bytes the daemon's name of a session has more than the harness's id at most: the character, a digest, the `:`
+/// and the term of a principal.
+pub const OWN_SESSION_BYTES: usize = 142;
+
+/// The name of the first session of the harness's id `id`: the id, but for one that reads as a name of the daemon's own.
+pub fn first_session(id: &str) -> String {
+    match id.ends_with(OWN) || harness_session(id).1.is_some() {
+        true => format!("{id}{OWN}"),
+        false => id.to_owned(),
+    }
+}
+
+/// The name under which the daemon keeps a session of the harness's id `id` that is another one than its
+/// [`first_session`]. `reader` is the key of the route's reader: the digest of its project, and behind a `:` the `entity`
+/// term of the principal that it names.
+pub fn own_session(id: &str, reader: &str) -> String {
+    format!("{id}{OWN}{reader}")
+}
+
+/// Whether `text` is the key of a named person's reader: what stands behind the character in the name of an [`own_session`].
+fn is_reader(text: &str) -> bool {
+    let is_digest =
+        |text: &str| text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let (project, person) = text.split_once(':').unwrap_or((text, ""));
+    is_digest(project) && person.strip_prefix("principal:").is_some_and(is_digest)
+}
+
+/// What stands ahead of the name of each [`own_session`] of `id`, and behind it.
+fn own_sessions_range(id: &str) -> [String; 2] {
+    let ends = [OWN, char::from_u32(OWN as u32 + 1).expect("a character")];
+    ends.map(|end| format!("{id}{end}"))
+}
+
+/// The harness's id of the session that the daemon keeps as `name`, and the reader in the name of an [`own_session`].
+pub fn harness_session(name: &str) -> (&str, Option<&str>) {
+    match name.rsplit_once(OWN) {
+        Some((id, "")) => (id, None),
+        Some((id, reader)) if is_reader(reader) => (id, Some(reader)),
+        _ => (name, None),
+    }
+}
+
+/// `text` with the harness's id in the place of each name of an [`own_session`] in it, as somebody is shown a stored record.
+pub fn with_harness_ids(text: &str) -> std::borrow::Cow<'_, str> {
+    let mut parts = text.split(OWN);
+    let ahead = parts.next().unwrap_or_default();
+    if ahead.len() == text.len() {
+        return text.into();
+    }
+    let told = parts.fold(ahead.to_owned(), |told, part| {
+        let reader = part.get(..OWN_SESSION_BYTES - OWN.len_utf8());
+        match reader.filter(|reader| is_reader(reader)) {
+            Some(reader) => told + &part[reader.len()..],
+            None => format!("{told}{OWN}{part}"),
+        }
+    });
+    told.into()
+}
+
 /// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
 /// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
 /// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
@@ -9272,6 +9335,35 @@ impl MemoryStore {
         Ok((proven.map(|is_root| is_root && is_bound), marks))
     }
 
+    /// The sessions of which the store holds a state, a note or a captured message for the harness's id `id`, by their names:
+    /// its [`first_session`] and each [`own_session`] of it. Beside each stand the values of its lineage rows, the roots and
+    /// the marks.
+    pub fn sessions_of_id(
+        &self,
+        id: &str,
+    ) -> Result<BTreeMap<String, Vec<PathBuf>>, MemoryStoreError> {
+        let [from, to] = own_sessions_range(id);
+        let rows: Vec<(String, Option<String>)> = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT session_id, project_root FROM (
+                     SELECT session_id FROM cache_state UNION SELECT session_id FROM notes
+                     UNION SELECT session_id FROM memory_capture_jobs WHERE message_id <> '')
+                  LEFT JOIN transform_session_roots USING(session_id)
+                  WHERE session_id = ?1 OR (session_id > ?2 AND session_id < ?3)",
+            )?
+            .query_map(params![first_session(id), from, to], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect()
+        })?;
+        let mut sessions = BTreeMap::<_, Vec<PathBuf>>::new();
+        for (name, root) in rows {
+            let marks = sessions.entry(name).or_default();
+            marks.extend(root.map(PathBuf::from));
+        }
+        Ok(sessions)
+    }
+
     /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
     /// [`Self::session_lineage`] replaced, kept for the tests that ask it.
     #[cfg(any(test, feature = "test-support"))]
@@ -10123,7 +10215,7 @@ impl MemoryStore {
     /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one
     /// under nobody and, where `queues` name a person, one under that person, and none under another person. A mark keeps
     /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
-    /// as a secret gets none. All of
+    /// as a secret gets none. Of an [`own_session`] go the rows of `queues` alone, with one mark for each. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
     /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
     /// is written.
@@ -10474,20 +10566,57 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// The persons of each of the messages `mids` that the store holds in the session: the terms of the marks that stand
-    /// there. A message is left out where the store does not hold it, or no mark stands.
+    /// The ids of the messages of the sessions that have the harness's id of `name` beside it, so that what was said there is
+    /// not captured for `name` too. A person's [`own_session`] begins behind the others: each message that the store or the
+    /// capture queue holds of them is theirs. Of the [`first_session`] it is one that another one's queue holds and its own
+    /// does not, or that the store holds in another one alone.
+    pub fn messages_of_other_sessions(
+        &self,
+        name: &str,
+    ) -> Result<HashSet<String>, MemoryStoreError> {
+        const OTHERS: &str =
+            "(session_id = ?1 OR (session_id > ?2 AND session_id < ?3)) AND session_id <> ?4";
+        let (id, reader) = harness_session(name);
+        let [from, to] = own_sessions_range(id);
+        let but_its_own = |column: &str, table: &str| match reader {
+            Some(_) => String::new(),
+            None => {
+                format!("AND {column} NOT IN (SELECT {column} FROM {table} WHERE session_id = ?4)")
+            }
+        };
+        let asked = format!(
+            "SELECT message_id FROM memory_capture_jobs WHERE {OTHERS} {}
+             UNION SELECT mid FROM block_identities WHERE {OTHERS} {} {}",
+            but_its_own("message_id", "memory_capture_jobs"),
+            but_its_own("mid", "block_identities"),
+            but_its_own(
+                "mid",
+                "(SELECT message_id AS mid, session_id FROM memory_capture_jobs)"
+            ),
+        );
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(&asked)?
+                .query_map(params![first_session(id), from, to, name], |row| row.get(0))?
+                .collect()
+        })?)
+    }
+
+    /// The persons of each of the messages `mids` that the store holds in the sessions of the harness's id `id`: the terms of
+    /// the marks that stand on those that hold it. A message is left out where the store does not hold it, or no mark stands.
     pub fn persons_of_messages(
         &self,
-        session_id: &str,
+        id: &str,
         mids: &[&str],
     ) -> Result<BTreeMap<String, BTreeSet<String>>, MemoryStoreError> {
+        let [from, to] = own_sessions_range(id);
         let mids = serde_json::json!(mids).to_string();
         let held: Vec<(String, String)> = self.inner.with_conn(|conn| {
             conn.prepare_cached(
                 "SELECT mid, project_root FROM block_identities JOIN transform_session_roots USING(session_id)
-                  WHERE session_id = ?1 AND mid IN (SELECT value FROM json_each(?2)) AND instr(project_root, ?3) > 0",
+                  WHERE (session_id = ?1 OR (session_id > ?4 AND session_id < ?5))
+                    AND mid IN (SELECT value FROM json_each(?2)) AND instr(project_root, ?3) > 0",
             )?
-            .query_map(params![session_id, mids, MARK.to_string()], |row| {
+            .query_map(params![first_session(id), mids, MARK.to_string(), from, to], |row| {
                 Ok((row.get(0)?, row.get(1)?))
             })?
             .collect()
@@ -21596,6 +21725,45 @@ fn capped_trace_error(error: &str) -> String {
 mod tests {
     use super::*;
     use storage::StorageBackend;
+
+    /// Each id has a first session and one for a reader, and no two of the names meet, also where an id is spelled as a name
+    /// of the daemon's own. Each name gives its id back, and a text that holds names shows the ids. Rejects a first session that
+    /// always has its id for its name, and a text that keeps a name or loses a character of the person's own.
+    #[test]
+    fn a_session_has_one_name_whatever_its_id_is_spelled_like() {
+        let [project, person] = ["a", "b"].map(|digit| digit.repeat(64));
+        let reader = format!("{project}:principal:{person}");
+        let like_a_name = own_session("ses", &reader);
+        assert_eq!(like_a_name.len(), "ses".len() + OWN_SESSION_BYTES);
+        let ids = [
+            "ses",
+            "ses\u{241E}",
+            "ses\u{241E}\u{241E}",
+            &like_a_name,
+            &format!("{like_a_name}\u{241E}"),
+            &format!("ses\u{241E}{project}"),
+        ];
+        let mut names = HashSet::new();
+        for id in ids {
+            let (first, own) = (first_session(id), own_session(id, &reader));
+            assert!(first.len() <= id.len() + OWN_SESSION_BYTES);
+            assert_eq!(harness_session(&first), (id, None));
+            assert_eq!(harness_session(&own), (id, Some(&*reader)));
+            assert!(names.insert(first) && names.insert(own), "{id}");
+        }
+        assert_eq!(first_session("ses"), "ses");
+
+        for (stored, shown) in [
+            (
+                format!("[\"{like_a_name}\",\"{like_a_name}\"]"),
+                "[\"ses\",\"ses\"]",
+            ),
+            ("a \u{241E} b\u{241E}".to_owned(), "a \u{241E} b\u{241E}"),
+            ("none".to_owned(), "none"),
+        ] {
+            assert_eq!(with_harness_ids(&stored), shown);
+        }
+    }
 
     fn descriptor(dir: &std::path::Path) -> StorageDescriptor {
         MemoryStore::test_descriptor(dir, "eidnara-test")

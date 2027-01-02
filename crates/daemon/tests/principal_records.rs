@@ -11,7 +11,6 @@ mod targets;
 
 use std::path::Path;
 
-use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{commit_verified_memory, route_identity};
 use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
@@ -339,18 +338,18 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
             "{told}"
         );
     }
-    // Bob behind alice, on a session of the same name: her passes made it, so his is refused and she is served hers.
-    let taken = Reader::open(&with, 40, with.project(), "alice-1", Some("bob")).await;
-    let session =
-        json!({"method": "transform", "session_id": taken.session, "project_root": taken.root});
-    let refused = with
-        .outcome_on(taken.route, merged(live_prompt(), session))
-        .await;
-    let PreparedOutcome::Error { code, message } = refused else {
-        panic!("not refused: {refused:?}");
-    };
-    let refusal = "this session is not open on this route; start a new session.";
-    assert_eq!((&*code, &*message), ("session_unresolved", refusal));
+    // Bob behind alice, on a session of the same name: he is served one of his own, without hers, and she is served hers.
+    let same = Reader::open(&with, 40, with.project(), "alice-1", Some("bob")).await;
+    let (told, _) = same.pass().await;
+    assert!(
+        told.contains("harbor fact") && !told.contains(hers),
+        "{told}"
+    );
+    // An id that is spelled as the daemon's name of that session is another session's, and no route is refused it.
+    let spelled = format!("alice-1\u{241E}{}:{BOB}", with.project_digest());
+    let literal = Reader::open(&with, 41, with.project(), &spelled, None).await;
+    let (_, answer) = literal.pass().await;
+    assert_eq!(answer["row_version"], 1, "{answer}");
     let (told, _) = alice.pass().await;
     assert!(
         told.contains("harbor fact") && told.contains(hers),

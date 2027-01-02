@@ -576,8 +576,10 @@ in, and `eidnara-host workspace delete-memory` takes a project's memories whoeve
 
 With no name set, a session id that one of them chose with `pi --session-id` is one name in the whole store: where the
 other opens a session of that id in the same folder, and Pi keeps the sessions of both in one directory, as it does by
-default, it goes on in the first one's session. With a `principal` each,
-what was captured under a name is given to sessions of that name alone; what was captured before the names were set
+default, it goes on in the first one's session. With a `principal` each, one session id that both open is two
+sessions, each person's own: neither is given what the other's holds, and none of them stops, changes or deletes the
+other's. So it is for one person who opens one id in two projects, where the two say different things.
+What was captured under a name is given to sessions of that name alone; what was captured before the names were set
 stays the project's and reaches both. What the agent creates with `eidnara_memory` is kept for the person whose session
 created it, unless the call says that it is for the project; what it revises or merges stays with whom it was kept for.
 
@@ -2481,8 +2483,11 @@ under none, is not captured under another while the record of its messages is ke
 `/eidnara-status` says so. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
-under one name is refused under another, in whatever folder, and so is its deletion: set the earlier name, or none, to go
-on with it. In OpenCode set it before you delete the session: a deletion that was refused is sent once more, by the next
+under one name stays that name's, in whatever folder. Go on in it under another name, and Eidnara keeps a second session
+beside it, yours alone: you are given none of the first one's summaries, notes or memory, what was said in the first one is
+not captured under your name, and what you type and are answered from then on is. Set the earlier name, or none, to go on
+with the first one or to delete it. A deletion under a name that has no session there is refused. In OpenCode set the
+earlier name before you delete the session: a deletion that was refused is sent once more, by the next
 OpenCode on that data root that ends a turn or, with capture on and a summarizer model named, opens a session, and is
 given up where that one is refused too. A session of an earlier release is kept apart only from the first message on that
 is sent under a name.

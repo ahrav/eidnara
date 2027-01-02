@@ -335,7 +335,8 @@ const MASKED_ENTRY_BYTES: usize = 192;
 /// The bytes that [`SCANNED`] takes at most.
 pub(crate) const SCANNED_RETAINED_BYTES_BOUND: u64 = MAX_MASKED_BYTES as u64;
 
-/// What the scan of this process found in a stored payload: nothing, or its summary and its rationale as it masks them.
+/// What the scan of this process found in a stored payload: nothing, or its summary and its rationale as it masks them. A
+/// rationale that names a session by the daemon's own name is among the second, with the harness's id in its place.
 enum Scan {
     Clean,
     Masked(Arc<[Box<str>; 2]>),
@@ -367,7 +368,8 @@ fn scan<'a>(stored: &[u8], texts: impl FnOnce() -> Option<[Cow<'a, str>; 2]>) ->
         return Some(Scan::Masked(Arc::clone(shown)));
     }
     let [summary, rationale] = texts()?;
-    let shown = [masked_text(&summary), masked_rationale(&rationale)];
+    let told = memory_store::with_harness_ids(&rationale);
+    let shown = [masked_text(&summary), masked_rationale(&told)];
     if shown[0] == summary && shown[1] == rationale {
         note_clean(stored);
         return Some(Scan::Clean);

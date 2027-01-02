@@ -4266,6 +4266,33 @@ async fn child_pass(handler: &Handler, shown: &[(&str, &str)]) {
     settled(handler).await;
 }
 
+/// A subagent's session has an id that alice's has too. Whether bob's report of it is withheld goes by his own subagent's
+/// session, though his parent's session is the first of its id. Rejects a look at the first session of the child's id, and
+/// one that finds his child by how the parent is named.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_report_goes_by_the_persons_own_subagent() {
+    for (hers, his, is_withheld) in [(GONE_ON, WAITING, true), (WAITING, GONE_ON, false)] {
+        let (handler, store, _dir) = with_a_child(false).await;
+        for (channel, bound_as, person) in [(8, 8, "alice"), (9, 8, "bob"), (7, 7, "bob")] {
+            let mut bound = handler.facade_binding(test_route(bound_as)).unwrap();
+            bound.session = memory_store::harness_session(&bound.session).0.to_owned();
+            bound.principal = Some(person.to_owned());
+            handler.bind_route(test_route(channel), bound);
+        }
+        for (channel, shown) in [(8, hers), (9, his)] {
+            let mut request = shown_as("opencode", shown);
+            request["session_id"] = json!(CHILD);
+            request["is_subagent"] = json!(true);
+            source_capture_tests::pass_on(&handler, test_route(channel), request).await;
+            settled(&handler).await;
+        }
+        let rows = reported("task", Some(CHILD));
+        pass(&handler, request("opencode", &rows[..2], 0, 1_000)).await;
+        let waits = store.load(SESSION).unwrap().meta.transient_behind;
+        assert_eq!(waits.is_some(), is_withheld);
+    }
+}
+
 /// The result by which OpenCode's `task` brings a subagent's answer is withheld where the subagent's session still waits for
 /// the answer to a listed result, and so is what the parent says of it. The model gets it all the same. One whose subagent
 /// took a further step is kept, and so is one that names no session, one whose session the store does not hold, and that of

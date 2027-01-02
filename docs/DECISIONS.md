@@ -3145,9 +3145,9 @@ serve versions 1 and 2 already.
     this choice.
   - **A person's mark on a session holds in every folder.** A session holds a mark for each person in whose name a call
     made its stored state or a pass of it was accepted; an accepted pass that leaves no stored state of the session
-    writes no mark. A route that names a person is refused a session that has marks, none of them that person's, also
-    from another folder and with the session's own messages in the request. Before #2653 only the marks of the route's
-    own folder counted. For two persons as for two projects under one session id, a method that acts on the session of
+    writes no mark. A route that names a person is not served a session that has marks, none of them that person's, also
+    from another folder and with the session's own messages in the request; since #1324 it is answered by a session of
+    that person's own (D143). Before #2653 only the marks of the route's own folder counted. For two persons as for two projects under one session id, a method that acts on the session of
     its route asks once more whose it is, ahead of its first write or of giving its answer. It does so where the store
     has opened since its question or the store's count of first marks and first rows has moved, and also, with the count
     as it was, where this process holds lineage of the session on another root. It does not where this process holds the
@@ -3489,3 +3489,17 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+  - **Two persons who open one session id have two sessions, and so has one person in two projects (#1324).** The store
+    keeps the first session of an id under the id, as ever, and a person's own one under a name made of the id, the
+    project and the person, which `memory_store::own_session` alone makes. So each table and each map that goes by a
+    session's name holds two with no column more, and no stored row moves. Before, the second person was refused each
+    request of the id, also where the session was proven on the route's root. One column for the person in each table was
+    left: the keys of 25 tables would change for what one name gives. A request is given the name at one door, ahead of its
+    handler. In a first form the capture queue, the gate of deletions and the holds stayed outside and went by the harness's
+    id, and a reader found eleven places where the two names met wrongly. An answer gives the harness's id. The name does
+    not tell whose a message is, since a person can go on in another's conversation: what another session of the id or its
+    queue holds is not captured again. Evidence:
+    `crates/daemon/src/two_persons_tests.rs#a_second_person_of_one_session_id_is_served_a_session_of_their_own`,
+    `crates/daemon/src/principal_capture_tests.rs#nothing_that_one_person_said_is_captured_under_another_name`,
+    `crates/daemon/src/principal_capture_tests.rs#no_answer_tells_the_daemons_name_of_a_session` and
+    `crates/daemon/src/two_persons_tests.rs#one_persons_sessions_of_one_id_in_two_projects_are_two`.

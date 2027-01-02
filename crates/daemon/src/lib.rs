@@ -86,6 +86,7 @@ pub mod message_cleanup;
 pub mod metered_decode;
 mod model_usage;
 mod named_files;
+mod own_sessions;
 pub mod packing;
 pub mod panic_words;
 mod parallel_map;
@@ -454,9 +455,8 @@ impl RouteBindings {
         channel: RouteHandle,
         binding: SessionBinding,
     ) -> Option<SessionBinding> {
-        let is_its_own = |(_, (_, kept)): &(&PathBuf, &(u64, SessionBinding))| {
-            kept.harness == binding.harness && kept.session == binding.session
-        };
+        let is_its_own =
+            |(_, (_, kept)): &(&PathBuf, &(u64, SessionBinding))| kept.can_share_session(&binding);
         let kept = self.reviewed.iter().filter(is_its_own);
         let roots: Vec<PathBuf> = kept.map(|(root, _)| root.clone()).collect();
         let replaced = self.place(channel, binding, true);
@@ -481,8 +481,7 @@ impl RouteBindings {
         self.by_route.values().any(|later| {
             later.other_keys
                 && later.seq > route.seq
-                && later.binding.harness == route.binding.harness
-                && later.binding.session == route.binding.session
+                && later.binding.can_share_session(&route.binding)
         })
     }
 
@@ -511,6 +510,29 @@ impl RouteBindings {
         replaced
     }
 
+    /// Binds `channel` to the session `to`, where it is bound to `from` still, as [`Self::place`] does for a new route. It
+    /// has taken no pass there yet.
+    pub(crate) fn move_route(&mut self, channel: &RouteHandle, from: &str, to: &str) {
+        let Some(mut moved) = self
+            .get(channel)
+            .filter(|bound| bound.session == from)
+            .cloned()
+        else {
+            return;
+        };
+        to.clone_into(&mut moved.session);
+        let held = self.holds_of(&moved);
+        let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
+        let route = self
+            .by_route
+            .get_mut(channel)
+            .expect("the route of the binding above");
+        *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+        route.binding = moved;
+        route.first_pass_settled = false;
+        route.held = held.unwrap_or_default();
+    }
+
     /// A task that queues what the route held finds nothing of it left.
     fn remove(&mut self, channel: &RouteHandle) -> Option<SessionBinding> {
         let route = self.by_route.remove(channel)?;
@@ -530,11 +552,13 @@ impl RouteBindings {
         })
     }
 
-    /// Whether another participating binding holds `route`'s session.
+    /// Whether another participating binding holds `route`'s session. A route of another person is none until it has taken a
+    /// pass there: its first request can give it another session of the id.
     fn has_sibling(&self, route: &BoundRoute) -> bool {
         self.by_route.values().any(|other| {
             other.seq != route.seq
                 && other.binding.session == route.binding.session
+                && (other.first_pass_settled || other.binding.can_share_session(&route.binding))
                 && !other.binding.is_observational()
         })
     }
@@ -642,7 +666,7 @@ impl RouteBindings {
         let refused: Vec<_> = refused.filter(|(_, found)| !serves(found)).collect();
         let stands = |(seq, found): &(u64, &SessionBinding)| {
             let is_replaced = |(later, other): &(u64, &SessionBinding)| {
-                later > seq && other.harness == found.harness && other.session == found.session
+                later > seq && other.can_share_session(found)
             };
             serves(found) && !refused.iter().any(is_replaced)
         };
@@ -5441,7 +5465,7 @@ impl HandlerCore {
                 kernel_project,
                 project_root: identity.project_root,
                 harness: identity.harness,
-                session: identity.session,
+                session: memory_store::first_session(&identity.session),
                 principal: identity.principal,
                 model_key: None,
                 config,
@@ -6189,10 +6213,24 @@ impl HandlerCore {
         cached: bool,
         wait: Duration,
     ) -> Result<Option<bool>, PreparedOutcome> {
-        let root = project.root();
         if self.process_serves(session, project, cached) {
             return Ok(Some(true));
         }
+        let lineage = self.read_lineage(session, project, cached, wait).await?;
+        #[cfg(test)]
+        self.at_step(&format!("lineage_asked:{session}"));
+        Ok(lineage)
+    }
+
+    /// The question of `session_lineage` where this process does not answer it.
+    async fn read_lineage(
+        &self,
+        session: &str,
+        project: &kernel_routes::ProjectBinding,
+        cached: bool,
+        wait: Duration,
+    ) -> Result<Option<bool>, PreparedOutcome> {
+        let root = project.root();
         let (durable, mut marks) = if cached {
             self.durable_lineage(session, project, wait).await?
         } else {
@@ -6211,8 +6249,6 @@ impl HandlerCore {
                 return Err(cross_root_lineage_error());
             }
         }
-        #[cfg(test)]
-        self.at_step(&format!("lineage_asked:{session}"));
         Ok(lineage)
     }
 
@@ -8596,10 +8632,7 @@ impl HandlerCore {
         store: &Arc<MemoryStore>,
         binding: &SessionBinding,
         request: &TransformRequest,
-        held: &(
-            Arc<[host_runtime::wire::ByteCharge]>,
-            Option<Arc<PageApplyGuard>>,
-        ),
+        held: &own_sessions::WindowHold,
     ) -> Result<Option<u64>, PreparedOutcome> {
         let first_marks = self.first_marks();
         let (session, project) = (&binding.session, &binding.reader());
@@ -8610,20 +8643,8 @@ impl HandlerCore {
                 return Err(store_unavailable_error());
             };
             let lineage = (self.session_lineage(session, project, cached, LINEAGE_WAIT)).await?;
-            if lineage == Some(false) {
-                let (store, session) = (Arc::clone(store), session.clone());
-                let (messages, held) = (request.messages.clone(), held.clone());
-                let shows = move || {
-                    let shown = transform::window_shows_session(&store, &session, messages);
-                    drop(held);
-                    shown
-                };
-                let Ok(Ok(shown)) = kernel_routes::blocking(shows).await else {
-                    return Err(store_unavailable_error());
-                };
-                if !shown {
-                    return Err(cross_root_lineage_error());
-                }
+            if lineage == Some(false) && !self.window_shows(store, session, request, held).await? {
+                return Err(cross_root_lineage_error());
             }
         }
         self.ask_priors(binding, request).await?;
@@ -9514,7 +9535,7 @@ impl HandlerCore {
             })
             .unwrap_or(0)
             .max(loaded.meta.last_committed_pass_at_ms);
-        let short_session = session_id.chars().take(12).collect::<String>();
+        let short_session: String = binding.harness_session().chars().take(12).collect();
         let age = format_traffic_age(newest_pass_at, now_ms());
         // Structured fields let reconciliation determine completion without parsing the summary or issuing another operation.
         let m1_signal = match crate::m1_compose::m1_revision_signal_timed(
@@ -11196,7 +11217,7 @@ impl HandlerCore {
         respond(json!({
             "ok": true,
             "store_open": true,
-            "session_id": session_id,
+            "session_id": memory_store::harness_session(session_id).0,
             "initialized": loaded.meta.initialized,
             "row_version": loaded.row_version,
             "history_summarizer": history_summarizer,
@@ -11314,6 +11335,7 @@ impl HandlerCore {
         ticket: &TransformDispatchTicket<'_>,
     ) -> PreparedOutcome {
         let channel = entry.route;
+        self.name_session(channel, &mut parsed.session_id);
         let handler_started_at = decode_started_at;
         let decode_started_at_ms =
             now_ms().saturating_sub(decode_started_at.elapsed().as_millis() as i64);
@@ -11423,6 +11445,20 @@ impl HandlerCore {
         // Behind the last decode: the lineage rule's jobs, the pass and its response share the charges from here. The
         // window is bound behind them, so an early return frees it ahead of its charges.
         let (held, mut parsed) = ((Arc::from(entry.meter.take_charges()), page_apply), parsed);
+        let asks = own_sessions::Asks::Pass(&parsed, &held);
+        match self.settle_session(channel, asks).await {
+            Ok(Some(name)) => {
+                parsed.session_id.clone_from(&name);
+                binding.session = name;
+            }
+            Ok(None) => {}
+            Err(unread) => return unread,
+        }
+        let reader = binding.reader();
+        parsed.person = reader.principal_term().map(str::to_owned);
+        if let Err(unread) = self.name_priors(&reader, &mut parsed).await {
+            return unread;
+        }
         let asked = self.ask_lineage_of_pass(&store, &binding, &parsed, &held);
         if let Err(refused) = asked.await {
             return refused;
@@ -14965,7 +15001,7 @@ impl HandlerCore {
                 .resolve_session(
                     &binding.project_root,
                     &binding.harness,
-                    bound_session.trim(),
+                    binding.harness_session().trim(),
                 )
                 .await
             {
@@ -17550,6 +17586,10 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
+        let request = match self.by_its_session(channel, request).await {
+            Ok(request) => request,
+            Err(unread) => return unread,
+        };
         let method = request
             .get("method")
             .and_then(Value::as_str)
@@ -17938,7 +17978,7 @@ fn attach_native_messages_with_tags(
             let mut native_messages = codec::opencode::encode_opencode_shared(
                 &served_messages,
                 &codec::opencode::decode_opencode_sidecar(native_input, &request.transient_tools),
-                Some(&request.session_id),
+                Some(memory_store::harness_session(&request.session_id).0),
                 &mutation_exempt_mids,
             );
             if let Some(profile) = profile {
@@ -19730,7 +19770,7 @@ pub(crate) fn lineage_of(
 
 /// The person's part of the lineage rule, by all marks that the store and this process hold of a session: any stand, on
 /// whatever root, and none is of the person whose term is `person`.
-fn refuses_person(marks: &[PathBuf], person: &str) -> bool {
+pub(crate) fn refuses_person(marks: &[PathBuf], person: &str) -> bool {
     !marks.is_empty() && marks.iter().all(|mark| marked_person(mark) != Some(person))
 }
 
@@ -22501,6 +22541,8 @@ mod tests {
     mod transient_answer_tests;
     #[path = "transient_tests.rs"]
     pub(crate) mod transient_tests;
+    #[path = "two_persons_tests.rs"]
+    mod two_persons_tests;
     #[path = "unknown_shape_tests.rs"]
     mod unknown_shape_tests;
     #[path = "use_outcome_lifecycle_tests.rs"]
@@ -35385,7 +35427,8 @@ mod tests {
     }
 
     /// A route names one principal while it is bound, so an answer that is retained for its own route alone reaches its own
-    /// reader alone. A route of the same session that names another principal, or none, is told nothing of what it holds.
+    /// reader alone. A route of the same session that names none is told nothing of what it holds, and the same page of a
+    /// route that names another principal is one of a session of that principal's own.
     #[tokio::test(flavor = "current_thread")]
     async fn a_completed_page_attempt_is_replayed_to_its_own_reader_alone() {
         let (handler, _store, _dir, project) = handler_with_store_and_kernel(
@@ -35424,11 +35467,15 @@ mod tests {
         };
         let first = send(8).await.unwrap();
         assert_eq!(first.matches(text).count(), 2);
-        for channel in [7, 9, 10] {
+        for channel in [7, 9] {
             let refused = send(channel).await.unwrap_err();
             assert_eq!(refused, "authority_transform_page_attempt_mismatch");
         }
-        assert_eq!(send(8).await, Ok(first));
+        let his = send(10).await.unwrap();
+        assert_eq!(his.matches(text).count(), 1);
+        for (channel, answer) in [(8, first), (10, his)] {
+            assert_eq!(send(channel).await, Ok(answer));
+        }
     }
 
     /// A session's frozen m0 follows the route's own reader: where alice's was frozen and the first pass on a route that
@@ -44941,6 +44988,61 @@ mod tests {
         assert_eq!(live(), registered, "{channel}: {request}");
     }
 
+    /// The request of another person's route is answered by a session of its own: none of the door's refusals answers it, the
+    /// answer holds nothing of [`session_made_by`]'s summaries and no name of the daemon's, each row that names the session
+    /// `ses` stands as it was, and none is added.
+    async fn assert_apart(
+        handler: &Handler,
+        store: &MemoryStore,
+        channel: u16,
+        request: Value,
+    ) -> String {
+        passes_settled(handler).await;
+        let before = rows_of_each_table(store);
+        let preset = || {
+            let presets = handler.prompt_surface_epochs.lock().unwrap();
+            format!("{:?}", presets.get("ses"))
+        };
+        let frozen = preset();
+        // As the harness of that person sends it: the test client knows the boundary of the plain session.
+        let route = test_route(channel);
+        let answer = handler
+            .dispatch_value_for_test(route, request.clone())
+            .await;
+        let answer = match answer {
+            PreparedOutcome::Response(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+            PreparedOutcome::Error { code, message } => format!("{code}: {message}"),
+            other => panic!("unexpected handler outcome: {other:?}"),
+        };
+        passes_settled(handler).await;
+        let case = format!("{channel}: {request}: {answer}");
+        for refusal in [
+            "session_unresolved",
+            "session_mismatch",
+            "route_unbound",
+            "store_unavailable",
+        ] {
+            assert!(!answer.starts_with(refusal), "{case}");
+        }
+        for told in ["the first segment", "the second segment", "\u{241E}"] {
+            assert!(!answer.contains(told), "{case}");
+        }
+        // Her rows hold her session's name as a word, in a cell of its own or in a key that is made of more.
+        let is_plain = |row: &&String| {
+            let mut words = row.split(|at: char| !at.is_alphanumeric() && at != '-');
+            !row.contains('\u{241E}') && words.any(|word| word == "ses")
+        };
+        for ((table, before), (_, after)) in before.iter().zip(rows_of_each_table(store)) {
+            for row in before.iter().filter(is_plain) {
+                assert!(after.contains(row), "{case}: {table} lost {row}");
+            }
+            let mut added = after.iter().filter(|row| !before.contains(row));
+            assert_eq!(added.find(is_plain), None, "{case}: {table}");
+        }
+        assert_eq!(preset(), frozen, "{case}");
+        answer
+    }
+
     /// The root values that the store holds for `ses`, written out: the root's own, and one for each of `terms`.
     fn root_values(root: &Path, terms: &[&str]) -> Vec<String> {
         let root = canonical_root(root).to_str().unwrap().to_owned();
@@ -44957,12 +45059,13 @@ mod tests {
         assert_eq!(stored.unwrap(), 1);
     }
 
-    /// Behind alice's accepted pass each request of bob's that asks the lineage rule is answered its one refusal, in the
-    /// process that ran her pass and behind a restart, and her rows stand as they were, her history segments among them. It
-    /// rejects a guard at the status and the delete alone, one that a window with her stored messages lifts, and one that
-    /// a descent from her session passes by, whether the edge names it as its prior or in a constituent alone.
+    /// Behind alice's accepted pass each request of bob's that asks the lineage rule is answered by a session of his own, in
+    /// the process that ran her pass and behind a restart, and her rows stand as they were, her history segments among them. It
+    /// rejects a build that refuses him, a guard at the status and the delete alone, one that a window with her stored
+    /// messages lifts, and one that a descent from her session passes by, whether the edge names it as its prior or in a
+    /// constituent alone.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_second_person_on_a_root_is_refused_the_first_persons_session() {
+    async fn a_second_person_on_a_root_is_answered_by_a_session_of_their_own() {
         for restart in [false, true] {
             let (running, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
             let handler = if restart {
@@ -44980,7 +45083,7 @@ mod tests {
                 .chain(further_requests_of_the_session())
                 .chain(requests_of_the_session())
             {
-                assert_refused_to(&handler, &store, HIS, request).await;
+                assert_apart(&handler, &store, HIS, request).await;
             }
             let by_a_constituent = json!([["unmarked", "ses", 2], ["ses", "fork", 3]]);
             for descent in [
@@ -44988,7 +45091,10 @@ mod tests {
                 fork_of("ses", json!([])),
                 fork_of("unmarked", by_a_constituent),
             ] {
-                assert_refused_to(&handler, &store, HIS_FORK, descent).await;
+                let descended = assert_apart(&handler, &store, HIS_FORK, descent).await;
+                assert!(!descended.contains("\"descended\""), "{descended}");
+                let deleted = json!({ "method": "session.delete", "session_id": "fork" });
+                assert_apart(&handler, &store, HIS_FORK, deleted).await;
                 assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
             }
             assert_eq!(rows_of(&store, "ses"), rows);
@@ -45020,7 +45126,7 @@ mod tests {
                 let passed = accepted_pass(&handler, channel, longer_window()).await;
                 assert_eq!(passed["committed"], json!(true), "{passed}");
                 assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
-                assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+                assert_apart(&handler, &store, HIS, status_with_segments()).await;
                 assert_served_both_segments(&handler, HERS).await;
                 let deleted = answer_on(&handler, channel, delete_ses()).await;
                 assert!(deleted.contains("\"ok\":true"), "{channel}: {deleted}");
@@ -45031,7 +45137,7 @@ mod tests {
 
     /// A session that a route naming nobody made serves each person until one of them passes. That pass marks it, whoever
     /// folds the session, also where it changes nothing else of it and so has nothing of its own to commit, and behind it
-    /// the others are refused, in the process and behind a restart. The mark of such a pass brings its root's row, a pass
+    /// the others have a session of their own, in the process and behind a restart. The mark of such a pass brings its root's row, a pass
     /// of nobody that commits nothing brings none, and where the mark fails the pass does and marks nobody. A session that
     /// holds two persons' marks serves both and no third.
     #[tokio::test(flavor = "current_thread")]
@@ -45070,32 +45176,34 @@ mod tests {
             let passed = accepted_pass(&handler, HERS, stored_window()).await;
             assert_eq!(passed["committed"], json!(config.memory_auto_inject));
             assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
-            assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            assert_apart(&handler, &store, HIS, stored_window()).await;
             let anew = || {
                 let handler = restarted_with_persons(&store, &root);
                 bind_persons(&handler, &root, &config);
                 handler
             };
             let handler = anew();
-            assert_refused_to(&handler, &store, HIS, stored_window()).await;
+            assert_apart(&handler, &store, HIS, stored_window()).await;
             assert_served_both_segments(&handler, HERS).await;
 
+            // Two marks, as two first passes at once leave them, and nothing of his own.
+            assert_apart(&handler, &store, HIS, delete_ses()).await;
             store_mark(&store, &root, BOBS_TERM);
             for handler in [&handler, &anew()] {
                 for channel in [HERS, HIS] {
                     assert_served_both_segments(handler, channel).await;
                     accepted_pass(handler, channel, stored_window()).await;
                 }
-                assert_refused_to(handler, &store, CAROLS, status_with_segments()).await;
-                assert_refused_to(handler, &store, CAROLS, stored_window()).await;
+                assert_apart(handler, &store, CAROLS, status_with_segments()).await;
+                assert_apart(handler, &store, CAROLS, stored_window()).await;
             }
         }
     }
 
-    /// The stored mark alone refuses bob behind a restart, whoever is served ahead of him, and her delete takes both rows
-    /// of the root. A mark is lineage on no root of its own: beside it another root is refused as ever, and the session's
-    /// own is served. Where the root's own row is gone, her mark still refuses him, in the running process and behind a
-    /// restart, and her pass writes the root's row anew.
+    /// The stored mark alone keeps bob from her session behind a restart, whoever is served ahead of him, and her delete takes
+    /// both rows of the root. A mark is lineage on no root of its own: beside it another root is refused as ever, and the
+    /// session's own is served. Where the root's own row is gone, her mark still keeps him from it, in the running process and
+    /// behind a restart, and her pass writes the root's row anew.
     #[tokio::test(flavor = "current_thread")]
     async fn a_persons_mark_outlives_a_restart() {
         for ahead in [None, Some(HERS), Some(NOBODYS)] {
@@ -45108,7 +45216,7 @@ mod tests {
             let elsewhere = dir.path().join("other-project");
             std::fs::create_dir_all(&elsewhere).unwrap();
             bind_ses(&handler, 20, &elsewhere);
-            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_apart(&handler, &store, HIS, status_with_segments()).await;
             assert_refused_to(&handler, &store, HIS, delete_ses()).await;
             assert_refused_to(&handler, &store, 20, status_with_segments()).await;
             assert_served_both_segments(&handler, NOBODYS).await;
@@ -45122,9 +45230,9 @@ mod tests {
 
         let (running, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
         drop_lineage_rows(&store, Some(&root));
-        assert_refused_to(&running, &store, HIS, status_with_segments()).await;
+        assert_apart(&running, &store, HIS, status_with_segments()).await;
         let handler = restarted_with_persons(&store, &root);
-        assert_refused_to(&handler, &store, HIS, stored_window()).await;
+        assert_apart(&handler, &store, HIS, stored_window()).await;
         accepted_pass(&handler, HERS, stored_window()).await;
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
     }
@@ -45175,7 +45283,7 @@ mod tests {
     /// A session that took no pass for 40 days is still the person's who made it. It rejects a prune that goes by the two
     /// times alone: behind it bob is served both of her segments, and his first pass removes them.
     #[tokio::test(flavor = "current_thread")]
-    async fn an_idle_sessions_lineage_still_refuses_a_second_person() {
+    async fn an_idle_sessions_lineage_still_keeps_a_second_person_from_it() {
         let (handler, store, dir, root) = session_made_by(HERS, default_test_config()).await;
         let rows = rows_of(&store, "ses");
         assert_eq!(rows.1, 2);
@@ -45188,7 +45296,7 @@ mod tests {
             stored_window(),
             delete_ses(),
         ] {
-            assert_refused_to(&handler, &store, HIS, request).await;
+            assert_apart(&handler, &store, HIS, request).await;
         }
         assert_eq!(rows_of(&store, "ses"), rows);
         assert_served_both_segments(&handler, HERS).await;
@@ -45249,12 +45357,12 @@ mod tests {
             rows_of(&store, "fork").2,
             root_values(&root, &[ALICES_TERM])
         );
-        assert_refused_to(&handler, &store, HIS_FORK, status).await;
+        assert_apart(&handler, &store, HIS_FORK, status).await;
     }
 
     /// A session that a build without marks made holds its cache row and its root's row and no mark, as one of a route that names
     /// nobody: a person's descent from it is served and leaves it without a mark. Behind another person's accepted pass on
-    /// it, a descent onto a fresh session is refused and copies nothing.
+    /// it, a descent onto a fresh session of another person's copies nothing.
     #[tokio::test(flavor = "current_thread")]
     async fn a_descent_from_a_session_without_a_mark_is_served_until_another_person_marks_it() {
         let (_, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
@@ -45272,8 +45380,10 @@ mod tests {
         handler.bind_route(test_route(19), fresh);
         let mut onto_the_fresh = fork_of("ses", json!([["ses", "fresh", 3]]));
         onto_the_fresh["session_id"] = json!("fresh");
-        assert_refused_to(&handler, &store, 19, onto_the_fresh).await;
-        assert_eq!(rows_of(&store, "fresh"), (None, 0, Vec::new()));
+        let descended = assert_apart(&handler, &store, 19, onto_the_fresh).await;
+        assert!(descended.contains("\"unknown_ancestor\""), "{descended}");
+        let (_, segments, roots) = rows_of(&store, "fresh");
+        assert_eq!((segments, roots), (0, root_values(&root, &[BOBS_TERM])));
     }
 
     const HERS_ELSEWHERE: u16 = 20;
@@ -45366,7 +45476,7 @@ mod tests {
                 for channel in [HIS_ELSEWHERE, HIS] {
                     for (request, page) in pages.clone() {
                         if hers_alone {
-                            assert_refused_to(&handler, &store, channel, request).await;
+                            assert_apart(&handler, &store, channel, request).await;
                         } else {
                             let answer = answer_on(&handler, channel, request).await;
                             assert_eq!(answer, page, "{channel}");
@@ -45381,7 +45491,7 @@ mod tests {
                 }
                 let mut rows = rows_of(&store, "ses").2;
                 if hers_alone && joins == HIS_ELSEWHERE {
-                    assert_refused_to(&handler, &store, joins, stored_window()).await;
+                    assert_apart(&handler, &store, joins, stored_window()).await;
                     continue;
                 }
                 accepted_pass(&handler, joins, stored_window()).await;
@@ -45407,7 +45517,7 @@ mod tests {
                         stored_window(),
                         delete_ses(),
                     ] {
-                        assert_refused_to(&handler, &store, channel, request).await;
+                        assert_apart(&handler, &store, channel, request).await;
                     }
                 }
             }
@@ -45415,7 +45525,7 @@ mod tests {
     }
 
     /// A mark is read for the question at every root, and proves nothing of a root that it does not name. Behind bob's
-    /// refused pass at the second root alice's own route there is refused what the root refuses. And where a pass of nobody
+    /// pass at the second root alice's own route there is refused what the root refuses. And where a pass of nobody
     /// has given that root lineage, a process that read the session's marks there holds none on it: alice's pass, which
     /// commits nothing else, marks it. It rejects a process that takes the marks of every root for marks on the route's.
     #[tokio::test(flavor = "current_thread")]
@@ -45432,11 +45542,8 @@ mod tests {
         };
         let second = bind_elsewhere(&running, dir.path(), &config);
         for handler in [&running, &restarted()] {
-            assert_refused_to(handler, &store, HIS_ELSEWHERE, stored_window()).await;
-            let theirs = request(vec![ck("x1", 1, "another conversation")]);
-            for request in [status_with_segments(), theirs] {
-                assert_refused_to(handler, &store, HERS_ELSEWHERE, request).await;
-            }
+            assert_apart(handler, &store, HIS_ELSEWHERE, stored_window()).await;
+            assert_refused_to(handler, &store, HERS_ELSEWHERE, status_with_segments()).await;
         }
         let longer = longer_window();
         accepted_pass(&running, NOBODYS_ELSEWHERE, longer.clone()).await;
@@ -45490,7 +45597,7 @@ mod tests {
                 assert_eq!(answer, ANCHORS, "{case}");
                 for refused in [CAROLS, CAROLS_ELSEWHERE] {
                     for request in [boundary_of_ses(), longer.clone()] {
-                        assert_refused_to(&handler, &store, refused, request).await;
+                        assert_apart(&handler, &store, refused, request).await;
                     }
                 }
                 if deletes {
@@ -45514,7 +45621,7 @@ mod tests {
         }
     }
 
-    /// A discovery, served or refused, proves no root in this process. The session's root is stored under a name that is a
+    /// A discovery, of a person's session or beside it, proves no root in this process. The session's root is stored under a name that is a
     /// link to the moved checkout by now, and once that link is gone too, a call of nobody's there is refused as it is with no
     /// discovery ahead of it. The control: a status asked while the link stands leaves the proof. It rejects a discovery
     /// that asks the whole rule and drops what it says of the root.
@@ -45533,7 +45640,7 @@ mod tests {
             let answer = answer_on(&handler, HERS, boundary_of_ses()).await;
             assert_eq!(answer, ANCHORS);
             let answer = answer_on(&handler, HIS, boundary_of_ses()).await;
-            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+            assert_eq!(answer, r#"{"anchors":[]}"#);
             let held = handler.transform_session_roots.lock().unwrap().len();
             assert_eq!(held, usize::from(asks_status));
             std::fs::remove_file(&old).unwrap();
@@ -45544,37 +45651,40 @@ mod tests {
 
     /// A stored value that only compares equal to bob's mark as a path is no mark of his, and neither is one whose term ends
     /// as his does: each of two calls in one process is
-    /// refused, the first by what the store gives and the second beside what the process holds since. It rejects a look for
-    /// his mark that compares paths, by which the second is served, and one that takes a term for his by its end.
+    /// answered beside the session, the first by what the store gives and the second beside what the process holds since. It
+    /// rejects a look for his mark that compares paths, by which the second is served the session, and one that takes a term
+    /// for his by its end.
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_is_a_persons_by_its_bytes() {
         for term in [format!("{BOBS_TERM}/"), format!("another:{BOBS_TERM}")] {
             let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
             store_mark(&store, &root, &term);
             let handler = restarted_with_persons(&store, &root);
-            for asked in 1..=2 {
-                let answer = answer_on(&handler, HIS, status_with_segments()).await;
-                assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{term}, call {asked}");
+            for _ in 1..=2 {
+                assert_apart(&handler, &store, HIS, status_with_segments()).await;
             }
         }
     }
 
     /// The discovery goes by the marks that this process holds as well: where the store gives none of the session, her mark
-    /// in the process refuses bob, and her route and one that names nobody are answered the empty page. It rejects a
+    /// in the process gives bob a session of his own, and her route and one that names nobody are bound to hers. It rejects a
     /// discovery that asks the store alone.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_discovery_is_refused_by_a_mark_that_the_process_alone_holds() {
+    async fn a_discovery_goes_by_a_mark_that_the_process_alone_holds() {
         let (handler, store, _dir, root) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         bind_persons(&handler, &root, &default_test_config());
         let held = root_values(&root, &[ALICES_TERM]).into_iter();
         let held = [("ses".to_string(), held.map(PathBuf::from).collect())];
         *handler.transform_session_roots.lock().unwrap() = held.into();
-        assert_refused_to(&handler, &store, HIS, boundary_of_ses()).await;
+        assert_apart(&handler, &store, HIS, boundary_of_ses()).await;
         for channel in [HERS, NOBODYS] {
             let answer = answer_on(&handler, channel, boundary_of_ses()).await;
             assert_eq!(answer, r#"{"anchors":[]}"#, "{channel}");
         }
+        let bound = |channel| handler.facade_binding(test_route(channel)).unwrap().session;
+        assert_eq!([HERS, NOBODYS].map(bound), ["ses", "ses"]);
+        assert!(bound(HIS).starts_with("ses\u{241E}") && bound(HIS).ends_with(BOBS_TERM));
     }
 
     /// On a named route the discovery of a session of which the daemon holds nothing is an empty page, and it stores nothing.
@@ -45597,7 +45707,7 @@ mod tests {
         const UNBOUND: u16 = 30;
         let (handler, _store, _dir, _root) = session_made_by(HERS, default_test_config()).await;
         for (channel, code) in [
-            (HIS, "session_unresolved: "),
+            (HIS, r#"{"anchors":[]}"#),
             (HIS_FORK, "session_mismatch: "),
             (UNBOUND, "route_unbound: "),
         ] {
@@ -45643,7 +45753,7 @@ mod tests {
     }
 
     /// A root whose directory is gone is known by the name that it had, over a route bound through a link above it: her route
-    /// and nobody's are served there. The mark that stands under that name refuses bob, as it does at every root.
+    /// and nobody's are served there. The mark that stands under that name keeps bob from it, as it does at every root.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_removed_root_is_known_by_the_name_that_it_had() {
@@ -45652,17 +45762,17 @@ mod tests {
         std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         let handler = restarted_with_persons(&store, &dir.path().join("home/project"));
-        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+        assert_apart(&handler, &store, HIS, status_with_segments()).await;
         assert_served_both_segments(&handler, HERS).await;
         assert_served_both_segments(&handler, NOBODYS).await;
     }
 
     /// A route bound while its root was a directory proves nothing there once a link has taken the root's place, and a
-    /// window that shows the stored messages can let its pass in. It lets none in for a person whom the marks refuse. It
+    /// window that shows the stored messages can let its pass in. It lets none in for another person. It
     /// rejects a guard that is asked only where the root is proven.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
-    async fn a_window_lifts_no_persons_refusal_where_a_link_has_replaced_the_root() {
+    async fn a_window_opens_no_other_persons_session_where_a_link_has_replaced_the_root() {
         let (_, store, dir, root) = session_made_by(HERS, default_test_config()).await;
         let handler = restarted_with_persons(&store, &root);
         let other = dir.path().join("other-project");
@@ -45670,7 +45780,7 @@ mod tests {
         replace_by_link(&root, &other);
         let status = answer_on(&handler, NOBODYS, status_with_segments()).await;
         assert_eq!(status, ANOTHER_ROOTS_SESSION, "the root proves nothing");
-        assert_refused_to(&handler, &store, HIS, stored_window()).await;
+        assert_apart(&handler, &store, HIS, stored_window()).await;
         accepted_pass(&handler, HERS, stored_window()).await;
     }
 
@@ -45713,7 +45823,7 @@ mod tests {
             assert_eq!((segments, roots), (0, Vec::new()));
             accepted_pass(&handler, HIS, stored_window()).await;
             assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
-            assert_refused_to(&handler, &store, HERS, stored_window()).await;
+            assert_apart(&handler, &store, HERS, stored_window()).await;
         }
     }
 
@@ -45730,7 +45840,7 @@ mod tests {
         );
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
         let handler = restarted_with_persons(&store, &root);
-        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+        assert_apart(&handler, &store, HIS, status_with_segments()).await;
     }
 
     /// A person's pass that commits nothing writes to the lineage rows where her mark is missing, and no pass behind it
@@ -45832,7 +45942,7 @@ mod tests {
         let mark = root_values(&root, &[ALICES_TERM]).pop().unwrap();
         assert!(rows_of(&store, "ses").2.contains(&mark));
         let handler = restarted_with_persons(&store, &root);
-        assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+        assert_apart(&handler, &store, HIS, status_with_segments()).await;
         assert_served_both_segments(&handler, HERS).await;
     }
 
@@ -45859,7 +45969,7 @@ mod tests {
             assert!(rows.contains(&mark), "{memory_auto_inject}: {rows:?}");
             for bound in [&root, &through] {
                 let handler = restarted_with_persons(&store, bound);
-                assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+                assert_apart(&handler, &store, HIS, status_with_segments()).await;
                 assert_served_both_segments(&handler, HERS).await;
             }
         }
@@ -45889,7 +45999,7 @@ mod tests {
             std::fs::remove_file(&root).unwrap();
             std::fs::rename(&aside, &root).unwrap();
             let handler = restarted_with_persons(&store, &root);
-            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_apart(&handler, &store, HIS, status_with_segments()).await;
             assert_served_both_segments(&handler, HERS).await;
         }
     }
@@ -45939,12 +46049,12 @@ mod tests {
             )];
             assert_eq!(handler.process_marks("ses"), marks, "{asks_first} first");
             std::fs::remove_file(&old).unwrap();
-            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_apart(&handler, &store, HIS, status_with_segments()).await;
             assert_refused_to(&handler, &store, HIS, delete_ses()).await;
             let gone = "DELETE FROM transform_session_roots WHERE session_id = 'ses'";
             let gone = store.with_fenced_conn_for_test(|conn| conn.execute(gone, []));
             assert_eq!(gone.unwrap(), 2);
-            assert_refused_to(&handler, &store, HIS, status_with_segments()).await;
+            assert_apart(&handler, &store, HIS, status_with_segments()).await;
             assert_served_both_segments(&handler, NOBODYS).await;
         }
     }
@@ -45978,7 +46088,7 @@ mod tests {
         assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
         accepted_pass(&handler, HIS, stored_window()).await;
         assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
-        assert_refused_to(&handler, &store, HERS, stored_window()).await;
+        assert_apart(&handler, &store, HERS, stored_window()).await;
     }
 
     /// The methods that make the session's stored row ahead of any pass, each with a request of it.
@@ -46079,9 +46189,8 @@ mod tests {
     }
 
     /// A person's call that makes the session's stored row marks the session as her pass does: another person's pass on the
-    /// root and his discovery at a second root are refused and change nothing, and she and a route that names nobody are
-    /// served. It rejects a write of the root
-    /// with no mark.
+    /// root and his discovery at a second root are answered by a session of his own and change nothing of hers, and she and a
+    /// route that names nobody are served. It rejects a write of the root with no mark.
     #[tokio::test(flavor = "current_thread")]
     async fn a_persons_call_ahead_of_any_pass_marks_the_session() {
         for (method, request) in makers_of_the_row() {
@@ -46093,8 +46202,8 @@ mod tests {
             assert!(made.contains("\"ok\":true"), "{method}: {made}");
             let marked = root_values(&root, &[ALICES_TERM]);
             assert_eq!(rows_of(&store, "ses").2, marked, "{method}");
-            assert_refused_to(&handler, &store, HIS, stored_window()).await;
-            assert_refused_to(&handler, &store, HIS_ELSEWHERE, boundary_of_ses()).await;
+            assert_apart(&handler, &store, HIS, stored_window()).await;
+            assert_apart(&handler, &store, HIS_ELSEWHERE, boundary_of_ses()).await;
             for channel in [HERS, NOBODYS] {
                 accepted_pass(&handler, channel, stored_window()).await;
             }
@@ -46125,9 +46234,9 @@ mod tests {
     }
 
     /// With no store open the guard goes by the marks that this process holds, also where no live route proves the root,
-    /// and a mark on a root is no lineage on another: her route is served, and one that names nobody.
+    /// and a mark on a root is no lineage on another: each of three routes is served, and bob's alone by a session of his own.
     #[tokio::test(flavor = "current_thread")]
-    async fn with_no_store_open_a_mark_that_the_process_holds_refuses_another_person() {
+    async fn with_no_store_open_a_mark_that_the_process_holds_keeps_another_person_apart() {
         let dir = tempfile::tempdir().unwrap();
         let handler = Handler::with_producer_factory_config_resolver(
             Arc::new(TestProducerFactory {
@@ -46140,19 +46249,12 @@ mod tests {
         let held = root_values(dir.path(), &[ALICES_TERM]).into_iter();
         let held = [("ses".to_string(), held.map(PathBuf::from).collect())];
         *handler.transform_session_roots.lock().unwrap() = held.into();
-        for (channel, served) in [(HIS, false), (HERS, true), (NOBODYS, true)] {
+        for (channel, is_plain) in [(HIS, false), (HERS, true), (NOBODYS, true)] {
             let manifest = light_surface_of_ses("manifest.get");
             let answer = answer_on(&handler, channel, manifest).await;
-            assert_eq!(
-                answer.contains("\"ok\":true"),
-                served,
-                "{channel}: {answer}"
-            );
-            assert_eq!(
-                answer == ANOTHER_ROOTS_SESSION,
-                !served,
-                "{channel}: {answer}"
-            );
+            assert!(answer.contains("\"ok\":true"), "{channel}: {answer}");
+            let bound = handler.facade_binding(test_route(channel)).unwrap();
+            assert_eq!(bound.session == "ses", is_plain, "{channel}");
         }
     }
 
@@ -46329,9 +46431,11 @@ mod tests {
     }
 
     /// What a pass composed for one reader is composed anew for the next one who is served, for m0 and for a folding
-    /// subagent's block, also where the next one's read shows every line of it; and a pass that is refused composes nothing.
+    /// subagent's block, also where the next one's read shows every line of it; and a pass of another person's own session
+    /// composes nothing there.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_served_pass_of_another_reader_composes_anew_and_a_refused_one_changes_nothing() {
+    async fn a_served_pass_of_another_reader_composes_anew_and_one_of_another_session_changes_nothing()
+     {
         const SHARED: &str = "Keep the public contract.";
         const OWN: &str = "Name each release after a harbor.";
         for is_subagent in [false, true] {
@@ -46368,8 +46472,9 @@ mod tests {
                 assert_eq!(composes(NOBODYS).await, None);
                 assert_eq!(composes(HERS).await.as_deref(), Some(ALICES_TERM));
                 assert_eq!(composes(NOBODYS).await, None);
-                assert_refused_to(&handler, &store, HIS, window.clone()).await;
+                assert_apart(&handler, &store, HIS, window.clone()).await;
                 assert_eq!(composes(HERS).await.as_deref(), Some(ALICES_TERM));
+                assert_apart(&handler, &store, HIS, delete_ses()).await;
                 store_mark(&store, &root, BOBS_TERM);
                 assert_eq!(composes(HIS).await.as_deref(), Some(BOBS_TERM));
                 assert_eq!(composes(HERS).await.as_deref(), Some(ALICES_TERM));

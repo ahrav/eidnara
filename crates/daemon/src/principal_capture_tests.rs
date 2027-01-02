@@ -1546,6 +1546,164 @@ async fn a_session_with_a_retained_source_under_another_name_or_none_is_a_mismat
     assert_eq!(rig.status(BOB)["pending"], 0);
 }
 
+/// Bob deletes his own session of an id that alice has used. What he typed in it, which bears no time, is not taken afterwards,
+/// and what she types in hers is. Fails for a gate that looks for the harness's id alone, and for one that keeps her out too.
+#[tokio::test]
+async fn a_deletion_of_a_persons_own_session_keeps_that_persons_messages_out_alone() {
+    let rig = Rig::new().await;
+    let his = (41, ALICE.1, Some("bob"));
+    rig.open(his);
+    for route in [ALICE, his] {
+        rig.block(route).await;
+    }
+    let deleted = sends(&rig, his, json!({ "method": "session.delete" })).await;
+    assert_eq!(deleted["ok"], true);
+    for (route, jobs) in [(his, 0), (ALICE, 1)] {
+        assert_eq!(takes(&rig, route, &["m1"]).await, jobs, "{route:?}");
+    }
+}
+
+/// Sends `request` on `route` as its harness does, under the harness's id of the session.
+async fn sends(rig: &Rig, route: Route, mut request: Value) -> Value {
+    request["session_id"] = json!(route.1);
+    let answer = rig
+        .handler
+        .dispatch_value_for_test(test_route(route.0), request);
+    body(answer.await)
+}
+
+/// Shows `said`, each an id, a role and a text, in a pass of Pi on `route`, and waits for what it hands on.
+async fn shows(rig: &Rig, route: Route, said: &[(&str, &str, &str)]) {
+    let rows = said.iter().zip(1..);
+    let rows = rows.map(|((id, role, text), at)| capture_ingress(id, role, text, at));
+    let request = capture_transform_request(&Vec::from_iter(rows));
+    let mut request = serde_json::to_value(request).unwrap();
+    request["method"] = json!("transform");
+    request["messages"] = json!([]);
+    assert_eq!(sends(rig, route, request).await["status"], "ok");
+    passes_settled(&rig.handler).await;
+}
+
+/// Offers the messages `ids` on `route`, and gives how many of them are taken.
+async fn takes(rig: &Rig, route: Route, ids: &[&str]) -> usize {
+    let offered = ids
+        .iter()
+        .map(|id| json!({ "id": id, "role": "user", "text": format!("{RULE} {id}") }));
+    let offer = json!({ "method": "memory.capture", "messages": Vec::from_iter(offered) });
+    let answer = sends(rig, route, offer).await;
+    assert_eq!(answer["state"], "accepted", "{answer}");
+    answer["jobs"].as_array().unwrap().len()
+}
+
+/// Nothing that was said in one person's session of an id is captured under the name of another who goes on in that
+/// conversation, and what the other says from then on is. Alice's words are known by her queue alone (`typed`), by her
+/// stored session alone (`shown`, and a piece of it under the message's hash) and her agent's answer by both. Once she goes
+/// on behind bob, his are not captured under her name either. The daemon starts anew between any two of them. Rejects a
+/// hand-in and a checkpoint that go by the session's name alone, and a look at the queue or at the store alone.
+#[tokio::test]
+async fn nothing_that_one_person_said_is_captured_under_another_name() {
+    let mut rig = Rig::new().await;
+    let (hers, his) = ((41, "shared", Some("alice")), (42, "shared", Some("bob")));
+    let conversation = [
+        ("typed", "user", "The tide table is hers."),
+        ("shown", "user", "The lamp is trimmed at dusk."),
+        ("her-answer", "assistant", "The lamp is trimmed."),
+    ];
+    let piece = format!("{}:0", sha256_hex(b"shown"));
+    let of_hers = ["typed", "shown", "her-answer", &*piece];
+    rig.open(hers);
+    assert_eq!(takes(&rig, hers, &["typed"]).await, 1);
+    shows(&rig, hers, &conversation[1..]).await;
+
+    rig = rig.restarted().await;
+    rig.open(his);
+    let goes_on = [
+        &conversation[1..],
+        &[
+            ("his", "user", "Now the boat."),
+            ("his-answer", "assistant", "The boat is next."),
+        ],
+    ];
+    assert_eq!(takes(&rig, his, &of_hers).await, 0);
+    shows(&rig, his, &goes_on.concat()).await;
+    assert_eq!(takes(&rig, his, &["typed", &piece, "his"]).await, 1);
+
+    rig = rig.restarted().await;
+    rig.open(hers);
+    let back = ("hers-again", "user", "And the net.");
+    shows(&rig, hers, &[&goes_on.concat()[..], &[back]].concat()).await;
+    assert_eq!(
+        takes(&rig, hers, &["his", "his-answer", "hers-again"]).await,
+        1
+    );
+
+    let queued = |route: Route| {
+        let key = rig.reader(route).reader_key();
+        let ids =
+            "SELECT message_id FROM memory_capture_jobs WHERE project = ?1 ORDER BY message_id";
+        let ids = rig.store.with_conn_for_test(|conn| {
+            let mut ids = conn.prepare(ids)?;
+            let ids = ids.query_map([key], |row| row.get::<_, String>(0))?;
+            ids.collect::<rusqlite::Result<Vec<_>>>()
+        });
+        ids.unwrap()
+    };
+    assert_eq!(queued(hers), ["her-answer", "hers-again", "typed"]);
+    assert_eq!(queued(his), ["his", "his-answer"]);
+}
+
+/// A record that the daemon stores names bob's own session by the daemon's name of it, and wherever he is shown one it is
+/// the id that his route was opened with. One line for each way on which an answer leaves. Rejects a page, an export and a
+/// search that give the stored text as it is.
+#[tokio::test]
+async fn no_answer_tells_the_daemons_name_of_a_session() {
+    let rig = Rig::new().await;
+    let his = (41, ALICE.1, Some("bob"));
+    rig.open(his);
+    for route in [ALICE, his] {
+        rig.block(route).await;
+    }
+    let name = rig
+        .handler
+        .facade_binding(test_route(his.0))
+        .unwrap()
+        .session;
+    let inside = (his.0, &*name.clone().leak(), his.2);
+    rig.state(inside, ("m1", "user", RULE), |_| classed(RULE, "lasting"))
+        .await;
+    assert!(rig.rationales().iter().any(|stored| stored.contains(&name)));
+
+    let read = |surface| kernel_route_fixtures::read_request(&rig.project, his.1, surface, None);
+    let export = kernel_route_fixtures::route_request("kernel.project.export", his.1, &rig.project);
+    let told = format!(r#"\"session\":\"{}\""#, his.1);
+    for request in [read("explicit_search"), read("auto_inject"), export] {
+        let answer = sends(&rig, his, request.clone()).await.to_string();
+        assert!(answer.contains(&told), "{request}: {answer}");
+        assert!(!answer.contains('\u{241E}'), "{request}: {answer}");
+    }
+    takes(&rig, his, &["m2"]).await;
+    let mut lease = Value::Null;
+    for method in [
+        "memory.capture.status",
+        "memory.capture.next",
+        "session.status",
+        "status",
+        "echo",
+    ] {
+        let answer = sends(&rig, his, json!({ "method": method })).await;
+        assert!(
+            !answer.to_string().contains('\u{241E}'),
+            "{method}: {answer}"
+        );
+        if method == "memory.capture.next" {
+            lease = answer;
+        }
+    }
+    assert_eq!(lease["state"], "work", "{lease}");
+    let block = rig.block(his).await;
+    assert!(!block.unwrap_or_default().contains('\u{241E}'));
+}
+
 /// A refused request names what was taken ahead of its first refusal, whatever the store says of a message behind that:
 /// one that it holds already, or one at which it fails. What stands behind that one leaves its record all the same.
 /// Where the store fails at the first refusal itself, the answer says so, and the request offered again leaves its records.

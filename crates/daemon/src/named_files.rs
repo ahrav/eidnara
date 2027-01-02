@@ -267,7 +267,7 @@ fn digest(parts: &[&str]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// The key of a message of `session` in the memo: its id and its text, since an edit keeps the id.
+/// The key of a message in the memo: its id and its text, since an edit keeps the id. `session` is the harness's id.
 fn met_key(session: &str, message: &crate::wire::IngressMessage) -> u64 {
     let texts = message
         .ck
@@ -795,7 +795,7 @@ impl NamedFiles {
         (project.reader_key(), session.to_owned())
     }
 
-    /// The first reader of the newest of `shown`, messages of `session` that a pass of `reader` shows, the oldest first. Of
+    /// The first reader of the newest of `shown`, messages of the harness's session `session` that a pass of `reader` shows, the oldest first. Of
     /// one that no pass before has shown, as far as this process knows, it is the person whose the store holds it to be, as
     /// `persons` gives them, and else `reader`.
     fn meet(
@@ -1000,9 +1000,10 @@ impl HandlerCore {
         // stored, and can be of a reader whose own route records none.
         let (reader, session) = (binding.reader(), &binding.session);
         let shown = users.iter().rev().map(|index| &*request.messages[*index]);
-        let persons = |mids: &[&str]| self.store()?.persons_of_messages(session, mids).ok();
-        let files = &self.named_files;
-        let met_by = files.meet(session, &Vec::from_iter(shown), &reader, persons)?;
+        // By the harness's id: a person can go on in another one's conversation, in a session of their own.
+        let id = binding.harness_session();
+        let persons = |mids: &[&str]| self.store()?.persons_of_messages(id, mids).ok();
+        let met_by = (self.named_files).meet(id, &Vec::from_iter(shown), &reader, persons)?;
         // A message of nobody's is every reader's.
         let is_readers = [FirstReader::of(&reader), FirstReader::Nobody].contains(&met_by);
         let calls = &request.messages[opener + 1..];

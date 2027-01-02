@@ -3115,22 +3115,30 @@ async fn a_message_is_its_first_readers_also_where_her_pass_fails_and_records_no
 }
 
 /// A person's route goes on recording the files of her own messages while another person's route of the session id is open,
-/// and behind a mark of his on the session. His route, which the two marks let in, records those of his own messages, and
-/// neither route one that the other has shown first. Rejects the build that records nothing for either then, and one that
-/// records for whoever shows a message.
+/// and behind a mark of his on the session. His route, which the two marks let in, or which has a session of its own
+/// without his, records those of his own messages, and neither route one that the other has shown first, he none behind a
+/// restart either. An answer of his agent is queued under his name, and behind a pass of hers that shows it under hers no
+/// more. Rejects the build that records nothing for either then, one that records for whoever shows a message, one that
+/// looks for a message in his own session alone, and one that queues one answer for both.
 #[tokio::test]
 async fn two_persons_of_one_session_id_each_record_the_files_of_their_own_messages() {
+    for is_marked in [true, false] {
+        two_persons_record_their_own(is_marked).await;
+    }
+}
+
+async fn two_persons_record_their_own(is_marked: bool) {
     let names = ["first", "beside", "marked", "his", "last"];
     let paths = names.map(|name| format!("docs/{name}.md"));
     let files = paths.each_ref().map(String::as_str);
-    let (handler, _dir, project) = project_with(&files.map(|path| (path, BODY))).await;
+    let (handler, dir, project) = project_with(&files.map(|path| (path, BODY))).await;
     for (channel, person) in [(WRITER, "alice"), (READER, "bob")] {
         let binding = persons_binding(&project, "pi", Some(person), "ses");
         handler.bind_route(test_route(channel), binding);
     }
     let mut shown = Vec::new();
     for (turn, path) in [("a", files[0]), ("b", files[1]), ("c", files[2])] {
-        if turn == "c" {
+        if turn == "c" && is_marked {
             store_mark(&handler.store().unwrap(), &project, BOBS_TERM);
         }
         shown.extend(turn_about(turn, path));
@@ -3150,6 +3158,8 @@ async fn two_persons_of_one_session_id_each_record_the_files_of_their_own_messag
             assert_eq!(behind, notes, "{turn} on {channel}");
         }
     }
+    let his = handler.facade_binding(test_route(READER)).unwrap();
+    assert_eq!(his.session == "ses", is_marked);
     let of = |row: &(String, String, String)| {
         let payload: Value = serde_json::from_str(&row.2).unwrap();
         (payload["author"].clone(), payload["summary"].clone())
@@ -3158,6 +3168,33 @@ async fn two_persons_of_one_session_id_each_record_the_files_of_their_own_messag
     let authors = ["alice", "alice", "alice", "bob", "alice"];
     let expected = std::iter::zip(authors, files).map(|(who, path)| (json!(who), json!(path)));
     assert_eq!(notes, Vec::from_iter(expected));
+
+    let answer = json!({ "id": "said", "message": {
+        "role": "assistant",
+        "content": [{ "type": "text", "text": "The release steps are followed." }],
+        "usage": {}, "stopReason": "stop", "timestamp": 9
+    } });
+    shown.push(answer);
+    for channel in [READER, WRITER] {
+        notes_behind(&handler, channel, "ses", &shown).await;
+    }
+    let queued = handler.store().unwrap().with_fenced_conn_for_test(|conn| {
+        let key = "SELECT group_concat(DISTINCT project) FROM memory_capture_jobs WHERE text<>''";
+        conn.query_row(key, [], |row| row.get::<_, String>(0))
+    });
+    let queued = queued.unwrap();
+    let holds = [ALICES_TERM, BOBS_TERM].map(|term| queued.contains(term));
+    assert_eq!(holds, [false, true], "{queued}");
+
+    let asked = shown.len() + 1;
+    shown.extend(turn_about("f", files[0]));
+    notes_behind(&handler, WRITER, "ses", &shown[..asked]).await;
+    let handler = restarted_over(handler, &dir).await;
+    handler.bind_route(
+        test_route(READER),
+        persons_binding(&project, "pi", Some("bob"), "ses"),
+    );
+    assert_eq!(notes_behind(&handler, READER, "ses", &shown).await, (4, 1));
 }
 
 /// Behind a restart the marks of the session that holds a message tell whose it is: bob's, where his alone stands there, and

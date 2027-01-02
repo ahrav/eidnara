@@ -2538,6 +2538,27 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
     queues
 }
 
+/// The messages of the other sessions of a person's own session's id. The person can go on in the conversation of one of
+/// them, and what was said there is not captured a second time under this person's name.
+struct OfOthers(HashSet<String>);
+
+impl OfOthers {
+    fn of(store: &MemoryStore, session: &str) -> Result<Self, memory_store::MemoryStoreError> {
+        store.messages_of_other_sessions(session).map(Self)
+    }
+
+    /// An id can be a message's own or, for a piece of a long one, hold the message's hash.
+    fn contain(&self, id: &str) -> bool {
+        let hash = id.split_once(':').filter(|_| cite::is_hashed_source_id(id));
+        self.0.contains(id)
+            || hash.is_some_and(|(hash, _)| {
+                self.0
+                    .iter()
+                    .any(|id| crate::sha256_hex(id.as_bytes()) == hash)
+            })
+    }
+}
+
 /// How long a user's drop waits at most for the truncation behind it, for the connection and for a reader of another process
 /// together.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
@@ -2618,7 +2639,10 @@ impl CaptureCheckpoint {
             let Some(read_from) = last_restore.floor(read_from) else {
                 return 0;
             };
-            let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queues) else {
+            let read = deleted
+                .keeps_out(&store, &session, &queues)
+                .and_then(|keeps_out| Ok((keeps_out, OfOthers::of(&store, &session)?)));
+            let Ok((keeps_out, of_others)) = read else {
                 reportln!("daemon: memory capture could not read a deletion's mark; the checkpoint waits for the next pass");
                 return 0;
             };
@@ -2631,7 +2655,10 @@ impl CaptureCheckpoint {
                 if is_kept_out && fragment.said_at_ms.is_none() {
                     continue;
                 }
-                if is_kept_out || !read_from.takes(fragment.said_at_ms) {
+                if is_kept_out
+                    || of_others.contain(&fragment.id)
+                    || !read_from.takes(fragment.said_at_ms)
+                {
                     accepted.push(fragment.digest);
                     continue;
                 }
@@ -2966,11 +2993,16 @@ impl HandlerCore {
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
+            let read = deleted
+                .keeps_out(&store, &queue.session, &queue.queues)
+                .and_then(|keeps_out| Ok((keeps_out, OfOthers::of(&store, &queue.session)?)));
+            let Ok((keeps_out, of_others)) = read else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            let mut offered =
-                (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
+            let is_kept_out = |(message, beside): &(CaptureMessage, OfferedBeside)| {
+                keeps_out(beside.said_at_ms) || of_others.contain(&message.id)
+            };
+            let mut offered = (offered.filter(|offered| !is_kept_out(offered))).peekable();
             if offered.peek().is_none() {
                 let mut answer = json!({"state":"accepted","jobs":[]});
                 if let CaptureWord::Yes { read_from, .. } = &word

@@ -3,15 +3,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use daemon::kernel_route_fixtures::{route_request, sha256_hex};
-use host_runtime::CallError;
 use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
 use super::captured::captured_through_a_host;
 use super::cited::ERASE_DOES_NOT_REACH;
 use super::harness::{
-    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, UNRESOLVED, Who,
-    assert_missing, attribution, content, ended, found, import, real_build, set,
+    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
+    attribution, content, ended, found, import, real_build, set,
 };
 use super::support::applied::applied_messages;
 use super::support::gateway_process::{GatewayProcess, find, handle_of};
@@ -355,33 +354,26 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     assert!(before.contains_key("cache_state"), "{before:?}");
     let said = [("b-1", "Please tidy the README headings.")];
     let apart = Session::open(own, &project, PI, "s-2", Some("bob")).await;
-    let pass = apart.say(&said).await;
-    assert!(apart.rows().contains_key("cache_state"), "probe 1.14");
-    let deleted = apart.call("session.delete", json!({})).await;
-    let deleted = deleted.expect("an answer");
-    assert_eq!(deleted["ok"], true, "probe 1.14");
-    let rows = deleted["deleted_rows"].as_u64();
-    assert!(rows > Some(0), "probe 1.14: {deleted}");
-    let answered = json!([pass, deleted]).to_string();
-    assert!(
-        !answered.contains("pull requests"),
-        "probe 1.14: {answered}"
-    );
+    let bob = Session::open(site, &project, PI, "s-2", Some("bob")).await;
+    for (probe, his) in [("probe 1.14", &apart), ("probe 1.12", &bob)] {
+        let pass = his.say(&said).await;
+        assert_eq!(alice.rows(), before, "{probe}");
+        let deleted = his.call("session.delete", json!({})).await;
+        let deleted = deleted.expect("an answer");
+        assert_eq!(deleted["ok"], true, "{probe}");
+        let rows = deleted["deleted_rows"].as_u64();
+        assert!(rows > Some(0), "{probe}: {deleted}");
+        let answered = json!([pass, deleted]).to_string();
+        assert!(!answered.contains("pull requests"), "{probe}: {answered}");
+        assert_eq!(alice.rows(), before, "{probe}");
+    }
     apart.holds_its_marks_alone("probe 1.14");
-    assert_eq!(alice.rows(), before, "probe 1.14");
     table.same(
         "1.14",
         "a data root for each person: bob sends the calls of 1.12 to his own daemon",
         "served, and the rows of alice's session stand",
         "the same",
     );
-    let bob = Session::open(site, &project, PI, "s-2", Some("bob")).await;
-    let delete = json!({"method": "session.delete", "session_id": "s-2"});
-    for request in [bob.window(&said), delete] {
-        let refused = bob.send(request).await.expect_err("a refused call");
-        assert_eq!(refused.code(), "host.session_unresolved", "probe 1.12");
-        assert_eq!(alice.rows(), before, "probe 1.12");
-    }
     // The control: her own route is served behind his, and her delete takes the rows.
     let served = alice.send(alice.window(&hers)).await;
     assert_eq!(served.expect("an answer")["status"], "ok", "probe 1.12");
@@ -392,7 +384,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         "1.12",
         "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
          pass; bob's then sends `session.delete`",
-        "each call of bob's refused with `session_unresolved`, and the rows of alice's session stand",
+        "each call of bob's served by a session of his own, and the rows of alice's session stand",
         "the same",
     );
 }
@@ -461,17 +453,19 @@ async fn marked_session(site: &Site, table: &mut Table) {
         // The walk's first page, and the one behind its newest anchor.
         for page in [json!({}), json!({"before_sequence": 2})] {
             let answer = session.call("transform.boundary", page.clone()).await;
-            let code = answer.as_ref().err().map(CallError::code);
             assert_eq!(
-                code,
-                Some(UNRESOLVED),
-                "probe 1.24: at the {project}, {page}: {answer:?}"
+                answer.expect("an answer"),
+                json!({"anchors": []}),
+                "probe 1.24: at the {project}, {page}"
             );
         }
     }
-    let answer = his_second.send(his_second.window(&TALK)).await;
-    let code = answer.as_ref().err().map(CallError::code);
-    assert_eq!(code, Some(UNRESOLVED), "probe 1.25: {answer:?}");
+    let request = his_second.window(&TALK);
+    let answer = his_second.send(request.clone()).await.expect("an answer");
+    assert_eq!(answer["status"], "ok", "probe 1.25: {answer}");
+    let served = json!([answer, applied_messages(&request, &answer)]).to_string();
+    let told = SUMMARIES.map(|text| served.contains(text));
+    assert_eq!(told, [false, false], "probe 1.25: {served}");
     assert_eq!(hers.rows(), before, "probes 1.24 and 1.25");
 
     let moved = [
@@ -491,9 +485,9 @@ async fn marked_session(site: &Site, table: &mut Table) {
         "1.24",
         "alice's session of a project holds two summaries; routes of bob's under its id, at her project and at a second \
          one, ask `transform.boundary` where they end, at the first page and at the one behind it",
-        "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects and \
-         those that name nobody, at hers and at a third, are given the ends",
-        "refused, and nothing that tells of her summaries",
+        "each is given none, as a session with no summary, and the rows of alice's session stand; her routes at both \
+         projects and those that name nobody, at hers and at a third, are given the ends",
+        "nothing that tells of her summaries",
     );
     for (whose, session) in &moved {
         let request = session.window(&TALK);
@@ -509,9 +503,10 @@ async fn marked_session(site: &Site, table: &mut Table) {
     table.same(
         "1.25",
         "the routes of 1.24: bob's at the second project sends a pass whose window shows the messages of alice's session",
-        "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
-         names nobody at the third are served the same pass, with the summaries that the session holds",
-        "refused, and nothing of her summaries",
+        "served as a session of bob's own, without the summaries, and the rows of alice's session stand; behind it her \
+         route there and one that names nobody at the third are served the same pass, with the summaries that the session \
+         holds",
+        "nothing of her summaries",
     );
 }
 

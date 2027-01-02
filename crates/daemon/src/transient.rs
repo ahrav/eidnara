@@ -30,13 +30,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
+use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta, first_session};
 use serde_json::Value;
 
 use crate::codec;
 use crate::healing::SerializerProfile;
 use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
+use crate::own_sessions::sessions_of_person;
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
 use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
@@ -634,8 +635,18 @@ impl TransientAnswers {
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
         let native = request.native_messages.as_deref().unwrap_or_default();
-        // A state that cannot be read counts as one that waits.
-        let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
+        // A session that a tool ran is named by the harness's id: each of the person's with that id counts. A state that cannot
+        // be read counts as one that waits.
+        let waits = |id: &str| {
+            let waits = |name: &str| store.load_transient_wait(name).unwrap_or(true);
+            let Some(person) = &request.person else {
+                return waits(&first_session(id));
+            };
+            let stored = store.sessions_of_id(id);
+            stored.map_or(true, |stored| {
+                sessions_of_person(&stored, person).any(|name| waits(name))
+            })
+        };
         // Each walk of the pass is told the same of one session.
         let asked = std::cell::RefCell::new(BTreeMap::new());
         let waits =

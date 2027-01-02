@@ -70,7 +70,7 @@ use memory_store::{
     PassSchedulerObservation, PendingAgentDrop, PendingChannel2Directive, PendingRewriteState,
     ProjectMemoryComposition, ServedBlockFingerprint, StablePassDivergence, TagMintInput, TagRow,
     TailHygieneBaseline, TemporalMarkInput, TemporalMarkRow, TransformCommit,
-    TransformOverlayBatch, UserHintDecisionInput, UserHintRow,
+    TransformOverlayBatch, UserHintDecisionInput, UserHintRow, harness_session,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -1036,6 +1036,9 @@ pub struct TransformRequest {
     /// The transient tools of the route that the pass came in on.
     #[serde(skip)]
     pub(crate) transient_tools: TransientTools,
+    /// The term of the person whom that route names.
+    #[serde(skip)]
+    pub(crate) person: Option<String>,
     /// The model's answers to their results in the window that the pass came in with.
     #[serde(skip)]
     pub(crate) transient_answers: TransientAnswers,
@@ -1398,6 +1401,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             boundary: wire.boundary,
             coverage: None,
             transient_tools: TransientTools::default(),
+            person: None,
             transient_answers: TransientAnswers::default(),
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
@@ -3281,7 +3285,7 @@ pub(crate) fn resolve_window(
     req: &mut TransformRequest,
 ) -> Result<(), TransformError> {
     for (field, value) in [
-        ("session_id", req.session_id.as_str()),
+        ("session_id", harness_session(&req.session_id).0),
         ("render_config", req.render_config.as_str()),
         ("system_prompt_hash", req.system_prompt_hash.as_str()),
         ("upgrade_state", req.upgrade_state.as_str()),
@@ -3292,7 +3296,7 @@ pub(crate) fn resolve_window(
         ("model_key", req.model_key.as_deref().unwrap_or_default()),
         (
             "prior_conversation_key",
-            req.prior_conversation_key.as_str(),
+            harness_session(&req.prior_conversation_key).0,
         ),
     ] {
         if value.len() > MAX_REQUEST_IDENTITY_BYTES {
@@ -16938,6 +16942,7 @@ pub(crate) mod tests {
             boundary: Some(None),
             coverage: None,
             transient_tools: TransientTools::default(),
+            person: None,
             transient_answers: TransientAnswers::default(),
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
