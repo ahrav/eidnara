@@ -3189,7 +3189,8 @@ serve versions 1 and 2 already.
   one unknown result there refused 61 more writes of the 218. A pass that failed ahead of its capture leaves just that,
   so each write of its step is refused, also with no listed result anywhere. None of these is among the counts above.
 - What a write can name of a row is read once, as the pass captures the row, and kept as plain text: behind a wait the
-  host can have changed its own objects. A tool takes what its write names as its call begins, ahead of each wait of its own.
+  host can have changed its own objects. Behind a failed call the array is compared with what was captured, and a
+  difference is one unknown result; no name is read from it. A tool takes what its write names as its call begins, ahead of each wait of its own.
 - The end of a session that the route's root or person does not hold says nothing of a write under the same id.
 - A window that the daemon has answered for is the shown end, also where the plugin then declines the answer, as over the
   invocation budget. The daemon holds that end by then, and a session that stays over the budget would otherwise lose every write.
@@ -3198,7 +3199,9 @@ serve versions 1 and 2 already.
 - Rejected: to refuse a write without the member. A client that does not know it would lose writes that it has.
 - A script's result is named with each tool that the script called. A subagent's report is one unknown result, since the
   plugin cannot tell whether that session waits for a listed one. So is a result whose call names the file to which the
-  harness saved an earlier one: whether that one was a listed tool's, the daemon's walk tells. So where a report or such a
+  harness saved an earlier one: whether that one was a listed tool's, the daemon's walk tells. The plugin keeps 256 such
+  files for a pass, since a tool can print any count of Pi's notices, and past them each later call counts as one that names
+  one. So where a report or such a
   read stands behind the shown end, each write beside it is refused, and can be sent again behind the next pass.
 - Known limits: a result that the provider brought inside the step, a session that never reaches the daemon, and two
   processes on one session file. What stands ahead of the window of a failed pass, which can begin behind a summary, is
@@ -3207,7 +3210,9 @@ serve versions 1 and 2 already.
   listed result anywhere. A reload of Pi loses what the plugin kept, so behind one a write is refused until a pass is
   answered. A session whose first request of all leaves unread names nothing, and its write is judged by the older rule.
   Where OpenCode hands over a request whose session cannot be told, each session that the plugin keeps can be it, so the
-  writes of all of them are refused until a later request of each is read.
+  writes of all of them are refused until a later request of each is read. What changes in the host's array behind the last
+  look at it is not seen, and neither is a result that took the place of another one of the same tool. Another holder who
+  makes a session under the same id between the question on its lineage and the look at its state can cost one refusal.
 - Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the five tests behind
   it in `crates/daemon/src/transient_write_tests.rs`, `packages/opencode-plugin/src/shared/request-shown.test.ts`, which reads the
   same rows as the fourth of them, and
