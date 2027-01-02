@@ -7,7 +7,8 @@ branch holds the seat's harness, its outputs, three failing tests and one protot
 
 The default branch moved to `5d200d9327d443557848305525249d40274681d1` during the bet (seven merges; the four code
 places of the finding are unchanged by them). `evidence/tip2-*.txt` are the finding's runs, the three tests and a sample
-of the kill arm (477 trials, each holds) on a build of that tip.
+of the kill arm (477 trials, each holds) on a build of that tip, and `evidence/tip2-opencode-session.txt` the OpenCode
+session there.
 
 ## What the bet asked and what it found
 
