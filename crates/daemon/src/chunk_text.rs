@@ -720,6 +720,9 @@ fn is_user_written(text: &str) -> bool {
 /// at once.
 const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 
+/// A part of a message's presented text and, for a typed one, its native text and where in that the typed bytes stand.
+pub(crate) type Part<T> = (String, Option<(T, std::ops::Range<usize>)>);
+
 /// The byte ranges the user's words take in the text the chunk builder presents for a message:
 /// the parts joined by `" / "`, each as `escape_native` leaves it. A part is its text and, for
 /// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and where in
@@ -731,7 +734,7 @@ const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,
-    parts: &[(String, Option<(impl AsRef<str>, std::ops::Range<usize>)>)],
+    parts: &[Part<impl AsRef<str>>],
 ) -> Vec<std::ops::Range<usize>> {
     if role != "user" || crate::codec::pi::is_reserved_id(mid) {
         return Vec::new();
@@ -740,7 +743,8 @@ pub(crate) fn user_text_ranges(
     let mut start = 0;
     for (text, source) in parts {
         let escaped = crate::history_summarizer_chunk::escape_native(text);
-        let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
+        let shown = escaped.as_deref().unwrap_or(text);
+        let end = start + shown.len();
         // Typed whole, the part's text is this block already cleaned and normalized.
         if let Some((native, typed)) = source
             .as_ref()
@@ -755,13 +759,12 @@ pub(crate) fn user_text_ranges(
                 )))
             })
         {
-            let mut from = start;
-            if typed.start > 0 {
-                let plain = normalize_text(&clean_user_text_cow(native));
-                let plain = crate::history_summarizer_chunk::escape_native(&plain).unwrap_or(plain);
-                from = end.saturating_sub(plain.len());
+            let plain = normalize_text(&clean_user_text_cow(native));
+            let plain = crate::history_summarizer_chunk::escape_native(&plain).unwrap_or(plain);
+            if typed.start > 0 || plain == shown {
+                let from = end.saturating_sub(plain.len());
+                ranges.extend(presented_prose(native, typed, from..end));
             }
-            ranges.extend(presented_prose(native, typed, from..end));
         }
         start = end + " / ".len();
     }
@@ -1192,7 +1195,12 @@ mod tests {
         assert_eq!(user_text_ranges("user", "m", &[part]), [0..4, 19..23]);
         // A presented text of another length than the pass counts has no range.
         // Nor has one that ends as its native text does, as the size that stands for a withheld answer can.
-        for (shown, native) in [("lift it", "lift"), ("[answer withheld; bytes=2]", "2]")] {
+        let as_long = "x".repeat(24) + "27]";
+        for (shown, native) in [
+            ("lift it", "lift"),
+            ("[answer withheld; bytes=2]", "2]"),
+            ("[answer withheld; bytes=27]", &as_long),
+        ] {
             let part = (shown.to_owned(), Some((native, 0..native.len())));
             assert!(user_text_ranges("user", "m", &[part]).is_empty());
         }

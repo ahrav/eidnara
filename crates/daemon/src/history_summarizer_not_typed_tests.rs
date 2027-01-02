@@ -650,7 +650,8 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
 }
 
 /// The ranges of what is typed behind a file of Pi's are those of the text without the mark, moved along with it, and none is in the file.
-/// The hint of a picture can have lines that the layout takes for one paragraph with what is typed below it.
+/// The layout leaves out no line of a picture's block that opens or closes within other text, so its run goes on from there into the
+/// typed words: in a hint of two lines, and where a path holds a break.
 #[test]
 fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
     let text = "<file name=\"/w/a.md\">\nUse «spaces».\n\nAlways \"push\".\n</file>\nKeep «it».\n\nUse\ntabs.";
@@ -666,6 +667,14 @@ fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
     let ahead = "<file name=\"/w/p.png\"> [not typed: \"A hint in two lines\"] </file> ";
     assert_eq!(part.presented, format!("{ahead}Use tabs."));
     assert_eq!(part.user_text, vec![ahead.len()..ahead.len() + 9]);
+    let text = "<file name=\"/w/a\nb.png\"></file>\nUse tabs.";
+    for listed in [&[][..], &["read"]] {
+        let built = chunk(pi(vec![("a", json!({}), typed(text))]), listed);
+        let part = &built.chunk.aliases.aliases[0];
+        let ahead = "<file name=\"/w/a b.png\"></file> ";
+        assert_eq!(part.presented, format!("{ahead}Use tabs."));
+        assert_eq!(part.user_text, vec![ahead.len()..ahead.len() + 9]);
+    }
 }
 
 /// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's

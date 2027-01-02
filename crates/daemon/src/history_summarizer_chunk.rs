@@ -1488,9 +1488,10 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                 };
                 let is_typed = (native.get(..typed_bytes))
                     .is_some_and(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
-                // Ahead of them stands a file with a mark in it.
-                let typed_from = (given_in_pi(block).filter(|_| marks && !block.transient))
-                    .map_or(0, |place| place.end + "</file>".len());
+                // Ahead of them stands a file, which has a mark in it or its size.
+                let typed_from = given_in_pi(block).map_or(0, |place| {
+                    native.len() + "</file>".len() - (text.len() - place.end)
+                });
                 let typed = is_typed.then_some((native, typed_from..typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
@@ -1506,17 +1507,18 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
 /// one too, so that record counts where `has_a_prompt` says that the message holds another. What was read of the files that the user
 /// gave with a message of Pi stands at the place that the codec marks, ahead of what was typed.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
-    if let Some(output) = (block.wire.shell_output.as_deref()).or_else(|| given_in_pi(block)) {
+    let given = given_in_pi(block).filter(|place| !place.is_empty());
+    if let Some(output) = block.wire.shell_output.as_deref().or(given) {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
     (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
 }
 
 /// The place of what was read of files that the user gave with a message of Pi. A part of OpenCode goes by its own record.
-fn given_in_pi<'b>(block: &'b FlatBlock) -> Option<&'b std::ops::Range<usize>> {
+fn given_in_pi(block: &FlatBlock) -> Option<&std::ops::Range<usize>> {
     let place = block.wire.given_file.as_deref()?;
     let is_pis = opencode_metadata(&block.wire).is_none() && !block.wire.is_added;
-    (is_pis && !place.is_empty() && block.text().get(place.clone()).is_some()).then_some(place)
+    (is_pis && block.text().get(place.clone()).is_some()).then_some(place)
 }
 
 /// Whether the harness, an extension or another plugin added the text of `block`. The codec says the first two. The plugin's marker stands

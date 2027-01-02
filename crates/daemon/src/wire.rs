@@ -260,9 +260,8 @@ pub(crate) fn around<'t>(text: &'t str, place: &std::ops::Range<usize>) -> [&'t 
 /// fit. An address that holds the content above what an editor attached goes with it and is not counted.
 pub(crate) fn with_its_size(text: &str, place: &std::ops::Range<usize>) -> Option<String> {
     let held = text.get(place.clone())?;
-    let address = held
-        .find('\n')
-        .filter(|_| place.start == 0 && held.starts_with("[data:"));
+    let is_ahead = place.start == 0 && held.starts_with("[data:");
+    let address = is_ahead.then(|| held.find('\n')).flatten();
     let bytes = held.len() - address.map_or(0, |end| end + 1);
     let [ahead, behind] = around(text, place);
     Some(match bytes {
