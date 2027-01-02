@@ -148,6 +148,7 @@ mod sqlite_backend {
     };
 
     use lease::{FileIdentity, FileLeaseStore, HeldFileLease, protect_file};
+    use rusqlite::config::DbConfig;
     use rusqlite::{Connection, OpenFlags};
     use sha2::{Digest, Sha256};
 
@@ -2331,10 +2332,29 @@ mod sqlite_backend {
     /// pragmas, so an opener superseded between inspection and claim leaves the journal
     /// mode as it found it; the strict claim inside the transaction remains the authority
     /// against an advance after that read.
+    /// What an inspection found: the file it read and, where the store had a log, the engine's own account of the log
+    /// that it recovered in the inspection's copy.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) struct Inspected {
+        identity: FileIdentity,
+        log: Option<[u8; 24]>,
+    }
+
+    /// The engine's account of the log it has recovered for `database`, from the header of its index of the log (`-shm`):
+    /// the newest frame, the count of pages, that frame's checksum and the log's salts, which are bytes 16 to 40. `None`
+    /// where no index stands or its header is not written.
+    fn log_view(database: &Path) -> Option<[u8; 24]> {
+        use std::os::unix::fs::FileExt as _;
+        let index = std::fs::File::open(format!("{}-shm", database.display())).ok()?;
+        let mut header = [0_u8; 48];
+        index.read_exact_at(&mut header, 0).ok()?;
+        (header[12] != 0).then(|| header[16..40].try_into().expect("24 bytes"))
+    }
+
     pub(crate) fn open_claimed(
         path: &str,
         expected: &ExpectedIdentity,
-        inspected: Option<FileIdentity>,
+        inspected: Option<Inspected>,
         epoch: u64,
         damage_of: Option<&Path>,
     ) -> Result<ClaimedConnection, StoreError> {
@@ -2360,7 +2380,7 @@ mod sqlite_backend {
         // created by this crate and the lease serializes cooperating writers.
         if let Some(pinned) = inspected {
             let now = FileIdentity::of_path(Path::new(path)).map_err(StoreError::Io)?;
-            if now != pinned {
+            if now != pinned.identity {
                 return Err(StoreError::Baseline(format!(
                     "{path} was replaced between inspection and open"
                 )));
@@ -2373,6 +2393,21 @@ mod sqlite_backend {
         let state = expected
             .classify(&conn, engine)
             .map_err(|error| name_refused_store(Path::new(path), error))?;
+        // The inspection had the engine read a copy of the log, and this connection has now had it read the log itself.
+        // A frame that reads wrong at either reading ends that view at the commit ahead of it, with no error, and the
+        // first write here would go over the frames that were cut off. Two accounts of the log that differ are no
+        // ground to write on: the open is refused, and the connection closes with no checkpoint, which leaves the
+        // store's files as they are for the next open.
+        if let Some(Inspected {
+            log: Some(copied), ..
+        }) = inspected
+            && log_view(Path::new(path)) != Some(copied)
+        {
+            let _ = conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
+            return Err(StoreError::Backend(format!(
+                "{path}: the log read at the open is not the log read at the inspection"
+            )));
+        }
         if state == FileState::Baseline {
             precheck_fence_via(&conn, epoch, engine)?;
         }
@@ -3148,7 +3183,7 @@ mod sqlite_backend {
             &self,
             path: &Path,
             by_header: bool,
-        ) -> Result<(u64, Option<FileIdentity>), StoreError> {
+        ) -> Result<(u64, Option<Inspected>), StoreError> {
             if !path.try_exists().map_err(StoreError::Io)? {
                 return Ok((0, None));
             }
@@ -3177,6 +3212,7 @@ mod sqlite_backend {
                 .any(|exists| exists);
             let damage_of = by_header.then_some(path);
             let engine = |e| damage_or(damage_of, e, backend_error);
+            let mut log = None;
             let floor = if has_sidecar {
                 let scratch =
                     InspectionCopy::of(path).map_err(|error| name_refused_copy(path, error))?;
@@ -3185,7 +3221,10 @@ mod sqlite_backend {
                     OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
                 )
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
-                self.floor_of(&conn, engine)
+                let floor = self.floor_of(&conn, engine);
+                // Behind the copy's first read, while its connection keeps the index.
+                log = log_view(&scratch.database);
+                floor
             } else {
                 if by_header && is_no_database(path).map_err(StoreError::Io)? {
                     return Err(StoreError::Baseline(format!(
@@ -3210,7 +3249,7 @@ mod sqlite_backend {
                 }
                 error => name_refused_store(path, error),
             })?;
-            Ok((floor, Some(identity)))
+            Ok((floor, Some(Inspected { identity, log })))
         }
 
         /// The fence floor an inspected connection yields: zero for a pristine file, the
