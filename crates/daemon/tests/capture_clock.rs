@@ -416,6 +416,89 @@ async fn a_call_that_finds_the_lease_taken_is_no_ask_of_the_queue() {
     daemon.shutdown().await;
 }
 
+/// A message waits while the machine's clock runs behind. Another one is finished by then, and a third was cleared by an
+/// operator's delete of the project's memory as it waited. Then the clock is set right: by
+/// 31 days where no harness asks for work, and by eight where one asks each half hour and its model is down. Hours later
+/// the message is handed to the model, and the other two are known when they are offered again, so what was deleted does
+/// not come back. Rejects a daemon that takes the change of the clock for time in which the message waited: its second
+/// pass drops the words, and the 31 days end what it knew of the two.
+#[tokio::test]
+async fn a_clock_that_is_set_right_drops_no_message_of_a_session() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_SET_RIGHT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_clock_that_is_set_right_drops_no_message_of_a_session),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+    let asked = |work: &serde_json::Value| -> serde_json::Value {
+        serde_json::from_str(work["prompt"].as_str().unwrap_or_else(|| panic!("{work}"))).unwrap()
+    };
+    for (behind_ms, is_model_down) in [(31 * DAY_MS, false), (8 * DAY_MS, true)] {
+        let daemon = KernelDaemon::start_with(StartOptions {
+            harness: "pi".to_owned(),
+            user_tier: true,
+            ..StartOptions::default()
+        })
+        .await;
+        let store = daemon.memory_store().unwrap();
+        let submit = async |work: &serde_json::Value, mut with: serde_json::Value| {
+            with["method"] = json!("memory.capture.submit");
+            with["session_id"] = json!(SESSION);
+            with["lease"] = work["lease"].clone();
+            daemon.call(with).await["state"].clone()
+        };
+        assert_eq!(capture(&daemon, "the finished").await, "accepted");
+        let work = daemon.call(next.clone()).await;
+        let output = json!({"version": 1, "decisions": [
+            {"message_id": asked(&work)["messages"][0]["id"], "memories": []}]});
+        let done = json!({"model": work["model"], "output": output.to_string()});
+        assert_eq!(submit(&work, done).await, "processed");
+        assert_eq!(capture(&daemon, "the delete").await, "accepted");
+        let delete = json!({"op": "erase_project", "operator_id": "operator-1"});
+        let deleted = daemon.commit("delete", vec![delete]).await;
+        assert_eq!(deleted["state"]["kind"], "available", "{deleted}");
+        assert_eq!(capture(&daemon, "the clock").await, "accepted");
+
+        kernel::test_clock::step(behind_ms);
+        store.set_boot_for_test(Some(("the boot of a test", behind_ms)));
+        for half_hours in 0..=6 {
+            if half_hours > 0 {
+                kernel::test_clock::step(HOUR_MS / 2);
+            }
+            if is_model_down {
+                let work = daemon.call(next.clone()).await;
+                if work["state"] == "work" {
+                    let down = json!({"error": "provider_unavailable"});
+                    assert_eq!(submit(&work, down).await, "pending");
+                }
+            }
+            pass(&store);
+        }
+        let finished = ("the finished".to_owned(), None, false);
+        let deleted = Some("project_deleted".to_owned());
+        let deleted = ("the delete".to_owned(), deleted, false);
+        let down = is_model_down.then(|| "provider_unavailable".to_owned());
+        let waits = ("the clock".to_owned(), down, true);
+        for known in [&finished, &deleted] {
+            assert_eq!(capture(&daemon, &known.0).await, "accepted");
+        }
+        assert_eq!(rows(&store), [finished, deleted, waits], "{behind_ms}");
+        kernel::test_clock::step(HOUR_MS);
+        let work = daemon.call(next.clone()).await;
+        assert_eq!(
+            asked(&work)["messages"][0]["text"],
+            "Run the linter before the clock."
+        );
+        daemon.shutdown().await;
+        kernel::test_clock::step(-behind_ms - 4 * HOUR_MS);
+    }
+}
+
 /// The route that a [`KernelDaemon`] binds at its start.
 const HOST: RouteHandle = RouteHandle {
     channel: 7,

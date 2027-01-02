@@ -30,8 +30,7 @@ use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
     EndCall, EndExpect, FindCall, FindExpect, Grant, HostPair, KeyRef, MEMORY_SOURCE, Needed,
     ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, holds_alike, load_set, may_name, named_by_version_2, one_report,
-    source_name, takes_form,
+    WriteExpect, WriteStep, holds_alike, load_set, may_name, one_report, source_name, takes_form,
 };
 use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
@@ -882,7 +881,7 @@ impl Run<'_> {
                         use Operation::{Find, Write};
                         !c.candidates && matches!(c.operations[..], [Find, Write] | [Write, Find])
                     }
-                    source => named_by_version_2(source),
+                    source => source == MEMORY_SOURCE,
                 };
                 if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
                     return Err("a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());

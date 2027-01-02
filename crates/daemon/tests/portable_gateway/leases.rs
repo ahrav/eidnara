@@ -1060,6 +1060,112 @@ async fn in_process() -> (Arc<KernelDaemon>, InProcess, GatewayConfig) {
     (daemon, host, config)
 }
 
+/// The clock of a host's machine runs behind while a part is handed in, and is then set right: by 31 days where the host
+/// asks for no work, and by eight where it does and its model is down. Hours later `work` gives the part out, and a part
+/// that was finished ahead of the change is known when it is handed in again, so no model reads it twice. Rejects a daemon
+/// that takes the change for time in which the part waited.
+#[tokio::test]
+async fn a_clock_that_is_set_right_drops_no_part_and_forgets_none() {
+    if ran_in_a_child("a_clock_that_is_set_right_drops_no_part_and_forgets_none") {
+        return;
+    }
+    let _clock = CLOCK.lock().await;
+    for (behind_ms, is_model_down) in [(31 * DAY_MS, false), (8 * DAY_MS, true)] {
+        let mut clock = ClockSteps::default();
+        let (daemon, in_process, config) = in_process().await;
+        let bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+        let host = Host::on(Gateway::new(config), &bind).await;
+        let lamp = [("a-lamp", "user", LAMP)];
+        assert_eq!(host.offer(&lamp).await, "accepted");
+        assert_eq!(host.hands_back(&host.work().await, &[]).await, "taken");
+        assert_eq!(host.word(work()).await, "idle");
+        assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+
+        clock.step(behind_ms);
+        let store = daemon.memory_store().unwrap();
+        store.set_boot_for_test(Some(("the boot of a test", behind_ms)));
+        for half_hours in 0..=6 {
+            if half_hours > 0 {
+                clock.step(HOUR_MS / 2);
+            }
+            if is_model_down {
+                let answer = host.answer(work()).await;
+                if let Ok(leased) = serde_json::from_value::<LeasedWork>(answer) {
+                    let failed = outcome_of(&leased.work_id, "failed");
+                    assert_eq!(host.word(failed).await, "taken");
+                }
+            }
+            assert_eq!(host.offer(&lamp).await, "accepted");
+        }
+        clock.step(HOUR_MS);
+        assert_eq!(sources(&host.work().await), [KITE], "{behind_ms}");
+        assert_eq!(queued(daemon.data_home()).len(), 2, "{behind_ms}");
+        drop((host, in_process));
+    }
+}
+
+/// An operator deletes the workspace's memory while the clock of the machine runs 31 days behind. One part waits by then, of the
+/// user or of the assistant, and one is with the host's model. The clock is set right, and hours later the host hands the
+/// two in again: each is `accepted`, neither is given out and no text of them stands in the queue. Rejects a daemon that
+/// takes the change for time that passed: it forgets what the delete cleared, and the deleted words become a memory.
+#[tokio::test]
+async fn what_a_delete_cleared_stays_gone_once_the_clock_is_set_right() {
+    if ran_in_a_child("what_a_delete_cleared_stays_gone_once_the_clock_is_set_right") {
+        return;
+    }
+    const BEHIND_MS: i64 = 31 * DAY_MS;
+    let _clock = CLOCK.lock().await;
+    for (by, is_leased) in [("user", false), ("assistant", false), ("user", true)] {
+        let mut clock = ClockSteps::default();
+        let (daemon, in_process, config) = in_process().await;
+        let bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+        let host = Host::on(Gateway::new(config.clone()), &bind).await;
+        let kite = [("a-kite", by, KITE)];
+        assert_eq!(host.offer(&kite).await, "accepted");
+        let leased = if is_leased {
+            Some(host.work().await)
+        } else {
+            None
+        };
+        let delete = MemoryOrder {
+            act: MemoryAct::Delete,
+            workspace: "ws-alpha".to_owned(),
+            directory: None,
+            operator: "operator-1".to_owned(),
+        };
+        let deleted = delete.send(&config).await;
+        deleted.expect("the order");
+        if let Some(leased) = leased {
+            host.hands_back(&leased, &[KITE]).await;
+        }
+        assert_eq!(
+            queued(daemon.data_home()),
+            [(by.to_owned(), String::new(), gone("project_deleted").2)]
+        );
+
+        clock.step(BEHIND_MS);
+        let store = daemon.memory_store().unwrap();
+        store.set_boot_for_test(Some(("the boot of a test", BEHIND_MS)));
+        for half_hours in 0..=6 {
+            let lamp = format!("a-lamp-{half_hours}");
+            assert_eq!(host.offer(&[(&lamp, "user", LAMP)]).await, "accepted");
+            assert_eq!(host.hands_back(&host.work().await, &[]).await, "taken");
+            clock.step(HOUR_MS / 2);
+        }
+        assert_eq!(host.offer(&kite).await, "accepted");
+        assert_eq!(host.word(work()).await, "idle", "{by}, {is_leased}");
+        let texts = queued(daemon.data_home())
+            .into_iter()
+            .map(|(_, text, _)| text);
+        assert!(
+            !texts.into_iter().any(|text| text == KITE),
+            "{by}, {is_leased}"
+        );
+        assert_eq!(host.found("delta").await, [], "{by}, {is_leased}");
+        drop((host, in_process));
+    }
+}
+
 /// Nine outputs that the daemon cannot use each end their lease with `taken`, and behind the ninth the part is given up: its
 /// text is gone from the queue, no `work` gives it out again, and handed in once more it is `accepted`, makes no row and
 /// stays given up.
