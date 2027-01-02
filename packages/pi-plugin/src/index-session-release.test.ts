@@ -4259,12 +4259,104 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { start: "Start.", zero: null, ...ownLines(1, 65) },
         },
         {
+            row: "10r",
+            order: "a follow-up with the text of an extension's message, entered behind 64 steers that were typed later",
+            steps: [
+                ...STARTED,
+                typedAt(14, "Use tabs.", "extension"),
+                typedAt(15, "Use tabs."),
+                { queued: true },
+                stored("sent", "Use tabs.", 16, 17),
+                CHECKPOINT,
+                ...LINES.slice(1).flatMap((text, offset) => [
+                    typedAt(20 + 3 * offset, text),
+                    stored(`line-${offset + 1}`, text, 21 + 3 * offset, 22 + 3 * offset),
+                    CHECKPOINT,
+                ]),
+                stored("typed", "Use tabs.", 300, 301),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", sent: "Use tabs.", ...ownLines(1, 65), typed: null },
+        },
+        {
+            row: "10s",
+            order: "a line that a later handler changes to an extension's text, behind an extension's message that took its event",
+            steps: [
+                typedAt(10, "Keep tabs.", "extension"),
+                typedAt(11, "Keep tabs."),
+                { queued: true },
+                stored("sent", "Keep tabs.", 12, 12),
+                CHECKPOINT,
+                typedAt(13, "Keep tabs. Review the diff.", "extension"),
+                stored("typed", "Keep tabs. Review the diff.", 14, 15),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { sent: "Keep tabs.", typed: null },
+        },
+        {
+            row: "10t",
+            order: "a template let go by the count of entries, entered while an extension's event with the text of its body waits",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(11, "/b"),
+                { start: 12 },
+                stored("b", body("/b"), 13, 13),
+                CHECKPOINT,
+                stored("none", "Appended with no input.", 14, 14),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(20, body("/a"), "extension"),
+                { start: 21 },
+                stored("a", body("/a"), 22, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, none: null, a: null },
+        },
+        {
+            row: "10u",
+            order: "an extension's line changed to the user's, whose own is changed to another extension's",
+            steps: [
+                typedAt(10, "Look here.", "extension"),
+                typedAt(11, "Use tabs."),
+                { queued: true },
+                stored("sent", "Use tabs.", 12, 12),
+                CHECKPOINT,
+                typedAt(13, "Use spaces.", "extension"),
+                stored("typed", "Use spaces.", 14, 15),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { sent: "Use tabs.", typed: null },
+        },
+        {
+            row: "10v",
+            order: "a changed line of the user's with an extension's text, behind a step back of the clock and a switch to a branch that holds its first form",
+            steps: [
+                ...SWITCHED,
+                typedAt(3, "Use tabs."),
+                stored("old", "Use tabs.", 4, 5),
+                CHECKPOINT,
+                typedAt(20, "Use spaces.", "extension"),
+                { start: 21 },
+                stored("typed", "Use spaces.", 22, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", old: "Use tabs.", typed: null },
+        },
+        {
             row: "10p",
             order: "a template whose event the bound dropped, entered behind a settle while an extension's event with the text of its body waits",
             steps: [
                 ...STARTED,
                 typedAt(20, "/zero"),
-                ...steers(LINES.slice(1), 21),
+                ...LINES.slice(1).map((text, offset) => typedAt(21 + offset, text, "extension")),
                 { queued: true },
                 ...lineEntries(1, 65),
                 { queued: false },
@@ -4278,7 +4370,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { start: "Start.", ...ownLines(1, 65), zero: null },
+            offers: {
+                start: "Start.",
+                ...Object.fromEntries(
+                    LINES.slice(1).map((_, offset) => [`line-${offset + 1}`, null]),
+                ),
+                zero: null,
+            },
         },
     ];
 
@@ -5748,6 +5846,55 @@ describe("Pi daemon transport across runtime teardown", () => {
             });
             for (const { id, at } of times) expect(timesOf(row, id), id).toContain(at);
         });
+
+    it("names no extension for a message of the user's own, in any order of what Pi can let go, change or deliver late", async () => {
+        const marked = { user: 0, extension: 0 };
+        for (let seed = 1; seed <= 300; seed += 1) {
+            let state = Math.imul(seed, 2_654_435_761) >>> 0;
+            const below = (bound: number) => {
+                state ^= state << 13;
+                state ^= state >>> 17;
+                state ^= state << 5;
+                state >>>= 0;
+                return state % bound;
+            };
+            // Each run has its own words for the two, so that some runs have no text in common. A body is a text that an extension sends too.
+            const all = ["Use tabs.", "Use spaces.", body("/a"), body("/b")];
+            const some = (of: readonly string[]) => of.filter(() => below(2) === 0);
+            const words = {
+                user: ["Go on.", ...some(["/a", "/b", ...all.slice(0, 2)])],
+                extension: ["Look here.", ...some(all)],
+            };
+            const changes = below(3) === 0 ? 4 : 1_000;
+            const steps: PairingStep[] = [];
+            const late: PairingStep[] = [];
+            let clock = 20;
+            for (let n = 0; n < 7; n += 1) {
+                clock += below(12) === 0 ? -5 : 3;
+                const giver = below(2) === 0 ? "user" : "extension";
+                const text = words[giver][below(words[giver].length)] as string;
+                steps.push(typedAt(clock, text, giver === "user" ? "interactive" : "extension"));
+                // A handler behind the plugin's can change the line, or take it so that no entry comes.
+                const sent = text.startsWith("/") ? body(text) : text;
+                const kept = below(changes) === 0 ? (all[below(4)] as string) : sent;
+                const fate = below(5);
+                const entry = stored(`${giver}-${n}`, kept, clock + 1, clock + 2);
+                if (fate === 0) late.push(entry);
+                else if (fate > 1) steps.push(entry);
+                if (below(3) === 0) steps.push(...late.splice(below(late.length + 1), 1));
+                if (below(2) === 0) steps.push(CHECKPOINT);
+                if (below(4) === 0) steps.push({ start: clock + 1 }, SETTLE);
+            }
+            const { said } = await pairingOutcome([...steps, ...late, CHECKPOINT]);
+            for (const { data } of said.records) {
+                if (!("givenBy" in data)) continue;
+                const giver = data.entry.startsWith("user") ? "user" : "extension";
+                marked[giver] += 1;
+                if (giver === "user") throw new Error(`seed ${seed}: ${JSON.stringify(steps)}`);
+            }
+        }
+        expect(marked.extension).toBeGreaterThan(300 / 20);
+    });
 
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
         const typed = new Set(["/review crates/upload", "Use port 4321 for staging."]);
@@ -8112,7 +8259,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("names no extension for a typed line whose event a settle dropped, however many of /eidnara-aug's sends wait", async () => {
+    it("names no extension for a typed line or a send of /eidnara-aug, however many of those wait", async () => {
         const { call } = captureCalls();
         const { registrations, branch, ctx, records, runner, aug, world } = await augExtension(
             { ok: true, assistantText: "Memory context.", durationMs: 1 },
@@ -8120,22 +8267,26 @@ describe("Pi daemon transport across runtime teardown", () => {
         );
         try {
             Object.assign(ctx, { hasPendingMessages: () => false });
-            const input = (source: string) =>
-                handlerOf(registrations, "input")(
-                    { type: "input", text: "Use tabs.", source },
-                    ctx,
-                );
-            await input("interactive");
-            await handlerOf(registrations, "agent_start")({}, ctx);
+            const input = (source: string, text: string) =>
+                handlerOf(registrations, "input")({ type: "input", text, source }, ctx);
+            await input("extension", "Use tabs.");
+            await input("interactive", "Use tabs.");
+            branch.push(userEntry("first", "Use tabs."));
             await handlerOf(registrations, "agent_end")({}, ctx);
-            await handlerOf(registrations, "agent_settled")({}, ctx);
             world.defers = true;
-            for (let n = 0; n < 8 + 64; n += 1) await aug(`prompt ${n}`);
-            await input("extension");
-            branch.push(userEntry("typed", "Use tabs."));
+            const sends: string[] = [];
+            for (let n = 0; n < 8 + 64; n += 1) sends.push(await aug(`prompt ${n}`));
+            branch.push(userEntry("second", "Use tabs."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            // The newest send that fell out of the eight finds 64 texts.
+            await input("extension", sends[63] as string);
+            branch.push(userEntry("send", sends[63] as string));
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(records()).toEqual([{ entry: "typed", at: expect.any(Number) }]);
+            expect(records()).toEqual([
+                { entry: "second", at: expect.any(Number) },
+                { entry: "send", at: expect.any(Number) },
+            ]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
