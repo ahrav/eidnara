@@ -265,7 +265,7 @@ impl Run<'_> {
 
     async fn chains(&self, ids: &[&str]) -> Result<Vec<Chain>, &'static str> {
         let (source, budget) = self.memory()?;
-        let chains = lookup(&self.gateway.daemon, &source, &budget, ids).await;
+        let chains = lookup(&self.gateway.daemon, &source, &budget, ids, false).await;
         chains.ok().flatten().ok_or(UNREAD)
     }
 

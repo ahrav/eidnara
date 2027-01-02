@@ -1,5 +1,7 @@
 #![cfg(feature = "test-support")]
 
+use std::time::{Duration, Instant};
+
 use kernel::{
     CommitIntent, DomainSpec, KernelError, KernelStore, OPERATOR_REDACTION_PLACEHOLDER,
     RemediationTarget, RepositoryProvenance, STAGING_RETENTION_MS, Sensitivity,
@@ -114,6 +116,39 @@ fn first_day_31_sweep_abandons_incomplete_run_without_deleting_it() {
         .unwrap();
     assert_eq!(run, ("abandoned".to_string(), now));
     assert_eq!(staged_candidate, run);
+}
+
+/// The maintenance leaves the text of a run in the store's files for as long as the run stands. The call that deletes the
+/// run owes the truncation, and that call or a later one pays it. Rejects a deletion that leaves the text in the log.
+#[test]
+fn a_deleted_runs_text_leaves_the_stores_files() {
+    const WORD: &str = "lanternquay";
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let holds = |file: &str| {
+        let bytes = std::fs::read(directory.path().join(file)).unwrap();
+        (bytes.windows(WORD.len())).any(|held| held == WORD.as_bytes())
+    };
+    let maintain = |now| {
+        let deleted = store.run_staging_maintenance(now).unwrap().deleted_runs;
+        // One call makes one try, whose wait of 25 ms a loaded machine can miss.
+        let until = Instant::now() + Duration::from_secs(60);
+        while store.owes_log_truncation() {
+            assert!(Instant::now() < until, "the truncation stayed owed");
+            store.run_staging_maintenance(now).unwrap();
+        }
+        let holds = holds("kernel.sqlite") || holds("kernel.sqlite-wal");
+        (deleted, holds)
+    };
+    let ended = now_ms() + 1;
+    let mut staged = candidate("run", "candidate", ended - 1);
+    staged.payload = WORD.to_owned();
+    store.stage_candidate(staged).unwrap();
+    store
+        .finish_staging_run("run", StagingTerminalState::Completed, ended)
+        .unwrap();
+    assert_eq!(maintain(ended + STAGING_RETENTION_MS - 1), (0, true));
+    assert_eq!(maintain(ended + STAGING_RETENTION_MS), (1, false));
 }
 
 #[test]
