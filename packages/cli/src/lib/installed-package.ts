@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, parse as parsePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { escapeControls } from "./terminal-text";
 
 const CLI_PACKAGE_NAME = "@eidnara/cli";
 
@@ -50,11 +51,12 @@ export function installedPackageDir(name: string, siblings: string[], moduleUrl:
     );
 }
 
-/** `registered`, which a harness loads, and this install's `own` by their real paths, where both are there and are two. */
+/** `registered`, which a harness loads, and this install's `own`, by their real paths as a line prints them, if they are two. */
 export function otherInstall(registered: string, own: () => string) {
     try {
-        const paths = { registered: realpathSync(registered), own: realpathSync(own()) };
-        return paths.registered === paths.own ? undefined : paths;
+        const [theirs, ours] = [realpathSync(registered), realpathSync(own())];
+        if (theirs === ours) return undefined;
+        return { registered: escapeControls(theirs), own: escapeControls(ours) };
     } catch {
         return undefined;
     }

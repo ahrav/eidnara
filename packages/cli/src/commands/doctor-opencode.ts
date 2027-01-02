@@ -46,7 +46,7 @@ import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
-    otherPluginInstall,
+    otherPluginInstalls,
 } from "../adapters/opencode";
 import {
     collectDiagnostics,
@@ -453,16 +453,13 @@ export async function runDoctor(
                 log.info(`  Take the package name out of ${configName} by hand`);
             return localEntry !== undefined || registeredInAnotherLayer;
         }
-        const other = rawPlugins
-            .map((entry) => otherPluginInstall(entry, dirname(configPath)))
-            .find((found) => found !== undefined);
-        if (other !== undefined) {
-            // The entry loads, so it counts as registered; what it loads is not this CLI's install.
+        // Such an entry loads, so it counts as registered; what it loads is not this CLI's install.
+        const others = otherPluginInstalls(rawPlugins, dirname(configPath));
+        for (const other of others)
             warn(
                 `${what} registered in ${configName} names ${other.registered}, and this CLI is of the install that has ${PLUGIN_NAME} at ${other.own}. OpenCode loads the entry; where the two are of two builds, its sessions run without memory and folds. Take the entry out of ${configName} and run \`eidnara setup --harness opencode\``,
             );
-            return true;
-        }
+        if (others.length > 0) return true;
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
     };

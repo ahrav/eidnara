@@ -2397,7 +2397,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const older = realpathSync(makeTempDir("eidnara-doctor-older-install-"));
         writeJsonc(join(older, "package.json"), { name: "@eidnara/opencode" });
         const olderEntry = pathToFileURL(older).href;
-        const run = async (plugins: string[], sidebar: string) => {
+        const run = async (plugins: unknown[], sidebar: string) => {
             writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: plugins });
             writeJsonc(join(configDir, "tui.jsonc"), { plugin: [sidebar] });
             const warnings: string[] = [];
@@ -2408,8 +2408,12 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
                 }),
                 spyOn(prompts, "outro").mockImplementation((line) => void last.push(line)),
             ];
+            const files = [opencodeConfigPath, join(configDir, "tui.jsonc")];
+            const texts = () => files.map((file) => readFileSync(file, "utf-8"));
+            const before = texts();
             try {
                 const { code, errors, told } = await toldBy(cwd);
+                expect(texts()).toEqual(before);
                 const isFound = !told.join("\n").includes("doctor found no entry");
                 const entries = (lines: string[]) =>
                     lines.filter((line) => line.includes("registered in "));
@@ -2451,20 +2455,36 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const sidebar = await run([linked], olderEntry);
         expect(sidebar).toMatchObject({ code: 0, isFound: true, last: warned("1 warning stands") });
         expect(sidebar.told).toEqual([`Plugin registered in opencode.jsonc (${linked})`]);
-        expect(sidebar.warned).toEqual([
-            expect.stringContaining(
-                `TUI sidebar plugin registered in tui.jsonc names ${older}, and`,
-            ),
-        ]);
+        const own = realpathSync(link);
+        const sentence = (what: string, file: string, path: string) =>
+            `${what} registered in ${file} names ${path}, and this CLI is of the install that has @eidnara/opencode at ${own}. OpenCode loads the entry; where the two are of two builds, its sessions run without memory and folds. Take the entry out of ${file} and run \`eidnara setup --harness opencode\``;
+        expect(sidebar.warned).toEqual([sentence("TUI sidebar plugin", "tui.jsonc", older)]);
         // OpenCode loads each entry of the list, so an older one behind this install's is told too.
         const both = await run([linked, olderEntry], olderEntry);
         expect(both).toMatchObject({ code: 0, isFound: true, last: warned("2 warnings stand") });
-        expect(both.warned[0]).toStartWith(
-            `Plugin registered in opencode.jsonc names ${older}, and`,
-        );
+        const server = (path: string) => sentence("Plugin", "opencode.jsonc", path);
+        expect(both.warned[0]).toBe(server(older));
+        // Two other installs are two entries to take out. A name prints no control that it holds.
+        const oldest = join(realpathSync(elsewhere), "old\nest");
+        mkdirSync(oldest);
+        writeJsonc(join(oldest, "package.json"), { name: "@eidnara/opencode" });
+        const two = await run([olderEntry, pathToFileURL(oldest).href], linked);
+        expect(two).toMatchObject({ code: 0, isFound: true, last: warned("2 warnings stand") });
+        expect(two.warned).toEqual([
+            server(older),
+            server(oldest.replace("\n", String.raw`\u000a`)),
+        ]);
         // A relative entry is resolved beside its file.
         symlinkSync(older, join(configDir, "older"));
         expect((await run([linked, "./older"], linked)).warned).toEqual([both.warned[0]]);
+
+        // An entry can have options. OpenCode refuses a file with an entry of another shape, so nobody says that it loads one.
+        for (const [list, lines] of [
+            [[[olderEntry, { on: true }]], [server(older)]],
+            [[[olderEntry]], []],
+            [[olderEntry, 7], []],
+        ] as const)
+            expect((await run([...list], linked)).warned).toEqual([...lines]);
 
         const missing = spyOn(installedPackage, "installedPackageDir").mockImplementation(() => {
             throw new installedPackage.MissingPackageError("no package beside this CLI");
@@ -2472,8 +2492,24 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         try {
             const alone = await run([olderEntry], olderEntry);
             expect(alone).toMatchObject({ code: 0, warned: [], isFound: true, last: clean });
+            expect(alone.told).toEqual([
+                `Plugin registered in opencode.jsonc (${olderEntry})`,
+                `TUI sidebar plugin registered in tui.jsonc (${olderEntry})`,
+            ]);
         } finally {
             missing.mockRestore();
+        }
+
+        // Where a manifest may not be looked up, no package above it is named in its place.
+        if (isRoot) return;
+        const closed = join(older, "closed");
+        mkdirSync(closed);
+        chmodSync(closed, 0o600);
+        try {
+            const refused = await run([pathToFileURL(closed).href], linked);
+            expect(refused).toMatchObject({ code: 0, warned: [], isFound: true, last: clean });
+        } finally {
+            chmodSync(closed, 0o700);
         }
     });
 

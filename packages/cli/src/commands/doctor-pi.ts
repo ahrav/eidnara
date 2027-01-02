@@ -71,7 +71,7 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { missingLevelNotice } from "../lib/standing-researcher";
-import { printableBlock, printableLine } from "../lib/terminal-text";
+import { escapeControls, printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
     keylessModelNotice,
@@ -416,13 +416,14 @@ async function runHealthChecks(options: {
             );
             if (loaded) {
                 add(results, "pass", `${PI_PACKAGE_NAME} is registered at ${loaded.where}`);
-                const other = otherInstall(loaded.where, options.deps.installedPiPackage);
-                if (other !== undefined) {
+                const where = registeredPiPackage();
+                const other = where && otherInstall(where, options.deps.installedPiPackage);
+                if (other) {
                     // `pi remove` matches the entry's path as text, so the line names that one and not the real path.
                     add(
                         results,
                         "warn",
-                        `${PI_PACKAGE_NAME} at ${loaded.where} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out with \`pi remove ${loaded.where}\` and run \`eidnara setup --harness pi\``,
+                        `${PI_PACKAGE_NAME} at ${escapeControls(loaded.where)} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out with \`pi remove ${escapeControls(loaded.where)}\` and run \`eidnara setup --harness pi\``,
                     );
                 }
             } else if (dead.length === 0 && closed.length === 0) {

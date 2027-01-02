@@ -1,6 +1,7 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync, type PathLike, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
@@ -171,7 +172,7 @@ function expandHomePrefix(path: string): string {
  * OpenCode Eidnara package. A basename substring is not sufficient: paths
  * such as `eidnara-theme` must not suppress the real plugin registration.
  */
-export function devPathPluginRoot(entry: unknown, baseDir: string): string | undefined {
+export function devPathPluginRoot(entry: unknown, baseDir: string, isThere = existsSync) {
     const candidate =
         typeof entry === "string"
             ? entry
@@ -194,7 +195,7 @@ export function devPathPluginRoot(entry: unknown, baseDir: string): string | und
         const root = parsePath(localPath).root;
         while (localPath !== root) {
             const packagePath = resolve(localPath, "package.json");
-            if (existsSync(packagePath)) {
+            if (isThere(packagePath)) {
                 const pkg = JSON.parse(readRegularFileSync(packagePath)) as { name?: unknown };
                 return pkg.name === PLUGIN_NAME ? localPath : undefined;
             }
@@ -210,11 +211,20 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.c
     return devPathPluginRoot(entry, baseDir) !== undefined;
 }
 
-/** `otherInstall` of an entry that names this package from a file in `baseDir`; `undefined` for any other entry. */
-export function otherPluginInstall(entry: unknown, baseDir: string) {
-    const root = devPathPluginRoot(entry, baseDir);
-    const own = () => fileURLToPath(installedPluginEntry());
-    return root === undefined ? undefined : otherInstall(root, own);
+/**
+ * `otherInstall` of each entry for this package in `plugins`, the list of a file in `baseDir`. OpenCode refuses a file
+ * whose list holds an entry of another shape and loads nothing of it, so there is none then.
+ */
+export function otherPluginInstalls(plugins: unknown, baseDir: string) {
+    const isEntry = (it: unknown) =>
+        typeof it === "string" || (Array.isArray(it) && it.length === 2 && isRecord(it[1]));
+    if (!Array.isArray(plugins) || !plugins.every(isEntry)) return [];
+    // A manifest that may not be looked up throws here, so no package above it is named in its place.
+    const isThere = (path: PathLike) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+    return plugins.flatMap((entry) => {
+        const root = devPathPluginRoot(entry, baseDir, isThere);
+        return (root && otherInstall(root, () => fileURLToPath(installedPluginEntry()))) || [];
+    });
 }
 
 /**

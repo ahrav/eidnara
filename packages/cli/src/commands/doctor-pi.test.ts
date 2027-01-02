@@ -2583,8 +2583,14 @@ describe("Pi doctor", () => {
         symlinkSync(own, toOwn);
         const toOlder = join(root, "link-to-older");
         symlinkSync(older, toOlder);
-        const run = async (entry: string, installed: (() => string) | undefined) => {
-            writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [entry] }));
+        const run = async (
+            entry: string,
+            installed: (() => string) | undefined,
+            filters?: Record<string, string[]>,
+        ) => {
+            const packages = [filters ? { source: entry, ...filters } : entry];
+            const settings = JSON.stringify({ packages });
+            writeFileSync(join(agentDir, "settings.json"), settings);
             const prompts = new MockPrompts();
             const options = baseOptions(root, cwd, prompts);
             const deps = { ...options.deps, installedPiPackage: installed };
@@ -2597,6 +2603,7 @@ describe("Pi doctor", () => {
             );
             expect(at).toBeGreaterThan(-1);
             expect(code).toBe(0);
+            expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toBe(settings);
             const warnings = prompts.messages.filter((line) => line.includes("another install"));
             return { behind: prompts.messages[at + 1], warnings };
         };
@@ -2608,6 +2615,14 @@ describe("Pi doctor", () => {
             expect(another.behind).toBe(told(entry));
             expect(another.warnings).toEqual([told(entry)]);
         }
+
+        // A filter on the extensions can leave the entry's extension off, and nobody says then that Pi loads it.
+        expect((await run(older, () => own, { extensions: [] })).warnings).toEqual([]);
+        expect((await run(older, () => own, { skills: [] })).warnings).toEqual([told(older)]);
+        const named = join(root, "old\nest");
+        symlinkSync(older, named);
+        const shown = told(named.replace("\n", String.raw`\u000a`));
+        expect((await run(named, () => own)).warnings).toEqual([shown]);
 
         // Where a test sets no directory, the doctor goes by the package beside this CLI.
         const real = await run(older, undefined);

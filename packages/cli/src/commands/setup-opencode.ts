@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import {
     loadSessionAdmission,
     loadUserTierConfigDetailed,
@@ -38,7 +38,7 @@ import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
-    otherPluginInstall,
+    otherPluginInstalls,
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
@@ -67,6 +67,7 @@ import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "..
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
+import { escapeControls } from "../lib/terminal-text";
 import {
     assertUserConfigUnchanged,
     editedText,
@@ -987,15 +988,13 @@ export async function runSetup(
             );
             return 1;
         }
-        for (const file of new Set([...openCodeConfigLayerPaths(process.cwd()), paths.tuiConfig])) {
+        const layers = [...openCodeConfigLayerPaths(process.cwd()), paths.tuiConfig];
+        for (const file of new Set(layers.map((path) => resolve(path)))) {
             const { plugin } = readJsoncLenient(file).value;
-            for (const entry of Array.isArray(plugin) ? plugin : []) {
-                const other = otherPluginInstall(entry, dirname(file));
-                if (other === undefined) continue;
+            for (const other of otherPluginInstalls(plugin, dirname(file)))
                 log.warn(
-                    `OpenCode keeps the plugin entry that names ${other.registered}, which is another install than this one (${other.own}). To use this one, take the entry out of ${file} and run setup again.`,
+                    `OpenCode keeps the plugin entry that names ${other.registered}, which is another install than this one (${other.own}). To use this one, take the entry out of ${escapeControls(file)} and run setup again.`,
                 );
-            }
         }
         // The editor refuses some parseable files (duplicate keys, for one), so an accepted repair
         // can write nothing; re-detection reports what the files still hold.
