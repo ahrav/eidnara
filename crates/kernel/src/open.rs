@@ -514,8 +514,8 @@ impl KernelStore {
             KernelError::Io,
         )?;
 
-        // The classification's connection is closed, so SQLite has read the log anew for the writer, and ends it at
-        // the first frame that reads wrong, with no error. A writer that sees less than the classification did would
+        // The classification's connection is closed, so SQLite reads the log anew for the writer, and ends it at the
+        // first frame that reads wrong, with no error. A writer that sees less than the classification did would
         // write over the frames behind. The store holds them, so this is a failed read and no verdict on it.
         if recorded? > Some(Self::tip_on(&writer)?.max(0))
             || log_frames(&writer).map_err(map_sqlite)? < classified_frames

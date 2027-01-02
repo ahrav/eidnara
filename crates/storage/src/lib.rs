@@ -2369,8 +2369,9 @@ mod sqlite_backend {
                     "{path} was replaced between inspection and open"
                 )));
             }
-            // Ahead of the classification, to which a log that reads too short can show a pristine file.
-            let frames = log_frames(&conn).map_err(|e| damage_or(damage_of, e, backend_error))?;
+            // Ahead of the classification, which would judge the store by a log that reads too short. The inspection has
+            // just found the store sound, so an error here is a failed read as well and no word of damage.
+            let frames = log_frames(&conn).map_err(backend_error)?;
             if frames < inspected_frames {
                 return Err(StoreError::Backend(format!(
                     "{path}-wal read as {frames} frames where its inspection read {inspected_frames}"
@@ -4905,10 +4906,13 @@ mod tests {
     /// ended with no close. The inspection copies it whole; then the log's header or one of its frames reads as zeros
     /// to the end of the open, while SQLite reads the log itself, and truly again from then on. The open answers a
     /// backend failure, which the daemon tries again, and leaves the database and its log as they are; the next one
-    /// holds every row. The daemon's Memory Store and search projection open so.
+    /// holds every row. Each read once more on a store whose writer ended inside a checkpoint, which had moved the
+    /// schema's page and no other: with its log cut short SQLite reads that store as damaged. The daemon's Memory Store
+    /// opens by this function, and the search projection by the one that shares its steps.
     ///
     /// Rejects the open before this one, which took the shorter log for the store, laid the baseline down anew where the
-    /// log ended inside it, and wrote over the frames behind; and a refused connection whose close moves the log.
+    /// log ended inside it, and wrote over the frames behind; a refused connection whose close moves the log; and one
+    /// that calls the store damaged for its own short read.
     #[test]
     fn a_log_that_reads_wrong_behind_its_inspection_costs_that_open_alone() {
         let (origin, written) = tmp();
@@ -4927,38 +4931,50 @@ mod tests {
         drop(writer);
         std::fs::create_dir(&root).expect("the store's directory");
         let page = u32::from_be_bytes(log[8..12].try_into().expect("four bytes")) as usize;
-        let frames = (32..log.len())
-            .step_by(24 + page)
-            .map(|at| at..at + 24 + page);
-        let (mut reads, mut lost) = (0, Vec::new());
-        for read in std::iter::once(0..32).chain(frames) {
-            reads += 1;
-            std::fs::write(&path, &database).expect("lay the database");
-            std::fs::write(&log_path, &log).expect("lay the log");
-            let mut wrong = log.clone();
-            wrong[read.clone()].fill(0);
-            let (behind_the_copy, laid) = (wrong.clone(), log_path.clone());
-            BETWEEN_LEASES.set(Some(Box::new(move || {
-                std::fs::write(laid, behind_the_copy).expect("zeros");
-            })));
-            let opened = open_sqlite(&d, KV_BASELINE).map(drop);
-            let [database_left, log_left] =
-                [&path, &log_path].map(|file| std::fs::read(file).unwrap_or_default());
-            if !matches!(opened, Err(StoreError::Backend(_)))
-                || (&database_left, &log_left) != (&database, &wrong)
-            {
-                let left = log_left.len();
-                lost.push(format!(
-                    "zeros at {read:?}: {opened:?}, a log of {left} bytes"
-                ));
-                continue;
+        let frames = (32..log.len()).step_by(24 + page);
+        let frames: Vec<_> = frames.map(|at| at..at + 24 + page).collect();
+        let mut in_a_checkpoint = database.clone();
+        for frame in &frames {
+            if log[frame.start..][..4] == [0, 0, 0, 1] {
+                in_a_checkpoint[..page].copy_from_slice(&log[frame.start + 24..frame.end]);
             }
-            std::fs::write(&log_path, &log).expect("true again");
-            let store = open_sqlite(&d, KV_BASELINE).expect("the next open");
-            let keys: String = store
-                .with_conn(|c| c.query_row("SELECT group_concat(k) FROM kv", [], |r| r.get(0)))
-                .expect("read");
-            assert_eq!(keys, "a,b", "{read:?}");
+        }
+        assert!(
+            in_a_checkpoint != database,
+            "the log holds the schema's page"
+        );
+
+        let (mut reads, mut lost) = (0, Vec::new());
+        for (lay, database) in [("whole", database), ("in a checkpoint", in_a_checkpoint)] {
+            for read in std::iter::once(&(0..32)).chain(&frames) {
+                reads += 1;
+                std::fs::write(&path, &database).expect("lay the database");
+                std::fs::write(&log_path, &log).expect("lay the log");
+                let mut wrong = log.clone();
+                wrong[read.clone()].fill(0);
+                let (behind_the_copy, laid) = (wrong.clone(), log_path.clone());
+                BETWEEN_LEASES.set(Some(Box::new(move || {
+                    std::fs::write(laid, behind_the_copy).expect("zeros");
+                })));
+                let opened = open_sqlite_by_header(&d, KV_BASELINE).map(drop);
+                let [database_left, log_left] =
+                    [&path, &log_path].map(|file| std::fs::read(file).unwrap_or_default());
+                if !matches!(opened, Err(StoreError::Backend(_)))
+                    || (&database_left, &log_left) != (&database, &wrong)
+                {
+                    let left = log_left.len();
+                    lost.push(format!(
+                        "{lay}, zeros at {read:?}: {opened:?}, a log of {left} bytes"
+                    ));
+                    continue;
+                }
+                std::fs::write(&log_path, &log).expect("true again");
+                let store = open_sqlite_by_header(&d, KV_BASELINE).expect("the next open");
+                let keys: String = store
+                    .with_conn(|c| c.query_row("SELECT group_concat(k) FROM kv", [], |r| r.get(0)))
+                    .expect("read");
+                assert_eq!(keys, "a,b", "{lay}, {read:?}");
+            }
         }
         let listed = lost.join("\n");
         assert!(lost.is_empty(), "{} of {reads}:\n{listed}", lost.len());
