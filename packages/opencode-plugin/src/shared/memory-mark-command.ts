@@ -348,10 +348,13 @@ function relaxes(result: DispositionResult): boolean {
 /**
  * The identity of each commit whose outcome is not known, by the project and the identity of the command
  * line that sent it. The line given again settles that commit under its own identity before it can be a
- * new wish. An answer with its verdict takes the entry out. A line has one entry: of two repeats that are
+ * new wish, where the session's route has the name that it was sent under: the daemon keeps the receipts of each name
+ * apart. Under another name the line is a mark of its own and leaves the entry. An answer with its verdict takes the
+ * entry out. A line has one entry: of two repeats that are
  * both lost, the later one is kept. More lost commits than the bound, and the end of the process, forget it.
  */
-const unsettledCommits = new Map<string, string>();
+const unsettledCommits = new Map<string, SentCommit>();
+type SentCommit = { operationId: string; name: string | undefined };
 const MAX_UNSETTLED_COMMITS = 100;
 /** The key of each commit that is sent and has no answer yet, once for each send. It settles nothing, and only an answer that is given meanwhile reads it. */
 const commitsUnderWay: string[] = [];
@@ -362,16 +365,18 @@ function unsettledKey({ client, operationId }: MemoryMarkInput): string {
 }
 
 /** Takes out the commit that was answered. A repeat given meanwhile can have left one of its own there. */
-function settle(input: MemoryMarkInput, sentAs: string): void {
+function settle(input: MemoryMarkInput, sent: SentCommit): void {
     const key = unsettledKey(input);
-    if (unsettledCommits.get(key) === sentAs) unsettledCommits.delete(key);
+    const kept = unsettledCommits.get(key);
+    if (kept?.operationId === sent.operationId && kept.name === sent.name)
+        unsettledCommits.delete(key);
 }
 
-function keepUnsettled(input: MemoryMarkInput, sentAs: string): void {
+function keepUnsettled(input: MemoryMarkInput, sent: SentCommit): void {
     if (!input.repeats) return;
     const key = unsettledKey(input);
     unsettledCommits.delete(key);
-    unsettledCommits.set(key, sentAs);
+    unsettledCommits.set(key, sent);
     const [oldest] = unsettledCommits.keys();
     if (unsettledCommits.size > MAX_UNSETTLED_COMMITS && oldest !== undefined) {
         unsettledCommits.delete(oldest);
@@ -443,12 +448,13 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         sourceKind,
         ...(input.signal ? { signal: input.signal } : {}),
     };
-    const unsettled = input.repeats ? unsettledCommits.get(unsettledKey(input)) : undefined;
+    const previewedAs = client.person()?.name;
+    const kept = input.repeats ? unsettledCommits.get(unsettledKey(input)) : undefined;
+    const unsettled = kept?.name === previewedAs ? kept?.operationId : undefined;
     if (unsettled !== undefined) {
         // Under its own identity a commit that landed replays, and one that did not is judged and asked about.
         intent.operationId = unsettled;
     }
-    const previewedAs = client.person()?.name;
     let previewed = await client.previewDispositions({ ...intent, operations });
     const repeated =
         input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
@@ -545,13 +551,14 @@ async function commitMark(
 ): Promise<MemoryMarkOutcome> {
     if (input.isCancelled?.()) return refused("commit", { kind: "cancelled" }, earlier && "sent");
     const key = unsettledKey(input);
+    const sent = { operationId: commit.operationId, name: commit.expectedPerson?.name };
     commitsUnderWay.push(key);
     const committed = await input.client.commit(commit).finally(() => {
         commitsUnderWay.splice(commitsUnderWay.indexOf(key), 1);
     });
     if (!isAvailable(committed)) {
         const lost = outcomeUnknown(committed.state);
-        if (lost) keepUnsettled(input, commit.operationId);
+        if (lost) keepUnsettled(input, sent);
         return refused("commit", committed.state, lost || earlier ? "sent" : undefined);
     }
     const result = verdictFor(committed.dispositions, commit.operations[0]);
@@ -559,11 +566,11 @@ async function commitMark(
     if (!result) {
         // A receipt that brings no verdict the second time brings none at all, so this send is given up.
         const last = earlier === "recorded";
-        if (last) settle(input, commit.operationId);
-        else keepUnsettled(input, commit.operationId);
+        if (last) settle(input, sent);
+        else keepUnsettled(input, sent);
         return refused("commit", unavailable("outcome_unknown"), last ? "recorded" : "sent");
     }
-    settle(input, commit.operationId);
+    settle(input, sent);
     // The object can move between the preview and the commit; the commit's verdict is the one recorded.
     if (result.denied) return { kind: "denied", result };
     return {

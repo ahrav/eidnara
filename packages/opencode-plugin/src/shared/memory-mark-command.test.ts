@@ -1057,7 +1057,7 @@ describe("runMemoryMarkCommand", () => {
     /** Loses the answer of every commit from now on, or its verdict alone, after the daemon has recorded it. */
     function loseCommitAnswers(
         h: ReturnType<typeof harness>,
-        what: "answer" | "verdict",
+        what: "answer" | "verdict" | "record",
     ): () => void {
         const { transport } = h;
         const call = transport.call.bind(transport);
@@ -1066,6 +1066,8 @@ describe("runMemoryMarkCommand", () => {
             const body = request.body as { preview?: boolean };
             if (request.method !== "kernel.commit" || body.preview) return reply;
             if (what === "verdict") return { ...(reply as object), dispositions: [] };
+            if (what === "record")
+                return { state: { kind: "unavailable", reason: "outcome_unknown" } };
             throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
         };
         return () => {
@@ -1076,6 +1078,7 @@ describe("runMemoryMarkCommand", () => {
     for (const [which, repeat, what] of [
         ["a first one", false, "answer"],
         ["a repeat", true, "answer"],
+        ["a first one that the store could not record as answered", false, "record"],
         ["a first one that came without its verdict", false, "verdict"],
     ] as const) {
         test(`the line of a mark whose answer was lost settles that mark, ${which}`, async () => {
@@ -1100,7 +1103,7 @@ describe("runMemoryMarkCommand", () => {
             ]);
             expect(rule.disposition).toBe("stale");
             // Another lost answer leaves it as unknown as before.
-            if (what === "answer") expect(await wish(h, stale)).toEqual(lost);
+            if (what !== "verdict") expect(await wish(h, stale)).toEqual(lost);
             answersCome();
 
             await run(h, args("quarantine", "mem_labeled", true));
@@ -1121,6 +1124,35 @@ describe("runMemoryMarkCommand", () => {
             });
         });
     }
+
+    // The daemon keeps the receipts of two names apart. Rejects a line that sends the other name's commit again, whose answer
+    // would settle that one too.
+    test("a line under another name is a mark of its own, and the first name's stays to be settled", async () => {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (!rule) throw new Error("no rule");
+        rule.approval_object_id = "approval-1";
+        const stale = args("mark_stale", "mem_labeled", true);
+        const bob = { ...ALICE, name: "bob" };
+        h.transport.person = bob;
+        expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });
+        h.transport.person = ALICE;
+        const answersCome = loseCommitAnswers(h, "answer");
+        expect(await wish(h, stale)).toMatchObject({ kind: "refused", open: "sent" });
+        answersCome();
+        h.transport.person = bob;
+        await run(h, args("quarantine", "mem_labeled", true));
+        // Bob is told of the earlier send, and his own line does not settle it.
+        h.kernel.nextCommitState = { kind: "unavailable", reason: "store_busy" };
+        expect(await wish(h, stale)).toMatchObject({ kind: "refused", open: "sent" });
+        expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });
+        // A first line of a name has the identity that the lost one has.
+        h.transport.person = { ...ALICE, name: "carol" };
+        expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: false });
+        h.transport.person = ALICE;
+        expect(await wish(h, stale)).toMatchObject({ kind: "applied", replayed: true });
+    });
 
     test("the line of a rejection whose answer was lost says that no mark takes it back", async () => {
         const h = harness();

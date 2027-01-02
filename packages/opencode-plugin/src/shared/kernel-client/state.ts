@@ -20,6 +20,7 @@ export const UNAVAILABLE_REASONS = [
     "no_required_consumer",
     "snapshot_diverged",
     "queue_full",
+    "outcome_unknown",
 ] as const;
 export type DaemonUnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
 
@@ -49,15 +50,14 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `deadline_passed` and `lane_full` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a call whose time ran out, or a call that found no place in the transport's lane. `outcome_unknown` is the daemon's for a commit that may stand, and the client's too for a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
     | "daemon_silent"
     | "deadline_passed"
-    | "lane_full"
-    | "outcome_unknown";
+    | "lane_full";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
 

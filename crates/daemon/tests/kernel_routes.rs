@@ -2228,6 +2228,28 @@ async fn reads_at_a_snapshot_return_what_was_visible_then() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A commit stands though the store could not record that it answers for it. The answer says that the outcome is not known, and
+/// the request sent again gets the receipt. Rejects `store_unavailable`, which a caller reads as a commit that was not made.
+#[tokio::test]
+async fn a_commit_that_stands_unrecorded_answers_that_its_outcome_is_not_known() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let commit = async || {
+        daemon
+            .commit("unrecorded", vec![insert_decision(1)], vec![])
+            .await
+    };
+    daemon.store().fail_commit_record_writes_for_test(true);
+    assert_state(&commit().await, "unavailable", Some("outcome_unknown"));
+    daemon.store().fail_commit_record_writes_for_test(false);
+    let stored = daemon.read("explicit_search", None).await;
+    assert_eq!(object_ids(&stored), ["decision-object-1"]);
+    let again = commit().await;
+    assert_state(&again, "available", None);
+    assert_eq!(again["receipt"]["replayed"], true, "{again}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
 fn insert_decision_with_summary(index: i64, summary: &str) -> Value {
     let mut operation = insert_decision(index);
     operation["spec"]["payload"]["summary"] = json!(summary);

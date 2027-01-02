@@ -1379,7 +1379,7 @@ It prints the memory's `object_id`, which is its key in Find and Read, and its `
 Right after a start the store may not be ready yet: the statement then answers
 `seeding outcome unknown (unavailable: store_starting)`, and the same statement is sent again for as long as it answers
 with that reason, which for a large store can be minutes. Where it answers `unavailable` with the reason
-`store_unavailable` or `store_unsupported` a second time, stop sending it: run `host stop`, run `host start` again, and
+`store_unavailable`, `store_unsupported` or `outcome_unknown` a second time, stop sending it: run `host stop`, run `host start` again, and
 send the statement as before. Where it then answers the same reason, the restart has not helped. Where a store did not
 open, the daemon's log, `$contract/data/.eidnara-coordination/eidnara.log`, holds a line with `store open failed`,
 unless the daemon lost it. It gives the kind of failure. Where it holds `kernel store open failed` it also names the

@@ -475,7 +475,8 @@ describe("KernelClient transport mapping", () => {
         // A used key behind a reissue can be that of the first send, applied and its memory erased since.
         const used = { state: { kind: "invalid", reason: "operation_key_reused" } };
         // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
-        // still settles the write. A busy store and a conflict behind a reissue are returned as they came, as before.
+        // still settles the write. A busy store looked for no receipt. A conflict behind a reissue is returned as it came.
+        // The daemon answers `outcome_unknown` itself where its store could not record the commit that stands.
         const missing = { state: { kind: "invalid", reason: "not_found" } };
         const busy = { state: { kind: "unavailable", reason: "store_busy" } };
         const advanced = { state: { kind: "conflict", reason: "known_as_of_advanced" } };
@@ -492,7 +493,9 @@ describe("KernelClient transport mapping", () => {
             [[lost(), used], unknown],
             [[lost(), unbound, refused], unknown],
             [[lost(), missing], missing.state],
-            [[lost(), busy], busy.state],
+            [[busy], busy.state],
+            [[lost(), busy], unknown],
+            [[{ state: unknown }], unknown],
             [[lost(), advanced], advanced.state],
         ] as const) {
             const transport = new FakeTransport().queue(...replies);

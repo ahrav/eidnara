@@ -1169,7 +1169,7 @@ pub fn memory_store_owes(daemon: &KernelDaemon) -> bool {
 /// behind a commit that answered alone.
 #[tokio::test]
 async fn a_maintenance_pass_leaves_no_word_of_an_erase_that_ended_ahead_of_its_checkpoint() {
-    for (is_settling, reason) in [(false, "store_unavailable"), (true, "store_busy")] {
+    for (is_settling, reason) in [(false, "outcome_unknown"), (true, "store_busy")] {
         let daemon = KernelDaemon::start().await;
         let (root, store, alice) = (daemon.data_home(), daemon.store(), alice(&daemon).await);
         let words = ["lanternquay", "cobaltmooring"];

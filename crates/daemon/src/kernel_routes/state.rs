@@ -57,6 +57,8 @@ pub enum UnavailableReason {
     /// The staging budget for paged artifact uploads is exhausted, or the
     /// route already has an upload in flight.
     QueueFull,
+    /// The store failed in a way that can stand behind a commit that it holds, so the write may be applied.
+    OutcomeUnknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -169,6 +171,7 @@ pub(crate) const ALL_UNAVAILABLE: &[UnavailableReason] = &[
     UnavailableReason::NoRequiredConsumer,
     UnavailableReason::SnapshotDiverged,
     UnavailableReason::QueueFull,
+    UnavailableReason::OutcomeUnknown,
 ];
 
 /// Every [`ConflictReason`], in declaration order.
@@ -214,6 +217,7 @@ const _: () = {
             UnavailableReason::NoRequiredConsumer => 4,
             UnavailableReason::SnapshotDiverged => 5,
             UnavailableReason::QueueFull => 6,
+            UnavailableReason::OutcomeUnknown => 7,
         }
     }
     const fn position_of_conflict(reason: ConflictReason) -> usize {
@@ -246,7 +250,7 @@ const _: () = {
             InvalidReason::Internal => 18,
         }
     }
-    assert!(ALL_UNAVAILABLE.len() == 7);
+    assert!(ALL_UNAVAILABLE.len() == 8);
     assert!(ALL_CONFLICT.len() == 3);
     assert!(ALL_INVALID.len() == 19);
     let mut index = 0;

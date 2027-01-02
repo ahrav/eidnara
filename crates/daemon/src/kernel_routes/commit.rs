@@ -556,6 +556,8 @@ struct CommitPlan {
 }
 
 pub(crate) enum CommitFailure {
+    /// The Kernel answers the error that one of its commits that stands can end in.
+    OutcomeUnknown,
     Kernel(KernelError),
     Token(TokenConflict),
     OperationKeyReused,
@@ -572,6 +574,9 @@ pub(crate) enum CommitFailure {
 impl From<CommitFailure> for KernelOutcome {
     fn from(failure: CommitFailure) -> Self {
         match failure {
+            CommitFailure::OutcomeUnknown => {
+                Self::unavailable(super::state::UnavailableReason::OutcomeUnknown)
+            }
             CommitFailure::Kernel(error) => Self::from(error),
             CommitFailure::Token(TokenConflict::Advanced) => {
                 Self::conflict(ConflictReason::KnownAsOfAdvanced)
@@ -1566,6 +1571,8 @@ fn run(
             None if !entered => Err(CommitFailure::OperationKeyReused),
             None => Err(CommitFailure::StorageConstraint),
         },
+        // The commit stands where the store could not record that it answers for it.
+        Err(KernelError::Io) => Err(CommitFailure::OutcomeUnknown),
         Err(error) => Err(CommitFailure::Kernel(error)),
     }
 }

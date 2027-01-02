@@ -3803,7 +3803,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         expect(commits).toBe(2);
         expect(said).toStartWith("Error: ");
         expect(said).toEndWith(
-            ` If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
+            ` If this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
         );
         const { memories } = await answer("get", { objectIds: [objectId] });
         expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);

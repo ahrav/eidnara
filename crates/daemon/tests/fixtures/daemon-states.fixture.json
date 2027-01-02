@@ -41,6 +41,10 @@
     "reason": "queue_full"
   },
   {
+    "kind": "unavailable",
+    "reason": "outcome_unknown"
+  },
+  {
     "kind": "conflict",
     "reason": "known_as_of_advanced"
   },

@@ -419,6 +419,8 @@ export class FakeKernel {
     /** Latest commit that changed each object; `kernel.commit` compares tokens against it. */
     readonly lastChange = new Map<string, number>();
     readonly receipts = new Map<string, Receipt>();
+    /** The name of the route that the call came over. */
+    person: string | undefined;
     /** Every `decision_id` the store has held, live or retired; the daemon's `decisions` primary key refuses a second insert under any of them. */
     readonly decisionIds = new Set<string>();
     /** Objects the kernel would honor as approval authority: a live `adr_accepted` decision admitted by an explicit user, for as long as its own disposition stays `active`. Any other live object cited as an approval is valid to name but grants nothing, so a relaxation citing it is denied. */
@@ -783,8 +785,8 @@ export class FakeKernel {
             return { reply: invalid("invalid_input") };
         }
         const intent = body.intent as { operation_key: string; request_digest: string };
-        // The daemon keeps the operation keys of two projects apart.
-        const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);
+        // The daemon keeps the operation keys of two projects apart, and those of two names.
+        const receiptKey = JSON.stringify([projectRoot, intent.operation_key, this.person]);
         const replayed = this.receipts.get(receiptKey) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
@@ -1222,6 +1224,7 @@ export class FakeKernelTransport implements KernelTransport {
     async call(args: KernelTransportCall): Promise<unknown> {
         this.calls.push(args);
         if (this.failWith) throw this.failWith;
+        this.kernel.person = this.person?.name;
         return this.kernel.reply(args);
     }
 
