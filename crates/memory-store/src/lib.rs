@@ -18566,6 +18566,7 @@ impl MemoryStore {
         person: &str,
     ) -> Result<Option<usize>, ModuleStateSyncError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::AuthoritySeedRows);
+        write.domain_owner("principal", person, "user_profile");
         let unnamed = self.load_user_profile("active")?;
         let lines = prepare_user_profile(&mut write, person, &unnamed)?;
         let given = write.execute(&self.inner, |coordinated| {
