@@ -108,9 +108,18 @@ describe("daemon transport teardown on instance disposal", () => {
         }
     });
 
-    test("`opencode run` ends three seconds behind the start of its end though a connection does not close, and a server waits for that", async () => {
+    test.each([
+        "a connection does not close",
+        "a private project does not end",
+    ])("`opencode run` ends three seconds behind the start of its end though %s, and a server waits for that", async (what) => {
         const closed = Promise.withResolvers<void>();
-        const closeSpy = spyOn(owner, "closeProcessHostClients").mockReturnValue(closed.promise);
+        const isProject = what.includes("project");
+        const closeSpy = spyOn(owner, "closeProcessHostClients").mockReturnValue(
+            isProject ? Promise.resolve() : closed.promise,
+        );
+        const projectSpy = spyOn(nativeCapture, "disposeNativeCaptureProjects").mockReturnValue(
+            isProject ? closed.promise : Promise.resolve(),
+        );
         const { argv } = process;
         try {
             let isServerOver = false;
@@ -135,6 +144,7 @@ describe("daemon transport teardown on instance disposal", () => {
         } finally {
             closed.resolve();
             process.argv = argv;
+            projectSpy.mockRestore();
             closeSpy.mockRestore();
         }
     }, 10_000);

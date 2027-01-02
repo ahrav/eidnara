@@ -28,8 +28,11 @@ export interface OfferedFrom {
 }
 
 const notesDirectory = () => join(getEidnaraStorageDir(), "unconfirmed");
-const nameOf = (sessionId: string) =>
-    `${createHash("sha256").update(sessionId).digest("hex")}.json`;
+/** A session can be noted from several places, as for two stores of one data home. */
+const nameOf = (sessionId: string, place: string) =>
+    `${createHash("sha256")
+        .update(JSON.stringify([sessionId, place]))
+        .digest("hex")}.json`;
 const placeOf = ({ folder, store, person }: OfferedFrom) =>
     JSON.stringify([physical(folder), store ?? null, person ?? null]);
 
@@ -37,21 +40,13 @@ const placeOf = ({ folder, store, person }: OfferedFrom) =>
 export function noteUnconfirmed(sessionId: string, from: OfferedFrom): boolean {
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
-        const note = { sessionId, place: placeOf(from), notedAt: Date.now() };
-        writeFileAtomicSync(join(notesDirectory(), nameOf(sessionId)), JSON.stringify(note));
+        const place = placeOf(from);
+        const note = { sessionId, place, notedAt: Date.now() };
+        writeFileAtomicSync(join(notesDirectory(), nameOf(sessionId, place)), JSON.stringify(note));
         return true;
     } catch (error) {
         log.warn("a session that the daemon has not confirmed cannot be noted:", error);
         return false;
-    }
-}
-
-/** For a session that needs no offer by a note any more. */
-export function dropUnconfirmed(sessionId: string): void {
-    try {
-        rmSync(join(notesDirectory(), nameOf(sessionId)), { force: true });
-    } catch (error) {
-        log.warn("the note of an unconfirmed session cannot be removed:", error);
     }
 }
 
@@ -64,27 +59,55 @@ function readNote(text: string): Record<string, unknown> {
     }
 }
 
-/** The sessions noted from there. This removes each note behind the age that capture takes, and each damaged one. */
-export function unconfirmedSessions(from: OfferedFrom): string[] {
+/** What is noted now. This removes each note behind the age that capture takes, and each damaged one. */
+function readNotes() {
     let names: string[];
     try {
         names = readdirSync(notesDirectory()).filter((name) => NOTE_NAME.test(name));
     } catch {
         return [];
     }
-    const place = placeOf(from);
     return names.flatMap((name) => {
         const file = join(notesDirectory(), name);
         try {
             const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
-            const { sessionId, place: noted, notedAt } = readNote(text);
-            const isNote = typeof sessionId === "string" && nameOf(sessionId) === name;
-            const ageMs = typeof notedAt === "number" ? Math.abs(Date.now() - notedAt) : Infinity;
-            if (isNote && ageMs <= CAPTURE_MAX_AGE_MS) return noted === place ? [sessionId] : [];
+            const { sessionId, place, notedAt } = readNote(text);
+            if (
+                typeof sessionId === "string" &&
+                typeof place === "string" &&
+                typeof notedAt === "number" &&
+                nameOf(sessionId, place) === name &&
+                Math.abs(Date.now() - notedAt) <= CAPTURE_MAX_AGE_MS
+            )
+                return [{ file, sessionId, place, notedAt }];
             rmSync(file, { force: true });
         } catch {
             // A file that cannot be read or removed now is passed over.
         }
         return [];
     });
+}
+
+/** The sessions noted from there. */
+export function unconfirmedSessions(from: OfferedFrom): string[] {
+    const place = placeOf(from);
+    return readNotes().flatMap((note) => (note.place === place ? [note.sessionId] : []));
+}
+
+/** For a session that needs no offer by a note any more: the note from where it was `offered`, unless another process wrote
+ * it behind that read of the session, or each one of a session that is gone. */
+export function dropUnconfirmed(
+    sessionId: string,
+    offered?: { from: OfferedFrom; readAt: number },
+): void {
+    const isCovered = (note: { place: string; notedAt: number }) =>
+        !offered || (note.place === placeOf(offered.from) && note.notedAt <= offered.readAt);
+    for (const note of readNotes()) {
+        if (note.sessionId !== sessionId || !isCovered(note)) continue;
+        try {
+            rmSync(note.file, { force: true });
+        } catch (error) {
+            log.warn("the note of an unconfirmed session cannot be removed:", error);
+        }
+    }
 }

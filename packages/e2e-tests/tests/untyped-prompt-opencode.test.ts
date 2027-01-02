@@ -58,9 +58,9 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const ended = () => failed || child.exitCode !== null || child.signalCode !== null;
         const answered = Date.now() + 180_000;
         while (!ended() && !output.includes(ANSWER) && Date.now() < answered) await Bun.sleep(100);
-        // The wait is for the run's exit; one that stays up is ended as a script ends it.
         const settled = Date.now() + 10_000;
         while (!ended() && Date.now() < settled) await Bun.sleep(100);
+        const isOver = ended();
         await stopChild(child);
         // A process the run left holding its pipes would keep them open; the test ends instead.
         const error = await Promise.race([
@@ -73,6 +73,7 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
             throw error;
         }
         if (!output.includes(ANSWER)) throw new Error(`opencode run gave no answer\n${output}`);
+        if (!isOver) throw new Error(`opencode run did not end by itself\n${output}`);
     }
 
     beforeAll(async () => {
@@ -119,7 +120,6 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         await run(QUESTION, PIPED);
         // The run has handed its answer in by its end, ahead of any other process that reads its session.
         const answers = captureJobs(h.env.dataDir).filter((job) => job.role === "assistant");
-        expect(answers.filter((job) => job.session_id !== typedSession)).toHaveLength(1);
         const users = await waitFor(
             "the typed message's capture source",
             () => {
@@ -144,6 +144,9 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         }
         expect(sessions).toHaveLength(1);
         const runSession = sessions[0]?.id ?? "";
+        expect(answers.filter((job) => job.session_id !== typedSession)).toEqual([
+            expect.objectContaining({ session_id: runSession, text: ANSWER }),
+        ]);
         // The model was sent the piped file in the run's own conversation: the run is a real one.
         // The mark stays off every request.
         const sent = h.mainRequests().filter((request) => requestSessionId(request) === runSession);

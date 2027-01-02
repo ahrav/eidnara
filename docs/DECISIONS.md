@@ -681,7 +681,8 @@ repository.
   reader stood in it. Now such a run waits for nothing of the daemon's past the three seconds. A session with something
   that is not confirmed by then is noted: its id, its folder, the store and the person, with none of its text. The note
   is offered as if the user went on in the session, and to nobody else: in the same folder, to the same store and
-  person, behind the first route that the daemon answers to another session opened there, once for each opening, and
+  person, behind the first route that the daemon answers to another session opened there, once for each session that a
+  process opens there, and
   not while a deletion of it is open. What is read then is read under the name of the session that is open. The note
   goes once the daemon has the session, and a later opening removes one that is older than 48 hours. `opencode run`
   says so on standard error, and for a terminal the log alone does. The prompt of such a run is still offered by

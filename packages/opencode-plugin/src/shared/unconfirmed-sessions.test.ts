@@ -50,6 +50,23 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
         expect(files()).toEqual([]);
     });
 
+    it("keeps a session's notes of two places apart, and the one that was written behind the read of it", async () => {
+        const there = { ...HERE, store: "/run/other.json" };
+        noteUnconfirmed("ses_a", HERE);
+        noteUnconfirmed("ses_a", there);
+        noteUnconfirmed("ses_b", HERE);
+        dropUnconfirmed("ses_a", { from: HERE, readAt: Date.now() });
+        expect(unconfirmedSessions(HERE)).toEqual(["ses_b"]);
+        expect(unconfirmedSessions(there)).toEqual(["ses_a"]);
+        const readAt = Date.now() - 1;
+        noteUnconfirmed("ses_b", HERE);
+        dropUnconfirmed("ses_b", { from: HERE, readAt });
+        expect(unconfirmedSessions(HERE)).toEqual(["ses_b"]);
+        noteUnconfirmed("ses_a", HERE);
+        dropUnconfirmed("ses_a");
+        expect([unconfirmedSessions(HERE), unconfirmedSessions(there)]).toEqual([["ses_b"], []]);
+    });
+
     it("removes a note behind 48 hours, one of no time and a damaged one, and leaves what is none of its own", () => {
         const aged = (ms: number) => (note: object) =>
             JSON.stringify({ ...note, notedAt: Date.now() + ms });
@@ -62,6 +79,11 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
             ses_far_ahead: aged(49 * hours),
             ses_no_time: (note) => JSON.stringify({ ...note, notedAt: "soon" }),
             ses_damaged: () => "{",
+            ses_altered: (note) =>
+                JSON.stringify({
+                    ...note,
+                    place: JSON.stringify(["/project", "managed-default", "sasha"]),
+                }),
         };
         for (const [id, written] of Object.entries(cases)) {
             const before = new Set(existsSync(notes()) ? files() : []);
