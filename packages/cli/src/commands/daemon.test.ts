@@ -1,5 +1,5 @@
 import { describe, expect, mock, onTestFinished, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
@@ -10,7 +10,12 @@ import {
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
-import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    newStoreNotice,
+    OTHER_INSTALL_REMEDY,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
+import { mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -206,6 +211,99 @@ describe("daemon command contract", () => {
         // Where no root resolves there is none to name.
         for (const env of [{ HOME: "relative" }, spelled("a/../b")]) {
             expect(await shown(env, ["status"])).not.toContain("Data root");
+        }
+    });
+
+    test("start and restart say on their second line that they begin a new store, and a second start says nothing", async () => {
+        const scratch = realpathSync(mkdtempSync(join(tmpdir(), "new-store-")));
+        onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
+        const answer = (command: LifecycleCommand, reason: DaemonReason, proof: "current" | null) =>
+            result(command, { reason, versions: { ...result(command).versions, proof } });
+        const started = {
+            start: answer("start", "started", "current"),
+            // No daemon ran, so this one stopped none.
+            restart: {
+                ...answer("restart", "started", "current"),
+                effects: { stop_committed: false, start_committed: true },
+            },
+        };
+        const stopped = {
+            ...answer("status", "not_running", null),
+            ok: false,
+            state: "stopped",
+            remediation: "run_daemon_start",
+        };
+        const launcher = join(scratch, "launcher.sh");
+        writeFileSync(
+            launcher,
+            `#!/bin/sh\ncase "$1" in\nprobe) echo '${JSON.stringify(stopped)}'; exit 1;;\n` +
+                `restart) echo '${JSON.stringify(started.restart)}';;\n*) echo '${JSON.stringify(started.start)}';;\nesac\n`,
+            { mode: 0o700 },
+        );
+        const printed = async (env: Record<string, string>, ...args: string[]) => {
+            const h = harness(result);
+            h.dependencies.env = env;
+            h.dependencies.createPolicy = () =>
+                new HostLifecyclePolicy({
+                    env,
+                    launchTarget: { kind: "test-binary", path: launcher },
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.1.0",
+                        glibcVersion: () => "2.34",
+                        procSelfFdUsable: () => true,
+                    },
+                });
+            expect(await runDaemonCommand(args, h.dependencies)).toBe(0);
+            expect(h.stderr).toEqual([]);
+            return h.stdout.join("\n");
+        };
+        // The data home is a link to a directory that is not there.
+        symlinkSync(join(scratch, "unmounted"), join(scratch, "data-home"));
+        const linked = { XDG_DATA_HOME: join(scratch, "data-home") };
+        const stop = (root: string) => `\`XDG_DATA_HOME='${scratch}/${root}' eidnara daemon stop\``;
+        const unnamed = "`eidnara daemon stop` with its HOME and XDG_DATA_HOME";
+        for (const [env, command, root, stops = stop(root)] of [
+            [linked, "start", "unmounted"],
+            [linked, "restart", "unmounted"],
+            [{ HOME: join(scratch, "home") }, "start", "home/.local/share"],
+            [{ XDG_DATA_HOME: join(scratch, "a\u001b[2Kb") }, "start", "a\\u001b[2Kb", unnamed],
+            [{ XDG_DATA_HOME: join(scratch, "it's") }, "start", "it's", unnamed],
+        ] as const) {
+            const [first, second, ...rest] = (await printed(env, command)).split("\n");
+            expect(first).toBe(`Daemon ${command}: running (started)`);
+            expect(second).toBe(
+                `Eidnara found no store at ${scratch}/${root}/eidnara/context and begins a new, empty one. If you had memory ` +
+                    "here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set as it was then: close every " +
+                    `harness and run ${stops}. Once it says \`(stopped)\` or \`(already_stopped)\`, mount the disk or set the variable, and ` +
+                    "open the harness again. What was saved until then stays in the new store.",
+            );
+            expect(rest.join("\n")).not.toContain("store");
+            expect(JSON.parse(await printed(env, command, "--json"))).toEqual(started[command]);
+        }
+        mkdirSync(join(scratch, "unmounted/eidnara/context"), { recursive: true });
+        writeFileSync(join(scratch, "unmounted/eidnara/context/store.db"), "");
+        for (const command of ["start", "restart"] as const)
+            expect(await printed(linked, command)).not.toContain("Eidnara found");
+    });
+
+    // Rejects a notice that waits for a word which the stop of a daemon that somebody stopped ahead never says, and one that
+    // takes the answer of a stop that failed.
+    test("a stop says what the notice of a new store waits for where no daemon runs, and not where it failed", async () => {
+        const named = newStoreNotice("/srv/eidnara/context").matchAll(/`(\(\w+\))`/g);
+        const words = [...named].map(([, word]) => String(word));
+        for (const [reason, line, isOver] of [
+            ["stopped", "Daemon stop: stopped (stopped)", true],
+            ["already_stopped", "Daemon stop: stopped (already_stopped)", true],
+            ["internal_error", "Daemon stop: stopped (internal_error)", false],
+        ] as const) {
+            const h = harness((command) =>
+                result(command, { ok: isOver, state: "stopped", reason }),
+            );
+            expect(await runDaemonCommand(["stop"], h.dependencies)).toBe(isOver ? 0 : 1);
+            expect(h.stdout[0]?.split("\n")[0]).toBe(line);
+            expect([reason, words.some((word) => line.endsWith(word))]).toEqual([reason, isOver]);
         }
     });
 
@@ -637,6 +735,50 @@ describe("daemon command contract", () => {
         }
     });
 
+    // The launcher's copy without the right to execute stands for a file system that lets no program run. Rejects a surface
+    // that names no path or says to report a bug.
+    test.each([
+        ["the system refuses to run the launcher's copy", 0o600, "rw"],
+        ["the mount table has it as noexec", 0o700, "rw,noexec"],
+    ])("a start and each doctor name the data root on which nothing may run, where %s", async (_, mode, options) => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-cli-exec-")));
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const launcher = join(root, "launcher");
+        writeFileSync(launcher, "#!/bin/sh\nexit 1\n", { mode });
+        const policy = new HostLifecyclePolicy({
+            env: { XDG_DATA_HOME: root },
+            platformReaders: {
+                platform: "linux",
+                arch: "x64",
+                kernelRelease: () => "6.1.0",
+                glibcVersion: () => "2.34",
+                procSelfFdUsable: () => true,
+            },
+            launchTarget: { kind: "test-binary", path: launcher },
+            admissionIo: { platform: "linux", readMounts: () => mountTable(root, options) },
+        });
+        const said = noProgramRuns(shellQuote(root));
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+            policy as never,
+        );
+        onTestFinished(() => factory.mockRestore());
+        const h = harness((command) => result(command));
+        h.dependencies.createPolicy = () => policy;
+        for (const command of ["start", "doctor"] as const) {
+            expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
+            expect((h.stdout.pop() ?? "").split("\n").slice(0, 3)).toEqual([
+                `Daemon ${command}: stopped (unsupported_filesystem)`,
+                said,
+                "Remediation: set_data_directory",
+            ]);
+        }
+        expect(await daemonStorageCheck()).toEqual({
+            status: "fail",
+            reason: "unsupported_filesystem",
+            message: `No daemon can start (unsupported_filesystem). ${said} Remediation: set_data_directory.`,
+        });
+    });
+
     test("the harness storage line is the readiness.storage check of a full doctor report", async () => {
         const failed = result("doctor", {
             ok: false,
@@ -926,13 +1068,24 @@ describe("daemon command contract", () => {
     test("a restart that takes the daemon's proxy or certificates away is made, and says so", async () => {
         const proxy = { HTTPS_PROXY: "http://u:hunter-two@p" };
         const certificates = { NODE_EXTRA_CA_CERTS: "/corp.pem" };
+        const awsKeys = {
+            AWS_ACCESS_KEY_ID: "made-id",
+            AWS_SECRET_ACCESS_KEY: "made-key",
+            AWS_REGION: "us-east-1",
+        };
         const taken = ["https_proxy", "NODE_EXTRA_CA_CERTS"];
-        const refused = { ok: false, reason: "startup_timeout" } as const;
+        const effects = { stop_committed: false, start_committed: false };
+        const refused = { ok: false, reason: "startup_timeout", effects } as const;
+        const notMade = { ok: false, reason: "harness_unavailable", effects } as const;
+        const had = (kind: "environment" | "profile" | "none") => ({
+            aws_credentials: { kind, state: "ready", consecutive_failures: 0 } as const,
+        });
         const cases: [
             names: string[] | undefined,
             env: Record<string, string>,
             told: string | undefined,
             outcome?: Partial<DaemonResultV1>,
+            before?: Partial<DaemonResultV1>,
         ][] = [
             [taken, {}, "had a proxy setting and certificates; this terminal sets none. "],
             [taken, { ...proxy, NO_PROXY: "a" }, "had certificates; this terminal sets none. "],
@@ -945,25 +1098,75 @@ describe("daemon command contract", () => {
             [["NO_PROXY"], {}, undefined],
             [undefined, {}, undefined],
             [taken, {}, undefined, refused],
+            [
+                undefined,
+                { AWS_REGION: "us-east-1" },
+                "had AWS credentials; this terminal sets none. ",
+                undefined,
+                { ...had("environment"), ok: false, reason: "storage_unavailable" },
+            ],
+            ...Object.keys(awsKeys).map((name): (typeof cases)[number] => [
+                undefined,
+                { ...awsKeys, [name]: "" },
+                "had AWS credentials; this terminal sets none. ",
+                undefined,
+                had("environment"),
+            ]),
+            [undefined, awsKeys, undefined, undefined, had("environment")],
+            [undefined, {}, undefined, undefined, had("profile")],
+            [undefined, {}, undefined, undefined, had("none")],
+            [undefined, {}, undefined, notMade, had("environment")],
+            [undefined, {}, undefined, { ...notMade, effects: null }, had("environment")],
+            [
+                undefined,
+                {},
+                "had AWS credentials; this terminal sets none. ",
+                { ok: false, reason: "shutdown_timeout", remediation: "inspect_daemon_process" },
+                had("environment"),
+            ],
+            [
+                taken,
+                certificates,
+                "had a proxy setting and AWS credentials; this terminal sets none. ",
+                undefined,
+                had("environment"),
+            ],
+            [
+                taken,
+                {},
+                "had a proxy setting, certificates and AWS credentials; this terminal sets none. ",
+                undefined,
+                had("environment"),
+            ],
         ];
-        for (const [names, env, told, outcome] of cases) {
+        for (const [names, env, told, outcome, before] of cases) {
             const h = harness((command) =>
                 result(command, {
-                    ...(command === "restart" ? outcome : {}),
+                    ...(command === "restart" ? { reason: "started", ...outcome } : before),
                     ...(command === "status" && names
                         ? { network: { taken: names, left_out: {} } }
                         : {}),
                 }),
             );
             h.dependencies.env = env;
-            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(outcome ? 1 : 0);
+            const exit = outcome ? 1 : 0;
+            expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(exit);
             expect(h.calls).toEqual(["status", "restart"]);
             const text = h.stdout.pop() ?? "";
+            expect([...h.stdout, ...h.stderr]).toEqual([]);
             expect(text).not.toContain("hunter-two");
+            expect(text).not.toMatch(/made-(id|key)/);
             if (told === undefined) expect(text).not.toContain("this terminal sets none");
             else {
                 expect(text).toContain(`\nThe daemon ${told}`);
                 expect(text).toEndWith("start it from a terminal or a harness that does.");
+                expect(text.split("\n").filter((line) => line.startsWith("The daemon "))).toEqual([
+                    `The daemon ${told}Stop it with \`eidnara daemon stop\`, and start it from a terminal or a harness that does.`,
+                ]);
+                expect(await runDaemonCommand(["restart", "--json"], h.dependencies)).toBe(exit);
+                expect(h.stderr).toEqual([]);
+                const made = result("restart", { reason: "started", ...outcome });
+                expect(h.stdout.map((line) => JSON.parse(line))).toEqual([made]);
             }
         }
     });
