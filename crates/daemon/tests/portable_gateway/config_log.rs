@@ -228,9 +228,13 @@ async fn the_log_holds_one_line_on_an_unread_list_for_each_state_of_the_file() {
         bind(&daemon, "checkout").await;
     }
     let log = texts(daemon, "an unread list", &began).await;
-    let (twice, no_list) = ("stands more than once, so", "is not an array, so");
+    let twice = "/retention stands more than once, so";
+    let no_list = "/retention/transient_tools is not an array, so";
+    // The scratch directory's name can hold any words.
+    let path = format!("{}: ", file.display());
     let told = log.iter().filter_map(|text| {
-        let is_of = |cause: &&&str| text.contains(**cause);
+        let (_, fault) = text.split_once(&path)?;
+        let is_of = |cause: &&&str| fault.starts_with(**cause);
         [twice, no_list].iter().find(is_of).copied()
     });
     let told: Vec<_> = told.collect();
