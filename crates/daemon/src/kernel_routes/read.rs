@@ -2120,7 +2120,13 @@ impl HandlerCore {
                 }
             };
             match stands().and(body) {
-                Ok(body) => page_outcome(body),
+                Ok(mut body) => {
+                    // A plugin writes the number that it finds stored when the same call comes again, so it asks for the floor.
+                    if let (floor @ 1.., Ok(body)) = (store.revision_floor(), &mut body) {
+                        body.splice(1..1, format!("\"revision_floor\":{floor},").into_bytes());
+                    }
+                    page_outcome(body)
+                }
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

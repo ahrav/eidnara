@@ -210,7 +210,8 @@ fn served(answers: &[String]) -> Vec<usize> {
 
 /// The scene's memories go to another data root with both persons named. Each reader there is answered the bytes that the
 /// same reader was answered under the first root, for each of the 15 keys at its revision, and an export of the second
-/// root's workspace writes the file that came from the first, with the earlier texts and the retired record.
+/// root's workspace writes the file that came from the first, with the earlier texts and the retired record. So it is in a
+/// store that was put back from a copy once, where every other next revision lies above a floor.
 ///
 /// The second daemon writes no form of its own key to its log.
 ///
@@ -219,6 +220,8 @@ fn served(answers: &[String]) -> Vec<usize> {
 #[tokio::test]
 async fn an_import_keeps_keys_and_revisions() {
     let roots = roots();
+    opened(start(&roots.to)).await.shutdown();
+    kernel::tell_put_back(&roots.to.join("eidnara/context/kernel")).expect("the store is told");
     let daemons = [start(&roots.from), opened(start(&roots.to)).await];
     lay_fifteen(&daemons[0]).await;
     let looks =

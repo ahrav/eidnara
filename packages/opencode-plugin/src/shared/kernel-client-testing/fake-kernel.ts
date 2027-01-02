@@ -435,6 +435,8 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
+    /** The floor of a store that was put back from a copy, which every read names and every later revision lies above; 0 stands for one that never was. */
+    revisionFloor = 0;
     /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a read that carries no `user_list` gets the empty page, a chain is `absent`, and a commit that is not of the user's marks is refused. `retrieval.query` answers by `routeReply` as before. */
     memoryOff = false;
     /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
@@ -684,6 +686,7 @@ export class FakeKernel {
             gated: body.gated === true,
             truncated,
             rows,
+            ...(this.revisionFloor > 0 ? { revision_floor: this.revisionFloor } : {}),
             ...(body.block_room === true && this.blockLeftOut !== undefined
                 ? { block_left_out: this.blockLeftOut }
                 : {}),
@@ -839,7 +842,7 @@ export class FakeKernel {
                 domain_id: spec.domain_id as string,
                 source_kind: sourceKind,
                 source_id: spec.source_id as string,
-                source_revision: spec.source_revision as number,
+                source_revision: this.stored(spec.source_revision as number),
                 created_commit_seq: seq,
                 invalidated_commit_seq: null,
                 superseded_by: null,
@@ -892,7 +895,7 @@ export class FakeKernel {
                     domain_id: spec.domain_id as string,
                     source_kind: sourceKind,
                     source_id: spec.source_id as string,
-                    source_revision: spec.source_revision as number,
+                    source_revision: this.stored(spec.source_revision as number),
                 };
                 if (successor.source_revision <= replaced.source_revision) {
                     return invalid("revision_not_advanced");
@@ -1140,6 +1143,10 @@ export class FakeKernel {
             };
         });
         return { state: { kind: "available" }, chains };
+    }
+
+    private stored(sent: number): number {
+        return this.revisionFloor > 0 ? Math.max(sent, this.revisionFloor + 1) : sent;
     }
 
     reply(call: KernelTransportCall): WireReply {

@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod sqlite_runtime;
+mod store_file;
 
 mod admission;
 mod anchor;
@@ -202,6 +203,7 @@ pub use source_hold::{
     MAX_SOURCE_HOLD_LIFETIME_MS, SourceHold, SourceHoldAdmission, SourceHoldBinding,
     SourceHoldBounds, SourceHoldError, SourceHoldInvalidity,
 };
+pub use store_file::tell_put_back;
 pub use use_outcome::{
     MAX_EXPIRED_USE_OUTCOMES_PER_CALL, ServedCounts, ServedSession, SessionRole,
     USE_OUTCOME_RETENTION_CLASS, USE_OUTCOME_RETENTION_MS, UseOutcomeExpiry, UseOutcomeRecord,

@@ -25,6 +25,7 @@ use crate::read::judged;
 use crate::route::{Commit, Daemon, Rows};
 use crate::seed::{
     Intent, PRODUCER, SOURCE_KIND, SeedMemory, committed, confirms, decision, rejection,
+    stored_revision,
 };
 
 /// The domain tag of the digest that a write's operation key is and its new ids are taken from. Stores hold receipts under
@@ -347,7 +348,8 @@ impl<D: Daemon> Sending<'_, D> {
         let id = head.map_or(change.key, |(id, _)| id);
         let Some(content) = change.content else {
             let known = head.map(|(id, _)| id);
-            let operation = json!({"op": "retire_decision", "object_id": id});
+            let revision = change.revision;
+            let operation = json!({"op": "retire_decision", "object_id": id, "revision": revision});
             let commit = self.commit(operation, SOURCE_KIND, known, is_look_up, change.written());
             return commit.await;
         };
@@ -358,7 +360,8 @@ impl<D: Daemon> Sending<'_, D> {
             is_own = kept.scope == Scope::Principal;
         }
         let (spec, new) = decision(&self.key, &memory, change.revision + 1, is_own);
-        let operation = json!({"op": "supersede_decision", "replaced_object_id": id, "spec": spec});
+        let operation = json!({"op": "supersede_decision", "replaced_object_id": id,
+            "revision": change.revision, "spec": spec});
         let object_id = Some(&*new.object_id);
         let kind = memory.source_kind;
         self.commit(operation, kind, object_id, is_look_up, change.written())
@@ -386,17 +389,23 @@ impl<D: Daemon> Sending<'_, D> {
     }
 
     /// Sends `operation` alone. `Ok` holds the answer, `written` where the operation took effect, now or when it was first
-    /// sent. `Err` is the daemon's other refusal, `<kind>:<reason>`, by which this send wrote nothing.
-    /// `object_id` is the object that the answer has to name, where the caller knows it.
+    /// sent, at the revision that the answer names where it names one. `Err` is the daemon's other refusal,
+    /// `<kind>:<reason>`, by which this send wrote nothing. `object_id` is the object that the answer has to name, where the
+    /// caller knows it.
     async fn commit(
         &self,
         operation: Value,
         source_kind: &str,
         object_id: Option<&str>,
         is_look_up: bool,
-        written: WriteBody,
+        mut written: WriteBody,
     ) -> Option<Result<WriteBody, String>> {
         let answer = self.send(operation, source_kind, is_look_up).await?;
+        if let WriteBody::Answered(WriteOutcome::Written { revision, .. }) = &mut written
+            && let Some(stored) = object_id.and_then(|id| stored_revision(&answer, id))
+        {
+            *revision = stored;
+        }
         // Only a stored receipt answers a look-up, which writes nothing itself.
         let is_told = !is_look_up || answer["receipt"]["replayed"] == true;
         match rejection(&answer) {

@@ -62,6 +62,8 @@ export interface ReadRow {
     scope_id: string | null;
     token: MutationToken;
     decision?: ReadDecision;
+    /** The page's floor: each next revision of a memory lies above it. Absent where the store was never put back from a copy. */
+    revision_floor?: number;
 }
 
 export const MEMORY_DOMAIN_ID = "memory";
@@ -353,13 +355,14 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
         return failed();
     }
     const truncated = payload.truncated === true;
-    const { block_left_out } = payload;
+    const { block_left_out, revision_floor } = payload;
+    if (revision_floor !== undefined && !isNonNegativeInteger(revision_floor)) return failed();
     if (block_left_out !== undefined && !isStringArray(block_left_out)) return failed();
     const rows: ReadRow[] = [];
     for (const item of payload.rows) {
         const row = parseReadRow(item);
         if (!row || row.token.known_as_of !== payload.known_as_of) return failed();
-        rows.push(row);
+        rows.push(revision_floor === undefined ? row : { ...row, revision_floor });
     }
     // The store keys an object by its id, so a page names each once. What is known by id would speak for both rows.
     if (new Set(rows.map((row) => row.object.object_id)).size < rows.length) return failed();

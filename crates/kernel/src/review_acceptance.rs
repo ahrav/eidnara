@@ -1128,7 +1128,12 @@ fn revise(
     }
     fresh(envelope, &ids.object_id)?;
     // A target at the last source revision refuses the revise as changed: the successor's revision must exceed the predecessor's.
-    let Some(source_revision) = predecessor.object.source_revision.checked_add(1) else {
+    let (domain, old) = (
+        &predecessor.object.domain_id,
+        predecessor.object.source_revision,
+    );
+    let sent = old.checked_add(1);
+    let Some(source_revision) = sent.and_then(|sent| envelope.behind(domain, old, sent)) else {
         return changed();
     };
     envelope

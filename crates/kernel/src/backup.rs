@@ -716,6 +716,14 @@ impl KernelStore {
                     self.poison();
                     return Err(KernelError::InvalidRestore);
                 }
+                // Behind the marker: a restore that is rolled back leaves the store the file that it was. Where this is cut, the
+                // next open finds another file than the record names.
+                let Ok((floor, _)) = crate::store_file::settle(&root, &self.db_path, &writer)
+                else {
+                    self.poison();
+                    return Err(KernelError::InvalidRestore);
+                };
+                (self.revision_floor).store(floor, std::sync::atomic::Ordering::SeqCst);
                 cleanup_recovery_dir(&recovery);
                 Ok(source_seq)
             }

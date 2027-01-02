@@ -20,8 +20,8 @@ use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
-    Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
-    rejection, worded,
+    Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, body_of, decision, outcome_of, rejection,
+    request_digest, worded,
 };
 use crate::{GatewayConfig, show, word};
 
@@ -471,7 +471,11 @@ async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
         actor: "operator",
         cause: CAUSE,
     };
-    let mut answer = commit_within(route, &intent, source_kind, operations, None).await;
+    let operations = Value::Array(operations);
+    let digest = request_digest(intent.actor, source_kind, &operations);
+    let mut body = body_of(route, &intent, &digest, source_kind, operations);
+    body["keeps_revisions"] = json!(true);
+    let mut answer = route.request(&body).await;
     // The correction took the place of the revision ahead of it as the row that this commit inserted.
     for answer in (answer.iter_mut()).filter(|answer| answer["merged"] == json!([id])) {
         answer["merged"] = json!([]);

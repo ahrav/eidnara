@@ -150,6 +150,10 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+    /// Stores each memory at the revision that its spec names, also in a store that was put back from a copy, which raises
+    /// every other one above its floor: an import keeps the revisions of its file.
+    #[serde(default)]
+    keeps_revisions: bool,
 }
 
 impl CommitRequest {
@@ -185,9 +189,15 @@ enum Operation {
     SupersedeDecision {
         replaced_object_id: String,
         spec: DecisionRequest,
+        /// The revision that the caller read of the replaced decision.
+        #[serde(default)]
+        revision: Option<i64>,
     },
     RetireDecision {
         object_id: String,
+        /// The revision that the caller read of the decision.
+        #[serde(default)]
+        revision: Option<i64>,
     },
     /// Overwrites the text of the record `object_id` names in every revision; it stands alone in its commit.
     EraseDecision {
@@ -546,6 +556,7 @@ struct CommitPlan {
     tokens: Vec<TokenRequest>,
     operations: Vec<Operation>,
     source_kind: String,
+    keeps_revisions: bool,
     classes: (SourceClass, TaintClass),
     project: ProjectBinding,
     deadline: Duration,
@@ -1337,6 +1348,7 @@ fn apply(
             Operation::SupersedeDecision {
                 replaced_object_id,
                 spec,
+                revision,
             } => {
                 ensure_domain(
                     envelope,
@@ -1354,6 +1366,7 @@ fn apply(
                 let predecessor = caller_target(envelope, filter, replaced_object_id)?;
                 refuse_rewriting_user_authority(envelope, replaced_object_id)?;
                 refuse_changing_the_projects_row(&plan.project, &predecessor, RowChange::Rewrite)?;
+                refuse_another_revision(&predecessor, *revision, refused)?;
                 // The recorder alone writes the rows of a failure lineage:
                 // it finds a command's record as the newest row there and
                 // orders runs by the rationale it wrote, so a caller's
@@ -1431,10 +1444,14 @@ fn apply(
                 result.touched.push(replaced_object_id.clone());
                 result.touched.push(outcome.object_id);
             }
-            Operation::RetireDecision { object_id } => {
+            Operation::RetireDecision {
+                object_id,
+                revision,
+            } => {
                 let target = caller_target(envelope, filter, object_id)?;
                 refuse_rewriting_user_authority(envelope, object_id)?;
                 refuse_changing_the_projects_row(&plan.project, &target, RowChange::Rewrite)?;
+                refuse_another_revision(&target, *revision, refused)?;
                 envelope.retire_decision(object_id)?;
                 result.touched.push(object_id.clone());
             }
@@ -1507,6 +1524,21 @@ fn apply(
     serde_json::to_string(&result).map_err(|_| KernelError::InvalidInput)
 }
 
+/// A change is of the revision that its caller read: what stands under the id by now can be another one. Where none stands,
+/// the change itself is refused.
+fn refuse_another_revision(
+    stands: &ObjectState,
+    read: Option<i64>,
+    refused: &mut Option<CommitFailure>,
+) -> Result<(), KernelError> {
+    let (object, is_another) = (&stands.object, |read| read != stands.object.source_revision);
+    if object.invalidated_commit_seq.is_none() && read.is_some_and(is_another) {
+        *refused = Some(CommitFailure::RevisionNotAdvanced);
+        return Err(KernelError::Conflict);
+    }
+    Ok(())
+}
+
 /// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
 /// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers: one that
 /// stands can answer an error, and its repeat runs none. The truncation is owed from the commit on, so that the store's
@@ -1528,6 +1560,9 @@ fn run(
         true,
         |envelope| {
             entered = true;
+            if plan.keeps_revisions {
+                envelope.keep_revisions();
+            }
             if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
                 let error = KernelError::AdmissionPolicy;
                 super::archive::refuse_write(envelope, plan.project.digest(), error)?;
@@ -1758,6 +1793,7 @@ impl HandlerCore {
             tokens: parsed.tokens,
             operations: parsed.operations,
             source_kind: parsed.source_kind,
+            keeps_revisions: parsed.keeps_revisions,
             classes,
             reporter: DisputeReporter {
                 source_class: classes.0,
@@ -1834,7 +1870,7 @@ impl HandlerCore {
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {
-                Ok((receipt, settled)) => commit_response(receipt, settled, is_reference),
+                Ok((receipt, settled)) => commit_response(&store, receipt, settled, is_reference),
                 Err(failure) => state_only(KernelOutcome::from(failure)),
             }
         });
@@ -1846,7 +1882,10 @@ impl HandlerCore {
     }
 }
 
+/// In a store that was put back from a copy each token names the revision at which its object is stored, since a writer's
+/// own count can lie below the floor.
 fn commit_response(
+    store: &KernelStore,
     receipt: CommitReceipt,
     settled: Settled,
     is_reference: bool,
@@ -1857,11 +1896,22 @@ fn commit_response(
     if is_reference && result.reference.is_none() {
         return state_only(KernelOutcome::invalid(InvalidReason::OperationKeyReused));
     }
-    let tokens: Vec<Value> = result
-        .touched
-        .iter()
-        .map(|object_id| json!({"object_id": object_id, "known_as_of": receipt.commit_seq}))
-        .collect();
+    let states = match store.revision_floor() {
+        0 => Ok((0, Vec::new())),
+        _ => store.object_states(&result.touched),
+    };
+    let states = match states {
+        Ok((_, states)) => states,
+        Err(error) => return state_only(KernelOutcome::from(behind_the_commit(error))),
+    };
+    let token = |(at, object_id): (usize, &String)| {
+        let mut token = json!({"object_id": object_id, "known_as_of": receipt.commit_seq});
+        if let Some(Some(state)) = states.get(at) {
+            token["source_revision"] = json!(state.object.source_revision);
+        }
+        token
+    };
+    let tokens: Vec<Value> = result.touched.iter().enumerate().map(token).collect();
     let mut body = json!({
         "receipt": {"commit_seq": receipt.commit_seq, "replayed": receipt.replayed},
         "known_as_of": receipt.commit_seq,

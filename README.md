@@ -378,7 +378,11 @@ sessions, and a long session keeps working inside its context window where the h
   review, where you turned one on, what is older. Where ranked search is set up, its files beside the store can still
   hold what you stated since, also behind a delete that says `done`. Erase, delete, drop and archive again behind it,
   with `memory.auto_capture` set to `false` in your user file before you open a harness and until you are done. The
-  stored rows of a session that you deleted since are back too. For a Pi session run `/eidnara-forget` again, which
+  stored rows of a session that you deleted since are back too. Move the old directory away before you put the copy in its
+  place. Where you wrote the copy over it, or rolled back a snapshot of the whole disk or machine, the daemon cannot see
+  that the store was put back: with the daemon stopped, run `payload/bin/eidnara-host store-was-put-back` of the installed
+  package `@eidnara/host-linux-x64-gnu` before you start it. Without it a memory's key and revision that a host saved since
+  the copy can come to name another text. For a Pi session run `/eidnara-forget` again, which
   lists it where the copy holds the note of its file; no command deletes those of an OpenCode session a second time. So
   delete a copy that is older than an erase or a deletion which has to last.
   A copy made while the daemon runs can be damaged although
@@ -1212,8 +1216,11 @@ build with its `--payload-dir` and digest. What the later build stored is then g
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
 that session to delete; mark, retire or drop the rest again. A host that saved a memory's key and revision after you
-made the copy drops them and searches again: once that memory is corrected anew, the saved pair can answer `content`
-with another text. A workspace that was archived after the copy was made is
+made the copy drops them and searches again under an older build: once that memory is corrected anew, the saved pair can
+answer `content` with another text. A build of this checkout's source that is started on a copy sees that its store was
+put back, and gives its next revisions above a number that it draws. There the saved pair reads `changed` with the pair
+that stands, `missing`, or the text that it was saved with, but for the cases that [the contract](docs/portable-contract.md)
+names. A workspace that was archived after the copy was made is
 open again: archive it once more, where that build has the command. An older build does not read the archive's state,
 so under the same data root it serves an archived workspace. Where a memory's text was erased or a project's
 memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17

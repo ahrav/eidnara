@@ -673,8 +673,12 @@ function revisionArgs(
     }
 }
 
+/** The daemon stores a later number than the one it is sent where its store was put back from a copy, and the replay probes rebuild the sent spec from the stored row. So the number is counted from the floor that the read names there. */
 function nextSourceRevision(predecessors: readonly ReadRow[]): number {
-    return predecessors.reduce((max, row) => Math.max(max, row.object.source_revision), 0) + 1;
+    const taken = predecessors.map((row) =>
+        Math.max(row.object.source_revision, row.revision_floor ?? 0),
+    );
+    return Math.max(...taken) + 1;
 }
 
 /** A `retire_decision` operation carries no payload, so the caller's reason rides in the commit intent's `cause` after the tool-call id. `cause` is audit text only — the operation key derives from the session and tool-call identity — so a redelivered call keeps its key regardless of the reason text. */
@@ -710,13 +714,12 @@ function plausiblyGeneratedExpiry(
     );
 }
 
-/** The create replay probe answers "already applied" only when the stored row equals the spec this request derives on its own: the derived category and rationale (empty when omitted) must equal the stored decision kind and rationale, a caller-supplied summary must equal the stored one byte for byte, and an anti-memory must re-render to the stored payload under the stored expiry — the one field a generated expiry legitimately drifts on — so any other changed content surfaces the daemon's `operation_key_reused` rejection. The row must also carry the create spec's lineage, `eidnara_memory` at revision 1: a revise or merge under the same identity derives the same object id but writes revision 2 or later, and the stored operation for such a row was a supersede, not the insert this request would issue. */
+/** The create replay probe answers "already applied" only when the stored row equals the spec this request derives on its own: the derived category and rationale (empty when omitted) must equal the stored decision kind and rationale, a caller-supplied summary must equal the stored one byte for byte, and an anti-memory must re-render to the stored payload under the stored expiry — the one field a generated expiry legitimately drifts on — so any other changed content surfaces the daemon's `operation_key_reused` rejection. The row must also carry the create spec's lineage, `eidnara_memory` at revision 1, or at any where the read names a floor of a store that was put back: a revise or merge under the same identity derives the same object id but writes revision 2 or later, and the stored operation for such a row was a supersede, not the insert this request would issue. */
 function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     const decision = row.decision;
     if (!decision) return false;
-    if (row.object.source_id !== EIDNARA_MEMORY_SOURCE_ID || row.object.source_revision !== 1) {
-        return false;
-    }
+    const isFirst = row.object.source_revision === 1 || row.revision_floor !== undefined;
+    if (row.object.source_id !== EIDNARA_MEMORY_SOURCE_ID || !isFirst) return false;
     if (decision.decision_kind !== (args.category?.trim() ?? "")) return false;
     if (decision.payload.rationale !== rationaleOf(args)) return false;
     if (args.antiMemory) {

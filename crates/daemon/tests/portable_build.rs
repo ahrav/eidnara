@@ -42,6 +42,8 @@ mod shared_cases;
 mod six_scopes;
 #[path = "portable_build/stating.rs"]
 mod stating;
+#[path = "portable_build/store_put_back.rs"]
+mod store_put_back;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 #[path = "portable_build/writer.rs"]

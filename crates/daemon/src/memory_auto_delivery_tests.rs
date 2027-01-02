@@ -15309,13 +15309,15 @@ async fn a_judgment_whose_reads_a_restore_replaced_writes_nothing_and_is_judged_
         ]
     );
     let live = served_memory_rows(&handler, (SECOND, "s2"), &project).await;
-    let revisions: Vec<_> = live
-        .iter()
-        .filter(|row| row["object"]["object_id"] != first)
-        .map(|row| row["object"]["source_revision"].as_i64())
-        .collect();
-    assert_eq!(revisions.len(), 2, "{live:?}");
-    assert!(revisions.contains(&Some(2)), "the first command's lineage");
+    let of = |row: &Value| {
+        let object = &row["object"];
+        assert_ne!(object["object_id"], first, "the first command's lineage");
+        object["source_revision"].as_i64()
+    };
+    // The restored store gives the next revision of each lineage above its floor.
+    let floor = handler.kernel.kernel_store().unwrap().revision_floor();
+    assert!(floor > 1);
+    assert_eq!(Vec::from_iter(live.iter().map(of)), [Some(floor + 1); 2]);
     // The first call's receipt stands in the restored history.
     assert_eq!(record_failures(&handler, &project, "s1", &runs).await, 0);
 }

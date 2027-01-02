@@ -160,6 +160,8 @@ pub struct KernelStore {
     pub(super) readers: Vec<Mutex<Connection>>,
     writer: Mutex<Connection>,
     pub(super) commit_record: Mutex<CommitRecord>,
+    pub(super) revision_floor: std::sync::atomic::AtomicI64,
+    pub(super) names_its_file: bool,
     pub(super) purge_intent_log: Mutex<File>,
     #[cfg(feature = "test-support")]
     writer_wait_polls: AtomicUsize,
@@ -529,6 +531,8 @@ impl KernelStore {
             let tx = super::retention::begin_fenced_write(&mut writer, lease_epoch)?;
             CommitRecord::open(&root_directory, Self::tip_on(&tx)?)?
         };
+        let (revision_floor, names_its_file) =
+            super::store_file::settle(&root_directory, &db_path, &writer)?;
         let open_nonce: i64 = writer
             .query_row("SELECT random()", [], |row| row.get(0))
             .map_err(|_| KernelError::Io)?;
@@ -553,6 +557,8 @@ impl KernelStore {
         let store = Self {
             writer: Mutex::new(writer),
             commit_record: Mutex::new(commit_record),
+            revision_floor: revision_floor.into(),
+            names_its_file,
             purge_intent_log: Mutex::new(purge_intent_log),
             #[cfg(feature = "test-support")]
             writer_wait_polls: AtomicUsize::new(0),

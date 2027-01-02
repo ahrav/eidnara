@@ -1361,6 +1361,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         "input-lock-digest",
         "build-profile",
         "install-search-admission",
+        "store-was-put-back",
         "search",
         "workspace",
         "--version",

@@ -808,7 +808,7 @@ async fn the_commit_of_a_write_carries_its_identity_and_its_bound() {
         "payload": {"summary": "a velvet harbor", "rationale": "a copper reason"}}});
     let look_up = |digest: &str, (key, _): &Pair, left: u32| {
         let token = json!([{"object_id": "", "known_as_of": 0}]);
-        let operation = json!({"op": "retire_decision", "object_id": key});
+        let operation = json!({"op": "retire_decision", "object_id": key, "revision": 3});
         commit(digest, token, operation, left)
     };
     let of_put = "a80e22283e66488dfee8325dbf286091f3e07cac1346afd989690abae54085aa";

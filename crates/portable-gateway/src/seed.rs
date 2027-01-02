@@ -280,7 +280,10 @@ async fn seed_on(
     )
     .await;
     route.close().await;
-    outcome_of(answer, &write.written.object_id).map(|()| write.written)
+    let mut written = write.written;
+    let stored = (answer.as_ref().ok()).and_then(|it| stored_revision(it, &written.object_id));
+    written.revision = stored.unwrap_or(written.revision);
+    outcome_of(answer, &written.object_id).map(|()| written)
 }
 
 /// The writer a statement names.
@@ -341,6 +344,7 @@ fn commit_of<'a>(
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
+                "revision": predecessor.revision,
                 "spec": spec,
             });
             Commit {
@@ -351,7 +355,8 @@ fn commit_of<'a>(
             }
         }
         SeedStatement::Retire { memory, .. } => Commit {
-            operation: json!({"op": "retire_decision", "object_id": memory.object_id}),
+            operation: json!({"op": "retire_decision", "object_id": memory.object_id,
+                "revision": memory.revision}),
             key: digest(&["retire", &memory.object_id, &memory.revision.to_string()]),
             written: memory.clone(),
             source_kind: SOURCE_KIND,
@@ -406,8 +411,13 @@ fn sorted(value: &Value) -> Value {
 
 /// The digest the daemon matches a repeated commit by: the SHA-256 of the writer, the source kind and the operations
 /// as JSON text with the members of every object in the order of their names, so the text does not depend on how the
-/// JSON library orders a map in a build.
-fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
+/// JSON library orders a map in a build. The `revision` that a change is held to is left out, as from the receipts of an
+/// earlier build, which sent none.
+pub(crate) fn request_digest(writer: &str, source_kind: &str, operations: &Value) -> String {
+    let mut operations = operations.clone();
+    for operation in operations.as_array_mut().into_iter().flatten() {
+        operation.as_object_mut().map(|it| it.remove("revision"));
+    }
     let fingerprint = sorted(&json!({
         "actor": writer,
         "operations": operations,
@@ -538,6 +548,14 @@ pub(crate) fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Res
         ))),
         _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
+}
+
+/// The revision at which `answer` says that `object_id` is stored. It says so in a store that was put back from a copy, which
+/// raises a memory's next revision above every one that the time behind the copy can have given.
+pub(crate) fn stored_revision(answer: &Value, object_id: &str) -> Option<u64> {
+    let mut tokens = answer["tokens"].as_array()?.iter();
+    let token = tokens.find(|token| token["object_id"] == object_id)?;
+    token["source_revision"].as_u64()
 }
 
 /// Whether an answer establishes the commit it answers: its state is `available`, `receipt.commit_seq` is a sequence

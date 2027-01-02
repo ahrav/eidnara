@@ -140,3 +140,36 @@ async fn a_captured_record_is_changed_by_a_route_that_names_no_principal_alone()
     let answer = commit(&daemon, unnamed, ["k-2", "a"], retire("later"), None).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
 }
+
+/// A correction and a retirement that name the revision of their record are taken at that revision alone, in the commit that
+/// makes them. Each is refused at another one, whichever stands, and writes nothing, and a receipt answers ahead of the
+/// comparison. Rejects a commit that goes by the record's id, as one behind a Read of another history.
+#[tokio::test]
+async fn a_change_is_of_the_revision_that_its_caller_read() {
+    let daemon = Daemon::start().await;
+    let root = Path::new(ALPHA_ROOT);
+    daemon.plugin_put(root, "one").await;
+    let route = named_route(&daemon, "cli", SESSION, Some("p-1")).await;
+    let read_at = |revision: u64, mut operation: Value| {
+        operation["revision"] = json!(revision);
+        operation
+    };
+    let later = supersede("one", "later", "eidnara_memory");
+    let tip = daemon.tip().await;
+    for operation in [later.clone(), retire("one")] {
+        for revision in [0, 2] {
+            let operation = read_at(revision, operation.clone());
+            let answer = commit(&daemon, route, ["k-1", "a"], operation, None).await;
+            assert_eq!(answer, state("invalid", "revision_not_advanced"));
+        }
+    }
+    assert_eq!(daemon.tip().await, tip);
+    for (key, revision, operation) in [("k-1", 1, later), ("k-2", 2, retire("later"))] {
+        let operation = read_at(revision, operation);
+        let first = commit(&daemon, route, [key, "a"], operation.clone(), None).await;
+        assert_eq!(first["state"]["kind"], "available", "{first}");
+        let again = commit(&daemon, route, [key, "a"], operation, None).await;
+        assert_eq!(again["receipt"]["replayed"], true, "{again}");
+        assert_eq!(again["tokens"], first["tokens"]);
+    }
+}

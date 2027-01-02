@@ -25,7 +25,9 @@
 //! does not list it is sent neither statement: three files of the release set hold a hidden record (`hide.json`,
 //! `host-records-beside-hidden.json` and `shared-case-3-fresh-run-behind-a-hide.json`), and the release 1 build serves
 //! none of them in a [`run`]; [`run_with_marks`] leaves that need out, for a provider that states both itself. No case holds what a merged or folded key answers, since no statement merges or
-//! folds a record; the gateway's own tests hold that rule against a fixture daemon.
+//! folds a record; the gateway's own tests hold that rule against a fixture daemon. Nor does one hold what a saved pair
+//! answers behind a store that was put back from a copy, since no step puts one back; the daemon's `store_put_back` tests
+//! hold this build to what the contract says of it.
 //!
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
 //! of a workspace it mapped under the alias that reaches it, or state in whose name a memory is written and who alone

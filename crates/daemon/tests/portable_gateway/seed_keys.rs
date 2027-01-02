@@ -64,15 +64,27 @@ async fn a_name_is_one_record_across_host_sessions() {
             memory,
             writer: "p-1",
         };
+        let ahead = Written {
+            revision: second.revision + 1,
+            ..second.clone()
+        };
+        // A change of a revision that does not stand is refused, as one that was decided ahead of a way back can be.
+        let another = Err(SeedError::Rejected(
+            "invalid: revision_not_advanced".to_owned(),
+        ));
+        let correct_ahead = SeedStatement::Correct {
+            predecessor: &ahead,
+            memory: SeedMemory::tool("DECISION", "corrected"),
+            writer: "p-1",
+        };
+        for change in [correct_ahead, retire(&ahead)] {
+            assert_eq!(send("s-1", &change).await, another, "{standing:?}");
+        }
         let retired = send("s-1", &retire(&second)).await;
         assert_eq!(retired.as_ref(), Ok(&second), "{standing:?}");
         let tip = daemon.tip().await;
         assert_eq!(send("s-2", &correct).await, retired, "{standing:?}");
         assert_eq!(send("s-2", &retire(&second)).await, retired, "{standing:?}");
-        let ahead = Written {
-            revision: second.revision + 1,
-            ..second.clone()
-        };
         let not_found = Err(SeedError::Rejected("invalid: not_found".to_owned()));
         assert_eq!(
             send("s-2", &retire(&ahead)).await,

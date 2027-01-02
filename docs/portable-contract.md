@@ -1307,8 +1307,23 @@ content, source kind and lineage: any two Reads that answer `content` under the 
 `lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
 secrets in it. Under version 2 the pair names one `scope`, one `author` and one `applies_to` as well. The label is no
 part of this: it is current as of each answer. A store restored from a
-backup is outside both versions: a pair saved ahead of the restore can then answer `content` with another text, and no
-answer tells a host of the restore.
+backup is outside both versions, but for what the default branch's build keeps there under either version: a pair of
+`memory` that was saved ahead of the restore names no later text. A Read of it answers `content` where the restored store
+holds the record at that revision, `changed` where it holds it at another, and `missing` where it holds no such record.
+That build's store sees by its own file that it was restored, as it does where it was copied to another disk, and from
+then on gives every next revision, a first one too, above a number that it draws. Four cases stay outside, and there the
+pair can answer `content` with another text:
+
+- A restore that leaves the store's file the same file, as a copy written over the files in place or a snapshot of a whole
+  disk, until an operator runs `eidnara-host store-was-put-back`.
+- A build ahead of this rule that runs on the restored store.
+- An import, which keeps the revisions of its file. It also keeps the pair where it stores the record under another
+  `author` or for another person than the store held ahead of the restore.
+- A number that the draw meets again. It is one of about 2^43, so for a saved pair and each revision that its record is
+  given behind the restore the chance is about 1 in 8.8 × 10^12.
+
+No answer tells a host of the restore, though a next revision far above the last one can show it. Clients copy the
+returned number and compare it only for equality.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
 out, with no record from below the limit in its place, and its source reports `partial` with `read_interrupted`,

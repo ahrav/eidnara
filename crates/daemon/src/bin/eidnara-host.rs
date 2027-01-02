@@ -426,6 +426,8 @@ enum Command {
         manifest: PathBuf,
         campaign: PathBuf,
     },
+    /// Has the store draw the floor of its revisions at the daemon's next start.
+    StoreWasPutBack,
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
@@ -1462,6 +1464,9 @@ usage: eidnara-host <command>
        that an earlier import stored under a name; a correction of such a memory whose lineage is not
        eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
        author though the file gives it one)
+  store-was-put-back
+      (with the daemon stopped, behind a copy that was written over the store's files or a snapshot of the
+       whole disk that was rolled back; the daemon sees every other way back by itself)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1650,6 +1655,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             payload_manifest_digest,
         }),
         "serve" => Ok(Command::Serve),
+        "store-was-put-back" => Ok(Command::StoreWasPutBack),
         other => Err(refusal("unknown command", other)),
     }
 }
@@ -2764,6 +2770,15 @@ fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
             1
         }
     }
+}
+
+fn store_was_put_back() -> i32 {
+    let home = host_runtime::data_dir_path(None).map_err(std::io::Error::other);
+    let told = home.and_then(|home| kernel::tell_put_back(&home.join("eidnara/context/kernel")));
+    if let Err(reason) = &told {
+        errln!("eidnara-host: the store could not be told: {reason}");
+    }
+    told.is_err().into()
 }
 
 /// The validation confirms that the generation was staged by this release for this target. The error names the
@@ -4054,6 +4069,7 @@ fn real_main() -> i32 {
         Command::InstallSearchAdmission { manifest, campaign } => {
             install_search_admission(&manifest, &campaign)
         }
+        Command::StoreWasPutBack => store_was_put_back(),
         Command::Search(operation) => search_lifecycle(&operation),
         Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
             gateway_serve(scan_bound, tools.as_ref())

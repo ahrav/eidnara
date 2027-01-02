@@ -176,9 +176,10 @@ impl Envelope<'_> {
 
     fn insert_decision_inner(
         &mut self,
-        spec: DecisionSpec,
+        mut spec: DecisionSpec,
         attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
+        spec.source_revision = self.above_floor(&spec.domain_id, spec.source_revision);
         let mut spec = RedactedDecision::new(spec, attribution)?;
         spec.sensitivity =
             cited_class(self.tx, &spec.evidence_id, &spec.scope_id, spec.sensitivity)?;
@@ -400,11 +401,14 @@ impl Envelope<'_> {
     pub(crate) fn correct_decision_inner(
         &mut self,
         replaced_object_id: &str,
-        replacement: DecisionSpec,
+        mut replacement: DecisionSpec,
         attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
         let replaced_object_id = identity_field(replaced_object_id)?;
         let old = load_live_typed_object(self.tx, &replaced_object_id.text, "decision")?;
+        let sent = replacement.source_revision;
+        let stored = self.behind(&old.domain_id, old.source_revision, sent);
+        replacement.source_revision = stored.ok_or(KernelError::InvalidInput)?;
         let old_scope = stored_scope(self.tx, "decisions", &old.object_id)?;
         let granted_before = self.subject_grants_authority(Some(&replaced_object_id.text))?;
         let mut replacement = RedactedDecision::new(replacement, attribution)?;

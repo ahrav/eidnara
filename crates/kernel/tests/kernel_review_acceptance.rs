@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
-const DOMAIN: &str = "domain";
+const DOMAIN: &str = "memory";
 const SCOPE: &str = "project:a";
 const PROJECT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const OTHER_PROJECT: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -1366,14 +1366,55 @@ fn an_approval_is_not_revised_into_model_written_text() {
     assert_eq!(fixture.store.tip().unwrap(), tip);
 }
 
+/// The settlement of a revise names the revision at which its successor is stored, also in a store that was put back from a
+/// copy, where that is above the floor.
+#[test]
+fn a_revise_in_a_store_that_was_put_back_settles_at_the_stored_revision() {
+    let mut fixture = Fixture::open();
+    let descriptor =
+        fixture.decision_admitted("decision-a", "architecture", admission("decision-a"), 1);
+    let root = fixture._directory.path().to_owned();
+    let aside = tempfile::tempdir().unwrap();
+    fixture.store = KernelStore::open(aside.path()).unwrap();
+    kernel::tell_put_back(&root).unwrap();
+    fixture.store = KernelStore::open(&root).unwrap();
+    let floor = fixture.store.revision_floor();
+    assert!(floor > 1);
+    let staged = fixture.propose_over(
+        "job-1",
+        ProposalAction::Revise,
+        "decision-a",
+        &descriptor,
+        Some("rewritten"),
+    );
+    let outcome = fixture.accept("caller", &staged).unwrap();
+    let SettlementEffect::Revised {
+        object_id,
+        source_revision,
+        ..
+    } = &outcome.settlement.effect
+    else {
+        panic!("{:?}", outcome.settlement.effect)
+    };
+    assert_eq!(*source_revision, floor + 1);
+    assert_eq!(fixture.state(object_id).object.source_revision, floor + 1);
+}
+
+/// The last revision that a memory's reader can be given, and the last one of a store.
 #[test]
 fn a_revise_of_a_target_at_the_last_source_revision_refuses_and_writes_nothing() {
+    for last in [(1 << 53) - 1, i64::MAX] {
+        refuses_a_revise_behind(last);
+    }
+}
+
+fn refuses_a_revise_behind(last: i64) {
     let fixture = Fixture::open();
     let descriptor = fixture.decision_admitted(
         "decision-last",
         "architecture",
         admission("decision-last"),
-        i64::MAX,
+        last,
     );
     let staged = fixture.propose(
         "job-1",
@@ -1386,7 +1427,7 @@ fn a_revise_of_a_target_at_the_last_source_revision_refuses_and_writes_nothing()
             id: descriptor.0.clone(),
             revision: "1".to_string(),
             owner_id: Some("decision-last".to_string()),
-            owner_revision: Some(i64::MAX.to_string()),
+            owner_revision: Some(last.to_string()),
         }],
     );
     let tip = fixture.store.tip().unwrap();

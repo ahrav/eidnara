@@ -644,6 +644,13 @@ fn open_failure_line(
 async fn open_once(root: PathBuf) -> Result<(KernelStore, archive::Archives), KernelError> {
     let open = move || {
         let store = KernelStore::open(&root)?;
+        if !store.names_its_file() {
+            reportln!(
+                "daemon: the record beside {:?} could not be written; where the store was put back from a copy, each start \
+                 gives its next revisions above another number",
+                root.join("kernel.sqlite")
+            );
+        }
         let archives = archive::load(&store, "")?;
         Ok((store, archives))
     };

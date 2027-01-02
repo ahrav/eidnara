@@ -386,6 +386,8 @@ pub struct Envelope<'tx> {
     /// The store of a preview, whose answer from a stored receipt acknowledges that receipt's commit; a commit
     /// acknowledges by its own receipt.
     previewed: Option<&'tx KernelStore>,
+    /// What [`KernelStore::revision_floor`] answers, or 0 where the commit keeps the revisions that it is given.
+    pub(super) revision_floor: i64,
 }
 
 impl Envelope<'_> {
@@ -2311,6 +2313,7 @@ fn commit_prepared_with_writer(
         receipt_redaction: None,
         poisoned: None,
         previewed: None,
+        revision_floor: store.revision_floor(),
     };
     let result = operation(&mut envelope)?;
     if let Some(error) = envelope.poisoned {
@@ -3118,6 +3121,7 @@ impl<'tx> Preview<'tx> {
                 receipt_redaction: None,
                 poisoned: None,
                 previewed: Some(store),
+                revision_floor: store.revision_floor(),
             },
         }
     }
