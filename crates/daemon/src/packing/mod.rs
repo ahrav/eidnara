@@ -899,6 +899,7 @@ mod tests {
             object_id: content.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         });
         let count = |text: &str| usize::from(text.ends_with("kept\n"));
@@ -918,6 +919,7 @@ mod tests {
             object_id: "o".to_owned(),
             category: "decision".to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.clone(),
         });
         assert_eq!(line.matches('x').count(), 64 * 1024);

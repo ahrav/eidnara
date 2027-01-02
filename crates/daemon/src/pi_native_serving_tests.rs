@@ -1701,7 +1701,7 @@ async fn a_statement_with_a_lead_takes_one_mark_ahead_of_both_of_its_spans() {
             (
                 "mem-dated",
                 "2",
-                format!(" [{}]", written.format("%Y-%m-%dT%H:%MZ")),
+                format!(" [recorded {}]", written.format("%Y-%m-%dT%H:%MZ")),
                 "Asked about tags […] Yes, always.",
             ),
             (
@@ -3099,13 +3099,22 @@ async fn a_statement_is_left_out_until_a_fold_finds_its_message_gone() {
     assert_eq!(OwnSession::shown(&back, 5), NOWHERE);
 }
 
-/// A block that lists a file gives the minute of another session's statement and none to the session's own statement that a
-/// fold brought in: the session knows when it was made.
+/// The session's own statement that a fold brought in gives when it was said, as that of another session does: the later
+/// one of the two is then known. One whose record holds no such time gives none, and no time of its recording where the
+/// block lists a file either.
 #[tokio::test(flavor = "current_thread")]
-async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates_the_others() {
+async fn an_own_statement_in_the_block_gives_when_it_was_said() {
     let s = OwnSession::new().await;
-    s.state(99, json!({ "session": "another", "message": "m1" }));
-    s.state(1, OwnSession::said_in(1));
+    // 2026-03-01T09:30Z, and ten minutes later.
+    let said = |mut record: Value, minutes: i64| {
+        record["source"] = json!("memory_capture");
+        record["said_at_ms"] = json!(1_772_357_400_000 + minutes * 60_000);
+        record
+    };
+    let another = json!({ "session": "another", "message": "m1" });
+    s.state(99, said(another, 0));
+    s.state(1, said(OwnSession::said_in(1), 10));
+    s.state(2, OwnSession::said_in(2));
     s.0.use_file("another", "docs/release-notes.md", 1_000);
     let canonical_memory::CanonicalMemoryRead::Available(common) = s.common() else {
         panic!("a withheld read");
@@ -3118,7 +3127,7 @@ async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates
         4_000.0,
         &common,
         &canonical_memory::Stood {
-            ids: vec![OwnSession::id(1)],
+            ids: vec![OwnSession::id(1), OwnSession::id(2)],
             lines: Vec::new(),
         },
         None,
@@ -3130,10 +3139,10 @@ async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates
         let mut lines = block.lines().filter_map(|line| line.strip_suffix(&text));
         lines.next().unwrap().to_owned()
     };
-    assert_eq!(of(1), OwnSession::id(1));
-    let opens = format!("{} [", OwnSession::id(99));
-    assert!(of(99).starts_with(&opens), "{block}");
-    assert!(of(99).ends_with("Z]"), "{block}");
+    let id = OwnSession::id;
+    assert_eq!(of(2), id(2));
+    assert_eq!(of(99), format!("{} [2026-03-01T09:30Z]", id(99)));
+    assert_eq!(of(1), format!("{} [2026-03-01T09:40Z]", id(1)));
 }
 
 /// A statement in the block is read as any other from then on: withdrawn, it goes with the next pass and by one more m0.
@@ -4060,7 +4069,7 @@ async fn own_statements_that_m0_has_no_room_for_are_told_as_left_out_for_room() 
 /// where it was the only one and the block has none of them.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_past_its_quarter_is_told_as_left_out_for_room() {
-    let mut s = OwnSession::with_budget(120.0).await;
+    let mut s = OwnSession::with_budget(180.0).await;
     canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
     s.state(201, json!({ "session": "another", "message": "m1" }));
     for turn in 1..=4 {
@@ -4091,7 +4100,7 @@ async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
         principal: Some("Alice Example".to_owned()),
         session: session.to_owned(),
         config: DaemonConfig {
-            memory_budget_tokens: 100.0,
+            memory_budget_tokens: 160.0,
             ..default_test_config()
         },
         ..s.bound.clone()
@@ -4149,7 +4158,7 @@ async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_line_names_no_entry_of_another_reader() {
     let config = DaemonConfig {
-        memory_budget_tokens: 100.0,
+        memory_budget_tokens: 160.0,
         ..native_config_with_a_live_chain()
     };
     let s = NativeMemory::new(config.clone()).await;

@@ -31,6 +31,7 @@ use crate::memory_render::{
     is_positive_memory_category, keeps_supplied_order, render_memory_line,
 };
 use crate::named_files::changes::PassWait;
+use crate::named_files::{date_statements, gives_when_said};
 use crate::served_text::{serve, served};
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
@@ -45,6 +46,9 @@ pub struct CanonicalMemory {
     /// the value it replaced. The block shows it behind the line's handle and ahead of the colon. Empty where the daemon
     /// says nothing.
     pub mark: String,
+    /// When the user said the statement of the line, in milliseconds of the clock that stamped the message, where its record
+    /// holds that. The lines of one category stand in this order.
+    pub said_at_ms: Option<i64>,
     /// The line's text behind its handle and its mark. For a fact and for work in progress it is the decision
     /// summary as served, behind the principal's mark where the stored `applies_to` names one. Every
     /// other line, such as a file's, has no handle and holds a text of the daemon's.
@@ -147,7 +151,7 @@ fn proven_content(content: &str) -> &str {
     while let Some((rest, minute)) = line
         .strip_suffix(']')
         .and_then(|rest| rest.rsplit_once(" ["))
-        && crate::named_files::is_recorded_minute(minute)
+        && crate::named_files::is_statement_time(minute)
     {
         line = rest;
     }
@@ -169,6 +173,8 @@ pub struct CanonicalMemorySnapshot {
     /// Whether the read's caps left out a memory that the session could receive. `truncated` also
     /// covers the records of the files that the block names.
     lacks_memories: bool,
+    /// Whether the read found a file to list. Each statement of the block then gives its time, whatever room that takes.
+    lists_files: bool,
     rows: Vec<CanonicalMemory>,
     /// How the block's lines that stand for a stored object open: the
     /// handle the trim that chose `rows` charged.
@@ -284,6 +290,10 @@ impl CanonicalMemorySnapshot {
             .chain(in_sections(SECTIONS_AFTER_FACTS))
         {
             row.category.hash(&mut hasher);
+            // The time orders the line in its category, and no byte of the line need show it.
+            if let Some(said_at_ms) = row.said_at_ms {
+                said_at_ms.hash(&mut hasher);
+            }
             // A numbered line's id and its text enter as two fields, so an
             // id that holds the separator cannot pass for another row's id
             // and text: the id orders the line and the text is what renders.
@@ -309,6 +319,7 @@ impl CanonicalMemorySnapshot {
             known_as_of,
             truncated,
             lacks_memories: truncated,
+            lists_files: false,
             rows,
             row_handle,
             revision: hasher.finish(),
@@ -430,6 +441,7 @@ impl CanonicalMemorySnapshot {
     pub(crate) fn rendering_as(mut self, other: &Self) -> Self {
         self.inventory = other.inventory.clone();
         self.shown = other.shown.clone();
+        self.lists_files = other.lists_files;
         self.incarnation = other.incarnation;
         self
     }
@@ -461,7 +473,7 @@ impl CanonicalMemorySnapshot {
         let stated = own.rows.iter().filter(is_lasting);
         let lasting = stated.clone().chain(self.rows.iter().filter(is_lasting));
         let mut block = fitted(
-            (self.known_as_of, self.truncated),
+            (self.known_as_of, self.truncated, self.lists_files),
             [
                 of(crate::memory_render::UNREAD_DOCS_SECTION),
                 of(crate::memory_render::NAMED_FILES_SECTION),
@@ -891,7 +903,6 @@ fn read_at_tip(
         show_leads(&mut response);
         let mut files = Vec::new();
         let mut unlisted = Vec::new();
-        let mut statements = Vec::new();
         let mut unread = Vec::new();
         let lacks_memories = response.truncated;
         if let Some(history_wait) = history_wait {
@@ -904,18 +915,14 @@ fn read_at_tip(
             )?;
             // The flag covers both reads the composition selects from.
             response.truncated |= cut_short;
-            // A read that finds a file to list dates the user's statements,
-            // before the budget trims its lines, so a reader can order a
-            // statement and a file's last change.
-            if !lines.is_empty() {
-                statements = crate::named_files::user_statements(&response);
-            }
             files = lines;
             unlisted = others;
             unread = crate::unread_docs::lines(&store, project, target, kept, history_wait)?;
         }
         show_contests(&store, project, &mut response, None)?;
-        crate::named_files::date_statements(&store, &mut response, &statements)?;
+        if !files.is_empty() {
+            crate::named_files::date_recordings(&store, &mut response)?;
+        }
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
         #[cfg(test)]
         run_read_cut("marks");
@@ -952,10 +959,10 @@ pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
 /// What the first fit of a session's own statements may take. That fit charges the frame to their share; the frame's
-/// sentence on a disagreement comes on top, so it takes none of their room.
+/// sentences on a disagreement and on the order come on top, so they take none of their room.
 fn own_statements_budget(budget: f64) -> f64 {
-    let sentence = crate::memory_render::DISAGREEMENT_SENTENCE;
-    budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(sentence) as f64
+    let sentences = crate::memory_render::SENTENCES_BEHIND_FIRST;
+    budget * OWN_STATEMENTS_SHARE + crate::token_cache::cached_estimate_tokens(sentences) as f64
 }
 
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
@@ -1210,6 +1217,7 @@ fn told_changes(
             object_id,
             category: CHANGED_SINCE_STATED_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content,
         }));
     }
@@ -1404,7 +1412,8 @@ fn own_message(rationale: &str, session_id: &str) -> Option<String> {
 /// each with its decision row as stored: the project's memory at the tip, read for no session so
 /// the newest session's own rows are among them, trimmed to `memory_budget_tokens`, without the
 /// `NAMED_FILES` lines. A row's content and mark are those of its delivered line, with the lead and
-/// the contest the statement carries; the decision row keeps its own text and rationale, which a writer rewrites.
+/// the contest the statement carries and without the time at which the user said it, which goes with the room of the
+/// block; the decision row keeps its own text and rationale, which a writer rewrites.
 pub(crate) fn delivered_rows(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1435,7 +1444,12 @@ pub(crate) fn delivered_rows(
     Ok(snapshot
         .rows()
         .iter()
-        .filter_map(|row| Some((row.clone(), stored.get(&row.object_id)?.clone())))
+        .filter_map(|row| {
+            let mut row = row.clone();
+            clear_time(&mut row);
+            let decision = stored.get(&row.object_id)?.clone();
+            Some((row, decision))
+        })
         .collect())
 }
 
@@ -1492,9 +1506,8 @@ pub(crate) fn lasting_rows(
         (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
     )?;
     show_leads(&mut response);
-    let statements = crate::named_files::user_statements(&response);
     show_contests(store, project, &mut response, None)?;
-    crate::named_files::date_statements(store, &mut response, &statements)?;
+    crate::named_files::date_recordings(store, &mut response)?;
     let snapshot = injectable_snapshot_with(
         response,
         vec![],
@@ -2318,6 +2331,9 @@ fn injectable_snapshot_with(
                 decision.decision_kind.clone()
             },
             mark: mark.map_or_else(String::new, |mark| served(mark).into_owned()),
+            said_at_ms: crate::memory_capture::is_user_statement(&row.object, decision)
+                .then(|| crate::memory_capture::said_at(decision))
+                .flatten(),
             // Ahead of the budget, of the cap of a line and of its escaping.
             content: principal_marked(decision),
         };
@@ -2336,21 +2352,19 @@ fn injectable_snapshot_with(
         current_work.into_iter().map(|(_, memory)| memory).collect();
     let lasting = crate::block_order::order(lasting, marks);
     fitted(
-        (known_as_of, truncated),
+        (known_as_of, truncated, !named_files.is_empty()),
         [unread_docs, named_files, lasting, current_work, Vec::new()],
         memory_budget_tokens,
         row_handle,
     )
 }
 
-/// The snapshot of the rows that [`injectable_snapshot_with`] trims, each kind in its order. `told` has the lines of an
-/// earlier trim of them that tell what it left out, and the block tells of that still.
-fn fitted(
-    (known_as_of, truncated): (i64, bool),
-    [unread_docs, named_files, lasting, current_work, told]: [Vec<CanonicalMemory>; 5],
+/// The rows that the budget holds of those of a block, each kind in its order, with the lines that tell what is left out.
+fn trimmed(
+    [unread_docs, named_files, lasting, current_work, told]: [&[CanonicalMemory]; 5],
     memory_budget_tokens: f64,
     row_handle: RowHandle,
-) -> CanonicalMemorySnapshot {
+) -> Vec<CanonicalMemory> {
     let estimate = crate::token_cache::cached_estimate_tokens;
     let also = also_in_memory_rows(true, true);
     /// The kinds of row a trim left out of the block.
@@ -2360,10 +2374,10 @@ fn fitted(
     }
     let trim = |budget: f64| {
         let rows = trim_block_charging(
-            &unread_docs,
-            &named_files,
-            &lasting,
-            &current_work,
+            unread_docs,
+            named_files,
+            lasting,
+            current_work,
             budget,
             estimate,
             row_handle,
@@ -2405,6 +2419,75 @@ fn fitted(
             ));
         }
     }
+    rows
+}
+
+/// Takes the time at which the user said it off a line.
+fn clear_time(line: &mut CanonicalMemory) {
+    if gives_when_said(&line.mark) {
+        line.mark.clear();
+    }
+}
+
+/// The snapshot of the rows that [`injectable_snapshot_with`] trims, each kind in its order. `told` has the lines of an
+/// earlier trim of them that tell what it left out, and the block tells of that still.
+///
+/// The statements give when the user said them where each line that finds room without these times finds it with them, so no
+/// line gives way to a time. Where the read `lists_files` they give them in any case, for a reader to compare with a file.
+fn fitted(
+    (known_as_of, truncated, lists_files): (i64, bool, bool),
+    [
+        unread_docs,
+        named_files,
+        mut lasting,
+        mut current_work,
+        told,
+    ]: [Vec<CanonicalMemory>; 5],
+    memory_budget_tokens: f64,
+    row_handle: RowHandle,
+) -> CanonicalMemorySnapshot {
+    let gives_times =
+        |rows: &[CanonicalMemory]| (rows.iter()).any(|row| gives_when_said(&row.mark));
+    // The budget of a block whose last line ends with the sentence on the times.
+    let less_sentence = || {
+        let sentence = format!(" {}", crate::memory_render::TIMES_SENTENCE);
+        memory_budget_tokens - crate::token_cache::cached_estimate_tokens(&sentence) as f64
+    };
+    (lasting.iter_mut().chain(&mut current_work)).for_each(clear_time);
+    let mut budget = memory_budget_tokens;
+    if lists_files {
+        date_statements(lasting.iter_mut().chain(&mut current_work));
+        if gives_times(&lasting) || gives_times(&current_work) {
+            budget = less_sentence();
+        }
+    }
+    let kinds = [
+        &*unread_docs,
+        &*named_files,
+        &*lasting,
+        &*current_work,
+        &*told,
+    ];
+    let mut rows = trimmed(kinds, budget, row_handle);
+    if !lists_files {
+        // The lines that found room are trimmed once more with their times.
+        let mut dated = rows.clone();
+        date_statements(dated.iter_mut());
+        if gives_times(&dated) {
+            let of = |is_of: &dyn Fn(&str) -> bool| -> Vec<_> {
+                let rows = dated.iter().filter(|row| is_of(&row.category));
+                rows.cloned().collect()
+            };
+            let facts = of(&is_positive_memory_category);
+            let [work, told] = [CURRENT_WORK_SECTION, ALSO_IN_MEMORY_SECTION]
+                .map(|section| of(&|category| category == section));
+            let kinds = [&*unread_docs, &[], &*facts, &*work, &*told];
+            let again = trimmed(kinds, less_sentence(), row_handle);
+            if (again.iter().map(|row| &row.object_id)).eq(rows.iter().map(|row| &row.object_id)) {
+                rows = again;
+            }
+        }
+    }
     // The read shows each line it handed to the trim, and the inventory lists each line the trim
     // kept for a stored object.
     let handed = named_files.iter().chain(&lasting).chain(&current_work);
@@ -2418,6 +2501,7 @@ fn fitted(
         CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
             .with_inventory(inventory);
     snapshot.shown = shown;
+    snapshot.lists_files = lists_files;
     let entries = lasting.into_iter().chain(current_work);
     snapshot.candidates = Arc::new(Candidates {
         taken_up: entries.map(|entry| entry.object_id).collect(),
@@ -2479,6 +2563,7 @@ mod tests {
                 object_id: id.to_owned(),
                 category: category.to_owned(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: content.to_owned(),
             };
             let rule = row("mem_1", "PROJECT_RULES", "a rule");
@@ -2802,12 +2887,14 @@ mod tests {
                 object_id: "mem_2".to_owned(),
                 category: "PROJECT_RULES".to_owned(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: "Use pnpm.".to_owned(),
             },
             CanonicalMemory {
                 object_id: "mem_1".to_owned(),
                 category: "NAMING".to_owned(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: "Name modules in snake_case.".to_owned(),
             },
         ];
@@ -2843,6 +2930,7 @@ mod tests {
             object_id: object_id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         };
         let one = vec![row("rule: old", "value")];
@@ -2874,6 +2962,7 @@ mod tests {
             object_id: id.to_owned(),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Use pnpm.".to_owned(),
         };
         let revision = |rows: Vec<CanonicalMemory>, handle| {
@@ -2905,6 +2994,7 @@ mod tests {
             object_id: "nfu_1".to_owned(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: "docs/guide.md (used once)".to_owned(),
         };
         assert_ne!(
@@ -3336,7 +3426,7 @@ mod tests {
             (row, decision)
         };
         let project = project("/work/app");
-        // A read marks the replacements, then dates the statements, as a pass does.
+        // A read marks the replacements, then gives when the others were recorded, as a pass does.
         let marks = || {
             let (rows, decisions): (Vec<_>, Vec<_>) = [written, past]
                 .into_iter()
@@ -3353,9 +3443,8 @@ mod tests {
                 })
                 .unzip();
             let mut read = response(rows, decisions);
-            let statements = crate::named_files::user_statements(&read);
             show_contests(&store, &project, &mut read, None).unwrap();
-            crate::named_files::date_statements(&store, &mut read, &statements).unwrap();
+            crate::named_files::date_recordings(&store, &mut read).unwrap();
             read.line_marks
         };
         let before = marks();
@@ -3377,10 +3466,137 @@ mod tests {
             .strip_prefix(" [")
             .and_then(|rest| rest.strip_suffix(']'));
         assert!(
-            minute.is_some_and(crate::named_files::is_recorded_minute),
+            minute.is_some_and(crate::named_files::is_statement_time),
             "{dated}"
         );
         assert_eq!(before.get(&format!("stated-{past}")), None);
+    }
+
+    // 2026-03-01T09:30Z.
+    const MORNING: i64 = 1_772_357_400_000;
+
+    /// A statement of the user as capture stores it, said `at` by its record or at no time that the record holds.
+    fn said(object_id: &str, text: &str, at: Option<i64>) -> (VisibleRow, DecisionRow) {
+        let (mut row, mut decision) = rule(object_id, &format!("User stated: {text}"));
+        row.object.source_id = "memory_capture".to_owned();
+        let mut record = serde_json::json!({
+            "source": "memory_capture", "session": "s", "message": "m"
+        });
+        if let Some(at) = at {
+            record["said_at_ms"] = serde_json::json!(at);
+        }
+        decision.payload.rationale = record.to_string();
+        (row, decision)
+    }
+
+    /// A statement gives the time of its newest saying on record, to the minute, and to the second where another line of
+    /// the block has the same minute. None is given where the record of that saying holds no time or one past the year
+    /// 9999, for another writer's row, and for a quotation under another label. A mark that stands stays alone.
+    #[test]
+    fn a_statement_gives_when_the_user_said_it_last() {
+        const HOUR: i64 = 3_600_000;
+        let again = |id: &str, at: Option<i64>| {
+            let (row, mut decision) = said(id, "S.", Some(MORNING));
+            let (_, repeat) = said(id, "S.", at);
+            let of = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+            let mut record = of(&decision.payload.rationale);
+            record["stated_again"] = of(&repeat.payload.rationale);
+            decision.payload.rationale = record.to_string();
+            (row, decision)
+        };
+        let at = |later: i64| Some(MORNING + later);
+        let mut relayed = said("relayed", "S.", at(0));
+        relayed.1.payload.summary = "Relayed text: S.".to_owned();
+        let mut agents = said("agents", "S.", at(0));
+        agents.0.object.source_id = "eidnara_memory".to_owned();
+        let contested = " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"x\")";
+        let stored = [
+            (said("once", "S.", at(0)), " [2026-03-01T09:30Z]"),
+            (again("again", at(HOUR)), " [2026-03-01T10:30Z]"),
+            (again("again-untimed", None), ""),
+            (
+                said("first", "S.", at(2 * HOUR + 31_551)),
+                " [2026-03-01T11:30:31Z]",
+            ),
+            (
+                said("second", "S.", at(2 * HOUR + 37_104)),
+                " [2026-03-01T11:30:37Z]",
+            ),
+            (said("untimed", "S.", None), ""),
+            (said("far", "S.", Some(i64::MAX)), ""),
+            (relayed, ""),
+            (agents, ""),
+            (said("contested", "S.", at(0)), contested),
+        ];
+        let expected: HashMap<_, _> = (stored.iter())
+            .map(|((row, _), mark)| (row.object.object_id.clone(), (*mark).to_owned()))
+            .collect();
+        let stored = stored.map(|(stored, _)| stored);
+        let marks = [("contested", contested)];
+        let snapshot = marked_snapshot(&stored, &marks, UNBOUNDED, RowHandle::ObjectId);
+        let shown: HashMap<_, _> = (snapshot.rows().iter())
+            .map(|row| (row.object_id.clone(), row.mark.clone()))
+            .collect();
+        assert_eq!(shown, expected);
+    }
+
+    /// No line gives way to a time: under every budget the block holds the lines that it holds where no record has a time.
+    /// Each of its statements gives its time or none does, and what the block writes is within the budget. A block that
+    /// lists a file gives the times under every budget, and lines give way to them.
+    #[test]
+    fn the_times_stand_where_every_line_has_room_with_them() {
+        let entries = |at: fn(i64) -> Option<i64>| -> Vec<_> {
+            let statement = |n: i64| {
+                let text = format!(
+                    "The module {n:02} logs to a file{}.",
+                    " of its own".repeat(n as usize % 4)
+                );
+                said(&format!("mem_{n:02}"), &text, at(n))
+            };
+            (0..24).rev().map(statement).collect()
+        };
+        let timed = entries(|n| Some(MORNING + n * 86_400_000));
+        let untimed = entries(|_| None);
+        let file = || CanonicalMemory {
+            object_id: "nfu_guide".to_string(),
+            category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
+            mark: String::new(),
+            said_at_ms: None,
+            content: format!("docs/guide.md (used{}", crate::named_files::CHARGED_CLAUSE),
+        };
+        let read = |stored: &[(VisibleRow, DecisionRow)], files: Vec<_>, budget| {
+            let (rows, decisions) = stored.iter().cloned().unzip();
+            let none = HashMap::new();
+            super::injectable_snapshot(response(rows, decisions), files, &none, budget)
+        };
+        let statements = |snapshot: &CanonicalMemorySnapshot| -> Vec<(String, bool)> {
+            let facts = (snapshot.rows().iter()).filter(|row| row.category == "PROJECT_RULES");
+            facts
+                .map(|row| (row.object_id.clone(), !row.mark.is_empty()))
+                .collect()
+        };
+        let (mut with, mut without, mut gave_way) = (0, 0, 0);
+        for budget in (100..1_200).step_by(3).map(f64::from) {
+            let [snapshot, plain] = [&timed, &untimed].map(|stored| read(stored, vec![], budget));
+            assert_eq!(snapshot.served_ids(), plain.served_ids(), "{budget}");
+            assert!(block_tokens(&snapshot) as f64 <= budget, "{budget}");
+            let lines = statements(&snapshot);
+            let dated = lines.iter().filter(|(_, is_dated)| *is_dated).count();
+            assert!(dated == 0 || dated == lines.len(), "{budget}: {lines:?}");
+            with += usize::from(dated > 0);
+            without += usize::from(dated == 0 && !lines.is_empty());
+
+            let listing = read(&timed, vec![file()], budget);
+            let lines = statements(&listing);
+            assert!(lines.iter().all(|(_, is_dated)| *is_dated), "{budget}");
+            assert!(block_tokens(&listing) as f64 <= budget, "{budget}");
+            let plain = read(&untimed, vec![file()], budget);
+            gave_way += usize::from(lines.len() < statements(&plain).len());
+        }
+        assert!(
+            with > 20 && without > 20 && gave_way > 20,
+            "{with} {without} {gave_way}"
+        );
     }
 
     /// If the commit-time read fails, `show_contests` returns
@@ -3569,6 +3785,7 @@ mod tests {
                 object_id: "rule".to_string(),
                 category: "PROJECT_RULES".to_string(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: "Keep the public contract.".to_string(),
             }]
         );
@@ -3581,6 +3798,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let first = CanonicalMemorySnapshot::new(
@@ -3851,12 +4069,14 @@ mod tests {
             object_id: object_id.to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let rule = CanonicalMemory {
             object_id: "rule".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Keep the public contract.".to_string(),
         };
         let files = [
@@ -3890,6 +4110,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: CURRENT_WORK_SECTION.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "an open request".to_string(),
         };
         let files_first = vec![files[0].clone(), files[1].clone(), work("w1"), work("w2")];
@@ -3915,12 +4136,14 @@ mod tests {
             object_id: object_id.to_string(),
             category: CURRENT_WORK_SECTION.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let rule = CanonicalMemory {
             object_id: "rule".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Keep the public contract.".to_string(),
         };
         let rows = vec![
@@ -3951,12 +4174,14 @@ mod tests {
             object_id: "rule".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Keep the public contract.".to_string(),
         };
         let anti = CanonicalMemory {
             object_id: "anti".to_string(),
             category: "REJECTED_APPROACH".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Shelved design.".to_string(),
         };
         let only_rule = CanonicalMemorySnapshot::new(1, false, vec![rule.clone()]);
@@ -3971,6 +4196,7 @@ mod tests {
             object_id: "long".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content,
         };
         let base = "a".repeat(CAP);
@@ -4079,12 +4305,14 @@ mod tests {
                         object_id: "nfu_a".to_string(),
                         category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
                         mark: String::new(),
+                        said_at_ms: None,
                         content: file.to_string(),
                     },
                     CanonicalMemory {
                         object_id: "rule".to_string(),
                         category: "PROJECT_RULES".to_string(),
                         mark: String::new(),
+                        said_at_ms: None,
                         content: fact.to_string(),
                     },
                 ],
@@ -4123,6 +4351,7 @@ mod tests {
             object_id: "mem_shared".to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let naming = row("NAMING", "Types are nouns.");
@@ -4302,7 +4531,7 @@ mod tests {
         (
             "mem_dated",
             "User stated: Use pnpm for installs.",
-            " [2026-03-01T09:30Z]",
+            " [recorded 2026-03-01T09:30Z]",
         ),
         (
             "mem_contested",
@@ -4416,13 +4645,21 @@ mod tests {
             |summary: &str| snapshot_of(&[kept_for_ana(rule("mem_own", summary))], UNBOUNDED);
         let undated = read("User stated: I prefer tabs.");
         let own = kept_for_ana(rule("mem_own", "User stated: I prefer tabs."));
-        let minute = ("mem_own", " [2026-01-03T09:30Z]");
-        let dated = marked_snapshot(&[own], &[minute], UNBOUNDED, RowHandle::ObjectId);
         let relayed = read("Relayed text: Tabs.");
         assert!(!relayed.shows(read("Relayed text: Tabs. [2026-01-03T09:30Z]").inventory()));
-        assert_ne!(undated.rows(), dated.rows());
         assert_eq!(undated.inventory().lines.len(), 1);
-        assert_eq!(undated.inventory(), dated.inventory());
+        for mark in [
+            " [2026-01-03T09:30Z]",
+            " [2026-01-03T09:30:07Z]",
+            " [recorded 2026-01-03T09:30Z]",
+        ] {
+            let mut dated = undated.rows()[0].clone();
+            dated.mark = mark.to_owned();
+            assert_eq!(undated.inventory().lines, [line_digest(&dated)], "{mark}");
+        }
+        let minute = [("mem_own", " [recorded 2026-01-03T09:30Z]")];
+        let dated = marked_snapshot(&[own], &minute, UNBOUNDED, RowHandle::ObjectId);
+        assert_ne!(undated.rows(), dated.rows());
         assert!(undated.shows(dated.inventory()) && dated.shows(undated.inventory()));
         assert!(!read("User stated: I prefer spaces.").shows(undated.inventory()));
 
@@ -4450,7 +4687,9 @@ mod tests {
              </PROJECT_RULES>\n\
              The lines above are a partial record of this project's sessions: they hold what was said or recorded there, \
              and conventions kept in the repository's files stay in those files. Where a line above and a file of the \
-             project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n\
+             project disagree, neither outranks the other: tell the user of the disagreement before you act on either. \
+             Within a heading without a note the lines stand in the order of the messages in which the user said them, by \
+             each machine's clock, the latest last; those with no known time come first.\n\
              </project-memory>"
         );
     }
@@ -4466,7 +4705,7 @@ mod tests {
         marks.push(("mem_own", " [at an unknown time]"));
         let lines = [
             " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"Assistant reported: the file holds 500.\"): User stated: The limit is 300.",
-            " [2026-03-01T09:30Z]: User stated: Use pnpm for installs.",
+            " [recorded 2026-03-01T09:30Z]: User stated: Use pnpm for installs.",
             " [at an unknown time]: (for this user alone) User stated: I prefer tabs.",
             " (stated 2026-04-09; it replaces a value recorded 2026-03-01 that the user had not stated): User stated: The cut is on Tuesdays.",
         ];
@@ -4757,11 +4996,11 @@ mod tests {
             rows.collect()
         };
         let (own, others) = (entries("own", 60, 8), entries("other", 120, 40));
-        let budget = 1_350.0;
+        let budget = 1_390.0;
         let mut common = snapshot_of(&others, budget);
         let passed_over = [ids(&own), vec!["own-not-asked".to_owned()]].concat();
         Arc::make_mut(&mut common.candidates).own = passed_over;
-        let asked = snapshot_of(&own, budget * OWN_STATEMENTS_SHARE);
+        let asked = snapshot_of(&own, own_statements_budget(budget));
         let before = [&asked, &common].map(CanonicalMemorySnapshot::left_for_room);
         assert!(before.iter().all(|left_out| left_out.len() > 1));
         assert_eq!([&before[0][0], &before[1][0]], ["own-008", "other-040"]);
@@ -4817,6 +5056,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "docs/guide.md (the agent used it in 1 earlier session, last on \
                       2026-03-04; last changed 2026-03-01T09:30Z)"
                 .to_string(),
@@ -5113,6 +5353,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "docs/operations/release-checklist-for-the-billing-service.md (the agent \
                       used it in 3 earlier sessions, last on 2026-03-04; last changed \
                       2026-03-01T09:30Z)"
@@ -5247,6 +5488,7 @@ mod tests {
             object_id: "nfu_guide".to_string(),
             category: crate::memory_render::NAMED_FILES_SECTION.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "docs/guide.md (the agent used it in 1 earlier session, last on \
                       2026-03-04; last changed 2026-03-01T09:30Z)"
                 .to_string(),
@@ -5400,6 +5642,7 @@ mod tests {
             object_id: id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         };
         let files = crate::memory_render::NAMED_FILES_SECTION;
@@ -5469,6 +5712,7 @@ mod tests {
             object_id: id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         };
         let kept = row("PROJECT_RULES", "mem_kept", "Kept.");
@@ -5500,6 +5744,7 @@ mod tests {
             object_id: "urd_notes".to_owned(),
             category: crate::memory_render::UNREAD_DOCS_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: "docs/notes.md (changed 2026-01-02)".to_owned(),
         };
         let snapshot = injectable_snapshot_with(
@@ -5579,6 +5824,7 @@ mod tests {
                 object_id: id.to_owned(),
                 category: category.to_owned(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: "docs/notes.md".to_owned(),
             };
             let file = row(file, crate::memory_render::NAMED_FILES_SECTION);

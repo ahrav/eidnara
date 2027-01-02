@@ -841,6 +841,7 @@ mod trim_memories_tests {
             object_id: format!("{category}-{}", content.len()),
             category: category.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         }
     }
@@ -916,12 +917,13 @@ mod trim_memories_tests {
     fn a_budget_without_room_for_the_whole_closing_line_admits_no_row() {
         let tokens = crate::token_cache::cached_estimate_tokens;
         let first = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
-        let second = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+        let behind = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
         let frame = |line: &str| tokens(&format!("<project-memory>\n{line}\n</project-memory>"));
         let rows = [CanonicalMemory {
             object_id: "mem_1".to_owned(),
             category: "NAMING".to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Name a queue by its topic.".to_owned(),
         }];
         let row = tokens("<NAMING>\n</NAMING>\n") + tokens("mem_1: Name a queue by its topic.\n");
@@ -930,7 +932,7 @@ mod trim_memories_tests {
                 .0
                 .len()
         };
-        let whole = frame(&format!("{first} {second}")) + row;
+        let whole = frame(&format!("{first} {behind}")) + row;
         assert_eq!(admitted(frame(first) + row), 0);
         assert_eq!(admitted(whole - 1), 0);
         assert_eq!(admitted(whole), 1);
@@ -941,6 +943,7 @@ mod trim_memories_tests {
             object_id: format!("work-{id}"),
             category: CURRENT_WORK_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         }
     }
@@ -1038,6 +1041,7 @@ mod trim_memories_tests {
                 // Each line ends with the clause the packer charges, so a
                 // line's charge is the bytes it renders.
                 mark: String::new(),
+                said_at_ms: None,
                 content: format!(
                     "docs/guide-{id}.md (the agent used it in 1 earlier session{}",
                     crate::named_files::CHARGED_CLAUSE
@@ -1128,6 +1132,7 @@ mod trim_memories_tests {
             object_id: "nfu-0".to_owned(),
             category: NAMED_FILES_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: format!("docs/guide.md (use day{clause}"),
         }];
         assert_eq!(tags_free(&(render_memory_line(&short[0]) + "\n")), 24);
@@ -1277,6 +1282,7 @@ mod trim_memories_tests {
             object_id: format!("mem_{}", "0".repeat(32)),
             category: CURRENT_WORK_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: statement,
         };
         let section = |budget: f64| {
@@ -2609,6 +2615,7 @@ mod charged_text_tests {
             object_id: id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         }
     }
@@ -2755,6 +2762,7 @@ mod numbered_block_tests {
             object_id: id(seed),
             category: category.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         }
     }
@@ -2800,6 +2808,7 @@ mod numbered_block_tests {
             object_id: "nfu_1".to_owned(),
             category: NAMED_FILES_SECTION.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: "docs/guide.md (used twice; last commit 2026-03-01T09:30Z)".to_owned(),
         }]
     }
@@ -2910,6 +2919,7 @@ mod numbered_block_tests {
             object_id: format!("{}{n}", "i".repeat(200 * 1024)),
             category: "PROJECT_RULES".to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: format!("rule {n}"),
         };
         let lasting: Vec<CanonicalMemory> = (0..6).map(long).collect();

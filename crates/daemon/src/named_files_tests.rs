@@ -2182,17 +2182,19 @@ async fn an_edit_of_a_listed_file_changes_its_line_and_leaves_the_revision() {
     assert_ne!(removed_revision, revision);
 }
 
-/// A block that lists a file gives the minute each statement of the user was first recorded,
-/// from the commit log. A row of another writer whose text opens the same way, and the facts
-/// of a block that lists no file, stay as stored. The read that serves a summarizer no pass
-/// read serves gives no statement such a time.
+/// Every read gives when the user said a statement, by its record. One whose record holds no such time has none, and in a
+/// block that lists a file it gives the minute at which it was first recorded, from the commit log. A row of another
+/// writer whose text opens the same way stays as stored.
 #[tokio::test]
-async fn a_block_that_lists_a_file_dates_the_users_statements() {
+async fn a_statement_gives_when_it_was_said_and_beside_a_file_else_when_it_was_recorded() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     let store = handler.kernel.kernel_store().unwrap();
     let tabs = "Indent with tabs.";
     let width = "Wrap lines at 100 columns.";
-    let tabs_seq = store_statement(&handler, &project, ("mem-tabs", "s1", tabs), true);
+    // 2026-03-01T09:30Z.
+    let said =
+        json!({"source": "memory_capture", "session": "s1", "said_at_ms": 1_772_357_400_000_i64});
+    store_row(&handler, &project, ("mem-tabs", tabs), Some(said));
     let width_seq = store_statement(&handler, &project, ("mem-width", "s2", width), true);
     store_statement(
         &handler,
@@ -2205,10 +2207,26 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
             "mem-other".to_owned(),
             "User stated: Tag every release.".to_owned(),
         ),
-        ("mem-tabs".to_owned(), format!("User stated: {tabs}")),
+        (
+            "mem-tabs".to_owned(),
+            format!("User stated: {tabs} [2026-03-01T09:30Z]"),
+        ),
         ("mem-width".to_owned(), format!("User stated: {width}")),
     ];
     assert_eq!(delivered_facts(&handler, &project, "reader"), stored);
+
+    // The budget pays for the times that the read gives.
+    let scope = session_binding(&project, "reader").kernel_project;
+    let mut held = HashSet::new();
+    for budget in 150..300 {
+        let budget = f64::from(budget);
+        let read = canonical_memory::read_project_memory(&handler.kernel, &scope, "reader", budget);
+        let block = memory_render::render_delivered_memory_block(read.rows());
+        let tokens = crate::token_cache::cached_estimate_tokens(&block);
+        assert!(tokens as f64 <= budget, "{budget}: {tokens}");
+        held.insert(read.rows().len());
+    }
+    assert!(held.len() > 2, "{held:?}");
 
     record_use(&handler, &project, "s1", NOTES);
     let minute = |commit_seq: i64| {
@@ -2235,8 +2253,11 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
         lines,
         [
             "mem-other: User stated: Tag every release.".to_owned(),
-            format!("mem-tabs [{}]: User stated: {tabs}", minute(tabs_seq)),
-            format!("mem-width [{}]: User stated: {width}", minute(width_seq)),
+            format!("mem-tabs [2026-03-01T09:30Z]: User stated: {tabs}"),
+            format!(
+                "mem-width [recorded {}]: User stated: {width}",
+                minute(width_seq)
+            ),
         ]
     );
     // The session that made a statement is delivered neither it nor its time.
@@ -2262,13 +2283,12 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
     assert_eq!(facts_alone, stored);
 }
 
-/// Each statement takes as its mark the minute of the commit that first recorded it: its own
-/// commit, or the commit its settled record names, whenever its row was written. A statement
-/// with another mark keeps that one, of a contest and of a replaced value alike, and a statement
-/// whose commit has no time and a row of another writer take none.
+/// A statement whose record holds no time of saying takes as its mark the minute of the commit that first recorded it: its
+/// own commit, or the commit its settled record names, whenever its row was written. A statement
+/// with another mark keeps that one, of a contest and of a replaced value alike, and a row of another writer takes none.
 #[tokio::test]
-async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
-    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+async fn a_recording_is_dated_by_the_commit_that_first_recorded_the_statement() {
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
     let store = handler.kernel.kernel_store().unwrap();
     let tabs = "Indent with tabs.";
     let width = "Wrap lines at 100 columns.";
@@ -2276,12 +2296,6 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     let width_seq = store_statement(&handler, &project, ("mem-width", "s2", width), true);
     let other = ("mem-other", "s1", "Tag every release.");
     store_statement(&handler, &project, other, false);
-    store_statement(
-        &handler,
-        &project,
-        ("mem-late", "s3", "Pin versions."),
-        true,
-    );
     store_statement(&handler, &project, ("mem-marked", "s3", "Sign tags."), true);
     let replacing = ("mem-replacing", "s3", "Cut on Tuesdays.");
     store_statement(&handler, &project, replacing, true);
@@ -2304,42 +2318,32 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
         (1_000, 1 << 20),
     )
     .unwrap();
-    let statements = named_files::user_statements(&response);
     let marked = " (stated 2026-01-05; contested 2026-02-01 by m: \"x\")";
     let replaced = " (stated 2026-01-05; it replaces a value recorded 2026-01-02 that the user had not stated)";
     response.line_marks = HashMap::from([
         ("mem-marked".to_owned(), marked.to_owned()),
         ("mem-replacing".to_owned(), replaced.to_owned()),
     ]);
-    // 2026-03-01T09:30Z, two hours later, and four hours later. No time is held for the
-    // commits of the statement `mem-late` and of the two marked ones.
-    let first_ms = 1_772_357_400_000;
-    let times = HashMap::from([
-        (tabs_seq, first_ms),
-        (width_seq, first_ms + 7_200_000),
-        (settled_seq, first_ms + 14_400_000),
-    ]);
-    named_files::mark_recorded(&mut response, &statements, &times);
-    let shown = |response: &kernel_routes::read::ReadResponse| -> Vec<(String, String)> {
-        let mut marks: Vec<_> = response.line_marks.clone().into_iter().collect();
-        marks.sort();
-        marks
-    };
+    // 2026-03-01T09:30Z and an hour more for each commit behind the first one.
+    let log = rusqlite::Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    log.execute_batch(&format!(
+        "DROP TRIGGER commit_log_no_update;
+         UPDATE commit_log SET recorded_at = 1772357400000 + 3600000 * (commit_seq - {tabs_seq});"
+    ))
+    .unwrap();
+    assert_eq!(width_seq, tabs_seq + 1);
+    named_files::date_recordings(&store, &mut response).unwrap();
+    let mut shown: Vec<_> = response.line_marks.into_iter().collect();
+    shown.sort();
     let entry = |id: &str, mark: &str| (id.to_owned(), mark.to_owned());
-    let mut expected = vec![
+    let expected = [
         entry("mem-marked", marked),
         entry("mem-replacing", replaced),
-        entry("mem-settled", " [2026-03-01T09:30Z]"),
-        entry("mem-tabs", " [2026-03-01T09:30Z]"),
-        entry("mem-width", " [2026-03-01T11:30Z]"),
+        entry("mem-settled", " [recorded 2026-03-01T09:30Z]"),
+        entry("mem-tabs", " [recorded 2026-03-01T09:30Z]"),
+        entry("mem-width", " [recorded 2026-03-01T10:30Z]"),
     ];
-    assert_eq!(shown(&response), expected);
-
-    // With a time for every commit the marked ones keep their marks.
-    let every = HashMap::from_iter((1..=store.tip().unwrap()).map(|seq| (seq, first_ms)));
-    named_files::mark_recorded(&mut response, &statements, &every);
-    expected.insert(0, entry("mem-late", " [2026-03-01T09:30Z]"));
-    assert_eq!(shown(&response), expected);
+    assert_eq!(shown, expected);
 }
 
 /// The read that finds a file dates the statements, also where the budget then admits no line of the file. A statement
@@ -2366,7 +2370,7 @@ async fn a_statement_keeps_its_minute_where_the_budget_admits_no_file_and_none_w
     );
     record_use(&handler, &project, "s1", NOTES);
 
-    let budget = 200.0;
+    let budget = 260.0;
     let named = delivered_lines(&handler, &project, "reader");
     assert_eq!(named.len(), 1, "{named:?}");
     let within = delivered_lines_within(&handler, &project, "reader", budget);
@@ -2391,7 +2395,7 @@ async fn a_statement_keeps_its_minute_where_the_budget_admits_no_file_and_none_w
         [
             "mem-led: User stated: Asked about tags […] Yes, always.".to_owned(),
             format!(
-                "mem-tabs [{}]: User stated: Indent with tabs.",
+                "mem-tabs [recorded {}]: User stated: Indent with tabs.",
                 at.format("%Y-%m-%dT%H:%MZ")
             ),
         ]

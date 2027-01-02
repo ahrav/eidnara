@@ -141,6 +141,7 @@ async fn an_equal_digest_replays_and_another_harness_or_role_conflicts() {
             object_id: "mem-a".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Rule a.".to_string(),
         }],
     );
@@ -217,6 +218,7 @@ async fn only_an_available_composition_is_recorded() {
                 object_id: "mem-a".to_string(),
                 category: "PROJECT_RULES".to_string(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: "Rule a.".to_string(),
             }],
         );
@@ -934,6 +936,7 @@ async fn a_recorded_served_set_replays_while_another_writer_holds_the_writer() {
                 object_id: object_id.to_string(),
                 category: "PROJECT_RULES".to_string(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: format!("Rule {object_id}."),
             })
             .to_vec(),

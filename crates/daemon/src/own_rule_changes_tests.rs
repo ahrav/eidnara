@@ -991,7 +991,7 @@ async fn a_stale_rule_that_was_stated_again_is_not_told_as_stale() {
         let line = line.unwrap_or_else(|| panic!("{beside}: {lines:?}"));
         let (ahead, behind) = line.split_once(&stored(1)).unwrap();
         let shows = match beside {
-            "minute" => ahead.starts_with("mem-again [20") && ahead.ends_with("Z]: "),
+            "minute" => ahead.starts_with("mem-again [recorded 20") && ahead.ends_with("Z]: "),
             "person" => ahead == "mem-again: (for this user alone) ",
             "days" => ahead.contains("; it replaces a value recorded "),
             "contest" => ahead.contains("; contested "),

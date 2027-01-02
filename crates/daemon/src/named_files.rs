@@ -13,8 +13,10 @@
 //! person where the route names one, and holds none
 //! of the file's content. A delivered line also gives the time the file last
 //! changed ([`changes`]), and the `User stated` lines of a read that finds a
-//! file to list give the time memory recorded each ([`date_statements`]),
-//! so a reader can compare a statement and a file that disagree.
+//! file to list give the time at which the user said each
+//! ([`date_statements`]), or else the time memory recorded it
+//! ([`date_recordings`]), so a reader can compare a statement and a file
+//! that disagree.
 //!
 //! Each admitted transform pass of a primary Pi session at the project root
 //! shows the turn in progress: the last message of the user and the tool
@@ -1123,7 +1125,7 @@ pub(crate) fn delivered(
             Some(CanonicalMemory {
                 object_id: file.id,
                 category: NAMED_FILES_SECTION.to_owned(),
-                mark: String::new(),
+                mark: String::new(), said_at_ms: None,
                 content: format!(
                     "{} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
                     crate::served_text::served(path),
@@ -1158,28 +1160,36 @@ pub(crate) fn listed_path(line: &str) -> &str {
     line.split_once(' ').map_or(line, |(path, _)| path)
 }
 
-/// The UTC minute of `at_ms`, as `2026-03-01T09:30Z`, for a time in the
-/// years 0000 to 9999, which that form writes with four digits. Any other
-/// time is [`UNDATED`].
-fn minute(at_ms: i64) -> String {
+/// `at_ms` in UTC by `form`, for a time in the years 0000 to 9999, which a form writes with four digits.
+fn utc(at_ms: i64, form: &str) -> Option<String> {
     use chrono::Datelike as _;
     chrono::DateTime::from_timestamp_millis(at_ms)
         .filter(|at| (0..=9999).contains(&at.year()))
-        .map_or_else(
-            || UNDATED.to_owned(),
-            |at| at.format(MINUTE_FORM).to_string(),
-        )
+        .map(|at| at.format(form).to_string())
 }
 
-/// The form of the UTC minute [`minute`] writes.
+/// The UTC minute of `at_ms`, as `2026-03-01T09:30Z`, and [`UNDATED`] for a time that [`utc`] does not write.
+fn minute(at_ms: i64) -> String {
+    utc(at_ms, MINUTE_FORM).unwrap_or_else(|| UNDATED.to_owned())
+}
+
+/// The form of a UTC minute.
 const MINUTE_FORM: &str = "%Y-%m-%dT%H:%MZ";
+
+/// The form of a UTC second.
+const SECOND_FORM: &str = "%Y-%m-%dT%H:%M:%SZ";
+
+/// What stands ahead of the minute at which memory recorded a statement, in its mark.
+const RECORDED: &str = "recorded ";
 
 /// What stands for a time no four-digit year holds.
 const UNDATED: &str = "at an unknown time";
 
-/// Whether `text` is a minute as [`minute`] writes it.
-pub(crate) fn is_recorded_minute(text: &str) -> bool {
-    text == UNDATED || chrono::NaiveDateTime::parse_from_str(text, MINUTE_FORM).is_ok()
+/// Whether `text` is a time as the mark of a statement gives it, in this build or in an earlier one.
+pub(crate) fn is_statement_time(text: &str) -> bool {
+    let time = text.strip_prefix(RECORDED).unwrap_or(text);
+    let is_of = |form| chrono::NaiveDateTime::parse_from_str(time, form).is_ok();
+    time == UNDATED || is_of(MINUTE_FORM) || is_of(SECOND_FORM)
 }
 
 /// The words of a line's last-change clause after [`LAST_CHANGE_CLAUSE`]:
@@ -1207,86 +1217,66 @@ const HISTORY_UNREAD: &str = "at a time the read history does not show";
 /// 0000 to 9999 and for the forms without a minute.
 pub(crate) const CHARGED_CLAUSE: &str = "; last changed 2888-08-28T18:58Z on disk)";
 
-/// A statement of the user that a read serves: its id, the commit that
-/// first recorded it, and the commit that wrote its row.
-pub(crate) struct UserStatement {
-    id: String,
-    stated_seq: i64,
-    row_seq: i64,
+/// Marks each of `lines` that holds a statement of the user with ` [<time>]`, the time at which the user said it: its UTC
+/// minute, and its second where another of the lines has the same minute. A statement whose record holds no time takes no
+/// mark, and one that carries a mark already keeps that one alone: the mark of a contest or of a replaced value dates its
+/// statement itself.
+pub(crate) fn date_statements<'a>(lines: impl Iterator<Item = &'a mut CanonicalMemory>) {
+    let said: Vec<_> = lines
+        .filter(|line| line.mark.is_empty())
+        .filter_map(|line| {
+            let at_ms = line.said_at_ms?;
+            Some((at_ms, utc(at_ms, MINUTE_FORM)?, line))
+        })
+        .collect();
+    let mut in_minute: HashMap<String, usize> = HashMap::new();
+    for (_, minute, _) in &said {
+        *in_minute.entry(minute.clone()).or_default() += 1;
+    }
+    for (at_ms, minute, line) in said {
+        let second = (in_minute[&minute] > 1).then(|| utc(at_ms, SECOND_FORM));
+        line.mark = format!(" [{}]", second.flatten().unwrap_or(minute));
+    }
 }
 
-/// The user's statements `response` serves: the visible rows capture wrote
-/// whose text opens with the label capture gives the user's words and `: `.
-pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> Vec<UserStatement> {
-    response
-        .rows
-        .iter()
-        .filter(|row| {
-            row.visibility == SurfaceVisibility::Visible
-                && crate::memory_capture::is_capture_memory(&row.object)
-        })
-        .filter_map(|row| {
-            let decision = response.decisions.get(&row.object.object_id)?;
-            let summary = &decision.payload.summary;
-            crate::memory_capture::after_label(summary, crate::memory_capture::USER_STATED)
-                .is_some()
-                .then(|| UserStatement {
-                    id: decision.object_id.clone(),
-                    stated_seq: crate::memory_capture::stated_commit(decision),
-                    row_seq: row.object.created_commit_seq,
-                })
-        })
-        .collect()
-}
-
-/// Marks each of `statements` in `response` with ` [<minute>]`: the UTC
-/// minute of the commit that first recorded the statement, read from the
-/// store in one statement for the pass. Capture
-/// records a statement after the user made it, so the statement was made at
-/// that minute or before it. A failed read fails the pass. The marks are
-/// on the lines wherever the pass's read serves them: in the
-/// block, and in the summarizer prompt of a firing that read serves, as a
-/// contest mark is.
-pub(crate) fn date_statements(
+/// Marks each statement of the user in `response` whose record does not hold when it was said with
+/// ` [recorded <minute>]`, for a block that lists a file: the UTC minute of the commit that first recorded it, read from
+/// the store in one statement. The user said it at that minute or before it, so the mark orders it behind no other
+/// statement. One that carries a mark keeps that one alone. A statement whose commit the store holds no time for, or whose
+/// commit is later than the one that wrote its row, takes no mark. A failed read fails the pass.
+pub(crate) fn date_recordings(
     store: &kernel::KernelStore,
     response: &mut kernel_routes::read::ReadResponse,
-    statements: &[UserStatement],
 ) -> Result<(), kernel::KernelError> {
-    if statements.is_empty() {
-        return Ok(());
-    }
-    let mut sequences: Vec<i64> = statements
-        .iter()
-        .map(|statement| statement.stated_seq)
+    let recorded: Vec<(String, i64)> = (response.rows.iter())
+        .filter_map(|row| {
+            let decision = response.decisions.get(&row.object.object_id)?;
+            let is_undated = row.visibility == SurfaceVisibility::Visible
+                && !response.line_marks.contains_key(&decision.object_id)
+                && crate::memory_capture::is_user_statement(&row.object, decision)
+                && crate::memory_capture::said_at(decision).is_none();
+            let seq = crate::memory_capture::stated_commit(decision);
+            (is_undated && seq <= row.object.created_commit_seq)
+                .then(|| (decision.object_id.clone(), seq))
+        })
         .collect();
-    sequences.sort_unstable();
-    sequences.dedup();
+    let sequences: Vec<i64> = recorded.iter().map(|(_, seq)| *seq).collect();
     let times = store.commits_recorded_at(&sequences)?;
-    mark_recorded(response, statements, &times);
+    for (id, seq) in recorded {
+        if let Some(at_ms) = times.get(&seq) {
+            let mark = format!(" [{RECORDED}{}]", minute(*at_ms));
+            response.line_marks.insert(id, mark);
+        }
+    }
     Ok(())
 }
 
-/// Marks each of `statements` with the minute `recorded_ms`
-/// holds for the commit that first recorded it. A statement with a mark
-/// keeps that one alone: the mark of a contest or of a replaced
-/// value dates its statement itself. A statement
-/// whose commit `recorded_ms` holds no time for, or whose commit is later
-/// than the one that wrote its row, takes no minute.
-pub(crate) fn mark_recorded(
-    response: &mut kernel_routes::read::ReadResponse,
-    statements: &[UserStatement],
-    recorded_ms: &HashMap<i64, i64>,
-) {
-    for statement in statements {
-        let recorded = recorded_ms
-            .get(&statement.stated_seq)
-            .filter(|_| statement.stated_seq <= statement.row_seq);
-        if let Some(at_ms) = recorded {
-            let entry = response.line_marks.entry(statement.id.clone());
-            entry.or_insert_with(|| format!(" [{}]", minute(*at_ms)));
-        }
-    }
+/// Whether `mark` gives when the user said the statement of its line, as [`date_statements`] writes it.
+pub(crate) fn gives_when_said(mark: &str) -> bool {
+    mark.strip_prefix(" [")
+        .is_some_and(|time| time.starts_with(|first: char| first.is_ascii_digit()))
 }
+
 #[cfg(test)]
 mod bounds_tests {
     use super::*;

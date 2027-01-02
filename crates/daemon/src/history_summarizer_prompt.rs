@@ -559,6 +559,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let rows = [
@@ -614,6 +615,7 @@ mod tests {
             object_id: "mem_1".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: of("rule"),
         }]);
         assert!(memory.contains(&older("rule").1), "{memory}");
@@ -629,6 +631,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let fact = row("mem_1", "PROJECT_RULES", "Use pnpm for installs.");
@@ -647,6 +650,7 @@ mod tests {
             object_id: "mem_1".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Use pnpm for installs.".to_string(),
         });
         let block = render_history_summarizer_memory_block(&rows);
@@ -673,6 +677,7 @@ mod tests {
             object_id: format!("mem_{:032x}", row.id),
             category: row.category.clone(),
             mark: String::new(),
+            said_at_ms: None,
             content: row.content.clone(),
         }
     }

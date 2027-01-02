@@ -6774,6 +6774,20 @@ fn said_at_of(record: &Value) -> Option<i64> {
     record.get(SAID_AT_MS)?.as_i64()
 }
 
+/// Whether `object` is a memory that capture stored as a statement of the user.
+pub(crate) fn is_user_statement(
+    object: &kernel::ObjectRow,
+    decision: &kernel::DecisionRow,
+) -> bool {
+    is_capture_memory(object) && after_user_label(&decision.payload.summary).is_some()
+}
+
+/// When the user said the statement that capture row `decision` records, the newest repeat on record counted, in
+/// milliseconds of the clock that stamped the message. `None` where the record holds no such time.
+pub(crate) fn said_at(decision: &kernel::DecisionRow) -> Option<i64> {
+    said_at_of(&newest_record(decision)?)
+}
+
 /// Whether an observation contests the statement `decision` records.
 pub(crate) fn is_contested(decision: &kernel::DecisionRow) -> bool {
     decision.payload.rationale.contains("contested_by")

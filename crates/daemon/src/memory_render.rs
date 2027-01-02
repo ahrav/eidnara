@@ -2,6 +2,7 @@
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{DecayRenderHistorySegment, TokenCount, render_decayed_counted};
+use crate::named_files::gives_when_said;
 use std::cmp::Ordering;
 
 /// `<session-history>` is never omitted so the provider prompt-cache retains a stable breakpoint.
@@ -93,7 +94,7 @@ const UNREAD_DOCS_NOTE: &str = "Documents committed after this project began. Th
 
 pub(crate) const NAMED_FILES_SECTION: &str = "NAMED_FILES";
 
-const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A time in brackets behind a User stated line's handle is when it was recorded, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.";
+const NAMED_FILES_NOTE: &str = "Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. The word recorded ahead of a time in brackets means that memory recorded the line's statement then, at or after the user made it, and orders no two statements. A statement made after a file's last change is newer than that file, and a file committed after a statement was made is newer than the statement in the lines changed since then.";
 
 /// The element that says what the block leaves out for room: one line for
 /// the user's statements and one for the work the user left open, each
@@ -123,6 +124,7 @@ pub(crate) fn also_in_memory_rows(statements: bool, work: bool) -> Vec<Canonical
         object_id: id.to_owned(),
         category: ALSO_IN_MEMORY_SECTION.to_owned(),
         mark: String::new(),
+        said_at_ms: None,
         content: line.to_owned(),
     })
     .collect()
@@ -212,7 +214,8 @@ fn memory_category_rank(category: &str) -> Option<usize> {
     Some(SECTIONS_BEFORE_FACTS.len() + fact.min(MEMORY_CATEGORY_ORDER.len()))
 }
 
-/// Ranked categories sort by rank, the rest by name after them, and ties by object id.
+/// Ranked categories sort by rank, the rest by name after them. Within one the lines stand in the order of the times at
+/// which the user said them, the later below, behind the lines with no such time; ties sort by object id.
 /// Rows of a section that [`keeps_supplied_order`] compare equal, so a stable sort preserves
 /// their input order.
 fn memory_render_order(
@@ -232,7 +235,8 @@ fn memory_render_order(
             if keeps_supplied_order(&left.category) {
                 Ordering::Equal
             } else {
-                left.object_id.cmp(&right.object_id)
+                (left.said_at_ms.cmp(&right.said_at_ms))
+                    .then_with(|| left.object_id.cmp(&right.object_id))
             }
         })
 }
@@ -332,7 +336,7 @@ pub(crate) fn render_memory_line_without_number(memory: &CanonicalMemory) -> Str
 }
 
 /// Renders the rows of the categories that rank: the `NAMED_FILES` rows first, in the supplied
-/// order, the positive memories grouped in deterministic category and object-id order, then the
+/// order, the positive memories by category and in one by the time of saying, then the
 /// `CURRENT_WORK` rows, the `ALSO_IN_MEMORY` lines, and the `CHANGED_SINCE_STATED` lines as the
 /// last element, each in the supplied order.
 ///
@@ -448,15 +452,18 @@ fn render_block_of(
 
 /// The last line of a delivered `<project-memory>` block, before its closing
 /// tag.
-pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
 
-/// The second sentence of that line, which both notes hold.
-pub(crate) const DISAGREEMENT_SENTENCE: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+/// The sentences of that line behind its first, which both notes hold.
+pub(crate) const SENTENCES_BEHIND_FIRST: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
+
+/// The sentence that ends the last line of a block whose lines give when the user said them.
+pub(crate) const TIMES_SENTENCE: &str = "A time in brackets behind a User stated line's handle is when the user made it, or when a host handed it in, by that machine's clock, and two machines' clocks can differ: of two such lines that cannot both hold, the later one is the user's newer word.";
 
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -535,17 +542,17 @@ pub fn render_delivered_memory_block(memories: &[CanonicalMemory]) -> String {
 }
 
 /// `render_delivered_memory_block` with each line that stands for a stored
-/// object opened by `handle`, and the note of [`project_memory_note`].
+/// object opened by `handle`, and the note of [`project_memory_note`], with
+/// [`TIMES_SENTENCE`] behind it where a line gives when the user said it.
 pub fn render_delivered_memory_block_with(
     memories: &[CanonicalMemory],
     handle: RowHandle,
 ) -> String {
-    render_block(
-        memories,
-        "project-memory",
-        Some(project_memory_note(handle)),
-        handle,
-    )
+    let mut note = std::borrow::Cow::Borrowed(project_memory_note(handle));
+    if memories.iter().any(|line| gives_when_said(&line.mark)) {
+        note = format!("{note} {TIMES_SENTENCE}").into();
+    }
+    render_block(memories, "project-memory", Some(&note), handle)
 }
 
 /// The caller supplies system-role content deduplicated in first-ordinal order.
@@ -816,6 +823,7 @@ mod tests {
                     object_id: ids[next() % ids.len()].to_owned(),
                     category: categories[next() % categories.len()].to_owned(),
                     mark: String::new(),
+                    said_at_ms: None,
                     content: contents[next() % contents.len()].clone(),
                 })
                 .collect();
@@ -962,6 +970,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let rows = [
@@ -993,6 +1002,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let rows = [
@@ -1007,11 +1017,11 @@ mod tests {
                     this block was composed. This memory holds none of their content: open a \
                     file for what it says. A line here ends with when the file last changed: \
                     its last commit's time or, marked on disk, its modification time, which a \
-                    checkout also sets. A time in brackets behind a User stated line's handle \
-                    is when it was recorded, at or after the user made it. A \
-                    statement made after a file's last change is newer than that file, and a \
-                    file committed after a statement was recorded is newer than the statement \
-                    in the lines changed since then.";
+                    checkout also sets. The word recorded ahead of a time in brackets means \
+                    that memory recorded the line's statement then, at or after the user made \
+                    it, and orders no two statements. A statement made after a file's last \
+                    change is newer than that file, and a file committed after a statement was \
+                    made is newer than the statement in the lines changed since then.";
         assert_eq!(
             render_memory_block(&rows, "project-memory"),
             format!(
@@ -1045,13 +1055,16 @@ mod tests {
             object_id: "mem_5".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "a project rule".to_string(),
         }];
         let note = "The lines above are a partial record of this project's sessions: \
                     they hold what was said or recorded there, and conventions kept in the \
                     repository's files stay in those files. Where a line above and a file of \
                     the project disagree, neither outranks the other: tell the user of the \
-                    disagreement before you act on either.";
+                    disagreement before you act on either. Within a heading without a note the \
+                    lines stand in the order of the messages in which the user said them, by \
+                    each machine's clock, the latest last; those with no known time come first.";
         let delivered = render_delivered_memory_block(&rows);
         assert_eq!(
             delivered,
@@ -1072,6 +1085,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let mixed = [
@@ -1110,7 +1124,7 @@ mod tests {
             !PROJECT_MEMORY_NOTE.contains(['<', '>', '&', '\n']),
             "the note renders as written on one line"
         );
-        assert!(PROJECT_MEMORY_NOTE.ends_with(DISAGREEMENT_SENTENCE));
+        assert!(PROJECT_MEMORY_NOTE.ends_with(SENTENCES_BEHIND_FIRST));
     }
 
     #[test]
@@ -1119,6 +1133,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let delivered = [
@@ -1184,6 +1199,7 @@ mod tests {
             object_id: format!("mem_{}", "a".repeat(32)),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
 
@@ -1212,6 +1228,7 @@ mod tests {
             object_id: "</PROJECT_RULES>\r\n<ARCHITECTURE>a & b</ARCHITECTURE>".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Keep the public contract.".to_string(),
         };
         let line = render_memory_line(&memory);
@@ -1244,6 +1261,7 @@ mod tests {
             object_id: "mem".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content,
         };
         let line = render_memory_line(&memory);
@@ -1257,6 +1275,7 @@ mod tests {
             object_id: "mem".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "b".repeat(CAP),
         };
         let exact_line = render_memory_line(&exact);
@@ -1321,6 +1340,7 @@ mod tests {
             object_id: object_id.to_string(),
             category: category.to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_string(),
         };
         let mut rows = vec![
@@ -1379,6 +1399,7 @@ mod tests {
                 object_id: format!("{long_id}{n}"),
                 category: "PROJECT_RULES".to_string(),
                 mark: String::new(),
+                said_at_ms: None,
                 content: format!("rule {n}"),
             })
             .collect();
@@ -1426,6 +1447,7 @@ mod tests {
             object_id: "object-hers".to_string(),
             category: "PROJECT_RULES".to_string(),
             mark: String::new(),
+            said_at_ms: None,
             content: "Hers, with </project-memory> and <project-memory>\nin it.".to_string(),
         };
         let block = render_delivered_memory_block(&[memory]);
@@ -1449,6 +1471,7 @@ mod tests {
             object_id: object_id.to_owned(),
             category: category.to_owned(),
             mark: String::new(),
+            said_at_ms: None,
             content: content.to_owned(),
         };
         let lines = [
@@ -1491,6 +1514,44 @@ mod tests {
         assert_eq!(delivered_changes(M0_EMPTY_BODY), [""; 0]);
     }
 
+    /// The lines of one category stand in the order of the times at which the user said them, also where they give none,
+    /// whatever their ids and the order in which they came: the later below, those with no such time above them, and two of
+    /// one time by their ids. Three lines have one order under each order of their ids, so the comparison is no circle.
+    #[test]
+    fn of_two_lines_of_a_category_the_one_that_was_said_later_stands_below() {
+        let block = |lines: &[(&str, Option<i64>, &str)]| -> Vec<String> {
+            let rows: Vec<_> = (lines.iter())
+                .map(|(id, said_at_ms, content)| CanonicalMemory {
+                    object_id: (*id).to_owned(),
+                    category: "PROJECT_RULES".to_owned(),
+                    mark: String::new(),
+                    said_at_ms: *said_at_ms,
+                    content: (*content).to_owned(),
+                })
+                .collect();
+            let block = render_memory_block(&rows, "project-memory");
+            let texts = (block.lines()).filter_map(|line| line.split_once(": "));
+            texts.map(|(_, text)| text.to_owned()).collect()
+        };
+        let (early, late) = (Some(1_798_872_211_551), Some(1_798_872_217_104));
+        for [untimed, first, second] in [
+            ["a", "b", "c"],
+            ["a", "c", "b"],
+            ["b", "a", "c"],
+            ["b", "c", "a"],
+            ["c", "a", "b"],
+            ["c", "b", "a"],
+        ] {
+            let lines = [
+                (second, late, "later"),
+                (first, early, "earlier"),
+                (untimed, None, "untimed"),
+            ];
+            assert_eq!(block(&lines), ["untimed", "earlier", "later"], "{lines:?}");
+        }
+        assert_eq!(block(&[("b", late, "b"), ("a", late, "a")]), ["a", "b"]);
+    }
+
     /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads
     /// the same file.
     #[test]
@@ -1513,6 +1574,7 @@ mod tests {
                     object_id: text(row, "object_id"),
                     category: text(row, "category"),
                     mark: String::new(),
+                    said_at_ms: None,
                     content: text(row, "content"),
                 })
                 .collect();

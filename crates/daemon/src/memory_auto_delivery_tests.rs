@@ -320,7 +320,7 @@ const BLOCK_CLOSE: &str = "</project-memory>";
 const RECORD_SENTENCE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
 
 /// The last line of a block that this build composes.
-const BLOCK_LAST_LINE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.";
+const BLOCK_LAST_LINE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
 
 /// The tokens of a served block that [`delivered_block`] returned: the
 /// count of the delivered bytes through the block's closing tag.
@@ -1728,7 +1728,10 @@ async fn marked_by_the_daemon(
     let observed = format!("Assistant reported: {LIMIT_OBSERVED}");
     let (corrected_seq, _) = stored(&handler, &project, &stated(TUESDAY));
     let marks = [
-        (PNPM, recorded.format("[%Y-%m-%dT%H:%MZ]").to_string()),
+        (
+            PNPM,
+            recorded.format("[recorded %Y-%m-%dT%H:%MZ]").to_string(),
+        ),
         (
             LIMIT_300,
             format!(
