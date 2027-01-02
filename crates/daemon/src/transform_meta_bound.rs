@@ -856,7 +856,7 @@ fn every_metadata_field_has_a_recorded_bound_within_the_headroom() {
     );
     let with_selection = total + SELECTED_IDENTITY_BUDGET_BYTES;
     assert!(
-        with_selection <= 385 * 1024,
+        with_selection <= 386 * 1024,
         "the recorded bounds and the selected identities sum to {with_selection} bytes"
     );
     eprintln!(

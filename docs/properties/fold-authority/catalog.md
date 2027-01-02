@@ -2083,7 +2083,7 @@ that must fail, including a string that grows only in escaping cost);
 `every_metadata_field_has_a_recorded_bound_within_the_headroom` (every
 `ModuleMeta` field listed by exhaustive destructuring, each with a finite
 bound, the sum under 128 KiB, and the sum plus the selection budget at most
-384 KiB, and 129 and 385 KiB since the member `carried_message`); `every_history_summarizer_field_has_an_enforced_bound`; the
+384 KiB, and 130 and 386 KiB since the members `carried_message`, `end_unseen` and `keeps_calls`); `every_history_summarizer_field_has_an_enforced_bound`; the
 per-field cap tests at the bound and one past it; the store-shaping tests
 `a_secret_bearing_summarizer_detail_is_stored_within_its_bound_with_its_detection_recorded`,
 `a_committed_last_recut_is_stored_within_its_bound`, and
@@ -2114,8 +2114,8 @@ Guarantee: Admitted metadata has a fixed serialized bound independent of N
 and W, below the 512 KiB guard; every field is scalar or independently
 byte-capped.
 Check: `always` - at durable-write admission, the serialized `meta` of every
-accepted commit stays under the sum of recorded field bounds (under 129 KiB)
-plus the 256 KiB selected-identity budget, at most 385 KiB and below
+accepted commit stays under the sum of recorded field bounds (under 130 KiB)
+plus the 256 KiB selected-identity budget, at most 386 KiB and below
 524,288 bytes; covered system messages are rows of `covered_system_messages`
 outside `meta`. The `(N, W)` matrix detects regressions but does not prove
 the bound. `always` because every commit writes the record. Falsifier:
@@ -3180,7 +3180,7 @@ Open questions:
 - Shared mechanism, the durable-text guard: FA-E03 and WP-E10
   (`docs/properties/window-protocol/`) share `ensure_durable_text_bound`,
   which also scans the covered-system rows #859 PR B moved out of `meta`;
-  FA-N14 bounds every `meta` field under 129 KiB, and under 385 KiB with the
+  FA-N14 bounds every `meta` field under 130 KiB, and under 386 KiB with the
   selected identities, which keeps the guard a recoverable refusal.
 - Canonical records elsewhere: the window protocol's WP-E04 (the identity
   table), WP-P06 (the withdrawal record), WP-E10 (the guard), and the summary
