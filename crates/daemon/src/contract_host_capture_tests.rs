@@ -1616,3 +1616,6 @@ async fn a_hosts_lease_is_counted_for_no_project() {
     plugin.answer(&work, &extraction(&work, json!([]))).await;
     assert_eq!(counted_for_the_project(&host).await, unreported_row(1, 0));
 }
+
+#[path = "h678_host_capture_listed_tests.rs"]
+mod h678_host_capture_listed_tests;
