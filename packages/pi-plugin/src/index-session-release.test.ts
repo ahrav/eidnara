@@ -48,6 +48,7 @@ import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     type CaptureMessage,
+    configureOwnFileChange,
     MEMORY_EXTRACTION_OFF_STATUS,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
@@ -6186,6 +6187,30 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ["new-answer"],
             ]);
             expect(daemon.rows).toEqual(["stored", "younger", "untaken", "new", "new-answer"]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    // Rejects an early offer, and a run's end, that goes by the 48 hours alone.
+    it("offers nothing that was typed by the last change of the user's own file, resumed or behind an outage", async () => {
+        // One that waited behind a run of the model: Pi dates the message as it is typed, and the entry as it is written.
+        const queued = aged("queued", 90_000);
+        queued.timestamp = new Date(Date.now() - 30_000).toISOString();
+        const branch: unknown[] = [aged("ahead", 90_000), queued, aged("behind", 30_000)];
+        const { daemon, call, registrations, ctx, turn } = await queueingSession(branch);
+        configureOwnFileChange(Date.now() - 60_000);
+        try {
+            await handlerOf(registrations, "session_start")({ reason: "resume" }, ctx);
+            await turn("new");
+            expect(daemon.rows).toEqual(["behind", "new", "new-answer"]);
+            daemon.away = true;
+            await turn("missed");
+            configureOwnFileChange(Date.now());
+            await Bun.sleep(2);
+            daemon.away = false;
+            await turn("back");
+            expect(daemon.rows.slice(3)).toEqual(["back", "back-answer"]);
         } finally {
             call.mockRestore();
         }

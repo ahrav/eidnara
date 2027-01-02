@@ -1,4 +1,4 @@
-import { beforeEach, mock } from "bun:test";
+import { beforeEach, mock, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,7 +42,13 @@ const { _resetAddressesForTesting, watchAddresses } = await import(
 const { _resetUnreadListForTesting } = await import(
     "@eidnara/opencode/hooks/context/module-transport"
 );
+// A test writes its user file in the moment in which its messages are said, and what was said ahead of a change of that file is not
+// offered. So no file counts as changed but where a test asks for that.
+const configPaths = await import("@eidnara/opencode/config/config-paths");
+const { configureOwnFileChange } = await import("@eidnara/opencode/shared/memory-capture");
 beforeEach(() => {
+    spyOn(configPaths, "userFileChangedBy").mockReturnValue(undefined);
+    configureOwnFileChange(0);
     _resetUnreadListForTesting();
     _resetAddressesForTesting();
     watchAddresses("a test", { current: () => ({}) });

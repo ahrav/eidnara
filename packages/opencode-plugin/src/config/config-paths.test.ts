@@ -1,5 +1,15 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
+import {
+    mkdirSync,
+    mkdtempSync,
+    renameSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,6 +17,7 @@ import {
     eidnaraUserConfigBasePath,
     resolveEidnaraProjectConfigPath,
     resolveEidnaraUserConfigPath,
+    userFileChangedBy,
 } from "./config-paths";
 
 const saved = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, HOME: process.env.HOME };
@@ -24,6 +35,52 @@ afterEach(() => {
 });
 
 describe("config paths", () => {
+    // Rejects a look at the time of the last write, which a file that is moved into place keeps, one that passes over a link
+    // that was turned, and one that takes a file that is gone for a change.
+    test("the user's file changed last where it was written, moved or reached by another link", async () => {
+        (userFileChangedBy as Mock<typeof userFileChangedBy>).mockRestore();
+        const home = mkdtempSync(join(tmpdir(), "eidnara-changed-"));
+        try {
+            process.env.XDG_CONFIG_HOME = home;
+            expect(userFileChangedBy()).toBe(0);
+            for (const name of ["a", "b"]) {
+                mkdirSync(join(home, name));
+                writeFileSync(join(home, name, "eidnara.jsonc"), "{}");
+            }
+            const ofB = statSync(join(home, "b", "eidnara.jsonc")).ctimeMs;
+            await Bun.sleep(30);
+            symlinkSync("b", join(home, "eidnara"));
+            const linked = userFileChangedBy() ?? 0;
+            expect(linked).toBeGreaterThanOrEqual(Math.floor(ofB) + 20 + 20);
+            await Bun.sleep(30);
+            utimesSync(join(home, "a", "eidnara.jsonc"), new Date(0), new Date(0));
+            renameSync(join(home, "a", "eidnara.jsonc"), join(home, "b", "eidnara.jsonc"));
+            expect(userFileChangedBy()).toBeGreaterThanOrEqual(linked + 20);
+            expect(userFileChangedBy()).toBeLessThanOrEqual(Date.now() + 20);
+            rmSync(join(home, "b", "eidnara.jsonc"));
+            expect(userFileChangedBy()).toBe(linked);
+            // Of a stamp of whole seconds the rest is not known, so it can lie behind a later link of finer time.
+            const at = (ctimeNs: bigint) =>
+                ({ ctimeNs, isSymbolicLink: () => true }) as fs.BigIntStats;
+            const ofFile = spyOn(fs, "statSync").mockReturnValue(at(7_000_000_000n));
+            const ofLinks = spyOn(fs, "lstatSync").mockReturnValue(at(7_500_000_000n));
+            try {
+                expect(userFileChangedBy()).toBe(8_020);
+                ofFile.mockReturnValue(at(7_001_000_000n));
+                expect(userFileChangedBy()).toBe(7_520);
+                ofLinks.mockImplementation(() => {
+                    throw Object.assign(new Error("denied"), { code: "EACCES" });
+                });
+                expect(userFileChangedBy()).toBeUndefined();
+            } finally {
+                ofFile.mockRestore();
+                ofLinks.mockRestore();
+            }
+        } finally {
+            rmSync(home, { recursive: true });
+        }
+    });
+
     test("user config lives under $XDG_CONFIG_HOME/eidnara when the value is absolute", () => {
         process.env.XDG_CONFIG_HOME = "/xdg";
         expect(eidnaraUserConfigBasePath()).toBe(join("/xdg", "eidnara", "eidnara"));

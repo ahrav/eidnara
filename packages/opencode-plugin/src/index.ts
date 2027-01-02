@@ -8,7 +8,7 @@ import {
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
 import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
-import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { resolveEidnaraUserConfigPath, userFileChangedBy } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
 import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
@@ -72,6 +72,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
+import { configureOwnFileChange } from "./shared/memory-capture";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
@@ -265,6 +266,7 @@ const server: Plugin = async (ctx) => {
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
         configurePrincipal(loadedPluginConfig.person);
     configureUnreadList(loadedPluginConfig.unreadTransientTools, otherFile());
+    configureOwnFileChange(userFileChangedBy());
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

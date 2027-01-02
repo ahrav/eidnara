@@ -1,4 +1,4 @@
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 
 import { followParents } from "./variable";
@@ -101,6 +101,31 @@ export function leadsNowhere(path: string): boolean {
         } catch {
             if (entry === dirname(entry)) return false;
         }
+    }
+}
+
+/**
+ * By when the last change of the user's own file was over, in epoch milliseconds: of the file, or of a link on the way to it.
+ * As in the daemon (`last_change` in `crates/daemon/src/config.rs`), a stamp lies up to 20 ms behind the clock, and one of
+ * whole seconds alone up to a second more, and a file that is gone shows no change, which is 0. `undefined` where a part of
+ * the way cannot be looked at. A link ahead of a `..` is not seen, since the path is given without them.
+ */
+export function userFileChangedBy(): number | undefined {
+    const file = resolveEidnaraUserConfigPath();
+    if (file === undefined) return undefined;
+    const options = { bigint: true, throwIfNoEntry: false } as const;
+    const endOf = ({ ctimeNs }: { ctimeNs: bigint }) =>
+        Number(ctimeNs / 1_000_000n) + (ctimeNs % 1_000_000_000n === 0n ? 1_020 : 20);
+    try {
+        const found = statSync(file, options);
+        let changedBy = found ? endOf(found) : 0;
+        for (let entry = file; ; entry = dirname(entry)) {
+            const link = lstatSync(entry, options);
+            if (link?.isSymbolicLink()) changedBy = Math.max(changedBy, endOf(link));
+            if (entry === dirname(entry)) return changedBy;
+        }
+    } catch {
+        return undefined;
     }
 }
 

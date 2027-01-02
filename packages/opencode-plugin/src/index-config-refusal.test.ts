@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as config from "./config";
+import * as configPaths from "./config/config-paths";
 import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
@@ -13,6 +14,7 @@ import * as conflictWarning from "./plugin/conflict-warning-hook";
 import { DCP_CONFLICT_REASON, noFoldAuthorityReason } from "./shared/conflict-detector";
 import * as foldAuthorityStatus from "./shared/fold-authority-status";
 import * as logger from "./shared/logger";
+import * as memoryCapture from "./shared/memory-capture";
 import * as rpcServer from "./shared/rpc-server";
 import {
     disposeInstance,
@@ -118,6 +120,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
     test("the user's principal, and no project's, is the one the instance's routes name", async () => {
         const principalSpy = spyOn(moduleTransport, "configurePrincipal");
         const unreadListSpy = spyOn(moduleTransport, "configureUnreadList");
+        let load = 0;
+        spyOn(configPaths, "userFileChangedBy").mockImplementation(() => ++load);
+        const changeSpy = spyOn(memoryCapture, "configureOwnFileChange");
         try {
             writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
             const server = await freshPluginServer();
@@ -156,6 +161,8 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             const given = () =>
                 unreadListSpy.mock.calls.splice(0).flatMap(([told]) => (told ? [told] : []));
             expect(given()).toEqual([line, line]);
+            // Each load tells capture when the user's own file was changed last.
+            expect(changeSpy.mock.calls).toEqual([[1], [2], [3], [4], [5]]);
             expect(refusalLogLines()).toEqual([]);
             // An instance whose configuration is refused holds the process to the line as well.
             writeFileSync(userFile, '{ "no_such_key": 1, "retention": [] }');
@@ -177,6 +184,7 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             ]);
         } finally {
             principalSpy.mockRestore();
+            changeSpy.mockRestore();
             unreadListSpy.mockRestore();
             moduleTransport.configurePrincipal(undefined);
         }

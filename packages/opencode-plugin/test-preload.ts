@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, mock } from "bun:test";
+import { afterAll, beforeEach, mock, spyOn } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -61,7 +61,13 @@ afterAll(() => {
 // instance holds to for the life of its process, count for the next test.
 const { _resetAddressesForTesting, watchAddresses } = await import("./src/shared/provider-address");
 const { _resetUnreadListForTesting } = await import("./src/hooks/context/module-transport");
+// A test writes its user file in the moment in which its messages are said, and what was said ahead of a change of that file is not
+// offered. So no file counts as changed but where a test asks for that.
+const configPaths = await import("./src/config/config-paths");
+const { configureOwnFileChange } = await import("./src/shared/memory-capture");
 beforeEach(() => {
+    spyOn(configPaths, "userFileChangedBy").mockReturnValue(undefined);
+    configureOwnFileChange(0);
     _resetUnreadListForTesting();
     _resetAddressesForTesting();
     watchAddresses("a test", { current: () => ({}) });

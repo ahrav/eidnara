@@ -2079,6 +2079,17 @@ export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
  * another project alone do, it records nothing, and the answer does not tell the two apart. The refusal is
  * thrown behind the last batch. Where one of those is stopped, meets `disabled` or fails otherwise, that is
  * the outcome. */
+let ownFileChangedBy = 0;
+
+/**
+ * Says by when the user's own file of this process was changed last; `undefined` leaves what was said before. A message of by
+ * then is not offered, by the time that the daemon goes by: it reads nothing from ahead of the last change of its own file,
+ * which can be another one.
+ */
+export function configureOwnFileChange(changedBy: number | undefined): void {
+    if (changedBy !== undefined) ownFileChangedBy = changedBy;
+}
+
 export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient, "call">) {
     const acknowledged = new Map<string, string>();
     return async (input: {
@@ -2171,6 +2182,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
             bytes = 0;
         }
         for (const message of input.messages) {
+            const said = message.created_at_ms;
+            if (said !== undefined && said <= ownFileChangedBy) continue;
             for (const fragment of captureFragments(message)) {
                 const { text, lead = "", tail = "" } = fragment;
                 const key = `${prefix}${fragment.id}`;

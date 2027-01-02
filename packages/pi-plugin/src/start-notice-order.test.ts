@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import * as configPaths from "@eidnara/opencode/config/config-paths";
 import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
@@ -16,6 +17,7 @@ import {
     STORAGE_UNAVAILABLE_NOTICE,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import * as memoryCapture from "@eidnara/opencode/shared/memory-capture";
 import {
     movedAddresses,
     startedWith,
@@ -466,6 +468,9 @@ describe("Pi start notice delivery order", () => {
         const cwd = spyOn(process, "cwd").mockReturnValue(project);
         const principalSpy = spyOn(moduleTransport, "configurePrincipal");
         const unreadListSpy = spyOn(moduleTransport, "configureUnreadList");
+        let load = 0;
+        spyOn(configPaths, "userFileChangedBy").mockImplementation(() => ++load);
+        const changeSpy = spyOn(memoryCapture, "configureOwnFileChange");
         try {
             delete process.env[EIDNARA_PI_SUBAGENT_ENV];
             const module = (await import("./index.ts?principal")) as {
@@ -501,6 +506,8 @@ describe("Pi start notice delivery order", () => {
             const given = () =>
                 unreadListSpy.mock.calls.splice(0).flatMap(([told]) => (told ? [told] : []));
             expect(given()).toEqual([line, line]);
+            // Each load, of a subagent too, tells capture when the user's own file was changed last.
+            expect(changeSpy.mock.calls).toEqual([[1], [2], [3], [4], [5]]);
             // So does a start whose configuration is refused, behind which the person can repair the file and `/reload`.
             writeFileSync(file, '{ "no_such_key": 1, "retention": { "transient_tools": "bash" } }');
             activeTest.clearPiEidnaraActive();
@@ -508,6 +515,7 @@ describe("Pi start notice delivery order", () => {
             expect(given()).toEqual([line]);
         } finally {
             principalSpy.mockRestore();
+            changeSpy.mockRestore();
             unreadListSpy.mockRestore();
             cwd.mockRestore();
             moduleTransport.configurePrincipal(undefined);

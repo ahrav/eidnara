@@ -2650,9 +2650,11 @@ has waited 30 days, or seven within a day of the last session that captured ther
 then. OpenCode's terminal or Pi tells you once that Eidnara
 reads again, also where that was not your doing: without a file of your own it is on, and an `eidnara.jsonc` counts
 alone where an `eidnara.json` beside it turns it off. Any other change of your file counts the same way: what was typed
-before the last change of the settings file is not read into memory later. A host on the portable contract gives no time
-for what was typed, so there the time at which the host handed it in counts. Where Eidnara did not see it off, no notice
-tells of that. A file that does not answer, as on a disk that hangs, costs nothing: what you said is offered again for
+before the last change of the settings file is not read into memory later. Where the harness and the daemon go by two
+files, a change of either one counts, one of the harness's own file from the harness's next start on at the latest. A
+host on the portable contract gives no time for what was typed, so there the time at which the host handed it in
+counts. Where Eidnara did not see it off, no notice tells of that. A file that does not answer, as on a disk that
+hangs, costs nothing: what you said is offered again for
 48 hours, and is read unless you changed the file after that. If you set the clock back, what you say until it has
 caught up can be passed over too. What you said while it was off can be read then if the clock was set back before you
 turned it on again. `memory.enabled`, `memory.auto_promote` and, in a session that is open, `"enabled": false` in your

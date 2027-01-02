@@ -52,6 +52,7 @@ import * as logger from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    configureOwnFileChange,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     NativeCaptureError,
     openCodeCaptureMessages,
@@ -1914,6 +1915,22 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual(["native-in-time"]);
         });
 
+        // Rejects an offer that goes by the 48 hours alone, and one that takes in what was said at the instant of the change.
+        it("offers nothing that was said by the last change of the user's own file", async () => {
+            const { hook, stored, event, updated, offered } = unnamedHook();
+            const changedBy = Date.now() - 60_000;
+            configureOwnFileChange(changedBy);
+            // A later load that cannot look at the file says nothing of it.
+            configureOwnFileChange(undefined);
+            stored("native-ahead", changedBy - 1);
+            stored("native-at", changedBy);
+            stored("native-behind", changedBy + 1);
+            await updated(own());
+            await event("session.compacted", { sessionID: SESSION });
+            await hook.memoryCaptureDrain.settle();
+            expect(offered()).toEqual(["native-behind"]);
+        });
+
         it("offers what was let go once, at the first end of a turn behind the naming", async () => {
             const warn = spyOn(logger.sessionLog, "warn");
             const { prompt, updated, idle, offered } = unnamedHook();
@@ -2878,6 +2895,24 @@ describe("eidnara hook", () => {
                 deleted,
             };
         }
+
+        // Rejects an answer that is offered as it is typed in by the 48 hours alone.
+        it("offers no answer that was typed by the last change of the user's own file", async () => {
+            useTempDataHome("capture-answer-changed-");
+            const { answered, offered } = answersHook();
+            const changedBy = Date.now() - 60_000;
+            configureOwnFileChange(changedBy);
+            for (const [id, end] of [
+                ["prt_at", changedBy],
+                ["prt_behind", changedBy + 1],
+            ] as const) {
+                const part = question(id, `msg_${id}`);
+                Object.assign(part.state.time, { start: end, end });
+                await answered({ part });
+                await settled();
+            }
+            expect(offered()).toEqual([[entry("prt_behind")]]);
+        });
 
         it("offers an answer ahead of the prompt sent behind it, whoever waits for the event", async () => {
             useTempDataHome("capture-answer-order-");
