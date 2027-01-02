@@ -10,10 +10,10 @@ sessions, and a long session keeps working inside its context window where the h
 
 ## On a first day
 
-What Eidnara does by itself once installed. The linked parts say it in full, with each figure's date, and they decide.
+What Eidnara does by itself once installed. The linked parts say it in full, date each figure, and decide.
 
-- **A daemon starts and stays.** The first session that needs it starts it. It runs on after you close the harness, with
-  that session's provider keys, until `eidnara daemon stop` ([Install](#install)).
+- **A daemon starts and stays.** A session that needs it starts it. It runs on after the harness closes, with that
+  session's provider keys, until `eidnara daemon stop` ([Install](#install)).
 - **Before it is up,** requests go out without the project's memory, and your terminal says so
   ([One local store](#one-local-store)).
 - **Disk.** The daemon keeps about 1 GB under `~/.local/share/eidnara`, plus your memories. The install directory takes
@@ -24,16 +24,16 @@ What Eidnara does by itself once installed. The linked parts say it in full, wit
   store masks secrets whose shape a scan knows, and can miss one. The model that summarizes gets them unmasked
   ([One local store](#one-local-store)).
 - **Longer requests.** The agent's requests hold your `ARCHITECTURE.md` and `STRUCTURE.md`, and Eidnara's tools and
-  instructions: about 11 kB in Pi and 16 kB in OpenCode, or 13 and 20 kB with a summarizer model named
-  ([the count](#supported-harnesses-and-platform)). Messages then bear a tag such as `§12§`
-  ([Context management](#context-management)). A later session may start with rules you stated
+  instructions: about 11 kB in Pi and 16 kB in OpenCode, or 13 and 20 kB with a summarizer model
+  ([the count](#supported-harnesses-and-platform)). Messages then bear tags such as `§12§` and, after a pause,
+  `<!-- +5m -->` ([Context management](#context-management)). A later session may start with rules you stated
   ([Project memory](#project-memory)).
 - **Calls on your provider account.** By default they begin once you name a summarizer model at `eidnara setup`. After
   turns, that model reads your messages and the agent's answers for memory. What waited can be sent when a session
   opens. Summarizing long sessions and sorting many rules add calls ([Model calls](#model-calls-eidnara-adds)).
 - **Your harness's settings.** [Setup](packages/cli/README.md#setup) enters Eidnara in Pi's `settings.json`, or in
   OpenCode's `opencode.json(c)` and `tui.json(c)`. With a summarizer model named, it turns OpenCode's own compaction
-  and pruning off. If you decline, Eidnara stays off there ([Turning Eidnara off](#turning-eidnara-off)).
+  and pruning off. Decline, and Eidnara stays off there ([Turning Eidnara off](#turning-eidnara-off)).
 
 Switch off [all of Eidnara](#turning-eidnara-off), [memory alone](#turning-memory-off-for-one-project) or
 [a part by its key](#configuration). [Taking Eidnara out](#taking-eidnara-out) and
@@ -310,6 +310,8 @@ Earlier turns of a long session are folded into a summarized history, and the ag
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
   Where the agent has `eidnara_reduce`, Eidnara puts a tag such as `§12§` into the request ahead of your messages, the
   agent's and the texts that tools gave back. By its number the agent says which output it is done with.
+  A message of yours that comes five minutes or more behind the answer before it can bear the length of that pause as
+  well, such as `<!-- +12m -->`. With `temporal_awareness` set to `false` none does.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
   `§12§`, into the request. It still makes its own cuts of old tool output. In Pi with a model of provider `anthropic` it
