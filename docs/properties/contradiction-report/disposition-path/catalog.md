@@ -598,8 +598,7 @@ event SEP objectId`, followed at the PR A tip by the evidence flags
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#memoryMarkOperationId`), and both
 command callers pass it in (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
 `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`). A user's command given again
-under a recorded identity is judged anew under a fresh one, and under the
-identity of an earlier send of the line that has no verdict where one is open
+under a recorded identity is judged anew under a fresh one
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
@@ -698,27 +697,29 @@ one expected object rather than comparing the two bodies, and it does not
 assert the whole intent equal.
 Guarantee: The command commits exactly one disposition operation, identical
 to the one in the preview under the commit's operation key,
-or, where a send of the same line began between the two, under that send's key,
 under the caller's `sourceKind` (`"user"` from
 both command callers, `"assistant"` from `executeDispute`) and the same
 intent;
-asks confirmation at most once and only when `!confirmed`, and either
-`visibility_changes` or the session names a person and the memory is the
-project's (#2618); answers `unchanged` without a question or a commit where a
-mark that cites no evidence, and has no send of its own open, would leave
-the disposition as it is; commits nothing after that preview denied it, a
-decline, or cancellation; and reports `outcome_unknown` when the commit's
-verdict list does not answer the sent operation. For `explicit_reject` and
-`quarantine` it also previews that operation with `mark_stale` behind it, under a key that
-no commit uses; without a verdict on both the mark goes on as if it had none.
+asks confirmation at most once for one state of the memory, and only when
+`!confirmed`, and either `visibility_changes`, or the session names a person and
+the memory is the project's, or a lost commit of another line stands on the
+memory (#2618); answers `unchanged` without a question or a commit where a mark
+that cites no evidence, and has no lost send of its own, would leave the
+disposition as it is; commits nothing after that preview denied it, a decline,
+or cancellation; and reports `outcome_unknown` when the commit's verdict list
+does not answer the sent operation. Behind the yes and ahead of its own commit
+it sends each such lost commit once more under its own identity and digest,
+unless a preview says that the mark would be denied behind them. For
+`explicit_reject` and `quarantine` it also previews that operation with
+`mark_stale` behind it, under a key that no commit uses; without a verdict on
+both the mark goes on as if it had none.
 Check: `always` - for one invocation, with `previewBody` the preview that
 carries the commit's operation key: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
 evidence_id?, evidence_ref?}]` (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`),
-`previewBody.intent == commitBody.intent` but for the key of a send of the same
-line that began between the two (#2618), `source_kind` equal to the
+`previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
-`confirm` called at most once; `commit` not called when the preview
+`confirm` called at most once for one state; `commit` not called when the preview
 verdict is `denied`, when `confirm` returns false, or when `isCancelled()`
 is true; `verdictFor` returns null whenever `results.length != 1 ||
 object_id != operation.object_id || event != operation.event`, or where a

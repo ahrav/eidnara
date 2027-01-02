@@ -219,12 +219,11 @@ disposition row.
   the dependent relaxation denied afterwards; no route test files
   `mark_disputed` against an approval.
 - `Preview` with an already recorded identity replays the receipt and
-  judges nothing (`commit.rs:896-898`); for a model's tool and for a user's lost
-  send the command then commits, which also replays (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
-  A user's command given again is judged anew under a fresh identity, or #2618:
-  under that of its earlier send that has no verdict (in the same
-  function), so it is written where its preview changes the object or where it settles that
-  send, and answers `unchanged` where neither holds. #2618: another session's mark that cites no evidence answers
+  judges nothing (`commit.rs:896-898`); the command then commits, which
+  also replays (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
+  A user's command given again is judged anew under a fresh identity (in the same
+  function), so it is written where it changes the object and answers `unchanged`
+  where it does not. #2618: another session's mark that cites no evidence answers
   `unchanged` there too; the active record in [`catalog.md`](catalog.md) states it.
 
 ## Contract-versus-code disagreements preserved as leads

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HostCallError } from "./host-client/errors";
@@ -27,10 +27,14 @@ import {
     runMemoryMarkCommand,
 } from "./memory-mark-command";
 
-const PROJECT = "/tmp/memory-mark-project";
+/** The project of the last harness, each of which has its own: the command keeps what it knows of a memory by its project and id. */
+let PROJECT = "";
+let harnesses = 0;
 const SESSION = "session-mark";
 
 function harness() {
+    harnesses += 1;
+    PROJECT = `/tmp/memory-mark-project-${harnesses}`;
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
     const client = new KernelClient({
@@ -39,13 +43,9 @@ function harness() {
         sessionId: SESSION,
         projectRoot: PROJECT,
     });
+    const memory = { decision_kind: "PROJECT_RULES", projectRoot: PROJECT };
     // A route-written memory: labeled on `explicit_search`, hidden on the automatic surfaces.
-    kernel.seedDecision({
-        object_id: "mem_labeled",
-        decision_kind: "PROJECT_RULES",
-        summary: "labeled",
-        projectRoot: PROJECT,
-    });
+    kernel.seedDecision({ ...memory, object_id: "mem_labeled", summary: "labeled" });
     // A verified memory: visible on every surface.
     kernel.seedDecision({
         object_id: "mem_verified",
@@ -1000,19 +1000,19 @@ describe("runMemoryMarkCommand", () => {
         expect(h.kernel.receipts.size).toBe(80);
     });
 
-    test("of two marks given at once, the later is told that its mark was recorded before", async () => {
+    test("of two marks given at once, the later is told that the memory has the mark already", async () => {
         const h = harness();
         const stale = args("mark_stale", "mem_labeled", true);
+        // The second waits for the turn of the memory, and begins with its first look behind the verdict of the
+        // first. So it has nothing to add, and sends no commit.
         const outcomes = await Promise.all([wish(h, stale), wish(h, stale)]);
         expect(outcomes).toMatchObject([
             { kind: "applied", replayed: false },
-            { kind: "applied", replayed: true },
+            { kind: "unchanged" },
         ]);
         expect(outcomes.map((outcome) => formatMemoryMarkOutcome(outcome, stale))).toEqual([
             expect.stringMatching(/^## Eidnara Memory: Applied\n[\s\S]*Receipt #3\.$/),
-            expect.stringMatching(
-                /^## Eidnara Memory: Recorded Before\n[\s\S]*Receipt #3\. It was/,
-            ),
+            expect.stringMatching(/^## Eidnara Memory: Unchanged\n/),
         ]);
         expect(h.kernel.receipts.size).toBe(1);
     });
@@ -1465,8 +1465,8 @@ describe("runMemoryMarkCommand", () => {
         const h = harness();
         // The object is quarantined by another writer between the preview and the confirmed commit.
         const outcome = await run(h, args("mark_stale", "mem_verified"), async () => {
-            const quarantine = await run(h, args("quarantine", "mem_verified", true));
-            expect(quarantine.kind).toBe("applied");
+            const rule = h.kernel.objects.get("mem_verified");
+            if (rule) rule.disposition = "quarantined";
             return true;
         });
         expect(outcome).toMatchObject({
@@ -1872,111 +1872,6 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         return { answersCome, land: () => land() };
     }
 
-    // Rejects an answer that commits nothing: the first send would still land, behind the way back too, and reject the memory again.
-    test.each([
-        ["first send", "ahead of it"],
-        ["first send", "while it is judged"],
-        ["first send", "behind it"],
-        ["repeat", "ahead of it"],
-        ["repeat", "while it is judged"],
-        ["repeat", "behind it"],
-        ["repeat beside a recorded one", "while it is judged"],
-        ["repeat beside a recorded one", "behind it"],
-    ])("the line given again settles its %s, lost %s, also where another session has made the mark", async (send, lost) => {
-        const h = harness();
-        h.kernel.seedApproval("approval-1", PROJECT);
-        const rule = h.kernel.objects.get("mem_labeled");
-        if (rule) rule.approval_object_id = "approval-1";
-        const one = `ses-one, ${send} lost ${lost}`;
-        const give = (
-            transport: FakeKernelTransport,
-            session: string,
-            event: MemoryMarkArgs["event"],
-            readReach?: () => Promise<undefined>,
-        ) => {
-            const mark = args(event, "mem_labeled", true);
-            return runMemoryMarkCommand({
-                client: new KernelClient({
-                    transport,
-                    enabled: true,
-                    sessionId: session,
-                    projectRoot: PROJECT,
-                }),
-                operationId: memoryMarkOperationId(session, mark),
-                repeats: true,
-                actor: "user:test",
-                args: mark,
-                ...(readReach ? { readReach } : {}),
-            });
-        };
-        // The first send reaches the daemon at `land` alone, and its loss is told at `lose`.
-        const losing = new FakeKernelTransport(h.kernel);
-        const call = losing.call.bind(losing);
-        const sent = Promise.withResolvers<() => Promise<unknown>>();
-        const told = Promise.withResolvers<void>();
-        losing.call = async (request) => {
-            if ((request.body as { preview?: boolean }).preview) return call(request);
-            sent.resolve(() => call(request));
-            await told.promise;
-            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
-        };
-        const isRepeat = send !== "first send";
-        if (isRepeat) {
-            // A repeat has an identity of its own, since the line has a receipt from before the mark was taken back.
-            await give(h.transport, one, "explicit_reject");
-            await give(h.transport, one, "mark_stale");
-        }
-        if (send === "repeat beside a recorded one") {
-            const answered = new FakeKernelTransport(h.kernel);
-            const answer = answered.call.bind(answered);
-            const recorded = Promise.withResolvers<void>();
-            answered.call = async (request) => {
-                const reply = await answer(request);
-                if ((request.body as { preview?: boolean }).preview) return reply;
-                recorded.resolve();
-                await told.promise;
-                return reply;
-            };
-            void give(answered, one, "explicit_reject");
-            await recorded.promise;
-            await give(h.transport, one, "mark_stale");
-        }
-        const before = h.kernel.receipts.size;
-        const first = give(losing, one, "explicit_reject");
-        const land = await sent.promise;
-        const lose = async () => {
-            told.resolve();
-            const open = lost === "behind it" ? "recorded" : "sent";
-            expect(await first).toMatchObject({ kind: "refused", open });
-            return undefined;
-        };
-        if (lost === "ahead of it") await lose();
-        const applied = (previous_disposition: string) => ({
-            kind: "applied",
-            replayed: false,
-            result: { previous_disposition },
-        });
-        const meanwhile = lost === "while it is judged" ? lose : undefined;
-        expect(await give(h.transport, "ses-two", "explicit_reject")).toMatchObject(
-            applied(isRepeat ? "stale" : "active"),
-        );
-        expect(await give(h.transport, one, "explicit_reject", meanwhile)).toMatchObject(
-            applied("rejected"),
-        );
-        expect(h.kernel.receipts.size).toBe(before + 2);
-        expect(await give(h.transport, one, "mark_stale")).toMatchObject(applied("rejected"));
-        await land();
-        expect(rule?.disposition).toBe("stale");
-        expect(h.kernel.receipts.size).toBe(before + 3);
-        expect(await give(h.transport, one, "explicit_reject")).toMatchObject(applied("stale"));
-        expect(rule?.disposition).toBe("rejected");
-        if (lost !== "behind it") return;
-        // The loss is told behind the verdict, so the line is a new wish again.
-        await lose();
-        await give(h.transport, one, "mark_stale");
-        expect(await give(h.transport, one, "explicit_reject")).toMatchObject(applied("stale"));
-    });
-
     for (const step of ["preview", "commit"] as const) {
         test(`a refused ${step} says that the earlier send can have been applied`, async () => {
             const h = harness();
@@ -2034,217 +1929,247 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(h.kernel.receipts.size).toBe(1);
     });
 
-    for (const [waits, withDialog] of [
-        ["while the memory is read", false],
-        ["while the dialog is open", true],
-    ] as const) {
-        test(`an answer says that the same line was sent and lost ${waits}`, async () => {
-            const h = harness();
-            const line = args("mark_stale", "mem_verified");
-            const give = (input: MemoryMarkArgs, during: () => Promise<unknown>) =>
-                runMemoryMarkCommand({
-                    client: h.client,
-                    operationId: memoryMarkOperationId(`${SESSION}-${waits}`, input),
-                    repeats: true,
-                    actor: "user:test",
-                    args: input,
-                    ...(withDialog
-                        ? { confirm: async () => (await during()) === "accepted" }
-                        : { readListed: async () => void (await during()) }),
-                });
-            const answersCome = lose(h, "answer");
-            const other = async () => {
-                expect(
-                    await give({ ...line, confirmed: true }, UNEXPECTED_CONFIRMATION),
-                ).toMatchObject({ kind: "refused", open: "sent" });
-            };
-            const outcome = await give(line, other);
-            expect(outcome).toMatchObject({
-                kind: withDialog ? "declined" : "needs_confirmation",
-                open: "sent",
-            });
-            expect(formatMemoryMarkOutcome(outcome, line)).toContain(
-                "This line wrote nothing, but an earlier send of the mark had no answer",
-            );
-            answersCome();
-            const settled = await give({ ...line, confirmed: true }, UNEXPECTED_CONFIRMATION);
-            expect(settled).toMatchObject({ kind: "applied", replayed: true });
-            expect(settled).not.toHaveProperty("open");
-            expect(h.kernel.receipts.size).toBe(1);
+    /** The command in a session of its own, over \`transport\`; \`during\` runs while its reach is read. */
+    const giveIn = (
+        transport: FakeKernelTransport,
+        session: string,
+        input: MemoryMarkArgs,
+        more: Partial<Parameters<typeof runMemoryMarkCommand>[0]> = {},
+    ) =>
+        runMemoryMarkCommand({
+            client: new KernelClient({
+                transport,
+                enabled: true,
+                sessionId: session,
+                projectRoot: PROJECT,
+            }),
+            operationId: memoryMarkOperationId(session, input),
+            repeats: true,
+            actor: "user:test",
+            args: input,
+            ...more,
         });
-    }
-
-    test("an answer says that the same line is under way while its commit has no answer yet", async () => {
+    /** The harness with a memory that has an approval, so that a mark can take a rejection back. */
+    function approved() {
         const h = harness();
-        const line = args("mark_stale", "mem_verified");
-        const give = (input: MemoryMarkArgs, readListed?: () => Promise<undefined>) =>
-            runMemoryMarkCommand({
-                client: h.client,
-                operationId: memoryMarkOperationId(`${SESSION}-under-way`, input),
-                repeats: true,
-                actor: "user:test",
-                args: input,
-                readListed,
-            });
-        const call = h.transport.call.bind(h.transport);
-        const sent = Promise.withResolvers<void>();
-        const answers = Promise.withResolvers<void>();
-        h.transport.call = async (request) => {
-            if ((request.body as { preview?: boolean }).preview) return call(request);
-            sent.resolve();
-            await answers.promise;
-            return call(request);
-        };
-        let other: ReturnType<typeof give> | undefined;
-        // The first line is judged, and then the same one is confirmed elsewhere in the session and sent.
-        const asked = await give(line, async () => {
-            other = give({ ...line, confirmed: true });
-            await sent.promise;
-            return undefined;
-        });
-        expect(asked).toMatchObject({ kind: "needs_confirmation", open: "sent" });
-        answers.resolve();
-        expect(await other).toMatchObject({ kind: "applied", replayed: false });
-        // With its verdict the send is under way no more.
-        h.transport.call = call;
-        expect(await give(line)).toMatchObject({ kind: "unchanged" });
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (!rule) throw new Error("no rule");
+        rule.approval_object_id = "approval-1";
+        return { ...h, rule };
+    }
+    /** A rejection in session \`one\` that had its yes and no answer. \`land\` lets it reach the daemon. */
+    async function loseRejection(h: ReturnType<typeof harness>) {
+        const losing = new FakeKernelTransport(h.kernel);
+        losing.person = h.transport.person;
+        const { land } = hold({ ...h, transport: losing });
+        const lost = await giveIn(losing, "one", args("explicit_reject", "mem_labeled", true));
+        expect(lost).toMatchObject({ kind: "refused", open: "sent" });
+        return land;
+    }
+    const writes = ({ calls }: FakeKernelTransport) =>
+        calls.filter(
+            ({ method, body }) =>
+                method === "kernel.commit" && !(body as { preview?: boolean }).preview,
+        ).length;
+    const back = args("mark_stale", "mem_labeled");
+    const backYes = args("mark_stale", "mem_labeled", true);
+    const reject = args("explicit_reject", "mem_labeled", true);
 
-        // A commit that is refused for certain leaves nothing open either.
-        const reject = args("explicit_reject", "mem_verified", true);
-        h.transport.call = async (request) => {
-            if (!(request.body as { preview?: boolean }).preview)
-                h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-            return call(request);
-        };
-        const refused = await give(reject);
-        expect(refused).toMatchObject({ kind: "refused", step: "commit" });
-        expect(refused).not.toHaveProperty("open");
-        h.transport.call = call;
-        expect(await give({ ...reject, confirmed: false })).not.toHaveProperty("open");
+    // Rejects a second command that goes by a look from ahead of the first one's commit, and one turn for all memories.
+    test("a second mark of a memory begins behind the verdict of the first, and one of another memory does not wait", async () => {
+        const h = approved();
+        await giveIn(h.transport, "one", reject);
+        await giveIn(h.transport, "one", backYes);
+        const reads = Promise.withResolvers<undefined>();
+        const slow = giveIn(h.transport, "one", reject, { readReach: () => reads.promise });
+        await giveIn(h.transport, "one", args("quarantine", "mem_verified", true));
+        const before = h.transport.calls.length;
+        const quick = giveIn(h.transport, "one", reject);
+        const takenBack = giveIn(h.transport, "two", backYes);
+        await Bun.sleep(0);
+        expect(h.transport.calls.length).toBe(before);
+        reads.resolve(undefined);
+        expect(await slow).toMatchObject({ kind: "applied", replayed: false });
+        expect(await quick).toMatchObject({ kind: "unchanged" });
+        expect(await takenBack).toMatchObject({ kind: "applied", replayed: false });
+        expect(h.rule.disposition).toBe("stale");
     });
 
-    function sends(session: string) {
-        const h = harness();
-        const give = (input: MemoryMarkArgs) =>
-            runMemoryMarkCommand({
-                client: h.client,
-                operationId: memoryMarkOperationId(`${SESSION}-${session}`, input),
-                repeats: true,
-                actor: "user:test",
-                args: input,
+    // Rejects a wait without an end, and a command that ends its wait and lets the next one in beside the first.
+    test("a mark waits ten seconds for its turn, and then says that the memory is busy", async () => {
+        const h = approved();
+        jest.useFakeTimers();
+        try {
+            const reads = Promise.withResolvers<undefined>();
+            const first = giveIn(h.transport, "one", reject, { readReach: () => reads.promise });
+            const second = giveIn(h.transport, "two", backYes);
+            jest.advanceTimersByTime(9_999);
+            const third = giveIn(h.transport, "two", backYes);
+            jest.advanceTimersByTime(1);
+            expect(await second).toEqual({
+                kind: "refused",
+                step: "preview",
+                state: { kind: "unavailable", reason: "lane_full" },
             });
-        const call = h.transport.call.bind(h.transport);
-        /** Each commit that is sent waits for its own answer, which the daemon gives ahead of the wait once `recorded` is set. */
-        let waits = Promise.withResolvers<() => void>();
-        const daemon = { recorded: false };
-        h.transport.call = async (request) => {
-            if ((request.body as { preview?: boolean }).preview) return call(request);
-            const early = daemon.recorded ? await call(request) : undefined;
-            await new Promise<void>((answer) => waits.resolve(answer));
-            return early ?? call(request);
-        };
-        /** Sends the confirmed line, and comes back once its commit waits, with what lets its answer come. The outcome stands in an object, since one returned bare would be awaited here. */
-        const send = async (input: MemoryMarkArgs) => {
-            waits = Promise.withResolvers<() => void>();
-            const outcome = give({ ...input, confirmed: true });
-            const answer = await Promise.race([waits.promise, outcome.then(() => undefined)]);
-            if (answer === undefined) throw new Error("the line sent no commit");
-            return { outcome, answer };
-        };
-        return { h, give, send, daemon };
-    }
-
-    test("an answer ends the send that it answers, whichever of two lines was sent first", async () => {
-        const lines = [
-            args("mark_stale", "mem_verified"),
-            args("quarantine", "mem_labeled"),
-        ] as const;
-        // An answer that struck the newest entry would fail where the first line is answered, and one that struck the oldest where the second is.
-        for (const [answered, waiting] of [
-            [0, 1],
-            [1, 0],
-        ] as const) {
-            const { h, give, send } = sends(`own-answer-${answered}`);
-            const sent = [await send(lines[0]), await send(lines[1])] as const;
-            // A refusal leaves the memory as it was, so the line asks again, and says then whether a send of it is open.
-            h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-            sent[answered].answer();
-            expect(await sent[answered].outcome).toMatchObject({ kind: "refused" });
-            const again = await give(lines[answered]);
-            expect(again).toMatchObject({ kind: "needs_confirmation" });
-            expect(again).not.toHaveProperty("open");
-            expect(await give(lines[waiting])).toMatchObject({
-                kind: "needs_confirmation",
-                open: "sent",
+            // The two previews of the first alone, also once the third could have begun.
+            for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+            expect(h.transport.calls.length).toBe(2);
+            reads.resolve(undefined);
+            expect(await first).toMatchObject({ kind: "applied" });
+            expect(await third).toMatchObject({
+                kind: "applied",
+                result: { previous_disposition: "rejected" },
             });
-            sent[waiting].answer();
-            expect(await sent[waiting].outcome).toMatchObject({ kind: "applied" });
+        } finally {
+            jest.useRealTimers();
         }
     });
 
-    test("a send is under way until its own answer comes, and a mark that is done is open no more", async () => {
-        const { h, give, send, daemon } = sends("two-sends");
-        const line = args("mark_stale", "mem_verified");
-        const first = await send(line);
-        const second = await send(line);
-        const third = await send(line);
-        const other = await send(args("quarantine", "mem_labeled"));
+    test("a command that throws gives its turn back, and leaves no send open", async () => {
+        const h = harness();
+        const thrown = giveIn(h.transport, "one", args("mark_stale", "mem_verified", true), {
+            readReach: () => Promise.reject(new Error("no connection file")),
+        });
+        await expect(thrown).rejects.toThrow();
+        const asked = await giveIn(h.transport, "one", args("mark_stale", "mem_verified"));
+        expect(asked.kind).toBe("needs_confirmation");
+        expect(asked).not.toHaveProperty("open");
+    });
 
-        // The answer to another mark of the session ends no send of this line.
-        other.answer();
-        expect(await other.outcome).toMatchObject({ kind: "applied", replayed: false });
-        expect(await give(line)).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+    // Rejects a write ahead of the yes, a mark that goes on over a memory that the lost send changed, and an entry that another line takes from its own.
+    test("a lost mark is settled ahead of another line's commit, and not ahead of its yes", async () => {
+        const h = approved();
+        const land = await loseRejection(h);
+        const asked = await giveIn(h.transport, "two", back);
+        expect(asked).toMatchObject({
+            kind: "needs_confirmation",
+            open: "sent",
+            preview: { previous_disposition: "active" },
+        });
+        expect(formatMemoryMarkOutcome(asked, back)).toContain(
+            "\nThis line wrote nothing, but an earlier send of the mark had no answer and may have been applied.",
+        );
+        expect([writes(h.transport), h.kernel.receipts.size]).toEqual([0, 0]);
 
-        // A send of the line that is refused for certain ends itself alone: two more wait.
-        h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-        first.answer();
-        expect(await first.outcome).toMatchObject({ kind: "refused", step: "commit" });
-        expect(await give(line)).toMatchObject({ kind: "needs_confirmation", open: "sent" });
+        // The rejection had its yes. Behind it the memory is not what this yes was for.
+        const moved = await giveIn(h.transport, "two", backYes);
+        expect(moved).toMatchObject({
+            kind: "needs_confirmation",
+            open: "sent",
+            preview: { previous_disposition: "rejected", disposition: "stale" },
+        });
+        expect([h.rule.disposition, h.kernel.receipts.size]).toEqual(["rejected", 1]);
 
-        // The second send has its verdict while the third has none yet.
-        second.answer();
-        const applied = await second.outcome;
-        expect(applied).toMatchObject({ kind: "applied", replayed: false });
-        expect(applied).not.toHaveProperty("open");
-        third.answer();
-        const replayed = await third.outcome;
-        expect(replayed).toMatchObject({ kind: "applied", replayed: true });
-        expect(replayed).not.toHaveProperty("open");
+        expect(await giveIn(h.transport, "two", backYes)).toMatchObject({
+            kind: "applied",
+            replayed: false,
+        });
+        await land();
+        expect([h.rule.disposition, h.kernel.receipts.size]).toEqual(["stale", 2]);
+        // Its own line, given as its answer said, brings its verdict and no new mark.
+        expect(await giveIn(h.transport, "one", reject)).toMatchObject({
+            kind: "applied",
+            replayed: true,
+            result: { previous_disposition: "active", disposition: "rejected" },
+        });
+        expect([h.rule.disposition, h.kernel.receipts.size]).toEqual(["stale", 2]);
+    });
+
+    // Rejects an answer that commits nothing: the lost send would still land, behind the way back too, and reject the memory again.
+    test("a lost mark lands behind no way back, also where the memory had the mark already as its line was given again", async () => {
+        for (const session of ["one", "two"]) {
+            const h = approved();
+            const land = await loseRejection(h);
+            // Another process made the mark meanwhile.
+            h.rule.disposition = "rejected";
+            expect(await giveIn(h.transport, session, reject)).toMatchObject(
+                session === "one"
+                    ? {
+                          kind: "applied",
+                          replayed: false,
+                          result: { previous_disposition: "rejected" },
+                      }
+                    : { kind: "unchanged" },
+            );
+            await giveIn(h.transport, session, backYes);
+            await land();
+            expect(h.rule.disposition).toBe("stale");
+        }
+    });
+
+    test("a lost mark that landed holds another line's yes back no more", async () => {
+        const h = approved();
+        const land = await loseRejection(h);
+        await land();
+        expect(await giveIn(h.transport, "two", backYes)).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: "rejected", disposition: "stale" },
+        });
         expect(h.kernel.receipts.size).toBe(2);
+    });
 
-        // The daemon has recorded a mark whose answer is on its way, so the same line changes nothing and is not open.
-        daemon.recorded = true;
-        const reject = args("explicit_reject", "mem_verified");
-        const late = await send(reject);
-        const unchanged = await give(reject);
-        expect(unchanged).toMatchObject({ kind: "unchanged" });
-        expect(unchanged).not.toHaveProperty("open");
-        late.answer();
-        expect(await late.outcome).toMatchObject({ kind: "applied", replayed: false });
+    // Rejects a dialog's yes that stands for a memory that it was not shown, and one that is asked for twice without a cause.
+    test("a dialog asks once more only where a lost mark changed the memory behind the yes", async () => {
+        for (const isLanded of [false, true]) {
+            const h = approved();
+            const land = await loseRejection(h);
+            if (isLanded) await land();
+            const before: string[] = [];
+            const outcome = await giveIn(h.transport, "two", back, {
+                confirm: async ({ previous_disposition }) => before.push(previous_disposition) > 0,
+            });
+            expect(before).toEqual(isLanded ? ["rejected"] : ["active", "rejected"]);
+            expect(outcome.kind).toBe("applied");
+            expect(h.rule.disposition).toBe("stale");
+        }
+    });
+
+    // Rejects the settling of a rejection that nothing takes back, ahead of the mark that takes it back.
+    test("a lost mark is left as it is where it would have another line denied", async () => {
+        const h = harness();
+        await loseRejection(h);
+        expect(await giveIn(h.transport, "two", backYes)).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: "active", disposition: "stale" },
+        });
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
+    test("a mark is not sent where the lost one ahead of it is lost again, or where another person sent that one", async () => {
+        const h = approved();
+        h.transport.person = ALICE;
+        await loseRejection(h);
+        const { answersCome } = hold(h);
+        expect(await giveIn(h.transport, "two", backYes)).toMatchObject({
+            kind: "refused",
+            step: "commit",
+            open: "sent",
+        });
+        answersCome();
+        expect(h.kernel.receipts.size).toBe(0);
+        h.transport.person = { ...ALICE, name: "bob" };
+        expect(await giveIn(h.transport, "two", backYes)).toMatchObject({
+            kind: "applied",
+            result: { previous_disposition: "active" },
+        });
+        expect(h.kernel.receipts.size).toBe(1);
     });
 
     test("a refusal that is certain keeps the lost send of the same line open", async () => {
         const h = harness();
-        const line = args("mark_stale", "mem_verified");
-        const give = (input: MemoryMarkArgs, confirm?: () => Promise<boolean>) =>
-            runMemoryMarkCommand({
-                client: h.client,
-                operationId: memoryMarkOperationId(`${SESSION}-lost-beside`, input),
-                repeats: true,
-                actor: "user:test",
-                args: input,
-                confirm,
-            });
-        // The first line is judged. While its dialog is open, the same one is sent and lost, and then its own commit is refused.
-        const refused = await give(line, async () => {
-            const answersCome = lose(h, "answer");
-            expect(await give({ ...line, confirmed: true })).toMatchObject({ open: "sent" });
-            answersCome();
-            h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-            return true;
+        const line = args("mark_stale", "mem_verified", true);
+        const answersCome = lose(h, "answer");
+        expect(await giveIn(h.transport, "one", line)).toMatchObject({ open: "sent" });
+        answersCome();
+        const refused = await giveIn(h.transport, "one", line, {
+            isCancelled: () => {
+                h.kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+                return false;
+            },
         });
         expect(refused).toMatchObject({ kind: "refused", step: "commit", open: "sent" });
-        expect(await give({ ...line, confirmed: true })).toMatchObject({
+        expect(await giveIn(h.transport, "one", line)).toMatchObject({
             kind: "applied",
             replayed: true,
         });
@@ -2275,94 +2200,6 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
 
         await land();
         expect(await give(h)).toMatchObject({ kind: "applied", replayed: true });
-    });
-
-    // Rejects an entry that stays for a send that never left, and is then told as one that may have been applied.
-    test("a commit that the client throws out of leaves no send open", async () => {
-        const h = harness();
-        const give = (input: MemoryMarkArgs) =>
-            runMemoryMarkCommand({
-                client: h.client,
-                operationId: memoryMarkOperationId("ses-thrown", input),
-                repeats: true,
-                actor: "user:test",
-                args: input,
-            });
-        const commit = h.client.commit;
-        h.client.commit = () => Promise.reject(new Error("no connection file"));
-        await expect(give(args("mark_stale", "mem_verified", true))).rejects.toThrow();
-        h.client.commit = commit;
-        const asked = await give(args("mark_stale", "mem_verified"));
-        expect(asked.kind).toBe("needs_confirmation");
-        expect(asked).not.toHaveProperty("open");
-    });
-
-    // Rejects a commit under the identity of a later send, which would be a new write in place of the verdict that the line came for.
-    test.each([
-        false,
-        true,
-    ])("a line that found the receipt of its lost send brings that verdict, also where a new send began meanwhile, and its own loss hides no newer one: %s", async (isLostToo) => {
-        const h = harness();
-        h.kernel.seedApproval("approval-1", PROJECT);
-        const rule = h.kernel.objects.get("mem_labeled");
-        if (rule) rule.approval_object_id = "approval-1";
-        const give = (event: MemoryMarkArgs["event"], readReach?: () => Promise<undefined>) => {
-            const mark = args(event, "mem_labeled", true);
-            return runMemoryMarkCommand({
-                client: h.client,
-                operationId: memoryMarkOperationId(`ses-recorded ${isLostToo}`, mark),
-                repeats: true,
-                actor: "user:test",
-                args: mark,
-                ...(readReach ? { readReach } : {}),
-            });
-        };
-        let land = async (): Promise<unknown> => undefined;
-        let back = lose(h, "answer");
-        expect(await give("explicit_reject")).toMatchObject({ open: "sent" });
-        back();
-        const first = {
-            kind: "applied",
-            replayed: true,
-            result: { previous_disposition: "active" },
-        };
-        const outcome = await give("explicit_reject", async () => {
-            expect(await give("explicit_reject")).toMatchObject(first);
-            await give("mark_stale");
-            const held = hold(h);
-            expect(await give("explicit_reject")).toMatchObject({ open: "sent" });
-            held.answersCome();
-            land = held.land;
-            if (isLostToo) back = lose(h, "answer");
-            return undefined;
-        });
-        expect(outcome).toMatchObject(isLostToo ? { kind: "refused", open: "sent" } : first);
-        expect(rule?.disposition).toBe("stale");
-        expect(h.kernel.receipts.size).toBe(2);
-        // The held send is settled by the next line, so it lands behind the way back as a replay.
-        back();
-        expect(await give("explicit_reject")).toMatchObject({ kind: "applied", replayed: false });
-        await give("mark_stale");
-        await land();
-        expect(rule?.disposition).toBe("stale");
-    });
-
-    // Rejects an identity of its own for each of two repeats at once, whose second would land as a commit beside the first.
-    test("two repeats given at once are one commit, and the second is told that the mark was recorded before", async () => {
-        const h = harness();
-        h.kernel.seedApproval("approval-1", PROJECT);
-        const rule = h.kernel.objects.get("mem_labeled");
-        if (rule) rule.approval_object_id = "approval-1";
-        // With the line recorded once, a repeat is sent under an identity of its own.
-        await give(h);
-        await run(h, args("explicit_reject", "mem_labeled", true));
-        expect(h.kernel.receipts.size).toBe(2);
-        const result = { previous_disposition: "rejected", disposition: "stale" };
-        expect(await Promise.all([give(h), give(h)])).toMatchObject([
-            { kind: "applied", replayed: false, result },
-            { kind: "applied", replayed: true, result },
-        ]);
-        expect(h.kernel.receipts.size).toBe(3);
     });
 
     test("a retry cancelled ahead of its commit says that the earlier send can have been applied", async () => {

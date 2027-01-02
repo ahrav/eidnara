@@ -47,9 +47,9 @@ today.
   commit; confirmation only when `!args.confirmed`, and
   either `visibility_changes` or `readReach` answered, which it does where the
   session names a person and its read serves the memory as the project's (#2618,
-  `packages/opencode-plugin/src/shared/memory-list.ts#projectMemoryReach`), asked
-  once; ahead of it a mark that cites no evidence, has no send of its own
-  open and would leave the disposition as it is returns `unchanged`
+  `packages/opencode-plugin/src/shared/memory-list.ts#projectMemoryReach`), or a lost commit of another
+  line stands on the memory, asked once for one state of it; ahead of it a mark that cites no evidence, has no lost send of its
+  own and would leave the disposition as it is returns `unchanged`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
 - `isCancelled` is checked before the commit
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
