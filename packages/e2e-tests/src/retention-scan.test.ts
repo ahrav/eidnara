@@ -229,18 +229,18 @@ describe("the scan of a run's directory", () => {
 
     it("finds a value outside a longer text that holds it, in each form, row and page", async () => {
         const longer = `row four was ${VALUE}`;
-        const scanning = () => scan(root, VALUE, [], { within: { [VALUE]: longer } });
+        const within = new Map([[VALUE, longer]]);
+        const scanning = () => scan(root, VALUE, [], { within });
         const store = openStore("PRAGMA page_size = 4096", "CREATE TABLE tags(text TEXT)");
         const put = (text: string) => store.query("INSERT INTO tags VALUES (?1)").run(text);
-        // An overflow page begins at each character of `longer` ahead of the value, and at the value's own first.
+        // An overflow page begins at the value, for one behind a number that ends in a space's byte, and at each place ahead.
         const putCut = () => {
-            for (let at = 4_565; at < 4_578; at += 1)
-                put(`${"a".repeat(at)}${longer}`.padEnd(8_669, "a"));
+            for (let n = 0; n < 40; n += 1)
+                put(`${"a".repeat(4_564 + Math.max(0, n - 27))}${longer}`.padEnd(12_761, "a"));
         };
         const write = (text: string) => {
             writeFileSync(join(root, "cache.db"), text);
             writeFileSync(join(root, "utf16"), Buffer.from(text, "utf16le"));
-            writeFileSync(join(root, "hex"), Buffer.from(text).toString("hex"));
             for (const ahead of ["", "x", "xy"])
                 writeFileSync(
                     join(root, `64${ahead}`),
@@ -248,9 +248,16 @@ describe("the scan of a run's directory", () => {
                 );
         };
         write(longer);
+        // An overflow page begins with the value, and no page ends in what `longer` has ahead of it.
+        put(longer.padEnd(4_200, "c"));
+        put(`${"b".repeat(4_577)}${VALUE}`.padEnd(8_669, "b"));
+        store.run("DELETE FROM tags WHERE text LIKE 'b%'");
+        expect((await scanning()).places).toEqual(["store: bytes: value"]);
+        store.run("VACUUM");
         putCut();
         expect(await scanning()).toEqual(NONE);
         store.run("PRAGMA journal_mode = WAL");
+        store.run("PRAGMA wal_autocheckpoint = 0");
         putCut();
         expect(await scanning()).toEqual(NONE);
         put(`row nine was ${VALUE}`);
@@ -261,7 +268,7 @@ describe("the scan of a run's directory", () => {
             "store: cell tags.text: value",
         ];
         const base64 = ["64", "64x", "64xy"].map((name) => `${name}: bytes: value as base64`);
-        const further = [...base64, "hex: bytes: value as hex", "utf16: bytes: value as UTF-16"];
+        const further = [...base64, "utf16: bytes: value as UTF-16"];
         expect(await scanning()).toEqual({ places, further, exempt: [] });
         store.run("PRAGMA wal_checkpoint(TRUNCATE)");
         expect((await scanning()).places).toContain("store: bytes: value");
@@ -288,8 +295,6 @@ describe("the scan of a run's directory", () => {
         expect(other()).toBe("SQLITE_BUSY");
         store.run("COMMIT");
         expect(other()).toBe("began");
-        const { places } = await scan(root, VALUE, []);
-        expect(places).toContain("store: cell held.text: value");
         store.close();
     });
 

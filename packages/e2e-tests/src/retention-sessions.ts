@@ -273,7 +273,7 @@ export function piEntriesOf(transcript: string, session: string): PiEntry[] {
         if (message?.role !== "assistant") continue;
         if (typeof id !== "string" || id === "" || ids.has(id))
             throw new Error(
-                `line ${at + 2} of Pi's file is a message of the model's with no id of its own`,
+                `line ${at + 2} of Pi's file is a model's message with no id of its own`,
             );
         ids.add(id);
     }
@@ -497,6 +497,7 @@ export function readSearch(
     text: string,
     words: string,
     hasIndex: boolean,
+    sought: readonly string[] = words.split(" "),
 ): Omit<Searched, "refused"> & { readonly isWhole: boolean; readonly notes: string } {
     const heading = new RegExp(
         `^.*?(No results|Found \\d+ results?).* for "${words}".*$`,
@@ -519,7 +520,7 @@ export function readSearch(
     // The heading repeats the words and names the project's path. What is given stands behind it.
     const given = text.slice(heading.index + heading[0].length).trim();
     const [memories = "", ...summaries] = given.toLowerCase().split(SUMMARIES.toLowerCase());
-    const standIn = (part: string) => words.split(" ").filter((word) => part.includes(word));
+    const standIn = (part: string) => sought.filter((word) => part.includes(word));
     return {
         inMemories: standIn(memories),
         inSummaries: standIn(summaries.join("\n")),
@@ -661,7 +662,7 @@ async function walk(
         },
     };
 
-    let last: string | undefined;
+    const stored = new Set<string>();
     /** Types `text`. The model makes the call, where one is given, and then answers. Returns the call's result. */
     const turn = async (text: string, answer: string, call?: ToolCall): Promise<string> => {
         const earlier = live.requests.length;
@@ -675,10 +676,9 @@ async function walk(
         };
         await talk.prompt(text);
         live.says = undefined;
-        const stored = session.answers().at(-1);
-        requireStored(`an answer to "${text}"`, answer, stored?.text);
-        if (stored?.id === last) throw new Error(`the harness stored no new answer to "${text}"`);
-        last = stored?.id;
+        const fresh = session.answers().filter(({ id }) => !stored.has(id));
+        requireStored(`a new answer to "${text}"`, answer, fresh.at(-1)?.text);
+        for (const { id } of fresh) stored.add(id);
         const results = live.requests.slice(earlier).flatMap(({ toolResults }) => toolResults);
         const result = results.find(({ id }) => id === call?.id);
         if (call && !result)
@@ -708,6 +708,7 @@ async function walk(
                 text,
                 words,
                 payloadManifest !== undefined,
+                Object.values(WORDS).flat(),
             );
             const found = [...read.inMemories, ...read.inSummaries];
             const isLeak = isListed && WORDS.first.some((word) => found.includes(word));
@@ -769,7 +770,7 @@ async function walk(
             ],
             {
                 leftOut,
-                within: { [REPEATED]: LATER_WORDS },
+                within: new Map([[REPEATED, LATER_WORDS]]),
                 isExempt,
                 records(held) {
                     queue = held.store("data/eidnara/context/store.db", jobsIn);
@@ -816,16 +817,13 @@ async function walk(
                 (isListed || (session_id === sessionId && role === "assistant")),
         );
     const newestAnswer = () => session.answers().at(-1)?.id ?? "";
-    /**
-     * Waits until the daemon was offered the newest answer. A control session's is queued at once. A listed one's has no row
-     * until a pass shows whose words it is, so the daemon is asked for what it holds back.
-     */
+    /** Waits until the daemon was offered the newest answer, which a control session queues at once and a listed one holds back. */
     const newestOffered = () =>
         waitFor(
             "the newest answer offered for memory",
             async () => {
                 const id = newestAnswer();
-                const held = isListed ? await host.heldCaptures() : [];
+                const held = isListed ? await host.heldCaptures(WAIT_MS) : [];
                 return held.includes(id) || hasRow(captureJobs(env.dataDir), id) || undefined;
             },
             WAIT_MS,

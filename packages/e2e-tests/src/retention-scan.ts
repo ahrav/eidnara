@@ -116,9 +116,17 @@ function isCut(held: Buffer, place: number): boolean {
     return size > 0 && (place - 4) % (size === 1 ? 65_536 : size) === 0;
 }
 
+/** Whether `held` has the first `ahead` bytes of `part` without the one behind them, as the page has that a cut ends. */
+function hasHead(held: Buffer, part: Buffer, ahead: number): boolean {
+    const head = part.subarray(0, ahead);
+    for (let at = held.indexOf(head); at >= 0; at = held.indexOf(head, at + 1))
+        if (held[at + ahead] !== part[ahead]) return true;
+    return false;
+}
+
 /**
  * The needles of a value for those of its places that are no part of `whole`, a longer text that holds it. In a store's pages
- * that can be cut in two: then what stands ahead of the value on its page is the end of what `whole` has there.
+ * that can be cut in two: then the value's page has the end of what `whole` has ahead of it, and another page the rest.
  */
 function outside(needles: Needle[], whole?: string): Needle[] {
     if (whole === undefined) return needles;
@@ -130,9 +138,10 @@ function outside(needles: Needle[], whole?: string): Needle[] {
             around.some(({ bytes: part }) => {
                 let ahead = part.indexOf(bytes);
                 let from = place;
-                while (ahead > 0 && held[from - 1] === part[ahead - 1])
+                // What stands ahead of a cut is another page's number, which can be a byte of the text.
+                while (ahead > 0 && !isCut(held, from) && held[from - 1] === part[ahead - 1])
                     [from, ahead] = [from - 1, ahead - 1];
-                return ahead === 0 || isCut(held, from);
+                return ahead === 0 || (isCut(held, from) && hasHead(held, part, ahead));
             });
         const isOwn = (held: Buffer, place: number) =>
             !isPart(held, place) && (isAt?.(held, place) ?? true);
@@ -414,7 +423,7 @@ export interface ScanOptions {
     /** Texts that are searched beside the files, each with the name that its places get for a path. They are never exempt. */
     readonly records?: (held: Held) => readonly (readonly [name: string, text: string])[];
     /** A longer text for a value that it holds, which is then searched for outside of it: see `outside`. */
-    readonly within?: Readonly<Record<string, string>>;
+    readonly within?: ReadonlyMap<string, string>;
     /** Whether the places in the file at a path below the root go into `exempt`. */
     readonly isExempt?: (path: string) => boolean;
 }
@@ -449,7 +458,7 @@ export async function scanEach(
         leftOut = [],
         read,
         records = () => [],
-        within = {},
+        within = new Map(),
         isExempt = () => false,
     }: ScanOptions = {},
 ): Promise<Scanned[]> {
@@ -458,7 +467,7 @@ export async function scanEach(
     if (dirname(root) === root) throw new Error(`${root} has no directory beside it`);
     const contents = await readAll(root, new Set(leftOut.map(latin1)), read);
     const searched = markers.map(([value, ...texts]) => ({
-        needles: outside(needlesOf(value, texts), within[value]),
+        needles: outside(needlesOf(value, texts), within.get(value)),
         places: new Set<string>(),
         further: new Set<string>(),
         exempt: new Set<string>(),

@@ -170,9 +170,10 @@ describe("what the plugin's search answered", () => {
     });
 
     it("is told apart as what the memories and what the summaries hold", () => {
-        const text = `${one}a lantern\n\n${summary}a rope\n\n[messages 5-8] ${summary}the quay`;
-        const read = { inMemories: ["lantern"], inSummaries: ["quay"] };
+        const text = `${one}${WORDS}\n\n${summary}a rope\n\n[messages 5-8] ${summary}the quay`;
+        const read = { inMemories: ["lantern", "quay"], inSummaries: ["quay"], isWhole: true };
         expect(readSearch(text, WORDS, true)).toMatchObject(read);
+        expect(readSearch(text, WORDS, true, ["rope"]).inSummaries).toEqual(["rope"]);
     });
 
     it.each([
@@ -276,7 +277,7 @@ describe("the harness's own store", () => {
             expect(() => piEntriesOf(other, "one")).toThrow("not the one of session one");
         for (const id of [undefined, "", 7, "a"])
             expect(() => piEntriesOf(file(header, said("a"), typed, said(id)), "one")).toThrow(
-                "line 4 of Pi's file is a message of the model's with no id of its own",
+                "line 4 of Pi's file is a model's message with no id of its own",
             );
     });
 
@@ -286,7 +287,9 @@ describe("the harness's own store", () => {
             expect(requireTranscript(file, sessions)).toBe(file);
         for (const other of [
             undefined,
+            "",
             { path: `${sessions}/a.jsonl` },
+            "/home/data/eidnara/a.jsonl",
             "sessions/a.jsonl",
             sessions,
             "/home/pi/sessions-2/a.jsonl",

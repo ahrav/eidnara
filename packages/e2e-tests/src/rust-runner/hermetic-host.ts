@@ -1061,8 +1061,8 @@ class FixtureControlClient {
     }
 
     /** The ids of what `memory.capture` was offered and holds back until a pass shows whose words it is. */
-    async heldCaptures(): Promise<string[]> {
-        const held = await this.request("held-captures", {}, 60_000);
+    async heldCaptures(timeoutMs: number): Promise<string[]> {
+        const held = await this.request("held-captures", {}, timeoutMs);
         if (!Array.isArray(held) || !held.every((id) => typeof id === "string"))
             throw new Error("fixture control held captures were malformed");
         return held;
@@ -1445,8 +1445,8 @@ export class HermeticHostStack {
         }
     }
 
-    heldCaptures(): Promise<string[]> {
-        return this.requireControl().heldCaptures();
+    heldCaptures(timeoutMs: number): Promise<string[]> {
+        return this.requireControl().heldCaptures(timeoutMs);
     }
 
     async backendRequestCount(): Promise<number> {

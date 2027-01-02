@@ -45,7 +45,7 @@ export const WORDS = {
 
 /** What the plugin's search tool answered. */
 export interface Searched {
-    /** Those of the words that stand in the memories that it gave. */
+    /** Those of `WORDS` that stand in the memories that it gave, also where it was not asked for them. */
     readonly inMemories: readonly string[];
     /** Those that stand in the summaries that it gave. */
     readonly inSummaries: readonly string[];
@@ -78,10 +78,7 @@ export interface Shown {
      * and of the later answer shows that it read the memories and the summaries, where it gives nothing of the first answer.
      */
     readonly searched: Readonly<Record<keyof typeof SEARCHES, Searched>>;
-    /**
-     * How often source capture had passed over a result of a listed tool by the first search, by the daemon's count. That counts
-     * an answer to one as well, and no pass has shown one by then.
-     */
+    /** The daemon's count of listed results, and of answers to one, that source capture passed over ahead of any answer. */
     readonly passedOver: number;
     /** Whether the history that the store has behind the fold says of the result that it was withheld. */
     readonly isHistoryMarked: boolean;
@@ -306,10 +303,8 @@ export function linesOf(shown: Shown): string[] {
     table("in the harness's own files", ({ harness }) => harness);
     const added = POINTS.map((point) => all(shown.found[point].added).length).join(", ");
     const said = (is: boolean) => (is ? "said" : "not said");
-    const hit = ({ inMemories, inSummaries, isMiss, refused }: Searched) => {
-        const words = `${inMemories.length} words in its memories, ${inSummaries.length} in its summaries`;
-        return `${isMiss ? "no result" : words}${refused ? `, asked again ${refused} times` : ""}`;
-    };
+    const hit = ({ inMemories, inSummaries, isMiss, refused }: Searched) =>
+        `${isMiss ? "no result" : `${inMemories.length} words in its memories, ${inSummaries.length} in its summaries`}${refused ? `, asked again ${refused} times` : ""}`;
     const summary = isSummarized
         ? "a value that the harness's own summary repeats"
         : "a value of the result alone, since the harness made no summary while Eidnara folds";
