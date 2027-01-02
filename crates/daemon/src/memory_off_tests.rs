@@ -2636,6 +2636,7 @@ async fn a_wrapup_behind_an_erase_reads_no_window_of_before() {
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
         let root = memory_store::canonical_root(&project).display().to_string();
+        let root = root.replace('\'', "''");
         let served = format!(
             "INSERT OR IGNORE INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{root}',1)"
         );
