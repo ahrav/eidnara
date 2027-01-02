@@ -325,10 +325,10 @@ fn retirements(segments: &[StoredHistorySegment]) -> Vec<Option<Retired>> {
     out
 }
 
-/// The constraints that each row states, by key, aligned with `segments`, which are oldest first: to each, what the user
-/// said under the key behind it, the newest [`WORDS_PER_RULE`], oldest first. A later row stands behind a constraint,
+/// For each constraint that a row states, what the user said under its key behind it, the newest [`WORDS_PER_RULE`], oldest
+/// first. Aligned with `segments`, which are oldest first. A later row stands behind a constraint,
 /// and of the row's own words those of a lift whose line follows the constraint's last line in `p1`.
-fn words_behind(segments: &[StoredHistorySegment]) -> Vec<BTreeMap<String, Vec<Correction>>> {
+fn words_behind(segments: &[StoredHistorySegment]) -> Vec<Vec<Correction>> {
     let rows = || (segments.iter().enumerate()).filter(|(_, segment)| is_summarized(segment));
     let mut said: BTreeMap<&str, Vec<(usize, &Claim)>> = BTreeMap::new();
     for (at, segment) in rows() {
@@ -340,7 +340,7 @@ fn words_behind(segments: &[StoredHistorySegment]) -> Vec<BTreeMap<String, Vec<C
             said.entry(&claim.key).or_default().push((at, claim));
         }
     }
-    let mut out = vec![BTreeMap::new(); segments.len()];
+    let mut out = vec![Vec::new(); segments.len()];
     for (at, segment) in rows() {
         let p1 = segment.p1.as_deref().unwrap_or_default();
         // The place of each constraint's last line in `p1`. One that only a lower tier states has none there.
@@ -368,7 +368,7 @@ fn words_behind(segments: &[StoredHistorySegment]) -> Vec<BTreeMap<String, Vec<C
                 .filter(is_behind)
                 .collect();
             let newest = &words[words.len().saturating_sub(WORDS_PER_RULE)..];
-            let listed = newest.iter().filter_map(|(row, claim)| {
+            out[at].extend(newest.iter().filter_map(|(row, claim)| {
                 // Of the row's own messages nothing tells which one set the constraint.
                 let order = if *row > at { "later, " } else { "" };
                 Some(Correction {
@@ -378,8 +378,7 @@ fn words_behind(segments: &[StoredHistorySegment]) -> Vec<BTreeMap<String, Vec<C
                     live_ordinal: claim.ordinal,
                     is_beside_rule: true,
                 })
-            });
-            out[at].insert(key.to_owned(), listed.collect());
+            }));
         }
     }
     out
@@ -473,8 +472,7 @@ fn retire(mut row: DecayRenderHistorySegment, left: LeftTiers) -> DecayRenderHis
 
 /// The render rows of the stored `segments` in their given order, oldest first, each masked and
 /// with the tiers that retirement leaves. Each correction of `corrections`, aligned with them, is
-/// taken [`beside_open_lines`]. Under the key of a constraint that the row states stand the
-/// [`words_behind`] it in the place of its corrections.
+/// taken [`beside_open_lines`], and the [`words_behind`] the row's constraints stand behind them.
 pub(crate) fn owned_rows(
     mut segments: Vec<StoredHistorySegment>,
     corrections: &mut [Vec<Correction>],
@@ -494,8 +492,7 @@ pub(crate) fn owned_rows(
     let rows = segments.iter().zip(&left).zip(words);
     for (((segment, left), words), corrections) in rows.zip(corrections) {
         beside_open_lines(segment, left, corrections);
-        corrections.retain(|correction| !words.contains_key(&correction.key));
-        corrections.extend(words.into_values().flatten());
+        corrections.extend(words);
     }
     segments
         .into_iter()
