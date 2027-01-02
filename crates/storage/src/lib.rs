@@ -4898,6 +4898,79 @@ mod tests {
         }
     }
 
+    /// The inspection reads a copy of the store, and the store's own connection then has the engine read the log anew.
+    /// A frame that reads wrong at that second reading ends the connection's view at the commit ahead of it, with no
+    /// error, and the first write behind it goes over the frames that were cut off. The hook zeroes one frame of the
+    /// log behind the inspection, which is a device that answers wrong bytes for as long as the open reads the log. An
+    /// open behind it is refused and leaves the log as it is, or it holds every row that was committed.
+    ///
+    /// Fails an open that hands out the store without the rows behind the frame. Found by the outside seat
+    /// `outside-attack-faults` (h705); its run through the daemon stands in its finding
+    /// `OUTSIDE-attack-wrong-read-loses-the-waiting-rule`.
+    #[test]
+    fn a_log_that_reads_wrong_behind_the_inspection_is_not_opened_as_the_shorter_store() {
+        use std::os::unix::fs::FileExt as _;
+        let (root, d) = tmp();
+        let path = sqlite_path(&d);
+        let log_path = format!("{path}-wal");
+        // Three rows, each a commit of its own, copied with the log before the writer's close checkpoints it: the
+        // family that a writer which ended with no close leaves.
+        let writer = open_sqlite(&d, KV_BASELINE).expect("store");
+        for key in ["a", "b", "c"] {
+            writer
+                .with_conn_fenced(|tx| tx.execute("INSERT INTO kv VALUES (?1, '1')", [key]))
+                .expect("row");
+        }
+        let family = ["", "-wal"].map(|suffix| {
+            let file = format!("{path}{suffix}");
+            let bytes = std::fs::read(&file).expect("a file of the family");
+            (file, bytes)
+        });
+        drop(writer);
+        for (file, bytes) in &family {
+            std::fs::write(file, bytes).expect("the family");
+        }
+        let _ = std::fs::remove_file(format!("{path}-shm"));
+        let log = family[1].1.clone();
+        // A frame holds a header of 24 bytes and a page, and one that ends a commit holds the database's size at
+        // byte 4. The frame behind the last commit but one is the first of the last commit.
+        let page = u32::from_be_bytes(log[8..12].try_into().expect("the page size")) as usize;
+        let ends: Vec<usize> = log[32..]
+            .chunks_exact(24 + page)
+            .enumerate()
+            .filter(|(_, frame)| frame[4..8] != [0; 4])
+            .map(|(index, _)| index)
+            .collect();
+        let at = 32 + (ends[ends.len() - 2] + 1) * (24 + page);
+        let mut wrong = log.clone();
+        wrong[at..at + 24 + page].fill(0);
+        let zeroed = log_path.clone();
+        BETWEEN_LEASES.set(Some(Box::new(move || {
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .open(zeroed)
+                .expect("the log");
+            file.write_all_at(&vec![0; 24 + page], at as u64)
+                .expect("zeros over one frame");
+        })));
+        match open_sqlite(&d, KV_BASELINE) {
+            Ok(store) => {
+                let rows: i64 = store
+                    .with_conn(|c| c.query_row("SELECT COUNT(*) FROM kv", [], |row| row.get(0)))
+                    .expect("count");
+                assert_eq!(
+                    rows, 3,
+                    "the open handed out the store without a committed row"
+                );
+            }
+            Err(_) => assert!(
+                std::fs::read(&log_path).is_ok_and(|now| now == wrong),
+                "the refusal wrote to the log"
+            ),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// The engine's word that a store is damaged, or no database, names the store's own file for the open by header,
     /// also where the inspection read a copy, and for a read and a write of a store so opened. The other open tells it
     /// as any failed call, in the same words. Each refused open of these keeps every byte of the store's file.
