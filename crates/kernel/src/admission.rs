@@ -270,7 +270,10 @@ pub struct MatchingCandidate {
     /// The bytes of the ids a read by id holds for it and serves in no row: its decision's, proposition's, anchor's
     /// and evidence's, and its decision's own copies of the object's and scope's. Its approvals' ids are not counted.
     pub unserved_bytes: u64,
-    /// As [`DecisionRow::erased`](crate::DecisionRow::erased) says it. The walk tested the payload that the erase stored.
+    /// The domain that its registry row names; `None` where the decision has no registry row.
+    pub domain_id: Option<String>,
+    /// As [`DecisionRow::erased`](crate::DecisionRow::erased) says it, told of each candidate whatever the bound of the
+    /// walk on a payload's length is.
     pub erased: bool,
 }
 
@@ -281,7 +284,7 @@ pub struct WalkBounds {
     pub decisions: usize,
     /// The stored payload bytes past which it goes on to no further commit.
     pub payload_bytes: u64,
-    /// The bytes of the longest stored payload it reads.
+    /// The bytes of the longest stored payload it hands to the caller's test.
     pub largest_payload: u64,
 }
 
@@ -3776,7 +3779,7 @@ impl KernelStore {
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
     /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
-    /// the read by id judges it, and it counts toward both bounds. So does an erased one, whose stored payload is tested
+    /// the read by id judges it, and it counts toward both bounds. So does an erased one, whose stored payload is taken
     /// as any other: the candidate says that it is one, and the caller judges whether a page holds it.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
@@ -3834,7 +3837,7 @@ impl KernelStore {
                 octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
                 +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
                 +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
-                obj.created_commit_seq,{}
+                obj.created_commit_seq,obj.domain_id,{}
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
              WHERE dec.rowid=:rowid",
             crate::envelope::erased_sql("dec")
@@ -3908,9 +3911,10 @@ impl KernelStore {
             let mut candidates = Vec::new();
             for row in listed {
                 if row.kept {
-                    let (text_bytes, unserved_bytes, registry_commit_seq, erased): (
+                    let (text_bytes, unserved_bytes, registry_commit_seq, domain_id, erased): (
                         i64,
                         i64,
+                        _,
                         _,
                         _,
                     ) = tx
@@ -3927,6 +3931,7 @@ impl KernelStore {
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
                         unserved_bytes: unserved_bytes.max(0) as u64,
+                        domain_id,
                         erased,
                     });
                 }

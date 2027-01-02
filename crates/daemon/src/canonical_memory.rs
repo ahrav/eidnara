@@ -1055,6 +1055,7 @@ pub(crate) fn with_own_statements(
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
+        met_erase: false,
     };
     // The ids of the rows that the reads returned, and of the statements behind the newest ones or that no read comes to.
     // Neither proves a change.
@@ -1608,8 +1609,17 @@ fn deliver(
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
+        met_erase: false,
     };
+    // A row of the list can be erased by now only where a commit followed the one that the list was read at. Such a row
+    // takes no place of a page; one that an erase takes behind this look is passed over where its text is read.
+    let mut left;
     let mut pending = candidates;
+    if store.tip()? > tip {
+        left = candidates.to_vec();
+        crate::kernel_routes::read::drop_erased(store, &mut left, tip, None)?;
+        pending = &left;
+    }
     let mut pages = 0;
     while !pending.is_empty() && deliveries.iter().any(|delivery| !delivery.facts.full) {
         // The walk's work is bounded: past the page limit the rows not yet
@@ -2790,6 +2800,7 @@ mod tests {
                 .map(|decision| (decision.object_id.clone(), decision))
                 .collect::<HashMap<_, _>>(),
             line_marks: HashMap::new(),
+            met_erase: false,
         }
     }
 

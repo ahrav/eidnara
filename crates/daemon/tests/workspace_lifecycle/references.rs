@@ -537,8 +537,15 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     assert_eq!(places(root, &words), BTreeSet::new());
     let page = daemon.call_on(alice, ahead).await;
     let rows = page["rows"].as_array().unwrap_or_else(|| panic!("{page}"));
-    let payloads: Vec<_> = rows.iter().map(|row| &row["decision"]["payload"]).collect();
-    assert_eq!(payloads, [&marker()]);
+    let rows = rows.iter();
+    let rows = rows.map(|row| {
+        (
+            row["object"]["object_id"].clone(),
+            &row["decision"]["payload"],
+        )
+    });
+    let standing = json!(first_id(&daemon, words[0]));
+    assert_eq!(rows.collect::<Vec<_>>(), [(standing, &marker())]);
     let again = send(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
     assert_eq!(state_reason(&again), Some("operation_key_reused"));
     assert_eq!(

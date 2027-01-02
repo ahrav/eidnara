@@ -24,7 +24,7 @@ Verified at HEAD.
   Each is a single `match` with no default arm.
 - `crates/daemon/src/canonical_memory.rs` (`read_project_memory` and
   `read_at_tip`): the store phase (`KernelOpenCoordinator::kernel_store`), the
-  `tip` read, and the `read_visible` call each return `Withheld` carrying a
+  `tip` read, and the reads of the memory rows each return `Withheld` carrying a
   `KernelOutcome`. Outbox consumers maintain derived state, so their lag never
   withholds the read; the reader issues no lag query and marks a served read
   for its log report from the lag facts of the kernel health block the
@@ -32,15 +32,16 @@ Verified at HEAD.
   fresh facts keeps its project's last served or lagging verdict in the report,
   and counts as served after a withheld read of that project or before any
   verdict for it. Only a served read constructs `Available`, and it does so
-  through `injectable_snapshot` (`:339-374`), which filters to visible
+  through `crates/daemon/src/canonical_memory.rs#injectable_snapshot_with`, which filters to visible
   positive-category decisions, trims them to the memory budget, and hands the
   trimmed rows to `CanonicalMemorySnapshot::new` (`:52`), which digests exactly
-  those rows once as the lines the renderer emits. The read passes
-  `RowSelection::DomainDecisions(MEMORY_DOMAIN_ID)` (`kernel_routes/read.rs`),
+  those rows once as the lines the renderer emits. The rows are listed or taken from a kept list
+  (`crates/daemon/src/kernel_routes/kept_lists.rs#decisions`) for the memory domain,
   so only memory-domain decisions reach the row and byte caps and another
-  domain's rows cannot crowd them out. The tip is read first and passed to
-  `read_visible` as `as_of`, so the rows a served read pins are the canonical
-  rows at that commit, less those that an erase took by the time of the read. The withheld arm is reached only through store phase
+  domain's rows cannot crowd them out. The tip is read first and the rows are
+  listed at it, so the rows a served read pins are the canonical
+  rows at that commit, less those that read as erased where `crates/daemon/src/canonical_memory.rs#deliver` loads their texts, and with
+  the class of their evidence as it stands. The withheld arm is reached only through store phase
   or read errors.
 - `crates/daemon/src/kernel_routes/state.rs` (`KernelOutcome::state_key`):
   the recorded reason is the serialized `kind` tag joined with the serialized
@@ -168,7 +169,7 @@ the store tip.
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?
 
 - Sources examined: `read_project_memory` (`canonical_memory.rs`), which reads
-  `store.tip()` and passes it to `read_visible` as `as_of`; `KernelStore::tip`
+  the tip and lists the memory rows at it; `KernelStore::tip`
   (`crates/kernel/src/envelope.rs:569-575`, `COALESCE(MAX(commit_seq), 0)`).
 - Findings: a kernel store with no commits reports `tip() == 0`, so a served
   read of an empty store records `Canonical { known_as_of: 0, truncated: false,

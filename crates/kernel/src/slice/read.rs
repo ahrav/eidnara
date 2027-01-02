@@ -1,6 +1,7 @@
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use serde::Deserialize;
 
@@ -25,8 +26,9 @@ pub struct DecisionRow {
     pub attribution: DecisionAttribution,
     pub created_commit_seq: i64,
     pub sensitivity: Sensitivity,
-    /// Whether an operator's rewrite stands in the place of its text by now, also in a read at a commit ahead of it: a
-    /// surface that gives the text to a reader leaves such a row out.
+    /// Whether the row is retired by now, whatever commit it is read at, and its stored payload is exactly what an
+    /// operator's rewrite stores. So reads a record that an operator erased, and one whose writer stored the same text and
+    /// that an ordinary act retired. Whether a reader is given such a row is the caller's to judge.
     pub erased: bool,
 }
 
@@ -413,6 +415,35 @@ impl KernelStore {
             load_decision_payload_sizes(tx, requested, object_ids)
         })
         .map(|(_, sizes)| sizes)
+    }
+
+    /// Those of the decisions `object_ids`, live at `requested`, that are erased by now, as [`DecisionRow::erased`] says it. It reads no payload of another length than the marker's. Under a `budget` it reads as
+    /// [`Self::decisions_for_objects_as_of_limited`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::Deadline`] where the budget ends first, [`KernelError::FutureSnapshot`] where `requested` exceeds the
+    /// tip, and else the SQLite classification of a read that fails.
+    pub fn erased_decisions(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+        budget: Option<&crate::applicability::EvalBudget>,
+    ) -> Result<HashSet<String>, KernelError> {
+        use crate::envelope::SnapshotReader::{Limited, Pooled};
+        let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
+        let sql = format!(
+            "SELECT object_id FROM decisions
+             WHERE object_id IN (SELECT value FROM json_each(?1)) AND ?2<invalidated_commit_seq AND {}",
+            erased_sql("decisions")
+        );
+        self.read_snapshot_with(requested, budget.map_or(Pooled, Limited), |tx, _| {
+            let mut statement = tx.prepare_cached(&sql).map_err(crate::map_sqlite)?;
+            let rows = statement.query_map(rusqlite::params![ids, requested], |row| row.get(0));
+            let rows = rows.and_then(Iterator::collect);
+            rows.map_err(crate::map_sqlite)
+        })
+        .map(|(_, erased)| erased)
     }
 
     /// The decisions of `domain_id` under the scope `scope_id` that a commit after `after` and up to `through` created,

@@ -18,9 +18,10 @@ revision.
   `crates/daemon/src/canonical_memory.rs:37`.
 - R8 applied: the read is an as-of read; the Kernel answers rows visible at the
   requested sequence, so a commit after the tip capture is not reflected and
-  `known_as_of` stays the captured tip. An erase is the exception: a row that it
-  took by the time of the read is left out at every sequence
-  (`crates/daemon/src/canonical_memory.rs#deliver`).
+  `known_as_of` stays the captured tip. Two things are read as they stand by then and not as of that sequence: a row that reads
+  as erased (`crates/kernel/src/slice/read.rs#DecisionRow`) is left out
+  (`crates/daemon/src/canonical_memory.rs#deliver`), and the class of the evidence that a row cites
+  (`crates/kernel/src/admission.rs#served_classes_sql`).
 - Correction: the spec cited assertion lines 159 and 196 inside the integration
   test; they are assertions, not production code.
 

@@ -342,8 +342,8 @@ Guarantee: The composition's `known_as_of` is the Kernel tip captured before the
 rows are taken, and the rows are those of that tip: of a read bound at it, or of
 a kept list that no change event separates from it.
 Check: `always` - `known_as_of` equals the captured tip, and every admission
-event at or below it is reflected in the rows, but for those of a record that an
-erase took by the time of the read, which no read serves.
+event at or below it is reflected in the rows, but for two things that are read as they stand by then: a row
+that reads as erased is left out, and a row whose cited evidence has a stricter class is hidden by it.
 Fault/timing angle: A commit that lands between the tip capture and the
 visible-row read.
 Required faults and enabling state: A Canonical read with a concurrent Kernel
@@ -462,10 +462,10 @@ Required faults and enabling state: A decision admitted, then a committed
 Confidence: high -
 [evidence](evidence/uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search.md).
 `visibility_row` maps `Disputed` to `ExplicitLabeled` (`visibility_row`
-(`crates/kernel/src/admission.rs#visibility_row`)); `surface_visibility` hides it on every
-surface but explicit search (`crates/kernel/src/admission.rs#surface_visibility`).
+(`crates/kernel/src/admission.rs:5309`)); `surface_visibility` hides it on every
+surface but explicit search (`crates/kernel/src/admission.rs:5018`).
 Existing check: `visibility_matrix_and_sensitivity_ceiling_are_total`
-(`crates/kernel/src/admission.rs#visibility_matrix_and_sensitivity_ceiling_are_total`);
+(`crates/kernel/src/admission.rs:5904`);
 `every_non_active_disposition_has_the_contracted_surface_row`
 (`crates/kernel/tests/kernel_admission.rs:2890`);
 `dispositions_and_sensitivity_only_reduce_visibility`
@@ -490,8 +490,8 @@ SQL.
 Confidence: high -
 [evidence](evidence/uo-admission-reads-require-a-non-null-commit-seq.md). the
 predicates filter `commit_seq IS NOT NULL`
-(`crates/kernel/src/admission.rs#LATEST_SUBJECT_DECISION_PREDICATE`); the production writer binds the envelope
-sequence in `crates/kernel/src/admission.rs#write_reported_admission`. The use-outcome dispute join
+(`crates/kernel/src/admission.rs:752`); the production writer binds the envelope
+sequence at `crates/kernel/src/admission.rs:1914`. The use-outcome dispute join
 and citation predicate filter the same way
 (`crates/kernel/src/use_outcome.rs:180`).
 Existing check:
@@ -518,12 +518,12 @@ Required faults and enabling state: A `mark_stale` and a `mark_disputed`
 committed together.
 Confidence: high -
 [evidence](evidence/uo-disposition-events-append-rows-and-newest-by-commit-seq-wins.md).
-`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs#LATEST_SUBJECT_DECISION_PREDICATE`) and
+`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:752`) and
 its single-row seek.
 Existing check: `both_latest_decision_formulations_choose_the_same_row`
 (`crates/kernel/tests/kernel_admission.rs:2252`);
 `an_event_that_names_a_disposition_keeps_its_own_outcome`
-(`crates/kernel/src/admission.rs#an_event_that_names_a_disposition_keeps_its_own_outcome`). Status: unaudited.
+(`crates/kernel/src/admission.rs:6234`). Status: unaudited.
 Impact: The dispute join counts event existence (C12), so this record bounds
 what a reader sees, not the join.
 Open questions:
@@ -1164,7 +1164,7 @@ and before n; a null row and another lineage by SQL.
 Confidence: high -
 [evidence](evidence/uo-p-disputed-after-serve-from-committed-events-only.md).
 the join is `crates/kernel/src/use_outcome.rs:198-236`, using the admission
-lineage text through `crates/kernel/src/admission.rs#same_lineage_as_registry_object`.
+lineage text through `crates/kernel/src/admission.rs:987`.
 Existing check:
 `disputed_after_serve_counts_only_later_committed_disputes_on_the_same_lineage`
 (`crates/kernel/tests/kernel_use_outcome.rs:401`);

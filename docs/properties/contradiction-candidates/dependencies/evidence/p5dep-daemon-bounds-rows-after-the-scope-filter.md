@@ -63,17 +63,19 @@ arguments. Lens: resource boundaries; C6.
     `read.rs:167-173`; set by `kernel.read` alone), and
     `ScopeFilter::matches`, in that order.
 
-  In `capped_page`, which `read_visible_page` calls again behind each erased row
-  that it meets:
-  - `:1251-1256` `NewestRows::new(max_rows)` takes each of those rows; the
+  Ahead of the caps `read_visible_page` takes out each row that an erase took by then, but for a
+  host's reference (`crates/daemon/src/kernel_routes/read.rs#drop_erased`). A read at the tip selects none. Then
+  `crates/daemon/src/kernel_routes/read.rs#capped_page`, which runs again where its own read of the decisions is the
+  first to tell such a row:
+  - `NewestRows::new(max_rows)` takes each of those rows; the
     comment explains the bound cannot be a SQL `LIMIT`.
-  - `:1257-1272` payload sizes read via `decision_payload_sizes_as_of` for the
+  - payload sizes read via `decision_payload_sizes_as_of` for the
     kept decision ids before any payload; comment: "a project can retain
     `MAX_READ_ROWS` decisions of ~1 MiB each, and materializing them all
     would allocate gigabytes".
-  - `:1273-1282` a kept decision without a size entry is
+  - a kept decision without a size entry is
     `CorruptCanonicalRow`.
-  - `:1283-1318` cumulative cut where payload bytes pass
+  - cumulative cut where payload bytes pass
     `max_row_bytes`, from the second row on where `kernel.read` keeps its
     first row; `truncated = true` on cut. Keeping the first row is an
     exception to the page's budget and not to the frame: a kept first row
@@ -82,27 +84,28 @@ arguments. Lens: resource boundaries; C6.
     texts together, by the walk's measure: such a row is
     `CorruptCanonicalRow` where it would be the page's first row and is cut
     behind another row.
-  - `:1319-1340` `decisions_for_objects_as_of` for the retained ids; a missing
+  - `decisions_for_objects_as_of` for the retained ids; a missing
     row is `CorruptCanonicalRow`.
-- `read.rs:432-566` `newest_page`, the path of a `kernel.read` request with
-  neither `object_ids` nor `matching` (`:1706-1707`):
-  - `:456-474` each chunk is one `visible_chunk_as_of_in_scope` call with
+- `crates/daemon/src/kernel_routes/read.rs#newest_page_at`, which `newest_page` runs until it gives a page, the path of a `kernel.read` request with
+  neither `object_ids` nor `matching`:
+  - each chunk is one `visible_chunk_as_of_in_scope` call with
     `project.scope_term()` and the cursor position, asking for at least
-    `MIN_CHUNK_ROWS` (1,024, `:419`) rows and `MIN_CHUNK_TEXT_BYTES`
-    (1 MiB, `:424`) of row text.
-  - `:500-505` each chunk row passes `ScopeFilter::matches` before it counts
-    toward the cap; the page stops with `truncated` when a row that no
-    erase took passes the filter after `MAX_READ_ROWS` rows are kept. The comment at `:448`
+    `MIN_CHUNK_ROWS` (1,024) rows and `MIN_CHUNK_TEXT_BYTES`
+    (1 MiB) of row text.
+  - each chunk row passes `ScopeFilter::matches`, and is no erased one but a host's
+    reference, before it counts
+    toward the cap; the page stops with `truncated` when one more such row
+    follows after `MAX_READ_ROWS` rows are kept. A comment
     explains the bound cannot be a SQL `LIMIT`.
-  - `:506-527` a decision object whose chunk row carries no decision is
+  - a decision object whose chunk row carries no decision is
     `CorruptCanonicalRow`; the page stops with `truncated` where the rows'
     cumulative `text_bytes` pass `MAX_READ_ROW_BYTES` after its first row; a
     kept row whose stored text passes the frame is `CorruptCanonicalRow`; a
     decision whose stored payload the page cannot serve as stored is queued
     for a read by id.
-  - `:529-539` the next chunk follows the last row of the current one until
+  - the next chunk follows the last row of the current one until
     a chunk reports `exhausted`.
-  - `:541-559` `decisions_for_objects_as_of` for the queued ids; a missing
+  - `decisions_for_objects_as_of` for the queued ids; a missing
     row is `CorruptCanonicalRow`.
 - `crates/kernel/src/admission.rs#visible_chunk_as_of_in_scope` and
   `crates/kernel/src/admission.rs#served_chunk`: a chunk walks commits newest first from the cursor's
@@ -152,16 +155,18 @@ holds every payload it reads instead of the payloads within its budget.
 and the decision rows describe the same snapshot. The decision rows are read
 after the cut, so a decision retired between the two reads at a later commit
 is still read at the earlier snapshot. One that was erased by then is read
-as erased (`DecisionRow::erased`) and is on no page: `read_visible_page` reads
-the page again without it, so the rows behind it take its room, and its
+as erased (`DecisionRow::erased`) and is on no page, but for a host's reference, which stays with the
+marker and counts as any other row (`crates/daemon/src/kernel_routes/read.rs#is_left_out_once_erased`): `read_visible_page` takes the
+erased rows out ahead of its caps, and reads the page again where its read of the decisions is the first to tell one,
+so the rows behind it take its room. That
 `decisions_for_objects_as_of` call has then named an id that the page does not
-hold. `newest_page` reads one chunk or more
+hold. An erase that lands between the two and behind the cut is not met, and `truncated` can then stand for it alone.
+`newest_page` reads one chunk or more
 at one `requested` snapshot (`read.rs:440-443`, `:463`), each chunk in its
 own read transaction, and then reads by id at the same `requested`
 (`read.rs:549`) the decisions whose stored payload it cannot serve as stored.
 A decision retired at a later commit between two of those reads is still
-read at `requested`. An erased one, but for a host's reference
-(`is_left_out_once_erased`), is passed over in its chunk ahead of the
+read at `requested`. An erased one, but for a host's reference, is passed over in its chunk ahead of the
 cap, and where the read by id is the first to tell it, the page is read again
 from its cursor.
 
@@ -173,10 +178,11 @@ from its cursor.
   through `read_visible` at
   `crates/daemon/src/kernel_routes/read.rs#a_domain_selection_over_the_row_cap_keeps_the_newest_rows`).
 - Decisions whose sizes sum past `MAX_READ_ROW_BYTES`; assert the cut index
-  and that `decisions_for_objects_as_of` was called with exactly the retained
-  ids and those of erased rows on `read_visible_page`, and with only the retained decisions the page
+  and that each `decisions_for_objects_as_of` call named exactly the ids that its own turn
+  retained on `read_visible_page`, and only those of them that its turn
   cannot serve as stored on `newest_page` (an instrumented store or a count
-  of ids in the call).
+  of ids in the call). A turn that meets an erased row is thrown away, so its call is held to that turn and
+  not to the page that is served.
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
   for `newest_page`: `crates/daemon/tests/kernel_routes.rs:8265` ends the
   decision row at the tip).

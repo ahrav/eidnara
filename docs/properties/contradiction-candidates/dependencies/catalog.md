@@ -343,7 +343,7 @@ constructs over-cap inputs for `NewestRows` alone,
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
 both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
-`(created_commit_seq desc, object_id)`, set `truncated` when any row that no erase took was dropped, cut
+`(created_commit_seq desc, object_id)`, set `truncated` when any row was dropped that no erase took, or a host's reference, cut
 the row list where the rows' cumulative size passes `MAX_READ_ROW_BYTES` (`read_visible_page` by payload bytes,
 `newest_page` by each row's whole stored text, and `matching_page` between two of its reads by its rows' payloads and other stored texts together; on `kernel.read` each keeps a page's first row whatever it weighs), and
 fail the read as `CorruptCanonicalRow` when a kept decision has no decision
@@ -364,14 +364,14 @@ stored; under `kernel.read` each of these is the read's `_limited`
 sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; for a page with no count and for each call of `read_visible_page`, `truncated == (filtered_count > row_cap ||
 byte_cut || walk_cut)`, where the row cap is that of the page or of the call, the walk's cut is a matching page's alone, and the filtered set holds the rows that pass the
-selection, the cursor, and the scope filter and that no erase took (`DecisionRow::erased`; a row of the domain `host-references` stays in a page and counts here as one that none took, `crates/daemon/src/kernel_routes/read.rs#is_left_out_once_erased`), and a matching page's end ahead of a row past the frame, or behind two rows or more whose payloads and other stored texts together pass `MAX_READ_ROW_BYTES`, counts as a byte cut; an erased row that `read_visible_page` has not met behind its cap counts as a row dropped; for the same two, the retained set is a prefix of
+selection, the cursor, and the scope filter and that no erase took (`DecisionRow::erased`; a row of the domain `host-references` stays in a page and counts here as one that none took, `crates/daemon/src/kernel_routes/read.rs#is_left_out_once_erased`), and a matching page's end ahead of a row past the frame, or behind two rows or more whose payloads and other stored texts together pass `MAX_READ_ROW_BYTES`, counts as a byte cut; a row that an erase takes between the two statements of one turn, behind its cap, counts as a row dropped; for the same two, the retained set is a prefix of
 sort-then-truncate of the filtered set, whole when no byte cut applies; no `decisions_for_objects_as_of` call names an id outside the retained
-set of its page or of its call, but for the ids of erased rows, which that read tells and behind which the page is read again; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
+set of the turn that makes it, where a turn whose call tells an erased row is thrown away and the page is read again; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
 runs after SQL (`read.rs:505-506`, `:1287-1297`); a bound applied before the filter would
-under-serve. `newest_page` reads the next chunk until a row that no erase took passes the
+under-serve. `newest_page` reads the next chunk until a row that no erase took, or a host's reference, passes the
 filter beyond the cap, the byte cut applies, or a chunk reports the
 surface exhausted (`read.rs:546-597`).
 Required faults and enabling state: more than 8192 same-project visible rows;

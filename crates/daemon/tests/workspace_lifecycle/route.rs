@@ -160,13 +160,33 @@ pub fn state(
     digit: usize,
     said: &str,
 ) -> Result<(), KernelError> {
+    state_by(
+        envelope,
+        scope,
+        id,
+        digit,
+        said,
+        DecisionAttribution::default(),
+    )
+}
+
+/// [`state`] with the names that the record stores.
+fn state_by(
+    envelope: &mut Envelope<'_>,
+    scope: &str,
+    id: &str,
+    digit: usize,
+    said: &str,
+    names: DecisionAttribution,
+) -> Result<(), KernelError> {
     ensure_domain(envelope, "memory")?;
     ensure_domain(envelope, "user-statements")?;
-    envelope.insert_decision(DecisionSpec {
+    let statement = DecisionSpec {
         source_kind: "user".to_string(),
         source_id: format!("memory_capture_statement:{digit:0>32}"),
         ..decision_spec_in_domain(id, scope, "user-statements", "adr_accepted", said)
-    })?;
+    };
+    envelope.insert_attributed_decision(statement, names)?;
     let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
     let accepted = admission(id, EventKind::AcceptedAdr, None, user);
     envelope.record_admission(accepted).map(drop)
@@ -285,27 +305,11 @@ async fn an_erase_takes_the_statement_record_out_of_each_read_with_its_names() {
     let daemon = KernelDaemon::start().await;
     let captured = daemon.store().commit(intent("capture"), |envelope| {
         let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
-        ensure_domain(envelope, "memory")?;
-        ensure_domain(envelope, "user-statements")?;
         let names = DecisionAttribution {
             author: Some("alice".to_string()),
             applies_to: Some("alice".to_string()),
         };
-        let said = decision_spec_in_domain(
-            "stm",
-            &scope,
-            "user-statements",
-            "adr_accepted",
-            "the pier opens at six",
-        );
-        let statement = DecisionSpec {
-            source_kind: "user".to_string(),
-            source_id: format!("memory_capture_statement:{:0>32}", 0),
-            ..said
-        };
-        envelope.insert_attributed_decision(statement, names)?;
-        let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
-        envelope.record_admission(admission("stm", EventKind::AcceptedAdr, None, user))?;
+        state_by(envelope, &scope, "stm", 0, "the pier opens at six", names)?;
         envelope.insert_decision(DecisionSpec {
             source_kind: "model".to_string(),
             source_id: "memory_capture".to_string(),
@@ -564,17 +568,17 @@ async fn an_unknown_operation_is_refused_by_an_error_and_spends_no_key() {
 async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let daemon = KernelDaemon::start().await;
     let written = write(&daemon, "write", vec![insert("note", "note")]).await;
-    let stood = written["receipt"]["commit_seq"].as_i64();
+    let stood = written["receipt"]["commit_seq"].as_i64().expect("a commit");
     let texts = needles(daemon.data_home(), &["note"]);
     let summary = |read: &Value| read["rows"][0]["decision"]["payload"].clone();
-    let before = daemon.read("explicit_search", stood, None).await;
+    let before = daemon.read("explicit_search", Some(stood), None).await;
     assert_eq!(summary(&before), payload(daemon.data_home(), "note"));
 
     let first = write(&daemon, "erase", vec![erase("note")]).await;
-    let after = daemon.read("explicit_search", stood, None).await;
+    let after = daemon.read("explicit_search", Some(stood), None).await;
     assert_eq!(
-        (state_kind(&after), &after["rows"]),
-        ("available", &json!([]))
+        (state_kind(&after), &after["known_as_of"], &after["rows"]),
+        ("available", &json!(stood), &json!([]))
     );
     assert_eq!(payload(daemon.data_home(), "note"), marker());
     let events = || events(daemon.data_home());
