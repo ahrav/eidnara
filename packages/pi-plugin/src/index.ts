@@ -2591,7 +2591,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
                 setCaptureStatus(ctx, `Memory capture: ${captureFailure(scope?.sessionId, error)}`);
-                turn?.onUnread?.();
+                // Without a scope nobody knows that the session had something to hand in.
+                if (scope) turn?.onUnread?.();
             }
         }
         return scope;
