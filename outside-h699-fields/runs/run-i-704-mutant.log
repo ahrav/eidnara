@@ -1,0 +1,650 @@
+{
+ "seed": 704,
+ "operations": 150,
+ "done": {
+  "put": 35,
+  "correct_by_another": 17,
+  "correct_by_the_writer": 11,
+  "retire": 15,
+  "typed": 56,
+  "changed": 16,
+  "change_not_shown": 0
+ },
+ "shared_live": 20,
+ "own_live": 56,
+ "totals": {
+  "finds": 36,
+  "cut": 0,
+  "results": 224,
+  "sets_equal": 16,
+  "sets_differ": 20,
+  "of_another": 0,
+  "find_and_read_tags_differ": 0
+ },
+ "first_differences": [
+  {
+   "reader": "alice",
+   "word": "kolvar",
+   "only_got": [
+    "rec0025|cendal,kolvar,tulpen|workspace|bob|-"
+   ],
+   "only_want": [
+    "rec0025|cendal,kolvar,tulpen|workspace|alice|-"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "word": "menith",
+   "only_got": [
+    "rec0078|bruvik,fenwil,menith|workspace|alice|-",
+    "rec0023|menith,tulpen,zamkor|workspace|bob|-"
+   ],
+   "only_want": [
+    "rec0023|menith,tulpen,zamkor|workspace|alice|-",
+    "rec0078|bruvik,fenwil,menith|workspace|bob|-"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "word": "sardox",
+   "only_got": [
+    "rec0021|sardox,virexa,yestil|workspace|bob|-"
+   ],
+   "only_want": [
+    "rec0021|sardox,virexa,yestil|workspace|alice|-"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "word": "tulpen",
+   "only_got": [
+    "rec0025|cendal,kolvar,tulpen|workspace|bob|-",
+    "rec0023|menith,tulpen,zamkor|workspace|bob|-"
+   ],
+   "only_want": [
+    "rec0023|menith,tulpen,zamkor|workspace|alice|-",
+    "rec0025|cendal,kolvar,tulpen|workspace|alice|-"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  }
+ ]
+}
+alice : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3790,"wait_us":348,"data_root":"/data/tsw/tmp/h699.wuYfzp/d1"}
+{"event":"answered","request_id":"wq-5","outcome":"written","duration_us":5786,"wait_us":17}
+{"event":"answered","request_id":"c-30","outcome":"accepted","duration_us":3738,"wait_us":33}
+{"event":"answered","request_id":"c-31","outcome":"work","duration_us":6748,"wait_us":18}
+{"event":"answered","request_id":"c-32","outcome":"taken","duration_us":11227,"wait_us":12}
+{"event":"answered","request_id":"c-36","outcome":"accepted","duration_us":3636,"wait_us":22}
+{"event":"answered","request_id":"c-37","outcome":"work","duration_us":6855,"wait_us":7}
+{"event":"answered","request_id":"c-38","outcome":"taken","duration_us":10653,"wait_us":13}
+{"event":"answered","request_id":"wq-40","outcome":"written","duration_us":5172,"wait_us":19}
+{"event":"answered","request_id":"c-41","outcome":"accepted","duration_us":3598,"wait_us":8}
+{"event":"answered","request_id":"c-42","outcome":"work","duration_us":7266,"wait_us":12}
+{"event":"answered","request_id":"c-43","outcome":"taken","duration_us":10725,"wait_us":7}
+{"event":"answered","request_id":"wq-45","outcome":"written","duration_us":5451,"wait_us":7}
+{"event":"answered","request_id":"wq-47","outcome":"written","duration_us":3653,"wait_us":7}
+{"event":"answered","request_id":"c-53","outcome":"accepted","duration_us":3785,"wait_us":20}
+{"event":"answered","request_id":"c-54","outcome":"work","duration_us":8588,"wait_us":7}
+{"event":"answered","request_id":"c-55","outcome":"taken","duration_us":11161,"wait_us":7}
+{"event":"answered","request_id":"wq-60","outcome":"written","duration_us":16878,"wait_us":18}
+{"event":"answered","request_id":"wq-69","outcome":"written","duration_us":3690,"wait_us":20}
+{"event":"answered","request_id":"c-70","outcome":"accepted","duration_us":3315,"wait_us":7}
+{"event":"answered","request_id":"c-71","outcome":"work","duration_us":8760,"wait_us":11}
+{"event":"answered","request_id":"c-72","outcome":"taken","duration_us":10098,"wait_us":12}
+{"event":"answered","request_id":"c-73","outcome":"accepted","duration_us":3289,"wait_us":7}
+{"event":"answered","request_id":"c-74","outcome":"work","duration_us":9073,"wait_us":7}
+{"event":"answered","request_id":"c-75","outcome":"taken","duration_us":11753,"wait_us":20}
+{"event":"answered","request_id":"c-76","outcome":"accepted","duration_us":2730,"wait_us":7}
+{"event":"answered","request_id":"c-77","outcome":"work","duration_us":8562,"wait_us":7}
+{"event":"answered","request_id":"c-78","outcome":"taken","duration_us":10635,"wait_us":7}
+{"event":"answered","request_id":"wq-82","outcome":"written","duration_us":3311,"wait_us":15}
+{"event":"answered","request_id":"wq-84","outcome":"written","duration_us":5042,"wait_us":14}
+{"event":"answered","request_id":"wq-89","outcome":"written","duration_us":5657,"wait_us":20}
+{"event":"answered","request_id":"wq-93","outcome":"written","duration_us":3912,"wait_us":12}
+{"event":"answered","request_id":"c-97","outcome":"accepted","duration_us":2910,"wait_us":22}
+{"event":"answered","request_id":"c-98","outcome":"work","duration_us":9179,"wait_us":7}
+{"event":"answered","request_id":"c-99","outcome":"taken","duration_us":23484,"wait_us":12}
+{"event":"answered","request_id":"wq-101","outcome":"written","duration_us":6125,"wait_us":7}
+{"event":"answered","request_id":"wq-106","outcome":"written","duration_us":6468,"wait_us":21}
+{"event":"answered","request_id":"wq-114","outcome":"written","duration_us":5196,"wait_us":21}
+{"event":"answered","request_id":"wq-116","outcome":"written","duration_us":5235,"wait_us":11}
+{"event":"answered","request_id":"c-117","outcome":"accepted","duration_us":3200,"wait_us":7}
+{"event":"answered","request_id":"c-118","outcome":"work","duration_us":7593,"wait_us":11}
+{"event":"answered","request_id":"c-119","outcome":"taken","duration_us":10138,"wait_us":12}
+{"event":"answered","request_id":"c-123","outcome":"accepted","duration_us":3031,"wait_us":21}
+{"event":"answered","request_id":"c-124","outcome":"work","duration_us":9507,"wait_us":7}
+{"event":"answered","request_id":"c-125","outcome":"taken","duration_us":11249,"wait_us":9}
+{"event":"answered","request_id":"wq-129","outcome":"written","duration_us":4745,"wait_us":13}
+{"event":"answered","request_id":"wq-133","outcome":"written","duration_us":3906,"wait_us":12}
+{"event":"answered","request_id":"wq-138","outcome":"written","duration_us":17363,"wait_us":20}
+{"event":"answered","request_id":"c-139","outcome":"accepted","duration_us":3356,"wait_us":11}
+{"event":"answered","request_id":"c-140","outcome":"work","duration_us":10075,"wait_us":7}
+{"event":"answered","request_id":"c-141","outcome":"taken","duration_us":12409,"wait_us":13}
+{"event":"answered","request_id":"wq-146","outcome":"written","duration_us":4926,"wait_us":18}
+{"event":"answered","request_id":"c-147","outcome":"accepted","duration_us":3473,"wait_us":11}
+{"event":"answered","request_id":"c-148","outcome":"work","duration_us":9005,"wait_us":8}
+{"event":"answered","request_id":"c-149","outcome":"taken","duration_us":10483,"wait_us":11}
+{"event":"answered","request_id":"wq-151","outcome":"written","duration_us":4678,"wait_us":7}
+{"event":"answered","request_id":"wq-153","outcome":"written","duration_us":3550,"wait_us":6}
+{"event":"answered","request_id":"c-156","outcome":"accepted","duration_us":2852,"wait_us":15}
+{"event":"answered","request_id":"c-157","outcome":"work","duration_us":10903,"wait_us":11}
+{"event":"answered","request_id":"c-158","outcome":"taken","duration_us":12161,"wait_us":13}
+{"event":"answered","request_id":"c-165","outcome":"accepted","duration_us":3018,"wait_us":27}
+{"event":"answered","request_id":"c-166","outcome":"work","duration_us":10547,"wait_us":11}
+{"event":"answered","request_id":"c-167","outcome":"taken","duration_us":12649,"wait_us":11}
+{"event":"answered","request_id":"c-170","outcome":"accepted","duration_us":3566,"wait_us":14}
+{"event":"answered","request_id":"c-171","outcome":"work","duration_us":10110,"wait_us":11}
+{"event":"answered","request_id":"c-172","outcome":"taken","duration_us":10868,"wait_us":11}
+{"event":"answered","request_id":"c-173","outcome":"accepted","duration_us":2643,"wait_us":11}
+{"event":"answered","request_id":"c-174","outcome":"work","duration_us":11661,"wait_us":7}
+{"event":"answered","request_id":"c-175","outcome":"taken","duration_us":11013,"wait_us":13}
+{"event":"answered","request_id":"wq-180","outcome":"written","duration_us":7125,"wait_us":20}
+{"event":"answered","request_id":"wq-182","outcome":"written","duration_us":2677,"wait_us":12}
+{"event":"answered","request_id":"c-183","outcome":"accepted","duration_us":2829,"wait_us":13}
+{"event":"answered","request_id":"c-184","outcome":"work","duration_us":10731,"wait_us":11}
+{"event":"answered","request_id":"c-185","outcome":"taken","duration_us":10156,"wait_us":12}
+{"event":"answered","request_id":"wq-201","outcome":"written","duration_us":6424,"wait_us":23}
+{"event":"answered","request_id":"wq-203","outcome":"written","duration_us":4324,"wait_us":11}
+{"event":"answered","request_id":"wq-212","outcome":"written","duration_us":3832,"wait_us":22}
+{"event":"answered","request_id":"wq-219","outcome":"written","duration_us":18092,"wait_us":19}
+{"event":"answered","request_id":"c-220","outcome":"accepted","duration_us":3365,"wait_us":12}
+{"event":"answered","request_id":"c-221","outcome":"work","duration_us":11052,"wait_us":12}
+{"event":"answered","request_id":"c-222","outcome":"taken","duration_us":13127,"wait_us":14}
+{"event":"answered","request_id":"c-229","outcome":"accepted","duration_us":2654,"wait_us":27}
+{"event":"answered","request_id":"c-230","outcome":"work","duration_us":11937,"wait_us":7}
+{"event":"answered","request_id":"c-231","outcome":"taken","duration_us":11296,"wait_us":13}
+{"event":"answered","request_id":"c-232","outcome":"accepted","duration_us":2903,"wait_us":12}
+{"event":"answered","request_id":"c-233","outcome":"work","duration_us":12294,"wait_us":13}
+{"event":"answered","request_id":"c-234","outcome":"taken","duration_us":12665,"wait_us":13}
+{"event":"answered","request_id":"c-249","outcome":"accepted","duration_us":2896,"wait_us":32}
+{"event":"answered","request_id":"c-250","outcome":"work","duration_us":13097,"wait_us":7}
+{"event":"answered","request_id":"c-251","outcome":"taken","duration_us":10392,"wait_us":8}
+{"event":"answered","request_id":"c-255","outcome":"accepted","duration_us":3478,"wait_us":14}
+{"event":"answered","request_id":"c-256","outcome":"work","duration_us":13248,"wait_us":7}
+{"event":"answered","request_id":"c-257","outcome":"taken","duration_us":11719,"wait_us":9}
+{"event":"answered","request_id":"wq-264","outcome":"written","duration_us":5948,"wait_us":16}
+{"event":"answered","request_id":"wq-266","outcome":"written","duration_us":4018,"wait_us":9}
+{"event":"answered","request_id":"wq-268","outcome":"written","duration_us":3090,"wait_us":7}
+{"event":"answered","request_id":"wq-270","outcome":"written","duration_us":4796,"wait_us":9}
+{"event":"answered","request_id":"wq-272","outcome":"written","duration_us":3406,"wait_us":7}
+{"event":"answered","request_id":"wq-274","outcome":"written","duration_us":4176,"wait_us":7}
+{"event":"answered","request_id":"c-283","outcome":"accepted","duration_us":2410,"wait_us":23}
+{"event":"answered","request_id":"c-284","outcome":"work","duration_us":13236,"wait_us":12}
+{"event":"answered","request_id":"c-285","outcome":"taken","duration_us":10393,"wait_us":15}
+{"event":"answered","request_id":"c-291","outcome":"accepted","duration_us":3736,"wait_us":20}
+{"event":"answered","request_id":"c-292","outcome":"work","duration_us":13885,"wait_us":7}
+{"event":"answered","request_id":"c-293","outcome":"taken","duration_us":10736,"wait_us":7}
+{"event":"answered","request_id":"wq-297","outcome":"written","duration_us":3917,"wait_us":13}
+{"event":"answered","request_id":"wq-303","outcome":"written","duration_us":5562,"wait_us":14}
+{"event":"answered","request_id":"c-304","outcome":"accepted","duration_us":2748,"wait_us":11}
+{"event":"answered","request_id":"c-305","outcome":"work","duration_us":13036,"wait_us":11}
+{"event":"answered","request_id":"c-306","outcome":"taken","duration_us":10886,"wait_us":12}
+{"event":"answered","request_id":"wq-313","outcome":"written","duration_us":4532,"wait_us":18}
+{"event":"answered","request_id":"wq-317","outcome":"written","duration_us":4969,"wait_us":12}
+{"event":"answered","request_id":"wq-319","outcome":"written","duration_us":3569,"wait_us":11}
+{"event":"answered","request_id":"wq-321","outcome":"written","duration_us":5249,"wait_us":7}
+{"event":"answered","request_id":"wq-323","outcome":"written","duration_us":4450,"wait_us":12}
+{"event":"answered","request_id":"c-328","outcome":"accepted","duration_us":3651,"wait_us":14}
+{"event":"answered","request_id":"c-329","outcome":"work","duration_us":13736,"wait_us":13}
+{"event":"answered","request_id":"c-330","outcome":"taken","duration_us":11342,"wait_us":11}
+{"event":"answered","request_id":"c-331","outcome":"accepted","duration_us":2945,"wait_us":11}
+{"event":"answered","request_id":"c-332","outcome":"work","duration_us":14232,"wait_us":7}
+{"event":"answered","request_id":"c-333","outcome":"taken","duration_us":11135,"wait_us":11}
+{"event":"answered","request_id":"wq-337","outcome":"written","duration_us":17517,"wait_us":14}
+{"event":"answered","request_id":"wq-342","outcome":"written","duration_us":5242,"wait_us":17}
+{"event":"answered","request_id":"wq-346","outcome":"written","duration_us":4813,"wait_us":13}
+{"event":"answered","request_id":"c-347","outcome":"accepted","duration_us":3583,"wait_us":13}
+{"event":"answered","request_id":"c-348","outcome":"work","duration_us":13127,"wait_us":12}
+{"event":"answered","request_id":"c-349","outcome":"taken","duration_us":12322,"wait_us":13}
+{"event":"answered","request_id":"c-350","outcome":"accepted","duration_us":2962,"wait_us":12}
+{"event":"answered","request_id":"c-351","outcome":"work","duration_us":14210,"wait_us":11}
+{"event":"answered","request_id":"c-352","outcome":"taken","duration_us":12013,"wait_us":13}
+{"event":"answered","request_id":"c-373","outcome":"accepted","duration_us":3940,"wait_us":23}
+{"event":"answered","request_id":"c-374","outcome":"work","duration_us":15317,"wait_us":9}
+{"event":"answered","request_id":"c-375","outcome":"taken","duration_us":13884,"wait_us":6}
+{"event":"answered","request_id":"f-376","outcome":"complete","duration_us":7929,"wait_us":12}
+{"event":"answered","request_id":"r-377","outcome":"content","duration_us":548,"wait_us":9}
+{"event":"answered","request_id":"r-378","outcome":"content","duration_us":929,"wait_us":8}
+{"event":"answered","request_id":"r-379","outcome":"content","duration_us":400,"wait_us":8}
+{"event":"answered","request_id":"r-380","outcome":"content","duration_us":340,"wait_us":9}
+{"event":"answered","request_id":"r-381","outcome":"content","duration_us":361,"wait_us":8}
+{"event":"answered","request_id":"r-382","outcome":"content","duration_us":798,"wait_us":4}
+{"event":"answered","request_id":"r-383","outcome":"content","duration_us":770,"wait_us":4}
+{"event":"answered","request_id":"r-384","outcome":"content","duration_us":331,"wait_us":5}
+{"event":"answered","request_id":"r-385","outcome":"content","duration_us":764,"wait_us":6}
+{"event":"answered","request_id":"r-386","outcome":"content","duration_us":753,"wait_us":4}
+{"event":"answered","request_id":"r-387","outcome":"content","duration_us":793,"wait_us":5}
+{"event":"answered","request_id":"r-388","outcome":"content","duration_us":355,"wait_us":5}
+{"event":"answered","request_id":"r-389","outcome":"content","duration_us":847,"wait_us":4}
+{"event":"answered","request_id":"r-390","outcome":"content","duration_us":831,"wait_us":8}
+{"event":"answered","request_id":"r-391","outcome":"content","duration_us":850,"wait_us":8}
+{"event":"answered","request_id":"f-392","outcome":"complete","duration_us":3979,"wait_us":8}
+{"event":"answered","request_id":"r-393","outcome":"content","duration_us":809,"wait_us":5}
+{"event":"answered","request_id":"r-394","outcome":"content","duration_us":360,"wait_us":5}
+{"event":"answered","request_id":"r-395","outcome":"content","duration_us":346,"wait_us":5}
+{"event":"answered","request_id":"r-396","outcome":"content","duration_us":319,"wait_us":5}
+{"event":"answered","request_id":"r-397","outcome":"content","duration_us":323,"wait_us":4}
+{"event":"answered","request_id":"r-398","outcome":"content","duration_us":317,"wait_us":5}
+{"event":"answered","request_id":"r-399","outcome":"content","duration_us":317,"wait_us":4}
+{"event":"answered","request_id":"r-400","outcome":"content","duration_us":837,"wait_us":9}
+{"event":"answered","request_id":"r-401","outcome":"content","duration_us":847,"wait_us":8}
+{"event":"answered","request_id":"r-402","outcome":"content","duration_us":814,"wait_us":8}
+{"event":"answered","request_id":"r-403","outcome":"content","duration_us":772,"wait_us":8}
+{"event":"answered","request_id":"f-404","outcome":"complete","duration_us":3211,"wait_us":5}
+{"event":"answered","request_id":"r-405","outcome":"content","duration_us":370,"wait_us":5}
+{"event":"answered","request_id":"r-406","outcome":"content","duration_us":321,"wait_us":4}
+{"event":"answered","request_id":"r-407","outcome":"content","duration_us":314,"wait_us":5}
+{"event":"answered","request_id":"r-408","outcome":"content","duration_us":733,"wait_us":4}
+{"event":"answered","request_id":"r-409","outcome":"content","duration_us":743,"wait_us":5}
+{"event":"answered","request_id":"r-410","outcome":"content","duration_us":329,"wait_us":4}
+{"event":"answered","request_id":"r-411","outcome":"content","duration_us":840,"wait_us":5}
+{"event":"answered","request_id":"r-412","outcome":"content","duration_us":836,"wait_us":8}
+{"event":"answered","request_id":"f-413","outcome":"complete","duration_us":4621,"wait_us":8}
+{"event":"answered","request_id":"r-414","outcome":"content","duration_us":397,"wait_us":9}
+{"event":"answered","request_id":"r-415","outcome":"content","duration_us":342,"wait_us":5}
+{"event":"answered","request_id":"r-416","outcome":"content","duration_us":833,"wait_us":5}
+{"event":"answered","request_id":"r-417","outcome":"content","duration_us":832,"wait_us":4}
+{"event":"answered","request_id":"r-418","outcome":"content","duration_us":884,"wait_us":4}
+{"event":"answered","request_id":"r-419","outcome":"content","duration_us":930,"wait_us":5}
+{"event":"answered","request_id":"r-420","outcome":"content","duration_us":922,"wait_us":8}
+{"event":"answered","request_id":"r-421","outcome":"content","duration_us":882,"wait_us":8}
+{"event":"answered","request_id":"r-422","outcome":"content","duration_us":831,"wait_us":8}
+{"event":"answered","request_id":"f-423","outcome":"complete","duration_us":1091,"wait_us":5}
+{"event":"answered","request_id":"r-424","outcome":"content","duration_us":327,"wait_us":5}
+{"event":"answered","request_id":"r-425","outcome":"content","duration_us":319,"wait_us":5}
+{"event":"answered","request_id":"r-426","outcome":"content","duration_us":312,"wait_us":5}
+{"event":"answered","request_id":"r-427","outcome":"content","duration_us":304,"wait_us":5}
+{"event":"answered","request_id":"f-428","outcome":"complete","duration_us":1740,"wait_us":5}
+{"event":"answered","request_id":"r-429","outcome":"content","duration_us":355,"wait_us":5}
+{"event":"answered","request_id":"r-430","outcome":"content","duration_us":808,"wait_us":5}
+{"event":"answered","request_id":"f-431","outcome":"complete","duration_us":2861,"wait_us":5}
+{"event":"answered","request_id":"r-432","outcome":"content","duration_us":439,"wait_us":9}
+{"event":"answered","request_id":"r-433","outcome":"content","duration_us":360,"wait_us":8}
+{"event":"answered","request_id":"r-434","outcome":"content","duration_us":806,"wait_us":8}
+{"event":"answered","request_id":"r-435","outcome":"content","duration_us":803,"wait_us":5}
+{"event":"answered","request_id":"r-436","outcome":"content","duration_us":825,"wait_us":5}
+{"event":"answered","request_id":"f-437","outcome":"complete","duration_us":2483,"wait_us":5}
+{"event":"answered","request_id":"r-438","outcome":"content","duration_us":843,"wait_us":5}
+{"event":"answered","request_id":"r-439","outcome":"content","duration_us":357,"wait_us":4}
+{"event":"answered","request_id":"r-440","outcome":"content","duration_us":323,"wait_us":5}
+{"event":"answered","request_id":"r-441","outcome":"content","duration_us":905,"wait_us":4}
+{"event":"answered","request_id":"f-442","outcome":"complete","duration_us":1184,"wait_us":8}
+{"event":"answered","request_id":"r-443","outcome":"content","duration_us":346,"wait_us":8}
+{"event":"answered","request_id":"r-444","outcome":"content","duration_us":335,"wait_us":8}
+{"event":"answered","request_id":"r-445","outcome":"content","duration_us":311,"wait_us":5}
+{"event":"answered","request_id":"r-446","outcome":"content","duration_us":328,"wait_us":5}
+{"event":"answered","request_id":"f-447","outcome":"complete","duration_us":3204,"wait_us":4}
+{"event":"answered","request_id":"r-448","outcome":"content","duration_us":375,"wait_us":5}
+{"event":"answered","request_id":"r-449","outcome":"content","duration_us":813,"wait_us":5}
+{"event":"answered","request_id":"r-450","outcome":"content","duration_us":830,"wait_us":5}
+{"event":"answered","request_id":"r-451","outcome":"content","duration_us":425,"wait_us":4}
+{"event":"answered","request_id":"r-452","outcome":"content","duration_us":328,"wait_us":5}
+{"event":"answered","request_id":"r-453","outcome":"content","duration_us":898,"wait_us":5}
+{"event":"answered","request_id":"r-454","outcome":"content","duration_us":921,"wait_us":8}
+{"event":"answered","request_id":"f-455","outcome":"complete","duration_us":3848,"wait_us":8}
+{"event":"answered","request_id":"r-456","outcome":"content","duration_us":859,"wait_us":9}
+{"event":"answered","request_id":"r-457","outcome":"content","duration_us":812,"wait_us":5}
+{"event":"answered","request_id":"r-458","outcome":"content","duration_us":351,"wait_us":5}
+{"event":"answered","request_id":"r-459","outcome":"content","duration_us":319,"wait_us":5}
+{"event":"answered","request_id":"r-460","outcome":"content","duration_us":809,"wait_us":4}
+{"event":"answered","request_id":"r-461","outcome":"content","duration_us":344,"wait_us":5}
+{"event":"answered","request_id":"r-462","outcome":"content","duration_us":334,"wait_us":5}
+{"event":"answered","request_id":"r-463","outcome":"content","duration_us":898,"wait_us":4}
+{"event":"answered","request_id":"r-464","outcome":"content","duration_us":898,"wait_us":8}
+{"event":"answered","request_id":"f-465","outcome":"complete","duration_us":2919,"wait_us":9}
+{"event":"answered","request_id":"r-466","outcome":"content","duration_us":844,"wait_us":9}
+{"event":"answered","request_id":"r-467","outcome":"content","duration_us":370,"wait_us":5}
+{"event":"answered","request_id":"r-468","outcome":"content","duration_us":338,"wait_us":5}
+{"event":"answered","request_id":"r-469","outcome":"content","duration_us":805,"wait_us":4}
+{"event":"answered","request_id":"r-470","outcome":"content","duration_us":340,"wait_us":5}
+{"event":"answered","request_id":"r-471","outcome":"content","duration_us":833,"wait_us":5}
+{"event":"input_ended"}
+bob : exit 0; stderr: {"event":"answered","request_id":"b-2","outcome":"bound","duration_us":3424,"wait_us":303,"data_root":"/data/tsw/tmp/h699.wuYfzp/d1"}
+{"event":"answered","request_id":"c-6","outcome":"accepted","duration_us":4348,"wait_us":26}
+{"event":"answered","request_id":"c-7","outcome":"work","duration_us":7131,"wait_us":12}
+{"event":"answered","request_id":"c-8","outcome":"taken","duration_us":11296,"wait_us":8}
+{"event":"answered","request_id":"wq-10","outcome":"written","duration_us":6659,"wait_us":14}
+{"event":"answered","request_id":"c-11","outcome":"accepted","duration_us":3557,"wait_us":5}
+{"event":"answered","request_id":"c-12","outcome":"work","duration_us":6525,"wait_us":8}
+{"event":"answered","request_id":"c-13","outcome":"taken","duration_us":11492,"wait_us":5}
+{"event":"answered","request_id":"c-14","outcome":"accepted","duration_us":3451,"wait_us":8}
+{"event":"answered","request_id":"c-15","outcome":"work","duration_us":6712,"wait_us":5}
+{"event":"answered","request_id":"c-16","outcome":"taken","duration_us":15849,"wait_us":8}
+{"event":"answered","request_id":"c-17","outcome":"accepted","duration_us":3462,"wait_us":5}
+{"event":"answered","request_id":"c-18","outcome":"work","duration_us":7078,"wait_us":5}
+{"event":"answered","request_id":"c-19","outcome":"taken","duration_us":30040,"wait_us":5}
+{"event":"answered","request_id":"wq-21","outcome":"written","duration_us":7844,"wait_us":6}
+{"event":"answered","request_id":"c-22","outcome":"accepted","duration_us":2825,"wait_us":9}
+{"event":"answered","request_id":"c-23","outcome":"work","duration_us":6883,"wait_us":5}
+{"event":"answered","request_id":"c-24","outcome":"taken","duration_us":10404,"wait_us":9}
+{"event":"answered","request_id":"c-25","outcome":"accepted","duration_us":2307,"wait_us":8}
+{"event":"answered","request_id":"c-26","outcome":"work","duration_us":8061,"wait_us":5}
+{"event":"answered","request_id":"c-27","outcome":"taken","duration_us":10803,"wait_us":9}
+{"event":"answered","request_id":"wq-29","outcome":"written","duration_us":5218,"wait_us":22}
+{"event":"answered","request_id":"c-33","outcome":"accepted","duration_us":2815,"wait_us":16}
+{"event":"answered","request_id":"c-34","outcome":"work","duration_us":8252,"wait_us":5}
+{"event":"answered","request_id":"c-35","outcome":"taken","duration_us":12268,"wait_us":16}
+{"event":"answered","request_id":"c-48","outcome":"accepted","duration_us":3482,"wait_us":21}
+{"event":"answered","request_id":"c-49","outcome":"work","duration_us":7379,"wait_us":9}
+{"event":"answered","request_id":"c-50","outcome":"taken","duration_us":10893,"wait_us":5}
+{"event":"answered","request_id":"wq-52","outcome":"written","duration_us":5240,"wait_us":12}
+{"event":"answered","request_id":"c-56","outcome":"accepted","duration_us":3867,"wait_us":17}
+{"event":"answered","request_id":"c-57","outcome":"work","duration_us":7502,"wait_us":9}
+{"event":"answered","request_id":"c-58","outcome":"taken","duration_us":12156,"wait_us":10}
+{"event":"answered","request_id":"c-61","outcome":"accepted","duration_us":3465,"wait_us":16}
+{"event":"answered","request_id":"c-62","outcome":"work","duration_us":7179,"wait_us":8}
+{"event":"answered","request_id":"c-63","outcome":"taken","duration_us":12274,"wait_us":9}
+{"event":"answered","request_id":"wq-65","outcome":"written","duration_us":6357,"wait_us":9}
+{"event":"answered","request_id":"wq-67","outcome":"written","duration_us":4567,"wait_us":20}
+{"event":"answered","request_id":"wq-80","outcome":"written","duration_us":5096,"wait_us":20}
+{"event":"answered","request_id":"c-85","outcome":"accepted","duration_us":3086,"wait_us":14}
+{"event":"answered","request_id":"c-86","outcome":"work","duration_us":8527,"wait_us":9}
+{"event":"answered","request_id":"c-87","outcome":"taken","duration_us":11831,"wait_us":9}
+{"event":"answered","request_id":"wq-91","outcome":"written","duration_us":4229,"wait_us":13}
+{"event":"answered","request_id":"c-94","outcome":"accepted","duration_us":3285,"wait_us":11}
+{"event":"answered","request_id":"c-95","outcome":"work","duration_us":9733,"wait_us":8}
+{"event":"answered","request_id":"c-96","outcome":"taken","duration_us":11975,"wait_us":8}
+{"event":"answered","request_id":"c-102","outcome":"accepted","duration_us":3164,"wait_us":16}
+{"event":"answered","request_id":"c-103","outcome":"work","duration_us":9383,"wait_us":8}
+{"event":"answered","request_id":"c-104","outcome":"taken","duration_us":14211,"wait_us":9}
+{"event":"answered","request_id":"c-107","outcome":"accepted","duration_us":4380,"wait_us":11}
+{"event":"answered","request_id":"c-108","outcome":"work","duration_us":7648,"wait_us":9}
+{"event":"answered","request_id":"c-109","outcome":"taken","duration_us":9920,"wait_us":12}
+{"event":"answered","request_id":"c-110","outcome":"accepted","duration_us":2286,"wait_us":8}
+{"event":"answered","request_id":"c-111","outcome":"work","duration_us":9678,"wait_us":8}
+{"event":"answered","request_id":"c-112","outcome":"taken","duration_us":11725,"wait_us":5}
+{"event":"answered","request_id":"c-120","outcome":"accepted","duration_us":3682,"wait_us":12}
+{"event":"answered","request_id":"c-121","outcome":"work","duration_us":10205,"wait_us":8}
+{"event":"answered","request_id":"c-122","outcome":"taken","duration_us":11014,"wait_us":8}
+{"event":"answered","request_id":"wq-127","outcome":"written","duration_us":4709,"wait_us":17}
+{"event":"answered","request_id":"wq-131","outcome":"written","duration_us":3746,"wait_us":11}
+{"event":"answered","request_id":"c-134","outcome":"accepted","duration_us":3076,"wait_us":9}
+{"event":"answered","request_id":"c-135","outcome":"work","duration_us":9244,"wait_us":10}
+{"event":"answered","request_id":"c-136","outcome":"taken","duration_us":12298,"wait_us":10}
+{"event":"answered","request_id":"c-142","outcome":"accepted","duration_us":2695,"wait_us":18}
+{"event":"answered","request_id":"c-143","outcome":"work","duration_us":10089,"wait_us":5}
+{"event":"answered","request_id":"c-144","outcome":"taken","duration_us":10408,"wait_us":5}
+{"event":"answered","request_id":"wq-155","outcome":"written","duration_us":4655,"wait_us":16}
+{"event":"answered","request_id":"c-159","outcome":"accepted","duration_us":2838,"wait_us":16}
+{"event":"answered","request_id":"c-160","outcome":"work","duration_us":10330,"wait_us":8}
+{"event":"answered","request_id":"c-161","outcome":"taken","duration_us":11497,"wait_us":9}
+{"event":"answered","request_id":"c-162","outcome":"accepted","duration_us":2503,"wait_us":9}
+{"event":"answered","request_id":"c-163","outcome":"work","duration_us":10560,"wait_us":8}
+{"event":"answered","request_id":"c-164","outcome":"taken","duration_us":11020,"wait_us":8}
+{"event":"answered","request_id":"wq-169","outcome":"written","duration_us":6643,"wait_us":16}
+{"event":"answered","request_id":"c-176","outcome":"accepted","duration_us":3546,"wait_us":18}
+{"event":"answered","request_id":"c-177","outcome":"work","duration_us":11551,"wait_us":8}
+{"event":"answered","request_id":"c-178","outcome":"taken","duration_us":22279,"wait_us":9}
+{"event":"answered","request_id":"wq-187","outcome":"written","duration_us":4939,"wait_us":18}
+{"event":"answered","request_id":"wq-189","outcome":"written","duration_us":4378,"wait_us":5}
+{"event":"answered","request_id":"wq-191","outcome":"written","duration_us":3679,"wait_us":4}
+{"event":"answered","request_id":"c-192","outcome":"accepted","duration_us":2753,"wait_us":5}
+{"event":"answered","request_id":"c-193","outcome":"work","duration_us":10594,"wait_us":8}
+{"event":"answered","request_id":"c-194","outcome":"taken","duration_us":15421,"wait_us":8}
+{"event":"answered","request_id":"wq-196","outcome":"written","duration_us":4861,"wait_us":9}
+{"event":"answered","request_id":"c-197","outcome":"accepted","duration_us":3110,"wait_us":8}
+{"event":"answered","request_id":"c-198","outcome":"work","duration_us":10352,"wait_us":8}
+{"event":"answered","request_id":"c-199","outcome":"taken","duration_us":11553,"wait_us":9}
+{"event":"answered","request_id":"c-204","outcome":"accepted","duration_us":3522,"wait_us":14}
+{"event":"answered","request_id":"c-205","outcome":"work","duration_us":11629,"wait_us":9}
+{"event":"answered","request_id":"c-206","outcome":"taken","duration_us":10564,"wait_us":8}
+{"event":"answered","request_id":"wq-208","outcome":"written","duration_us":5225,"wait_us":8}
+{"event":"answered","request_id":"wq-210","outcome":"written","duration_us":5445,"wait_us":5}
+{"event":"answered","request_id":"wq-214","outcome":"written","duration_us":3571,"wait_us":10}
+{"event":"answered","request_id":"c-215","outcome":"accepted","duration_us":3667,"wait_us":9}
+{"event":"answered","request_id":"c-216","outcome":"work","duration_us":11032,"wait_us":9}
+{"event":"answered","request_id":"c-217","outcome":"taken","duration_us":10866,"wait_us":11}
+{"event":"answered","request_id":"c-223","outcome":"accepted","duration_us":2978,"wait_us":22}
+{"event":"answered","request_id":"c-224","outcome":"work","duration_us":11637,"wait_us":10}
+{"event":"answered","request_id":"c-225","outcome":"taken","duration_us":10775,"wait_us":5}
+{"event":"answered","request_id":"c-226","outcome":"accepted","duration_us":3230,"wait_us":9}
+{"event":"answered","request_id":"c-227","outcome":"work","duration_us":12017,"wait_us":4}
+{"event":"answered","request_id":"c-228","outcome":"taken","duration_us":10471,"wait_us":6}
+{"event":"answered","request_id":"c-235","outcome":"accepted","duration_us":3577,"wait_us":19}
+{"event":"answered","request_id":"c-236","outcome":"work","duration_us":12294,"wait_us":5}
+{"event":"answered","request_id":"c-237","outcome":"taken","duration_us":10771,"wait_us":5}
+{"event":"answered","request_id":"wq-239","outcome":"written","duration_us":5464,"wait_us":9}
+{"event":"answered","request_id":"c-240","outcome":"accepted","duration_us":3583,"wait_us":8}
+{"event":"answered","request_id":"c-241","outcome":"work","duration_us":12482,"wait_us":8}
+{"event":"answered","request_id":"c-242","outcome":"taken","duration_us":11393,"wait_us":10}
+{"event":"answered","request_id":"c-243","outcome":"accepted","duration_us":3347,"wait_us":10}
+{"event":"answered","request_id":"c-244","outcome":"work","duration_us":12649,"wait_us":8}
+{"event":"answered","request_id":"c-245","outcome":"taken","duration_us":11058,"wait_us":8}
+{"event":"answered","request_id":"c-246","outcome":"accepted","duration_us":3707,"wait_us":5}
+{"event":"answered","request_id":"c-247","outcome":"work","duration_us":12697,"wait_us":9}
+{"event":"answered","request_id":"c-248","outcome":"taken","duration_us":10625,"wait_us":11}
+{"event":"answered","request_id":"c-252","outcome":"accepted","duration_us":2999,"wait_us":16}
+{"event":"answered","request_id":"c-253","outcome":"work","duration_us":13105,"wait_us":5}
+{"event":"answered","request_id":"c-254","outcome":"taken","duration_us":11224,"wait_us":9}
+{"event":"answered","request_id":"c-258","outcome":"accepted","duration_us":3824,"wait_us":13}
+{"event":"answered","request_id":"c-259","outcome":"work","duration_us":13377,"wait_us":5}
+{"event":"answered","request_id":"c-260","outcome":"taken","duration_us":23498,"wait_us":5}
+{"event":"answered","request_id":"wq-262","outcome":"written","duration_us":6478,"wait_us":9}
+{"event":"answered","request_id":"wq-276","outcome":"written","duration_us":5453,"wait_us":15}
+{"event":"answered","request_id":"c-277","outcome":"accepted","duration_us":3095,"wait_us":10}
+{"event":"answered","request_id":"c-278","outcome":"work","duration_us":13318,"wait_us":10}
+{"event":"answered","request_id":"c-279","outcome":"taken","duration_us":12067,"wait_us":10}
+{"event":"answered","request_id":"c-280","outcome":"accepted","duration_us":5640,"wait_us":9}
+{"event":"answered","request_id":"c-281","outcome":"work","duration_us":14172,"wait_us":9}
+{"event":"answered","request_id":"c-282","outcome":"taken","duration_us":9358,"wait_us":10}
+{"event":"answered","request_id":"c-286","outcome":"accepted","duration_us":2734,"wait_us":19}
+{"event":"answered","request_id":"c-287","outcome":"work","duration_us":13370,"wait_us":8}
+{"event":"answered","request_id":"c-288","outcome":"taken","duration_us":12271,"wait_us":11}
+{"event":"answered","request_id":"wq-290","outcome":"written","duration_us":6415,"wait_us":9}
+{"event":"answered","request_id":"wq-295","outcome":"written","duration_us":6845,"wait_us":18}
+{"event":"answered","request_id":"wq-299","outcome":"written","duration_us":17851,"wait_us":13}
+{"event":"answered","request_id":"wq-301","outcome":"written","duration_us":7739,"wait_us":8}
+{"event":"answered","request_id":"c-307","outcome":"accepted","duration_us":2775,"wait_us":20}
+{"event":"answered","request_id":"c-308","outcome":"work","duration_us":13656,"wait_us":8}
+{"event":"answered","request_id":"c-309","outcome":"taken","duration_us":10083,"wait_us":9}
+{"event":"answered","request_id":"wq-311","outcome":"written","duration_us":6750,"wait_us":9}
+{"event":"answered","request_id":"wq-315","outcome":"written","duration_us":4265,"wait_us":10}
+{"event":"answered","request_id":"wq-325","outcome":"written","duration_us":3791,"wait_us":18}
+{"event":"answered","request_id":"wq-327","outcome":"written","duration_us":3019,"wait_us":10}
+{"event":"answered","request_id":"wq-335","outcome":"written","duration_us":6807,"wait_us":19}
+{"event":"answered","request_id":"c-338","outcome":"accepted","duration_us":3261,"wait_us":17}
+{"event":"answered","request_id":"c-339","outcome":"work","duration_us":12582,"wait_us":8}
+{"event":"answered","request_id":"c-340","outcome":"taken","duration_us":13238,"wait_us":10}
+{"event":"answered","request_id":"wq-344","outcome":"written","duration_us":5513,"wait_us":13}
+{"event":"answered","request_id":"wq-354","outcome":"written","duration_us":5629,"wait_us":18}
+{"event":"answered","request_id":"c-355","outcome":"accepted","duration_us":2578,"wait_us":5}
+{"event":"answered","request_id":"c-356","outcome":"work","duration_us":14302,"wait_us":8}
+{"event":"answered","request_id":"c-357","outcome":"taken","duration_us":10319,"wait_us":9}
+{"event":"answered","request_id":"wq-359","outcome":"written","duration_us":5703,"wait_us":9}
+{"event":"answered","request_id":"c-360","outcome":"accepted","duration_us":2995,"wait_us":9}
+{"event":"answered","request_id":"c-361","outcome":"work","duration_us":13301,"wait_us":8}
+{"event":"answered","request_id":"c-362","outcome":"taken","duration_us":11055,"wait_us":5}
+{"event":"answered","request_id":"wq-364","outcome":"written","duration_us":6863,"wait_us":11}
+{"event":"answered","request_id":"c-365","outcome":"accepted","duration_us":3605,"wait_us":9}
+{"event":"answered","request_id":"c-366","outcome":"work","duration_us":13364,"wait_us":8}
+{"event":"answered","request_id":"c-367","outcome":"taken","duration_us":11493,"wait_us":9}
+{"event":"answered","request_id":"wq-369","outcome":"written","duration_us":5257,"wait_us":8}
+{"event":"answered","request_id":"c-370","outcome":"accepted","duration_us":3631,"wait_us":9}
+{"event":"answered","request_id":"c-371","outcome":"work","duration_us":13570,"wait_us":8}
+{"event":"answered","request_id":"c-372","outcome":"taken","duration_us":10931,"wait_us":5}
+{"event":"answered","request_id":"f-472","outcome":"complete","duration_us":5792,"wait_us":27}
+{"event":"answered","request_id":"r-473","outcome":"content","duration_us":491,"wait_us":9}
+{"event":"answered","request_id":"r-474","outcome":"content","duration_us":895,"wait_us":8}
+{"event":"answered","request_id":"r-475","outcome":"content","duration_us":366,"wait_us":8}
+{"event":"answered","request_id":"r-476","outcome":"content","duration_us":322,"wait_us":8}
+{"event":"answered","request_id":"r-477","outcome":"content","duration_us":335,"wait_us":5}
+{"event":"answered","request_id":"r-478","outcome":"content","duration_us":869,"wait_us":5}
+{"event":"answered","request_id":"r-479","outcome":"content","duration_us":844,"wait_us":5}
+{"event":"answered","request_id":"r-480","outcome":"content","duration_us":390,"wait_us":5}
+{"event":"answered","request_id":"r-481","outcome":"content","duration_us":963,"wait_us":8}
+{"event":"answered","request_id":"r-482","outcome":"content","duration_us":959,"wait_us":8}
+{"event":"answered","request_id":"r-483","outcome":"content","duration_us":412,"wait_us":8}
+{"event":"answered","request_id":"r-484","outcome":"content","duration_us":914,"wait_us":8}
+{"event":"answered","request_id":"f-485","outcome":"complete","duration_us":4593,"wait_us":5}
+{"event":"answered","request_id":"r-486","outcome":"content","duration_us":897,"wait_us":5}
+{"event":"answered","request_id":"r-487","outcome":"content","duration_us":379,"wait_us":5}
+{"event":"answered","request_id":"r-488","outcome":"content","duration_us":986,"wait_us":4}
+{"event":"answered","request_id":"r-489","outcome":"content","duration_us":456,"wait_us":8}
+{"event":"answered","request_id":"r-490","outcome":"content","duration_us":378,"wait_us":9}
+{"event":"answered","request_id":"r-491","outcome":"content","duration_us":352,"wait_us":8}
+{"event":"answered","request_id":"r-492","outcome":"content","duration_us":331,"wait_us":8}
+{"event":"answered","request_id":"r-493","outcome":"content","duration_us":881,"wait_us":5}
+{"event":"answered","request_id":"r-494","outcome":"content","duration_us":887,"wait_us":5}
+{"event":"answered","request_id":"r-495","outcome":"content","duration_us":350,"wait_us":5}
+{"event":"answered","request_id":"r-496","outcome":"content","duration_us":956,"wait_us":5}
+{"event":"answered","request_id":"r-497","outcome":"content","duration_us":1022,"wait_us":4}
+{"event":"answered","request_id":"f-498","outcome":"complete","duration_us":3676,"wait_us":5}
+{"event":"answered","request_id":"r-499","outcome":"content","duration_us":507,"wait_us":9}
+{"event":"answered","request_id":"r-500","outcome":"content","duration_us":404,"wait_us":8}
+{"event":"answered","request_id":"r-501","outcome":"content","duration_us":914,"wait_us":8}
+{"event":"answered","request_id":"r-502","outcome":"content","duration_us":399,"wait_us":5}
+{"event":"answered","request_id":"r-503","outcome":"content","duration_us":354,"wait_us":5}
+{"event":"answered","request_id":"r-504","outcome":"content","duration_us":939,"wait_us":5}
+{"event":"answered","request_id":"r-505","outcome":"content","duration_us":915,"wait_us":5}
+{"event":"answered","request_id":"r-506","outcome":"content","duration_us":935,"wait_us":5}
+{"event":"answered","request_id":"f-507","outcome":"complete","duration_us":2554,"wait_us":5}
+{"event":"answered","request_id":"r-508","outcome":"content","duration_us":499,"wait_us":5}
+{"event":"answered","request_id":"r-509","outcome":"content","duration_us":440,"wait_us":8}
+{"event":"answered","request_id":"r-510","outcome":"content","duration_us":945,"wait_us":8}
+{"event":"answered","request_id":"r-511","outcome":"content","duration_us":903,"wait_us":8}
+{"event":"answered","request_id":"f-512","outcome":"complete","duration_us":4449,"wait_us":8}
+{"event":"answered","request_id":"r-513","outcome":"content","duration_us":413,"wait_us":5}
+{"event":"answered","request_id":"r-514","outcome":"content","duration_us":873,"wait_us":4}
+{"event":"answered","request_id":"r-515","outcome":"content","duration_us":384,"wait_us":5}
+{"event":"answered","request_id":"r-516","outcome":"content","duration_us":902,"wait_us":5}
+{"event":"answered","request_id":"r-517","outcome":"content","duration_us":966,"wait_us":8}
+{"event":"answered","request_id":"r-518","outcome":"content","duration_us":443,"wait_us":8}
+{"event":"answered","request_id":"r-519","outcome":"content","duration_us":382,"wait_us":8}
+{"event":"answered","request_id":"r-520","outcome":"content","duration_us":890,"wait_us":8}
+{"event":"answered","request_id":"r-521","outcome":"content","duration_us":897,"wait_us":5}
+{"event":"answered","request_id":"r-522","outcome":"content","duration_us":889,"wait_us":5}
+{"event":"answered","request_id":"f-523","outcome":"complete","duration_us":3831,"wait_us":5}
+{"event":"answered","request_id":"r-524","outcome":"content","duration_us":875,"wait_us":5}
+{"event":"answered","request_id":"r-525","outcome":"content","duration_us":469,"wait_us":5}
+{"event":"answered","request_id":"r-526","outcome":"content","duration_us":920,"wait_us":8}
+{"event":"answered","request_id":"r-527","outcome":"content","duration_us":956,"wait_us":8}
+{"event":"answered","request_id":"r-528","outcome":"content","duration_us":912,"wait_us":8}
+{"event":"answered","request_id":"r-529","outcome":"content","duration_us":1014,"wait_us":8}
+{"event":"answered","request_id":"f-530","outcome":"complete","duration_us":3846,"wait_us":5}
+{"event":"answered","request_id":"r-531","outcome":"content","duration_us":409,"wait_us":6}
+{"event":"answered","request_id":"r-532","outcome":"content","duration_us":347,"wait_us":5}
+{"event":"answered","request_id":"r-533","outcome":"content","duration_us":890,"wait_us":4}
+{"event":"answered","request_id":"r-534","outcome":"content","duration_us":970,"wait_us":9}
+{"event":"answered","request_id":"r-535","outcome":"content","duration_us":953,"wait_us":8}
+{"event":"answered","request_id":"r-536","outcome":"content","duration_us":924,"wait_us":8}
+{"event":"answered","request_id":"r-537","outcome":"content","duration_us":906,"wait_us":8}
+{"event":"answered","request_id":"f-538","outcome":"complete","duration_us":3955,"wait_us":5}
+{"event":"answered","request_id":"r-539","outcome":"content","duration_us":903,"wait_us":5}
+{"event":"answered","request_id":"r-540","outcome":"content","duration_us":380,"wait_us":5}
+{"event":"answered","request_id":"r-541","outcome":"content","duration_us":349,"wait_us":5}
+{"event":"answered","request_id":"r-542","outcome":"content","duration_us":987,"wait_us":4}
+{"event":"answered","request_id":"r-543","outcome":"content","duration_us":988,"wait_us":8}
+{"event":"answered","request_id":"r-544","outcome":"content","duration_us":955,"wait_us":8}
+{"event":"answered","request_id":"r-545","outcome":"content","duration_us":936,"wait_us":8}
+{"event":"answered","request_id":"f-546","outcome":"complete","duration_us":2087,"wait_us":5}
+{"event":"answered","request_id":"r-547","outcome":"content","duration_us":394,"wait_us":5}
+{"event":"answered","request_id":"r-548","outcome":"content","duration_us":367,"wait_us":4}
+{"event":"answered","request_id":"r-549","outcome":"content","duration_us":345,"wait_us":5}
+{"event":"answered","request_id":"r-550","outcome":"content","duration_us":352,"wait_us":5}
+{"event":"answered","request_id":"r-551","outcome":"content","duration_us":932,"wait_us":5}
+{"event":"answered","request_id":"f-552","outcome":"complete","duration_us":4840,"wait_us":5}
+{"event":"answered","request_id":"r-553","outcome":"content","duration_us":946,"wait_us":8}
+{"event":"answered","request_id":"r-554","outcome":"content","duration_us":894,"wait_us":8}
+{"event":"answered","request_id":"r-555","outcome":"content","duration_us":375,"wait_us":8}
+{"event":"answered","request_id":"r-556","outcome":"content","duration_us":871,"wait_us":5}
+{"event":"answered","request_id":"r-557","outcome":"content","duration_us":900,"wait_us":4}
+{"event":"answered","request_id":"r-558","outcome":"content","duration_us":890,"wait_us":5}
+{"event":"answered","request_id":"r-559","outcome":"content","duration_us":341,"wait_us":5}
+{"event":"answered","request_id":"r-560","outcome":"content","duration_us":340,"wait_us":5}
+{"event":"answered","request_id":"r-561","outcome":"content","duration_us":934,"wait_us":5}
+{"event":"answered","request_id":"r-562","outcome":"content","duration_us":967,"wait_us":8}
+{"event":"answered","request_id":"f-563","outcome":"complete","duration_us":3613,"wait_us":8}
+{"event":"answered","request_id":"r-564","outcome":"content","duration_us":404,"wait_us":8}
+{"event":"answered","request_id":"r-565","outcome":"content","duration_us":349,"wait_us":4}
+{"event":"answered","request_id":"r-566","outcome":"content","duration_us":877,"wait_us":4}
+{"event":"answered","request_id":"r-567","outcome":"content","duration_us":376,"wait_us":5}
+{"event":"answered","request_id":"r-568","outcome":"content","duration_us":864,"wait_us":5}
+{"event":"answered","request_id":"r-569","outcome":"content","duration_us":891,"wait_us":4}
+{"event":"answered","request_id":"r-570","outcome":"content","duration_us":371,"wait_us":5}
+{"event":"answered","request_id":"r-571","outcome":"content","duration_us":977,"wait_us":5}
+{"event":"answered","request_id":"f-572","outcome":"complete","duration_us":4967,"wait_us":8}
+{"event":"answered","request_id":"r-573","outcome":"content","duration_us":998,"wait_us":9}
+{"event":"answered","request_id":"r-574","outcome":"content","duration_us":901,"wait_us":8}
+{"event":"answered","request_id":"r-575","outcome":"content","duration_us":416,"wait_us":5}
+{"event":"answered","request_id":"r-576","outcome":"content","duration_us":373,"wait_us":5}
+{"event":"answered","request_id":"r-577","outcome":"content","duration_us":344,"wait_us":4}
+{"event":"answered","request_id":"r-578","outcome":"content","duration_us":935,"wait_us":4}
+{"event":"answered","request_id":"r-579","outcome":"content","duration_us":988,"wait_us":8}
+{"event":"answered","request_id":"r-580","outcome":"content","duration_us":976,"wait_us":8}
+{"event":"answered","request_id":"r-581","outcome":"content","duration_us":943,"wait_us":8}
+{"event":"answered","request_id":"r-582","outcome":"content","duration_us":898,"wait_us":8}
+{"event":"input_ended"}
+carol-v1 : exit 0; stderr: {"event":"answered","request_id":"b-3","outcome":"bound","duration_us":2980,"wait_us":310,"data_root":"/data/tsw/tmp/h699.wuYfzp/d1"}
+{"event":"answered","request_id":"f-583","outcome":"complete","duration_us":1671,"wait_us":48}
+{"event":"answered","request_id":"r-584","outcome":"content","duration_us":424,"wait_us":16}
+{"event":"answered","request_id":"r-585","outcome":"content","duration_us":359,"wait_us":7}
+{"event":"answered","request_id":"r-586","outcome":"content","duration_us":360,"wait_us":7}
+{"event":"answered","request_id":"r-587","outcome":"content","duration_us":380,"wait_us":7}
+{"event":"answered","request_id":"r-588","outcome":"content","duration_us":362,"wait_us":7}
+{"event":"answered","request_id":"r-589","outcome":"content","duration_us":368,"wait_us":6}
+{"event":"answered","request_id":"f-590","outcome":"complete","duration_us":1024,"wait_us":7}
+{"event":"answered","request_id":"r-591","outcome":"content","duration_us":364,"wait_us":6}
+{"event":"answered","request_id":"r-592","outcome":"content","duration_us":468,"wait_us":7}
+{"event":"answered","request_id":"r-593","outcome":"content","duration_us":386,"wait_us":7}
+{"event":"answered","request_id":"r-594","outcome":"content","duration_us":371,"wait_us":6}
+{"event":"answered","request_id":"r-595","outcome":"content","duration_us":371,"wait_us":6}
+{"event":"answered","request_id":"r-596","outcome":"content","duration_us":385,"wait_us":6}
+{"event":"answered","request_id":"f-597","outcome":"complete","duration_us":916,"wait_us":6}
+{"event":"answered","request_id":"r-598","outcome":"content","duration_us":375,"wait_us":6}
+{"event":"answered","request_id":"r-599","outcome":"content","duration_us":360,"wait_us":6}
+{"event":"answered","request_id":"r-600","outcome":"content","duration_us":359,"wait_us":6}
+{"event":"answered","request_id":"r-601","outcome":"content","duration_us":354,"wait_us":6}
+{"event":"answered","request_id":"f-602","outcome":"complete","duration_us":780,"wait_us":6}
+{"event":"answered","request_id":"r-603","outcome":"content","duration_us":372,"wait_us":7}
+{"event":"answered","request_id":"r-604","outcome":"content","duration_us":349,"wait_us":7}
+{"event":"answered","request_id":"f-605","outcome":"complete","duration_us":849,"wait_us":6}
+{"event":"answered","request_id":"r-606","outcome":"content","duration_us":360,"wait_us":7}
+{"event":"answered","request_id":"r-607","outcome":"content","duration_us":355,"wait_us":6}
+{"event":"answered","request_id":"r-608","outcome":"content","duration_us":344,"wait_us":6}
+{"event":"answered","request_id":"r-609","outcome":"content","duration_us":339,"wait_us":6}
+{"event":"answered","request_id":"f-610","outcome":"complete","duration_us":745,"wait_us":7}
+{"event":"answered","request_id":"r-611","outcome":"content","duration_us":406,"wait_us":7}
+{"event":"answered","request_id":"f-612","outcome":"complete","duration_us":793,"wait_us":6}
+{"event":"answered","request_id":"r-613","outcome":"content","duration_us":366,"wait_us":6}
+{"event":"answered","request_id":"r-614","outcome":"content","duration_us":350,"wait_us":6}
+{"event":"answered","request_id":"f-615","outcome":"complete","duration_us":741,"wait_us":6}
+{"event":"answered","request_id":"r-616","outcome":"content","duration_us":357,"wait_us":6}
+{"event":"answered","request_id":"r-617","outcome":"content","duration_us":364,"wait_us":6}
+{"event":"answered","request_id":"f-618","outcome":"complete","duration_us":854,"wait_us":6}
+{"event":"answered","request_id":"r-619","outcome":"content","duration_us":357,"wait_us":6}
+{"event":"answered","request_id":"r-620","outcome":"content","duration_us":348,"wait_us":6}
+{"event":"answered","request_id":"r-621","outcome":"content","duration_us":341,"wait_us":6}
+{"event":"answered","request_id":"r-622","outcome":"content","duration_us":342,"wait_us":6}
+{"event":"answered","request_id":"f-623","outcome":"complete","duration_us":806,"wait_us":7}
+{"event":"answered","request_id":"r-624","outcome":"content","duration_us":355,"wait_us":6}
+{"event":"answered","request_id":"r-625","outcome":"content","duration_us":350,"wait_us":7}
+{"event":"answered","request_id":"r-626","outcome":"content","duration_us":336,"wait_us":6}
+{"event":"answered","request_id":"f-627","outcome":"complete","duration_us":837,"wait_us":6}
+{"event":"answered","request_id":"r-628","outcome":"content","duration_us":340,"wait_us":7}
+{"event":"answered","request_id":"r-629","outcome":"content","duration_us":334,"wait_us":6}
+{"event":"answered","request_id":"r-630","outcome":"content","duration_us":406,"wait_us":7}
+{"event":"answered","request_id":"r-631","outcome":"content","duration_us":393,"wait_us":6}
+{"event":"answered","request_id":"f-632","outcome":"complete","duration_us":851,"wait_us":6}
+{"event":"answered","request_id":"r-633","outcome":"content","duration_us":498,"wait_us":16}
+{"event":"answered","request_id":"r-634","outcome":"content","duration_us":364,"wait_us":6}
+{"event":"answered","request_id":"r-635","outcome":"content","duration_us":336,"wait_us":6}
+{"event":"input_ended"}

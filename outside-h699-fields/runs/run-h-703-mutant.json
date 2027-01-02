@@ -1,0 +1,2769 @@
+{
+ "seed": 703,
+ "ledger": [
+  {
+   "at": 0,
+   "token": "rec0000",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0000."
+  },
+  {
+   "at": 1,
+   "token": "rec0001",
+   "kind": "dora",
+   "terms": [
+    "menith",
+    "sardox",
+    "virexa"
+   ],
+   "text": "menith sardox virexa rec0001."
+  },
+  {
+   "at": 2,
+   "token": "rec0002",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "kolvar",
+    "sardox"
+   ],
+   "text": "virexa kolvar sardox rec0002."
+  },
+  {
+   "at": 3,
+   "token": "rec0003",
+   "kind": "bob",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0003."
+  },
+  {
+   "at": 4,
+   "token": "rec0004",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0004."
+  },
+  {
+   "at": 5,
+   "token": "rec0005",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0005."
+  },
+  {
+   "at": 6,
+   "token": "rec0006",
+   "kind": "dora",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0006."
+  },
+  {
+   "at": 7,
+   "token": "rec0007",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "text": "kolvar sardox rec0007."
+  },
+  {
+   "at": 8,
+   "token": "rec0008",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "menith",
+    "virexa"
+   ],
+   "text": "sardox menith virexa rec0008."
+  },
+  {
+   "at": 9,
+   "token": "rec0009",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "menith"
+   ],
+   "text": "tulpen menith rec0009."
+  },
+  {
+   "at": 10,
+   "token": "rec0010",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0010."
+  },
+  {
+   "at": 11,
+   "token": "rec0011",
+   "kind": "bob",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0011."
+  },
+  {
+   "at": 12,
+   "token": "rec0012",
+   "kind": "dora",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0012."
+  },
+  {
+   "at": 13,
+   "token": "rec0013",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "sardox tulpen wobnar rec0013."
+  },
+  {
+   "at": 14,
+   "token": "rec0014",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0014."
+  },
+  {
+   "at": 15,
+   "token": "rec0015",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "tulpen kolvar rec0015."
+  },
+  {
+   "at": 16,
+   "token": "rec0016",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0016."
+  },
+  {
+   "at": 17,
+   "token": "rec0017",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0017."
+  },
+  {
+   "at": 18,
+   "token": "rec0018",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0018."
+  },
+  {
+   "at": 19,
+   "token": "rec0019",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "kolvar",
+    "menith"
+   ],
+   "text": "tulpen kolvar menith rec0019."
+  },
+  {
+   "at": 20,
+   "token": "rec0020",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "virexa tulpen wobnar rec0020."
+  },
+  {
+   "at": 21,
+   "token": "rec0021",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0021."
+  },
+  {
+   "at": 22,
+   "token": "rec0022",
+   "kind": "bob",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0022."
+  },
+  {
+   "at": 23,
+   "token": "rec0023",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0023."
+  },
+  {
+   "at": 24,
+   "token": "rec0024",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0024."
+  },
+  {
+   "at": 25,
+   "token": "rec0025",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "tulpen kolvar wobnar rec0025."
+  },
+  {
+   "at": 26,
+   "token": "rec0026",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0026."
+  },
+  {
+   "at": 27,
+   "token": "rec0027",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0027."
+  },
+  {
+   "at": 28,
+   "token": "rec0028",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "virexa",
+    "tulpen"
+   ],
+   "text": "kolvar virexa tulpen rec0028."
+  },
+  {
+   "at": 29,
+   "token": "rec0029",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0029."
+  },
+  {
+   "at": 30,
+   "token": "rec0030",
+   "kind": "other_alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0030."
+  },
+  {
+   "at": 31,
+   "token": "rec0031",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "menith"
+   ],
+   "text": "kolvar menith rec0031."
+  },
+  {
+   "at": 32,
+   "token": "rec0032",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "menith",
+    "sardox"
+   ],
+   "text": "tulpen menith sardox rec0032."
+  },
+  {
+   "at": 33,
+   "token": "rec0033",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0033."
+  },
+  {
+   "at": 34,
+   "token": "rec0034",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0034."
+  },
+  {
+   "at": 35,
+   "token": "rec0035",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0035."
+  },
+  {
+   "at": 36,
+   "token": "rec0036",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0036."
+  },
+  {
+   "at": 37,
+   "token": "rec0037",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "kolvar",
+    "sardox"
+   ],
+   "text": "tulpen kolvar sardox rec0037."
+  },
+  {
+   "at": 38,
+   "token": "rec0038",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0038."
+  },
+  {
+   "at": 39,
+   "token": "rec0039",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0039."
+  },
+  {
+   "at": 40,
+   "token": "rec0040",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0040."
+  },
+  {
+   "at": 41,
+   "token": "rec0041",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0041."
+  },
+  {
+   "at": 42,
+   "token": "rec0042",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0042."
+  },
+  {
+   "at": 43,
+   "token": "rec0043",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0043."
+  },
+  {
+   "at": 44,
+   "token": "rec0044",
+   "kind": "other_alice",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0044."
+  },
+  {
+   "at": 45,
+   "token": "rec0045",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "text": "kolvar sardox rec0045."
+  },
+  {
+   "at": 46,
+   "token": "rec0046",
+   "kind": "bob",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0046."
+  },
+  {
+   "at": 47,
+   "token": "rec0047",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0047."
+  },
+  {
+   "at": 48,
+   "token": "rec0048",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "sardox"
+   ],
+   "text": "wobnar sardox rec0048."
+  },
+  {
+   "at": 49,
+   "token": "rec0049",
+   "kind": "dora",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0049."
+  },
+  {
+   "at": 50,
+   "token": "rec0050",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0050."
+  },
+  {
+   "at": 51,
+   "token": "rec0051",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "menith"
+   ],
+   "text": "tulpen menith rec0051."
+  },
+  {
+   "at": 52,
+   "token": "rec0052",
+   "kind": "other_alice",
+   "terms": [
+    "virexa",
+    "kolvar"
+   ],
+   "text": "virexa kolvar rec0052."
+  },
+  {
+   "at": 53,
+   "token": "rec0053",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "sardox tulpen wobnar rec0053."
+  },
+  {
+   "at": 54,
+   "token": "rec0054",
+   "kind": "bob",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0054."
+  },
+  {
+   "at": 55,
+   "token": "rec0055",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "wobnar",
+    "menith"
+   ],
+   "text": "sardox wobnar menith rec0055."
+  },
+  {
+   "at": 56,
+   "token": "rec0056",
+   "kind": "other_alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0056."
+  },
+  {
+   "at": 57,
+   "token": "rec0057",
+   "kind": "other_shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0057."
+  },
+  {
+   "at": 58,
+   "token": "rec0058",
+   "kind": "dora",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0058."
+  },
+  {
+   "at": 59,
+   "token": "rec0059",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "menith",
+    "wobnar"
+   ],
+   "text": "virexa menith wobnar rec0059."
+  },
+  {
+   "at": 60,
+   "token": "rec0060",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0060."
+  },
+  {
+   "at": 61,
+   "token": "rec0061",
+   "kind": "dora",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0061."
+  },
+  {
+   "at": 62,
+   "token": "rec0062",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0062."
+  },
+  {
+   "at": 63,
+   "token": "rec0063",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0063."
+  },
+  {
+   "at": 64,
+   "token": "rec0064",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0064."
+  },
+  {
+   "at": 65,
+   "token": "rec0065",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0065."
+  },
+  {
+   "at": 66,
+   "token": "rec0066",
+   "kind": "dora",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0066."
+  },
+  {
+   "at": 67,
+   "token": "rec0067",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0067."
+  },
+  {
+   "at": 68,
+   "token": "rec0068",
+   "kind": "dora",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0068."
+  },
+  {
+   "at": 69,
+   "token": "rec0069",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0069."
+  },
+  {
+   "at": 70,
+   "token": "rec0070",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "sardox kolvar tulpen rec0070."
+  },
+  {
+   "at": 71,
+   "token": "rec0071",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0071."
+  },
+  {
+   "at": 72,
+   "token": "rec0072",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0072."
+  },
+  {
+   "at": 73,
+   "token": "rec0073",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "virexa",
+    "wobnar"
+   ],
+   "text": "sardox virexa wobnar rec0073."
+  },
+  {
+   "at": 74,
+   "token": "rec0074",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "menith wobnar kolvar rec0074."
+  },
+  {
+   "at": 75,
+   "token": "rec0075",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0075."
+  },
+  {
+   "at": 76,
+   "token": "rec0076",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0076."
+  },
+  {
+   "at": 77,
+   "token": "rec0077",
+   "kind": "other_alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0077."
+  },
+  {
+   "at": 78,
+   "token": "rec0078",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "kolvar tulpen virexa rec0078."
+  },
+  {
+   "at": 79,
+   "token": "rec0079",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0079."
+  },
+  {
+   "at": 80,
+   "token": "rec0080",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "menith",
+    "sardox"
+   ],
+   "text": "wobnar menith sardox rec0080."
+  },
+  {
+   "at": 81,
+   "token": "rec0081",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar",
+    "virexa"
+   ],
+   "text": "wobnar virexa rec0081."
+  },
+  {
+   "at": 82,
+   "token": "rec0082",
+   "kind": "shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0082."
+  },
+  {
+   "at": 83,
+   "token": "rec0083",
+   "kind": "other_alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0083."
+  },
+  {
+   "at": 84,
+   "token": "rec0084",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0084."
+  },
+  {
+   "at": 85,
+   "token": "rec0085",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "text": "kolvar sardox rec0085."
+  },
+  {
+   "at": 86,
+   "token": "rec0086",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0086."
+  },
+  {
+   "at": 87,
+   "token": "rec0087",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0087."
+  },
+  {
+   "at": 88,
+   "token": "rec0088",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0088."
+  },
+  {
+   "at": 89,
+   "token": "rec0089",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "menith",
+    "kolvar"
+   ],
+   "text": "tulpen menith kolvar rec0089."
+  },
+  {
+   "at": 90,
+   "token": "rec0090",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0090."
+  },
+  {
+   "at": 91,
+   "token": "rec0091",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0091."
+  },
+  {
+   "at": 92,
+   "token": "rec0092",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "kolvar"
+   ],
+   "text": "virexa kolvar rec0092."
+  },
+  {
+   "at": 93,
+   "token": "rec0093",
+   "kind": "bob",
+   "terms": [
+    "kolvar",
+    "virexa"
+   ],
+   "text": "kolvar virexa rec0093."
+  },
+  {
+   "at": 94,
+   "token": "rec0094",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "tulpen",
+    "menith"
+   ],
+   "text": "wobnar tulpen menith rec0094."
+  },
+  {
+   "at": 95,
+   "token": "rec0095",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0095."
+  },
+  {
+   "at": 96,
+   "token": "rec0096",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0096."
+  },
+  {
+   "at": 97,
+   "token": "rec0097",
+   "kind": "dora",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0097."
+  },
+  {
+   "at": 98,
+   "token": "rec0098",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0098."
+  },
+  {
+   "at": 99,
+   "token": "rec0099",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "text": "kolvar sardox rec0099."
+  },
+  {
+   "at": 100,
+   "token": "rec0100",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "menith tulpen virexa rec0100."
+  },
+  {
+   "at": 101,
+   "token": "rec0101",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0101."
+  },
+  {
+   "at": 102,
+   "token": "rec0102",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "tulpen"
+   ],
+   "text": "wobnar tulpen rec0102."
+  },
+  {
+   "at": 103,
+   "token": "rec0103",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0103."
+  },
+  {
+   "at": 104,
+   "token": "rec0104",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "wobnar",
+    "sardox"
+   ],
+   "text": "kolvar wobnar sardox rec0104."
+  },
+  {
+   "at": 105,
+   "token": "rec0105",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0105."
+  },
+  {
+   "at": 106,
+   "token": "rec0106",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0106."
+  },
+  {
+   "at": 107,
+   "token": "rec0107",
+   "kind": "bob",
+   "terms": [
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "tulpen kolvar rec0107."
+  },
+  {
+   "at": 108,
+   "token": "rec0108",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "menith",
+    "sardox"
+   ],
+   "text": "kolvar menith sardox rec0108."
+  },
+  {
+   "at": 109,
+   "token": "rec0109",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "virexa"
+   ],
+   "text": "wobnar virexa rec0109."
+  },
+  {
+   "at": 110,
+   "token": "rec0110",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0110."
+  },
+  {
+   "at": 111,
+   "token": "rec0111",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "wobnar",
+    "menith"
+   ],
+   "text": "sardox wobnar menith rec0111."
+  },
+  {
+   "at": 112,
+   "token": "rec0112",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "virexa",
+    "wobnar"
+   ],
+   "text": "menith virexa wobnar rec0112."
+  },
+  {
+   "at": 113,
+   "token": "rec0113",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "sardox"
+   ],
+   "text": "kolvar tulpen sardox rec0113."
+  },
+  {
+   "at": 114,
+   "token": "rec0114",
+   "kind": "shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0114."
+  },
+  {
+   "at": 115,
+   "token": "rec0115",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "sardox tulpen wobnar rec0115."
+  },
+  {
+   "at": 116,
+   "token": "rec0116",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0116."
+  },
+  {
+   "at": 117,
+   "token": "rec0117",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0117."
+  },
+  {
+   "at": 118,
+   "token": "rec0118",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0118."
+  },
+  {
+   "at": 119,
+   "token": "rec0119",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0119."
+  }
+ ],
+ "totals": {
+  "finds": 204,
+  "equal": 177,
+  "incomplete": 0,
+  "of_another": 0
+ },
+ "differences": [
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar"
+   ],
+   "limit": 3,
+   "got": [
+    "rec0113",
+    "rec0110",
+    "rec0084"
+   ],
+   "want": [
+    "rec0113",
+    "rec0110",
+    "rec0092"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0113",
+    "rec0110",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0074",
+    "rec0072",
+    "rec0070"
+   ],
+   "want": [
+    "rec0113",
+    "rec0110",
+    "rec0092",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0074",
+    "rec0072"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0113",
+    "rec0110",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0074",
+    "rec0072",
+    "rec0070",
+    "rec0064",
+    "rec0043",
+    "rec0038",
+    "rec0037",
+    "rec0031",
+    "rec0028",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0017",
+    "rec0014",
+    "rec0002"
+   ],
+   "want": [
+    "rec0113",
+    "rec0110",
+    "rec0092",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0074",
+    "rec0072",
+    "rec0070",
+    "rec0064",
+    "rec0061",
+    "rec0043",
+    "rec0038",
+    "rec0037",
+    "rec0031",
+    "rec0028",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0017",
+    "rec0014",
+    "rec0002"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "menith"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0119",
+    "rec0117",
+    "rec0112",
+    "rec0111",
+    "rec0106",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0087",
+    "rec0075",
+    "rec0074",
+    "rec0067",
+    "rec0065",
+    "rec0063",
+    "rec0051",
+    "rec0039",
+    "rec0032",
+    "rec0031",
+    "rec0029",
+    "rec0026",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0009"
+   ],
+   "want": [
+    "rec0119",
+    "rec0117",
+    "rec0112",
+    "rec0111",
+    "rec0106",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0087",
+    "rec0075",
+    "rec0074",
+    "rec0068",
+    "rec0067",
+    "rec0065",
+    "rec0063",
+    "rec0059",
+    "rec0058",
+    "rec0051",
+    "rec0049",
+    "rec0039",
+    "rec0032",
+    "rec0031",
+    "rec0029",
+    "rec0026",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0009",
+    "rec0006",
+    "rec0001"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "sardox"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0119",
+    "rec0117",
+    "rec0115",
+    "rec0113",
+    "rec0111",
+    "rec0105",
+    "rec0090",
+    "rec0086",
+    "rec0075",
+    "rec0073",
+    "rec0070",
+    "rec0065",
+    "rec0053",
+    "rec0048",
+    "rec0043",
+    "rec0038",
+    "rec0037",
+    "rec0034",
+    "rec0032",
+    "rec0018",
+    "rec0013",
+    "rec0002"
+   ],
+   "want": [
+    "rec0119",
+    "rec0117",
+    "rec0115",
+    "rec0113",
+    "rec0111",
+    "rec0105",
+    "rec0090",
+    "rec0086",
+    "rec0075",
+    "rec0073",
+    "rec0070",
+    "rec0065",
+    "rec0053",
+    "rec0048",
+    "rec0043",
+    "rec0038",
+    "rec0037",
+    "rec0034",
+    "rec0032",
+    "rec0018",
+    "rec0013",
+    "rec0012",
+    "rec0002",
+    "rec0001"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "tulpen"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0118",
+    "rec0115",
+    "rec0114",
+    "rec0113",
+    "rec0106",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0098",
+    "rec0096",
+    "rec0094",
+    "rec0088",
+    "rec0082",
+    "rec0078",
+    "rec0076",
+    "rec0070",
+    "rec0062",
+    "rec0060",
+    "rec0053",
+    "rec0051",
+    "rec0039",
+    "rec0037",
+    "rec0032",
+    "rec0029",
+    "rec0028",
+    "rec0027",
+    "rec0020",
+    "rec0019",
+    "rec0014",
+    "rec0013",
+    "rec0009",
+    "rec0005"
+   ],
+   "want": [
+    "rec0118",
+    "rec0115",
+    "rec0114",
+    "rec0113",
+    "rec0106",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0098",
+    "rec0097",
+    "rec0096",
+    "rec0094",
+    "rec0088",
+    "rec0082",
+    "rec0078",
+    "rec0076",
+    "rec0070",
+    "rec0066",
+    "rec0062",
+    "rec0060",
+    "rec0053",
+    "rec0051",
+    "rec0039",
+    "rec0037",
+    "rec0032",
+    "rec0029",
+    "rec0028",
+    "rec0027",
+    "rec0020",
+    "rec0019",
+    "rec0014",
+    "rec0013"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "virexa"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0112",
+    "rec0109",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0078",
+    "rec0076"
+   ],
+   "want": [
+    "rec0112",
+    "rec0109",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0092",
+    "rec0091"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "virexa"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0112",
+    "rec0109",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0078",
+    "rec0076",
+    "rec0073",
+    "rec0062",
+    "rec0036",
+    "rec0035",
+    "rec0028",
+    "rec0026",
+    "rec0020",
+    "rec0002"
+   ],
+   "want": [
+    "rec0112",
+    "rec0109",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0092",
+    "rec0091",
+    "rec0078",
+    "rec0076",
+    "rec0073",
+    "rec0062",
+    "rec0059",
+    "rec0036",
+    "rec0035",
+    "rec0028",
+    "rec0026",
+    "rec0020",
+    "rec0002",
+    "rec0001"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "wobnar"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0115",
+    "rec0112",
+    "rec0111",
+    "rec0109",
+    "rec0094",
+    "rec0086",
+    "rec0074",
+    "rec0073"
+   ],
+   "want": [
+    "rec0115",
+    "rec0112",
+    "rec0111",
+    "rec0109",
+    "rec0094",
+    "rec0091",
+    "rec0086",
+    "rec0074"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "wobnar"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0115",
+    "rec0112",
+    "rec0111",
+    "rec0109",
+    "rec0094",
+    "rec0086",
+    "rec0074",
+    "rec0073",
+    "rec0072",
+    "rec0064",
+    "rec0060",
+    "rec0053",
+    "rec0048",
+    "rec0041",
+    "rec0034",
+    "rec0020",
+    "rec0018",
+    "rec0017",
+    "rec0016",
+    "rec0013"
+   ],
+   "want": [
+    "rec0115",
+    "rec0112",
+    "rec0111",
+    "rec0109",
+    "rec0094",
+    "rec0091",
+    "rec0086",
+    "rec0074",
+    "rec0073",
+    "rec0072",
+    "rec0064",
+    "rec0060",
+    "rec0059",
+    "rec0053",
+    "rec0048",
+    "rec0041",
+    "rec0034",
+    "rec0020",
+    "rec0018",
+    "rec0017",
+    "rec0016",
+    "rec0013",
+    "rec0006"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar",
+    "menith"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0074",
+    "rec0031",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0119",
+    "rec0117",
+    "rec0113",
+    "rec0112",
+    "rec0111",
+    "rec0110",
+    "rec0106",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0087",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0075",
+    "rec0072",
+    "rec0070",
+    "rec0067",
+    "rec0065",
+    "rec0064",
+    "rec0063",
+    "rec0051",
+    "rec0043",
+    "rec0039",
+    "rec0038",
+    "rec0037",
+    "rec0032"
+   ],
+   "want": [
+    "rec0074",
+    "rec0031",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0119",
+    "rec0117",
+    "rec0113",
+    "rec0112",
+    "rec0111",
+    "rec0110",
+    "rec0106",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0092",
+    "rec0087",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0075",
+    "rec0072",
+    "rec0070",
+    "rec0068",
+    "rec0067",
+    "rec0065",
+    "rec0064",
+    "rec0063",
+    "rec0061",
+    "rec0059",
+    "rec0058",
+    "rec0051"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar",
+    "tulpen"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0113",
+    "rec0078",
+    "rec0070",
+    "rec0037",
+    "rec0028",
+    "rec0019",
+    "rec0014",
+    "rec0118",
+    "rec0115",
+    "rec0114",
+    "rec0110",
+    "rec0106",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0098",
+    "rec0096",
+    "rec0094",
+    "rec0088",
+    "rec0084",
+    "rec0082",
+    "rec0079",
+    "rec0076",
+    "rec0074",
+    "rec0072",
+    "rec0064",
+    "rec0062",
+    "rec0060",
+    "rec0053",
+    "rec0051",
+    "rec0043",
+    "rec0039"
+   ],
+   "want": [
+    "rec0113",
+    "rec0078",
+    "rec0070",
+    "rec0037",
+    "rec0028",
+    "rec0019",
+    "rec0014",
+    "rec0118",
+    "rec0115",
+    "rec0114",
+    "rec0110",
+    "rec0106",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0098",
+    "rec0097",
+    "rec0096",
+    "rec0094",
+    "rec0092",
+    "rec0088",
+    "rec0084",
+    "rec0082",
+    "rec0079",
+    "rec0076",
+    "rec0074",
+    "rec0072",
+    "rec0066",
+    "rec0064",
+    "rec0062",
+    "rec0061",
+    "rec0060"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar",
+    "wobnar"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0074",
+    "rec0072",
+    "rec0064",
+    "rec0017",
+    "rec0115",
+    "rec0113",
+    "rec0112",
+    "rec0111",
+    "rec0110",
+    "rec0109",
+    "rec0094",
+    "rec0086",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0073",
+    "rec0070",
+    "rec0060",
+    "rec0053",
+    "rec0048",
+    "rec0043",
+    "rec0041",
+    "rec0038",
+    "rec0037",
+    "rec0034",
+    "rec0031",
+    "rec0028",
+    "rec0024",
+    "rec0023",
+    "rec0020",
+    "rec0019",
+    "rec0018"
+   ],
+   "want": [
+    "rec0074",
+    "rec0072",
+    "rec0064",
+    "rec0017",
+    "rec0115",
+    "rec0113",
+    "rec0112",
+    "rec0111",
+    "rec0110",
+    "rec0109",
+    "rec0094",
+    "rec0092",
+    "rec0091",
+    "rec0086",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0073",
+    "rec0070",
+    "rec0061",
+    "rec0060",
+    "rec0059",
+    "rec0053",
+    "rec0048",
+    "rec0043",
+    "rec0041",
+    "rec0038",
+    "rec0037",
+    "rec0034",
+    "rec0031",
+    "rec0028",
+    "rec0024"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "menith",
+    "sardox"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0075",
+    "rec0065",
+    "rec0032",
+    "rec0115",
+    "rec0113"
+   ],
+   "want": [
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0075",
+    "rec0065",
+    "rec0032",
+    "rec0001",
+    "rec0115"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "menith",
+    "sardox"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0075",
+    "rec0065",
+    "rec0032",
+    "rec0115",
+    "rec0113",
+    "rec0112",
+    "rec0106",
+    "rec0105",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0090",
+    "rec0087",
+    "rec0086",
+    "rec0074",
+    "rec0073",
+    "rec0070",
+    "rec0067",
+    "rec0063",
+    "rec0053",
+    "rec0051",
+    "rec0048",
+    "rec0043",
+    "rec0039",
+    "rec0038",
+    "rec0037",
+    "rec0034",
+    "rec0031",
+    "rec0029"
+   ],
+   "want": [
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0075",
+    "rec0065",
+    "rec0032",
+    "rec0001",
+    "rec0115",
+    "rec0113",
+    "rec0112",
+    "rec0106",
+    "rec0105",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0090",
+    "rec0087",
+    "rec0086",
+    "rec0074",
+    "rec0073",
+    "rec0070",
+    "rec0068",
+    "rec0067",
+    "rec0063",
+    "rec0059",
+    "rec0058",
+    "rec0053",
+    "rec0051",
+    "rec0049",
+    "rec0048",
+    "rec0043",
+    "rec0039"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "menith",
+    "virexa"
+   ],
+   "limit": 3,
+   "got": [
+    "rec0112",
+    "rec0100",
+    "rec0026"
+   ],
+   "want": [
+    "rec0112",
+    "rec0100",
+    "rec0059"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "menith",
+    "virexa"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0112",
+    "rec0100",
+    "rec0026",
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0109",
+    "rec0106"
+   ],
+   "want": [
+    "rec0112",
+    "rec0100",
+    "rec0059",
+    "rec0026",
+    "rec0001",
+    "rec0119",
+    "rec0117",
+    "rec0111"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "menith",
+    "virexa"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0112",
+    "rec0100",
+    "rec0026",
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0109",
+    "rec0106",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0098",
+    "rec0094",
+    "rec0087",
+    "rec0078",
+    "rec0076",
+    "rec0075",
+    "rec0074",
+    "rec0073",
+    "rec0067",
+    "rec0065",
+    "rec0063",
+    "rec0062",
+    "rec0051",
+    "rec0039",
+    "rec0036",
+    "rec0035",
+    "rec0032",
+    "rec0031",
+    "rec0029",
+    "rec0028",
+    "rec0024"
+   ],
+   "want": [
+    "rec0112",
+    "rec0100",
+    "rec0059",
+    "rec0026",
+    "rec0001",
+    "rec0119",
+    "rec0117",
+    "rec0111",
+    "rec0109",
+    "rec0106",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0098",
+    "rec0094",
+    "rec0092",
+    "rec0091",
+    "rec0087",
+    "rec0078",
+    "rec0076",
+    "rec0075",
+    "rec0074",
+    "rec0073",
+    "rec0068",
+    "rec0067",
+    "rec0065",
+    "rec0063",
+    "rec0062",
+    "rec0058",
+    "rec0051",
+    "rec0049",
+    "rec0039"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "sardox",
+    "tulpen"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0115",
+    "rec0113",
+    "rec0070",
+    "rec0053",
+    "rec0037",
+    "rec0032",
+    "rec0013",
+    "rec0119"
+   ],
+   "want": [
+    "rec0115",
+    "rec0113",
+    "rec0070",
+    "rec0053",
+    "rec0037",
+    "rec0032",
+    "rec0013",
+    "rec0012"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "sardox",
+    "tulpen"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0115",
+    "rec0113",
+    "rec0070",
+    "rec0053",
+    "rec0037",
+    "rec0032",
+    "rec0013",
+    "rec0119",
+    "rec0118",
+    "rec0117",
+    "rec0114",
+    "rec0111",
+    "rec0106",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0098",
+    "rec0096",
+    "rec0094",
+    "rec0090",
+    "rec0088",
+    "rec0086",
+    "rec0082",
+    "rec0078",
+    "rec0076",
+    "rec0075",
+    "rec0073",
+    "rec0065",
+    "rec0062",
+    "rec0060",
+    "rec0051"
+   ],
+   "want": [
+    "rec0115",
+    "rec0113",
+    "rec0070",
+    "rec0053",
+    "rec0037",
+    "rec0032",
+    "rec0013",
+    "rec0012",
+    "rec0119",
+    "rec0118",
+    "rec0117",
+    "rec0114",
+    "rec0111",
+    "rec0106",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0098",
+    "rec0097",
+    "rec0096",
+    "rec0094",
+    "rec0090",
+    "rec0088",
+    "rec0086",
+    "rec0082",
+    "rec0078",
+    "rec0076",
+    "rec0075",
+    "rec0073",
+    "rec0066",
+    "rec0065"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "sardox",
+    "wobnar"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0115",
+    "rec0111",
+    "rec0086",
+    "rec0073",
+    "rec0053",
+    "rec0048",
+    "rec0034",
+    "rec0018",
+    "rec0013",
+    "rec0119",
+    "rec0117",
+    "rec0113",
+    "rec0112",
+    "rec0109",
+    "rec0105",
+    "rec0094",
+    "rec0090",
+    "rec0075",
+    "rec0074",
+    "rec0072",
+    "rec0070",
+    "rec0065",
+    "rec0064",
+    "rec0060",
+    "rec0043",
+    "rec0041",
+    "rec0038",
+    "rec0037",
+    "rec0032",
+    "rec0020",
+    "rec0017",
+    "rec0016"
+   ],
+   "want": [
+    "rec0115",
+    "rec0111",
+    "rec0086",
+    "rec0073",
+    "rec0053",
+    "rec0048",
+    "rec0034",
+    "rec0018",
+    "rec0013",
+    "rec0119",
+    "rec0117",
+    "rec0113",
+    "rec0112",
+    "rec0109",
+    "rec0105",
+    "rec0094",
+    "rec0091",
+    "rec0090",
+    "rec0075",
+    "rec0074",
+    "rec0072",
+    "rec0070",
+    "rec0065",
+    "rec0064",
+    "rec0060",
+    "rec0059",
+    "rec0043",
+    "rec0041",
+    "rec0038",
+    "rec0037",
+    "rec0032",
+    "rec0020"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "tulpen",
+    "virexa"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0078",
+    "rec0076",
+    "rec0062",
+    "rec0028",
+    "rec0020",
+    "rec0118",
+    "rec0115",
+    "rec0114",
+    "rec0113",
+    "rec0112",
+    "rec0109",
+    "rec0106",
+    "rec0105",
+    "rec0098",
+    "rec0096",
+    "rec0094",
+    "rec0088",
+    "rec0082",
+    "rec0073",
+    "rec0070",
+    "rec0060",
+    "rec0053",
+    "rec0051",
+    "rec0039",
+    "rec0037",
+    "rec0036",
+    "rec0035",
+    "rec0032",
+    "rec0029"
+   ],
+   "want": [
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0078",
+    "rec0076",
+    "rec0062",
+    "rec0028",
+    "rec0020",
+    "rec0118",
+    "rec0115",
+    "rec0114",
+    "rec0113",
+    "rec0112",
+    "rec0109",
+    "rec0106",
+    "rec0105",
+    "rec0098",
+    "rec0097",
+    "rec0096",
+    "rec0094",
+    "rec0092",
+    "rec0091",
+    "rec0088",
+    "rec0082",
+    "rec0073",
+    "rec0070",
+    "rec0066",
+    "rec0060",
+    "rec0059",
+    "rec0053",
+    "rec0051",
+    "rec0039"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "virexa",
+    "wobnar"
+   ],
+   "limit": 3,
+   "got": [
+    "rec0112",
+    "rec0109",
+    "rec0073"
+   ],
+   "want": [
+    "rec0112",
+    "rec0109",
+    "rec0091"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "virexa",
+    "wobnar"
+   ],
+   "limit": 8,
+   "got": [
+    "rec0112",
+    "rec0109",
+    "rec0073",
+    "rec0020",
+    "rec0115",
+    "rec0111",
+    "rec0105",
+    "rec0103"
+   ],
+   "want": [
+    "rec0112",
+    "rec0109",
+    "rec0091",
+    "rec0073",
+    "rec0059",
+    "rec0020",
+    "rec0115",
+    "rec0111"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "virexa",
+    "wobnar"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0112",
+    "rec0109",
+    "rec0073",
+    "rec0020",
+    "rec0115",
+    "rec0111",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0094",
+    "rec0086",
+    "rec0078",
+    "rec0076",
+    "rec0074",
+    "rec0072",
+    "rec0064",
+    "rec0062",
+    "rec0060",
+    "rec0053",
+    "rec0048",
+    "rec0041",
+    "rec0036",
+    "rec0035",
+    "rec0034",
+    "rec0028",
+    "rec0026",
+    "rec0018",
+    "rec0017",
+    "rec0016",
+    "rec0013",
+    "rec0002"
+   ],
+   "want": [
+    "rec0112",
+    "rec0109",
+    "rec0091",
+    "rec0073",
+    "rec0059",
+    "rec0020",
+    "rec0115",
+    "rec0111",
+    "rec0105",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0094",
+    "rec0092",
+    "rec0086",
+    "rec0078",
+    "rec0076",
+    "rec0074",
+    "rec0072",
+    "rec0064",
+    "rec0062",
+    "rec0060",
+    "rec0053",
+    "rec0048",
+    "rec0041",
+    "rec0036",
+    "rec0035",
+    "rec0034",
+    "rec0028",
+    "rec0026",
+    "rec0018",
+    "rec0017"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "kolvar",
+    "menith",
+    "sardox"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0119",
+    "rec0117",
+    "rec0113",
+    "rec0111",
+    "rec0075",
+    "rec0074",
+    "rec0070",
+    "rec0065",
+    "rec0043",
+    "rec0038",
+    "rec0037",
+    "rec0032",
+    "rec0031",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0002",
+    "rec0115",
+    "rec0112",
+    "rec0110",
+    "rec0106",
+    "rec0105",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0090",
+    "rec0087",
+    "rec0086",
+    "rec0084",
+    "rec0079",
+    "rec0078",
+    "rec0073"
+   ],
+   "want": [
+    "rec0119",
+    "rec0117",
+    "rec0113",
+    "rec0111",
+    "rec0075",
+    "rec0074",
+    "rec0070",
+    "rec0065",
+    "rec0043",
+    "rec0038",
+    "rec0037",
+    "rec0032",
+    "rec0031",
+    "rec0024",
+    "rec0023",
+    "rec0019",
+    "rec0002",
+    "rec0001",
+    "rec0115",
+    "rec0112",
+    "rec0110",
+    "rec0106",
+    "rec0105",
+    "rec0100",
+    "rec0098",
+    "rec0094",
+    "rec0092",
+    "rec0090",
+    "rec0087",
+    "rec0086",
+    "rec0084",
+    "rec0079"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  },
+  {
+   "reader": "alice",
+   "query": [
+    "tulpen",
+    "virexa",
+    "wobnar",
+    "kolvar"
+   ],
+   "limit": 32,
+   "got": [
+    "rec0078",
+    "rec0028",
+    "rec0020",
+    "rec0115",
+    "rec0113",
+    "rec0112",
+    "rec0109",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0094",
+    "rec0076",
+    "rec0074",
+    "rec0073",
+    "rec0072",
+    "rec0070",
+    "rec0064",
+    "rec0062",
+    "rec0060",
+    "rec0053",
+    "rec0037",
+    "rec0019",
+    "rec0017",
+    "rec0014",
+    "rec0013",
+    "rec0002",
+    "rec0118",
+    "rec0114",
+    "rec0111",
+    "rec0110",
+    "rec0106",
+    "rec0105"
+   ],
+   "want": [
+    "rec0078",
+    "rec0028",
+    "rec0020",
+    "rec0115",
+    "rec0113",
+    "rec0112",
+    "rec0109",
+    "rec0103",
+    "rec0101",
+    "rec0100",
+    "rec0094",
+    "rec0092",
+    "rec0091",
+    "rec0076",
+    "rec0074",
+    "rec0073",
+    "rec0072",
+    "rec0070",
+    "rec0064",
+    "rec0062",
+    "rec0060",
+    "rec0059",
+    "rec0053",
+    "rec0037",
+    "rec0019",
+    "rec0017",
+    "rec0014",
+    "rec0013",
+    "rec0002",
+    "rec0118",
+    "rec0114",
+    "rec0111"
+   ],
+   "report": {
+    "source": "memory",
+    "outcome": "complete",
+    "freshness": "current"
+   }
+  }
+ ]
+}

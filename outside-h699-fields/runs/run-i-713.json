@@ -1,0 +1,2069 @@
+{
+ "seed": 713,
+ "done": {
+  "put": 78,
+  "correct_by_another": 32,
+  "correct_by_the_writer": 32,
+  "retire": 25,
+  "typed": 88,
+  "changed": 45,
+  "change_not_shown": 0
+ },
+ "shared": [
+  {
+   "token": "rec0000",
+   "terms": [
+    "yestil"
+   ],
+   "author": "bob",
+   "key": "mem_e88a9e8d6f5bd5cb91b5299f82a77989",
+   "revision": 3,
+   "live": false,
+   "hands": [
+    "bob",
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0002",
+   "terms": [
+    "bruvik",
+    "menith",
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_f6ba74702a1b59364510e1b212d652b4",
+   "revision": 4,
+   "live": false,
+   "hands": [
+    "alice",
+    "alice",
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0004",
+   "terms": [
+    "cendal",
+    "dorvex"
+   ],
+   "author": "bob",
+   "key": "mem_81df456fc0b4ec8a9eeada35fd70825a",
+   "revision": 4,
+   "live": false,
+   "hands": [
+    "alice",
+    "alice",
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0012",
+   "terms": [
+    "dorvex",
+    "tulpen"
+   ],
+   "author": "bob",
+   "key": "mem_deccd68cca90b47950f93494df8f0885",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0013",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "author": "alice",
+   "key": "mem_0f21200822e75e2a80afd9f7bd34c134",
+   "revision": 5,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "bob",
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0014",
+   "terms": [
+    "virexa"
+   ],
+   "author": "alice",
+   "key": "mem_0ca59dec1e4e0fa67ce7f0f13722f309",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0021",
+   "terms": [
+    "bruvik",
+    "tulpen"
+   ],
+   "author": "alice",
+   "key": "mem_db9dc78767714f7130b67fb9f1795822",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0022",
+   "terms": [
+    "bruvik",
+    "dorvex",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_2bc0c3df5f962d0bbd6c97620f872aa1",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0027",
+   "terms": [
+    "bruvik",
+    "dorvex",
+    "yestil"
+   ],
+   "author": "alice",
+   "key": "mem_3298a38611bb0f81bb5067c1e05132be",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0028",
+   "terms": [
+    "fenwil"
+   ],
+   "author": "alice",
+   "key": "mem_aabf5d623e6dbdedf62638821307006b",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0031",
+   "terms": [
+    "cendal",
+    "menith",
+    "yestil"
+   ],
+   "author": "alice",
+   "key": "mem_abc0e739a48fe668e8d0aa8f3b6cfb72",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0032",
+   "terms": [
+    "tulpen"
+   ],
+   "author": "bob",
+   "key": "mem_4aef43aa00c1c1df37f5f0fd4d7d2bf7",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0033",
+   "terms": [
+    "bruvik",
+    "fenwil"
+   ],
+   "author": "alice",
+   "key": "mem_2f190a71c214e493b9acb418bd2638ed",
+   "revision": 5,
+   "live": false,
+   "hands": [
+    "bob",
+    "alice",
+    "alice",
+    "alice",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0034",
+   "terms": [
+    "menith"
+   ],
+   "author": "bob",
+   "key": "mem_ea122480c1ea4f9dc4000e447a1a9085",
+   "revision": 3,
+   "live": false,
+   "hands": [
+    "alice",
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0037",
+   "terms": [
+    "cendal",
+    "dorvex"
+   ],
+   "author": "bob",
+   "key": "mem_09d0e0e15cfaa563e87173f0b89a1919",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0038",
+   "terms": [
+    "kolvar",
+    "menith",
+    "tulpen"
+   ],
+   "author": "bob",
+   "key": "mem_41d9fc580fd57437993974bbbbf6a4dc",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0040",
+   "terms": [
+    "bruvik",
+    "kolvar"
+   ],
+   "author": "alice",
+   "key": "mem_96b71e44d69c84ea7f6f9447be6f745d",
+   "revision": 4,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0041",
+   "terms": [
+    "fenwil",
+    "tulpen"
+   ],
+   "author": "alice",
+   "key": "mem_e077e3b01529060c95a33d9238b08e75",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0043",
+   "terms": [
+    "menith"
+   ],
+   "author": "alice",
+   "key": "mem_fe6a39cdf97c0335735bc2bc049571f5",
+   "revision": 3,
+   "live": false,
+   "hands": [
+    "bob",
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0045",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "virexa"
+   ],
+   "author": "bob",
+   "key": "mem_43487e92a73c957de1a6833ead006cb0",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0046",
+   "terms": [
+    "bruvik",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_511380df0cfa74762b5d4a1f54341403",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0047",
+   "terms": [
+    "virexa",
+    "zamkor"
+   ],
+   "author": "bob",
+   "key": "mem_c4a596d19d9cffe4caebefacaceea31e",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0048",
+   "terms": [
+    "menith"
+   ],
+   "author": "alice",
+   "key": "mem_83688d9da825dec5b8819b5152c1c25e",
+   "revision": 3,
+   "live": false,
+   "hands": [
+    "bob",
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0049",
+   "terms": [
+    "cendal",
+    "dorvex",
+    "virexa"
+   ],
+   "author": "alice",
+   "key": "mem_2ee22bfb1d6918c7be79f95907d0350c",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0052",
+   "terms": [
+    "bruvik",
+    "menith"
+   ],
+   "author": "bob",
+   "key": "mem_cfb6b7d8289df1970eb5754b29575316",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0053",
+   "terms": [
+    "virexa"
+   ],
+   "author": "alice",
+   "key": "mem_ac8e2cd31b403d5fe43ca9dbf4e4cdaa",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "bob",
+    "alice",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0054",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "author": "alice",
+   "key": "mem_7ed03aebd44a879243bf7e9589bf3c89",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0055",
+   "terms": [
+    "dorvex",
+    "fenwil",
+    "kolvar"
+   ],
+   "author": "alice",
+   "key": "mem_1df225bc1f25ce2a599b3d7a59f4399e",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0058",
+   "terms": [
+    "cendal",
+    "sardox",
+    "zamkor"
+   ],
+   "author": "bob",
+   "key": "mem_197c13704f7a7674ef9dd66db28a7332",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0059",
+   "terms": [
+    "bruvik",
+    "wobnar"
+   ],
+   "author": "alice",
+   "key": "mem_0d1e81e82cbfdb49e4156b87bb33f022",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0060",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "author": "alice",
+   "key": "mem_d7c3950ea244e5be34225ccd9cccf674",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0063",
+   "terms": [
+    "bruvik",
+    "kolvar",
+    "menith"
+   ],
+   "author": "alice",
+   "key": "mem_e3e93f9567875d1c4aebe2af17df41a2",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0064",
+   "terms": [
+    "tulpen"
+   ],
+   "author": "alice",
+   "key": "mem_5aa22a7a6783aba4423402c400d32f48",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0067",
+   "terms": [
+    "menith",
+    "yestil"
+   ],
+   "author": "bob",
+   "key": "mem_8d7d5c00337600646573386f2abaa52a",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "alice",
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0070",
+   "terms": [
+    "dorvex",
+    "tulpen"
+   ],
+   "author": "bob",
+   "key": "mem_4933899f17461571243d1510e18058e1",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0071",
+   "terms": [
+    "menith"
+   ],
+   "author": "alice",
+   "key": "mem_d88c3cfd03b48fa3402fb4732ba55e3b",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0073",
+   "terms": [
+    "fenwil",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_401967777bd557d67d403336d2687c33",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0076",
+   "terms": [
+    "bruvik",
+    "cendal",
+    "sardox"
+   ],
+   "author": "bob",
+   "key": "mem_fa73480d13c57fb324f865cad375d99a",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0078",
+   "terms": [
+    "kolvar",
+    "zamkor"
+   ],
+   "author": "bob",
+   "key": "mem_fa866252014f52bd37e95725b9a43e86",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0079",
+   "terms": [
+    "cendal",
+    "tulpen"
+   ],
+   "author": "bob",
+   "key": "mem_ff95204dbfb1ab06550bcfa48337f6ab",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0086",
+   "terms": [
+    "dorvex",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_59b29f02cf1ddf6ad6055d26d7245d26",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0087",
+   "terms": [
+    "bruvik",
+    "menith"
+   ],
+   "author": "bob",
+   "key": "mem_cc93274d143280b2ede0e1d9f8675354",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0090",
+   "terms": [
+    "cendal"
+   ],
+   "author": "bob",
+   "key": "mem_71b6f11ebeb84b4a5c349d60291d9fe4",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0093",
+   "terms": [
+    "cendal",
+    "sardox"
+   ],
+   "author": "alice",
+   "key": "mem_6b747b85a760e0ed0234b971429736e5",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0097",
+   "terms": [
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_31cc9344cd20688ac35721fe22d56a28",
+   "revision": 4,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0099",
+   "terms": [
+    "fenwil",
+    "kolvar",
+    "virexa"
+   ],
+   "author": "bob",
+   "key": "mem_6cb443b7df6e0ccc819cd04483a60ae1",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "bob",
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0100",
+   "terms": [
+    "cendal",
+    "menith",
+    "yestil"
+   ],
+   "author": "alice",
+   "key": "mem_14805e74479836bf8b173d7273da2513",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0101",
+   "terms": [
+    "fenwil"
+   ],
+   "author": "bob",
+   "key": "mem_1800c382bc049fe05a83e3d6e27fa586",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0103",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "author": "alice",
+   "key": "mem_e160b5bc5e399f0d473d4111643a2f97",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0104",
+   "terms": [
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_622bf5b9f542637bc6b03715f17cc90b",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0105",
+   "terms": [
+    "bruvik"
+   ],
+   "author": "bob",
+   "key": "mem_5d2534c9616a93646770409e6b1d861b",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0107",
+   "terms": [
+    "cendal",
+    "tulpen"
+   ],
+   "author": "bob",
+   "key": "mem_d44d6af4ff49feb2dc3742d8baff942d",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0108",
+   "terms": [
+    "kolvar"
+   ],
+   "author": "bob",
+   "key": "mem_a9ac6c1e0ce485dd6887b12fe3c5b5e3",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0112",
+   "terms": [
+    "virexa"
+   ],
+   "author": "bob",
+   "key": "mem_49c1239195736ccd4e0f73394dafcf0f",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0115",
+   "terms": [
+    "fenwil",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_395f5204bba9f8bcdf3cb411b9dee440",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0116",
+   "terms": [
+    "bruvik"
+   ],
+   "author": "bob",
+   "key": "mem_b1a8116e0c2fd1d6f037e3a7f929da40",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0117",
+   "terms": [
+    "menith",
+    "virexa",
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_8d0157bbfc4fe6ad05c4a07217853d82",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0120",
+   "terms": [
+    "dorvex",
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_f8a39a3fd26ce600634b66098cd8ac01",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0121",
+   "terms": [
+    "cendal",
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_5273a3caa801b4f576ba6912b89e40ac",
+   "revision": 2,
+   "live": false,
+   "hands": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0124",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "author": "alice",
+   "key": "mem_72765dd72a0fb16b5aa6aa9ed2b4728c",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0125",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "author": "bob",
+   "key": "mem_1102d74064fc32ca9c6e18bb688a16c1",
+   "revision": 2,
+   "live": true,
+   "hands": [
+    "bob",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0135",
+   "terms": [
+    "fenwil",
+    "kolvar",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_803621fe81f7b7a5b4838c76539c2a3a",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0137",
+   "terms": [
+    "bruvik"
+   ],
+   "author": "alice",
+   "key": "mem_cfda9c0ba103bb24710d68c5e3960049",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0138",
+   "terms": [
+    "bruvik"
+   ],
+   "author": "bob",
+   "key": "mem_177d0ce18b877aac45bb4a5ca5bc2c58",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0140",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "zamkor"
+   ],
+   "author": "bob",
+   "key": "mem_384988f56db16270a68d983624dfb098",
+   "revision": 3,
+   "live": true,
+   "hands": [
+    "alice",
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0143",
+   "terms": [
+    "bruvik",
+    "sardox",
+    "virexa"
+   ],
+   "author": "alice",
+   "key": "mem_2fb577136f9346c47ad375a7a5599de5",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0145",
+   "terms": [
+    "dorvex",
+    "virexa",
+    "yestil"
+   ],
+   "author": "alice",
+   "key": "mem_41d269aa904c615122534448c02e0237",
+   "revision": 1,
+   "live": false,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0147",
+   "terms": [
+    "menith"
+   ],
+   "author": "alice",
+   "key": "mem_5e369f0c9146de0be12dbf0b9814e98f",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0149",
+   "terms": [
+    "cendal"
+   ],
+   "author": "bob",
+   "key": "mem_c1e10517a0bd3598d58281873c8043b6",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0150",
+   "terms": [
+    "fenwil",
+    "kolvar",
+    "yestil"
+   ],
+   "author": "alice",
+   "key": "mem_3bf0ecb5bbe1ca714f752cee4d1949d7",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0151",
+   "terms": [
+    "kolvar",
+    "zamkor"
+   ],
+   "author": "alice",
+   "key": "mem_1cda244704ed068941f2fe46834ffae9",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0156",
+   "terms": [
+    "bruvik",
+    "kolvar"
+   ],
+   "author": "bob",
+   "key": "mem_25a15e3cf54cb994c25183607b98a96f",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0157",
+   "terms": [
+    "cendal"
+   ],
+   "author": "alice",
+   "key": "mem_a1fd713d23e74f804753b7909619b7ea",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0158",
+   "terms": [
+    "dorvex",
+    "zamkor"
+   ],
+   "author": "bob",
+   "key": "mem_0b2d0c6215c81fde18d2671444a28b77",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0159",
+   "terms": [
+    "wobnar",
+    "zamkor"
+   ],
+   "author": "bob",
+   "key": "mem_a0bd28ae1591f86977f04edff3f42dba",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0160",
+   "terms": [
+    "bruvik"
+   ],
+   "author": "bob",
+   "key": "mem_ed8d2bec21dab3456318e86b98bfa4b0",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "bob"
+   ]
+  },
+  {
+   "token": "rec0164",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "author": "alice",
+   "key": "mem_57fb48588f7ec6f7d1aeb2a68247ec18",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  },
+  {
+   "token": "rec0165",
+   "terms": [
+    "tulpen"
+   ],
+   "author": "alice",
+   "key": "mem_d73af7e682813fa79c8f0604e94bbbc1",
+   "revision": 1,
+   "live": true,
+   "hands": [
+    "alice"
+   ]
+  }
+ ],
+ "own": [
+  {
+   "token": "rec0001",
+   "terms": [
+    "tulpen",
+    "virexa",
+    "zamkor"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 6
+  },
+  {
+   "token": "rec0003",
+   "terms": [
+    "fenwil",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 5
+  },
+  {
+   "token": "rec0005",
+   "terms": [
+    "bruvik",
+    "dorvex"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0006",
+   "terms": [
+    "sardox"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0007",
+   "terms": [
+    "dorvex",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0008",
+   "terms": [
+    "dorvex",
+    "fenwil",
+    "tulpen"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0009",
+   "terms": [
+    "bruvik",
+    "menith"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0010",
+   "terms": [
+    "cendal",
+    "dorvex",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0011",
+   "terms": [
+    "kolvar",
+    "sardox",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0015",
+   "terms": [
+    "bruvik",
+    "sardox",
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 4
+  },
+  {
+   "token": "rec0016",
+   "terms": [
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0017",
+   "terms": [
+    "kolvar"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0018",
+   "terms": [
+    "cendal",
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 3
+  },
+  {
+   "token": "rec0019",
+   "terms": [
+    "fenwil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0020",
+   "terms": [
+    "virexa"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0023",
+   "terms": [
+    "tulpen"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0024",
+   "terms": [
+    "cendal",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0025",
+   "terms": [
+    "tulpen"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0026",
+   "terms": [
+    "cendal"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0029",
+   "terms": [
+    "tulpen"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0030",
+   "terms": [
+    "bruvik",
+    "menith",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 4
+  },
+  {
+   "token": "rec0035",
+   "terms": [
+    "cendal",
+    "zamkor"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0036",
+   "terms": [
+    "zamkor"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0039",
+   "terms": [
+    "menith"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0042",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0044",
+   "terms": [
+    "menith"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0050",
+   "terms": [
+    "sardox"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 3
+  },
+  {
+   "token": "rec0051",
+   "terms": [
+    "menith",
+    "tulpen",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0056",
+   "terms": [
+    "tulpen",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0057",
+   "terms": [
+    "cendal",
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0061",
+   "terms": [
+    "dorvex",
+    "tulpen"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0062",
+   "terms": [
+    "bruvik"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0065",
+   "terms": [
+    "fenwil",
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0066",
+   "terms": [
+    "dorvex",
+    "virexa"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 3
+  },
+  {
+   "token": "rec0068",
+   "terms": [
+    "cendal",
+    "tulpen",
+    "virexa"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0069",
+   "terms": [
+    "kolvar",
+    "virexa",
+    "zamkor"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0072",
+   "terms": [
+    "fenwil",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0074",
+   "terms": [
+    "dorvex",
+    "tulpen"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0075",
+   "terms": [
+    "dorvex",
+    "tulpen",
+    "virexa"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0077",
+   "terms": [
+    "menith",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0080",
+   "terms": [
+    "bruvik"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0081",
+   "terms": [
+    "fenwil",
+    "tulpen"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0082",
+   "terms": [
+    "zamkor"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0083",
+   "terms": [
+    "fenwil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 3
+  },
+  {
+   "token": "rec0084",
+   "terms": [
+    "fenwil",
+    "zamkor"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0085",
+   "terms": [
+    "fenwil",
+    "zamkor"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0088",
+   "terms": [
+    "tulpen",
+    "wobnar",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0089",
+   "terms": [
+    "cendal",
+    "fenwil",
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0091",
+   "terms": [
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0092",
+   "terms": [
+    "bruvik",
+    "zamkor"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0094",
+   "terms": [
+    "fenwil",
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0095",
+   "terms": [
+    "cendal",
+    "tulpen",
+    "zamkor"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0096",
+   "terms": [
+    "tulpen",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0098",
+   "terms": [
+    "menith",
+    "wobnar",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0102",
+   "terms": [
+    "dorvex",
+    "fenwil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0106",
+   "terms": [
+    "virexa",
+    "wobnar",
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0109",
+   "terms": [
+    "fenwil",
+    "sardox",
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0110",
+   "terms": [
+    "bruvik",
+    "kolvar",
+    "tulpen"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0111",
+   "terms": [
+    "sardox",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0113",
+   "terms": [
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0114",
+   "terms": [
+    "kolvar",
+    "virexa",
+    "zamkor"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0118",
+   "terms": [
+    "fenwil",
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0119",
+   "terms": [
+    "bruvik",
+    "fenwil",
+    "menith"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0122",
+   "terms": [
+    "kolvar",
+    "wobnar",
+    "zamkor"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0123",
+   "terms": [
+    "kolvar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0126",
+   "terms": [
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0127",
+   "terms": [
+    "fenwil",
+    "tulpen"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0128",
+   "terms": [
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0129",
+   "terms": [
+    "fenwil",
+    "kolvar",
+    "sardox"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0130",
+   "terms": [
+    "dorvex"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0131",
+   "terms": [
+    "cendal",
+    "dorvex",
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0132",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 2
+  },
+  {
+   "token": "rec0133",
+   "terms": [
+    "sardox"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0134",
+   "terms": [
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0136",
+   "terms": [
+    "cendal",
+    "dorvex"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0139",
+   "terms": [
+    "fenwil",
+    "menith",
+    "virexa"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0141",
+   "terms": [
+    "bruvik",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0142",
+   "terms": [
+    "cendal",
+    "tulpen"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0144",
+   "terms": [
+    "kolvar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0146",
+   "terms": [
+    "tulpen",
+    "yestil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0148",
+   "terms": [
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0152",
+   "terms": [
+    "dorvex",
+    "tulpen",
+    "wobnar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0153",
+   "terms": [
+    "menith",
+    "tulpen",
+    "virexa"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0154",
+   "terms": [
+    "fenwil"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0155",
+   "terms": [
+    "bruvik",
+    "sardox",
+    "yestil"
+   ],
+   "owner": "bob",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0161",
+   "terms": [
+    "kolvar",
+    "zamkor"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0162",
+   "terms": [
+    "fenwil",
+    "kolvar"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  },
+  {
+   "token": "rec0163",
+   "terms": [
+    "bruvik"
+   ],
+   "owner": "alice",
+   "live": true,
+   "typed": 1
+  }
+ ],
+ "totals": {
+  "finds": 36,
+  "cut": 0,
+  "results": 482,
+  "sets_equal": 36,
+  "sets_differ": 0,
+  "of_another": 0,
+  "find_and_read_tags_differ": 0
+ },
+ "differences": [],
+ "commands": [
+  "{\"state\":\"archived\",\"at\":\"2027-01-02T11:51:24Z\"}",
+  "{\"records\":166,\"revisions\":275,\"retired\":25,\"kept_for_one_person\":88,\"left_out\":{\"hidden\":0,\"disputed\":0,\"stale\":0,\"erased\":0,\"joined\":0,\"daemon_written\":0},\"state\":\"written\"}",
+  "{\"state\":\"open\"}"
+ ],
+ "exported": {
+  "revisions": 275,
+  "shared_records": 78,
+  "shared_chains_equal": 78,
+  "own_records": 88,
+  "own_chains_equal": 88,
+  "hands": 275,
+  "hands_equal": 275,
+  "said_at_on_typed": 133
+ },
+ "unequal": []
+}

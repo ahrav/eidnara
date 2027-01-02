@@ -1,0 +1,3921 @@
+{
+ "seed": 702,
+ "ledger": [
+  {
+   "at": 0,
+   "token": "rec0000",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "tulpen",
+    "menith"
+   ],
+   "text": "sardox tulpen menith rec0000."
+  },
+  {
+   "at": 1,
+   "token": "rec0001",
+   "kind": "bob",
+   "terms": [
+    "virexa",
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "virexa tulpen wobnar rec0001."
+  },
+  {
+   "at": 2,
+   "token": "rec0002",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0002."
+  },
+  {
+   "at": 3,
+   "token": "rec0003",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0003."
+  },
+  {
+   "at": 4,
+   "token": "rec0004",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0004."
+  },
+  {
+   "at": 5,
+   "token": "rec0005",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "wobnar",
+    "sardox"
+   ],
+   "text": "kolvar wobnar sardox rec0005."
+  },
+  {
+   "at": 6,
+   "token": "rec0006",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "tulpen kolvar wobnar rec0006."
+  },
+  {
+   "at": 7,
+   "token": "rec0007",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "virexa",
+    "sardox"
+   ],
+   "text": "menith virexa sardox rec0007."
+  },
+  {
+   "at": 8,
+   "token": "rec0008",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0008."
+  },
+  {
+   "at": 9,
+   "token": "rec0009",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0009."
+  },
+  {
+   "at": 10,
+   "token": "rec0010",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0010."
+  },
+  {
+   "at": 11,
+   "token": "rec0011",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0011."
+  },
+  {
+   "at": 12,
+   "token": "rec0012",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0012."
+  },
+  {
+   "at": 13,
+   "token": "rec0013",
+   "kind": "other_shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0013."
+  },
+  {
+   "at": 14,
+   "token": "rec0014",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "kolvar",
+    "sardox"
+   ],
+   "text": "menith kolvar sardox rec0014."
+  },
+  {
+   "at": 15,
+   "token": "rec0015",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0015."
+  },
+  {
+   "at": 16,
+   "token": "rec0016",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "sardox"
+   ],
+   "text": "tulpen sardox rec0016."
+  },
+  {
+   "at": 17,
+   "token": "rec0017",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "virexa"
+   ],
+   "text": "wobnar virexa rec0017."
+  },
+  {
+   "at": 18,
+   "token": "rec0018",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0018."
+  },
+  {
+   "at": 19,
+   "token": "rec0019",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0019."
+  },
+  {
+   "at": 20,
+   "token": "rec0020",
+   "kind": "dora",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0020."
+  },
+  {
+   "at": 21,
+   "token": "rec0021",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0021."
+  },
+  {
+   "at": 22,
+   "token": "rec0022",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0022."
+  },
+  {
+   "at": 23,
+   "token": "rec0023",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "tulpen kolvar rec0023."
+  },
+  {
+   "at": 24,
+   "token": "rec0024",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "menith"
+   ],
+   "text": "kolvar menith rec0024."
+  },
+  {
+   "at": 25,
+   "token": "rec0025",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0025."
+  },
+  {
+   "at": 26,
+   "token": "rec0026",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0026."
+  },
+  {
+   "at": 27,
+   "token": "rec0027",
+   "kind": "shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0027."
+  },
+  {
+   "at": 28,
+   "token": "rec0028",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0028."
+  },
+  {
+   "at": 29,
+   "token": "rec0029",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0029."
+  },
+  {
+   "at": 30,
+   "token": "rec0030",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0030."
+  },
+  {
+   "at": 31,
+   "token": "rec0031",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0031."
+  },
+  {
+   "at": 32,
+   "token": "rec0032",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0032."
+  },
+  {
+   "at": 33,
+   "token": "rec0033",
+   "kind": "bob",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0033."
+  },
+  {
+   "at": 34,
+   "token": "rec0034",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "kolvar"
+   ],
+   "text": "virexa kolvar rec0034."
+  },
+  {
+   "at": 35,
+   "token": "rec0035",
+   "kind": "dora",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0035."
+  },
+  {
+   "at": 36,
+   "token": "rec0036",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "virexa",
+    "tulpen"
+   ],
+   "text": "kolvar virexa tulpen rec0036."
+  },
+  {
+   "at": 37,
+   "token": "rec0037",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "menith"
+   ],
+   "text": "tulpen menith rec0037."
+  },
+  {
+   "at": 38,
+   "token": "rec0038",
+   "kind": "dora",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0038."
+  },
+  {
+   "at": 39,
+   "token": "rec0039",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0039."
+  },
+  {
+   "at": 40,
+   "token": "rec0040",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0040."
+  },
+  {
+   "at": 41,
+   "token": "rec0041",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "text": "kolvar sardox rec0041."
+  },
+  {
+   "at": 42,
+   "token": "rec0042",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0042."
+  },
+  {
+   "at": 43,
+   "token": "rec0043",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "virexa",
+    "kolvar"
+   ],
+   "text": "menith virexa kolvar rec0043."
+  },
+  {
+   "at": 44,
+   "token": "rec0044",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0044."
+  },
+  {
+   "at": 45,
+   "token": "rec0045",
+   "kind": "bob",
+   "terms": [
+    "tulpen",
+    "menith"
+   ],
+   "text": "tulpen menith rec0045."
+  },
+  {
+   "at": 46,
+   "token": "rec0046",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0046."
+  },
+  {
+   "at": 47,
+   "token": "rec0047",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0047."
+  },
+  {
+   "at": 48,
+   "token": "rec0048",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0048."
+  },
+  {
+   "at": 49,
+   "token": "rec0049",
+   "kind": "dora",
+   "terms": [
+    "tulpen",
+    "sardox"
+   ],
+   "text": "tulpen sardox rec0049."
+  },
+  {
+   "at": 50,
+   "token": "rec0050",
+   "kind": "shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0050."
+  },
+  {
+   "at": 51,
+   "token": "rec0051",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0051."
+  },
+  {
+   "at": 52,
+   "token": "rec0052",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar",
+    "sardox"
+   ],
+   "text": "wobnar sardox rec0052."
+  },
+  {
+   "at": 53,
+   "token": "rec0053",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0053."
+  },
+  {
+   "at": 54,
+   "token": "rec0054",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0054."
+  },
+  {
+   "at": 55,
+   "token": "rec0055",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0055."
+  },
+  {
+   "at": 56,
+   "token": "rec0056",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "sardox"
+   ],
+   "text": "virexa sardox rec0056."
+  },
+  {
+   "at": 57,
+   "token": "rec0057",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0057."
+  },
+  {
+   "at": 58,
+   "token": "rec0058",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0058."
+  },
+  {
+   "at": 59,
+   "token": "rec0059",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "wobnar kolvar rec0059."
+  },
+  {
+   "at": 60,
+   "token": "rec0060",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "wobnar",
+    "menith"
+   ],
+   "text": "virexa wobnar menith rec0060."
+  },
+  {
+   "at": 61,
+   "token": "rec0061",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "sardox kolvar tulpen rec0061."
+  },
+  {
+   "at": 62,
+   "token": "rec0062",
+   "kind": "bob",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0062."
+  },
+  {
+   "at": 63,
+   "token": "rec0063",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0063."
+  },
+  {
+   "at": 64,
+   "token": "rec0064",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "virexa",
+    "kolvar"
+   ],
+   "text": "tulpen virexa kolvar rec0064."
+  },
+  {
+   "at": 65,
+   "token": "rec0065",
+   "kind": "dora",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0065."
+  },
+  {
+   "at": 66,
+   "token": "rec0066",
+   "kind": "other_alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0066."
+  },
+  {
+   "at": 67,
+   "token": "rec0067",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0067."
+  },
+  {
+   "at": 68,
+   "token": "rec0068",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0068."
+  },
+  {
+   "at": 69,
+   "token": "rec0069",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0069."
+  },
+  {
+   "at": 70,
+   "token": "rec0070",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "virexa"
+   ],
+   "text": "kolvar virexa rec0070."
+  },
+  {
+   "at": 71,
+   "token": "rec0071",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0071."
+  },
+  {
+   "at": 72,
+   "token": "rec0072",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0072."
+  },
+  {
+   "at": 73,
+   "token": "rec0073",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0073."
+  },
+  {
+   "at": 74,
+   "token": "rec0074",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0074."
+  },
+  {
+   "at": 75,
+   "token": "rec0075",
+   "kind": "bob",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0075."
+  },
+  {
+   "at": 76,
+   "token": "rec0076",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0076."
+  },
+  {
+   "at": 77,
+   "token": "rec0077",
+   "kind": "bob",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0077."
+  },
+  {
+   "at": 78,
+   "token": "rec0078",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0078."
+  },
+  {
+   "at": 79,
+   "token": "rec0079",
+   "kind": "bob",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0079."
+  },
+  {
+   "at": 80,
+   "token": "rec0080",
+   "kind": "bob",
+   "terms": [
+    "kolvar",
+    "menith",
+    "sardox"
+   ],
+   "text": "kolvar menith sardox rec0080."
+  },
+  {
+   "at": 81,
+   "token": "rec0081",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0081."
+  },
+  {
+   "at": 82,
+   "token": "rec0082",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "kolvar",
+    "menith"
+   ],
+   "text": "wobnar kolvar menith rec0082."
+  },
+  {
+   "at": 83,
+   "token": "rec0083",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "kolvar",
+    "sardox"
+   ],
+   "text": "virexa kolvar sardox rec0083."
+  },
+  {
+   "at": 84,
+   "token": "rec0084",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "sardox"
+   ],
+   "text": "wobnar sardox rec0084."
+  },
+  {
+   "at": 85,
+   "token": "rec0085",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0085."
+  },
+  {
+   "at": 86,
+   "token": "rec0086",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "menith",
+    "virexa"
+   ],
+   "text": "wobnar menith virexa rec0086."
+  },
+  {
+   "at": 87,
+   "token": "rec0087",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "menith"
+   ],
+   "text": "kolvar menith rec0087."
+  },
+  {
+   "at": 88,
+   "token": "rec0088",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0088."
+  },
+  {
+   "at": 89,
+   "token": "rec0089",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0089."
+  },
+  {
+   "at": 90,
+   "token": "rec0090",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0090."
+  },
+  {
+   "at": 91,
+   "token": "rec0091",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0091."
+  },
+  {
+   "at": 92,
+   "token": "rec0092",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "virexa",
+    "tulpen"
+   ],
+   "text": "kolvar virexa tulpen rec0092."
+  },
+  {
+   "at": 93,
+   "token": "rec0093",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "sardox",
+    "menith"
+   ],
+   "text": "wobnar sardox menith rec0093."
+  },
+  {
+   "at": 94,
+   "token": "rec0094",
+   "kind": "dora",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0094."
+  },
+  {
+   "at": 95,
+   "token": "rec0095",
+   "kind": "dora",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0095."
+  },
+  {
+   "at": 96,
+   "token": "rec0096",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0096."
+  },
+  {
+   "at": 97,
+   "token": "rec0097",
+   "kind": "dora",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0097."
+  },
+  {
+   "at": 98,
+   "token": "rec0098",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0098."
+  },
+  {
+   "at": 99,
+   "token": "rec0099",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0099."
+  },
+  {
+   "at": 100,
+   "token": "rec0100",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0100."
+  },
+  {
+   "at": 101,
+   "token": "rec0101",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0101."
+  },
+  {
+   "at": 102,
+   "token": "rec0102",
+   "kind": "bob",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0102."
+  },
+  {
+   "at": 103,
+   "token": "rec0103",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0103."
+  },
+  {
+   "at": 104,
+   "token": "rec0104",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0104."
+  },
+  {
+   "at": 105,
+   "token": "rec0105",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "wobnar",
+    "tulpen"
+   ],
+   "text": "sardox wobnar tulpen rec0105."
+  },
+  {
+   "at": 106,
+   "token": "rec0106",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "wobnar",
+    "virexa"
+   ],
+   "text": "kolvar wobnar virexa rec0106."
+  },
+  {
+   "at": 107,
+   "token": "rec0107",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "virexa",
+    "tulpen"
+   ],
+   "text": "wobnar virexa tulpen rec0107."
+  },
+  {
+   "at": 108,
+   "token": "rec0108",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "sardox"
+   ],
+   "text": "tulpen sardox rec0108."
+  },
+  {
+   "at": 109,
+   "token": "rec0109",
+   "kind": "shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0109."
+  },
+  {
+   "at": 110,
+   "token": "rec0110",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0110."
+  },
+  {
+   "at": 111,
+   "token": "rec0111",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0111."
+  },
+  {
+   "at": 112,
+   "token": "rec0112",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0112."
+  },
+  {
+   "at": 113,
+   "token": "rec0113",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0113."
+  },
+  {
+   "at": 114,
+   "token": "rec0114",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0114."
+  },
+  {
+   "at": 115,
+   "token": "rec0115",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "tulpen wobnar kolvar rec0115."
+  },
+  {
+   "at": 116,
+   "token": "rec0116",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0116."
+  },
+  {
+   "at": 117,
+   "token": "rec0117",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "wobnar",
+    "virexa"
+   ],
+   "text": "sardox wobnar virexa rec0117."
+  },
+  {
+   "at": 118,
+   "token": "rec0118",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0118."
+  },
+  {
+   "at": 119,
+   "token": "rec0119",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0119."
+  },
+  {
+   "at": 120,
+   "token": "rec0120",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "virexa"
+   ],
+   "text": "menith virexa rec0120."
+  },
+  {
+   "at": 121,
+   "token": "rec0121",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0121."
+  },
+  {
+   "at": 122,
+   "token": "rec0122",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0122."
+  },
+  {
+   "at": 123,
+   "token": "rec0123",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0123."
+  },
+  {
+   "at": 124,
+   "token": "rec0124",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "kolvar tulpen virexa rec0124."
+  },
+  {
+   "at": 125,
+   "token": "rec0125",
+   "kind": "other_shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0125."
+  },
+  {
+   "at": 126,
+   "token": "rec0126",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "menith"
+   ],
+   "text": "kolvar menith rec0126."
+  },
+  {
+   "at": 127,
+   "token": "rec0127",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "menith",
+    "virexa"
+   ],
+   "text": "kolvar menith virexa rec0127."
+  },
+  {
+   "at": 128,
+   "token": "rec0128",
+   "kind": "dora",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0128."
+  },
+  {
+   "at": 129,
+   "token": "rec0129",
+   "kind": "bob",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0129."
+  },
+  {
+   "at": 130,
+   "token": "rec0130",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0130."
+  },
+  {
+   "at": 131,
+   "token": "rec0131",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0131."
+  },
+  {
+   "at": 132,
+   "token": "rec0132",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0132."
+  },
+  {
+   "at": 133,
+   "token": "rec0133",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0133."
+  },
+  {
+   "at": 134,
+   "token": "rec0134",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "virexa kolvar tulpen rec0134."
+  },
+  {
+   "at": 135,
+   "token": "rec0135",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "wobnar kolvar tulpen rec0135."
+  },
+  {
+   "at": 136,
+   "token": "rec0136",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0136."
+  },
+  {
+   "at": 137,
+   "token": "rec0137",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0137."
+  },
+  {
+   "at": 138,
+   "token": "rec0138",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "virexa",
+    "menith"
+   ],
+   "text": "tulpen virexa menith rec0138."
+  },
+  {
+   "at": 139,
+   "token": "rec0139",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0139."
+  },
+  {
+   "at": 140,
+   "token": "rec0140",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0140."
+  },
+  {
+   "at": 141,
+   "token": "rec0141",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0141."
+  },
+  {
+   "at": 142,
+   "token": "rec0142",
+   "kind": "other_shared",
+   "terms": [
+    "menith",
+    "wobnar",
+    "sardox"
+   ],
+   "text": "menith wobnar sardox rec0142."
+  },
+  {
+   "at": 143,
+   "token": "rec0143",
+   "kind": "bob",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0143."
+  },
+  {
+   "at": 144,
+   "token": "rec0144",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0144."
+  },
+  {
+   "at": 145,
+   "token": "rec0145",
+   "kind": "dora",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0145."
+  },
+  {
+   "at": 146,
+   "token": "rec0146",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0146."
+  },
+  {
+   "at": 147,
+   "token": "rec0147",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "wobnar tulpen virexa rec0147."
+  },
+  {
+   "at": 148,
+   "token": "rec0148",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0148."
+  },
+  {
+   "at": 149,
+   "token": "rec0149",
+   "kind": "bob",
+   "terms": [
+    "virexa",
+    "kolvar"
+   ],
+   "text": "virexa kolvar rec0149."
+  },
+  {
+   "at": 150,
+   "token": "rec0150",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "wobnar tulpen kolvar rec0150."
+  },
+  {
+   "at": 151,
+   "token": "rec0151",
+   "kind": "other_alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0151."
+  },
+  {
+   "at": 152,
+   "token": "rec0152",
+   "kind": "bob",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0152."
+  },
+  {
+   "at": 153,
+   "token": "rec0153",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0153."
+  },
+  {
+   "at": 154,
+   "token": "rec0154",
+   "kind": "bob",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0154."
+  },
+  {
+   "at": 155,
+   "token": "rec0155",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0155."
+  },
+  {
+   "at": 156,
+   "token": "rec0156",
+   "kind": "dora",
+   "terms": [
+    "tulpen",
+    "sardox",
+    "kolvar"
+   ],
+   "text": "tulpen sardox kolvar rec0156."
+  },
+  {
+   "at": 157,
+   "token": "rec0157",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "wobnar",
+    "tulpen"
+   ],
+   "text": "virexa wobnar tulpen rec0157."
+  },
+  {
+   "at": 158,
+   "token": "rec0158",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0158."
+  },
+  {
+   "at": 159,
+   "token": "rec0159",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "sardox",
+    "virexa"
+   ],
+   "text": "menith sardox virexa rec0159."
+  },
+  {
+   "at": 160,
+   "token": "rec0160",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "sardox"
+   ],
+   "text": "virexa sardox rec0160."
+  },
+  {
+   "at": 161,
+   "token": "rec0161",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "sardox",
+    "virexa"
+   ],
+   "text": "tulpen sardox virexa rec0161."
+  },
+  {
+   "at": 162,
+   "token": "rec0162",
+   "kind": "dora",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0162."
+  },
+  {
+   "at": 163,
+   "token": "rec0163",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0163."
+  },
+  {
+   "at": 164,
+   "token": "rec0164",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0164."
+  },
+  {
+   "at": 165,
+   "token": "rec0165",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0165."
+  },
+  {
+   "at": 166,
+   "token": "rec0166",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "sardox kolvar wobnar rec0166."
+  },
+  {
+   "at": 167,
+   "token": "rec0167",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0167."
+  },
+  {
+   "at": 168,
+   "token": "rec0168",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0168."
+  },
+  {
+   "at": 169,
+   "token": "rec0169",
+   "kind": "dora",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0169."
+  },
+  {
+   "at": 170,
+   "token": "rec0170",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0170."
+  },
+  {
+   "at": 171,
+   "token": "rec0171",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0171."
+  },
+  {
+   "at": 172,
+   "token": "rec0172",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0172."
+  },
+  {
+   "at": 173,
+   "token": "rec0173",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0173."
+  },
+  {
+   "at": 174,
+   "token": "rec0174",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "sardox",
+    "tulpen"
+   ],
+   "text": "wobnar sardox tulpen rec0174."
+  },
+  {
+   "at": 175,
+   "token": "rec0175",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0175."
+  },
+  {
+   "at": 176,
+   "token": "rec0176",
+   "kind": "shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0176."
+  },
+  {
+   "at": 177,
+   "token": "rec0177",
+   "kind": "dora",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0177."
+  },
+  {
+   "at": 178,
+   "token": "rec0178",
+   "kind": "other_alice",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0178."
+  },
+  {
+   "at": 179,
+   "token": "rec0179",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "sardox"
+   ],
+   "text": "tulpen sardox rec0179."
+  },
+  {
+   "at": 180,
+   "token": "rec0180",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0180."
+  },
+  {
+   "at": 181,
+   "token": "rec0181",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0181."
+  },
+  {
+   "at": 182,
+   "token": "rec0182",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "sardox"
+   ],
+   "text": "wobnar sardox rec0182."
+  },
+  {
+   "at": 183,
+   "token": "rec0183",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "menith",
+    "tulpen"
+   ],
+   "text": "sardox menith tulpen rec0183."
+  },
+  {
+   "at": 184,
+   "token": "rec0184",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "wobnar",
+    "virexa"
+   ],
+   "text": "tulpen wobnar virexa rec0184."
+  },
+  {
+   "at": 185,
+   "token": "rec0185",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0185."
+  },
+  {
+   "at": 186,
+   "token": "rec0186",
+   "kind": "bob",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0186."
+  },
+  {
+   "at": 187,
+   "token": "rec0187",
+   "kind": "bob",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0187."
+  },
+  {
+   "at": 188,
+   "token": "rec0188",
+   "kind": "bob",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0188."
+  },
+  {
+   "at": 189,
+   "token": "rec0189",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0189."
+  },
+  {
+   "at": 190,
+   "token": "rec0190",
+   "kind": "dora",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0190."
+  },
+  {
+   "at": 191,
+   "token": "rec0191",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "menith"
+   ],
+   "text": "kolvar menith rec0191."
+  },
+  {
+   "at": 192,
+   "token": "rec0192",
+   "kind": "other_alice",
+   "terms": [
+    "virexa",
+    "sardox"
+   ],
+   "text": "virexa sardox rec0192."
+  },
+  {
+   "at": 193,
+   "token": "rec0193",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0193."
+  },
+  {
+   "at": 194,
+   "token": "rec0194",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "virexa",
+    "menith"
+   ],
+   "text": "wobnar virexa menith rec0194."
+  },
+  {
+   "at": 195,
+   "token": "rec0195",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0195."
+  },
+  {
+   "at": 196,
+   "token": "rec0196",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0196."
+  },
+  {
+   "at": 197,
+   "token": "rec0197",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0197."
+  },
+  {
+   "at": 198,
+   "token": "rec0198",
+   "kind": "other_shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0198."
+  },
+  {
+   "at": 199,
+   "token": "rec0199",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "sardox",
+    "wobnar"
+   ],
+   "text": "kolvar sardox wobnar rec0199."
+  },
+  {
+   "at": 200,
+   "token": "rec0200",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "menith"
+   ],
+   "text": "kolvar menith rec0200."
+  },
+  {
+   "at": 201,
+   "token": "rec0201",
+   "kind": "bob",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0201."
+  },
+  {
+   "at": 202,
+   "token": "rec0202",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0202."
+  },
+  {
+   "at": 203,
+   "token": "rec0203",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0203."
+  },
+  {
+   "at": 204,
+   "token": "rec0204",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0204."
+  },
+  {
+   "at": 205,
+   "token": "rec0205",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0205."
+  },
+  {
+   "at": 206,
+   "token": "rec0206",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0206."
+  },
+  {
+   "at": 207,
+   "token": "rec0207",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0207."
+  },
+  {
+   "at": 208,
+   "token": "rec0208",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0208."
+  },
+  {
+   "at": 209,
+   "token": "rec0209",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0209."
+  },
+  {
+   "at": 210,
+   "token": "rec0210",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0210."
+  },
+  {
+   "at": 211,
+   "token": "rec0211",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "wobnar kolvar rec0211."
+  },
+  {
+   "at": 212,
+   "token": "rec0212",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "wobnar tulpen virexa rec0212."
+  },
+  {
+   "at": 213,
+   "token": "rec0213",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0213."
+  },
+  {
+   "at": 214,
+   "token": "rec0214",
+   "kind": "other_shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0214."
+  },
+  {
+   "at": 215,
+   "token": "rec0215",
+   "kind": "dora",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "sardox kolvar wobnar rec0215."
+  },
+  {
+   "at": 216,
+   "token": "rec0216",
+   "kind": "dora",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0216."
+  },
+  {
+   "at": 217,
+   "token": "rec0217",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0217."
+  },
+  {
+   "at": 218,
+   "token": "rec0218",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "virexa"
+   ],
+   "text": "menith virexa rec0218."
+  },
+  {
+   "at": 219,
+   "token": "rec0219",
+   "kind": "shared",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0219."
+  },
+  {
+   "at": 220,
+   "token": "rec0220",
+   "kind": "other_alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0220."
+  },
+  {
+   "at": 221,
+   "token": "rec0221",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "tulpen kolvar rec0221."
+  },
+  {
+   "at": 222,
+   "token": "rec0222",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0222."
+  },
+  {
+   "at": 223,
+   "token": "rec0223",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0223."
+  },
+  {
+   "at": 224,
+   "token": "rec0224",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0224."
+  },
+  {
+   "at": 225,
+   "token": "rec0225",
+   "kind": "bob",
+   "terms": [
+    "wobnar",
+    "menith",
+    "virexa"
+   ],
+   "text": "wobnar menith virexa rec0225."
+  },
+  {
+   "at": 226,
+   "token": "rec0226",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0226."
+  },
+  {
+   "at": 227,
+   "token": "rec0227",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "kolvar tulpen virexa rec0227."
+  },
+  {
+   "at": 228,
+   "token": "rec0228",
+   "kind": "other_shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0228."
+  },
+  {
+   "at": 229,
+   "token": "rec0229",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0229."
+  },
+  {
+   "at": 230,
+   "token": "rec0230",
+   "kind": "other_shared",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0230."
+  },
+  {
+   "at": 231,
+   "token": "rec0231",
+   "kind": "bob",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0231."
+  },
+  {
+   "at": 232,
+   "token": "rec0232",
+   "kind": "bob",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0232."
+  },
+  {
+   "at": 233,
+   "token": "rec0233",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0233."
+  },
+  {
+   "at": 234,
+   "token": "rec0234",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "virexa"
+   ],
+   "text": "kolvar tulpen virexa rec0234."
+  },
+  {
+   "at": 235,
+   "token": "rec0235",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0235."
+  },
+  {
+   "at": 236,
+   "token": "rec0236",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0236."
+  },
+  {
+   "at": 237,
+   "token": "rec0237",
+   "kind": "bob",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0237."
+  },
+  {
+   "at": 238,
+   "token": "rec0238",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0238."
+  },
+  {
+   "at": 239,
+   "token": "rec0239",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "sardox",
+    "kolvar"
+   ],
+   "text": "wobnar sardox kolvar rec0239."
+  },
+  {
+   "at": 240,
+   "token": "rec0240",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "tulpen"
+   ],
+   "text": "wobnar tulpen rec0240."
+  },
+  {
+   "at": 241,
+   "token": "rec0241",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0241."
+  },
+  {
+   "at": 242,
+   "token": "rec0242",
+   "kind": "bob",
+   "terms": [
+    "tulpen",
+    "virexa",
+    "kolvar"
+   ],
+   "text": "tulpen virexa kolvar rec0242."
+  },
+  {
+   "at": 243,
+   "token": "rec0243",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "wobnar"
+   ],
+   "text": "tulpen wobnar rec0243."
+  },
+  {
+   "at": 244,
+   "token": "rec0244",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "virexa"
+   ],
+   "text": "menith virexa rec0244."
+  },
+  {
+   "at": 245,
+   "token": "rec0245",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0245."
+  },
+  {
+   "at": 246,
+   "token": "rec0246",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0246."
+  },
+  {
+   "at": 247,
+   "token": "rec0247",
+   "kind": "bob",
+   "terms": [
+    "tulpen",
+    "virexa",
+    "menith"
+   ],
+   "text": "tulpen virexa menith rec0247."
+  },
+  {
+   "at": 248,
+   "token": "rec0248",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "virexa",
+    "sardox"
+   ],
+   "text": "kolvar virexa sardox rec0248."
+  },
+  {
+   "at": 249,
+   "token": "rec0249",
+   "kind": "other_alice",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0249."
+  },
+  {
+   "at": 250,
+   "token": "rec0250",
+   "kind": "other_alice",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0250."
+  },
+  {
+   "at": 251,
+   "token": "rec0251",
+   "kind": "bob",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0251."
+  },
+  {
+   "at": 252,
+   "token": "rec0252",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0252."
+  },
+  {
+   "at": 253,
+   "token": "rec0253",
+   "kind": "dora",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0253."
+  },
+  {
+   "at": 254,
+   "token": "rec0254",
+   "kind": "bob",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0254."
+  },
+  {
+   "at": 255,
+   "token": "rec0255",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "tulpen"
+   ],
+   "text": "wobnar tulpen rec0255."
+  },
+  {
+   "at": 256,
+   "token": "rec0256",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0256."
+  },
+  {
+   "at": 257,
+   "token": "rec0257",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0257."
+  },
+  {
+   "at": 258,
+   "token": "rec0258",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0258."
+  },
+  {
+   "at": 259,
+   "token": "rec0259",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0259."
+  },
+  {
+   "at": 260,
+   "token": "rec0260",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0260."
+  },
+  {
+   "at": 261,
+   "token": "rec0261",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0261."
+  },
+  {
+   "at": 262,
+   "token": "rec0262",
+   "kind": "bob",
+   "terms": [
+    "wobnar",
+    "virexa"
+   ],
+   "text": "wobnar virexa rec0262."
+  },
+  {
+   "at": 263,
+   "token": "rec0263",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0263."
+  },
+  {
+   "at": 264,
+   "token": "rec0264",
+   "kind": "other_alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0264."
+  },
+  {
+   "at": 265,
+   "token": "rec0265",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0265."
+  },
+  {
+   "at": 266,
+   "token": "rec0266",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "virexa"
+   ],
+   "text": "kolvar virexa rec0266."
+  },
+  {
+   "at": 267,
+   "token": "rec0267",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0267."
+  },
+  {
+   "at": 268,
+   "token": "rec0268",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0268."
+  },
+  {
+   "at": 269,
+   "token": "rec0269",
+   "kind": "other_shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0269."
+  },
+  {
+   "at": 270,
+   "token": "rec0270",
+   "kind": "other_alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0270."
+  },
+  {
+   "at": 271,
+   "token": "rec0271",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0271."
+  },
+  {
+   "at": 272,
+   "token": "rec0272",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0272."
+  },
+  {
+   "at": 273,
+   "token": "rec0273",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "virexa"
+   ],
+   "text": "wobnar virexa rec0273."
+  },
+  {
+   "at": 274,
+   "token": "rec0274",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0274."
+  },
+  {
+   "at": 275,
+   "token": "rec0275",
+   "kind": "other_alice",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0275."
+  },
+  {
+   "at": 276,
+   "token": "rec0276",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0276."
+  },
+  {
+   "at": 277,
+   "token": "rec0277",
+   "kind": "dora",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0277."
+  },
+  {
+   "at": 278,
+   "token": "rec0278",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0278."
+  },
+  {
+   "at": 279,
+   "token": "rec0279",
+   "kind": "dora",
+   "terms": [
+    "virexa",
+    "sardox"
+   ],
+   "text": "virexa sardox rec0279."
+  },
+  {
+   "at": 280,
+   "token": "rec0280",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0280."
+  },
+  {
+   "at": 281,
+   "token": "rec0281",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0281."
+  },
+  {
+   "at": 282,
+   "token": "rec0282",
+   "kind": "bob",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0282."
+  },
+  {
+   "at": 283,
+   "token": "rec0283",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0283."
+  },
+  {
+   "at": 284,
+   "token": "rec0284",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "virexa kolvar tulpen rec0284."
+  },
+  {
+   "at": 285,
+   "token": "rec0285",
+   "kind": "other_alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0285."
+  },
+  {
+   "at": 286,
+   "token": "rec0286",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "menith",
+    "kolvar"
+   ],
+   "text": "sardox menith kolvar rec0286."
+  },
+  {
+   "at": 287,
+   "token": "rec0287",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0287."
+  },
+  {
+   "at": 288,
+   "token": "rec0288",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0288."
+  },
+  {
+   "at": 289,
+   "token": "rec0289",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "sardox"
+   ],
+   "text": "tulpen sardox rec0289."
+  },
+  {
+   "at": 290,
+   "token": "rec0290",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0290."
+  },
+  {
+   "at": 291,
+   "token": "rec0291",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0291."
+  },
+  {
+   "at": 292,
+   "token": "rec0292",
+   "kind": "shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0292."
+  },
+  {
+   "at": 293,
+   "token": "rec0293",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "kolvar",
+    "menith"
+   ],
+   "text": "tulpen kolvar menith rec0293."
+  },
+  {
+   "at": 294,
+   "token": "rec0294",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "sardox",
+    "virexa"
+   ],
+   "text": "tulpen sardox virexa rec0294."
+  },
+  {
+   "at": 295,
+   "token": "rec0295",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "menith",
+    "sardox"
+   ],
+   "text": "kolvar menith sardox rec0295."
+  },
+  {
+   "at": 296,
+   "token": "rec0296",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0296."
+  },
+  {
+   "at": 297,
+   "token": "rec0297",
+   "kind": "dora",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0297."
+  },
+  {
+   "at": 298,
+   "token": "rec0298",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0298."
+  },
+  {
+   "at": 299,
+   "token": "rec0299",
+   "kind": "bob",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0299."
+  },
+  {
+   "at": 300,
+   "token": "rec0300",
+   "kind": "dora",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0300."
+  },
+  {
+   "at": 301,
+   "token": "rec0301",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "menith"
+   ],
+   "text": "sardox menith rec0301."
+  },
+  {
+   "at": 302,
+   "token": "rec0302",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "tulpen",
+    "sardox"
+   ],
+   "text": "kolvar tulpen sardox rec0302."
+  },
+  {
+   "at": 303,
+   "token": "rec0303",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "sardox wobnar kolvar rec0303."
+  },
+  {
+   "at": 304,
+   "token": "rec0304",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "wobnar",
+    "menith"
+   ],
+   "text": "virexa wobnar menith rec0304."
+  },
+  {
+   "at": 305,
+   "token": "rec0305",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0305."
+  },
+  {
+   "at": 306,
+   "token": "rec0306",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0306."
+  },
+  {
+   "at": 307,
+   "token": "rec0307",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0307."
+  },
+  {
+   "at": 308,
+   "token": "rec0308",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0308."
+  },
+  {
+   "at": 309,
+   "token": "rec0309",
+   "kind": "bob",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0309."
+  },
+  {
+   "at": 310,
+   "token": "rec0310",
+   "kind": "dora",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0310."
+  },
+  {
+   "at": 311,
+   "token": "rec0311",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0311."
+  },
+  {
+   "at": 312,
+   "token": "rec0312",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0312."
+  },
+  {
+   "at": 313,
+   "token": "rec0313",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0313."
+  },
+  {
+   "at": 314,
+   "token": "rec0314",
+   "kind": "bob",
+   "terms": [
+    "wobnar",
+    "sardox"
+   ],
+   "text": "wobnar sardox rec0314."
+  },
+  {
+   "at": 315,
+   "token": "rec0315",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0315."
+  },
+  {
+   "at": 316,
+   "token": "rec0316",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0316."
+  },
+  {
+   "at": 317,
+   "token": "rec0317",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0317."
+  },
+  {
+   "at": 318,
+   "token": "rec0318",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0318."
+  },
+  {
+   "at": 319,
+   "token": "rec0319",
+   "kind": "bob",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0319."
+  },
+  {
+   "at": 320,
+   "token": "rec0320",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0320."
+  },
+  {
+   "at": 321,
+   "token": "rec0321",
+   "kind": "dora",
+   "terms": [
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "tulpen kolvar rec0321."
+  },
+  {
+   "at": 322,
+   "token": "rec0322",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0322."
+  },
+  {
+   "at": 323,
+   "token": "rec0323",
+   "kind": "other_alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0323."
+  },
+  {
+   "at": 324,
+   "token": "rec0324",
+   "kind": "other_shared",
+   "terms": [
+    "virexa",
+    "menith",
+    "sardox"
+   ],
+   "text": "virexa menith sardox rec0324."
+  },
+  {
+   "at": 325,
+   "token": "rec0325",
+   "kind": "other_shared",
+   "terms": [
+    "kolvar",
+    "tulpen"
+   ],
+   "text": "kolvar tulpen rec0325."
+  },
+  {
+   "at": 326,
+   "token": "rec0326",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "tulpen",
+    "kolvar"
+   ],
+   "text": "sardox tulpen kolvar rec0326."
+  },
+  {
+   "at": 327,
+   "token": "rec0327",
+   "kind": "other_alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0327."
+  },
+  {
+   "at": 328,
+   "token": "rec0328",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0328."
+  },
+  {
+   "at": 329,
+   "token": "rec0329",
+   "kind": "other_shared",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0329."
+  },
+  {
+   "at": 330,
+   "token": "rec0330",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0330."
+  },
+  {
+   "at": 331,
+   "token": "rec0331",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0331."
+  },
+  {
+   "at": 332,
+   "token": "rec0332",
+   "kind": "other_alice",
+   "terms": [
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "kolvar wobnar rec0332."
+  },
+  {
+   "at": 333,
+   "token": "rec0333",
+   "kind": "other_shared",
+   "terms": [
+    "menith",
+    "sardox",
+    "wobnar"
+   ],
+   "text": "menith sardox wobnar rec0333."
+  },
+  {
+   "at": 334,
+   "token": "rec0334",
+   "kind": "other_alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0334."
+  },
+  {
+   "at": 335,
+   "token": "rec0335",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0335."
+  },
+  {
+   "at": 336,
+   "token": "rec0336",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0336."
+  },
+  {
+   "at": 337,
+   "token": "rec0337",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "wobnar",
+    "virexa"
+   ],
+   "text": "tulpen wobnar virexa rec0337."
+  },
+  {
+   "at": 338,
+   "token": "rec0338",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "virexa"
+   ],
+   "text": "sardox virexa rec0338."
+  },
+  {
+   "at": 339,
+   "token": "rec0339",
+   "kind": "bob",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0339."
+  },
+  {
+   "at": 340,
+   "token": "rec0340",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0340."
+  },
+  {
+   "at": 341,
+   "token": "rec0341",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen",
+    "virexa"
+   ],
+   "text": "tulpen virexa rec0341."
+  },
+  {
+   "at": 342,
+   "token": "rec0342",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "kolvar"
+   ],
+   "text": "virexa kolvar rec0342."
+  },
+  {
+   "at": 343,
+   "token": "rec0343",
+   "kind": "alice",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0343."
+  },
+  {
+   "at": 344,
+   "token": "rec0344",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "sardox"
+   ],
+   "text": "tulpen sardox rec0344."
+  },
+  {
+   "at": 345,
+   "token": "rec0345",
+   "kind": "dora",
+   "terms": [
+    "tulpen",
+    "menith"
+   ],
+   "text": "tulpen menith rec0345."
+  },
+  {
+   "at": 346,
+   "token": "rec0346",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "menith",
+    "kolvar"
+   ],
+   "text": "sardox menith kolvar rec0346."
+  },
+  {
+   "at": 347,
+   "token": "rec0347",
+   "kind": "alice",
+   "terms": [
+    "tulpen",
+    "kolvar",
+    "menith"
+   ],
+   "text": "tulpen kolvar menith rec0347."
+  },
+  {
+   "at": 348,
+   "token": "rec0348",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0348."
+  },
+  {
+   "at": 349,
+   "token": "rec0349",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0349."
+  },
+  {
+   "at": 350,
+   "token": "rec0350",
+   "kind": "other_shared",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0350."
+  },
+  {
+   "at": 351,
+   "token": "rec0351",
+   "kind": "other_shared",
+   "terms": [
+    "virexa",
+    "wobnar"
+   ],
+   "text": "virexa wobnar rec0351."
+  },
+  {
+   "at": 352,
+   "token": "rec0352",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "menith"
+   ],
+   "text": "virexa menith rec0352."
+  },
+  {
+   "at": 353,
+   "token": "rec0353",
+   "kind": "alice",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0353."
+  },
+  {
+   "at": 354,
+   "token": "rec0354",
+   "kind": "bob",
+   "terms": [
+    "menith",
+    "sardox"
+   ],
+   "text": "menith sardox rec0354."
+  },
+  {
+   "at": 355,
+   "token": "rec0355",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0355."
+  },
+  {
+   "at": 356,
+   "token": "rec0356",
+   "kind": "shared",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0356."
+  },
+  {
+   "at": 357,
+   "token": "rec0357",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0357."
+  },
+  {
+   "at": 358,
+   "token": "rec0358",
+   "kind": "dora",
+   "terms": [
+    "menith",
+    "tulpen"
+   ],
+   "text": "menith tulpen rec0358."
+  },
+  {
+   "at": 359,
+   "token": "rec0359",
+   "kind": "shared",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0359."
+  },
+  {
+   "at": 360,
+   "token": "rec0360",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "kolvar",
+    "sardox"
+   ],
+   "text": "wobnar kolvar sardox rec0360."
+  },
+  {
+   "at": 361,
+   "token": "rec0361",
+   "kind": "alice",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0361."
+  },
+  {
+   "at": 362,
+   "token": "rec0362",
+   "kind": "alice",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0362."
+  },
+  {
+   "at": 363,
+   "token": "rec0363",
+   "kind": "alice",
+   "terms": [
+    "wobnar",
+    "sardox"
+   ],
+   "text": "wobnar sardox rec0363."
+  },
+  {
+   "at": 364,
+   "token": "rec0364",
+   "kind": "dora",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0364."
+  },
+  {
+   "at": 365,
+   "token": "rec0365",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0365."
+  },
+  {
+   "at": 366,
+   "token": "rec0366",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "virexa"
+   ],
+   "text": "sardox kolvar virexa rec0366."
+  },
+  {
+   "at": 367,
+   "token": "rec0367",
+   "kind": "shared",
+   "terms": [
+    "tulpen",
+    "menith"
+   ],
+   "text": "tulpen menith rec0367."
+  },
+  {
+   "at": 368,
+   "token": "rec0368",
+   "kind": "other_shared",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0368."
+  },
+  {
+   "at": 369,
+   "token": "rec0369",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0369."
+  },
+  {
+   "at": 370,
+   "token": "rec0370",
+   "kind": "shared",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0370."
+  },
+  {
+   "at": 371,
+   "token": "rec0371",
+   "kind": "shared",
+   "terms": [
+    "virexa",
+    "kolvar"
+   ],
+   "text": "virexa kolvar rec0371."
+  },
+  {
+   "at": 372,
+   "token": "rec0372",
+   "kind": "alice",
+   "terms": [
+    "kolvar"
+   ],
+   "text": "kolvar rec0372."
+  },
+  {
+   "at": 373,
+   "token": "rec0373",
+   "kind": "alice",
+   "terms": [
+    "tulpen"
+   ],
+   "text": "tulpen rec0373."
+  },
+  {
+   "at": 374,
+   "token": "rec0374",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0374."
+  },
+  {
+   "at": 375,
+   "token": "rec0375",
+   "kind": "other_alice",
+   "terms": [
+    "wobnar",
+    "menith"
+   ],
+   "text": "wobnar menith rec0375."
+  },
+  {
+   "at": 376,
+   "token": "rec0376",
+   "kind": "alice",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0376."
+  },
+  {
+   "at": 377,
+   "token": "rec0377",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0377."
+  },
+  {
+   "at": 378,
+   "token": "rec0378",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "wobnar"
+   ],
+   "text": "sardox kolvar wobnar rec0378."
+  },
+  {
+   "at": 379,
+   "token": "rec0379",
+   "kind": "other_alice",
+   "terms": [
+    "tulpen",
+    "virexa",
+    "kolvar"
+   ],
+   "text": "tulpen virexa kolvar rec0379."
+  },
+  {
+   "at": 380,
+   "token": "rec0380",
+   "kind": "shared",
+   "terms": [
+    "menith",
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "menith wobnar kolvar rec0380."
+  },
+  {
+   "at": 381,
+   "token": "rec0381",
+   "kind": "bob",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0381."
+  },
+  {
+   "at": 382,
+   "token": "rec0382",
+   "kind": "dora",
+   "terms": [
+    "menith",
+    "kolvar"
+   ],
+   "text": "menith kolvar rec0382."
+  },
+  {
+   "at": 383,
+   "token": "rec0383",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "wobnar",
+    "kolvar"
+   ],
+   "text": "sardox wobnar kolvar rec0383."
+  },
+  {
+   "at": 384,
+   "token": "rec0384",
+   "kind": "bob",
+   "terms": [
+    "kolvar",
+    "menith",
+    "tulpen"
+   ],
+   "text": "kolvar menith tulpen rec0384."
+  },
+  {
+   "at": 385,
+   "token": "rec0385",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "wobnar"
+   ],
+   "text": "menith wobnar rec0385."
+  },
+  {
+   "at": 386,
+   "token": "rec0386",
+   "kind": "other_alice",
+   "terms": [
+    "sardox",
+    "kolvar",
+    "virexa"
+   ],
+   "text": "sardox kolvar virexa rec0386."
+  },
+  {
+   "at": 387,
+   "token": "rec0387",
+   "kind": "dora",
+   "terms": [
+    "sardox",
+    "kolvar"
+   ],
+   "text": "sardox kolvar rec0387."
+  },
+  {
+   "at": 388,
+   "token": "rec0388",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "wobnar"
+   ],
+   "text": "sardox wobnar rec0388."
+  },
+  {
+   "at": 389,
+   "token": "rec0389",
+   "kind": "shared",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0389."
+  },
+  {
+   "at": 390,
+   "token": "rec0390",
+   "kind": "alice",
+   "terms": [
+    "menith",
+    "sardox",
+    "virexa"
+   ],
+   "text": "menith sardox virexa rec0390."
+  },
+  {
+   "at": 391,
+   "token": "rec0391",
+   "kind": "other_shared",
+   "terms": [
+    "sardox",
+    "tulpen"
+   ],
+   "text": "sardox tulpen rec0391."
+  },
+  {
+   "at": 392,
+   "token": "rec0392",
+   "kind": "alice",
+   "terms": [
+    "kolvar",
+    "sardox",
+    "menith"
+   ],
+   "text": "kolvar sardox menith rec0392."
+  },
+  {
+   "at": 393,
+   "token": "rec0393",
+   "kind": "bob",
+   "terms": [
+    "menith"
+   ],
+   "text": "menith rec0393."
+  },
+  {
+   "at": 394,
+   "token": "rec0394",
+   "kind": "alice",
+   "terms": [
+    "sardox"
+   ],
+   "text": "sardox rec0394."
+  },
+  {
+   "at": 395,
+   "token": "rec0395",
+   "kind": "bob",
+   "terms": [
+    "virexa"
+   ],
+   "text": "virexa rec0395."
+  },
+  {
+   "at": 396,
+   "token": "rec0396",
+   "kind": "shared",
+   "terms": [
+    "kolvar",
+    "sardox"
+   ],
+   "text": "kolvar sardox rec0396."
+  },
+  {
+   "at": 397,
+   "token": "rec0397",
+   "kind": "shared",
+   "terms": [
+    "sardox",
+    "virexa",
+    "menith"
+   ],
+   "text": "sardox virexa menith rec0397."
+  },
+  {
+   "at": 398,
+   "token": "rec0398",
+   "kind": "other_shared",
+   "terms": [
+    "virexa",
+    "tulpen"
+   ],
+   "text": "virexa tulpen rec0398."
+  },
+  {
+   "at": 399,
+   "token": "rec0399",
+   "kind": "dora",
+   "terms": [
+    "wobnar"
+   ],
+   "text": "wobnar rec0399."
+  }
+ ],
+ "totals": {
+  "finds": 204,
+  "equal": 204,
+  "incomplete": 0,
+  "of_another": 0
+ },
+ "differences": []
+}

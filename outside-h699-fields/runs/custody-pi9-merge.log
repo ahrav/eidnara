@@ -1,0 +1,32 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/custody-pi.test.ts:
+(pass) the tag of a sentence over the hand-overs of two named people in Pi > ran every hand-over [0.35ms]
+h699 marked: {"block_lines_of_own_statements":2,"search_own":"3 of 3","search_project":"0 of 2","get_own":"2 of 2","get_project":"0 of 1"}
+(pass) the tag of a sentence over the hand-overs of two named people in Pi > marks the reader's own rows in the block, in a search's answer and in get, and no row of the project [0.47ms]
+h699 stale: {"search":true,"get":false}
+390 |             const marked = {
+391 |                 search: header?.includes("trust=[stale]") ?? false,
+392 |                 get: got(mirel, id)?.stale === true,
+393 |             };
+394 |             console.log(`h699 stale: ${JSON.stringify(marked)}`);
+395 |             expect(marked).toEqual({ search: true, get: true });
+                                 ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "get": true,
++   "get": false,
+    "search": true,
+  }
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/custody-pi.test.ts:395:28)
+(fail) the tag of a sentence over the hand-overs of two named people in Pi > says in get that a memory is marked stale, as a search's answer says it [0.22ms]
+
+ 2 pass
+ 1 fail
+ 3 expect() calls
+Ran 3 tests across 1 file. [15.30s]

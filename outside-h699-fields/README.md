@@ -31,3 +31,14 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `custody-pi-seen7-proto2.json`, `custody-pi7-proto2.log` | the same run with `../get-says-stale.patch` applied: three tests pass |
 
 `get-says-stale.patch` is a patch that was tried and is not on the head: it makes `get` ask the daemon which of its rows a person marked stale, and three unit tests that hold `get` to its present calls fail with it (see the request `OUTSIDE-explore-get-drops-the-stale-mark`).
+
+## The generated runs
+
+| File in `runs/` | What it is |
+| --- | --- |
+| `run-h.ts`, `run-h-699.*`, `run-h-701.*`, `run-h-702.*` | one Find over two scopes against a ledger: records of two people, a third, and a second workspace under equal names, written in one random order; every answer compared with the ledger's ranking. 612 of 612 Finds equal, 0 results of another's |
+| `run-h-703-mutant.*` | the same with a ledger that is wrong on purpose (a third person's records counted as the reader's): 27 of 204 Finds differ, so a difference is seen |
+| `run-i.ts`, `run-i-699.*`, `run-i-701.*` to `run-i-703.*` | a random sequence of `put`, `correct` and `retire` by two people on each other's records and of typed sentences and typed changes, then every reader's Find for every word against the ledger: text, `scope`, `author`, `applies_to` |
+| `run-i-711.*` to `run-i-713.*`, `export-i-711.jsonl` to `export-i-713.jsonl` | the same, and the workspace's export against the ledger: the digest of the hand that wrote each revision, in order, with its state |
+| `run-i-704-mutant.*` | the same with a ledger that keeps the first writer behind a correction: 20 of 36 sets differ |
+| `custody-pi-seen9-merge.json`, `custody-pi9-merge.log` | the Pi run with a merge of a person's own note and the project's note, refused with and without `forProject` |

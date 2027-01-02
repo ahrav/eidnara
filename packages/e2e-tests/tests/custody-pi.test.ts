@@ -277,6 +277,39 @@ describe.skipIf(!prereqs.ok)(
             await mirel4.type(SAID.changed);
             seen.mirel_after_own_change = await (await begin("first")).handed(ids);
             seen.tovik_last_session = await (await begin("second")).handed(ids);
+
+            // A merge of mirel's own note with a note of the project, as her agent could try it, and what tovik then finds.
+            const merging = await begin("first");
+            const memory = (input: Record<string, unknown>) =>
+                merging.tool("eidnara_memory", { category: "PROJECT_RULES", ...input });
+            const hers = createdId(
+                await memory({
+                    action: "create",
+                    content: "Print every table for me in the landscape format cq08.",
+                }),
+            );
+            const theirs = createdId(
+                await memory({
+                    action: "create",
+                    content: "The release branch is cut every second Tuesday cq09.",
+                    forProject: true,
+                }),
+            );
+            const both = {
+                action: "merge",
+                objectIds: [hers, theirs],
+                content:
+                    "Print every table in the landscape format cq08; the release branch is cut every second Tuesday cq09.",
+            };
+            seen.merge = {
+                mixed: untagged(await memory(both)),
+                mixed_for_project: untagged(await memory({ ...both, forProject: true })),
+            };
+            const after = await begin("second");
+            seen.tovik_after_merge = {
+                cq08: await after.tool("eidnara_search", { query: "cq08" }),
+                cq09: await after.tool("eidnara_search", { query: "cq09" }),
+            };
             const out = process.env.H699_OUT;
             if (out) writeFileSync(out, JSON.stringify(seen, null, 1));
         }, 1_500_000);
