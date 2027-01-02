@@ -105,6 +105,10 @@ export class MeterPeer extends BedrockPeer {
     /** Hears each line as it changes. */
     onLine: ((line: MeterLine) => void) | undefined;
     label = "peer";
+    /** A count of the day's own for a request, with the two cache counts: it stands in the place of the peer's. */
+    usageFor:
+        | ((line: MeterLine) => { input: number; output: number; cacheRead: number; cacheWrite: number } | undefined)
+        | undefined;
     /** Reports the request's bytes by four as the input of a call that is not the conversation's, and 100 and the line's number as its output. */
     countsBySize = false;
     zero = Date.now();
@@ -304,6 +308,21 @@ export class MeterPeer extends BedrockPeer {
                 usage: { inputTokens: usage.input, outputTokens: usage.output, totalTokens: usage.input + usage.output },
                 metrics: { latencyMs: 1 },
             });
+        const own = this.usageFor?.(line);
+        if (own) {
+            usage.input = own.input;
+            usage.output = own.output;
+            parts[parts.length - 1] = encodeEvent("metadata", {
+                usage: {
+                    inputTokens: own.input,
+                    outputTokens: own.output,
+                    totalTokens: own.input + own.output + own.cacheRead + own.cacheWrite,
+                    cacheReadInputTokens: own.cacheRead,
+                    cacheWriteInputTokens: own.cacheWrite,
+                },
+                metrics: { latencyMs: 1 },
+            });
+        }
         sink.head(200, reply.headers);
         line.t_first_byte = this.now();
         if (fault.kind === "ok") {

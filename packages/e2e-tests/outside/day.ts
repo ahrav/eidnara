@@ -349,6 +349,19 @@ async function extractionCase(mark: string, settleMs = 120_000): Promise<Session
 }
 
 async function end(): Promise<void> {
+    // What was under way at the last turn's end has settled by now.
+    await sleep(3_000);
+    for (const session of sessions) {
+        let isOpen = true;
+        try {
+            session.talk.client();
+        } catch {
+            isOpen = false;
+        }
+        if (host.hostPid() === undefined) break;
+        await reading(session, "final");
+        if (isOpen) await bill(session, "final").catch((error) => log(`bill ${session.mark} final: ${error}`));
+    }
     for (const line of allLines()) rec("meter.jsonl", line);
     for (const session of sessions) {
         if (session.file && existsSync(session.file))
@@ -407,11 +420,17 @@ const groups: Record<string, () => Promise<void>> = {
     async base() {
         await summaryCase("Sok", true);
         rules.push(closureRule("Snu", () => ({ kind: "no_usage" }), Number.POSITIVE_INFINITY));
-        await summaryCase("Snu", false);
+        await summaryCase("Snu", false, 30_000);
         rules.push(closureRule("Srt", () => refusal(429, "ThrottlingException")));
-        await summaryCase("Srt", false);
+        await summaryCase("Srt", false, 20_000);
         rules.push(closureRule("Scut", () => ({ kind: "cut" })));
-        await summaryCase("Scut", false, 150_000);
+        await summaryCase("Scut", false, 20_000);
+        // A count with tokens read from the cache and written to it.
+        peers.closure.usageFor = (line) =>
+            line.mark === "Sca" && line.caller === "history_summarizer"
+                ? { input: 1_000, output: 77, cacheRead: 5_000, cacheWrite: 300 }
+                : undefined;
+        await summaryCase("Sca", false, 30_000);
         rules.push(liveRule("Enu", () => ({ kind: "no_usage" }), Number.POSITIVE_INFINITY));
         await extractionCase("Enu");
         rules.push(liveRule("Ert", () => refusal(429, "ThrottlingException")));
@@ -608,7 +627,9 @@ Object.assign(groups, {
             peers.closure.lines.find(
                 (line) => line.caller !== "history_summarizer" && line.caller !== "memory_classifier",
             );
-        const line = await lineOf("a request of the review", other, 150_000);
+        const drained = await host.reviewDrain(120_000).catch((error) => `drain failed: ${String(error).slice(0, 300)}`);
+        log(`review drain: ${JSON.stringify(drained)}`);
+        const line = await lineOf("a request of the review", other, 45_000);
         log(`review request: ${JSON.stringify(line)}`);
         await sleep(8_000);
         await say(second, "closing turn");
