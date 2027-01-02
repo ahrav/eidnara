@@ -55,6 +55,13 @@ export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
 export const ownerOf = ({ role, caller }: Pick<CallRecord, "role" | "caller">) =>
     role === "closure" || PRODUCT_CALLERS.includes(caller) ? "product" : "harness";
 
+/**
+ * Whether the call, refused, would be made again in a later task and be a charge of that one: the product's own are, and so
+ * is a compaction of the harness's, which its next prompt would begin with.
+ */
+const comesAgain = (call: Pick<CallRecord, "role" | "caller">) =>
+    ownerOf(call) === "product" || call.caller === "native_compaction";
+
 export interface CallRecord {
     ts: number;
     arm: string;
@@ -425,10 +432,10 @@ interface AskedTool {
     input: unknown;
 }
 
-interface ToolEvent {
+interface BlockEvent {
     contentBlockIndex?: number;
     start?: { toolUse?: { name: string } };
-    delta?: { toolUse?: { input?: string } };
+    delta?: { text?: string; toolUse?: { input?: string }; reasoningContent?: { text?: string } };
 }
 
 export class BedrockGateway {
@@ -674,9 +681,9 @@ export class BedrockGateway {
             return;
         }
         const budget = scope?.budget;
-        // The model is not asked, so this is no call of the task: no record holds it. A call of the product's that ends the
-        // task goes out all the same: it would come again in a later task, and be a charge of that one.
-        if (budget && !budget.takes(projected, ownerOf(base)) && ownerOf(base) === "harness")
+        // The model is not asked, so this is no call of the task: no record holds it. One that would come again in a later
+        // task goes out all the same, and stands in the row that it ends.
+        if (budget && !budget.takes(projected, ownerOf(base)) && !comesAgain(base))
             return refuse(sink, 400, "ValidationException", spentBy(budget));
         // A subagent offers other tools than the agent, and its request lacks the prompt too.
         const isAgent = start >= 0 || toolsOffered.join() === this.newest.offered.join();
@@ -735,7 +742,7 @@ export class BedrockGateway {
         uses: Map<unknown, { name: string; input: string }>,
         turn: string | null,
         type: string,
-        { contentBlockIndex: at, start, delta }: ToolEvent,
+        { contentBlockIndex: at, start, delta }: BlockEvent,
     ): AskedTool | undefined {
         const use = uses.get(at);
         if (type === "contentBlockStart" && start?.toolUse) {
@@ -830,7 +837,7 @@ export class BedrockGateway {
         }
         const isHarness = ownerOf(base) === "harness";
         // An answer that ends at a limit which the budget lowered would have passed the budget.
-        const maxTokens = (isHarness && budget?.outputLeft) || Number.POSITIVE_INFINITY;
+        const maxTokens = (!comesAgain(base) && budget?.outputLeft) || Number.POSITIVE_INFINITY;
         const own = inference?.maxTokens ?? this.options.outputTokens ?? Number.POSITIVE_INFINITY;
         const isLowered = maxTokens < own;
         if (isLowered) body.inferenceConfig = { ...inference, maxTokens };
@@ -843,7 +850,7 @@ export class BedrockGateway {
         const isLeft = () => void (isEnded || open.abort());
         if (sink.signal.aborted) isLeft();
         sink.signal.addEventListener("abort", isLeft);
-        let arrived = 0;
+        let arrivedBytes = 0;
         const uses = new Map<unknown, { name: string; input: string }>();
         const askedTools: AskedTool[] = [];
         let reported: ReportedUsage | undefined;
@@ -884,9 +891,14 @@ export class BedrockGateway {
                             stopped = true;
                             isCut = (member as { stopReason?: string }).stopReason === "max_tokens";
                         }
-                        if (type === "contentBlockDelta")
-                            arrived += estimateTokens(Buffer.byteLength(JSON.stringify(member)));
-                        const isTool = (member as ToolEvent).start?.toolUse !== undefined;
+                        if (type === "contentBlockDelta") {
+                            // What the model wrote, and not the frame around each piece of it.
+                            const { text, toolUse, reasoningContent } =
+                                (member as BlockEvent).delta ?? {};
+                            const wrote = text ?? toolUse?.input ?? reasoningContent?.text ?? "";
+                            arrivedBytes += Buffer.byteLength(wrote);
+                        }
+                        const isTool = (member as BlockEvent).start?.toolUse !== undefined;
                         const isOver = isTool && budget && !budget.takesTool(ownerOf(base));
                         if (isOver && isHarness && !isEnded) {
                             status = 400;
@@ -896,7 +908,7 @@ export class BedrockGateway {
                             this.openCalls.delete(open);
                             sink.end();
                         }
-                        const asked = this.readToolUse(uses, base.turn, type, member as ToolEvent);
+                        const asked = this.readToolUse(uses, base.turn, type, member as BlockEvent);
                         if (asked && !isEnded) askedTools.push(asked);
                         if (type === "metadata") metadata = true;
                         // Bedrock reports a failure after the response began as a stream member,
@@ -961,6 +973,7 @@ export class BedrockGateway {
         sink.signal.removeEventListener("abort", isLeft);
         if (isHarness && (status === 200 || signal.aborted || isEnded))
             this.toolCalls.push(...askedTools);
+        const arrived = estimateTokens(arrivedBytes);
         const estimates = { estimated: base.estimatedInputTokens, arrived };
         budget?.took(estimates, { ...reported }, isLowered && isCut, ownerOf(base));
         // A title or a compaction beside the agent's own requests is no step of the task.

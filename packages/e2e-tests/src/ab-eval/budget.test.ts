@@ -86,6 +86,27 @@ describe("the budget of a task", () => {
         expect(sent.length).toBe(4);
     });
 
+    it("sends and lists the compaction of the harness's that ends a task, at the limit it came with", async () => {
+        const limits = { max_model_calls: 1, max_tokens_out: 50 };
+        const { budget, records, sent, send } = opened(limits, using({ outputTokens: 60 }));
+        const compaction = {
+            system: [{ text: "You are a context summarization assistant." }],
+            messages: [],
+            inferenceConfig: { maxTokens: 900 },
+        };
+        expect((await send("main", AGENT)).status).toBe(200);
+        expect(budget.spent).toMatchObject({ limit: "max_tokens_out", by: "harness" });
+        // Refused, it would begin the next prompt of the session, and be a charge of the task behind that.
+        expect((await send("main", compaction)).status).toBe(200);
+        expect((await send("main", AGENT)).status).toBe(400);
+        expect(sent).toEqual([{ maxTokens: 50 }, { maxTokens: 900 }]);
+        expect(records.map(({ caller }) => caller)).toEqual(["main", "native_compaction"]);
+        const ending = opened({ max_model_calls: 1 }, using({}));
+        await ending.send("main", AGENT);
+        expect((await ending.send("main", compaction)).status).toBe(200);
+        expect(ending.budget.spent).toMatchObject({ limit: "max_model_calls", by: "harness" });
+    });
+
     it("writes no less for the product where little is left, and counts what it wrote", async () => {
         const { budget, sent, send } = opened({ max_tokens_out: 50 }, using({ outputTokens: 60 }));
         const body = { ...DAEMON, inferenceConfig: { maxTokens: 900 } };
@@ -272,17 +293,23 @@ describe("the budget of a task", () => {
     });
 
     it("counts by what arrived where a stream ends ahead of its usage, and reads no figure that is no count", async () => {
-        const delta = {
-            contentBlockDelta: { contentBlockIndex: 0, delta: { text: "word ".repeat(40) } },
-        };
+        // A hundred small pieces of a thought, a text and a tool's input, whose frames take many times what they hold.
+        const pieces = [
+            { reasoningContent: { text: "word " } },
+            { text: "word " },
+            { toolUse: { input: "word " } },
+            { reasoningContent: { signature: "a mark and no text" } },
+        ];
         let usage: object | undefined;
         const upstream: Upstream = async () => ({
             stream: (async function* () {
-                yield delta;
+                for (let piece = 0; piece < 100; piece++)
+                    yield { contentBlockDelta: { contentBlockIndex: 0, delta: pieces[piece % 4] } };
                 if (usage) yield { metadata: { usage } };
             })(),
         });
-        const wrote = estimateTokens(Buffer.byteLength(JSON.stringify(delta.contentBlockDelta)));
+        // Three pieces of four, at five bytes each and 2.4 bytes to a token.
+        const wrote = 156;
         for (const [given, took] of [
             [undefined, wrote],
             [{ inputTokens: 1 }, wrote],
