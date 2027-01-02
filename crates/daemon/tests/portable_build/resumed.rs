@@ -599,9 +599,9 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
 
 /// A second start under another directory or another data root than the first start's names what differs and ends with 1,
 /// and its gateway is never started. Behind a `missing` and an outdated record, a start of a task that was begun under a
-/// name ends so under another name and under none, and sends no Find. A task that finds again there prints a record. Every
-/// other start goes on: one under the first start's name, a name added to a task that was begun under none, another name
-/// whose Read answers `changed`, and another spelling of one path or of the default data root.
+/// name ends so under another name and under none, and one that adds a name to a task that was begun under none, and sends
+/// no Find. A task that finds again there prints a record. Every other start goes on: one under the first start's name,
+/// another name whose Read answers `changed`, and another spelling of one path or of the default data root.
 #[test]
 fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -632,7 +632,7 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
         (alice, bob, vec![changed(2, "other", 2), content(3, 2, None)], (Some(used("changed", "other", 2)), &[CHANGED]), 3),
         (alice, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (alice, alice, gone(), again(), 4),
-        (PLAIN, bob, gone(), again(), 4),
+        (PLAIN, bob, gone(), (None, &[&name]), 2),
         (root, under("HOME", "/dev"), gone(), again(), 4),
         (under("XDG_DATA_HOME", "/dev/"), under("XDG_DATA_HOME", "/dev/."), gone(), again(), 4),
     ];
@@ -674,10 +674,17 @@ fn a_state_too_long_with_what_the_start_named_is_saved_without_that() {
         assert_eq!((code, is_said), (0, !is_whole), "{lines:?}");
         let saved = std::fs::read_to_string(&state_file).expect("the state file");
         assert_eq!(saved.contains("first"), is_whole, "{length}");
-        let (end, _) = run(long, task, &[bound("a"), content(2, 1, None)]);
-        let lines = said(&["the state holds no first start; nothing is compared"]);
+        let (end, _) = run(
+            long,
+            task,
+            &[bound("a"), changed(2, "l", 2), content(3, 2, None)],
+        );
+        let lines = said(&[
+            "the state holds no first start; nothing is compared",
+            CHANGED,
+        ]);
         let lines = lines[usize::from(is_whole)..].to_vec();
-        assert_eq!(end, (0, vec![used("content", "k", 1)], lines), "{length}");
+        assert_eq!(end, (0, vec![used("changed", "l", 2)], lines), "{length}");
     }
 }
 

@@ -33,23 +33,24 @@
 //! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved query
 //! names such a correction only where it holds a word of the query.
 //!
-//! Where the state file keeps another directory or another data root than this start's, the task ends with 1 ahead of its
-//! gateway, and behind the Bind where a link was turned until then. It compares the paths and not the memory behind them.
-//! So a start that names another folder of the first start's checkout ends there though it reaches the same memory, and so
-//! does one that names a link whose target does not stand yet. Not noticed are a link that is turned while the first start
-//! runs, a `.git` that comes to stand in the directory between the two starts, and a store that was put back or begun
-//! anew under the same data root; the task then prints what the memory that it reaches holds under the saved pair. Nor is
-//! a data root that the gateway's command sets for itself: the one of the task's own environment is compared.
+//! Where the state file keeps another directory or another data root than this start's, the task ends with 1 ahead of
+//! its gateway, and behind the Bind where a link was turned until then. Another folder of the first start's checkout is
+//! no other directory. The task compares paths and not the memory behind them, so a start that names a link whose
+//! target does not stand yet ends there too. Not noticed are a link that is turned while the first start runs, a `.git`
+//! that comes to stand in the directory between the two starts, and a store that was put back or begun anew under the
+//! same data root; the task then prints what the memory that it reaches holds under the saved pair or, where that reads
+//! `missing`, a record of it that the saved query finds. Nor is noticed a data root that the gateway's command sets for
+//! itself: the one of the task's own environment is compared.
 //!
-//! Behind a `missing` and behind content that is marked `outdated` the task takes no record and ends with 1 where the
-//! first start named a principal and this one names another or none. A pair that was saved under no name is the project's,
-//! which every name reads, so a name added is no other start, and another name that reads `content` or `changed` goes on.
-//! Both starts have to use a gateway that binds the same version.
+//! Behind a `missing` and behind content that is marked `outdated` the task takes no record and ends with 1 where this
+//! start names another principal than the first one's, or one of the two names none. Where the Read answers the record,
+//! also behind a `changed`, another name goes on. Both starts have to use a gateway that binds the same version.
 //!
 //! A Bind that is refused with `daemon_unreachable` or `daemon_busy`, and a Find or a Read that the gateway answers
 //! `unavailable`, is sent again up to eight times, 250 ms apart, each with a line on standard error. For a Bind that is
-//! about 2 s where no daemon runs, and 10 to 18 s beside one that is full or stopped as a process: too short for a daemon
-//! that stays full. A daemon that takes the connect and opens no route can hold one Bind for up to 37 s, so nine Binds can
+//! about 2 s where no daemon runs, and with the eight waits about 11 s beside one that is full and 20 s beside one that is
+//! stopped as a process: too short for a daemon that stays full. A daemon that takes the connect and opens no route can
+//! hold one Bind for 37 s by the contract's bounds, and longer where the directory is slow to resolve, so nine Binds can
 //! take over five minutes. While a store opens a Bind is bound, and by the code each Find and Read is answered at once
 //! there, so it should be about 2 s as well; that time was not measured. It is too short for a store that opens for
 //! minutes. Each Find and Read has the contract's longest deadline, 5,000 ms, so nine that end at it take 47 s. On a slow
@@ -73,7 +74,7 @@
 //! - ``the record reads `missing` `` or `the record is marked outdated`, and ` under another principal than the first
 //!   start's; no result`;
 //! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named, with `; a start with
-//!   no state file takes it` for another label than `outdated`;
+//!   no state file takes it` for another label than `outdated`, where that start is given the query of the first one;
 //! - `the result was not written`.
 //!
 //! None holds a text of a record, the query, a handle or a value of the state file. The gateway's log stands on standard
@@ -136,9 +137,17 @@ struct Start {
 }
 
 impl Start {
-    /// What of the directory and the data root this start names otherwise than `first`, or none.
+    /// What of the directory and the data root this start names otherwise than `first`, or none. Another folder of one
+    /// checkout is no other directory: a Bind maps both to the nearest directory, at each or above it, that holds a `.git`.
     fn differs_from(&self, first: &Self) -> Option<&'static str> {
-        let directory = self.directory != first.directory;
+        let root = |start: &'_ Self| {
+            let mut above = Path::new(&start.directory).ancestors();
+            above
+                .find(|at| at.join(".git").exists())
+                .map(Path::to_owned)
+        };
+        let directory = self.directory != first.directory
+            && (root(self).is_none() || root(self) != root(first));
         match (directory, self.data_root != first.data_root) {
             (true, true) => Some("another directory and another data root"),
             (true, false) => Some("another directory"),
@@ -412,8 +421,6 @@ impl Gateway {
     /// person, so the task takes none.
     fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
-        let first = saved.first.as_ref();
-        let name = first.and_then(|first| first.principal.as_ref());
         let (state, cause) = match used {
             Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
             Some(_) => ("is marked outdated", ""),
@@ -422,7 +429,7 @@ impl Gateway {
                 ": it is gone, or this start reaches another memory than the first",
             ),
         };
-        if name.is_some() && name != now.principal.as_ref() {
+        if (saved.first.as_ref()).is_some_and(|first| first.principal != now.principal) {
             let other = "under another principal than the first start's";
             return Err(format!("the record {state} {other}; no result"));
         }

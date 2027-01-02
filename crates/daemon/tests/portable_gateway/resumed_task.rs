@@ -62,7 +62,7 @@ impl Task<'_> {
     }
 
     /// Starts the task, reads its standard error to the half-way line, kills it there and returns the text of its state
-    /// file. The gateway has logged the end of its input ahead of that line, so the kill leaves no gateway behind, and the
+    /// file. It can say there that it sends a request again. The gateway has logged the end of its input ahead of that line, so the kill leaves no gateway behind, and the
     /// first half prints nothing. The task reads its input there: it takes more than a pipe holds, which one that ended or
     /// sleeps does not. A failed check here ends the task too, by the end of its input.
     pub fn stopped_half_way(&self) -> String {
@@ -85,7 +85,8 @@ impl Task<'_> {
             .strip_prefix(&*begun)
             .expect("the line of a start with no state");
         assert!(log.ends_with("{\"event\":\"input_ended\"}\n"), "{said}");
-        assert!(log.lines().all(is_of_the_log), "{said}");
+        let is_expected = |line: &str| is_of_the_log(line) || line.ends_with("; sending it again");
+        assert!(log.lines().all(is_expected), "{said}");
         let input = child.stdin.as_mut().expect("standard input");
         let read = input.write_all(&[b'\n'; 1 << 17]);
         read.expect("the task reads its input");
