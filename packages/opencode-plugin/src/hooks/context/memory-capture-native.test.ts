@@ -1528,20 +1528,21 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         );
     });
 
-    /** A daemon with one piece of work, what each call asked of it, and the sessions that a claim is to leave out. */
-    function daemonWithWork(onCall: (method: unknown) => void = () => {}) {
-        const noted = { open: [] as string[], count: 0 };
+    /** A daemon with `works` pieces of work, what each call asked of it, and the deletions that the drain goes by. */
+    function daemonWithWork(onCall: (method: unknown) => void = () => {}, works = 1) {
+        const noted = { open: [] as string[], met: [] as string[] };
         const asked: unknown[] = [];
+        let claims = 0;
         const call = async ({ body }: { body: unknown }) => {
             const { method, error, output, ...rest } = body as Record<string, unknown>;
             const isClaim = method === "memory.capture.next";
             asked.push(isClaim ? rest.without_sessions : { error, output });
             onCall(method);
             if (!isClaim) return { state: output === undefined ? "pending" : "processed" };
-            if (asked.length > 1) return { state: "ready" };
+            if (++claims > works) return { state: "ready" };
             return {
                 state: "work",
-                lease: "1".repeat(32),
+                lease: String(claims).repeat(32),
                 model: work.model,
                 system: work.system,
                 prompt: work.prompt,
@@ -1554,41 +1555,35 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
             sessionId: "s",
             projectRoot: "/project",
             leftOut: () => [...noted.open],
-            deletions: () => noted.count,
+            metDeletions: () => noted.met,
         };
-        return {
-            noted,
-            asked,
-            flush: (run: NativeCaptureExecutor) => flushMemoryCapture({ call }, scope, run),
-        };
+        const flush = (run: NativeCaptureExecutor) => flushMemoryCapture({ call }, scope, run);
+        return { noted, asked, flush };
     }
     const CANCELLED = { error: "cancelled", output: undefined };
+    const ANSWERED = { error: undefined, output: "{}" };
 
-    // The work of a claim can hold what a session said whose deletion is noted behind it. Rejects a list that is read once for
-    // the drain, one that is asked alone, which a deletion that was confirmed meanwhile has left, a verdict that ends with that
-    // deletion, a prompt that goes out all the same, an answer that is stored, and a drain that ends there.
+    // The work of a claim can hold what a session said whose deletion comes behind it. Rejects a list that is read once for the
+    // drain, one of the open deletions alone, which a deletion that was confirmed meanwhile has left, a prompt that goes out all
+    // the same, an answer that is stored, and a drain that ends there.
     it.each(
         [
             ["while the claim is out", "memory.capture.next", []],
             ["as the model's session is made", "create", []],
             ["while the model runs", "prompt", ["prompt native-child-1"]],
         ].flatMap(([when, at, prompts]) =>
-            [
-                ["by another process", ["gone"]],
-                ["by another process that has it confirmed as the work goes back", undefined],
-                ["by this process that has it confirmed at once", undefined],
-            ].map(([by, named]) => [`${when} ${by}`, at, prompts, by, named] as const),
+            [["gone"], undefined].map((named) => {
+                const and = named ? "stays open" : "is confirmed at once";
+                return [`${when}, and ${and}`, at, prompts, named] as const;
+            }),
         ),
-    )("gives work back and asks again where a session is deleted %s", async (_, at, prompts, by, named) => {
-        const daemon = daemonWithWork((method) => {
-            reach(method);
-            if (method === "memory.capture.submit" && named === undefined) daemon.noted.open = [];
-        });
+    )("gives work back and asks again where a session's deletion comes %s", async (_, at, prompts, named) => {
         const reach = (place: unknown) => {
-            if (place !== at) return;
-            if (`${by}`.startsWith("by this")) daemon.noted.count++;
-            else daemon.noted.open = ["gone"];
+            if (place !== at || daemon.noted.met.length > 0) return;
+            daemon.noted.met.push("gone");
+            daemon.noted.open = named ?? [];
         };
+        const daemon = daemonWithWork(reach);
         const h = harness({ onCreate: () => reach("create"), onPrompt: () => reach("prompt") });
         lastClient = h.client;
         const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
@@ -1597,30 +1592,42 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual(prompts as string[]);
     });
 
-    // Rejects a failure that counts against the model and ends the drain, where its text is to be read by nobody.
-    it("gives work back as cancelled where its model fails behind a deletion", async () => {
-        const daemon = daemonWithWork();
-        const fails = async () => {
-            daemon.noted.open = ["gone"];
+    // Rejects an executor that is asked for nothing, a failure that counts against the model and ends the drain, and a verdict
+    // that outlasts its lease.
+    it("gives work back as cancelled where its model fails behind a deletion, and reads what comes next", async () => {
+        const daemon = daemonWithWork(undefined, 2);
+        const reads = async () => {
+            if (daemon.noted.met.length > 0) return { model: work.model, text: "{}" };
+            daemon.noted.met.push("gone");
             throw new NativeCaptureError("output_limit");
         };
-        expect(await daemon.flush(fails)).toBe("ready");
-        expect(daemon.asked).toEqual([undefined, CANCELLED, ["gone"]]);
+        expect(await daemon.flush(reads)).toBe("ready");
+        expect(daemon.asked).toEqual([undefined, CANCELLED, undefined, ANSWERED, undefined]);
     });
 
-    // Rejects a list that is held against the one of the claim as a whole.
-    it("keeps the work of a claim whose sessions change their order or are confirmed meanwhile", async () => {
+    // Rejects a drain that goes on behind a failure of its model, since a deletion came as that was told.
+    it("ends a drain by its model's failure where a deletion comes behind that", async () => {
+        const daemon = daemonWithWork(
+            (method) => void (method === "memory.capture.submit" && daemon.noted.met.push("gone")),
+        );
+        const fails = async () => {
+            throw new NativeCaptureError("output_limit");
+        };
+        await expect(daemon.flush(fails)).rejects.toMatchObject({ code: "output_limit" });
+        expect(daemon.asked).toEqual([undefined, { error: "output_limit", output: undefined }]);
+    });
+
+    // Rejects a claim whose work goes back for any deletion, also of a session that it has named.
+    it("keeps the work of a claim that has named the session of each later deletion", async () => {
         const daemon = daemonWithWork();
         daemon.noted.open = ["one", "two"];
         const reads = async () => {
-            daemon.noted.open = ["two", "one"];
-            await Bun.sleep(0);
+            daemon.noted.met.push("two");
             daemon.noted.open = ["two"];
             return { model: work.model, text: "{}" };
         };
         expect(await daemon.flush(reads)).toBe("ready");
-        const answered = { error: undefined, output: "{}" };
-        expect(daemon.asked).toEqual([["one", "two"], answered, ["two"]]);
+        expect(daemon.asked).toEqual([["one", "two"], ANSWERED, ["two"]]);
     });
 
     // Rejects a judge that goes by the name of an `UnknownError` wherever the answer has no content.

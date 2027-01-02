@@ -1820,8 +1820,8 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const deletions = input.deletions?.();
         const leftOut = input.leftOut?.() ?? [];
+        const met = input.metDeletions?.().length;
         const answered = await call("memory.capture.next", {
             model: input.model,
             ...(leftOut.length > 0 ? { without_sessions: leftOut } : {}),
@@ -1860,17 +1860,18 @@ export async function flushMemoryCapture(
         // The work names no session. So where a deletion was noted since the claim, whose words can be in it, the lease goes
         // back, also where that one is confirmed by now, and the next claim leaves out what is open then. A prompt that was
         // sent by then is not called back, and its answer is not submitted.
-        let hasNew = false;
-        const isOutdated = (): boolean =>
-            (hasNew ||=
-                input.deletions?.() !== deletions ||
-                input.leftOut?.().some((id) => !leftOut.includes(id)) === true);
+        const isOutdated = () =>
+            input
+                .metDeletions?.()
+                .slice(met)
+                .some((id) => !leftOut.includes(id)) === true;
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
         let usage: NativeCaptureUsage | undefined;
         try {
+            if (isOutdated()) throw new NativeCaptureError("cancelled");
             const say = (said: NativeCaptureUsage) => {
                 usage = said;
             };
@@ -1897,7 +1898,7 @@ export async function flushMemoryCapture(
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
-            const goesOn = stateOf(settled?.answer) === "processed" || isOutdated();
+            const goesOn = stateOf(settled?.answer) === "processed" || isBack;
             if (goesOn && !signal?.aborted) continue;
             tellUnread(settled, work.model);
             throw failure;
@@ -1933,8 +1934,8 @@ export interface MemoryCaptureScope {
     isOver?: () => boolean;
     /** The sessions of which no work is asked for, read anew for each call. The daemon hands out nothing of them. */
     leftOut?: () => string[];
-    /** How many deletions this process has noted so far. */
-    deletions?: () => number;
+    /** The sessions of the deletions that this process knew of by now, confirmed ones too. It only grows. */
+    metDeletions?: () => readonly string[];
 }
 
 /** The daemon's answer to one call of a drain. */
@@ -2039,7 +2040,7 @@ export function createMemoryCaptureDrain(
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = take(entry);
-                isAgain = !next && goesAgain;
+                isAgain = !next && goesAgain && !scope.isOver?.();
                 if (!next && !isAgain) return;
                 scope = next ?? scope;
             }

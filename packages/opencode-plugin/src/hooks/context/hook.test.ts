@@ -75,7 +75,7 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
+import { deleteDaemonSession, noteDeletion, resendDeletions } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
 import { captureAnswer } from "../../testing/capture-answer";
 import {
@@ -15955,13 +15955,14 @@ describe("rust-mode guidance fetch", () => {
                     // Their order means nothing.
                     const without = leftOut ? ` without ${[...leftOut].sort().join(" ")}` : "";
                     if (method === "memory.capture.next") claimedIn.push(call.projectRoot);
-                    sent.push(`${method} ${sessionId}${without}`);
+                    const { error } = call.body as { error?: string };
+                    sent.push(`${method} ${sessionId}${without}${error ? ` ${error}` : ""}`);
                     // No daemon answers within the call.
                     if (method === "session.status")
                         return Promise.resolve().then(() => client.status?.(call));
                     if (method === "eidnara_note") return { result: "Noted." };
                     if (method !== "memory.capture.next") return { state: "accepted" };
-                    return daemon.claimed.then(() => ({ state: "ready" }));
+                    return daemon.claimed.then((work) => work ?? { state: "ready" });
                 });
                 fake.client.deleteSession = async (sessionId) => {
                     sent.push(`session.delete ${sessionId}`);
@@ -16159,6 +16160,52 @@ describe("rust-mode guidance fetch", () => {
                 expect(claims()).toEqual(["memory.capture.next ses-two"]);
             });
 
+            // The one is noted by this process and the other one by another, and both are confirmed ahead of the daemon's answer.
+            // Rejects a drain that goes by the open deletions alone: the work goes to the model, which fails here.
+            it.each([
+                "this process",
+                "another one",
+            ])("has the work of a claim go back where %s has noted a deletion that is confirmed by then", async (by) => {
+                const { hook, daemon, note, sent } = laterProcess();
+                const idle = (sessionID: string) =>
+                    hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                const claim = Promise.withResolvers<object | void>();
+                daemon.claimed = claim.promise as Promise<void>;
+                await idle("ses-next");
+                if (by === "this process") {
+                    const properties = { info: { id: "ses-gone" } };
+                    await hook.event({ event: { type: "session.deleted", properties } });
+                } else {
+                    await note("ses-gone");
+                    const notes = join(getEidnaraStorageDir(), "deletions");
+                    const [name = ""] = readdirSync(notes);
+                    const text = readFileSync(join(notes, name), "utf8");
+                    // As if it were another note than the one that this process wrote.
+                    const other = { ...JSON.parse(text), notedAt: 1 };
+                    writeFileSync(join(notes, name), JSON.stringify(other));
+                    await resendDeletions({ deleteSession: async () => {} });
+                }
+                await Bun.sleep(0);
+                expect(readdirSync(join(getEidnaraStorageDir(), "deletions"))).toEqual([]);
+                daemon.claimed = Promise.resolve();
+                claim.resolve({
+                    state: "work",
+                    lease: "1".repeat(32),
+                    model: "test/reader",
+                    system: "Read.",
+                    prompt: "What ses-gone said.",
+                    max_output_tokens: 1,
+                    max_output_bytes: 1,
+                    max_duration_ms: 1_000,
+                });
+                await hook.memoryCaptureDrain.settle();
+                expect(sent().filter((call) => call.includes("capture."))).toEqual([
+                    "memory.capture.next ses-next",
+                    "memory.capture.submit ses-next cancelled",
+                    "memory.capture.next ses-next",
+                ]);
+            });
+
             // Rejects a list that goes by what a hold has kept: what is typed behind the deletion would wait for the held session.
             it("is named no more once another process had it confirmed, though its session is held still", async () => {
                 const { failing, note, prompts, turnEnds, sent } = laterProcess();
@@ -16215,18 +16262,18 @@ describe("rust-mode guidance fetch", () => {
             // that ends there, with what the others said left waiting, one that goes on for as long as it is closed, one that takes
             // the place of another session's turn, and a warning that capture is incomplete.
             it("has the drain of its session go on once behind the end of that deletion, where no other turn waits and the session is not gone", async () => {
-                const { hook, daemon, failing, note, sent, told } = laterProcess();
+                const { hook, daemon, failing, note, sent, told, turnEnds } = laterProcess();
                 const closed = Object.assign(new Error("closed"), { code: "session_closed" });
                 const idle = (id: string) =>
                     hook.event({ event: { type: "session.idle", properties: { sessionID: id } } });
                 /** Ends a turn of the session, runs `first`, and cuts off that many of its claims, each once it is out. */
-                const cutOff = async (id: string, cuts = 1, first = async () => {}) => {
+                const cutOff = async (id: string, cuts = 1, first = async () => {}, by = idle) => {
                     const claims = Array.from({ length: cuts }, () =>
                         Promise.withResolvers<void>(),
                     );
                     const out = (at: number) => claims[at]?.promise ?? Promise.resolve();
                     daemon.claimed = out(0);
-                    await idle(id);
+                    await by(id);
                     await first();
                     for (const [at, claim] of claims.entries()) {
                         daemon.claimed = out(at + 1);
@@ -16234,20 +16281,32 @@ describe("rust-mode guidance fetch", () => {
                         for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
                     }
                     await hook.memoryCaptureDrain.settle();
-                    return sent().flatMap(
-                        (call) => call.match(/^memory\.capture\.next (\S+)/)?.[1] ?? [],
-                    );
+                    return sent().flatMap((call) => call.split("memory.capture.next ")[1] ?? []);
                 };
                 await note(BACK);
                 failing.set(BACK, off());
-                expect(await cutOff(BACK)).toEqual([BACK, BACK]);
-                expect(await cutOff(BACK, 2)).toEqual([BACK, BACK]);
+                const held = `${BACK} without ${BACK}`;
+                expect(await cutOff(BACK)).toEqual([held, held]);
+                expect(await cutOff(BACK, 2)).toEqual([held, held]);
                 const other = async () => void (await idle("ses-other"));
-                expect(await cutOff(BACK, 1, other)).toEqual([BACK, "ses-other"]);
+                expect(await cutOff(BACK, 1, other)).toEqual([held, `ses-other without ${BACK}`]);
                 const properties = { info: { id: "ses-gone" } };
                 const deleted = async () =>
                     void (await hook.event({ event: { type: "session.deleted", properties } }));
-                expect(await cutOff("ses-gone", 1, deleted)).toEqual(["ses-gone"]);
+                expect(await cutOff("ses-gone", 1, deleted)).toEqual([`ses-gone without ${BACK}`]);
+                // An opening that a deletion of its project holds by then goes no further, and the next one asks.
+                failing.clear();
+                await turnEnds(BACK);
+                sent();
+                const opens = async (id: string) => {
+                    hook.drainForOpening(id);
+                    for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+                };
+                const noted = () => note("ses-later");
+                expect(await cutOff("ses-opened", 1, noted, opens)).toEqual(["ses-opened"]);
+                await turnEnds("ses-other");
+                sent();
+                expect(await cutOff("ses-opened", 0, undefined, opens)).toEqual(["ses-opened"]);
                 expect(told().filter((text) => text !== HELD)).toEqual([]);
             });
 

@@ -136,9 +136,8 @@ function removeNote(file: string): void {
 
 /** What each note holds as far as this process knows, by its file: as it wrote or read it last. */
 const lastKnown = new Map<string, Deletion>();
-/** How many deletions this process has noted. */
-let notedHere = 0;
-export const deletionsNoted = () => notedHere;
+/** The session of each deletion that this process noted or found noted, in that order. */
+const metDeletions: string[] = [];
 
 /** Whether a route can name the session: 1 to 256 bytes of whole characters with no NUL. The daemon holds nothing of any
  * other, and refuses a claim whole that names one. */
@@ -165,6 +164,7 @@ function readNote(file: string): Deletion | undefined {
             const { sessionId, projectRoot, notedAt, store } = note;
             const deletion = { sessionId, projectRoot, notedAt, store };
             if (isRoutable(sessionId) && noteNames(deletion).includes(basename(file))) {
+                if (!isDeepStrictEqual(lastKnown.get(file), deletion)) metDeletions.push(sessionId);
                 lastKnown.set(file, deletion);
                 return deletion;
             }
@@ -229,10 +229,11 @@ function openDeletions(): Deletion[] {
         if (!isListed) files.add(file);
         else if (!files.has(file)) lastKnown.delete(file);
     }
-    const isGone = (file: string) => touchedAt(file) === undefined;
-    const noted = [...files].map(
-        (file) => readNote(file) ?? (isGone(file) ? undefined : lastKnown.get(file)),
-    );
+    const noted = [...files].map((file) => {
+        const note = readNote(file);
+        if (!note && touchedAt(file) === undefined) lastKnown.delete(file);
+        return note ?? lastKnown.get(file);
+    });
     return [...noted, ...[...underWay].map((out) => out.deletion)].filter((note) => !!note);
 }
 
@@ -241,6 +242,12 @@ function openDeletions(): Deletion[] {
 export function deletedSessionsOf(client: DeletingClient): string[] {
     const open = openDeletions().filter((note) => isForStoreOf(client, note) !== false);
     return [...new Set(open.map((note) => note.sessionId))];
+}
+
+/** The sessions of the deletions that this process knew of by now, confirmed ones too, each behind those before it. */
+export function metDeletionsOf(client: DeletingClient): readonly string[] {
+    deletedSessionsOf(client);
+    return metDeletions;
 }
 
 /** Whether a deletion is of the session itself, whatever project it names, and may be for the client's store. */
@@ -317,7 +324,7 @@ export async function deleteDaemonSession(
     unnoted = "so it is sent once",
 ): Promise<void> {
     if (!client.deleteSession || !isRoutable(sessionId)) return;
-    notedHere++;
+    metDeletions.push(sessionId);
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
     const file = join(notesDirectory(), noteNames(deletion)[0]);
     let isNoted = false;

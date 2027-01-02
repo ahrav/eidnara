@@ -87,9 +87,9 @@ import {
 } from "../../shared/rpc-notifications";
 import {
     deletedSessionsOf,
-    deletionsNoted,
     HELD_NOTICE,
     isDeletionOpen,
+    metDeletionsOf,
     openDeletionOf,
     otherStoreNotice,
     physical,
@@ -1198,7 +1198,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** What a session has said whose deletion is noted goes to no model, and what waits of the others does. */
     const leavesOut = {
         leftOut: () => deletedSessionsOf(moduleClient),
-        deletions: deletionsNoted,
+        metDeletions: () => metDeletionsOf(moduleClient),
     };
     /** At the end of a held session's turn. It hands in nothing of its own, and what waits of the others is read all the
      * same, in the project that the session's own reads go by. */
