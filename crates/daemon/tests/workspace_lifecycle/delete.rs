@@ -2092,6 +2092,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         pending("claim_artifacts"),
         with(done(), "cause", json!("records")),
         with(done(), "found", json!("true")),
+        with(done(), "found", Value::Null),
         with(pending("records"), "found", json!(false)),
         with(pending("records"), "found", Value::Null),
         with(
@@ -2138,7 +2139,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         );
     }
     let sent = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(sent.len(), 2 * (7 + 5), "a count and a delete for each run");
+    assert_eq!(sent.len(), 2 * (8 + 5), "a count and a delete for each run");
     let operation = json!([{"op": "erase_project", "operator_id": "o", "own": true}]);
     for run in sent.chunks(2) {
         assert!(is_count(&run[0]), "{}", run[0]);
