@@ -129,6 +129,7 @@ function noteFiles(): string[] {
 function removeNote(file: string): void {
     try {
         rmSync(file, { force: true });
+        lastKnown.delete(file);
     } catch (error) {
         log.warn("the note of a session's deletion cannot be removed:", error);
     }

@@ -1530,7 +1530,7 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
 
     /** A daemon with `works` pieces of work, what each call asked of it, and the deletions that the drain goes by. */
     function daemonWithWork(onCall: (method: unknown) => void = () => {}, works = 1) {
-        const noted = { open: [] as string[], met: [] as string[] };
+        const noted = { open: [] as string[], met: [] as string[], onLook: () => {} };
         const asked: unknown[] = [];
         let claims = 0;
         const call = async ({ body }: { body: unknown }) => {
@@ -1554,10 +1554,16 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         const scope = {
             sessionId: "s",
             projectRoot: "/project",
-            leftOut: () => [...noted.open],
+            leftOut: () => {
+                const named = [...noted.open];
+                noted.onLook();
+                return named;
+            },
             metDeletions: () => {
                 for (const id of noted.open) if (!noted.met.includes(id)) noted.met.push(id);
-                return noted.met;
+                const met = [...noted.met];
+                noted.onLook();
+                return met;
             },
         };
         const flush = (run: NativeCaptureExecutor) => flushMemoryCapture({ call }, scope, run);
@@ -1593,6 +1599,18 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         expect(await daemon.flush(executor)).toBe("ready");
         expect(daemon.asked).toEqual([undefined, CANCELLED, named]);
         expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual(prompts as string[]);
+    });
+
+    // Rejects a claim that goes by a list which was read ahead of the deletions that count as known to it.
+    it("names a session whose deletion is noted as the claim is made", async () => {
+        const daemon = daemonWithWork();
+        const read = async () => ({ model: work.model, text: "{}" });
+        daemon.noted.onLook = () => {
+            daemon.noted.open = ["gone"];
+            daemon.noted.onLook = () => {};
+        };
+        expect(await daemon.flush(read)).toBe("ready");
+        expect(daemon.asked).toEqual([["gone"], ANSWERED, ["gone"]]);
     });
 
     // Another process notes it, and has it confirmed while the model's session is made. Rejects a drain that looks no more

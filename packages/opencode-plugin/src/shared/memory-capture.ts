@@ -1820,8 +1820,9 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const leftOut = input.leftOut?.() ?? [];
+        // In this order a deletion that is noted between the two is named.
         const met = input.metDeletions?.().length;
+        const leftOut = input.leftOut?.() ?? [];
         const answered = await call("memory.capture.next", {
             model: input.model,
             ...(leftOut.length > 0 ? { without_sessions: leftOut } : {}),
