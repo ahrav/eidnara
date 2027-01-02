@@ -2076,10 +2076,10 @@ pub struct LineageDescentRequest<'a> {
     pub now_ms: i64,
     /// Whether the caller's build knows the shape of a conversation's stored frozen set. Where it
     /// answers `false` for the conversation that the descent would copy, or for the one that it
-    /// would fence, or where such a row does not decode, neither happens: the descent ends as
-    /// [`LineageDescentDisposition::PendingBuildSkew`] and a build that knows the shape can still
-    /// take it. It is called inside the write transaction and holds the store's connection, so it
-    /// decides from its argument alone and calls no store.
+    /// would fence, or where such a row or a row of the messages to copy does not decode, neither
+    /// happens: the descent ends as [`LineageDescentDisposition::PendingBuildSkew`] and a build
+    /// that knows the shape can still take it. It is called inside the write transaction and holds
+    /// the store's connection, so it decides from its argument alone and calls no store.
     pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
     /// [`MemoryStore::first_marks`] as it stood ahead of the caller's question whether it may copy the prior conversations,
     /// or `None` for a caller that asked none. Where the count has moved, the descent writes nothing and ends as
@@ -3336,14 +3336,15 @@ fn known_conversation_tx(
     .optional()
 }
 
-/// Whether each stored row of the session's messages decodes.
+/// Whether each stored row of the session's messages decodes, and is a text as the descent's copy reads it.
 fn block_identities_decode_tx(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<bool> {
     let mut rows =
-        tx.prepare_cached("SELECT identities FROM block_identities WHERE session_id = ?1")?;
+        tx.prepare_cached("SELECT mid, identities FROM block_identities WHERE session_id = ?1")?;
     let mut rows = rows.query(params![session_id])?;
     while let Some(row) = rows.next()? {
-        let identities = row.get_ref(0)?.as_bytes()?;
-        if serde_json::from_slice::<Vec<BlockIdentity>>(identities).is_err() {
+        let identities = row.get_ref(1)?;
+        let decodes = |text| serde_json::from_str::<Vec<BlockIdentity>>(text).is_ok();
+        if row.get_ref(0)?.as_str().is_err() || !identities.as_str().is_ok_and(decodes) {
             return Ok(false);
         }
     }
@@ -14995,11 +14996,6 @@ impl MemoryStore {
             // A source with no newest ordinal is a row of an earlier build. Behind two edges the row
             // that the descent fences is another than the source.
             let source = source.filter(|(_, _, meta)| meta.newest_live_ordinal != 0);
-            // A row of the source's messages that does not decode would stay so in the target, which no pass could read then.
-            let source = match source {
-                Some(source) if block_identities_decode_tx(tx, &source_key)? => Some(source),
-                _ => None,
-            };
             let fenced = match &source {
                 Some((version, _, meta)) if source_key == request.prior_key => {
                     Some(Some((*version, meta.clone())))
@@ -15007,6 +15003,15 @@ impl MemoryStore {
                 Some(_) => known_conversation_tx(tx, request.prior_key, request.knows_shape)?
                     .map(|known| known.map(|(version, _, meta)| (version, meta))),
                 None => None,
+            };
+            // A row of the source's messages that does not decode would stay so in the target, which no pass could read then.
+            let source = match source {
+                Some(source)
+                    if fenced != Some(None) && block_identities_decode_tx(tx, &source_key)? =>
+                {
+                    Some(source)
+                }
+                _ => None,
             };
             let (Some((_, source_core, source_meta)), None | Some(Some(_))) = (source, &fenced)
             else {

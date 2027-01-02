@@ -624,16 +624,17 @@ impl TransientAnswers {
                 .rev()
                 .map(|(earlier, ..)| earlier);
             for earlier in hops.take(5).chain([&request.prior_conversation_key]) {
-                let (stored, state) = (
-                    store.load_block_identities(earlier, &mids),
-                    store.load_meta(earlier),
-                );
-                is_unread |= stored.is_err() || state.is_err();
+                let stored = store.load_block_identities(earlier, &mids);
+                is_unread |= stored.is_err();
                 for (mid, stored) in stored.unwrap_or_default() {
                     known.entry(mid).or_insert(stored);
                 }
-                if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
-                    taken_over = (state.ok()).filter(|meta| meta.transient_behind.is_some());
+                // A session that has a pass of its own holds what it took over in its own state.
+                if meta.last_committed_pass_at_ms == 0 {
+                    let state = store.load_meta(earlier).ok();
+                    is_unread |= (state.as_ref()).is_none_or(|meta| LastWindow::of(meta).is_unread);
+                    let waits = state.filter(|meta| meta.transient_behind.is_some());
+                    taken_over = taken_over.or(waits);
                 }
             }
         }
@@ -657,8 +658,8 @@ impl TransientAnswers {
         let mut answers = Self::walk(
             messages, native, tools, &known, last, &waits, None, summaries,
         );
-        // What the lost wait is behind can stand in what this window does not show.
-        if last.is_unread && request.suffix_follows {
+        // What the lost wait is behind can stand in what this window does not show, as one with no message shows nothing.
+        if last.is_unread && (request.suffix_follows || messages.is_empty()) {
             answers.waits_behind = Some(BEHIND_NOBODY_KNOWS_WHAT.to_owned());
         }
         Ok(answers)

@@ -3376,15 +3376,20 @@ fn resolve_coverage(
             }
         })
         .collect();
-    let snapshot = coverage::read_snapshot(store, &req.session_id, declared, &window);
-    // A newer build can have changed another member too, so that the snapshot fails on that one.
-    let snapshot =
-        snapshot.map_err(
-            |error| match shows_an_unknown_shape(store, &req.session_id) {
-                true => TransformError::SessionStateUnsupported,
-                false => error.into(),
-            },
-        )?;
+    let read = || coverage::read_snapshot(store, &req.session_id, declared, &window);
+    let snapshot = match read() {
+        Ok(snapshot) => snapshot,
+        Err(_) => {
+            #[cfg(test)]
+            run_transform_attempt_hook(&format!("coverage_failed:{}", req.session_id));
+            // A newer build can have changed another member too, so that the snapshot fails on that one.
+            if shows_an_unknown_shape(store, &req.session_id) {
+                return Err(TransformError::SessionStateUnsupported);
+            }
+            // The row can have been deleted behind the failed read, and is told as it stands then.
+            read()?
+        }
+    };
     // Every pass resolves its window ahead of its first write to the session's stored state, and
     // each attempt does so again, so a set of an unknown shape is refused here on every road.
     if outlined_shape(&snapshot.frozen_set) == PersistedShape::Unknown {

@@ -11503,23 +11503,24 @@ impl HandlerCore {
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
-        // With no list a row that cannot be read is answered here, but for one that does not decode or that shows an unknown shape.
-        if parsed.transient_tools.is_empty()
-            && let Err(error) = &pass_load
-            && !matches!(error, MemoryStoreError::Serde(_))
-            && !transform::shows_an_unknown_shape(&store, &parsed.session_id)
-        {
-            return PreparedOutcome::Error {
-                code: "transform_failed".to_owned(),
-                message: error.to_string(),
-            };
-        }
+        let is_undecoded = matches!(pass_load, Err(MemoryStoreError::Serde(_)));
         // A look that fails is answered by `start_transform_pass`. It can have missed that an answer is awaited, so no source and no fact is made of the window beside that.
         if let Ok(meta) = &pass_load {
             match TransientAnswers::in_window(&store, &parsed, meta) {
                 Ok(answers) => parsed.transient_answers = answers,
                 Err(error) => pass_load = Err(error),
             }
+        }
+        // With no list it is answered here, but for a state that does not decode, which is the transform's, and for an unknown shape.
+        if parsed.transient_tools.is_empty()
+            && !is_undecoded
+            && let Err(error) = &pass_load
+            && !transform::shows_an_unknown_shape(&store, &parsed.session_id)
+        {
+            return PreparedOutcome::Error {
+                code: "transform_failed".to_owned(),
+                message: error.to_string(),
+            };
         }
         let is_unread = pass_load.is_err();
         let permit = match self.acquire_unit_permit().await {
@@ -11594,6 +11595,7 @@ impl HandlerCore {
             .filter(|authority| authority.bind_seq == Some(bind_seq))
             .unwrap_or_else(|| BindingAuthority::detached(&binding));
         let (charges, page_apply) = held;
+        let edge = (!parsed.descent_sources().is_empty()).then_some(parsed.descent_edge_id);
         let intake = PassIntake {
             after_commit,
             store,
@@ -11641,6 +11643,13 @@ impl HandlerCore {
                 .holding(charges),
             Err(failed) => return unit_failed_error(failed),
         };
+        // What the earlier conversations have withheld is told by the rows that a descent copies, so no source is made of a window whose descent is left pending.
+        let is_settled = |offer: &source_capture::Offer| {
+            let meta = self.store()?.load_meta(&offer.session_id).ok()?;
+            let is_pending = meta.lineage_descent_disposition.is_empty();
+            Some(!is_pending || Some(meta.lineage_descent_edge_id) != edge)
+        };
+        let capture = capture.filter(|offer| edge.is_none() || is_settled(offer) == Some(true));
         outcome.after_response(capture.and_then(|offer| self.capture_after_response(offer)))
     }
 

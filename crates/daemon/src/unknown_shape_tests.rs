@@ -783,6 +783,46 @@ async fn an_unknown_shape_is_refused_by_its_name_whatever_else_does_not_decode()
     }
 }
 
+/// The row that hid the shape is deleted between the read that fails on it and the one that asks for its shape. The pass of a
+/// route with no list goes by the session as it stands then, a new one that knows no boundary. A daemon that tells the error of the first read
+/// answers `transform_failed`, which neither the row nor its deletion gives.
+#[tokio::test(flavor = "current_thread")]
+async fn a_shape_whose_row_is_deleted_meanwhile_is_no_failed_pass() {
+    let known = r#""initialized":true"#;
+    let another_cut = format!(r#"{known},"deferred_coverage_cut":{{"revert_epoch":"later"}}"#);
+    let road = Road {
+        body: json!({ "boundary": { "mid": "m1", "sequence": 1 } }),
+        ..changing_authority()
+    };
+    let (handler, store, _dir, body) = on_a_route_that_lists(Default::default(), &road, true);
+    damage(&store, "ses", ("meta", known, &another_cut));
+    let deleting = Arc::clone(&store);
+    crate::transform::install_transform_attempt_hook("coverage_failed:ses", move || {
+        let delete = "DELETE FROM cache_state WHERE session_id = 'ses'";
+        let gone = deleting.with_fenced_conn_for_test(|tx| tx.execute(delete, []));
+        assert_eq!(gone.unwrap(), 1);
+    });
+    let answer = call_transform_request(&handler, body).await;
+    assert_eq!(answer["action"], "BOUNDARY_UNKNOWN");
+}
+
+/// With an empty list a session that has withheld something fails on its own unread rows, whatever its request declares. A daemon
+/// that resolves the window first tells the plugin to ask again for a boundary, and the next request fails the same.
+#[tokio::test(flavor = "current_thread")]
+async fn with_no_list_unread_rows_are_told_ahead_of_a_stale_boundary() {
+    let road = Road {
+        body: json!({ "boundary": { "mid": "m1", "sequence": 9 } }),
+        meta: json!({ "eidnara_folds": true, "has_withheld": true }),
+        ..changing_authority()
+    };
+    let (handler, store, _dir, body) = on_a_route_that_lists(Default::default(), &road, false);
+    let stale = call_transform_request(&handler, body.clone()).await;
+    assert_eq!(stale["action"], "BOUNDARY_UNKNOWN");
+    plant_identities(&store, "ses", "m2", "[true]");
+    let unread = call_transform_outcome(&handler, body).await;
+    assert_eq!(error_frame(unread).0, "transform_failed");
+}
+
 fn plant_identities(store: &MemoryStore, session: &str, mid: &str, identities: &str) {
     let row = [session, mid, identities];
     let insert = "INSERT INTO block_identities (session_id, mid, identities) VALUES (?1, ?2, ?3)";
@@ -899,23 +939,30 @@ async fn a_pass_that_descends_from_nothing_goes_by_the_list_over_a_row_that_does
     }
 }
 
-/// A row of an earlier conversation's messages does not decode, one that the window shows or another. A descent would copy it
+/// A row of an earlier conversation's messages does not decode, one that the window shows or another, or its text stands there as
+/// bytes, which the copy does not read. A descent would copy it
 /// into the session, which no pass could then read. So the descent is left for a build that reads the row, as it is where the
 /// conversation's own row does not decode or has an unknown shape: the pass goes through, nothing is copied and nothing fenced.
 #[tokio::test(flavor = "current_thread")]
 async fn unread_rows_of_an_earlier_conversations_messages_are_never_copied() {
-    for (done, mid) in [
-        (NO_DAMAGE, "m2"),
-        (NO_DAMAGE, "elsewhere"),
-        (UNDECODABLE, "m2"),
-        (UNDECODABLE_META, "m2"),
-        (FOREIGN_UNIT, "m2"),
+    for (done, mid, is_text) in [
+        (NO_DAMAGE, "m2", true),
+        (NO_DAMAGE, "elsewhere", true),
+        (NO_DAMAGE, "elsewhere", false),
+        (UNDECODABLE, "m2", true),
+        (UNDECODABLE_META, "m2", true),
+        (FOREIGN_UNIT, "m2", true),
     ] {
         for tools in lists() {
             let (handler, store, _dir, body) =
                 descending_on_a_route_that_lists(tools.clone(), false);
             plant_conversation(&store, "prior", false, json!({}));
-            plant_identities(&store, "prior", mid, "[true]");
+            plant_identities(&store, "prior", mid, if is_text { "[true]" } else { "[]" });
+            if !is_text {
+                let blob = "UPDATE block_identities SET identities = CAST(identities AS BLOB)";
+                let changed = store.with_fenced_conn_for_test(|tx| tx.execute(blob, []));
+                assert!(changed.unwrap() > 0);
+            }
             damage(&store, "prior", done);
             let others = || {
                 let mut rows = stored_rows(&store);
@@ -934,6 +981,8 @@ async fn unread_rows_of_an_earlier_conversations_messages_are_never_copied() {
                 assert_eq!(others(), before, "{done:?}, {mid}, {tools:?}");
                 assert!(!load(&store).meta.descent_completed, "{done:?}");
             }
+            let counters = load(&store).meta.lineage_descent_counters;
+            assert_eq!(counters.pending_build_skew, 2, "{done:?}, {mid}, {tools:?}");
         }
     }
 }

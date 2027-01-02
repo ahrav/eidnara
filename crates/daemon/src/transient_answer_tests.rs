@@ -2520,12 +2520,13 @@ async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_kn
 }
 
 /// A window that ends at the cap shows a front of what the earlier conversation had, so the place that its lost wait is behind can
-/// stand in what follows. The next window shows an older message of the model's ahead of the answer, and the request names no
-/// earlier conversation any more. A daemon that takes the end of the first window for the place keeps the answer.
+/// stand in what follows. A window with no message shows nothing of it. The next window shows an older message of the model's
+/// ahead of the answer, and the request names no earlier conversation any more. A daemon that takes the end of the first window
+/// for the place keeps the answer, and so does one that leaves no wait behind an empty window.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_lost_wait_goes_on_until_a_window_shows_the_end() {
     let rows = turn("pi");
-    for is_native in [false, true] {
+    for (is_native, shown) in [(false, 1), (true, 1), (true, 0)] {
         let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
         pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
         make_unread(&store);
@@ -2536,8 +2537,8 @@ async fn a_lost_wait_goes_on_until_a_window_shows_the_end() {
         }
         handler.bind_route(test_route(7), bound);
         let front = [row("pi", "s1", "ask")];
-        let mut cut = moved_to("moved", request("pi", &front, 0, 1_000));
-        cut["suffix_follows"] = json!(true);
+        let mut cut = moved_to("moved", request("pi", &front[..shown], 0, 1_000));
+        cut["suffix_follows"] = json!(shown > 0);
         pass(&handler, cut).await;
         let behind = [row("pi", "a0", "say"), row("pi", "u9", "ask")];
         let whole = [&front[..], &behind, &rows[3..5]].concat();
@@ -2547,37 +2548,100 @@ async fn a_lost_wait_goes_on_until_a_window_shows_the_end() {
             pass(&handler, later).await;
         }
         let found = found_below(dir.path(), &needles("pi"));
-        assert_eq!(found, BTreeSet::new(), "native: {is_native}");
+        assert_eq!(found, BTreeSet::new(), "native: {is_native}, {shown}");
     }
 }
 
-/// Of two earlier conversations the nearer one can be read and waits behind a message of this window, and the other one cannot.
-/// The answer to either can stand here. A daemon that stops at the first wait that it finds keeps the other one's answer.
+/// Of two earlier conversations the nearer one waits behind a message of this window. The other one cannot be read, or it has
+/// taken over the lost wait of one that cannot. The answer to either can stand here. A daemon that stops at the first wait that it
+/// finds keeps the other one's answer, and so does one that asks only whether the other one can be read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_unread_conversation_counts_beside_a_nearer_one_that_waits() {
     let rows = turn("pi");
-    let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
-    pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
-    let held = store.load(SESSION).unwrap();
-    let nearer = ModuleMeta {
-        transient_behind: Some(place_of("s1")),
-        ..held.meta
+    for lost in [None, Some("+"), Some("@+")] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+        pass(&handler, request("pi", &rows[..3], 0, 1_000)).await;
+        let held = store.load(SESSION).unwrap();
+        let waiting = |behind: &str| ModuleMeta {
+            transient_behind: Some(behind.to_owned()),
+            ..held.meta.clone()
+        };
+        let nearer = waiting(&place_of("s1"));
+        store.commit("between", None, &held.core, &nearer).unwrap();
+        match lost {
+            Some(lost) => {
+                let carried = waiting(lost);
+                _ = (store.commit(SESSION, held.row_version, &held.core, &carried)).unwrap();
+            }
+            None => make_unread(&store),
+        }
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+        bound.config = keeping(listed(&[VAULT]));
+        handler.bind_route(test_route(7), bound);
+        let ahead =
+            [("s1", "ask"), ("a0", "say"), ("u9", "ask")].map(|(id, shown)| row("pi", id, shown));
+        let window = [&ahead, &rows[3..5]].concat();
+        let mut asked = moved_to("moved", request("pi", &window, 0, 1_000));
+        asked["constituents"] = json!([[SESSION, "between", 1], ["between", "moved", 2]]);
+        asked["new_epoch"] = json!(2);
+        pass(&handler, asked).await;
+        let found = found_below(dir.path(), &needles("pi"));
+        assert_eq!(found, BTreeSet::new(), "{lost:?}");
+    }
+}
+
+/// A descent is left pending for a row of the earlier conversation that does not decode, one that the window shows, one that it
+/// does not, or the conversation's own. What that conversation has withheld stands in the window, and with an empty list nothing
+/// tells it ahead of the descent. So no source is made of the window. A daemon that makes one of each window that goes through
+/// hands the answer to the store of sources. Where the descent is taken the window gives its source.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_source_is_made_of_a_window_whose_descent_is_left_pending() {
+    let foreign = |mid: &str| {
+        format!(
+            "UPDATE block_identities SET identities='[true]' WHERE session_id='{SESSION}' AND mid='{mid}'"
+        )
     };
-    store.commit("between", None, &held.core, &nearer).unwrap();
-    make_unread(&store);
-    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
-    bound.config = keeping(listed(&[VAULT]));
-    handler.bind_route(test_route(7), bound);
-    let ahead =
-        [("s1", "ask"), ("a0", "say"), ("u9", "ask")].map(|(id, shown)| row("pi", id, shown));
-    let mut asked = moved_to(
-        "moved",
-        request("pi", &[&ahead, &rows[3..5]].concat(), 0, 1_000),
+    let of_core = format!(
+        "UPDATE cache_state SET core_state=json_set(core_state,'$.version','another'), row_version=row_version+1 WHERE session_id='{SESSION}'"
     );
-    asked["constituents"] = json!([[SESSION, "between", 1], ["between", "moved", 2]]);
-    asked["new_epoch"] = json!(2);
-    pass(&handler, asked).await;
-    assert_eq!(found_below(dir.path(), &needles("pi")), BTreeSet::new());
+    for done in [
+        None,
+        Some(foreign("u1")),
+        Some(foreign("u2")),
+        Some(of_core),
+    ] {
+        for tools in [&[][..], &[VAULT]] {
+            let (handler, store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+            let rows = [
+                ("u1", "ask"),
+                ("c1", "call vault"),
+                ("r1", "result vault"),
+                ("a2", "say"),
+                ("u2", "ask"),
+            ];
+            pass(&handler, shown_as("pi", &rows)).await;
+            if let Some(sql) = &done {
+                let changed = store.with_fenced_conn_for_test(|conn| conn.execute(sql, []));
+                assert_eq!(changed.unwrap(), 1);
+            }
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "moved");
+            bound.config = keeping(listed(tools));
+            handler.bind_route(test_route(7), bound);
+            let mut summary = row("pi", "s1", "ask");
+            summary["message"]["content"] = json!(
+                "This session is being continued from a previous conversation.\n\nSummary:\nmade"
+            );
+            let window = [summary, row("pi", "u1", "ask"), row("pi", "a2", "say")];
+            let asked = moved_to("moved", request("pi", &window, 0, 1_000));
+            let mut answer = handler
+                .handle_transform_for_test(test_route(7), asked)
+                .await;
+            let gives_one = answer.take_after_response().is_some();
+            assert_eq!(gives_one, done.is_none(), "{done:?}, {tools:?}");
+            let counters = store.load_meta("moved").unwrap().lineage_descent_counters;
+            assert_eq!(counters.pending_build_skew > 0, done.is_some(), "{done:?}");
+        }
+    }
 }
 
 /// A wait that was taken over from an unread conversation goes on behind a window in which nothing is withheld. The list is
