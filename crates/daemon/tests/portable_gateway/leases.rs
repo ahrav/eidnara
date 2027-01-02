@@ -517,8 +517,8 @@ async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answer
 }
 
 /// Where the other people of her workspace have 3,073 parts waiting, one under no name among them, an `offer` of two parts is
-/// `unavailable` and hands in none, though she has none herself and the workspace is under its 4,096. An `offer` of a part
-/// that the daemon left out takes no place and is `accepted`. With one fewer there, both of the two are handed in.
+/// `unavailable` and hands in none, though she has one herself and the workspace is under its 4,096. That one is `accepted`
+/// again, since it needs no place. With one fewer there, both of the two are handed in.
 #[tokio::test]
 async fn an_offer_at_its_workspaces_bound_hands_in_all_or_nothing() {
     let daemon = Daemon::start().await;
@@ -528,20 +528,22 @@ async fn an_offer_at_its_workspaces_bound_hands_in_all_or_nothing() {
         other.offer(&[("a-first", "user", "beta")]).await,
         "accepted"
     );
+    let host = Host::bind(&daemon, ["ws-alpha", "p-2", "s-1"]).await;
+    let known = [("a-known", "user", "alpha")];
+    assert_eq!(host.offer(&known).await, "accepted");
     fill(&root, 3_072, None);
     // The copies stand under four people of the workspace, one of them unnamed.
     let spread = "UPDATE memory_capture_jobs SET project = substr(project, 1, 64) || \
         CASE rowid % 4 WHEN 0 THEN '' ELSE ':principal:' || (rowid % 4) END WHERE session_id = 'a-filler'";
     assert_eq!(queue_of(&root).execute(spread, []).unwrap(), 3_072);
-    let host = Host::bind(&daemon, ["ws-alpha", "p-2", "s-1"]).await;
     let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
     let before = rows(&root);
     assert_eq!(host.offer(&parts).await, "unavailable");
-    assert_eq!(host.offer(&[("a-count", "tool", KITE)]).await, "accepted");
+    assert_eq!(host.offer(&known).await, "accepted");
     assert!(rows(&root) == before);
     make_room(&root);
     assert_eq!(host.offer(&parts).await, "accepted");
-    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+    assert_eq!(sources(&host.work().await), ["alpha", KITE, LAMP]);
 }
 
 /// With one place left of the 1,024 that a queue has, an `offer` of two parts is `unavailable` and hands in the first; sent
