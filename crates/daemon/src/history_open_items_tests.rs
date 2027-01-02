@@ -1604,8 +1604,9 @@ fn a_later_segment_of_the_same_fold_lifts_an_earlier_segments_constraint() {
     assert_eq!(fold(&mut stored, &text, &chunk).len(), 2);
 
     let history = rendered_tiers(&stored);
+    let told = format!("\n{set}\n[corrections: policy.baseline-fixes = {HER_LIFT} @5]");
     for tier in &history[0] {
-        assert!(tells_her_lift(tier), "{tier}");
+        assert!(tier.ends_with(&told), "{tier}");
     }
     assert!(history[1][0].contains(UNCONFIRMED_LINE));
 }
