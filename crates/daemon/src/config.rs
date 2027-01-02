@@ -9562,6 +9562,47 @@ mod memory_switch {
         assert_eq!(warnings, [ROOT_UNREAD]);
     }
 
+    /// A `.git` at the checkout's root whose lookup fails for another cause than absence says nothing of the checkout, so
+    /// the file at that root is not known to leave memory on: a route bound below it has memory off, as below a root
+    /// whose file gives no object. Here `.git` is a link into a directory that the user may not search, which answers
+    /// `EACCES`, as a mount that stopped answering answers `EIO`. Rejects a search that reads the failed lookup as no
+    /// checkout above and leaves memory on though the checkout's own file turns it off. The load ahead of the link is
+    /// the control: with `.git` a directory, the same file turns memory off below it.
+    #[test]
+    fn a_git_lookup_that_fails_for_another_cause_than_absence_leaves_memory_off_below_the_checkout()
+    {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        let nested = Nested::new();
+        write_tier(nested.home.join("eidnara"), Some("{}"), 1_000);
+        write_tier(nested.checkout.join(".eidnara"), Some(OFF), 1_000);
+        let (healthy, _) = load_of_route(&nested.home, &nested.project);
+        assert!(!healthy.memory_enabled, "the control");
+
+        let closed = nested.home.join("closed");
+        std::fs::create_dir_all(closed.join("gitdir")).unwrap();
+        std::fs::remove_dir(nested.checkout.join(".git")).unwrap();
+        std::os::unix::fs::symlink(closed.join("gitdir"), nested.checkout.join(".git")).unwrap();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let lookup = std::fs::metadata(nested.checkout.join(".git"));
+        let fails =
+            matches!(&lookup, Err(error) if error.kind() == io::ErrorKind::PermissionDenied);
+        let (config, _) = load_of_route(&nested.home, &nested.project);
+        // The directory is opened again ahead of the checks, so that the test's own directory can be removed.
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // A user that may search every directory, as root may, meets no failed lookup here, and the test shows nothing.
+        let is_root = std::fs::metadata(&nested.home).is_ok_and(|made| made.uid() == 0);
+        assert!(
+            fails || is_root,
+            "the lookup through a closed directory answered {lookup:?}"
+        );
+        if fails {
+            assert!(
+                !config.memory_enabled,
+                "memory is on below a checkout whose .git could not be looked up, though its file turns memory off"
+            );
+        }
+    }
+
     /// An earlier version of the user's file stands in for one that the daemon refuses, below a checkout's root as elsewhere. The refused one turns no review on, and a merge of the root's file with that one would take back what the earlier one turned on.
     #[test]
     fn a_users_file_that_is_refused_takes_no_consent_back_below_a_checkouts_root() {
