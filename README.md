@@ -650,10 +650,9 @@ done
 daemon's embedding lane reports ready. CI runs it on every change to the native packages.
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
-absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. It is the same file on x64 and
-on ARM64: npm takes the daemon's package of your machine and passes over the other one, whose tarball need not be there.
-The `overrides` entries make the plugins resolve the shared-memory addon and the native payload from the tarballs, and
-keep npm from asking its registry for a package of these names, so all three have to stay:
+absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. The two `overrides` entries
+make the plugins resolve the shared-memory addon and
+the native payload from the tarballs, so both have to stay. On x64 this is the file:
 
 ```json
 {
@@ -664,14 +663,30 @@ keep npm from asking its registry for a package of these names, so all three hav
     "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
     "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz"
   },
-  "optionalDependencies": {
-    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
+  "overrides": {
+    "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz"
+  }
+}
+```
+
+On ARM64 it is this one. Eidnara's packages also name the native payload for x64, which this machine does not need and
+npm's registry does not have. The last entry lays the small addon package in its place, so that npm asks the registry
+for no such name. It has to stay too:
+
+```json
+{
+  "name": "eidnara-install",
+  "private": true,
+  "dependencies": {
+    "@eidnara/cli": "file:T/eidnara-cli-0.1.0.tgz",
+    "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
+    "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz",
     "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
   },
   "overrides": {
     "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
-    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
-    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-shm-native-0.1.0.tgz"
   }
 }
 ```
