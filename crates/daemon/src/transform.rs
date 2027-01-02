@@ -1023,6 +1023,45 @@ impl WindowCoverage {
     }
 }
 
+/// The providers whose models the daemon calls for an OpenCode session, which `provider_timeouts_ms` can name: the host's own list, so one that it gains has no place here until this length says so.
+const CALLED_PROVIDERS: [&str; 4] =
+    host_runtime::model_execution::subprocess::EnvSnapshot::SUPPORTED_PROVIDERS;
+
+/// `provider_timeouts_ms` of a transform request and of a `memory.capture.next`: the limit in milliseconds that the consumer's harness sets on a whole request to each provider that the daemon calls, `anthropic`, `openai`, `google` and `amazon-bedrock`. A member of another name is passed over, so the four are all that the daemon keeps.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "BTreeMap<String, Value>")]
+pub struct ProviderTimeouts([Option<u64>; 4]);
+
+impl TryFrom<BTreeMap<String, Value>> for ProviderTimeouts {
+    type Error = &'static str;
+
+    fn try_from(members: BTreeMap<String, Value>) -> Result<Self, Self::Error> {
+        let in_bounds = |limit: &u64| (1..=crate::edit_recipe::MAX_SAFE_INTEGER).contains(limit);
+        let mut limits = Self::default();
+        for (limit, provider) in limits.0.iter_mut().zip(CALLED_PROVIDERS) {
+            let Some(member) = members.get(provider) else {
+                continue;
+            };
+            let millis = member.as_u64().filter(in_bounds);
+            *limit = Some(millis.ok_or("a limit is no integer from 1 to 2^53 - 1")?);
+        }
+        Ok(limits)
+    }
+}
+
+impl ProviderTimeouts {
+    /// The place of the provider of `model`, which is named `provider/id`, among those that the daemon calls.
+    pub(crate) fn place(model: &str) -> Option<usize> {
+        let provider = model.split_once('/')?.0;
+        CALLED_PROVIDERS.iter().position(|name| *name == provider)
+    }
+
+    /// The limit for a call of `model`.
+    pub(crate) fn of(&self, model: &str) -> Option<std::time::Duration> {
+        self.0[Self::place(model)?].map(std::time::Duration::from_millis)
+    }
+}
+
 /// The host resolves context geometry into a shape shared by OpenCode and Claude Code.
 /// `derivation` records the rule and numeric inputs used to calculate the geometry.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1100,6 +1139,9 @@ pub struct TransformRequest {
     /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
     #[serde(skip_serializing_if = "is_default_memory_enabled")]
     pub memory_enabled: bool,
+    /// What the consumer's harness gives a whole request to each provider. It bounds the daemon's wait in a summarizer run that this pass or a wrapup from it fires, and no other model call: a sorting goes by the member of the `memory.capture.next` that starts it.
+    #[serde(skip)]
+    pub provider_timeouts: ProviderTimeouts,
     /// The module admits an automatic memory hint only when its normalized rank score meets `auto_search_score_threshold`.
     #[serde(
         default = "default_auto_search_score_threshold",
@@ -1312,6 +1354,8 @@ struct TransformRequestWire {
     auto_search_enabled: bool,
     #[serde(default = "default_memory_enabled")]
     memory_enabled: bool,
+    #[serde(default, rename = "provider_timeouts_ms")]
+    provider_timeouts: ProviderTimeouts,
     #[serde(default = "default_auto_search_score_threshold")]
     auto_search_score_threshold: f64,
     #[serde(default = "default_auto_search_min_prompt_chars")]
@@ -1428,6 +1472,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             effective_execute_threshold: wire.effective_execute_threshold,
             auto_search_enabled: wire.auto_search_enabled,
             memory_enabled: wire.memory_enabled,
+            provider_timeouts: wire.provider_timeouts,
             auto_search_score_threshold: wire.auto_search_score_threshold,
             auto_search_min_prompt_chars: wire.auto_search_min_prompt_chars,
             terse_text_compression_enabled: wire.terse_text_compression_enabled,
@@ -7813,6 +7858,17 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
+    // A run that a harness's limit ended says nothing of the chunk under another limit of that provider, since it can end otherwise there: such runs are forgotten. The runs that ended at the daemon's own limit stay, and so do the failures. This commit stands ahead of every read of the count in its pass.
+    (meta.history_summarizer.chunk_retry).take_if(|counted| {
+        let held = counted.held_short.iter_mut().flatten();
+        for (held, limit) in held.zip(req.provider_timeouts.0) {
+            if let Some((_, runs)) = held.take_if(|(at, _)| limit != Some(u64::from(*at))) {
+                counted.overruns = counted.overruns.saturating_sub(runs.into());
+            }
+        }
+        (counted.held_short).take_if(|held| held.iter().all(Option::is_none));
+        counted.failures == 0 && counted.overruns == 0
+    });
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=
@@ -17073,6 +17129,7 @@ pub(crate) mod tests {
             effective_execute_threshold: None,
             auto_search_enabled: true,
             memory_enabled: true,
+            provider_timeouts: ProviderTimeouts::default(),
             auto_search_score_threshold: DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
             auto_search_min_prompt_chars: 0,
             kind: "transform".to_string(),
@@ -19928,6 +19985,7 @@ pub(crate) mod tests {
                 chunk_head: None,
                 failures: 8,
                 overruns: 0,
+                held_short: None,
                 model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                     "prov/model".to_string()
                 ]),
@@ -39829,5 +39887,17 @@ pub(crate) mod tests {
             assert_eq!(results(&s, false), ["OUTPUT", "OUTPUT"], "{pass}");
         }
         assert_eq!(s.load_channel1_appends("ses").unwrap(), stored);
+    }
+
+    /// Each of the four providers has its own limit under its own name, and a model of another provider, or one that names none, has no limit.
+    #[test]
+    fn provider_timeouts_keep_each_providers_limit_under_its_name() {
+        let limits =
+            json!({"anthropic": 1, "openai": 2, "google": 3, "amazon-bedrock": 4, "mistral": 5});
+        let limits: ProviderTimeouts = serde_json::from_value(limits).unwrap();
+        let of = |model| limits.of(model).map(|limit| limit.as_millis());
+        let models = ["anthropic/m", "openai/m", "google/m", "amazon-bedrock/m"];
+        assert_eq!(models.map(of), [Some(1), Some(2), Some(3), Some(4)]);
+        assert_eq!(["mistral/m", "openai"].map(of), [None, None]);
     }
 }
