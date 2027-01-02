@@ -2988,23 +2988,29 @@ async fn a_fragment_is_on_its_way_until_its_write() {
     assert_eq!(queued(&dir), ["m0"]);
 }
 
-/// A project whose queue is full keeps what its route holds for a later pass, and the same pass queues what a route of
-/// another project holds. Seven projects are full and one has room, in three rounds, since a pass asks the routes in no
-/// fixed order. Fails for a pass that ends at the first full queue.
+/// A pass keeps what the route of each of seven full projects holds, and once a route of an eighth project with room holds
+/// the same message, a pass queues it there. The rounds are three, since a pass asks the routes in no fixed order. Fails for
+/// a pass that ends at the first full queue, and for one that lets go of what a full queue refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_queue_keeps_its_own_fragment_and_no_other_projects() {
     for round in 0..3 {
         let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-        let mut roots = vec![project];
-        for number in 1..8 {
-            let root = dir.path().join(format!("project-{number}"));
-            std::fs::create_dir(&root).unwrap();
-            bind(&handler, 7 + number, &root, "opencode", &[VAULT]);
-            roots.push(root);
-        }
-        let with_room = roots.pop().unwrap();
-        for root in &roots {
-            let key = kernel_routes::ProjectBinding::new(root).reader_key();
+        let bound_to = |number: u16| match number {
+            0 => project.clone(),
+            _ => {
+                let root = dir.path().join(format!("project-{number}"));
+                std::fs::create_dir(&root).unwrap();
+                bind(&handler, 7 + number, &root, "opencode", &[VAULT]);
+                root
+            }
+        };
+        let said = json!([assistant("m0", "say")]);
+        let shown = || {
+            let turn = [("u0", "ask"), ("m0", "step, say"), ("u1", "ask")];
+            shown_as("opencode", &turn)
+        };
+        for number in 0..7 {
+            let key = kernel_routes::ProjectBinding::new(&bound_to(number)).reader_key();
             let fill = format!(
                 "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<1024)
                  INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
@@ -3012,24 +3018,18 @@ async fn a_full_queue_keeps_its_own_fragment_and_no_other_projects() {
                 now_ms()
             );
             store.execute_tag_sql_for_test(&fill).unwrap();
+            offer_on(&handler, 7 + number, said.clone()).await;
         }
-        for route in 7..15 {
-            offer_on(&handler, route, json!([assistant("m0", "say")])).await;
-            assert_eq!(held(&handler, route), ["m0"]);
+        pass(&handler, shown()).await;
+        for route in 7..14 {
+            assert_eq!(held(&handler, route), ["m0"], "{round}: {route}");
         }
-        let shown = shown_as(
-            "opencode",
-            &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
-        );
-        pass(&handler, shown).await;
-        let of_the_last = store
-            .unprepared_in_queue(
-                &kernel_routes::ProjectBinding::new(&with_room).reader_key(),
-                "opencode",
-            )
-            .unwrap();
-        assert_eq!(held(&handler, 14), [""; 0], "{round}: {of_the_last:?}");
-        assert_eq!(queued(&dir).iter().filter(|id| *id == "m0").count(), 1);
+        bound_to(7);
+        offer_on(&handler, 14, said).await;
+        pass(&handler, shown()).await;
+        assert_eq!(held(&handler, 14), [""; 0], "{round}");
+        let stored = queued(&dir).into_iter().filter(|id| id == "m0");
+        assert_eq!(stored.count(), 1, "{round}");
     }
 }
 
