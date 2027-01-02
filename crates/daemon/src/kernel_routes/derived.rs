@@ -6,9 +6,7 @@
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use kernel::{
-    Disposition, Envelope, EventKind, KernelError, KernelStore, SourceClass, StoredDecision,
-};
+use kernel::{Disposition, Envelope, EventKind, KernelError, KernelStore, StoredDecision};
 use memory_store::erased_words::ErasedWords;
 use serde_json::{Value, json};
 
@@ -39,8 +37,8 @@ pub(super) struct Said {
 
 impl Said {
     /// Adds what the decision says, as another can quote it: its summary behind the label of a quotation, or each field of a
-    /// rejected approach. The words of the labels stand in every such record, and a date in those of one day. Answers its
-    /// rationale.
+    /// rejected approach. The words of the labels stand in every such record, a date in those of one day, and a short reason,
+    /// as "it is too slow", in many. Answers its rationale.
     fn says(&mut self, envelope: &Envelope<'_>, object_id: &str) -> Result<String, KernelError> {
         let content = envelope.decision_content(object_id)?;
         let stored =
@@ -48,7 +46,10 @@ impl Said {
         let said = unattributed(&stored.summary);
         if content.decision_kind == "REJECTED_APPROACH" {
             let fields = said.lines().filter_map(|line| line.split_once(": "));
-            let fields = fields.filter(|(label, _)| *label != "Expires at");
+            let fields = fields.filter(|(label, said)| match *label {
+                "Rejection reason" => said.split_whitespace().count() >= 8,
+                label => label != "Expires at",
+            });
             self.says.extend(fields.map(|(_, said)| said.to_owned()));
         } else {
             self.says.push(said.to_owned());
@@ -218,12 +219,7 @@ pub(crate) fn outdate(
             continue;
         }
         let prior = match envelope.subject_admission(&row.object_id) {
-            Ok(Some((prior, None)))
-                if prior.source_class != SourceClass::ExplicitUser
-                    && prior.disposition == Disposition::Active =>
-            {
-                prior
-            }
+            Ok(Some((prior, None))) if prior.disposition == Disposition::Active => prior,
             // No event of this policy can follow one of an earlier policy.
             Ok(_) | Err(KernelError::AdmissionPolicy) => continue,
             Err(error) => return Err(error),

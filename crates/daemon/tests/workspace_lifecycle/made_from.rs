@@ -328,17 +328,17 @@ async fn an_erase_names_what_quotes_the_memory_and_takes_it_where_it_is_told_to(
     );
 }
 
-/// What many records say alike makes none of them a quote of another: the labels and the expiry of a rejected approach, the
-/// label of what a user stated, a heading, and the reason that an agent gives for each. One that quotes the strategy or the
-/// reason of the erased record in what it says is named. Rejects a look for a summary as it is stored, and one for a reason in
-/// a reason.
+/// What many records say alike makes none of them a quote of another: the labels, the expiry and a short reason of a rejected
+/// approach, the label of what a user stated, a heading, and the reason that an agent gives for each. One that quotes the
+/// strategy or the reason of the erased record in what it says is named. Rejects a look for a summary as it is stored, and
+/// one for a reason in a reason.
 #[tokio::test]
 async fn an_erase_names_no_memory_for_the_words_that_many_memories_share() {
     let scene = Scene::start(None).await;
     const WHY: &str = "The user said so in the review of the release plan on Monday.";
     let rejected = |of: &str, strategy: &str| {
         format!(
-            "Trigger: {of}\nRejected strategy: {strategy}\nRejection reason: too slow\nExpires at: 1803686400000"
+            "Trigger: {of}\nRejected strategy: {strategy}\nRejection reason: it is far too slow\nExpires at: 1803686400000"
         )
     };
     let strategy = "squash the whole ledger history into one commit";
