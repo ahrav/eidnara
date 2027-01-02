@@ -66,6 +66,27 @@ function harness() {
 }
 
 describe("the source", () => {
+    // A sentence that a host handed in through the gateway's `capture` was never in a session of Pi or OpenCode, so the
+    // answer may not send its reader to either for the time. Rejects one closing line for every road. The minute is
+    // worked by hand from the date.
+    test("of a sentence that a host on the portable contract handed in sends nobody to a harness for its time", async () => {
+        const h = harness();
+        const session = `gw-${"1e".repeat(32)}`;
+        const said_at_ms = Date.UTC(2027, 0, 2, 10, 59, 55);
+        h.capture(1, { session, message: `part-${"7e".repeat(32)}`, said_at_ms });
+        const shown = await h.show(id(1));
+        expect(shown).toContain(`\n  session: ${session}\n`);
+        expect(shown).not.toContain("Pi in the session's file");
+        expect(shown).toEndWith(
+            "\nThis answer says no time of saying: a host on the portable contract handed this sentence in, and that host alone has it. The session and the message above are the gateway's digests of the host's own names. The host handed it in at 2027-01-02T10:59Z.",
+        );
+        // A second part under a used id has no time in its line, and a session of a harness keeps the line that it had.
+        h.capture(2, { session });
+        expect(await h.show(id(2))).toEndWith("digests of the host's own names.");
+        h.capture(3, { session: "gw-not-the-gateway's" });
+        expect(await h.show(id(3))).toEndWith(`\n${TIME}`);
+    });
+
     test("of a captured memory is said in words, and the session that asks is not named", async () => {
         const h = harness();
         h.capture(1);

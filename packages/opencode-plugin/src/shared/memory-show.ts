@@ -32,6 +32,11 @@ import { markableId } from "./memory-mark-command";
 
 const NOT_RECORDED = "not recorded";
 const MARKS_UNREAD = "Whether it is marked stale or disputed could not be read.";
+/**
+ * The session of a host on the portable contract, as the gateway names it to the daemon: `gw-` and a digest of the
+ * workspace, the principal and the host's own session name (`internal_session` in `crates/portable-gateway/src/identity.rs`).
+ */
+const HOST_SESSION = /^gw-[0-9a-f]{64}$/;
 const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
@@ -148,6 +153,22 @@ async function blockSentence(
     return 'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 }
 
+/**
+ * The line on the time. No session of Pi or OpenCode holds a sentence that a host on the portable contract handed in:
+ * that host has the time of saying, and the stored line the time of the hand-in, where capture stored one.
+ */
+function timeLine(row: ReadRow): string {
+    const line = captureRecordOf(row);
+    if (typeof line?.session !== "string" || !HOST_SESSION.test(line.session))
+        return "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.";
+    const at = line.said_at_ms;
+    const arrived =
+        typeof at === "number" && Number.isSafeInteger(at) && Math.abs(at) <= 8.64e15
+            ? ` The host handed it in at ${new Date(at).toISOString().slice(0, 16)}Z.`
+            : "";
+    return `This answer says no time of saying: a host on the portable contract handed this sentence in, and that host alone has it. The session and the message above are the gateway's digests of the host's own names.${arrived}`;
+}
+
 function contestLines({ result }: ListedMemory): string[] {
     const contest = result.source === "memory" ? result.contestedBy : undefined;
     if (contest === undefined) return [];
@@ -188,7 +209,7 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+              timeLine(memory.row),
           ]
         : [noMemoryText(projectRoot, markableId(objectId))];
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };
