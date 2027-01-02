@@ -802,7 +802,9 @@ impl SourceCapture {
                     let wait = budget.bounded_by(Instant::now() + WRITER_WAIT);
                     match CaptureJob::retire_document(store, &wait, history, &id, LEFT_THE_LIST) {
                         Ok(is_ended) => *ended += usize::from(is_ended),
-                        Err(KernelError::CorruptCanonicalRow) => *unsound += 1,
+                        Err(KernelError::CorruptCanonicalRow | KernelError::Conflict) => {
+                            *unsound += 1
+                        }
                         Err(error) => return Err(error),
                     }
                 }
@@ -810,7 +812,8 @@ impl SourceCapture {
             }
             walk.after = page.next;
         }
-        Ok(false)
+        // What was stored since an earlier call began this walk can stand behind its back.
+        Ok(walk.from != from)
     }
 
     /// Adds one committed memory-capture publish's capture decisions, one
@@ -1563,8 +1566,9 @@ impl CaptureJob {
             Ok(state.is_some_and(|state| state.object.invalidated_commit_seq.is_none()))
         };
         let mut has_ended = false;
-        let receipt = store.commit_within_budget(
+        let receipt = store.commit_with_cancellable_wait(
             budget,
+            || false,
             CommitIntent {
                 producer: PRODUCER.to_owned(),
                 operation_key: format!("source-document-retire:{digest}"),
@@ -1572,6 +1576,7 @@ impl CaptureJob {
                 actor: "repository".to_owned(),
                 cause: cause.to_owned(),
             },
+            false,
             |envelope| {
                 // A restore can give the id to another document.
                 store.require_incarnation(history)?;
@@ -1591,7 +1596,9 @@ impl CaptureJob {
         if !receipt?.replayed {
             return Ok(true);
         }
-        let (_, stands) = store.preview_within_budget(budget, |preview| is_live(preview))?;
+        let (_, stands) = store.preview_within_budget(budget, |preview| {
+            Ok(preview.incarnation() == history && is_live(preview)?)
+        })?;
         if stands {
             return Err(KernelError::CorruptCanonicalRow);
         }

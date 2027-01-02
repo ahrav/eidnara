@@ -4799,7 +4799,7 @@ async fn a_maintenance_pass_ends_a_document_off_the_list_in_every_project() {
     assert_eq!(pass(), (false, 0, 0));
 }
 
-/// Only a list that the user wrote ends a copy in a maintenance pass. A file that is gone, that cannot be read or parsed, that gives no object, that names no list, that is refused or whose list is refused, and one with a key twice or a key that Eidnara does not know ends none, each behind a list that the daemon has read and that leaves a live copy out. An `eidnara.json` counts where the `eidnara.jsonc` beside it stays gone for longer than a save has it aside. It rejects a pass that goes by that earlier list, one that takes any of these for the default list or for an empty one, one that reads a misspelled key as no word on the list, and one that takes the file beside at its first look.
+/// Only a list that the user wrote ends a copy in a maintenance pass. A file that is gone, that cannot be read or parsed, that gives no object, that names no list, that is refused or whose list is refused, and one with a key twice or a key that Eidnara does not know ends none, each behind a list that the daemon has read and that leaves a live copy out. An `eidnara.json` counts where the `eidnara.jsonc` beside it stays gone for longer than a save has it aside. It rejects a pass that goes by that earlier list, one that takes any of these for the default list or for an empty one, one that reads a misspelled key as no word on the list, and one that takes the file beside at its first look, also where it has read that file before.
 #[tokio::test]
 async fn only_a_list_that_the_user_wrote_ends_a_document_in_a_maintenance_pass() {
     let paths = ["ARCHITECTURE.md", "GUIDE.md"];
@@ -4844,6 +4844,9 @@ async fn only_a_list_that_the_user_wrote_ends_a_document_in_a_maintenance_pass()
         Some(r#"{ "project_docs": { "files": [] }, "project_doc": { "files": ["GUIDE.md"] } }"#),
         Some(r#"{ "project_docs": { "files": [] }, "source_capture": { "enabeld": false } }"#),
         Some(
+            r#"{ "project_docs": { "files": [] }, "command": { "a": { "template": "b", "temlpate": "c" } } }"#,
+        ),
+        Some(
             r#"{ "project_docs": { "files": [] }, "memory": { "auto_search": { "enabeld": 1 } } }"#,
         ),
         Some(r#"{ "project_docs": { "files": ["GUIDE.md"] }, "project_docs": { "files": [] } }"#),
@@ -4878,20 +4881,28 @@ async fn only_a_list_that_the_user_wrote_ends_a_document_in_a_maintenance_pass()
     let relative = std::ffi::OsStr::new("home");
     assert_eq!(cache.listed_documents(Some(relative), None), None);
 
-    // A save has the file aside as the daemon looks, its first look or a later one, and a file beside it lists nothing.
+    // A save has the file aside as the daemon looks, and a file beside it lists nothing. The daemon has read neither yet, the one or the other.
     let (aside, beside) = (file.with_extension("aside"), file.with_extension("json"));
     std::fs::write(&beside, r#"{ "project_docs": { "files": [] } }"#).unwrap();
+    let directory = std::fs::File::open(home.join("eidnara")).unwrap();
+    // The directory has changed just now, however long this test stood still since.
+    let ends_by = |save: Box<dyn FnOnce()>| {
+        let ahead = std::time::SystemTime::now() + Duration::from_secs(3_600);
+        directory.set_modified(ahead).unwrap();
+        crate::config::SAVE_ENDS.set(Some(save));
+    };
     for mut cache in [ConfigCache::default(), cache] {
-        std::fs::rename(&file, &aside).unwrap();
-        let (from, to) = (aside.clone(), file.clone());
-        let saved = move || std::fs::rename(from, to).unwrap();
-        crate::config::SAVE_ENDS.set(Some(Box::new(saved)));
-        let read = cache.listed_documents(Some(under), None);
-        assert_eq!(read, list_of(&["GUIDE.md"]));
-        std::fs::remove_file(&file).unwrap();
-        crate::config::SAVE_ENDS.set(Some(Box::new(|| ())));
-        assert_eq!(cache.listed_documents(Some(under), None), list_of(&[]));
-        std::fs::write(&file, written).unwrap();
+        for _ in 0..2 {
+            std::fs::rename(&file, &aside).unwrap();
+            let (from, to) = (aside.clone(), file.clone());
+            ends_by(Box::new(move || std::fs::rename(from, to).unwrap()));
+            let read = cache.listed_documents(Some(under), None);
+            assert_eq!(read, list_of(&["GUIDE.md"]));
+            std::fs::remove_file(&file).unwrap();
+            ends_by(Box::new(|| ()));
+            assert_eq!(cache.listed_documents(Some(under), None), list_of(&[]));
+            std::fs::write(&file, written).unwrap();
+        }
     }
 }
 
@@ -4942,26 +4953,15 @@ async fn a_list_that_grows_ahead_of_an_end_keeps_the_copy() {
     assert_eq!(capture.end_unlisted(&store, &listed, &|| true), Ok(true));
     assert_eq!(left(), (1, tip + 2), "no end behind a shutdown");
 
-    // The writer is held for longer than an end waits for it, and the list names every document by then.
-    let (holds, held) = mpsc::channel();
-    let (frees, freed) = mpsc::channel::<()>();
-    let beside = Arc::clone(&store);
-    let writer = std::thread::spawn(move || {
-        beside.commit(kernel_route_fixtures::intent("holds"), |_| {
-            holds.send(()).unwrap();
-            let _ = freed.recv_timeout(Duration::from_secs(20));
-            Ok(String::new())
-        })
-    });
-    held.recv().unwrap();
+    // Another connection writes for longer than an end waits for it.
+    let kernel_db = project.parent().unwrap().join("kernel/kernel.sqlite");
+    let other = rusqlite::Connection::open(kernel_db).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
     assert_eq!(capture.end_unlisted(&store, &listed, &|| false), Ok(true));
-    frees
-        .send(())
-        .expect("the pass gave up ahead of the writer");
-    writer.join().unwrap().unwrap();
-    assert_eq!(left(), (1, tip + 3));
+    other.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(left(), (1, tip + 2));
     assert_eq!(capture.end_unlisted(&store, &listed, &|| false), Ok(true));
-    assert_eq!(left(), (0, tip + 4));
+    assert_eq!(left(), (0, tip + 3));
 }
 
 /// Between a pass's choice of a row and its end, a session ends the row, or puts a newer revision in its place while a memory cites the old text. The pass leaves the row as the session left it, with the text that the newer revision left standing, and writes nothing. A session that finds a row ended by a pass counts no end of its own. It rejects an end by the id alone, which takes that text once the memory is gone, and a commit that says of an end that was none.
@@ -5077,7 +5077,15 @@ async fn a_walk_goes_on_behind_the_page_it_stopped_at() {
     };
     // Each call asks at its start and ahead of each page: the first one stops ahead of the second page.
     assert_eq!(ends_by(&["GUIDE.md"], 3), (true, 3));
-    assert_eq!(ends_by(&["GUIDE.md"], 0), (false, 2));
+    // A commit behind the walk's start can stand ahead of its place, so more is left at its end.
+    store
+        .commit(
+            kernel_route_fixtures::intent("moves"),
+            |_| Ok(String::new()),
+        )
+        .unwrap();
+    assert_eq!(ends_by(&["GUIDE.md"], 0), (true, 2));
+    assert_eq!(ends_by(&["GUIDE.md"], 0), (false, 3));
     assert_eq!(ends_by(&["GUIDE.md"], 0), (false, 1));
 
     publish_under(&store, &project, "harness-capture", &named("own", 260));
@@ -5088,7 +5096,7 @@ async fn a_walk_goes_on_behind_the_page_it_stopped_at() {
     assert_eq!(captured_paths(&store), left);
 }
 
-/// A row that the Kernel cannot read, and one whose receipt says that it ended while it stands, stay and are told once for a list and a tip, and the copies of other projects beside them end. A pass that stops within a page goes on behind the last row that it looked at. It rejects a pass that one such row ends, one that counts a repeated receipt as an end, and one that begins the page anew.
+/// A row that the Kernel cannot read, and one whose end has a receipt already, stay and are told once for a list and a tip, and the copies of other projects beside them end. A pass that stops within a page goes on behind the last row that it looked at. It rejects a pass that one such row ends, one that counts a repeated receipt as an end, and one that begins the page anew.
 #[tokio::test]
 async fn a_row_that_fails_its_checks_holds_no_other_copy_back() {
     let stops = |at: u32| {
@@ -5121,20 +5129,23 @@ async fn a_row_that_fails_its_checks_holds_no_other_copy_back() {
     let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
     let broken = "UPDATE observations SET observation_payload=x'00' WHERE object_id=?1";
     assert_eq!(kernel_db.execute(broken, [ids[4]]), Ok(1));
-    let digest = kernel::source_identity::identity_digest(ids[1].as_bytes());
-    let told = kernel::CommitIntent {
-        producer: source_capture::PRODUCER.to_owned(),
-        operation_key: format!("source-document-retire:{digest}"),
-        request_digest: digest,
-        actor: "repository".to_owned(),
-        cause: "an end that was none".to_owned(),
-    };
-    store.commit(told, |_| Ok(String::new())).unwrap();
+    // A receipt of an end that was none, and one under the same key for another request.
+    for (id, another) in [(ids[1], None), (ids[2], Some("2".repeat(64)))] {
+        let digest = kernel::source_identity::identity_digest(id.as_bytes());
+        let told = kernel::CommitIntent {
+            producer: source_capture::PRODUCER.to_owned(),
+            operation_key: format!("source-document-retire:{digest}"),
+            request_digest: another.unwrap_or(digest),
+            actor: "repository".to_owned(),
+            cause: "an end that was none".to_owned(),
+        };
+        store.commit(told, |_| Ok(String::new())).unwrap();
+    }
     // Asked at the start, ahead of the page and ahead of each end: the fifth time is behind the row with the receipt.
     assert_eq!(pass(5), (Ok(true), 1, 2));
-    assert_eq!(pass(0), (Ok(false), 2, 1), "the rows behind it alone");
-    // The tip has moved by the ends, so the next pass walks once more, and the one behind it does not.
-    assert_eq!(pass(0), (Ok(false), 0, 2));
+    assert_eq!(pass(0), (Ok(true), 1, 2), "the rows behind it alone");
+    // The tip has moved since that walk began, so the next pass walks once more, and the one behind it does not.
+    assert_eq!(pass(0), (Ok(false), 0, 3));
     assert_eq!(pass(0), (Ok(false), 0, 0));
 }
 

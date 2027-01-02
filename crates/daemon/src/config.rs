@@ -891,6 +891,18 @@ struct KeptList {
 /// How long the file of a held document that turns memory or the review off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
+/// Whether a file came into the directory of `path` or went from it within the time that a save can have one aside.
+fn has_just_changed(path: &Path) -> bool {
+    let changed = path
+        .parent()
+        .map(fs::metadata)
+        .and_then(|found| found.ok()?.modified().ok());
+    // A time ahead of the clock tells nothing, and neither does none.
+    changed
+        .and_then(|at| at.elapsed().ok())
+        .is_none_or(|age| age < REMOVAL_WAIT)
+}
+
 /// Waits for as long as a save can have a file aside.
 fn wait_out_a_save() {
     #[cfg(test)]
@@ -1454,10 +1466,10 @@ impl ConfigCache {
             ConfigKey::ProjectDocsFiles.tier_class(),
             TierClass::UserOnly
         ));
-        let before = self.user.path.clone();
         let mut tier = self.user_tier(xdg_config_home, home);
-        // A save can have the `.jsonc` aside for an instant, and the `.json` beside it answers then.
-        if self.user.path != before && self.user.path.extension() == Some("json".as_ref()) {
+        // A save can have the `.jsonc` aside for an instant, and the `.json` beside it answers then. The directory tells by its time that a file was moved.
+        if self.user.path.extension() == Some("json".as_ref()) && has_just_changed(&self.user.path)
+        {
             wait_out_a_save();
             tier = self.user_tier(xdg_config_home, home);
         }
@@ -3594,7 +3606,10 @@ fn fits_schema(value: &Value, schema: &Value) -> bool {
     let mut entries = value.as_object().into_iter().flatten();
     entries.all(|(key, value)| match schema["properties"].get(key) {
         Some(schema) => fits_schema(value, schema),
-        None => schema["additionalProperties"] != false,
+        None => match &schema["additionalProperties"] {
+            Value::Bool(false) => false,
+            other => fits_schema(value, other),
+        },
     })
 }
 
