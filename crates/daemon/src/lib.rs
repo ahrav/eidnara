@@ -17656,6 +17656,7 @@ impl HandlerCore {
                     self.handle_kernel_project_export(entry, request, true)
                         .await
                 }
+                "kernel.project.import" => self.handle_kernel_project_import(entry, request).await,
                 "kernel.commit" => {
                     self.handle_kernel_commit(channel, request, entry.runner)
                         .await

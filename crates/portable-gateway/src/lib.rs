@@ -267,7 +267,7 @@ pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, is_listed_name, unmapped_root};
-pub use import::{Imported, WorkspaceImport};
+pub use import::{Applied, ImportOrder, Imported, Stopped, Unlike, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;

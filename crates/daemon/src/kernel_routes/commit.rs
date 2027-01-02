@@ -548,6 +548,9 @@ struct CommitPlan {
     source_kind: String,
     classes: (SourceClass, TaintClass),
     project: ProjectBinding,
+    /// Whether an operator's import makes the commit ([`commit_ordered`]): its route names no principal, and `project`
+    /// names the person whose name the order's map gives the rows.
+    is_ordered: bool,
     deadline: Duration,
     /// The caller as a dispute row records it: the derived classes and the
     /// reporting session, which names the serving record the row links. Each
@@ -779,9 +782,10 @@ enum RowChange {
 
 /// Refuses a change of a row that [`ProjectBinding::may_change`] withholds from the route: every reader of the project
 /// is served it. Two changes are excepted, a rewrite of a row of the memory tool's own lineage and the person's own
-/// mark. The lineage and the taint are a caller's words, so this keeps an agent from a mistake and is no boundary.
+/// mark. The lineage and the taint are a caller's words, so this keeps an agent from a mistake and is no boundary. A
+/// commit of an operator's import is of a route that names no principal, which changes every row of the project.
 fn refuse_changing_the_projects_row(
-    project: &ProjectBinding,
+    plan: &CommitPlan,
     state: &ObjectState,
     change: RowChange,
 ) -> Result<(), KernelError> {
@@ -791,7 +795,7 @@ fn refuse_changing_the_projects_row(
         }
         RowChange::Mark(reporter_taint) => reporter_taint == TaintClass::UserInferred,
     };
-    if excepted || project.may_change(state.scope_id.as_deref()) {
+    if excepted || plan.is_ordered || plan.project.may_change(state.scope_id.as_deref()) {
         Ok(())
     } else {
         Err(KernelError::AdmissionPolicy)
@@ -1103,7 +1107,7 @@ fn disposition_request(
             scoped_object_state(envelope, filter, &member)?;
         }
     }
-    refuse_changing_the_projects_row(&plan.project, &state, RowChange::Mark(reporter_taint))?;
+    refuse_changing_the_projects_row(plan, &state, RowChange::Mark(reporter_taint))?;
     if let Some(evidence_id) = evidence_id {
         require_visible_evidence(envelope, filter, evidence_id)?;
     }
@@ -1353,7 +1357,7 @@ fn apply(
                 )?;
                 let predecessor = caller_target(envelope, filter, replaced_object_id)?;
                 refuse_rewriting_user_authority(envelope, replaced_object_id)?;
-                refuse_changing_the_projects_row(&plan.project, &predecessor, RowChange::Rewrite)?;
+                refuse_changing_the_projects_row(plan, &predecessor, RowChange::Rewrite)?;
                 // The recorder alone writes the rows of a failure lineage:
                 // it finds a command's record as the newest row there and
                 // orders runs by the rationale it wrote, so a caller's
@@ -1434,7 +1438,7 @@ fn apply(
             Operation::RetireDecision { object_id } => {
                 let target = caller_target(envelope, filter, object_id)?;
                 refuse_rewriting_user_authority(envelope, object_id)?;
-                refuse_changing_the_projects_row(&plan.project, &target, RowChange::Rewrite)?;
+                refuse_changing_the_projects_row(plan, &target, RowChange::Rewrite)?;
                 envelope.retire_decision(object_id)?;
                 result.touched.push(object_id.clone());
             }
@@ -1664,7 +1668,7 @@ impl HandlerCore {
         let named_root = (request.get("project_root").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let (scope, mut parsed) = match self.commit_request(channel, request) {
+        let (scope, parsed) = match self.commit_request(channel, request) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -1729,36 +1733,55 @@ impl HandlerCore {
         if is_order && scope.project.root().as_os_str() != named_root.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
-        let classes = match resolve_classes(
+        let is_preview = parsed.preview;
+        match CommitPlan::of(parsed, scope.project, scope.harness, session_id) {
+            Ok(plan) => {
+                self.commit_planned(scope.store, plan, is_preview, runner)
+                    .await
+            }
+            Err(Some(reason)) => state_only(KernelOutcome::invalid(reason)),
+            Err(None) => crate::invalid_params_error(format!(
+                "{OPERATION} intent.operation_key must not be blank"
+            )),
+        }
+    }
+}
+
+impl CommitPlan {
+    /// The plan of the parsed commit for `project`, as the route of `harness` and the session `session_id` report it;
+    /// or why no transaction runs for it: the reason, and none for an operation key that is blank.
+    fn of(
+        mut parsed: CommitRequest,
+        project: ProjectBinding,
+        harness: String,
+        session_id: String,
+    ) -> Result<Self, Option<InvalidReason>> {
+        let classes = resolve_classes(
             &parsed.source_kind,
             parsed.asserted_source_class.as_deref(),
             parsed.asserted_taint_class.as_deref(),
-        ) {
-            Ok(classes) => classes,
-            Err(reason) => return state_only(KernelOutcome::invalid(reason)),
-        };
+        )?;
         // The preview and the commit refuse malformed evidence by the same
         // name, before any transaction runs.
         for operation in &mut parsed.operations {
-            if let Err(reason) = operation.validate(classes.1) {
-                return state_only(KernelOutcome::invalid(reason));
-            }
+            operation.validate(classes.1)?;
         }
+        let is_order = parsed
+            .operations
+            .first()
+            .and_then(Operation::order)
+            .is_some();
         let family = if is_order {
             OPERATOR_FAMILY
         } else {
             RECEIPT_FAMILY
         };
-        let Some(intent) = parsed.intent.into_intent(&scope.project, family) else {
-            return crate::invalid_params_error(format!(
-                "{OPERATION} intent.operation_key must not be blank"
-            ));
-        };
+        let intent = (parsed.intent.into_intent(&project, family)).ok_or(None::<InvalidReason>)?;
         let deadline = parsed
             .deadline_ms
             .map_or(DEFAULT_DEADLINE, Duration::from_millis)
             .min(MAX_DEADLINE);
-        let plan = CommitPlan {
+        Ok(Self {
             intent,
             tokens: parsed.tokens,
             operations: parsed.operations,
@@ -1768,15 +1791,63 @@ impl HandlerCore {
                 source_class: classes.0,
                 taint_class: classes.1,
                 event_payload: None,
-                project_digest: scope.project.digest().to_string(),
-                harness: scope.harness,
+                project_digest: project.digest().to_string(),
+                harness,
                 session_id,
             },
-            project: scope.project,
+            project,
+            is_ordered: false,
             deadline,
-        };
-        let store = scope.store;
-        if parsed.preview {
+        })
+    }
+}
+
+/// One commit of an operator's import (`kernel.project.import`): `members` are those of a `kernel.commit`, and the
+/// answer is that method's, its state among its members. `project` names the person whose name the order's map gives
+/// the commit's rows, and nobody where it gives none; the order's route names no principal, so the commit changes a row
+/// of the project as a commit of such a route does.
+pub(super) fn commit_ordered(
+    store: &KernelStore,
+    project: ProjectBinding,
+    (harness, session_id): (&str, &str),
+    members: Value,
+    budget: &SharedBudget,
+) -> Value {
+    let parsed = serde_json::from_value(members).map_err(|_| Some(InvalidReason::InvalidInput));
+    let plan = parsed.and_then(|parsed| {
+        let (harness, session_id) = (harness.to_owned(), session_id.to_owned());
+        let plan = CommitPlan::of(parsed, project, harness, session_id)?;
+        let is_ordered = true;
+        Ok(CommitPlan { is_ordered, ..plan })
+    });
+    let receipt = match plan {
+        Ok(plan) => run(store, &plan, budget),
+        Err(reason) => {
+            let reason = reason.unwrap_or(InvalidReason::InvalidInput);
+            return json!({"state": KernelOutcome::invalid(reason)});
+        }
+    };
+    match receipt {
+        Ok(receipt) => {
+            let result = serde_json::from_str(&receipt.result).unwrap_or_default();
+            let mut answer = members_of(&receipt, result, None);
+            answer["state"] = json!(KernelOutcome::Available);
+            answer
+        }
+        Err(failure) => json!({"state": KernelOutcome::from(failure)}),
+    }
+}
+
+impl HandlerCore {
+    /// Previews the plan of a commit or runs it, and answers it.
+    async fn commit_planned(
+        &self,
+        store: Arc<KernelStore>,
+        plan: CommitPlan,
+        is_preview: bool,
+        runner: &dyn UnitRunner,
+    ) -> PreparedOutcome {
+        if is_preview {
             if !plan.tokens.is_empty() {
                 return crate::invalid_params_error(format!(
                     "{OPERATION} preview checks no tokens; send none"
@@ -1862,6 +1933,14 @@ fn commit_response(
     if is_reference && result.reference.is_none() {
         return state_only(KernelOutcome::invalid(InvalidReason::OperationKeyReused));
     }
+    kernel_response(
+        &KernelOutcome::Available,
+        members_of(&receipt, result, settled),
+    )
+}
+
+/// The members of the answer to a commit that stands, beside its state.
+fn members_of(receipt: &CommitReceipt, result: CommitResult, settled: Settled) -> Value {
     let tokens: Vec<Value> = result
         .touched
         .iter()
@@ -1882,7 +1961,7 @@ fn commit_response(
     if let Some((member, value)) = settled {
         body[member] = value;
     }
-    kernel_response(&KernelOutcome::Available, body)
+    body
 }
 
 /// `reject_capture` records `EventKind::ExplicitReject` on capture decision

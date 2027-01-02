@@ -5,6 +5,7 @@
 //! in a rebuilt search family, in a copy of the data home and in another workspace (issue #2025), and what an erase and
 //! a project's delete do with the source message that an erased record cited (issue #2286). `pages` holds what a workspace
 //! past one file is answered in pages (`kernel.project.export_page`, Section 7.25), and the hand-over of its files.
+//! `order` holds what the daemon does with an order of an operator's import (`kernel.project.import`, Section 7.26).
 //!
 //! These are not the daemon's own lifecycle tests (`lifecycle_cli.rs`, `lifecycle_status_query.rs`). Two daemons
 //! serve them: the fixture daemon in a process of its own, with a gateway process or the operator's command beside it,
@@ -44,6 +45,8 @@ mod import;
 mod isolation;
 #[path = "workspace_lifecycle/memory_log.rs"]
 mod memory_log;
+#[path = "workspace_lifecycle/order.rs"]
+mod order;
 #[path = "workspace_lifecycle/pages.rs"]
 mod pages;
 #[path = "workspace_lifecycle/projection.rs"]

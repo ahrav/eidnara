@@ -480,15 +480,14 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 }
 
 /// A host that refuses the second page four times is asked for four first pages and no more: the export ends with the
-/// line that says so and leaves the directory as it was, and the import ends with its own. Behind three refusals the
+/// line that says so and leaves the directory as it was. Behind three refusals the
 /// export writes the file of the fourth reading alone, as one file where one holds it, each reading with a first row
-/// and a `snapshot` of its own, and an import whose first reading showed its one line sends that line where the second
-/// does not. The first page is asked with two empty strings, and a second page behind the first one's last row and
+/// and a `snapshot` of its own. The first page is asked with two empty strings, and a second page behind the first one's last row and
 /// under its `snapshot`; one that fails with another word, one of another `snapshot`, one that holds no row or the row
 /// ahead of it again, pages that end with one row twice, a `next` that is no string or not the page's last row, and a
 /// row with a `null` in a person's place each end the command with nothing written, and so do an export's pages that
 /// give one second id twice or a correction ahead of the row that it replaces. A workspace that is open at
-/// the second reading is told to be archived, an archived target ends the import at its first page, a file that stands
+/// the second reading is told to be archived, a file that stands
 /// at the place ends the export ahead of its first, the list of a set that was read behind a refusal names the state
 /// of that reading, a set whose list cannot be taken back keeps its files, one file behind the pages whose line
 /// cannot be printed is taken back, two pages of one state that count apart or stand under two archives and an
@@ -569,12 +568,6 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         (asked(), names(scratch.path())),
         (places.clone(), empty.clone())
     );
-    let file = scratch.path().join("file");
-    std::fs::write(&file, whole(&[line(&id(1), 1, "", "live", "")])).unwrap();
-    script(&open, &conflict);
-    let again = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
-    assert_eq!(import_in(&root, &file, &[]), said(again));
-    assert_eq!(asked(), places);
     script(&archived, &last(4, &archived));
     let (status, stdout, _) = export_in(&root, &to);
     let told = r#"{"records":2,"revisions":2,"retired":2,"kept_for_one_person":2,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
@@ -586,17 +579,6 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         (places, whole(&fourth))
     );
 
-    queue(vec![first(1, &open), conflict.clone(), page(&[], &open, 2)]);
-    assert_eq!(import_in(&root, &file, &[]).0, 1);
-    let requests = taken();
-    let methods = requests.iter().map(|request| request["method"].as_str());
-    let sent = [METHOD, METHOD, METHOD, "kernel.commit"].map(Some);
-    assert_eq!(methods.collect::<Vec<_>>(), sent);
-    assert_eq!(
-        requests[3]["operations"][0]["spec"]["object_id"],
-        json!(id(1))
-    );
-
     let busy = json!({"state": {"kind": "unavailable", "reason": "store_busy"}});
     let astray = |archive: &Value| {
         let [mut numbered, mut elsewhere] = [first(1, archive), first(1, archive)];
@@ -604,7 +586,7 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         let mut nobodys = last(1, archive);
         nobodys["rows"][0]["own"] = Value::Null;
         // A page behind a `next` that holds no row, and one that holds the row ahead of it again. Pages that end with
-        // one row twice turn back, with rows among them that the import's file does not name.
+        // one row twice turn back.
         let again = page(&[id(1), "second".to_owned()], archive, 1);
         let turn = |id: &str| {
             let mut turn = page(&[id.to_owned()], archive, 1);
@@ -625,7 +607,7 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
             .into_iter()
             .chain(unrecognized)
     };
-    let (other, stand) = (scratch.path().join("other"), ["file", "memories"]);
+    let (other, stand) = (scratch.path().join("other"), ["memories"]);
     for (pages, word) in astray(&archived) {
         let asks = pages.len();
         queue(pages);
@@ -635,12 +617,6 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
             (asked().len(), names(scratch.path())),
             (asks, stand.map(str::to_owned).to_vec())
         );
-    }
-    for (pages, word) in astray(&open) {
-        let asks = pages.len();
-        queue(pages);
-        let ended = said(&format!("import refused with {word}; nothing was written"));
-        assert_eq!((import_in(&root, &file, &[]), asked().len()), (ended, asks));
     }
     // No export's pages give one second id under two rows, or a correction ahead of the row that it replaces.
     let mut shared = last(1, &archived);
@@ -666,14 +642,7 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
             (2, stand.map(str::to_owned).to_vec())
         );
     }
-    // An archived target ends the import at its first page, and a file that stands at the export's place ends the
-    // export ahead of its first.
-    queue(vec![first(1, &archived)]);
-    let archived_target = refused("import refused: the workspace is archived");
-    assert_eq!(
-        (import_in(&root, &file, &[]), asked().len()),
-        (archived_target, 1)
-    );
+    // A file that stands at the export's place ends the export ahead of its first page.
     assert_eq!(
         (export_in(&root, &to), asked().len()),
         (refused("the file exists"), 0)
@@ -732,8 +701,8 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     });
     let remains = "export refused with line_not_printed; a file of this export may remain at the place that --to names or beside it: delete it";
     assert_eq!(said.await, Err(remains.to_owned()));
-    let stay = ["file", "kept", "kept.1", "kept.2", "memories"];
-    assert_eq!(names(scratch.path())[..5], stay);
+    let stay = ["kept", "kept.1", "kept.2", "memories"];
+    assert_eq!(names(scratch.path())[..4], stay);
     // The line of one file behind the pages cannot be printed either: that file is taken back.
     queue(vec![first(1, &archived), last(1, &archived)]);
     let one = portable_gateway::WorkspaceExport {

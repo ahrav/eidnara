@@ -704,7 +704,7 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
 /// person's name where the file was written, up to its first `=`, and the name that the person has here, and
 /// `--drop-unnamed-authors`, which takes no value and stands where a name can. Behind a name it is that name's value left
-/// out, as each name is. The operator is asked for as by [`parse_export`], and is sent nowhere.
+/// out, as each name is. The operator is asked for as by [`parse_export`].
 fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
     let names = ["--workspace", "--directory", "--operator", "--from"];
     let drop = "--drop-unnamed-authors";
@@ -738,6 +738,7 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
     Ok(portable_gateway::WorkspaceImport {
         workspace,
         directory,
+        operator,
         from: PathBuf::from(required(from, "--from")?),
         principals,
         drops_unnamed_authors: !drops.is_empty(),
@@ -1460,11 +1461,10 @@ usage: eidnara-host <command>
        only where --principal names the new person)
       (is refused where a line of a memory of the workspace that the workspace does not show has an author
        whom no --principal names; --drop-unnamed-authors stores such a line with no author, and stops at one
-       that an earlier import stored under a name; a correction of such a memory whose lineage is not
-       eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
+       that an earlier import stored under a name; authors_dropped counts each line that stands with no
        author though the file gives it one)
-      (a line that the workspace shows live with an author is corrected or retired only where --principal
-       names its author)
+      (a memory that stands live with an author is corrected or retired only where --principal names
+       its author)
       (given the list of an export of several files, stores the memories of all of them)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]

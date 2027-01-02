@@ -156,9 +156,20 @@ pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
     }
 }
 
-/// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are
-/// not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line of the same
-/// record.
+/// Whether `row` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are not blank,
+/// a revision from 0 and a term in the place of each person.
+pub(crate) fn is_line(row: &Revision) -> bool {
+    let ids = [&row.object_id, &row.decision_id];
+    let words = [&row.lineage, &row.category];
+    row.revision >= 0
+        && SOURCE_KINDS.contains(&row.source_kind.as_str())
+        && ["normal", "sensitive"].contains(&row.sensitivity.as_str())
+        && ids.iter().chain(&words).all(|word| !word.trim().is_empty())
+        && (row.own.iter().chain(&row.author)).all(|term| is_term(term, "principal:"))
+}
+
+/// Whether each of `revisions` is a line as [`is_line`] says, with ids that no other holds, and each corrected one alone
+/// is replaced, once, by a later line of the same record.
 pub(crate) fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
@@ -173,14 +184,8 @@ pub(crate) fn are_records(revisions: &[Revision]) -> bool {
         if row.state == RevisionState::Corrected {
             corrected.insert(&row.object_id, row);
         }
-        let ids = [&row.object_id, &row.decision_id];
-        let words = [&row.lineage, &row.category];
         follows
-            && row.revision >= 0
-            && SOURCE_KINDS.contains(&row.source_kind.as_str())
-            && ["normal", "sensitive"].contains(&row.sensitivity.as_str())
-            && ids.iter().chain(&words).all(|word| !word.trim().is_empty())
-            && (row.own.iter().chain(&row.author)).all(|term| is_term(term, "principal:"))
+            && is_line(row)
             && keys.insert(&row.object_id)
             && second_ids.insert(&row.decision_id)
     });

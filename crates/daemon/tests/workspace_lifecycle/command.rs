@@ -4,7 +4,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -1072,8 +1071,6 @@ pub struct Scripted {
     /// request waits for its answer.
     pub queue: Arc<Mutex<VecDeque<Value>>>,
     pub wait: Arc<Mutex<Duration>>,
-    /// Whether a route that names a person is refused.
-    pub refuses_persons: Arc<AtomicBool>,
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
     pub unshown: Arc<Mutex<usize>>,
@@ -1087,7 +1084,6 @@ impl Scripted {
             queue: Arc::default(),
             wait: Arc::default(),
             unshown: Arc::default(),
-            refuses_persons: Arc::default(),
             requests: Arc::default(),
             routes: Arc::default(),
         }
@@ -1146,12 +1142,6 @@ impl HostHandler for Scripted {
 
     async fn bind(&self, _: RouteHandle, _: RouteTarget, identity: RouteIdentity) -> BindOutcome {
         self.routes.lock().unwrap().push(identity.harness);
-        if identity.principal.is_some() && self.refuses_persons.load(Ordering::SeqCst) {
-            return BindOutcome::Reject {
-                code: "zebrine".to_owned(),
-                message: "zebrine-key is not taken".to_owned(),
-            };
-        }
         *self.unshown.lock().unwrap() += 1;
         BindOutcome::Accept
     }

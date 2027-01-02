@@ -4,7 +4,7 @@
 //!
 //! `docs/host-wire-protocol.md` states the two methods, what a record is and each reason in Sections 7.23 and 7.25.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kernel::applicability::EvalBudget;
 use kernel::{
@@ -156,6 +156,95 @@ fn own_term(envelope: &Envelope<'_>, scope_id: &str) -> Result<Option<String>, K
     Ok(own)
 }
 
+/// The revision at the place `at` of `revisions`, those of `project`, as a hand-over carries it: at the class that a read
+/// serves it at, and behind the revision at the place `before`.
+fn shown(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    revisions: &[ProjectRevision],
+    at: usize,
+    (class, before): (Sensitivity, Option<usize>),
+) -> Result<Revision, KernelError> {
+    let ProjectRevision {
+        object,
+        decision_id,
+        scope_id,
+        ..
+    } = revisions[at].clone();
+    let content = envelope.decision_content(&object.object_id)?;
+    let (category, [summary, rationale], author) =
+        shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
+    let row = Revision {
+        object_id: object.object_id,
+        decision_id,
+        replaces: before.map(|before| revisions[before].object.object_id.clone()),
+        revision: object.source_revision,
+        lineage: object.source_id,
+        source_kind: object.source_kind,
+        category,
+        sensitivity: class.as_str().to_owned(),
+        summary,
+        rationale,
+        state: match (object.invalidated_commit_seq, object.superseded_by) {
+            (None, _) => RevisionState::Live,
+            (_, Some(_)) => RevisionState::Corrected,
+            (_, None) => RevisionState::Retired,
+        },
+        own: own_term(envelope, &scope_id)?,
+        author: author.map(|name| principal_term(&name)),
+    };
+    // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote.
+    let of = project.scope_id();
+    if (row.own.as_ref()).map_or(of.clone(), |own| format!("{of}:{own}")) != scope_id {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
+    Ok(row)
+}
+
+/// For an import: the revisions of `project` under one of `ids` that a hand-over carries, whoever they are kept for, and
+/// those of `ids` under which a live revision with an author stands that it leaves out, as one that a mark hides. A
+/// record with no revision under one of `ids` is not judged, and no text of it is read. `budget` is asked ahead of each
+/// record that is.
+pub(super) fn standing(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    ids: &HashSet<&str>,
+    budget: &EvalBudget,
+) -> Result<(Vec<Revision>, HashSet<String>), KernelError> {
+    let mut revisions = envelope.project_revisions(project.scope(), MEMORY_DOMAIN_ID)?;
+    revisions.retain(|row| Identity::of_attestation(&row.object.object_id).is_none());
+    let is_named = |at: usize| ids.contains(revisions[at].object.object_id.as_str());
+    let (mut held, mut hidden) = (Vec::new(), HashSet::new());
+    for record in records(&revisions) {
+        if !record.iter().any(|&at| is_named(at)) {
+            continue;
+        }
+        if budget.is_exhausted() {
+            return Err(KernelError::Deadline);
+        }
+        let rows: Vec<&ProjectRevision> = record.iter().map(|&at| &revisions[at]).collect();
+        let classes = judge(envelope, &rows)?.ok();
+        for (nth, &at) in record.iter().enumerate().filter(|(_, at)| is_named(**at)) {
+            let object = &revisions[at].object;
+            if let Some(classes) = &classes {
+                let before = nth.checked_sub(1).map(|before| record[before]);
+                held.push(shown(
+                    envelope,
+                    project,
+                    &revisions,
+                    at,
+                    (classes[nth], before),
+                )?);
+            } else if object.invalidated_commit_seq.is_none() {
+                let content = envelope.decision_content(&object.object_id)?;
+                let (.., author) = shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
+                hidden.extend(author.map(|_| object.object_id.clone()));
+            }
+        }
+    }
+    Ok((held, hidden))
+}
+
 /// The members of an answer of `project`. With no `page` it is the whole answer of `kernel.project.export`: the carried
 /// revisions in the order of their commits, each text as a page of `kernel.read` serves it, and the count of the records
 /// left out; or `over`, the bound of a page that the revisions pass. With `page` it is the first page, or the one that
@@ -221,39 +310,7 @@ fn carried(
         if budget.is_exhausted() {
             return Err(KernelError::Deadline);
         }
-        let ProjectRevision {
-            object,
-            decision_id,
-            scope_id,
-            ..
-        } = revisions[at].clone();
-        let content = envelope.decision_content(&object.object_id)?;
-        let (category, [summary, rationale], author) =
-            shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
-        let row = Revision {
-            object_id: object.object_id,
-            decision_id,
-            replaces: before.map(|before| revisions[before].object.object_id.clone()),
-            revision: object.source_revision,
-            lineage: object.source_id,
-            source_kind: object.source_kind,
-            category,
-            sensitivity: class.as_str().to_owned(),
-            summary,
-            rationale,
-            state: match (object.invalidated_commit_seq, object.superseded_by) {
-                (None, _) => RevisionState::Live,
-                (_, Some(_)) => RevisionState::Corrected,
-                (_, None) => RevisionState::Retired,
-            },
-            own: own_term(envelope, &scope_id)?,
-            author: author.map(|name| principal_term(&name)),
-        };
-        // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote.
-        let of = project.scope_id();
-        if (row.own.as_ref()).map_or(of.clone(), |own| format!("{of}:{own}")) != scope_id {
-            return Err(KernelError::CorruptCanonicalRow);
-        }
+        let row = shown(envelope, project, &revisions, at, (class, before))?;
         // Today's method fails on a row that cannot be measured. On a page such a row stands first on one whose encoding
         // fails, and any other first row is served alone.
         bytes += 1 + match measure_serialize(&row) {

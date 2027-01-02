@@ -2,7 +2,6 @@
 //! it, for whom, and what is refused. The scene's 15 memories are those of `export`.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 
 use daemon::kernel_route_fixtures::{
     admission, intent, memory_decision_spec, read_request, route_identity, route_request,
@@ -37,7 +36,7 @@ const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 
 /// The term of `ada` as `sha256sum` gives it: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3ada'`.
-const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb46a04678fea6d";
+pub const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb46a04678fea6d";
 
 /// Two data roots, and the place of a file that goes from the first to the second.
 pub struct Roots {
@@ -757,6 +756,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         let import = portable_gateway::WorkspaceImport {
             workspace: SUBJECT.to_owned(),
             directory: None,
+            operator: OPERATOR.to_owned(),
             from: from.clone(),
             principals: named.collect(),
             drops_unnamed_authors: false,
@@ -777,6 +777,11 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         import_in(&roots.to, &roots.file, &BOTH),
         because("the workspace is archived")
     );
+    // A file of no line is told the same: the daemon is asked of it too.
+    let empty = roots.state.path().join("empty");
+    std::fs::write(&empty, whole(&[])).unwrap();
+    let none = import_in(&roots.to, &empty, &[]);
+    assert_eq!(none, because("the workspace is archived"));
     assert_eq!(stored(&roots.to), before);
     for daemon in daemons {
         daemon.shutdown();
@@ -963,7 +968,8 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
 /// does not name, another person there or the author herself. With another name for that author than the one that
 /// stands it is refused as another author's. With
 /// her own name the retirement goes through, and the memory is live no longer. A memory that she keeps for herself is
-/// held alike: a file that has it retired is refused where nobody names her, though such a line is left behind, and
+/// held alike: a file that has it retired is refused where nobody names her, though such a line is left behind, also
+/// once a mark of hers hides that memory, and
 /// is not where the run names the line's author and not the person whom the file keeps the line for.
 ///
 /// Rejects an import that retires or corrects a named person's memory by a file that does not know her or by a run that
@@ -1018,13 +1024,22 @@ async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     let before = stored(&roots.to);
     let shared = line("shared", 1, "", "live", "");
     let kept = import(&[line("own", 1, "", "retired", ADA), shared.clone()], &[]);
-    assert_eq!((kept, stored(&roots.to)), (unnamed, before));
+    assert_eq!((kept, stored(&roots.to)), (unnamed.clone(), before));
     let left = import(&[line("own", 1, "", "live", ADA), shared], &[]);
     assert_eq!(left, done([1, 1, 0], 1));
     // A run that names the author of such a line, and not the person whom the file keeps it for, leaves it behind.
     let author = |of: &str| format!("\"author\":\"{of}\"");
     let theirs = line("own", 1, "", "retired", BOB).replace(&author(BOB), &author(ADA));
     assert_eq!(import(&[theirs], &["ada=ada"]), done([0, 0, 0], 1));
+    // A mark of hers hides her memory from a hand-over and leaves it live: the file that has it retired is refused as
+    // before, with nothing written, also of the memory of the workspace beside it.
+    let stale = commit(&project, "stale", vec![mark("own", "mark_stale")]);
+    let marked = send_as(&daemon, &project, Some("ada"), stale).await;
+    assert_eq!(marked["state"]["kind"], "available", "{marked}");
+    let before = stored(&roots.to);
+    let further = line("further", 1, "", "live", "");
+    let hidden = import(&[line("own", 1, "", "retired", ADA), further], &[]);
+    assert_eq!((hidden, stored(&roots.to)), (unnamed, before));
     daemon.shutdown();
 }
 
@@ -1168,10 +1183,9 @@ fn authored(row: &str, author: &str) -> String {
 }
 
 /// Memories of the workspace that a person wrote keep that person as their author where the operator names the person,
-/// and so do the corrections of a memory of the memory tool's. For bob's memory, whom the operator does not name, the
-/// import is refused until `--drop-unnamed-authors` stands, and then stores it with no author. A correction of another
-/// writer's memory loses its author, since the daemon takes none from a route that names a person, and no refusal asks
-/// for that name. The line counts both. A memory kept for one person
+/// and so do their corrections, of the memory tool's lineage or of another. For bob's memory, whom the operator does not
+/// name, the import is refused until `--drop-unnamed-authors` stands, and then stores it with no author, which the line
+/// counts. A memory kept for one person
 /// keeps its corrections, its retirement and its author, whoever wrote it, and one of a person who is not named counts
 /// once, whatever its revisions.
 ///
@@ -1181,7 +1195,8 @@ fn authored(row: &str, author: &str) -> String {
 ///
 /// Rejects a term that is stored as a name, an import that ends at such a correction, one that compares the classes, and
 /// one that takes a retired line for stored where the memory is live. Of the authors, it rejects a refusal that counts
-/// the lines of the memory kept for bob, which are left behind, a count of 1, which leaves out the correction, and one
+/// the lines of the memory kept for bob, which are left behind, a count of 2, which takes the correction that a named
+/// person wrote for one with no author, and one
 /// of 0 at the second run, which takes a file's author for a stored one.
 #[tokio::test]
 async fn an_import_keeps_what_the_store_takes_of_each_line() {
@@ -1219,7 +1234,7 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
     .await;
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
     assert_eq!(import(&["alice=ada"]), unnamed(1, 1));
-    let dropped = done_less([7, 11, 1], 1, 2);
+    let dropped = done_less([7, 11, 1], 1, 1);
     assert_eq!(import(&["alice=ada", DROP]), dropped);
     let before = stored(&roots.to);
     assert_eq!(import(&["alice=ada", DROP]), dropped);
@@ -1265,7 +1280,7 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
         class("class", "corrected", "DECISION"),
         tool("tool2", "retired", ADA),
         typed("own2", "retired", ADA, ADA),
-        typed("typed2", "retired", "-", "all"),
+        typed("typed2", "retired", ADA, "all"),
         class("class2", "live", "FACT"),
         tool("masked", "live", "-"),
     ];
@@ -1334,18 +1349,20 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
 
 /// A file gives five lines of the workspace's memories an author. Where no `--principal` names alice and bob, by no name or
 /// by a mistyped one, or names one of the two, the import is refused with no row changed. It asks for the author of a typed
-/// memory's first line, and not for the one of bob's correction of it, whom the daemon would not store. Under
+/// memory's first line, and for the one of bob's correction of it as for any line. Under
 /// `--drop-unnamed-authors` the lines go in with no author: an import that ended at a memory whose id another workspace
 /// holds, with three lines stored, goes on with a file that leaves it out, and counts the lines that it had stored. A later
 /// run without that word finds them, is not refused and gives no author back, also where it names both.
 ///
-/// Under another workspace a run that names alice alone stores a file whose one other author is of the correction, and
-/// counts that line. A longer file is then refused, with no row changed, where a run gives her another name than the one
-/// that stands as the author, and is stored by a run that names bob alone: her lines stand, and his is the missing one.
+/// Under another workspace a run that names alice alone is refused for bob's correction, and one that names both stores
+/// each line with its author, the correction with his. A longer file is then refused, with no row changed, where a run
+/// gives her another name than the one that stands as the author, and is stored by a run that names bob alone: her lines
+/// stand, and his is the missing one.
 ///
 /// Rejects an import that stores in nobody's name what it was not told to, one that refuses for a line that stands or
-/// leaves such a line out of its count, a person counted once for each line, a retirement counted beside its line, a name
-/// asked for that would not help, a refusal for the memory tool's lineage alone, and a second name for a stored author.
+/// leaves such a line out of its count, a person counted once for each line, a retirement counted beside its line, a
+/// correction that loses the person who wrote it, a refusal for the memory tool's lineage alone, and a second name for a
+/// stored author.
 #[tokio::test]
 async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     let roots = roots();
@@ -1366,9 +1383,9 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     write(&lines);
     let before = stored(&roots.to);
     for persons in [&[][..], &["alise=ada", "bobb=bob"]] {
-        assert_eq!(import(&NAMED, persons), unnamed(4, 2));
+        assert_eq!(import(&NAMED, persons), unnamed(5, 2));
     }
-    assert_eq!(import(&NAMED, &["alice=ada"]), unnamed(1, 1));
+    assert_eq!(import(&NAMED, &["alice=ada"]), unnamed(2, 1));
     assert_eq!(stored(&roots.to), before);
     // The word stands ahead of the names here, and behind the file in the runs below.
     assert_eq!(import(&[DROP, "--workspace", SUBJECT], &[]), held(5, 3));
@@ -1386,7 +1403,8 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     assert_eq!(stored(&roots.to), behind);
 
     write(&lines[..3]);
-    assert_eq!(import(&INTO, &["alice=ada"]), done_less([2, 3, 0], 0, 1));
+    assert_eq!(import(&INTO, &["alice=ada"]), unnamed(1, 1));
+    assert_eq!(import(&INTO, &["alice=ada", "bob=bob"]), done([2, 3, 0], 0));
     write(&less);
     let behind = stored(&roots.to);
     let unlike = because(
@@ -1394,13 +1412,13 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     );
     assert_eq!(import(&INTO, &["alice=eve", "bob=bob"]), unlike);
     assert_eq!(stored(&roots.to), behind);
-    assert_eq!(import(&INTO, &["bob=bob"]), done_less([3, 4, 0], 0, 1));
+    assert_eq!(import(&INTO, &["bob=bob"]), done([3, 4, 0], 0));
     let authors = |named: &[&str]| {
         let file = exported(&roots.to, named, &roots.state.path().join(named[1]));
         let author = |row: &Value| row["author"].as_str().unwrap_or("-").to_owned();
         revisions(&file).iter().map(author).collect::<Vec<_>>()
     };
-    assert_eq!(authors(&INTO), [ADA, ADA, "-", BOB]);
+    assert_eq!(authors(&INTO), [ADA, ADA, BOB, BOB]);
     assert_eq!(authors(&NAMED), ["-"; 4]);
     daemon.shutdown();
 }
@@ -1764,88 +1782,147 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
     }
 }
 
-/// The first line goes to a host of the test's own, which reads as an open workspace that holds nothing and does not
-/// establish what became of the write: the operator is told so, and that the same command goes on. The line is sent once.
-/// The write has one operation and no token; its key and its digest are worked by `sha256sum`. A line whose id the data
-/// root holds is sent once more, where an earlier import that did not name its author has its receipt, and one whose key the
-/// daemon knows for another request, as behind an erase, is not. An error ahead of the first write is a refusal, and so are
-/// a person's route that does not open and one that the daemon pinned to another project than the one that was read.
+/// The file's lines go to a host of the test's own as one order: the operator's id, the lines, of which the one that is
+/// left behind has no text, the name that the run gives alice, and the two words. An answer that does not establish
+/// what became of the order tells the operator so, and that the same command goes on; the order is sent once, over one
+/// route. A line at which the daemon stopped is told by the answer of its commit: an id that the data root holds, a key
+/// that the daemon knows for another request, and a refusal of its own. What the comparison refuses, a state in which
+/// the daemon took no line and a call that fails are refusals with nothing written, and a reason or a line that the
+/// command does not know is an answer that it does not recognize. Lines of two runs are each sent to be compared and
+/// then to be stored: a refusal of the second comparison leaves no order that stores, and one of the second run, with
+/// the first stored, is told as a change of the workspace, with the lines that are known to be stored.
 ///
-/// Rejects an import that counts such a line as stored or goes on behind it, one that sends it again in nobody's name, one
-/// that says that nothing was written, one that opens or checks a person's route behind its first write, and a key that
-/// changes from build to build, behind which a line that a mark hides would be sent as a new one.
+/// Rejects an import that counts such a line as stored or goes on behind it, one that says that nothing was written
+/// behind a write, an order that stores ahead of the last comparison, a route for a person, and a line that is left
+/// behind sent with its texts.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let roots = roots();
-    let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
-    let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}, "snapshot": "0".repeat(64)});
-    let host = Scripted::answering(nothing);
-    let shown = json!({"state": {"kind": "available"}, "memories": 0, "kept_for_one_principal": 0, "archive": {"state": "open"}});
-    let answer = |method, answer| host.answers.lock().unwrap().insert(method, answer);
-    answer("kernel.project.show", shown);
+    let host = Scripted::answering(json!({"state": {"kind": "available"}}));
     let own = host_runtime::wire_digest().to_owned();
     let (stop, running) = host.serve(&roots.to, Some(own)).await;
-    let mut row: Value = serde_json::from_str(&line("one", 1, "", "live", "")).unwrap();
-    for (member, value) in [
-        ("summary", "S"),
-        ("author", ALICE),
-        ("rationale", "R"),
-        ("sensitivity", "sensitive"),
-        ("source_kind", "model"),
-    ] {
-        row[member] = json!(value);
-    }
-    let row: portable_gateway::Revision = serde_json::from_value(row).unwrap();
-    let row = serde_json::to_string(&row).unwrap();
-    let lines = [row, line("two", 1, "", "live", "")];
-    std::fs::write(&roots.file, whole(&lines)).unwrap();
-    let unknown = "eidnara-host workspace: import stopped at line 2: its outcome is unknown (unrecognized_answer), so run the same command again; 0 lines are known to be stored\n";
-    let import = || import_in(&roots.to, &roots.file, &["alice=ada"]);
-    assert_eq!(import(), (1, String::new(), unknown.to_owned()));
-    // Nobody's and hers.
-    assert_eq!(*host.routes.lock().unwrap(), ["cli"; 2]);
-    let taken = || std::mem::take(&mut *host.requests.lock().unwrap());
-    let methods = |requests: Vec<Value>| -> Vec<String> {
-        let methods = requests.iter().map(|request| request["method"].as_str());
-        methods.map(|method| method.unwrap().to_owned()).collect()
-    };
-    let (read, show, write) = (
-        "kernel.project.export_page",
-        "kernel.project.show",
-        "kernel.commit",
-    );
-    let requests = taken();
-    let intent = json!({
-        "producer": "eidnara-host", "actor": "operator", "cause": "workspace_import",
-        "operation_key": "import-761d72fe988beb06effd0900e06f7335e8767aa5d1550b96eb3a780e59cc40d5",
-        "request_digest": "4069950f965cd26df93c0cf808e88437ab2beba7e2568220f906073fce3ed80a",
-    });
-    let sent = &requests[2];
-    assert_eq!((&sent["intent"], &sent["tokens"]), (&intent, &json!([])));
-    assert_eq!(methods(requests), [read, show, write]);
-    let invalid = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
-    answer(write, invalid("already_exists"));
-    assert_eq!(import(), held(2, 0));
-    assert_eq!(methods(taken()), [read, show, write, write]);
-    answer(write, invalid("operation_key_reused"));
-    assert_eq!(import(), held(2, 0));
-    assert_eq!(methods(taken()), [read, show, write]);
-    answer(show, invalid("project_mismatch"));
-    assert_eq!(import(), refused("import refused with project_mismatch"));
-    assert_eq!(methods(taken()), [read, show]);
-    // The line ahead of hers is one that nobody's route takes.
     let lines = [
+        authored(&line("one", 1, "", "live", ""), ALICE),
         line("two", 1, "", "live", ""),
-        line("hers", 1, "", "live", ALICE),
+        line("his", 1, "", "live", BOB),
     ];
     std::fs::write(&roots.file, whole(&lines)).unwrap();
-    host.refuses_persons.store(true, Ordering::SeqCst);
-    assert_eq!(import(), refused("import refused with daemon_unreachable"));
-    assert_eq!(methods(taken()), [read]);
+    let ended = |line: &str| {
+        (
+            1,
+            String::new(),
+            format!("eidnara-host workspace: {line}\n"),
+        )
+    };
+    let import = || import_in(&roots.to, &roots.file, &["alice=ada"]);
+    let unknown = "import stopped at line 2: its outcome is unknown (unrecognized_answer), so run the same command again; 0 lines are known to be stored";
+    assert_eq!(import(), ended(unknown));
+    assert_eq!(*host.routes.lock().unwrap(), ["cli"]);
+    let taken = || std::mem::take(&mut *host.requests.lock().unwrap());
+    let requests = taken();
+    assert_eq!(requests.len(), 1);
+    let mut rows: Vec<Value> = (lines.iter())
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    (rows[2]["summary"], rows[2]["rationale"]) = (json!(""), json!(""));
+    rows[2]["category"] = json!("-");
+    let order = json!({
+        "method": "kernel.project.import", "operator_id": OPERATOR, "lines": rows,
+        "people": {ALICE: "ada"}, "drops_unnamed_authors": false, "check": false,
+    });
+    for (member, value) in order.as_object().unwrap() {
+        assert_eq!(&requests[0][member], value, "{member}");
+    }
+    let answer = |answer: Value| *host.answer.lock().unwrap() = Ok(answer);
+    let applied = |mut members: Value| {
+        members["state"] = json!({"kind": "available"});
+        members
+    };
+    let invalid = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
+    let stopped = |stored: usize, line: usize, reason: &str| {
+        let stopped = json!({"line": line, "answer": invalid(reason)});
+        applied(json!({"stored": stored, "authors_dropped": 0, "stopped": stopped}))
+    };
+    for reason in ["already_exists", "operation_key_reused"] {
+        answer(stopped(0, 0, reason));
+        assert_eq!(import(), held(2, 0));
+    }
+    answer(stopped(1, 1, "admission_policy"));
+    let refused_line = "import stopped at line 3: the daemon refused it (invalid: admission_policy); 1 lines are known to be stored";
+    assert_eq!(import(), ended(refused_line));
+    // A line that the order does not hold.
+    answer(stopped(1, 3, "admission_policy"));
+    let astray = "import stopped at line 2: its outcome is unknown (unrecognized_answer), so run the same command again; 1 lines are known to be stored";
+    assert_eq!(import(), ended(astray));
+    let unlike = |reason: &str, lines: Value| {
+        let refused = json!({"reason": reason, "lines": lines});
+        applied(json!({"stored": 0, "authors_dropped": 0, "refused": refused}))
+    };
+    let another = "import refused: the workspace holds a memory of the file with another text";
+    for (refusal, said) in [
+        (unlike("another_text", json!([])), another),
+        (
+            unlike("archived", json!([])),
+            "import refused: the workspace is archived",
+        ),
+        (
+            unlike("another_author", json!([1])),
+            "import refused: line 3 stands here with another author than this import names for it; give that person the name that the author has here",
+        ),
+        (
+            unlike("zebrine", json!([])),
+            "import refused with unrecognized_answer",
+        ),
+        (
+            unlike("another_author", json!([3])),
+            "import refused with unrecognized_answer",
+        ),
+        (
+            invalid("project_mismatch"),
+            "import refused with project_mismatch",
+        ),
+    ] {
+        answer(refusal);
+        assert_eq!(import(), refused(said));
+    }
+    assert_eq!(taken().len(), 10);
+    // Two lines that one request does not hold together are two runs.
+    let wide = |id: &str| {
+        let summary = json!(prose(id, 12)).to_string();
+        let wide = json!("w".repeat(520_000)).to_string();
+        line(id, 1, "", "live", "").replacen(&summary, &wide, 1)
+    };
+    std::fs::write(&roots.file, whole(&[wide("a"), wide("b")])).unwrap();
+    let stood = |stored: usize| applied(json!({"stored": stored, "authors_dropped": 0}));
+    let queue = |answers: Vec<Value>| *host.queue.lock().unwrap() = answers.into();
+    let asked = || {
+        let asked = |request: &Value| {
+            let first = request["lines"][0]["object_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            (request["check"] == json!(true), first)
+        };
+        taken().iter().map(asked).collect::<Vec<_>>()
+    };
+    let [a, b] = ["a", "b"].map(str::to_owned);
+    queue(vec![stood(0), unlike("another_text", json!([]))]);
+    assert_eq!(import(), refused(another));
+    assert_eq!(asked(), [(true, a.clone()), (true, b.clone())]);
+    queue(vec![
+        stood(0),
+        stood(0),
+        stood(1),
+        unlike("another_text", json!([])),
+    ]);
+    let changed = "import stopped at line 3: the workspace changed since it was compared, so run the same command again; 1 lines are known to be stored";
+    assert_eq!(import(), ended(changed));
+    let sent = [(true, a.clone()), (true, b.clone()), (false, a), (false, b)];
+    assert_eq!(asked(), sent);
     *host.answer.lock().unwrap() = Err("server_busy");
     let busy = "import refused with host.server_busy";
     assert_eq!(import(), refused(busy));
-    assert_eq!(methods(taken()), [read]);
+    assert_eq!(taken().len(), 1);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

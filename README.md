@@ -2369,14 +2369,17 @@ stored yet or one that a mark hides since, has an author whom no `--principal` n
 import is refused and nothing is written: its line says how many lines of the file and how many persons that is. A
 memory with a correction is more than one line, and each line can have an author of its own. Name each person, by the
 new name of an earlier import where one named that person: each line that this run stores then keeps its author, and
-one that an earlier import stored with no author stays so. An import that names more persons than the daemon has
-routes free is refused with nothing written. `--drop-unnamed-authors` stores each of those lines that is not stored
+one that an earlier import stored with no author stays so. An import that names so many persons that their names
+fill a request to the daemon is refused with nothing written. `--drop-unnamed-authors` stores each of those lines
+that is not stored
 yet with no author, for good, those of a person whose name you mistyped among them; at a line that an earlier import
-stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
-`eidnara_memory` is stored with no author whoever is named,
-so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
-author though the file gives it one, and no later import gives an author back, whatever it names. The import reads
-what its target holds ahead of its first write, and stores line by line behind it. Given the list of a set as `--from`, it stores
+stored under a name it stops, with the lines ahead of it stored. The command's line counts as `authors_dropped` each
+line that stands with no author though the file gives it one, and no later import gives an author back, whatever it
+names. The daemon compares the file's lines with what the workspace holds, whoever a memory is kept for and whether or
+not a mark hides it, ahead of the first write, and stores line by line behind that; its log names `--operator` with
+each line that it stores. A file of more than about 1 MB goes to the daemon in parts, each compared first and all
+stored then: where the workspace changes between the two, the import stops and says how many lines are known to be
+stored, and the same command sent again stores none of them twice. Given the list of a set as `--from`, it stores
 the lines of all its files in the list's order, or names the file that is missing or changed and writes nothing; a
 refusal's line number counts on through the files. Between two memories of different files a search can then give
 another order than in the old place, since the files are stored one behind the other. A live memory that
@@ -2387,7 +2390,8 @@ The rule then stands twice; mark or erase the imported one by its id as well, or
 command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
 mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
 name: one that gives the author of a memory that stands another name is refused, and so is one that names no author
-for a line whose memory stands live with one, where the file has it corrected or retired. Where the line says that the daemon
+for a line whose memory stands live with one, also behind a mark that hides it, where the file has it corrected or
+retired. Where the line says that the daemon
 refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in

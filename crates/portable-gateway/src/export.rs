@@ -112,7 +112,7 @@ impl WorkspaceExport {
         let is_over = matches!(&page, Ok(page) if page.is_archived && page.held.is_err());
         // The links below decide; this look saves the reading of every page where a file stands at the place already.
         let pages = match is_over && fs::symlink_metadata(&self.to).is_err() {
-            true => Some(pages_of(&route, |_| true, false).await),
+            true => Some(pages_of(&route).await),
             false => None,
         };
         route.close().await;
@@ -261,9 +261,9 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
 }
 
 /// One page of `kernel.project.export_page`, or the rows of all pages of one state with what the last one says.
-pub(crate) struct Paged {
-    pub is_archived: bool,
-    pub rows: Vec<Revision>,
+struct Paged {
+    is_archived: bool,
+    rows: Vec<Revision>,
     left_out: LeftOut,
     /// The row behind which the next page begins, on each page but the last, and the name of the state that all are of.
     next: Option<String>,
@@ -305,32 +305,25 @@ async fn page_behind(route: &Route, after: &str, of: &str) -> Result<Paged, Stri
     })
 }
 
-/// The rows that `keeps` keeps of every page of `route`'s memory, each page asked behind the last row of the one ahead
-/// of it and under its `snapshot`, so all are of one state. Where the memory changes between two pages the read begins
-/// again; `None` says that it changed behind each beginning. A caller that lacks a page has no part of the others. A
-/// memory whose first page says that it is archived, or is not, as `until` has it, is read no further.
-pub(crate) async fn pages_of(
-    route: &Route,
-    keeps: impl Fn(&Revision) -> bool,
-    until: bool,
-) -> Result<Option<Paged>, String> {
+/// The rows of every page of `route`'s memory, each page asked behind the last row of the one ahead of it and under its
+/// `snapshot`, so all are of one state. Where the memory changes between two pages the read begins again; `None` says
+/// that it changed behind each beginning. A caller that lacks a page has no part of the others. A memory whose first
+/// page says that it is not archived is read no further.
+async fn pages_of(route: &Route) -> Result<Option<Paged>, String> {
     'anew: for _ in 0..BEGINNINGS {
         let mut page = page_behind(route, "", "").await?;
-        let (mut rows, mut seen) = (Vec::new(), HashSet::new());
+        let (mut rows, mut ends) = (Vec::new(), HashSet::new());
         loop {
-            // The rows carry no place in the export's order, so a kept row behind the pages ahead is one that none of
-            // them held, and a page ends with another row than each of them: pages neither overlap nor turn back.
-            let kept: Vec<Revision> = page.rows.drain(..).filter(&keeps).collect();
-            let ids = kept.iter().map(|row| (false, &row.object_id));
-            let mut ids = ids.chain(page.next.iter().map(|end| (true, end)));
-            if !ids.all(|(is_end, id)| seen.insert((is_end, id.clone()))) {
-                return Err(UNRECOGNIZED.to_owned());
-            }
-            rows.extend(kept);
-            let Some(next) = page.next.take().filter(|_| page.is_archived != until) else {
+            rows.append(&mut page.rows);
+            let Some(next) = page.next.take().filter(|_| page.is_archived) else {
                 page.rows = rows;
                 return Ok(Some(page));
             };
+            // A page ends with another row than each page ahead of it, so the pages do not turn back. The rows of all
+            // pages are held to the reader's rule behind the read ([`sound`]), which takes no row twice.
+            if !ends.insert(next.clone()) {
+                return Err(UNRECOGNIZED.to_owned());
+            }
             let behind = match page_behind(route, &next, &page.snapshot).await {
                 Err(word) if word == MOVED => continue 'anew,
                 behind => behind?,
@@ -345,7 +338,7 @@ pub(crate) async fn pages_of(
     Ok(None)
 }
 
-const UNRECOGNIZED: &str = "unrecognized_answer";
+pub(crate) const UNRECOGNIZED: &str = "unrecognized_answer";
 
 /// The file and the operator's line for the page of the archived workspace that the term `workspace` names.
 fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {

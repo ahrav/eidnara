@@ -15,6 +15,7 @@ pub mod eligibility;
 pub(crate) mod erase;
 mod export;
 pub mod health;
+mod import;
 pub mod ingest;
 pub(crate) mod kept_lists;
 mod payload_terms;
