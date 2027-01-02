@@ -1039,8 +1039,17 @@ pub(crate) fn with_own_statements(
         }
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
-            Err(_) if !stood.is_empty() => time = Some(limit()),
-            Err(error) => return Err(error.into()),
+            Err(error) => {
+                let outcome = KernelOutcome::from(error);
+                host_runtime::stderr_line(format!(
+                    "daemon: the look for the rules that a session stated itself ended early ({}); its memory block keeps those that it has, and another look comes with the next summary",
+                    outcome.state_key()
+                ));
+                if stood.is_empty() {
+                    return Err(outcome);
+                }
+                time = Some(limit());
+            }
         }
     }
     // What the walk did not come to stands by its id.

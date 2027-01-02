@@ -2940,7 +2940,8 @@ none joins until the next one does. A fact also comes back from a message that t
 no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
 a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
 whose message is not in the window and that has no line yet, until a window shows it. The question for these facts goes over the newest 8,192
-decisions of the project's scope and 64 MiB of their payloads, and takes 250 ms at most with the reads of what it
+decisions of the project's scope and 64 MiB of their payloads, neither of which counts a decision that Section 7.13
+passes over, and takes 250 ms at most with the reads of what it
 finds. Where the walk over the decisions fails, those that had a line are read by their ids, for 250 ms more at most,
 and each one whose message stands in the window behind the message that the summary ends on goes. Where the reads fail, the block keeps those that it had. In each case the next
 composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read, unless it composes
@@ -4872,10 +4873,9 @@ behind `before` under the project's scopes, of every domain and every
 visibility, whole commits newest first, and ends between two commits; a first
 commit that alone holds more is tested whole. Once the stored payloads of the
 decisions it has tested pass 64 MiB (67,108,864 bytes) it likewise ends before
-the next commit that holds a decision it would test. A decision whose own newest
-admission hides it on every surface counts toward both numbers, and for the
-commit that the walk ends before, as a decision it tests does, and its text is
-not tested. An own newest admission hides so where its class is `secret` or its
+the next commit that holds a decision it would test. It passes over a decision
+whose own newest admission hides it on every surface, before its text is read.
+An own newest admission hides so where its class is `secret` or its
 stored visibility is neither `automatic` nor `explicit_labeled`; a decision
 hidden in another way is tested. It tests a decision only under a
 scope that names the route's project as the route's scope filter judges it: of
@@ -4930,11 +4930,10 @@ number of rows it holds:
 | Member | Value |
 | --- | --- |
 | `ranked` | The number of rows a scan counts among the decisions the walk kept. The page asks the route's serving view which of those decisions the surface serves, and reads by id the rows it holds alone. |
-| `ranked_at_most` | The number of decisions the walk kept, of every domain, and of every visibility but that of a decision whose own newest admission hides it on every surface, whose text the walk does not test. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count from the serving view and reads the kept decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
+| `ranked_at_most` | The number of decisions the walk kept, of every domain and every visibility. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count from the serving view and reads the kept decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
 
 `ranked` counts no row that the surface does not serve. `ranked_at_most` counts
-each decision the walk kept, one the surface hides among them where its own
-newest admission does not hide it on every surface: it is an upper
+each decision the walk kept, one the surface hides among them: it is an upper
 bound of the caller's own count. A caller MUST NOT carry it, or a count made
 with it, into an answer it gives; one that needs the count itself asks the page
 again with `room` 0.
@@ -4960,7 +4959,7 @@ page does. Where the rows of a page with no count ended it (its `max_rows`, the
 payload sizes or the bytes), `next` is the position of its last row. Where its
 walk's bound
 ended it, `next` names the newest commit that holds a decision the walk would
-count toward its bounds and did not, with an empty `object_id`. So `next` stands at or behind
+test and did not, with an empty `object_id`. So `next` stands at or behind
 every row of its page, strictly behind the request's `before` in serving
 order, and never names
 an object the route's project may not see. A page asked without `top` whose

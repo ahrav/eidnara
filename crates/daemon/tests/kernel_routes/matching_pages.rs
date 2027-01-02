@@ -806,6 +806,55 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// More decisions than a walk tests, each holding the word and each quarantined, stand between two served rows that hold it
+/// and the newest one. The one page of the snapshot holds all three rows and is whole. Asked for its best row it answers the
+/// number of decisions that its walk kept: the three, and one that the surface hides for want of an admission. By hand, from
+/// the wire document. Rejects a walk that such decisions end, whose first page here would hold the newest row alone, and a
+/// count that they are in.
+#[tokio::test]
+async fn decisions_hidden_on_every_surface_end_no_page() {
+    use daemon::kernel_routes::read::MAX_READ_ROWS;
+
+    let (daemon, _, scope_id) = project_store().await;
+    commit_rows(&daemon, &scope_id, "older", 3);
+    let hidden = daemon.store().commit(intent("hidden"), |envelope| {
+        let classes = (SourceClass::TrustedLocalCode, TaintClass::CurrentCode);
+        for index in 0..=MAX_READ_ROWS {
+            let id = format!("hidden-{index:05}");
+            envelope.insert_decision(decision(&id, DOMAIN, &scope_id, "a needle", ""))?;
+            envelope.record_admission(admission(&id, EventKind::Quarantine, None, classes))?;
+        }
+        let unjudged = decision("unjudged", DOMAIN, &scope_id, "a needle", "");
+        envelope.insert_decision(unjudged)?;
+        Ok(String::new())
+    });
+    hidden.unwrap();
+    commit_rows(&daemon, &scope_id, "newer", 1);
+    let as_of = daemon.tip();
+    let served = ["newer-00000", "older-00000", "older-00002"];
+    let whole = asked(&daemon, "needle", as_of, &json!({})).await;
+    assert_eq!(object_ids(&whole), served);
+    assert_eq!(
+        (&whole["truncated"], whole.get("next")),
+        (&json!(false), None)
+    );
+    for (members, count) in [
+        (json!({"top": 1, "room": 9}), json!({"ranked_at_most": 4})),
+        (json!({"top": 1}), json!({"ranked": 3})),
+    ] {
+        let best = asked(&daemon, "needle", as_of, &members).await;
+        assert_eq!(object_ids(&best), served[..1]);
+        for (member, count) in count.as_object().unwrap() {
+            assert_eq!(best[member], *count, "{members}");
+        }
+        assert_eq!(
+            (&best["truncated"], best.get("next")),
+            (&json!(false), None)
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A walk whose tested payloads pass 64 MiB ends before the next commit, and its page answers that commit; payloads
 /// that meet the 64 MiB exactly do not end it. Decisions in commits of their own, newest first: 64 that store
 /// 1,048,576 bytes each, 67,108,864 together, then a short one, then 64 that store 67,108,865 bytes together, then

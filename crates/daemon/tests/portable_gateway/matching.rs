@@ -478,6 +478,33 @@ pub(super) fn take_admissions(daemon: &Daemon, ids: impl Iterator<Item = String>
     taking.commit().unwrap();
 }
 
+/// More secret memories than one walk tests stand between two served ones, and every one of them holds the query's word. A
+/// Find reads one page, whichever it asks for, holds the two and is complete. Rejects a walk that hidden memories end: the
+/// Find then reads a second page behind one of the newest memory alone, and how many it reads tells how many there are.
+#[tokio::test]
+async fn a_find_goes_past_any_number_of_secret_memories_in_one_page() {
+    const COMMITS: usize = 33;
+    let daemon = Daemon::start().await;
+    memories(&daemon, 0..1, 1, |_| "a lantern".to_owned()).await;
+    for commit in 0..COMMITS {
+        let secret = (0..COMMIT_ROWS)
+            .map(|row| {
+                let id = format!("alpha-secret-{commit}-{row}");
+                insert_decision(&id, "a lantern", json!({"sensitivity": "secret"}))
+            })
+            .collect();
+        let name = format!("secret-{commit}");
+        daemon.commit(Path::new(ALPHA_ROOT), &name, secret).await;
+    }
+    memories(&daemon, 1..2, 1, |_| "a lantern".to_owned()).await;
+    let whole = Asker::bound(&daemon, false, usize::MAX).await;
+    for asker in [whole, Asker::ranked(&daemon, usize::MAX).await] {
+        let (found, read) = asker.find("lantern", 8).await;
+        assert_eq!(found, answer([1, 0], complete()));
+        assert_eq!((read.pages, read.rows), ((1, 0), 2));
+    }
+}
+
 /// [`two_walks`] with no admission for each third of the newest memories.
 async fn two_walks_with_hidden_candidates(daemon: &Daemon) {
     two_walks(daemon, |_| json!({})).await;
@@ -808,8 +835,8 @@ fn words(rng: &mut Rng, least: usize, most: usize) -> String {
 }
 
 /// G1, G2: a Find through ranked pages answers byte for byte as a scan of whole pages on the same daemon, for generated
-/// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 8,448 generated
-/// memories, more than one walk tests, of which each seventh is hidden and, of the others, each eleventh has a
+/// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 9,216 generated
+/// memories, of which one walk tests no more than 8,192, also without the secret ones, and each seventh is hidden and, of the others, each eleventh has a
 /// revision past the contract's; and 64 of another workspace. Of the hidden ones every second is secret, whose text no
 /// walk tests, and the others have no admission, so a walk keeps those that hold a term. The counts at the end say that
 /// the queries reached what they are for: answers at their limit and below it, stops at the scan bound, pages asked again
@@ -819,9 +846,10 @@ fn words(rng: &mut Rng, least: usize, most: usize) -> String {
 #[tokio::test]
 async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() {
     const QUERIES: usize = 400;
+    const COMMITS: usize = 36;
     let mut rng = Rng(1_602);
     let daemon = Daemon::start().await;
-    for commit in 0..33 {
+    for commit in 0..COMMITS {
         let operations = (0..COMMIT_ROWS)
             .map(|row| {
                 let index = commit * COMMIT_ROWS + row;
@@ -852,7 +880,7 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
     daemon
         .commit(Path::new(BETA_ROOT), "foreign", foreign)
         .await;
-    take_admissions(&daemon, (10..33 * COMMIT_ROWS).step_by(14).map(key));
+    take_admissions(&daemon, (10..COMMITS * COMMIT_ROWS).step_by(14).map(key));
 
     let mut askers = Vec::new();
     for scan_bound in [usize::MAX, 80] {

@@ -247,8 +247,8 @@ pub struct MatchingDecisions {
     /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
     /// admission hides it on every surface.
     pub candidates: Vec<MatchingCandidate>,
-    /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
-    /// oldest; the walk counted every decision it would count of each newer commit it reached.
+    /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
+    /// oldest; the walk tested every decision it would test of each newer commit it reached.
     pub cut: Option<i64>,
     /// `false` where the walk read the commit index, and passed over the decisions of every other scope on its
     /// way; `true` where it read the decisions of one or two admitted scopes through the scope index and no row of
@@ -277,7 +277,7 @@ pub struct MatchingCandidate {
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WalkBounds {
-    /// The most decisions it counts, where its first commit alone holds no more.
+    /// The most decisions it tests, where its first commit alone holds no more.
     pub decisions: usize,
     /// The stored payload bytes past which it goes on to no further commit.
     pub payload_bytes: u64,
@@ -3771,17 +3771,18 @@ impl KernelStore {
     /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
     /// candidates of a read by ids. `keeps` is asked in no promised order.
     ///
-    /// The walk reads the table `decisions`, the admissions of each decision it counts, and of a candidate the lengths of
+    /// The walk reads the table `decisions`, the admissions of each decision it comes to, and of a candidate the lengths of
     /// its registry texts and the commit its registry row names, where it has one, so a decision costs its step, a look
     /// at its own admissions, with its registry row where one of them hides it, and the caller's test of its payload,
     /// and no join of the served read. It does not compare that commit with the decision's own.
     /// A decision whose own newest admission at the snapshot hides it on every surface (one rejected, contradicted or
-    /// quarantined, or of the class `secret`) is no candidate, and `keeps` is not handed its payload; it counts toward
-    /// both bounds as one tested does. The walk tests no other visibility and no snapshot bound beyond the creating and
-    /// the invalidating commit: a candidate is a row to read by id, and that read decides what a surface serves, at the
-    /// snapshot.
+    /// quarantined, or of the class `secret`) is passed over: it is no candidate, `keeps` is not handed its payload, and it
+    /// counts toward neither bound. So a walk goes past any number of such decisions in one transaction, each a look at its
+    /// own admissions, and `budget` alone ends it among them: an end at a count of them would tell how many there are. The
+    /// walk tests no other visibility and no snapshot bound beyond the creating and the invalidating commit: a candidate is
+    /// a row to read by id, and that read decides what a surface serves, at the snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
-    /// the decisions it counted past `bounds.decisions`, or that follows once their stored payloads pass
+    /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
     /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
@@ -4080,16 +4081,27 @@ struct CommitTests<'a, 't> {
     requested: i64,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
-    /// The decisions counted, those left untested among them, and their payload bytes: what the bounds are held to.
+    /// The decisions tested and their payload bytes: what the bounds are held to.
     tested: usize,
     tested_bytes: u64,
 }
 
 impl CommitTests<'_, '_> {
+    /// Whether the own newest admission of the decision `row` hides it on every surface. Its payload is then not tested, so
+    /// that the time of a walk does not follow whether it holds a term of the query.
+    fn hides(&mut self, row: &ListedDecision) -> Result<bool, KernelError> {
+        let at_snapshot = rusqlite::named_params! {
+            ":object_id": row.object_id, ":governing_as_of": self.requested,
+        };
+        let asks = |statement: &mut rusqlite::CachedStatement<'_>| {
+            (statement.query_row(at_snapshot, |answer| answer.get::<_, bool>(0)))
+                .map_err(map_sqlite)
+        };
+        Ok(asks(&mut self.may_hide)? && asks(&mut self.hides)?)
+    }
+
     /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
-    /// keeps. One whose own newest admission hides it on every surface is none, and its payload is not tested, so that
-    /// the time of a walk does not follow whether it holds a term of the query; its length still counts. `read` is its
-    /// payload where the listing read it with the row; any other is read here by its row.
+    /// keeps. `read` is its payload where the listing read it with the row; any other is read here by its row.
     fn keeps(&mut self, row: &ListedDecision, read: Option<&[u8]>) -> Result<bool, KernelError> {
         // The progress handler asks the budget once in a thousand steps of a statement, and a payload's lookup
         // takes few, so the walk asks it here, before each decision it tests.
@@ -4098,16 +4110,6 @@ impl CommitTests<'_, '_> {
         }
         self.tested += 1;
         self.tested_bytes += row.payload_bytes;
-        let at_snapshot = rusqlite::named_params! {
-            ":object_id": row.object_id, ":governing_as_of": self.requested,
-        };
-        let asks = |statement: &mut rusqlite::CachedStatement<'_>| {
-            (statement.query_row(at_snapshot, |answer| answer.get::<_, bool>(0)))
-                .map_err(map_sqlite)
-        };
-        if asks(&mut self.may_hide)? && asks(&mut self.hides)? {
-            return Ok(false);
-        }
         if row.payload_bytes > self.largest_payload {
             return Ok(true);
         }
@@ -4178,11 +4180,17 @@ impl<'a> MatchingWalk<'a> {
         Ok(true)
     }
 
-    /// Ends the commit the walk is in, and answers whether the walk goes on. Its decisions are listed, unless those
-    /// not counted yet would bring the decisions counted past the bound, or the payloads counted have passed theirs, where
-    /// the walk ends before that commit; the first commit a walk lists and one with none left to count end no walk. The
-    /// decisions of a listed commit are tested here, by their ids; those of the commit the walk ends before are not.
+    /// Ends the commit the walk is in, and answers whether the walk goes on. Those of its decisions that their own
+    /// admission hides everywhere are passed over. The others are listed, unless they would bring the decisions tested past
+    /// the bound, or the payloads tested have passed theirs, where the walk ends before that commit; the first commit a walk
+    /// lists and one with none left to test end no walk. The decisions of a listed commit are tested here, by their ids;
+    /// those of the commit the walk ends before are not.
     fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
+        for row in std::mem::take(&mut self.commit) {
+            if !tests.hides(&row)? {
+                self.commit.push(row);
+            }
+        }
         let untested = self.commit.len();
         if untested > 0
             && !self.listed.is_empty()

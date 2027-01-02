@@ -3616,6 +3616,30 @@ async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
     }
 }
 
+/// More rejected memories than one look tests stand between two rules of the session's own, which have no line yet. The look
+/// finds both. Rejects a look that ends at a count of memories that nobody is shown, which keeps the older rule out unsaid.
+#[tokio::test(flavor = "current_thread")]
+async fn no_number_of_rejected_memories_keeps_an_own_rule_out_of_the_block() {
+    let s = OwnSession::new().await;
+    s.state(1, OwnSession::said_in(1));
+    let scope = s.0.bound.kernel_project.scope_id();
+    let of = (
+        kernel::SourceClass::TrustedLocalCode,
+        kernel::TaintClass::CurrentCode,
+    );
+    s.0.change("rejected", |envelope| {
+        (0..=8_192).try_for_each(|n| {
+            let id = format!("mem-rejected-{n}");
+            envelope.insert_decision(statement(&scope, &id, 10_000 + n))?;
+            let rejects = kernel::EventKind::ExplicitReject;
+            let rejected = kernel_route_fixtures::admission(&id, rejects, None, of);
+            envelope.record_admission(rejected).map(drop)
+        })
+    });
+    s.state(3, OwnSession::said_in(3));
+    assert_eq!(look_for_a_fold(&s, &s.common(), &[]), Ok(vec![1, 3]));
+}
+
 /// How many of the served messages are the user's prompt of turn `turn`, which says its rule.
 fn prompts_of(pass: &Value, turn: usize) -> usize {
     let rows = pass["native_messages"].as_array().unwrap().iter();
