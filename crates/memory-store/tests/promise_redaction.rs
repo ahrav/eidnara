@@ -3,6 +3,8 @@
 //! `promises.json` names the test here as a rule. What the redaction takes out of a text is tested in
 //! `crates/context-core/tests/promise_redaction.rs`. Every value is made up and joined at run time.
 
+use std::collections::HashSet;
+
 use memory_store::{FacadeMutationOutcome, MAX_DURABLE_TEXT_BYTES, MemoryStore, NoteWriteInput};
 
 fn files_after(content: &str, condition: &str, tool_reply: bool) -> Vec<Vec<u8>> {
@@ -63,11 +65,20 @@ fn files_after(content: &str, condition: &str, tool_reply: bool) -> Vec<Vec<u8>>
     files
 }
 
+/// Whether eight bytes in a row of `secret` stand in one of the files.
+fn holds_a_part(files: &[Vec<u8>], secret: &str) -> bool {
+    let parts: HashSet<&[u8]> = secret.as_bytes().windows(8).collect();
+    let mut held = files.iter().flat_map(|bytes| bytes.windows(8));
+    held.any(|held| parts.contains(held))
+}
+
 #[test]
 fn a_note_is_redacted_before_it_is_in_the_stores_files() {
     let body = "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc6Hd0Jf5Gs8".repeat(3);
     let secret = &body[..93];
-    let [unknown, other] = ["lantern", "beacon"].map(|word| format!("{word}-{}", &body[..32]));
+    // In small letters, so that the keys to be found share no eight bytes with the secret.
+    let plain = body[..32].to_lowercase();
+    let [unknown, other] = ["lantern", "beacon"].map(|word| format!("{word}-{plain}"));
     // Said twice, since one of the two can lie over the end of a page in the store's file.
     let said = |key| format!("Sign in with sk-ant-api03-{secret}AA or with {key}. ").repeat(2);
     let (small, condition) = (said(&unknown), said(&other));
@@ -84,14 +95,9 @@ fn a_note_is_redacted_before_it_is_in_the_stores_files() {
                     .any(|held| held == text.as_bytes())
             })
         };
-        assert!(
-            holds(&unknown),
-            "the key of an unknown form in the content is lost"
-        );
-        assert!(
-            holds(&other),
-            "the key of an unknown form in the condition is lost"
-        );
-        assert!(!holds(secret));
+        assert!(holds(&unknown), "no file holds the key {unknown}");
+        assert!(holds(&other), "no file holds the key {other}");
+        assert!(!holds_a_part(&files, secret));
+        assert!(!holds_a_part(&files, &inner));
     }
 }

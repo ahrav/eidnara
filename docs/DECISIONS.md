@@ -3631,6 +3631,9 @@ serve versions 1 and 2 already.
     saves. The dense note is near the store's limit of 512 KiB. Only the larger transaction scan budget preserves the
     unknown key at its end. A change confined to the store runs this one rule and its planted faults.
 - What they do not show:
+  - The reply of a command that is no JSON, for which
+    `crates/memory-store/src/lib.rs#prepare_transaction_response_collecting` has a branch of its own: it needs a rule
+    before the promise may block a change.
   - The state after each write. The store test reads the files after close. A raw copy removed before close is outside
     that observation.
   - That each place that stores a text calls the redaction first. The check `note-in-the-store` follows one road of a
@@ -3640,8 +3643,8 @@ serve versions 1 and 2 already.
     writes outside of these families needs a list first.
   - That an identifier is redacted. A session id of a secret's shape that the store already holds is copied into the
     table `pass_trace` as it stands (#2826).
-- Evidence: `crates/context-core/tests/promise_redaction.rs#a_secret_of_a_known_shape_is_stored_as_a_mark`,
-  `crates/context-core/tests/promise_redaction.rs#each_secret_of_a_text_that_holds_three_is_stored_as_a_mark`,
+- Evidence: `crates/context-core/tests/promise_redaction.rs#a_secret_of_a_known_shape_is_not_stored`,
+  `crates/context-core/tests/promise_redaction.rs#no_secret_of_a_text_that_holds_three_is_stored`,
   `crates/context-core/tests/promise_redaction.rs#a_key_of_an_unknown_shape_is_stored_as_it_stands`,
   `crates/context-core/tests/promise_redaction.rs#a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored`,
   `crates/context-core/tests/promise_readme.rs#the_readme_gives_the_promise_of_the_page` and

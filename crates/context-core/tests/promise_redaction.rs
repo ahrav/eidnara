@@ -19,7 +19,7 @@ fn holds_a_part(stored: &str, secret: &str) -> bool {
 /// The kinds are those that the page names, each in a usual form. Shopify stands for the makers that go without a name.
 /// The form of a mark is no part of the promise, so any one will do that holds no part of the secret.
 #[test]
-fn a_secret_of_a_known_shape_is_stored_as_a_mark() {
+fn a_secret_of_a_known_shape_is_not_stored() {
     // The last six characters are the checksum of the 30 before them, which the rules for GitHub and npm read.
     let summed = ["A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat();
     let openai = ["sk-proj-{}", "T3Blbk", "FJ", "{}"].concat();
@@ -58,7 +58,7 @@ fn a_secret_of_a_known_shape_is_stored_as_a_mark() {
 
 /// One rule of the scan alone knows each of the three, so each finding that is lost leaves its secret in the text.
 #[test]
-fn each_secret_of_a_text_that_holds_three_is_stored_as_a_mark() {
+fn no_secret_of_a_text_that_holds_three_is_stored() {
     let hex = "0a1b2c3d4e5f60718293a4b5c6d7e8f9".repeat(2);
     let secrets = [format!("{}.{}", body(22), body(43)), body(24), hex];
     let [sendgrid, stripe, digitalocean] = &secrets;

@@ -1,5 +1,5 @@
 {
-  "rule": "a_secret_of_a_known_shape_is_stored_as_a_mark",
+  "rule": "a_secret_of_a_known_shape_is_not_stored",
   "why": "What the scan's rules for a token of GitHub find is stored as it stands.",
   "edits": [
     {

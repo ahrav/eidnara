@@ -1,5 +1,5 @@
 {
-  "rule": "each_secret_of_a_text_that_holds_three_is_stored_as_a_mark",
+  "rule": "no_secret_of_a_text_that_holds_three_is_stored",
   "why": "The scan drops its third finding and renders every other finding.",
   "edits": [
     {
