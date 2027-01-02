@@ -54,7 +54,7 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
-    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, message_key, queue_project,
+    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, queue_project,
 };
 use memory_store::{MemoryStore, MemoryStoreError, RouteLineage};
 use serde_json::{Value, json};
@@ -3070,25 +3070,34 @@ impl HandlerCore {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
             route.began = queue.began.as_deref();
-            // What waits for a pass on another person's route is that person's until a pass has shown it, and is refused here
-            // in memory alone. What a pass of this person has shown ahead of that is this person's.
-            let theirs = Self::held_for_others(&routes, &binding);
-            offered.retain(|offered| {
-                let id = &offered.message.id;
-                !theirs.contains(&message_key(id)) || lock_hold(&hold).has_shown(id)
-            });
             if withholds {
-                offered.retain_mut(|offered| offered.cut_given_files(&tools));
-                let (ready, gone) = lock_hold(&hold).sort(channel, &tools, &budget, offered);
-                offered = ready;
-                // What finds no room is held no more, so the store keeps its record where it refuses it.
-                route.refuses_only = true;
-                let mut gone = gone.iter().map(|gone| gone.enqueue(&store, Some(&route)));
-                if gone.any(|gone| gone.is_err()) {
+                // No pass can have taken what another person's mark refuses, so nothing of it is held: the store keeps the
+                // message's id in memory. So it does of what the queue alone refuses, which is held too, since a pass is open
+                // to the route. One that a pass of that other person has shown already is theirs.
+                route.is_unseen = true;
+                let others = routes
+                    .lock()
+                    .expect("bindings mutex")
+                    .holds_of_others(&binding);
+                let mut is_kept = true;
+                offered.retain(|offered| {
+                    if !lock_hold(&hold).waits(&tools, offered) {
+                        return true;
+                    }
+                    let (asked, id) = (offered.enqueue(&store, Some(&route)), &offered.message.id);
+                    let is_refused = matches!(asked, Ok(CaptureEnqueue::ProjectMismatch));
+                    if others.iter().any(|hold| lock_hold(hold).has_shown(id)) {
+                        store.forget_unseen_refusal(&queue.session, id);
+                    }
+                    is_kept &= asked.is_ok();
+                    !is_refused
+                });
+                if !is_kept {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
-                drop(gone);
-                route.refuses_only = false;
+                route.is_unseen = false;
+                offered.retain_mut(|offered| offered.cut_given_files(&tools));
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
@@ -5820,9 +5829,6 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     }
     let mut blocks = Vec::new();
     let mut code_spans = Vec::new();
-    // Pi puts what was typed on the line below the files that the user gave with it, where a paragraph begins then.
-    let typed_at = crate::codec::pi::given_files_place(text, false)
-        .and_then(|place| Some(place.end + text[place.end..].find("</file>\n")? + 8));
     let mut index = 0;
     while index < lines.len() {
         if excluded[index] || lines[index].1.trim().is_empty() {
@@ -5832,12 +5838,6 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let first = index;
         while index < lines.len() && !excluded[index] && !lines[index].1.trim().is_empty() {
             index += 1;
-            if lines
-                .get(index)
-                .is_some_and(|line| Some(line.0) == typed_at)
-            {
-                break;
-            }
         }
         blocks.push((first, index));
     }
@@ -5860,8 +5860,7 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let block = &lines[first..index];
         let (at, last) = block[block.len() - 1];
         let range = (block[0].0, at + last.len());
-        let is_below = |above: usize| excluded[above] && typed_at != Some(range.0);
-        let bordered = first.checked_sub(1).is_some_and(is_below)
+        let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
         let mut unclosed = inline_code_spans(text, range, &mut code_spans);
@@ -11573,39 +11572,6 @@ mod tests {
             ("Use v1. Use v1.2 later.", "Use v1.", true),
             ("Use v1.2 later.", "Use v1.", false),
             ("Intro.\n\nShip on Tuesdays.", "Ship on Tuesdays.", true),
-            // Pi puts what was typed right below the files given with it, and it counts as if an empty line stood between.
-            // No other block ends so: not one of another tag, one that is no file of Pi's, or one behind other text, and a
-            // typed closing line carries the block on to itself.
-            (
-                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                true,
-            ),
-            (
-                "<file name=\"/w/a.md\">\n[output withheld; bytes=9]\n</file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                true,
-            ),
-            (
-                "<file name=\"/w/p.png\"></file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                true,
-            ),
-            (
-                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.\n</file>\nThanks.",
-                "Ship on Tuesdays.",
-                false,
-            ),
-            (
-                "<file name=\"a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                false,
-            ),
-            (
-                "<notes>\nSquash first.\n</notes>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                false,
-            ),
             // A line in a wrapped file's text that ends in a colon or holds
             // an unclosed code span leads in
             // no paragraph behind the block, whatever the file's path holds.
@@ -24172,6 +24138,8 @@ mod tests {
         // reading's word alone, and beside a paragraph on nobody's, while a
         // paragraph's own words have it whoever names them.
         let list = "- Tag every release.\n- Squash first.";
+        let behind_a_file =
+            |gap: &str| format!("<file name=\"/w/a.md\">\nNotes.\n</file>\n{gap}Squash first.");
         for (text, quote, read, stands) in [
             (list.to_owned(), "Squash first.", true, true),
             (list.to_owned(), "Squash first.", false, false),
@@ -24211,6 +24179,10 @@ mod tests {
                 false,
                 true,
             ),
+            // What is typed right behind a file of Pi's has none, and behind an empty line it has.
+            (behind_a_file(""), "Squash first.", true, false),
+            (behind_a_file(""), "Squash first.", false, false),
+            (behind_a_file("\n"), "Squash first.", false, true),
         ] {
             assert_eq!(
                 has_standing(true, &Prose::of(&text), &judged(quote, Speaker::User, read)),
