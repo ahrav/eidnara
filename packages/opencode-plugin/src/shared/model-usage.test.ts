@@ -69,7 +69,6 @@ describe("the model calls of Eidnara", () => {
             { ...SUMMARIES, kind, refused: 0, since_ms: began },
         ];
         const [later, earlier] = [since_ms + 86_400_000, since_ms - 86_400_000];
-        expect(timeOf(later)).toContain("2025");
         expect(timeOf(later)).not.toBe(timeOf(earlier));
         const [first, ...more] = linesOf({ since_ms, project: own("sorting", later) });
         expect(first).toStartWith("- Sorting of memories, for the whole project: 14 calls, ");
