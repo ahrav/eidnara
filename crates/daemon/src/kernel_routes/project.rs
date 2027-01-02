@@ -112,7 +112,7 @@ impl ProjectBinding {
     /// [`Self::scope_id`] where it names none. Two routes with one such id are served the same rows, so what the
     /// daemon keeps of an answer is kept under it.
     pub(crate) fn reader_id(&self) -> String {
-        scope_id_of(&self.reader_key())
+        self.scope.reader_id()
     }
 
     /// What keeps the receipts, the capture queue and the frozen prompt surfaces of one reader apart from another's: the
@@ -196,7 +196,7 @@ impl ProjectBinding {
 
 /// What precedes a project's digest in the id of its scope, and of the scope
 /// of a principal in it. A scope's id is also its row's object id.
-pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+pub(crate) use kernel::SCOPE_ID_PREFIX;
 
 /// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
@@ -207,17 +207,14 @@ fn scope_id_of(key: &str) -> String {
 /// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
 pub(crate) const READER_ID_BYTES_MAX: usize = "project::principal:".len() + 2 * 64;
 
-/// What a principal's `entity` term opens with.
-const PRINCIPAL_TERM: &str = "principal:";
-
-/// The exact `entity` value of a principal's scope: [`PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
+/// The exact `entity` value of a principal's scope: [`kernel::PRINCIPAL_TERM`] and the lower-case SHA-256 of a tag, the name's
 /// length in bytes and the name (`docs/host-wire-protocol.md` Section 7.2). Stores hold it, so it never changes.
 pub(super) fn principal_term(name: &str) -> String {
     let mut digest = Sha256::new();
     digest.update(b"eidnara.principal.v1");
     digest.update((name.len() as u64).to_be_bytes());
     digest.update(name);
-    format!("{PRINCIPAL_TERM}{:x}", digest.finalize())
+    format!("{}{:x}", kernel::PRINCIPAL_TERM, digest.finalize())
 }
 
 fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
@@ -303,7 +300,7 @@ pub(crate) fn stored_terms(
 /// Answers whether a row's scope names the bound project, remembering each
 /// scope's verdict for the duration of one request: a scope with an `entity`
 /// term does so for the principal of that term alone. The decision itself is
-/// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
+/// the kernel's [`ProjectScope::names`], so a route and the kernel's
 /// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
@@ -357,7 +354,7 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_project(terms(scope_id)?.as_deref());
+        let verdict = self.project.names(scope_id, || terms(scope_id))?;
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
@@ -491,5 +488,58 @@ pub(crate) mod tests {
         assert_eq!(names(swept), [true, false]);
         assert_eq!(names(ScopeFilter::new(&reader)), [true, true]);
         assert_eq!(project.reader_id(), project.scope_id());
+    }
+
+    /// A principal's scope names the reader whose id it is and no other, also once the store has lost the scope's
+    /// `entity` term and holds its project term alone, by the row's test and by the walk's. Its id grants nothing:
+    /// with another project's digest for its project value it names not even her. Rejects a filter that goes by the
+    /// stored terms alone, and one that takes her id for her scope's terms. Once the scope does not load either, it
+    /// fails no other reader's test: its id is asked ahead of its terms. Rejects a test that reads the terms first.
+    #[test]
+    fn a_principals_scope_names_its_own_reader_alone_whatever_terms_it_has_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        lay_shared_and_hers(&kernel, &project, "Keep the public contract.");
+        let reader = |name| project.clone().read_by(name);
+        let (shared, hers) = (project.scope_id(), reader(Some("alice")).reader_id());
+        let names = |reader: &ProjectBinding| {
+            let scopes = [&shared, &hers];
+            let mut filter = ScopeFilter::new(reader);
+            let rows = scopes.map(|scope| filter.matches(Some(scope), &mut stored_terms(&kernel)));
+            let soon = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let walked = kernel.preview(soon, |preview| {
+                let mut filter = ScopeFilter::new(reader);
+                Ok(scopes.map(|scope| filter.matches_in(preview, Some(scope))))
+            });
+            let rows = rows.map(Result::unwrap);
+            assert_eq!(walked.unwrap().1.map(Result::unwrap), rows);
+            rows
+        };
+        let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let lose = "DELETE FROM scope_term WHERE dimension='entity' AND scope_id=?1";
+        let move_away =
+            "UPDATE scope_term SET exact_value=?2 WHERE dimension='project' AND scope_id=?1";
+        // The set of an `exact` term is unused, and a blob there is no JSON: a scope with one does not load.
+        let unload = "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1";
+        let mend = "UPDATE scope_term SET set_values=NULL WHERE scope_id=?1";
+        for state in ["whole", "no entity term", "no load"] {
+            if state == "no entity term" {
+                assert_eq!(db.execute(lose, [&hers]), Ok(1));
+            }
+            if state == "no load" {
+                assert_eq!(db.execute(unload, [&hers]), Ok(1));
+            } else {
+                assert_eq!(names(&reader(Some("alice"))), [true, true], "{state}");
+            }
+            assert_eq!(names(&reader(Some("bob"))), [true, false], "{state}");
+            assert_eq!(names(&reader(None)), [true, false], "{state}");
+            let mut swept = ScopeFilter::for_digest(project.digest()).unwrap();
+            let named = swept.matches(Some(&hers), &mut stored_terms(&kernel));
+            assert!(!named.unwrap(), "{state}");
+        }
+        assert_eq!(db.execute(mend, [&hers]), Ok(1));
+        assert_eq!(db.execute(move_away, [&hers, &"b".repeat(64)]), Ok(1));
+        assert_eq!(names(&reader(Some("alice"))), [true, false]);
     }
 }

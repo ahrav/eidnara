@@ -8,7 +8,8 @@ use std::path::Path;
 use host_runtime::{ClientRoute, RouteTarget, TargetKind};
 use portable_contract::{BindRequest, ReachRequest, ReachSource, ReadAnswer};
 use portable_gateway::{
-    Gateway, SeedError, SeedLine, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
+    Daemon as Seam, Gateway, SeedError, SeedLine, SeedMemory, SeedStanding, SeedStatement, Wire,
+    Written, seed_as,
 };
 use serde_json::{Value, json};
 
@@ -16,7 +17,7 @@ use super::matching::memories;
 use super::memory_off::checkout;
 use super::process::{place_marker, seeded};
 use super::scripted::{find_request, read_request};
-use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, start};
+use super::{ALPHA_ROOT, Daemon, WAIT, bind_request, decoded, find, handle_of, start};
 
 const WORKSPACE: &str = "ws-alpha";
 
@@ -263,6 +264,69 @@ async fn a_principals_own_notes_change_no_answer_of_another_reader() {
             assert_eq!(read["content"]["summary"], text);
         }
         hers.gateway.close().await;
+    }
+}
+
+/// A principal's scope that has lost its `entity` term row serves that principal alone. Alice keeps a note of her own,
+/// and the row of her scope's `entity` term is deleted from the store, which leaves the scope its id and its project
+/// term. Bob's version 2 binding and the version 1 bindings are answered as before the loss: the Read of her note
+/// `missing`, each Find to the byte. `kernel.chain` answers her note's id as an id never written, on a route of bob's
+/// and on one that names nobody. Alice still reads and finds it. Rejects a route that judges a scope by its stored
+/// terms alone: it serves her note to every reader of the workspace. The others are answered the same once the scope
+/// does not load either: its id is asked ahead of its terms. Rejects a judgement that reads the terms first, which
+/// fails their requests there.
+#[tokio::test]
+async fn a_principals_scope_that_lost_its_entity_term_serves_no_other_reader() {
+    let daemon = Daemon::start().await;
+    let shared = note("shared", "the harbor opens at six", "alice");
+    let shared = state(&daemon, "alice", &shared, SeedStanding::Authored).await;
+    shared.expect("the workspace note is written");
+    let hers = note("hers", "alice keeps the harbor ledger", "alice");
+    let hers = state(&daemon, "alice", &hers, SeedStanding::Own).await;
+    let hers = hers.expect("her own note is written").object_id;
+    let answers = async |principal: &str, version: u32| {
+        let reader = Reader::bound(&daemon, principal, version).await;
+        let mut answers = vec![reader.read(&hers, 1).await.to_string()];
+        for query in ["ledger", "harbor"] {
+            answers.push(String::from_utf8(reader.find(query, 4).await).unwrap());
+        }
+        reader.gateway.close().await;
+        answers
+    };
+    let others = [("bob", 2), ("bob", 1), ("alice", 1)];
+    let mut before = Vec::new();
+    for (principal, version) in others {
+        before.push(answers(principal, version).await);
+    }
+    let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    let of = "scope_id=(SELECT scope_id FROM decisions WHERE object_id=?1)";
+    let lost = format!("DELETE FROM scope_term WHERE dimension='entity' AND {of}");
+    // The set of an `exact` term is unused, and a blob there is no JSON: a scope with one does not load.
+    let unloaded = format!("UPDATE scope_term SET set_values=x'' WHERE {of}");
+    let wire = Wire::at(daemon.fixture.connection_file().as_ref());
+    for (state, change) in [("no entity term", &lost), ("and no load", &unloaded)] {
+        assert_eq!(store.execute(change, [&hers]), Ok(1), "{state}");
+        for ((principal, version), before) in others.into_iter().zip(&before) {
+            let after = answers(principal, version).await;
+            let reader = format!("{state}: {principal} at {version}");
+            assert_eq!(after[0], missing().to_string(), "{reader}");
+            assert_eq!(&after, before, "{reader}");
+        }
+        for principal in [Some("bob"), None] {
+            let route = wire.open(Path::new(ALPHA_ROOT), "s-chain", principal).await;
+            let route = route.expect("a route of the workspace");
+            let of_hers = wire.chain(&route, &[&hers], WAIT).await.unwrap();
+            let of_none = wire.chain(&route, &["never-written"], WAIT).await.unwrap();
+            assert_eq!(of_hers, of_none, "{state}: {principal:?}");
+            let absent = json!({"chains": [{"state": "absent"}], "state": {"kind": "available"}});
+            let of_none: Value = serde_json::from_slice(&of_none).unwrap();
+            assert_eq!(of_none, absent, "{state}: {principal:?}");
+        }
+        if change == &lost {
+            let own = answers("alice", 2).await;
+            assert!(own[0].contains("alice keeps the harbor ledger"), "{own:?}");
+            assert!(own[1].contains(&hers), "{own:?}");
+        }
     }
 }
 

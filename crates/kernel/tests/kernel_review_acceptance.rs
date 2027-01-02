@@ -26,6 +26,8 @@ const DOMAIN: &str = "domain";
 const SCOPE: &str = "project:a";
 const PROJECT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const OTHER_PROJECT: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+/// The id of a principal's scope of [`PROJECT`], which the fixture stores with the project's term alone.
+const HERS: &str = "project:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:principal:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 const MEMSTORE: &str = "memstore-incarnation";
 const TEMPLATE_REVISION: &str = "1";
 
@@ -110,7 +112,12 @@ impl Fixture {
                     source_revision: 1,
                     sensitivity: Sensitivity::Normal,
                 })?;
-                for (scope, project) in [(SCOPE, PROJECT), ("project:b", OTHER_PROJECT)] {
+                let scopes = [
+                    (SCOPE, PROJECT),
+                    ("project:b", OTHER_PROJECT),
+                    (HERS, PROJECT),
+                ];
+                for (scope, project) in scopes {
                     envelope.insert_scope(ScopeSpec {
                         scope_id: scope.to_string(),
                         object_id: scope.to_string(),
@@ -1927,6 +1934,8 @@ fn create_needs_a_scope_of_the_runs_project_and_no_change_on_a_subject_writes_no
             Some("scope-missing".to_string()),
             AcceptanceRefusal::Unavailable,
         ),
+        // A principal's scope by its id, though the terms that the store has left for it name the run's project.
+        (Some(HERS.to_string()), AcceptanceRefusal::Unavailable),
     ] {
         let acceptance = ProposalAcceptance {
             scope_id: scope,

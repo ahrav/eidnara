@@ -4259,7 +4259,8 @@ const WALK_INLINE_PAYLOAD_BYTES: u64 = 4 * 1024;
 const WALK_COPIED_BYTES: u64 = 8_192 * WALK_INLINE_PAYLOAD_BYTES;
 
 /// Which scopes a matching walk tests the decisions of: those the scope terms' statement keeps for the term and
-/// whose terms, loaded in the walk's transaction, name the project, each scope judged once.
+/// whose terms, loaded in the walk's transaction, name the project, each scope judged once. A scope whose id
+/// [`crate::ProjectScope::admits_id`] refuses the walk's reader is none of them, with nothing of it read.
 struct ScopeJudge<'a, 't> {
     tx: &'a Transaction<'t>,
     project: &'a crate::ProjectScope,
@@ -4282,6 +4283,10 @@ impl ScopeJudge<'_, '_> {
         });
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
+        }
+        if !self.project.admits_id(scope_id) {
+            self.verdicts.insert(scope_id.to_owned(), false);
+            return Ok(false);
         }
         let kept = match self.matching {
             Some(ids) => ids.contains(scope_id),

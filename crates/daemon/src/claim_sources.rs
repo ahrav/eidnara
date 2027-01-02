@@ -530,9 +530,13 @@ impl<'a> ClaimMaterializer<'a> {
         }
     }
 
-    /// Why the shared projection takes nothing that stands under `scope_id`, by the scope's stored terms and not by its
-    /// id; `None` where it loads and no term names a principal. One that is absent or does not load serves nobody.
+    /// Why the shared projection takes nothing that stands under `scope_id`: one principal's, where its id has the form
+    /// of a principal's scope, whatever the store holds for it, or a stored term names a principal; `None` where it loads
+    /// and neither holds. Any other scope that is absent or does not load serves nobody.
     fn scope_exclusion(&self, scope_id: &str) -> Result<Option<ClaimExclusion>, KernelError> {
+        if kernel::ProjectScope::is_a_principals(scope_id) {
+            return Ok(Some(ClaimExclusion::OnePrincipal));
+        }
         if let Some(known) = self.scopes.borrow().get(scope_id) {
             return Ok(*known);
         }

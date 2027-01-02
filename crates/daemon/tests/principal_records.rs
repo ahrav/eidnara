@@ -360,6 +360,63 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     without.shutdown().await;
 }
 
+/// C37. The stores of the test above, where the row of the `entity` term of alice's scope is lost ahead of every
+/// question, which leaves the scope its id and its project term. Bob and a route that names no principal are answered
+/// by each reader of the kernel, and by a pass, as on the store that holds her notes in another project, and alice is
+/// served her notes. Rejects a walk, a batch or a filter that judges a scope by its stored terms alone.
+#[tokio::test]
+async fn a_scope_that_lost_its_entity_term_answers_others_as_a_store_without_the_records() {
+    let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
+    let elsewhere = without.data_home().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let alice = Reader::open(&with, 21, with.project(), "alice-1", Some("alice")).await;
+    let away = Reader::open(&without, 21, &elsewhere, "alice-1", Some("alice")).await;
+    lay_down(&with, &alice).await;
+    lay_down(&without, &away).await;
+    let db = rusqlite::Connection::open(with.store().db_path_for_test()).unwrap();
+    let lost = "DELETE FROM scope_term WHERE dimension='entity'";
+    assert_eq!(db.execute(lost, []), Ok(1));
+    let hers = "harbor lantern fact";
+    for (channel, session, principal) in [(30, "bob-1", Some("bob")), (31, "none-1", None)] {
+        let here = Reader::open(&with, channel, with.project(), session, principal).await;
+        let there = Reader::open(&without, channel, without.project(), session, principal).await;
+        let (told, expected) = (answers(&here).await, answers(&there).await);
+        for ((what, told), (_, expected)) in told.iter().zip(&expected) {
+            assert_eq!(told["state"]["kind"], "available", "{what}: {told}");
+            let (told, expected) = (of_project(&with, told), of_project(&without, expected));
+            assert_eq!(told, expected, "{what}, {session}");
+        }
+        let judged = verdicts(&told.last().unwrap().1).into_iter();
+        let judged = judged.map(|(_, verdict)| verdict).collect::<Vec<_>>();
+        assert_eq!(judged, ["ok", "wrong_scope", "wrong_scope", "retracted"]);
+        let ((block, mut answer), (_, mut expected)) = (here.pass().await, there.pass().await);
+        for answer in [&mut answer, &mut expected] {
+            answer["project_memory"]["known_as_of"].take();
+        }
+        let (answer, expected) = (of_project(&with, &answer), of_project(&without, &expected));
+        assert_eq!(answer, expected, "{session}");
+        assert!(
+            block.contains("harbor fact") && !block.contains(hers),
+            "{block}"
+        );
+    }
+    let mine = answers(&alice).await;
+    let of = |what: &str| &mine.iter().find(|(name, _)| *name == what).unwrap().1;
+    assert_eq!(
+        object_ids(of("page by id")),
+        ["note-0b", "note-1", "shared-1"]
+    );
+    assert_eq!(of("chain lookup")["chains"][1]["head_id"], "note-0b");
+    assert_eq!(of("eligibility batch")["verdicts"][1]["verdict"], "ok");
+    let (block, _) = alice.pass().await;
+    assert!(
+        block.contains("harbor fact") && block.contains(hers),
+        "{block}"
+    );
+    with.shutdown().await;
+    without.shutdown().await;
+}
+
 /// An erase of a record with both names takes them with the text, at each state that a read can ask for. On a route of
 /// another principal, or of none, it answers a record of one principal as an id never written, and the text stands.
 #[tokio::test]
@@ -400,7 +457,8 @@ async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
 }
 
 /// A route in whose principal the secret scan finds a secret writes nothing, and each reader answers it as it answers
-/// another principal. A record that an earlier build kept for such a principal is served to it alone.
+/// another principal. A record that an earlier build kept for such a principal is served to it alone, and to nobody
+/// while the id of its scope names one principal and the scope's term another.
 #[tokio::test]
 async fn a_route_whose_principal_holds_a_secret_reads_as_any_other() {
     let daemon = KernelDaemon::start().await;
@@ -431,13 +489,44 @@ async fn a_route_whose_principal_holds_a_secret_reads_as_any_other() {
     let set = "UPDATE scope_term SET exact_value=?1 WHERE exact_value=?2";
     assert_eq!(db.execute(set, [FLAGGED, ALICE]).unwrap(), 1);
     drop(db);
-    for (channel, principal, served) in [(26, &*name, true), (27, "bob", false)] {
+    let serves = async |channel, principal: &str| {
         let reader = Reader::open(&daemon, channel, daemon.project(), "late", Some(principal));
         let page = reader.await.read(json!({})).await;
         assert_eq!(page["state"]["kind"], "available", "{page}");
-        let ids = object_ids(&page);
-        assert_eq!(ids.iter().any(|id| *id == "hers"), served, "{ids:?}");
-    }
+        object_ids(&page).iter().any(|id| *id == "hers")
+    };
+    // The scope's id names alice and its term names the other principal: it serves neither of them.
+    assert!(!serves(26, "alice").await && !serves(27, &name).await);
+    // The id of a principal's scope names the principal as its `entity` term does, so the earlier build's scope
+    // stands under the id of that principal too, and so do the object id and the source id of its row, which a route
+    // writes as the same text. The registry refuses a change of a row, so its guard is laid down again behind this one.
+    let renamed = [
+        ("scopes", "scope_id"),
+        ("scopes", "object_id"),
+        ("scope_term", "scope_id"),
+        ("decisions", "scope_id"),
+        ("object_registry", "object_id"),
+        ("object_registry", "source_id"),
+    ]
+    .map(|(table, column)| {
+        format!("UPDATE {table} SET {column}=replace({column},'{ALICE}','{FLAGGED}');")
+    });
+    let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let guard = "object_registry_append_only_update";
+    let laid = "SELECT sql FROM sqlite_master WHERE name=?1";
+    let laid: String = db.query_row(laid, [guard], |row| row.get(0)).unwrap();
+    let renamed = format!(
+        "BEGIN; PRAGMA defer_foreign_keys=ON; DROP TRIGGER {guard}; {} {laid}; COMMIT;",
+        renamed.concat()
+    );
+    db.execute_batch(&renamed).unwrap();
+    let of_flagged = "SELECT COUNT(*) FROM decisions d JOIN scopes s ON s.scope_id=d.scope_id \
+                      JOIN object_registry o ON o.object_id=s.object_id \
+                      WHERE d.object_id='hers' AND s.object_id=s.scope_id AND o.source_id=s.scope_id \
+                      AND s.scope_id LIKE '%'||?1";
+    assert_eq!(db.query_row(of_flagged, [FLAGGED], |row| row.get(0)), Ok(1));
+    drop(db);
+    assert!(serves(28, &name).await && !serves(29, "bob").await && !serves(30, "alice").await);
     daemon.shutdown().await;
 }
 
@@ -1170,8 +1259,21 @@ async fn an_erased_writes_key_is_free_in_another_project() {
 
 /// RM1 and I3. The publisher of the shared search projection leaves a record that one principal alone reads out of
 /// it, by its reason, and publishes the shared one beside it; her corrected record adds nothing either.
+/// So it does where her scope has lost the row of its `entity` term ahead of the episode, and where it does not load
+/// either, by the scope's id. Rejects a publisher that goes by the stored terms alone, which publishes nine units
+/// behind the loss, her corrected record among them, and one that reads the terms ahead of the id, which leaves her
+/// records out as those of no scope.
 #[tokio::test]
 async fn the_shared_projections_publisher_leaves_the_record_out() {
+    let lost = "DELETE FROM scope_term WHERE dimension='entity'";
+    // The set of an `exact` term is unused, and a blob there is no JSON: a scope with one does not load.
+    let unloaded = "UPDATE scope_term SET set_values=x'' WHERE scope_id LIKE '%:principal:%'";
+    for damage in [&[][..], &[lost], &[lost, unloaded]] {
+        the_publisher_leaves_the_record_out(damage).await;
+    }
+}
+
+async fn the_publisher_leaves_the_record_out(damage: &[&str]) {
     use daemon::claim_sources::{ClaimExclusion, ClaimMaterializer};
     use kernel::source_identity::OccurrenceClass;
     use std::num::{NonZeroU64, NonZeroUsize};
@@ -1184,6 +1286,10 @@ async fn the_shared_projections_publisher_leaves_the_record_out() {
     alice.committed("rows", vec![hers, ours]).await;
     let later = supersede("hers", alone(row("hers-2", 2, "harbor lantern later")));
     alice.committed("later", vec![later]).await;
+    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    for change in damage {
+        assert_eq!(db.execute(change, []), Ok(1), "{change}");
+    }
 
     let bounds = kernel::CommitPageBounds {
         max_commits: NonZeroUsize::new(64).unwrap(),

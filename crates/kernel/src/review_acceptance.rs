@@ -1056,10 +1056,8 @@ fn create(
         .scope_id
         .as_deref()
         .ok_or(AcceptanceRefusal::Invalid)?;
-    if !validated
-        .project
-        .names_project(load_scope_terms(envelope.tx, scope_id)?.as_deref())
-    {
+    let terms = || load_scope_terms(envelope.tx, scope_id);
+    if !validated.project.names(scope_id, terms)? {
         return Err(AcceptanceRefusal::Unavailable.into());
     }
     fresh(envelope, &ids.object_id)?;
