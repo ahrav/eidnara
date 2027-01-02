@@ -37,8 +37,12 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
-/** The session that the gateway opens for a host of the portable contract: a digest (`internal_session` in `crates/portable-gateway/src/identity.rs`, which changes with it). */
-const HOST_SESSION = /^gw-[0-9a-f]{64}$/;
+/**
+ * The session and the message of what a host of the portable contract handed in, a line end between them: two digests
+ * (`internal_session` and `handed_in` in `crates/portable-gateway/src`, which change with it). The session alone does
+ * not tell, since Pi takes any session id that it is given. The ids of its messages are its own.
+ */
+const HOST_IDS = /^gw-[0-9a-f]{64}\npart-[0-9a-f]{64}$/;
 const BY_HOST =
     "  handed in by a host on the portable contract: no file of Pi or of OpenCode has it, and the host's own names for the session and the message are not kept";
 
@@ -79,11 +83,14 @@ function quoted(text: string): string {
 
 /** Whether capture took the row's sentence from what a host handed in. */
 function isByHost(row: ReadRow): boolean {
-    const session = captureRecordOf(row)?.session;
-    return typeof session === "string" && HOST_SESSION.test(session);
+    const { session, message } = captureRecordOf(row) ?? {};
+    return HOST_IDS.test(`${session}\n${message}`);
 }
 
-/** Where the time is that an answer on `rows` does not say. Of a row that is not capture's nothing tells whether a session wrote it or a gateway. */
+/**
+ * Where the time is that an answer on `rows` does not say. Of a row that is not capture's nothing tells whether a
+ * session wrote it or a gateway.
+ */
 function timeLine(rows: readonly ReadRow[]): string {
     const others = rows.filter((row) => !isByHost(row));
     if (others.length === 0) return "This answer says no time.";
@@ -195,7 +202,7 @@ async function earlierLines(
     objectId: string,
     newest: (ListedMemory & { newestId: string }) | undefined,
     signal: AbortSignal | undefined,
-): Promise<{ row: ReadRow; lines: string[] } | undefined> {
+): Promise<{ rows: ReadRow[]; lines: string[] } | undefined> {
     const answer = await client.replacement(objectId, { signal });
     const replaced = isAvailable(answer) ? answer.replaced : undefined;
     if (replaced === undefined || (newest === undefined && !replaced.isLast)) return undefined;
@@ -216,13 +223,15 @@ async function earlierLines(
             commandLine({ event: "mark_stale", objectId: newest.newestId, confirmed: false }),
         );
     const named = `${markableId(objectId)}, ${newest ? "the earlier version" : "which a correction replaced"}`;
-    const said =
-        text === ERASED && row.decision?.payload.rationale === ""
-            ? [`${named}. Its text was erased.`]
-            : [`${named}: ${quoted(text)}`, ...sourceLines(row), ...back];
-    if (newest === undefined) return { row, lines: said };
+    const isErased = text === ERASED && row.decision?.payload.rationale === "";
+    // Of an erased version no place has anything to look up.
+    const rows = isErased ? [] : [row];
+    const said = isErased
+        ? [`${named}. Its text was erased.`]
+        : [`${named}: ${quoted(text)}`, ...sourceLines(row), ...back];
+    if (newest === undefined) return { rows, lines: said };
     const both = `${objectId} is an earlier version of ${markableId(newest.newestId)}; this answer has both.`;
-    return { row, lines: [both, "", ...said, "", "The newest version:"] };
+    return { rows, lines: [both, "", ...said, "", "The newest version:"] };
 }
 
 /** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */
@@ -259,7 +268,7 @@ export async function renderMemoryShow(
               block,
               ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
-              timeLine(earlier ? [earlier.row, memory.row] : [memory.row]),
+              timeLine([...(earlier?.rows ?? []), memory.row]),
           ]
         : (earlier?.lines ?? [noMemoryText(projectRoot, markableId(objectId))]);
     return { title: MEMORY_LIST_TITLE, text: lines.join("\n") };

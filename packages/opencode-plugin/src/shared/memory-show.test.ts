@@ -98,7 +98,15 @@ describe("the source", () => {
     test.each([
         ["Pi", "01a2d54a-eb47-769f-90fa-42bbd02692f7", "0f18f9e0", [], TIME],
         ["OpenCode", "ses_d2ab55153ffePU2cUeNkeREhsJ", "msg_2d54abaaa0019bnvVf8DVJmNob", [], TIME],
-        ["a session whose name only begins as a gateway's", "gw-mine", "1", [], TIME],
+        [
+            "a session whose name only begins as a gateway's",
+            "gw-mine",
+            `part-${"0".repeat(64)}`,
+            [],
+            TIME,
+        ],
+        // Pi takes the id that `--session-id` gives it, and its file has the sentence.
+        ["a Pi session named as a gateway's", `gw-${"0".repeat(64)}`, "0f18f9e0", [], TIME],
         [
             "a host of the portable contract",
             `gw-${"0123456789abcdef".repeat(4)}`,
@@ -129,7 +137,7 @@ describe("the source", () => {
     });
 
     test("of two versions from a host and from a harness says of each where it is from", async () => {
-        const host = { session: `gw-${"0".repeat(64)}` };
+        const host = { session: `gw-${"0".repeat(64)}`, message: `part-${"0".repeat(64)}` };
         for (const [first, second] of [
             [host, {}],
             [{}, host],
@@ -160,6 +168,10 @@ describe("the source", () => {
                 second === host,
             ]);
             expect(shown.endsWith(TIME)).toBe(first !== host || second !== host);
+            // An erased version names no place, so the newest one alone decides.
+            const erased = { summary: "[redacted:operator]", rationale: "" };
+            Object.assign(h.kernel.objects.get(id(1))?.decision ?? {}, { payload: erased });
+            expect((await h.show(id(1))).endsWith(TIME)).toBe(second !== host);
         }
     });
 
