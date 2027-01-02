@@ -425,11 +425,58 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
     assert_eq!(open(&double), roots(&["ws-own"]));
 }
 
+/// Behind the answer to an `end` of the binding the gateway has what waits under its session taken back, once, on Bind's
+/// own route and ahead of every close, and the next line waits for it. An `end` of an alias takes nothing back. A
+/// serving that is dropped in the call leaves it to the next one. Rejects a gateway that takes back ahead of the answer,
+/// one that closes the route first, and one that forgets what a dropped serving owed.
+#[tokio::test]
+async fn an_end_of_the_binding_alone_has_what_waits_taken_back_behind_its_answer() {
+    let double = Workspaces::default();
+    let mut bound = reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    let handle = bound.handle.clone();
+    let (_, answers, _) = bound.serve(&[end(&handle, Some("a"))]).await;
+    assert_eq!(answers, [answered("ended")]);
+    assert_eq!(double.store().taken_back, []);
+    double.store().at_take_back = Some(AtClose::Pend);
+    let input = lines(&[end(&handle, None), read(&handle, "memory", "own")]);
+    let mut output = Vec::new();
+    let serving = serve(
+        &mut bound.gateway,
+        input.as_bytes(),
+        &mut output,
+        io::sink(),
+    );
+    let dropped = tokio::time::timeout(Duration::from_millis(50), serving).await;
+    assert!(dropped.is_err(), "the call pends");
+    assert_eq!(json_lines(output), [answered("ended")]);
+    assert_eq!(open(&double), roots(&["ws-own", "w-b"]));
+    let (served, answers, _) = bound.serve(&[end(&handle, None)]).await;
+    assert_eq!((served, answers), (Served::Ended, vec![answered("denied")]));
+    let own = || (unmapped_root("ws-own"), 2);
+    assert_eq!(double.store().taken_back, [own(), own()]);
+    assert_eq!(open(&double), roots(&[]));
+}
+
+/// Where the daemon does not say that it has taken back what waits, the answer `ended` stands and the gateway ends
+/// there: the next line has no answer, by which a host knows. Rejects a gateway that goes on as if it had.
+#[tokio::test]
+async fn a_gateway_that_could_not_have_what_waits_taken_back_ends_behind_the_answer() {
+    let double = Workspaces::default();
+    let mut bound = reached(&double, &[("a", "w-a")]).await;
+    double.store().at_take_back = Some(AtClose::EndConnection);
+    let requests = [end(&bound.handle, None), find(&bound.handle, &["memory"])];
+    let (served, answers, log) = bound.serve(&requests).await;
+    assert_eq!((served, answers), (Served::Lost, vec![answered("ended")]));
+    assert_eq!(log[1..], [json!({"event": "daemon_lost"})]);
+    assert_eq!(open(&double), roots(&[]));
+}
+
 /// On the internal client each `end` of an alias ends that route on the host and no other: behind the end of every
-/// alias Bind's own stands alone. An `end` of the binding ends that one too.
+/// alias Bind's own stands alone. An `end` of the binding ends that one too, behind the one call that it sends.
 #[tokio::test]
 async fn an_end_ends_its_routes_on_the_host_and_no_other() {
     let host = ScriptedHost::start();
+    *host.script.answer.lock().unwrap() = json!({"state": "dropped"}).to_string();
     let mut gateway = Gateway::new(host.config());
     let handle = handle_of(&gateway.bind(&bind_with_end(&["a", "b"])).await);
     let reach = reach_of(&handle, &[("a", "ws-beta"), ("b", "ws-gamma")]);
@@ -450,6 +497,11 @@ async fn an_end_ends_its_routes_on_the_host_and_no_other() {
         ended.push(admitted[route]);
         assert_eq!(*host.script.ended.lock().unwrap(), ended, "{source:?}");
     }
+    let (_, own) = host.opens().remove(0);
+    let sent = json!({"method": "memory.capture.drop", "session": true, "session_id": own.session, "project_root": own.project_root});
+    let mut requests = host.script.requests.lock().unwrap().clone();
+    requests.retain(|request| request["method"] != "kernel.project.show");
+    assert_eq!(requests, [sent]);
 }
 
 /// An `end` of the binding gives the daemon its connection back while the gateway stands, and the end of every alias

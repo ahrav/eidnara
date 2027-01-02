@@ -143,6 +143,14 @@ impl Host {
         self.word(offer_of(parts)).await
     }
 
+    /// Ends the whole binding, as the serving loop does up to its next line.
+    async fn ends(&mut self) {
+        let ended = self.gateway.end(&end_request(&self.handle, None));
+        assert_eq!(json!(ended)["outcome"], "ended");
+        self.gateway.close_ended().await;
+        assert!(!self.gateway.lost());
+    }
+
     async fn work(&self) -> LeasedWork {
         let answer = self.answer(work()).await;
         assert_eq!(answer["outcome"], "work", "{answer}");
@@ -869,12 +877,14 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
     }
 }
 
-/// An `end` takes back nothing that was handed in or leased ahead of it. A part of `user` that waits at the `end` of the
-/// binding's one alias is the next piece of that binding, and the lease of that piece, which stands at the `end` of the
-/// whole binding, is settled by a `result` on a new binding of the same names. That binding has reached nothing, and
-/// takes a part of `assistant` that names no source.
+/// An `end` of an alias takes back nothing: a part of `user` that waits then is the next piece of the binding. An `end` of
+/// the whole binding takes back what waits under its names and ends the lease on it. The `result` of that lease is
+/// `expired` on a new binding of the names and stores nothing, no part of it is handed out again, and the part handed in
+/// once more is known and makes no work. A new part does, and the new binding, which has reached nothing, takes one of
+/// `assistant` that names no source. Rejects an `end` that leaves the queue as it is, one that ends the lease and leaves the
+/// part, and one that forgets the part's identity.
 #[tokio::test]
-async fn an_end_takes_back_no_waiting_part_and_no_standing_lease() {
+async fn an_end_of_the_binding_takes_back_its_waiting_parts_and_their_lease() {
     let daemon = Daemon::start().await;
     let names = ["ws-alpha", "p-1", "s-1"];
     let mut bind = bind_of(names);
@@ -891,18 +901,98 @@ async fn an_end_takes_back_no_waiting_part_and_no_standing_lease() {
     host.gateway.close_ended().await;
     let leased = host.work().await;
     assert_eq!(sources(&leased), [KITE]);
-    let gone = daemon.ended_connections().await;
-    let ended = host.gateway.end(&end_request(&host.handle, None));
-    assert_eq!(json!(ended)["outcome"], "ended");
-    host.gateway.close_ended().await;
-    // The lease outlives the first binding's connection, which the daemon has given up by now.
-    daemon.await_ended_connections(gone + 1).await;
+    assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    host.ends().await;
+    let root = daemon.fixture.root().to_owned();
+    let taken = || gone("dropped_by_user");
+    assert_eq!(queued(&root), [taken(), taken()]);
     let second = Host::bind(&daemon, names).await;
-    assert_eq!(second.hands_back(&leased, &[KITE]).await, "taken");
-    assert_eq!(second.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(second.hands_back(&leased, &[KITE]).await, "expired");
+    assert_eq!(second.word(work()).await, "idle");
+    assert_eq!(second.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    assert_eq!(second.word(work()).await, "idle");
+    for query in ["delta", "gamma"] {
+        assert_eq!(second.summaries(query).await, [""; 0]);
+    }
+    assert_eq!(queued(&root), [taken(), taken()]);
     // The first binding's `reach` marks that binding alone: one of the same names that has reached nothing takes the part.
-    let unnamed = [("a-lamp", "assistant", LAMP)];
+    let unnamed = [("a-new-lamp", "assistant", LAMP)];
     assert_eq!(second.offer(&unnamed).await, "accepted");
+    assert_eq!(sources(&second.work().await), [LAMP]);
+}
+
+/// Between the answer `ended` and the daemon's act another gateway of the three names can hand a part in. It is `accepted`,
+/// and the act takes it back with the others, so that no later binding is given it. What the same gateway hands in behind
+/// the act is worked. Rejects an act that spares what came behind the answer, by which a part of the ended binding that was
+/// slow on its way would be worked, and one that goes on to hold the other gateway's parts out.
+#[tokio::test]
+async fn a_part_handed_in_elsewhere_ahead_of_the_act_is_taken_back_and_one_behind_it_is_worked() {
+    let daemon = Daemon::start().await;
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let mut bind = bind_of(names);
+    bind.operations.push("end".to_owned());
+    let mut ending = Host::on(daemon.gateway(), &bind).await;
+    let other = Host::bind(&daemon, names).await;
+    let ended = ending.gateway.end(&end_request(&ending.handle, None));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    assert_eq!(other.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let root = daemon.fixture.root().to_owned();
+    assert_eq!(queued(&root), [waits(KITE)]);
+    ending.gateway.close_ended().await;
+    assert!(!ending.gateway.lost());
+    assert_eq!(queued(&root), [gone("dropped_by_user")]);
+    assert_eq!(other.word(work()).await, "idle");
+    assert_eq!(other.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    assert_eq!(sources(&other.work().await), [LAMP]);
+}
+
+/// An `end` takes back what waits under its three names whichever binding handed it in, and nothing else. What another
+/// binding of the names holds as a lease is over, and that binding goes on with what it hands in from then on. A record
+/// that was stored ahead of the `end` stays. The parts of another host session, of another principal and of another
+/// workspace wait as before, the lease of one of them stands, and a restart of the daemon brings nothing back. Rejects an
+/// `end` that goes by the binding's own parts, one by the principal's whole queue, and one that the process alone knows.
+#[tokio::test]
+async fn an_end_takes_back_what_waits_under_its_names_and_nothing_else() {
+    let mut daemon = Daemon::start().await;
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let first = Host::bind(&daemon, names).await;
+    assert_eq!(first.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let stored = first.work().await;
+    assert_eq!(first.hands_back(&stored, &[KITE]).await, "taken");
+    let others = [
+        ["ws-alpha", "p-2", "s-1"],
+        ["ws-beta", "p-1", "s-1"],
+        ["ws-alpha", "p-1", "s-2"],
+    ];
+    let mut hosts = Vec::new();
+    for other in others {
+        let host = Host::bind(&daemon, other).await;
+        assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+        hosts.push(host);
+    }
+    let anothers = hosts[0].work().await;
+    assert_eq!(first.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    let leased = first.work().await;
+    assert_eq!(sources(&leased), [LAMP]);
+    let mut bind = bind_of(names);
+    bind.operations.push("end".to_owned());
+    let mut ending = Host::on(daemon.gateway(), &bind).await;
+    ending.ends().await;
+    assert_eq!(first.hands_back(&leased, &[LAMP]).await, "expired");
+    assert_eq!(first.word(work()).await, "idle");
+    assert_eq!(first.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(first.summaries("gamma").await, [""; 0]);
+    assert_eq!(hosts[0].hands_back(&anothers, &[LAMP]).await, "taken");
+    assert_eq!(sources(&hosts[1].work().await), [LAMP]);
+    assert_eq!(sources(&hosts[2].work().await), [LAMP]);
+    drop((first, hosts));
+    daemon.fixture.kill();
+    let daemon = Daemon::start_over(daemon._state).await;
+    let again = Host::bind(&daemon, names).await;
+    assert_eq!(again.word(work()).await, "idle");
+    let new = [("a-new-lamp", "user", LAMP)];
+    assert_eq!(again.offer(&new).await, "accepted");
+    assert_eq!(sources(&again.work().await), [LAMP]);
 }
 
 /// A part that waits is worked by a binding of the same `workspace` id mapped alike, with its principal and host session,

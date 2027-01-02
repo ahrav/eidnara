@@ -1616,3 +1616,171 @@ async fn a_hosts_lease_is_counted_for_no_project() {
     plugin.answer(&work, &extraction(&work, json!([]))).await;
     assert_eq!(counted_for_the_project(&host).await, unreported_row(1, 0));
 }
+
+impl Host<'_> {
+    /// The call by which the gateway has what waits under its session taken back, with `fields` beside its name.
+    async fn drops(&self, fields: Value) -> PreparedOutcome {
+        let request = self.request("memory.capture.drop", fields);
+        let route = test_route(self.route);
+        self.handler
+            .handle_memory_capture_drop(route, &request)
+            .await
+    }
+
+    async fn is_taken_back(&self) {
+        let answer = tool_body(self.drops(json!({"session": true})).await);
+        assert_eq!(answer, json!({"state": "dropped"}));
+    }
+}
+
+/// What a session has in the queue goes with its text, a leased source, a waiting one and one whose plan was frozen and not
+/// yet published, and the identities stay. The answer under the lease is stale, and another session's drain publishes
+/// nothing of it. A hand-in of the same route that the call overtook stores nothing, as one that waited for the gate
+/// beside it. A further route of the session takes a part as before, and hands it out. Rejects a call that leaves a frozen
+/// plan, one that leaves the lease standing, and one that lets a late hand-in of the ended binding in.
+#[tokio::test]
+async fn a_session_that_is_taken_back_leaves_no_text_no_lease_and_no_plan() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, session| {
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+        Host::bind(&handler, route, binding)
+    };
+    let (ended, further, other) = (bind(7, "ses"), bind(8, "ses"), bind(9, "other"));
+    ended.offer("m1", "user", STATED).await;
+    let work = ended.work().await;
+    let waits = |plan_commit_budget| {
+        let waits = crate::memory_capture::CaptureWaits {
+            plan_commit_budget,
+            ..crate::memory_capture::CaptureWaits::for_test()
+        };
+        let mut native = handler.native_capture.lock().unwrap();
+        native.set_waits_for_test(waits);
+    };
+    waits(Duration::ZERO);
+    let output = extraction(&work, said_by_the_user(STATED));
+    assert_eq!(ended.answer(&work, &output).await["state"], "processed");
+    let key = capture_key(&project);
+    assert_eq!(store.memory_capture_status(&key).unwrap().prepared, 1);
+    waits(crate::memory_capture::CaptureWaits::for_test().plan_commit_budget);
+    further
+        .offer("m2", "user", "Use port 4322 for tests.")
+        .await;
+    // No drain publishes the plan within the minute.
+    let until = now_ms() + 60_000;
+    sql(
+        &store,
+        &format!(
+            "UPDATE memory_capture_jobs SET retry_at_ms={until} WHERE prepared_json IS NOT NULL"
+        ),
+    );
+    let leased = ended.work().await;
+    assert_eq!(texts(&leased), ["Use port 4322 for tests."]);
+    further
+        .offer("m3", "user", "Use port 4323 for demos.")
+        .await;
+    other.offer("m4", "user", "Use port 4324 for docs.").await;
+
+    ended.is_taken_back().await;
+    let left = ["", "", "", "Use port 4324 for docs."];
+    assert_eq!(held_texts(&store), left);
+    let output = extraction(&leased, said_by_the_user("Use port 4322 for tests."));
+    let late = further.answer(&leased, &output).await;
+    assert_eq!(late, json!({"state": "stale"}));
+    sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+    assert_eq!(texts(&other.work().await), ["Use port 4324 for docs."]);
+    assert_eq!(summaries(&handler, &project), [""; 0]);
+    let status = store.memory_capture_status(&key).unwrap();
+    assert_eq!((status.pending, status.prepared, status.failed), (1, 0, 0));
+    let overtaken = ended.offer("m5", "user", "Use port 4325 for builds.").await;
+    assert_eq!(overtaken, json!({"state": "accepted", "jobs": []}));
+    further
+        .offer("m3", "user", "Use port 4323 for demos.")
+        .await;
+    assert_eq!(held_texts(&store), left);
+    further.offer("m6", "user", "Use port 4326 for logs.").await;
+    assert_eq!(
+        held_texts(&store).last().unwrap(),
+        "Use port 4326 for logs."
+    );
+}
+
+/// A claim that looks for work in the place of a lease whose route is gone meets the end of either session. With the
+/// session of the lease taken back its late answer is stale. With the claim's own taken back the other session's lease
+/// stands again, and its answer is stored. Rejects a call that ends whichever lease the queue has, and one that passes
+/// over the lease that a claim displaced.
+#[tokio::test]
+async fn a_take_back_beside_a_claim_ends_the_lease_of_its_own_session_alone() {
+    for (taken_back, answers, stored) in [
+        ("first", "stale", &[][..]),
+        ("second", "processed", &[STATED_BY_THE_USER][..]),
+    ] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let bind = |route, session| {
+            let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+            Host::bind(&handler, route, binding)
+        };
+        let (first, second) = (bind(7, "first"), bind(8, "second"));
+        first.offer("m1", "user", STATED).await;
+        let leased = first.work().await;
+        handler.unbind_route(test_route(7));
+        let first = bind(9, "first");
+        sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+        let begun = Arc::new(tokio::sync::Notify::new());
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let (held, begins) = (Mutex::new(held), Arc::clone(&begun));
+        handler.native_capture.lock().unwrap().preparing_for_test = Some(Arc::new(move || {
+            begins.notify_one();
+            let _ = held.lock().unwrap().recv();
+        }));
+        let mut claim = Box::pin(second.next());
+        tokio::select! {
+            claimed = &mut claim => panic!("the claim is held, {claimed}"),
+            () = begun.notified() => {}
+        }
+        let ending = if taken_back == "first" {
+            &first
+        } else {
+            &second
+        };
+        ending.is_taken_back().await;
+        release.send(()).unwrap();
+        let claimed = claim.await;
+        handler.native_capture.lock().unwrap().preparing_for_test = None;
+        assert_ne!(claimed["state"], "work", "{taken_back}: {claimed}");
+        let output = extraction(&leased, said_by_the_user(STATED));
+        let answered = first.answer(&leased, &output).await;
+        assert_eq!(answered["state"], answers, "{taken_back}: {answered}");
+        assert_eq!(summaries(&handler, &project), stored, "{taken_back}");
+    }
+}
+
+/// The form of the drop that takes one session back is a contract host's alone, and it stands alone: beside the members of
+/// a user's drop, as another value, and on a plugin's route it is refused, and what waits stays. A user's drop on a
+/// plugin's route is answered as before.
+#[tokio::test]
+async fn a_drop_of_one_session_is_a_hosts_alone_and_takes_no_other_member() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, harness| Host::bind(&handler, route, binding_of(&project, harness, harness));
+    let (host, plugin) = (bind(7, OBSERVATIONAL_HARNESS), bind(8, "pi"));
+    for bound in [&host, &plugin] {
+        bound.offer("m1", "user", STATED).await;
+    }
+    for (bound, fields) in [
+        (&host, json!({"session": false})),
+        (&host, json!({"session": "ses"})),
+        (&host, json!({"session": true, "all": false})),
+        (&host, json!({"session": true, "preview": true})),
+        (
+            &host,
+            json!({"session": true, "through": "1-0000000000000000"}),
+        ),
+        (&plugin, json!({"session": true})),
+    ] {
+        let refused = error_code(bound.drops(fields.clone()).await);
+        assert_eq!(refused, "invalid_params", "{fields}");
+    }
+    assert_eq!(held_texts(&store), [STATED, STATED]);
+    let dropped = plugin.drops(json!({"all": false, "preview": false})).await;
+    assert_eq!(tool_body(dropped)["count"], 1);
+    assert_eq!(held_texts(&store), [STATED, ""]);
+}

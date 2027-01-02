@@ -1,0 +1,22 @@
+{
+  "name": "an end of one binding takes back what two bindings of its names handed in and ends the lease on it, so that its result is expired, no work is made of it and the part handed in again makes none, and a new part is worked",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["capture", "infer", "end"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-string", "by": "user", "text": "delta is the word for a length of string"}]}}, "expect": "accepted"}},
+    {"end": {"gateway": "h", "expect": "ended"}},
+    {"end": {"gateway": "h", "expect": "denied"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "expired"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "gamma is the word for a paper lamp"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "lamp"}}, "expect": "work"}}
+  ]
+}

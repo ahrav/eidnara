@@ -519,6 +519,10 @@ impl Daemon for HoldsAPage {
         self.wire.close_beside(route).await
     }
 
+    async fn take_back(&self, route: &Route, limit: Duration) -> bool {
+        self.wire.take_back(route, limit).await
+    }
+
     async fn read(&self, route: &Route, rows: Rows<'_>, limit: Duration) -> Body {
         let page = self.wire.read(route, rows, limit).await;
         let is_first = page.is_ok() && matches!(rows, Rows::Tip(_));

@@ -27,7 +27,8 @@
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind and one for each entry
 //! of a `reach`, with the close of those where the `reach` is refused behind one, and behind an `end` the close of each
-//! route it ended; for Find, on the route of each source
+//! route it ended, ahead of which one of the binding has what waits of its session's `capture` taken back, by one
+//! `memory.capture.drop`; for Find, on the route of each source
 //! it searches, the
 //! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps, on version 2
 //! with the memories equal to the last of them, and then one for
@@ -243,6 +244,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use portable_contract::{
     Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
@@ -297,6 +299,10 @@ const REACH: &str = "reach";
 
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
+
+/// How long the gateway waits behind the answer to an `end` of its binding until the daemon has taken back what waits
+/// under it: the longest deadline that a request of the contract can state.
+const TAKE_BACK_WAIT: Duration = Duration::from_millis(portable_contract::DEADLINE_MS.1 as u64);
 
 /// The word of Bind's `operations` by which a host allows a binding model work that the host runs.
 const INFER: &str = "infer";
@@ -675,6 +681,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
+    /// What waits under the binding that an `end` has ended is still to be taken back, by [`Gateway::close_ended`].
+    owes_take_back: bool,
     /// Whether the next Bind keeps no source but [`MEMORY_SOURCE`], whatever sources it lists, and lists that capability
     /// alone: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
     binds_memory_alone: bool,
@@ -724,6 +732,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             is_over: false,
+            owes_take_back: false,
             binds_memory_alone: false,
             ended: Vec::new(),
             met: Met::default(),
@@ -993,6 +1002,7 @@ impl<D: Daemon> Gateway<D> {
             }
             (Some(_), None) => {
                 self.is_over = true;
+                self.owes_take_back = true;
                 if let Some(binding) = self.binding.take() {
                     // The last goes first, so Bind's own route goes behind the others, those of an earlier `end` too.
                     self.ended.insert(0, binding.memory.route);
@@ -1153,15 +1163,23 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the
-    /// connection marks the gateway lost, as a Find that finds it does. Where the caller drops this, the routes whose
-    /// close had not begun wait for the next call. The one whose close had begun is not awaited again: the client keeps its
+    /// Does what an `end` left, once its answer is sent. Behind one of the binding it first has the daemon take back what
+    /// waits of the binding's `capture`, by one call on Bind's own route, and where the daemon does not say within
+    /// five seconds that it has, the gateway is lost. Then it closes each route that the `end` ended. A close that finds or
+    /// causes the end of the connection marks the gateway lost, as a Find that finds it does. Where the caller drops this,
+    /// the next call takes back what waits once more, and the routes whose close had not begun wait for it. The one whose close had begun is not awaited again: the client keeps its
     /// frame queued, and that call does not tell whether it was sent.
     ///
     /// # Panics
     ///
     /// With a route to close, outside a Tokio runtime with its I/O and time drivers.
     pub async fn close_ended(&mut self) {
+        // Bind's own route, which goes last.
+        if let Some(own) = self.ended.first().filter(|_| self.owes_take_back) {
+            let is_taken = self.daemon.take_back(own, TAKE_BACK_WAIT).await;
+            self.met.lost.fetch_or(!is_taken, Ordering::Relaxed);
+            self.owes_take_back = false;
+        }
         route::close_all_beside(&self.daemon, &self.met, &mut self.ended).await;
     }
 

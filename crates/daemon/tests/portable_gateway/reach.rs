@@ -82,6 +82,10 @@ pub(super) struct Store {
     /// What happens at a further route's open once as many as the count have opened.
     pub(super) at_open: Option<(usize, AtOpen)>,
     pub(super) at_close: Option<AtClose>,
+    /// What the next call to take back what waits meets, in place of the daemon's word that it has.
+    pub(super) at_take_back: Option<AtClose>,
+    /// The root of each route whose session had what waits taken back, and how many routes stood then.
+    pub(super) taken_back: Vec<(PathBuf, usize)>,
     /// The roots of the routes that a close ended, in the order of the closes.
     pub(super) closed: Vec<PathBuf>,
     /// Each call by its route's root and its kind: `page`, `look` for a read of no object, `heads` or `chain`.
@@ -269,6 +273,20 @@ impl Seam for Workspaces {
             std::future::pending::<()>().await;
         }
         at_close.is_none()
+    }
+
+    async fn take_back(&self, route: &Opened, _: Duration) -> bool {
+        let met = {
+            let mut store = self.store();
+            store.seam_calls += 1;
+            let stood = store.open.len();
+            store.taken_back.push((route.root.clone(), stood));
+            store.at_take_back.take()
+        };
+        if met == Some(AtClose::Pend) {
+            std::future::pending::<()>().await;
+        }
+        met.is_none()
     }
 
     async fn read(

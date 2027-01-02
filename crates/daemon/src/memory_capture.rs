@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::hash::BuildHasher;
 use std::ops::Range;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -2936,6 +2937,7 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
+        let is_over = self.route_is_over(channel);
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
@@ -2969,8 +2971,9 @@ impl HandlerCore {
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            let mut offered =
-                (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
+            let is_over = is_over.load(Ordering::Relaxed);
+            let is_taken = |beside: &OfferedBeside| !is_over && !keeps_out(beside.said_at_ms);
+            let mut offered = (offered.filter(|(_, beside)| is_taken(beside))).peekable();
             if offered.peek().is_none() {
                 let mut answer = json!({"state":"accepted","jobs":[]});
                 if let CaptureWord::Yes { read_from, .. } = &word
@@ -3074,15 +3077,25 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        let (_, binding) = match self.memory_capture_binding(
+        let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
             "memory.capture.drop",
-            &["all", "preview", "through"],
+            &["all", "preview", "session", "through"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
         };
+        if let Some(of_session) = request.get("session") {
+            let others = ["all", "preview", "through"];
+            let is_alone = others.iter().all(|other| request.get(other).is_none());
+            if *of_session != true || !is_alone || !binding.is_observational() {
+                return invalid_params_error(
+                    "memory.capture.drop takes session as true, alone and on a route of a contract host",
+                );
+            }
+            return self.take_back_session(channel, session, binding).await;
+        }
         let flag = |name: &str| request.get(name).and_then(Value::as_bool);
         let (Some(all), Some(preview)) = (flag("all"), flag("preview")) else {
             return invalid_params_error(
@@ -3169,6 +3182,44 @@ impl HandlerCore {
         })
         .await
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
+    }
+
+    /// Takes back what a contract host handed in under the route's session, from whichever route, and still waits, with a
+    /// plan or without: the host has ended the binding. The sources go as those of a deleted session do, and the lease on
+    /// them with what else the process holds of the session. Their identities stay, so a part that is handed in again is
+    /// known. A hand-in of this route that the call overtook stores nothing. What was saved stays.
+    async fn take_back_session(
+        &self,
+        channel: RouteHandle,
+        session: String,
+        binding: SessionBinding,
+    ) -> PreparedOutcome {
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        let queues = capture_queues(&binding);
+        let is_over = self.route_is_over(channel);
+        let (gate, native) = (
+            Arc::clone(&self.capture_commit_gate),
+            Arc::clone(&self.native_capture),
+        );
+        // No cancellation ends this work, so a host that is gone by then has had it done.
+        let taken = kernel_routes::blocking(move || {
+            // A publication and a hand-in each write under this gate.
+            let gate = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            is_over.store(true, Ordering::Relaxed);
+            let projects = store.abandon_captures_of_session(&session, &queues, false, now_ms())?;
+            (native.lock().unwrap_or_else(PoisonError::into_inner))
+                .forget_session(&session, &projects);
+            drop(gate);
+            // The gateway waits for the answer, and a truncation that is held off is tried again by the next pass.
+            truncate_cleared_captures(&store, PASS_TRUNCATION_WAIT);
+            Ok::<_, memory_store::MemoryStoreError>(())
+        });
+        match taken.await {
+            Ok(Ok(())) => respond(json!({"state":"dropped"})),
+            _ => respond(json!({"state":"store_failed"})),
+        }
     }
 
     /// What the user's file says of capture now, for a status that they asked for. The look can wait for a disk, so it runs

@@ -80,8 +80,8 @@
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
 //! `capture-quoting-another-part`, `capture-work-of-another-binding`, `capture-second-lease`, `capture-refused`,
-//! `capture-cancelled`, `capture-failed`, `capture-late-result`, `capture-of-a-transient-source` and
-//! `capture-by-the-assistant-behind-a-reach`. The second to the
+//! `capture-cancelled`, `capture-failed`, `capture-late-result`, `capture-of-a-transient-source`,
+//! `capture-taken-back-by-an-end` and `capture-by-the-assistant-behind-a-reach`. The second to the
 //! fourth, the sixth and the ninth
 //! expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
 //! nothing of what was stored. Those five, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which

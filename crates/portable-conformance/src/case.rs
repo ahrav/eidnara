@@ -679,7 +679,8 @@ pub enum CaptureExpect {
     Work,
     /// The lease of the `result`'s piece stands for the binding's workspace, principal and host session.
     Taken,
-    /// It does not: another binding's names, an earlier `taken`, a `lapse`, a restart of the store, or no piece named.
+    /// It does not: another binding's names, an earlier `taken`, an `end` of a binding of its names, a `lapse`, a restart
+    /// of the store, or no piece named.
     Expired,
     /// The binding does not allow the `capture`, or the source that a part of its `offer` names, and the build defines it.
     Denied,
@@ -3244,7 +3245,14 @@ impl EndCall {
         }
         if self.expect == EndExpect::Ended {
             let grant = declared.bound.get_mut(&self.gateway);
-            (grant.expect("the binding allows it")).end(self.source.as_ref());
+            let grant = grant.expect("the binding allows it");
+            grant.end(self.source.as_ref());
+            if self.source.is_none() {
+                // The end of a binding takes back the lease of each piece of its names.
+                let names = grant.names();
+                let pieces = declared.pieces.values_mut();
+                (pieces.filter(|of| of.as_ref() == Some(&names))).for_each(|of| *of = None);
+            }
         }
         Ok(())
     }

@@ -2331,7 +2331,7 @@ work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
 sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped, that a
-`session.delete` ended, that an `erase_project` abandoned (Section 7.17), that the restore of an archived project
+contract host took back with its binding (`memory.capture.drop` with `session`, below), that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17), that the restore of an archived project
 abandoned (Section 7.20), or the records of messages refused for the principal of their conversation (`memory.capture`,
 above).
 A part of a split message is one source. `given_up_first_at_ms` and
@@ -2458,10 +2458,23 @@ drop waits up to five seconds for the capture gate and does not take it, the ans
 ends this way changes no queue row. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
+With `session` in the place of those members, `{"method":"memory.capture.drop","session_id":…,"session":true}`, it is the
+call of a contract host's gateway that has ended its binding, on a route whose harness is `cli`. Beside `all`, `preview`
+or `through`, with another value than `true` and on a route of another harness it is `invalid_params`. It drops each
+pending source of the route's session in the route's queue, from whichever route it came, as the user's drop does, and
+waits for the capture gate with no bound. With them goes what the process holds of the session: the lease on its
+sources, so that a `memory.capture.submit` under that lease is `stale`, and the readings. Where a claim of another
+session has displaced that lease, the claim goes on; where a claim of this one has displaced another session's, that one
+stands again. Behind it a `memory.capture` of the same route stores nothing and answers `accepted` with no job, also one
+that came ahead of it and is still at work, and no cancellation ends the call. Every other route takes sources as
+before, those of the same session among them. The answer is `{"state":"dropped"}`, or `store_failed` where the store
+refuses, and then what waits still waits.
+
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
-those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
+those that the user dropped, that a contract host took back with its binding, that a `session.delete` ended, that an
+`erase_project` abandoned (Section 7.17) or that the
 restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message
 does (`memory.capture`, above). Completed
 sources may contain zero facts. `memory.auto_capture`

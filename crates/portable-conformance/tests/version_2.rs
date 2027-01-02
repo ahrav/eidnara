@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 100);
+    assert_eq!(own, 101);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -66,6 +66,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-failed", capture),
         ("capture-late-result", capture),
         ("capture-second-lease", capture),
+        (TAKEN_BACK, capture),
         ("capture-of-a-transient-source", capture),
         ("capture-of-an-alias", capture),
         (REACHED, capture),
@@ -178,6 +179,8 @@ const CANCELLED: &str = "capture-cancelled";
 const FAILED: &str = "capture-failed";
 
 const SECOND: &str = "capture-second-lease";
+
+const TAKEN_BACK: &str = "capture-taken-back-by-an-end";
 
 const TRANSIENT: &str = "capture-of-a-transient-source";
 
@@ -540,6 +543,11 @@ enum Fault {
     StoresAtAnOutcome,
     /// A `lapse` ends no lease.
     KeepsTheLeaseAtALapse,
+    /// An `end` of a binding leaves what waits under its names as it is, leaves the parts alone, or forgets those that it
+    /// took back, so that one of them handed in again is a new one.
+    TakesNothingBack,
+    TakesTheLeaseBackAlone,
+    ForgetsWhatItTookBack,
     /// The `source` of each part is passed over.
     TakesAnySource,
     /// Of the parts whose `source` is not `memory`, the first or the last alone is weighed.
@@ -1033,6 +1041,10 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::StoresAnExpiredResult(1), SECOND, 11),
         (Fault::EndsTheLeaseOfAnother, SECOND, 12),
         (Fault::StoresNoQuotation, SECOND, 13),
+        (Fault::TakesNothingBack, TAKEN_BACK, 9),
+        (Fault::TakesTheLeaseBackAlone, TAKEN_BACK, 10),
+        (Fault::ForgetsWhatItTookBack, TAKEN_BACK, 12),
+        (Fault::StoresAnExpiredResult(1), TAKEN_BACK, 13),
         (Fault::TakesAnySource, TRANSIENT, 4),
         (Fault::TakesTheOtherParts, TRANSIENT, 6),
         (Fault::StoresTheParts(1, 0), TRANSIENT, 7),
@@ -4021,8 +4033,22 @@ impl Provider for Faulty {
             // A name no Bind of the cases lists, whose end takes nothing from the binding.
             altered.request.source = Some("nowhere".into());
         }
-        let mut answer = self.inner.end(gateway, &altered)?;
         let said = |outcome| EndBody::Answered { outcome };
+        let leaves_parts =
+            self.has(Fault::TakesNothingBack) || self.has(Fault::TakesTheLeaseBackAlone);
+        if leaves_parts && self.unbound.insert(gateway.to_owned()) {
+            if let Some(leased) =
+                (self.leased.as_ref()).filter(|_| !self.has(Fault::TakesNothingBack))
+            {
+                self.inner.lapse(&leased.work_id)?;
+            }
+            self.inner.close(gateway)?;
+            return Ok(EndAnswer {
+                request_id: Some(sent.request.request_id.clone()),
+                body: said(EndOutcome::Ended),
+            });
+        }
+        let mut answer = self.inner.end(gateway, &altered)?;
         if answer.body == said(EndOutcome::Denied) {
             self.ends.1 += 1;
             if self.has(Fault::EndsThoughDenied(self.ends.1)) {
@@ -4364,6 +4390,13 @@ impl Provider for Faulty {
         }
         if self.has(Fault::TakesAnOfferUnderAnyHandle) {
             altered.handle.clone_from(&self.binds[gateway].1);
+        }
+        if self.has(Fault::ForgetsWhatItTookBack)
+            && is_known
+            && self.ends.0 > 0
+            && let Some(offer) = altered.form.get_mut("offer")
+        {
+            offer["parts"][0]["id"] = json!("another-id");
         }
         let keeps_names =
             self.has(Fault::KeepsAReachForItsNames) && altered.form.contains_key("offer");

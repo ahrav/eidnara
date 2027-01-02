@@ -173,10 +173,21 @@ struct Store {
     /// outlive the gateway that took them and a restart.
     parts: HashMap<[String; 3], Vec<Part>>,
     /// How many of those parts, from the first, wait no more: those of a piece that came back with an output, usable or not,
-    /// or `refused`. Behind `cancelled` and `failed` the parts wait again.
+    /// or `refused`, and those that an `end` took back. Behind `cancelled` and `failed` the parts wait again.
     worked: HashMap<[String; 3], usize>,
     /// The lease that stands of a workspace's, which has one at a time.
     leases: HashMap<String, Lease>,
+}
+
+impl Store {
+    /// Takes back what waits under the three names of an ended binding, and ends the lease on it. The parts stay known.
+    fn take_back(&mut self, bind: &BindRequest) {
+        let of = [&bind.workspace, &bind.principal, &bind.host_session].map(String::clone);
+        self.leases.retain(|_, lease| lease.of != of);
+        if let Some(parts) = self.parts.get(&of) {
+            self.worked.insert(of, parts.len());
+        }
+    }
 }
 
 /// The lease of a piece: the parts that wait under its three names, up to the place `end`.
@@ -1161,7 +1172,11 @@ impl Provider for ScriptedProvider {
                     binding.request.sources.retain(|listed| listed != source);
                     binding.aliases.remove(source);
                 }
-                _ => *held = None,
+                _ => {
+                    if let Some(binding) = held.take() {
+                        self.store.take_back(&binding.request);
+                    }
+                }
             }
             EndOutcome::Ended
         } else {

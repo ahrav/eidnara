@@ -585,9 +585,10 @@ the provider cannot release an ended source within its own bound, it may end the
 of the output then holds. Where the output ends ahead of the answer, as it can where a Find or a Read ahead of the
 `end` found the daemon lost, the `end` has no answer, and the binding is gone with the gateway.
 
-`end` ends what one gateway holds. Another gateway that reaches the same workspace serves it until its own `end`, or
-until it ends. So a host that takes a workspace from a principal sends `end` to each gateway that reaches it for that
-principal, or ends that gateway.
+`end` ends what one gateway holds, with one exception: an `end` without `source` takes back waiting parts and leases across
+the bindings of its host session, as [the next section](#what-the-host-holds-under-an-ended-source) gives. Another
+gateway that reaches the same workspace serves it until its own `end`, or until it ends. So a host that takes a workspace
+from a principal sends `end` to each gateway that reaches it for that principal, or ends that gateway.
 No answer lists the bindings that stand, so the host keeps its own record: for each gateway it started, the principal
 and the workspace or existing project that its Bind named, those that its `reach` mapped under each alias, and what the
 host has ended. Where that record is lost, a stop of the daemon ends the bindings of every host on that data root in
@@ -622,12 +623,22 @@ read. No other outcome or missing answer confirms held text as current.
 No request takes back text the host already passed on or text the product already delivered to a session outside this
 contract.
 
-An `end` takes back no part that was handed in ahead of it, no lease given ahead of it and no record that a `capture`
-stored, and no request withdraws a part. While such a part waits, any binding of the same store, the same `workspace` id
-mapped alike, the same principal and host session can be given work on it, this one too where it stands. An `output`
-that the provider cannot use, `refused`, `cancelled` and `failed` can each leave the part waiting, and `taken` does not
-say which. [Deployment](#deployment) describes two acts of an operator: the erase of a stored record, which names the
-principal it was kept for, and the delete of a workspace's memory, which takes the waiting parts too.
+An `end` without `source` takes back each waiting part and every lease of the same store, `workspace` id mapped alike,
+principal and host session, across their bindings. A record already stored by `capture` stays. A hand-in still in work
+from the ended binding stores nothing, and a later binding of those three receives none of the withdrawn parts. Closing
+the gateway's input without an `end` takes back none of them. The provider takes them back behind the answer `ended` and
+ahead of its answer to the next line on that gateway, so any answer to that line says that it is done. Until then a part
+that another binding of the three hands in can be taken back with them. Where the gateway's output ends with no such
+answer, the parts can still wait, and the host binds the three once more and sends the `end` there, as it does for a host
+session whose gateway is gone without an `end`. A part that was taken back is known as any other, so one that is handed in
+again makes no work, as [Capture](#capture) gives.
+
+An `end` with a `source` takes back no part and no lease: a part whose `source` is an alias is never taken in. No other
+request withdraws a part. While a part waits, any binding of the same store, the same `workspace` id mapped alike, the
+same principal and host session can be given work on it, this one too where it stands. An `output` that the provider
+cannot use, `refused`, `cancelled` and `failed` can each leave the part waiting, and `taken` does not say which.
+[Deployment](#deployment) describes two acts of an operator: the erase of a stored record, which names the principal it
+was kept for, and the delete of a workspace's memory, which takes the waiting parts too.
 
 ## Find
 
@@ -1246,8 +1257,9 @@ whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes th
 every lease; `system`, a string of at most 65,536 bytes; `prompt`, a string of at most 262,144 bytes;
 `max_output_tokens`, a whole number of at least 1; and `lease_ms`, the milliseconds from this answer behind which the
 lease has ended. It can end sooner, as the form `result` gives. One `offer` can make several pieces, so a host asks
-until `idle`. To ask for work on parts it handed in before, a host that comes back binds to the same store, workspace and
-principal with the same `host_session`. Behind `idle`, parts of another host session can still wait.
+until `idle`. To ask for work on what still waits of the parts it handed in before, a host that comes back binds to the
+same store, workspace and principal with the same `host_session`. Behind `idle`, parts of another host session can still
+wait.
 
 A provider makes work from the parts that were handed in under the binding's workspace, principal and host session and
 from records of `memory`, the memory of the binding's own workspace, whether or not Bind's `operations` lists `find`
@@ -2150,7 +2162,9 @@ says so.
   off, until they expire. Behind a `failed`, a `refused` or an unusable `output` they come as a rule one to a piece,
   each with the whole `system`; behind the third such end of a part it can come beside others again. Such a `refused`
   is a counted failure of every part of its piece. A part that is given up comes in no later `work`, and handed in
-  again unchanged it is `accepted` and not read while the build knows it.
+  again unchanged it is `accepted` and not read while the build knows it. The same holds of a part that an `end` took
+  back, and the build clears its text. The gateway waits at most five seconds for the daemon's word that the parts are
+  taken back, and where it has none by then it ends, behind the answer `ended`.
   A part that
   has waited more than seven
   days for extraction can expire unread. Where the model gives no output to hand back, the host can hand back the

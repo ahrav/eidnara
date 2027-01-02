@@ -351,6 +351,8 @@ struct BoundRoute {
     scope_lists: Arc<kernel::ScopeListSlot>,
     /// What `memory.capture` holds back until a pass has shown whose words it is. It ends with the route as the lists do.
     held: memory_capture::RouteHold,
+    /// Set once a contract host has ended the route's binding: a hand-in of it that is still at work then stores nothing.
+    is_over: Arc<AtomicBool>,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -506,6 +508,7 @@ impl RouteBindings {
                 first_pass_settled: false,
                 scope_lists: Arc::default(),
                 held: held.unwrap_or_default(),
+                is_over: Arc::default(),
             },
         );
         replaced
@@ -5847,6 +5850,13 @@ impl HandlerCore {
         let bindings = self.bindings.lock().expect("bindings mutex");
         let route = bindings.by_route.get(&channel)?;
         Some(Arc::clone(&route.held))
+    }
+
+    /// Whether the binding of `channel` was ended, as it stands now and later. A route that is gone says no.
+    pub(crate) fn route_is_over(&self, channel: RouteHandle) -> Arc<AtomicBool> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let route = bindings.by_route.get(&channel);
+        route.map_or_else(Arc::default, |route| Arc::clone(&route.is_over))
     }
 
     fn release_c_heap_when_due(&self) {

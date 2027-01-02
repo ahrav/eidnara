@@ -6,7 +6,7 @@ use crate::config::{CaptureModels, StatementReadingConfig};
 use crate::model_usage::{Call, ProjectKind};
 use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
-use memory_store::memory_capture::RipeSource;
+use memory_store::memory_capture::{OBSERVATIONAL_CAPTURE_HARNESS, RipeSource};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -251,6 +251,24 @@ impl NativeCaptureState {
             self.unlinked.retain(|held| held.1 != session);
             self.held
                 .retain(|held| session_in(&held.key.0, &held.session) != session);
+            // A lease of a contract host holds the parts of its own session alone. One of a harness can hold those of others.
+            let is_of = |key: &LeaseKey, lease: &NativeLease| {
+                key.1 == OBSERVATIONAL_CAPTURE_HARNESS
+                    && session_in(&key.0, &lease.session) == session
+            };
+            self.leases.retain(|key, lease| {
+                lease.displaced.take_if(|held| is_of(key, &held.lease));
+                if !is_of(key, lease) {
+                    return true;
+                }
+                // Another session's lease, which a claim of this one displaced, stands again.
+                let held = lease.displaced.take();
+                let stands = held.is_some();
+                if let Some(held) = held {
+                    *lease = *held.lease;
+                }
+                stands
+            });
         }
     }
 

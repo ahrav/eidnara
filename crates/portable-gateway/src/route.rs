@@ -394,6 +394,17 @@ pub trait Daemon: Sync {
         async { panic!("{} closes no route", std::any::type_name::<Self>()) }
     }
 
+    /// Takes back what waits under the session of `route`, whichever connection handed it in: each part goes, and so does
+    /// the lease that stands on one. It answers whether the daemon said so within `limit`. One that did not can still do
+    /// it. The default, for an implementation whose callers send no `end`, panics.
+    fn take_back(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = bool> + Send {
+        async { panic!("{} takes nothing back", std::any::type_name::<Self>()) }
+    }
+
     /// The ungated `kernel.read` of the explicit-search surface for `rows`. A Find's scan reads on from a truncated
     /// page only at the `next` the page answers, which the daemon gives a page with a [`Matching`] alone, so an
     /// implementation that drops the ask gives its truncated pages one.
@@ -498,6 +509,14 @@ impl Daemon for Wire {
     async fn close_beside(&self, route: &Route) -> bool {
         let _ = route.client.close_route(route.route).await;
         route.client.is_live()
+    }
+
+    async fn take_back(&self, route: &Route, limit: Duration) -> bool {
+        let mut body = route.body("memory.capture.drop");
+        body["session"] = json!(true);
+        let answer = route.call(&body, limit).await.ok();
+        let answer = answer.and_then(|answer| serde_json::from_slice::<Value>(&answer).ok());
+        answer.is_some_and(|answer| answer["state"] == "dropped")
     }
 
     async fn read(
