@@ -315,6 +315,8 @@ export interface EidnaraConfig {
         enabled: boolean;
         /** Whether the agent keeps `eidnara_reduce` where Eidnara makes no summary. Only user configuration can set it. */
         edits: boolean;
+        /** Whether Eidnara makes its own cuts in a session that it summarizes. Only user configuration can set it. */
+        own_cuts?: boolean;
     };
     /** Eidnara exposes its OpenCode-parity `todowrite` surface only on Pi. */
     todowrite: {
@@ -793,6 +795,12 @@ export const EidnaraConfigSchema = z
                     .default(false)
                     .describe(
                         "When true, the agent keeps eidnara_reduce in a session that Eidnara does not summarize (default: false). Read from the user's file alone.",
+                    ),
+                own_cuts: z
+                    .boolean()
+                    .optional()
+                    .describe(
+                        "When false, Eidnara makes none of its own cuts of old tool output, large images and old reasoning in a session that it summarizes (default: true), except where the session nears the model's limit: once the request stands at 85 percent of the window or more (or two points over a higher threshold of yours), by the last answer's count or the plugin's own count of one that would pass the limit, Eidnara still takes old tool output out, so that the session does not run into the limit. What the agent marks with eidnara_reduce still leaves, and in OpenCode with a model of provider anthropic a step that comes to stand directly behind another, as where a drop takes the output from between them, loses its reasoning unless it is the newest answer. Read from the user's file alone.",
                     ),
             })
             .default({ enabled: true, edits: false })

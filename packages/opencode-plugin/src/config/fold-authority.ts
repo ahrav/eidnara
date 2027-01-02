@@ -90,7 +90,7 @@ function writtenTierRejections(written: unknown): string[] {
         }
     }
     const compaction = written.compaction;
-    for (const key of ["enabled", "edits"]) {
+    for (const key of ["enabled", "edits", "own_cuts"]) {
         if (isRecord(compaction) && key in compaction && typeof compaction[key] !== "boolean") {
             rejections.push(`compaction.${key} is not a literal boolean`);
         }

@@ -1715,6 +1715,18 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
         }
     });
 
+    it("takes compaction.own_cuts from the user's file alone and names a project's", () => {
+        for (const user of [true, false]) {
+            const result = loadWithUserAndProjectConfig(
+                JSON.stringify({ compaction: { own_cuts: user } }),
+                JSON.stringify({ compaction: { own_cuts: !user } }),
+            );
+            expect(result.compaction.own_cuts).toBe(user);
+            const warned = result.configWarnings?.join("\n");
+            expect(warned).toContain("Ignoring compaction.own_cuts from project config");
+        }
+    });
+
     it.each([
         ["below 80", 60, 50],
         ["schema-valid above 80", 90, 85],

@@ -2035,9 +2035,11 @@ repository.
   first prompt on, unless that prompt's own `tools` allow it. One agent whose own entry allows the tool again keeps
   every session of the user's own as it was (ticket #2501). The daemon stores the rows of such a session's texts all
   the same and renders no tag of them, so that the message typed last is carried behind a summary, a large image stays
-  and old reasoning is cleared by the age of its tag, as with the tool; a message whose texts tell of a secret only
+  and old reasoning is cleared by the age of its tag, as with the tool (with `compaction.own_cuts` at `false` it stays, as
+  with the tool); a message whose texts tell of a secret only
   together stores no text there and is not carried. The same holds for a session of the user's own
-  whose first prompt took the tool by its own `tools`. A session that gets the agent's drops alone stores no row.
+  whose first prompt took the tool by its own `tools`. A session that gets the agent's drops alone stores no row
+  without the tool.
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
   map shows it. The guidance told such a subagent to call a tool that it did not have. OpenCode's configuration is the
   switch that its user has for a tool, and the plugin's `config` hook is handed it; one agent that allows the tool
@@ -2059,7 +2061,9 @@ repository.
   as present, also where the configuration takes it away. Two texts of a message that tell of a secret only with
   nothing between them, as a name that is cut in two, store their text in a session without the tool as with it. Where
   a pass stored a text whose secret is open at its end, and a later pass adds a second text of the same message that
-  ends it, the end stays in clear; so does a text that comes behind one that could not be scanned.
+  ends it, the end stays in clear where the first text was stored with its mask; one that was stored unchanged, as a
+  quotation that is still open, is scanned with the later text, whose row then stores no text. A text that comes
+  behind one that could not be scanned stays in clear too.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in

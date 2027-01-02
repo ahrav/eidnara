@@ -661,6 +661,9 @@ pub struct ProducerContext<'a> {
     /// `DaemonConfig::edits_alone`: a pass takes out what the agent named and makes no cut of its own. The
     /// handler leaves the synthetic list of tasks out by the request.
     pub agent_drops_alone: bool,
+    /// `DaemonConfig::cuts_at_the_limit_alone`: the user's `compaction.own_cuts` at `false`. Of its own cuts a pass makes
+    /// the eviction from a nearly full window alone.
+    pub cuts_at_the_limit_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
     pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -5000,7 +5003,7 @@ fn apply_once(
             }
             return Ok(pending_passthrough_result(PendingPassthroughArgs {
                 projection,
-                tag_numbers,
+                tag_numbers: native_age_numbers(tag_numbers, req, ctx),
                 mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
                 row_version: loaded.row_version.unwrap_or(0),
                 project_memory: loaded.meta.project_memory.clone(),
@@ -5106,7 +5109,7 @@ fn apply_once(
         );
         return Ok(pending_passthrough_result(PendingPassthroughArgs {
             projection,
-            tag_numbers,
+            tag_numbers: native_age_numbers(tag_numbers, req, ctx),
             mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
             row_version,
             project_memory: meta.project_memory.clone(),
@@ -5503,6 +5506,7 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
+    let evicts = may_evict(selection_class, ctx);
     // The rows that are stored without the tool show no tag, so they tell no size: the choice of the cuts here and the
     // count of what the tail can give back go by the blocks of the window alone.
     let counted: &[Arc<TagRow>] = if opencode_mints { &[] } else { &tag_rows };
@@ -5598,9 +5602,10 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
-    // Without them the selection below holds what the agent named alone: `EmergencyForce` evicts from a full window,
+    // Without them the selection below holds what the agent named, and with the user's `compaction.own_cuts` at `false` the
+    // eviction beside it: `EmergencyForce` evicts from a full window,
     // pressure drops old outputs in a batch, and `smart_drops` takes calls that a later one supersedes.
-    let makes_own_cuts = !ctx.agent_drops_alone;
+    let makes_own_cuts = !(ctx.agent_drops_alone || ctx.cuts_at_the_limit_alone);
     let frozen = frozen_red_targets(&loaded.core);
     let droppable_block_ids =
         crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
@@ -5637,7 +5642,7 @@ fn apply_once(
             &frozen,
             &SelectionContext {
                 pass_class: match selection_class {
-                    PassClass::EmergencyForce if !makes_own_cuts => PassClass::Execute,
+                    PassClass::EmergencyForce if !evicts => PassClass::Execute,
                     class => class,
                 },
                 current_total_input_tokens: usage_input_tokens,
@@ -5788,12 +5793,6 @@ fn apply_once(
         meta.last_upgrade_state = req.upgrade_state.clone();
         meta.last_render_config = effective_render_config.clone();
     }
-    if matches!(
-        scheduler_outcome.pass,
-        scheduler::PassDecision::Force85 | scheduler::PassDecision::Emergency95
-    ) {
-        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
-    }
     let mut commit_expected = loaded.row_version;
     if clear_pending_rewrite_on_present {
         meta.pending_rewrite = None;
@@ -5915,6 +5914,10 @@ fn apply_once(
         plan,
         PassPlan::Hard | PassPlan::MigrateHard | PassPlan::Soft
     );
+    // A pass that chose an eviction and does not apply it, as one that defers, leaves the sample open for the next.
+    if evicts && (is_provider_prefix_mutation_pass || !reductions_pending_now) {
+        record_emergency_sample(&mut meta, usage_input_tokens, ceiling_tokens);
+    }
     let is_bust_pass = !req.is_subagent && is_provider_prefix_mutation_pass;
     let user_hint_started_at = Instant::now();
     let mut user_hint_pass = None;
@@ -5977,6 +5980,12 @@ fn apply_once(
     let reasoning_clear_cutoff =
         reasoning_clear_cutoff_with_tags(req, serializer_profile, is_cutting_pass, &tag_numbers);
     if let Some(cutoff) = reasoning_clear_cutoff {
+        // The newest assistant message is exempt from the age rule, so the stored cutoff stays below its tag: once a
+        // pass makes no cuts of its own, the cutoff clears nothing for the first time.
+        let exempt_tag = latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
+            .and_then(|mid| tag_numbers.get(mid))
+            .filter(|tag| **tag > 0);
+        let cutoff = exempt_tag.map_or(cutoff, |tag| cutoff.min(tag - 1));
         meta.reasoning_cleared_through_tag = meta.reasoning_cleared_through_tag.max(cutoff);
         meta.reasoning_cleared_through_ordinal = meta.reasoning_cleared_through_ordinal.max(cutoff);
     }
@@ -7067,6 +7076,8 @@ fn apply_once(
             served.carried_message = None;
         }
     }
+    // With the user's `false` a summarized session keeps a step's marks; one with the agent's drops alone is as ever.
+    let strips_noise = !ctx.cuts_at_the_limit_alone || ctx.agent_drops_alone;
     let output_meta = served_meta.as_ref().unwrap_or(&meta);
     let mut built_output = build_output_with_tags(
         &core,
@@ -7081,13 +7092,14 @@ fn apply_once(
             .max(meta.reasoning_cleared_through_ordinal),
         transition_committed,
         true,
+        strips_noise,
     )?;
     let new_merged_reasoning_units = new_merged_reasoning_strip_units(
         &core,
         req,
         &built_output.messages,
         is_provider_prefix_mutation_pass,
-        makes_own_cuts,
+        (makes_own_cuts, ctx.agent_drops_alone),
     );
     if !new_merged_reasoning_units.is_empty() {
         core.frozen_units.extend(new_merged_reasoning_units);
@@ -7104,6 +7116,7 @@ fn apply_once(
                 .max(meta.reasoning_cleared_through_ordinal),
             transition_committed,
             true,
+            strips_noise,
         )?;
     }
     let (trailing_blank_decisions_updated, newest_keep_updated) = refresh_trailing_blank_decisions(
@@ -7128,6 +7141,7 @@ fn apply_once(
                 .max(meta.reasoning_cleared_through_ordinal),
             transition_committed,
             true,
+            strips_noise,
         )?;
     }
     if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
@@ -7350,7 +7364,7 @@ fn apply_once(
     record_token_cache_delta(&mut timings, token_cache_stats_at_start, &projection);
     timings.total = elapsed_ms(total_started_at);
     Ok(TransformWithProjection {
-        tag_numbers,
+        tag_numbers: native_age_numbers(tag_numbers, req, ctx),
         projection,
         scheduler_pass: scheduler_outcome.pass,
         pass_observation,
@@ -8367,6 +8381,15 @@ fn record_emergency_sample(meta: &mut ModuleMeta, input_tokens: f64, ceiling_tok
     meta.last_emergency_input_sample = input_tokens;
     meta.last_emergency_ceiling_tokens = Some(lowest);
     meta.has_prior_emergency_drop = true;
+}
+
+/// Whether a pass of this class may choose an eviction from a nearly full window. The selection and the record of the
+/// sample go by this one answer. A session with the agent's drops alone gets none. The user's
+/// `compaction.own_cuts` at `false` leaves it: a summary can come too late for a window that is nearly full, and a
+/// request over the limit fails. A host's `emergency_recovery_armed` brings the class at any usage, behind a provider's
+/// refusal.
+fn may_evict(class: PassClass, ctx: &ProducerContext<'_>) -> bool {
+    class == PassClass::EmergencyForce && !ctx.agent_drops_alone
 }
 
 fn selection_pass_class(pass: scheduler::PassDecision) -> PassClass {
@@ -13223,6 +13246,22 @@ fn tag_number_by_message(tags: &[Arc<TagRow>]) -> BTreeMap<String, u64> {
     output
 }
 
+/// The numbers by which the native path ages a message: it takes a message's ordinal where the message shows no tag.
+/// With the user's `compaction.own_cuts` at `false` such a message is aged by nothing, so that a stored cutoff clears
+/// no reasoning of it.
+fn native_age_numbers(
+    mut tag_numbers: BTreeMap<String, u64>,
+    req: &TransformIngress<'_>,
+    ctx: &ProducerContext<'_>,
+) -> BTreeMap<String, u64> {
+    if ctx.cuts_at_the_limit_alone {
+        for message in req.projection.live_messages() {
+            tag_numbers.entry(message.mid.clone()).or_insert(u64::MAX);
+        }
+    }
+    tag_numbers
+}
+
 fn tag_age_cutoff(req: &TransformRequest, tag_numbers: &BTreeMap<String, u64>) -> Option<u64> {
     let max_tag = tag_numbers.values().copied().max().unwrap_or(0);
     Some(max_tag.saturating_sub(req.clear_reasoning_age))
@@ -13388,6 +13427,8 @@ fn new_frozen_strip_units(
 struct ReasoningMutationPolicy {
     watermark: u64,
     exempt: bool,
+    /// Off with the user's `compaction.own_cuts` at `false`: a step's marks then stay as they came.
+    strips_noise: bool,
 }
 
 fn remove_frozen_historical_reasoning(
@@ -13476,7 +13517,9 @@ fn apply_surface_strips(
                             unit.kind == "image"
                                 && unit.key.strip_prefix(RED_KEY_PREFIX) == Some(block.id())
                         })))
-                || (request_accepts_empty_content(req) && is_structural_noise(&block.wire));
+                || (reasoning_policy.strips_noise
+                    && request_accepts_empty_content(req)
+                    && is_structural_noise(&block.wire));
         if should_strip {
             replace_with_sentinel(&mut rebuilt.content_mut()[index], &sentinel);
             touched = true;
@@ -14221,7 +14264,7 @@ fn new_merged_reasoning_strip_units(
     req: &TransformIngress<'_>,
     rendered_messages: &[ServedMessage],
     can_mutate_provider_prefix: bool,
-    makes_own_cuts: bool,
+    (makes_own_cuts, agent_drops_alone): (bool, bool),
 ) -> Vec<FrozenUnit> {
     if !can_mutate_provider_prefix {
         return Vec::new();
@@ -14229,10 +14272,15 @@ fn new_merged_reasoning_strip_units(
     let Some(profile) = SerializerProfile::parse(&req.serializer_profile) else {
         return Vec::new();
     };
+    if !repairs_merged_reasoning(profile, req.provider_id.as_deref()) {
+        return Vec::new();
+    }
     let is_output = |block: &WireBlock| matches!(block.kind(), wire::BlockKind::ToolResult { provider_executed, .. } if !provider_executed);
     let live: Vec<_> = req.projection.live_messages().collect();
     // A pass without cuts of its own strips only what a drop of the agent's made adjacent: the output between the two
     // steps is gone, and the provider would refuse the turn that they make together. A step of text alone keeps them joined.
+    // With the user's `false` a message that stands behind another with no output between them is repaired however
+    // they came to stand so, as without the key; a step behind one that still holds its output keeps its reasoning.
     let came_behind_output: HashSet<&str> = live
         .windows(2)
         .filter(|pair| !makes_own_cuts && pair[0].ck.content().iter().any(is_output))
@@ -14251,8 +14299,10 @@ fn new_merged_reasoning_strip_units(
         let first_assistant_in_run = rendered.role == "assistant" && !prev_assistant;
         if let Some(mid) = rendered.meta.harness_id.as_deref() {
             let key = format!("strip:merged_reasoning:{mid}");
-            is_joined = !first_assistant_in_run && (is_joined || came_behind_output.contains(mid));
-            if (makes_own_cuts || is_joined) && !existing_keys.contains(key.as_str()) {
+            let needs_a_drop = agent_drops_alone && !came_behind_output.contains(mid);
+            is_joined = !first_assistant_in_run && (is_joined || !needs_a_drop);
+            let can_lose_reasoning = rendered.role == "assistant" && (makes_own_cuts || is_joined);
+            if can_lose_reasoning && !existing_keys.contains(key.as_str()) {
                 let mut candidate = rendered.clone().into_message();
                 let mutation_exempt = mutation_exempt_mid == Some(mid);
                 if apply_serializer_residual_to_message(
@@ -14453,6 +14503,12 @@ fn refresh_trailing_blank_decisions(
     (updates.len(), newest_keep_updated)
 }
 
+/// Whether the provider of this request can refuse two runs of reasoning in what the serializer sends as one turn.
+fn repairs_merged_reasoning(profile: SerializerProfile, provider_id: Option<&str>) -> bool {
+    quirk_residual(profile).strips_reasoning_from_merged_assistants
+        && provider_id == Some("anthropic")
+}
+
 fn apply_serializer_residual_to_message(
     profile: SerializerProfile,
     provider_id: Option<&str>,
@@ -14460,8 +14516,7 @@ fn apply_serializer_residual_to_message(
     first_assistant_in_run: bool,
     message: &mut WireMessage,
 ) -> usize {
-    if !quirk_residual(profile).strips_reasoning_from_merged_assistants
-        || provider_id != Some("anthropic")
+    if !repairs_merged_reasoning(profile, provider_id)
         || message.role != "assistant"
         || mutation_exempt
     {
@@ -14520,6 +14575,7 @@ fn build_output(
             .max(meta.reasoning_cleared_through_ordinal),
         transition_renderer_active(core),
         true,
+        true,
     )
     .map(|built| {
         built
@@ -14568,6 +14624,7 @@ fn build_output_with_tags(
     reasoning_watermark: u64,
     renderer_transition_active: bool,
     use_frozen_unit_index: bool,
+    strips_noise: bool,
 ) -> Result<BuiltOutput, TransformError> {
     let build_output_started_at = Instant::now();
     let mut build_timings = BuildOutputTimings::default();
@@ -14792,6 +14849,7 @@ fn build_output_with_tags(
                         ReasoningMutationPolicy {
                             watermark: reasoning_watermark,
                             exempt: reasoning_mutation_exempt,
+                            strips_noise,
                         },
                     );
                     // The overlay finds each block by its index, so it goes ahead of the removal that moves them up.
@@ -17242,6 +17300,7 @@ pub(crate) mod tests {
             memory_reader: None,
             smart_drops: false,
             agent_drops_alone: false,
+            cuts_at_the_limit_alone: false,
             folding_epoch_hold: FOLDING_EPOCH_HOLD,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,
@@ -24712,6 +24771,7 @@ pub(crate) mod tests {
             &tag_numbers,
             u64::MAX,
             false,
+            true,
             true,
         )
         .unwrap();
@@ -37529,6 +37589,7 @@ pub(crate) mod tests {
             0,
             false,
             true,
+            true,
         )
         .unwrap();
         let first_bytes = serde_json::to_vec(&first.messages).unwrap();
@@ -37554,6 +37615,7 @@ pub(crate) mod tests {
             &BTreeMap::new(),
             0,
             false,
+            true,
             true,
         )
         .unwrap();
@@ -38454,6 +38516,7 @@ pub(crate) mod tests {
             0,
             transition_consumed(core),
             true,
+            true,
         )
         .unwrap()
     }
@@ -38949,6 +39012,7 @@ pub(crate) mod tests {
             0,
             transition_consumed(&core),
             false,
+            true,
         )
         .unwrap();
         assert_eq!(

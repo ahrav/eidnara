@@ -1,10 +1,11 @@
 //! What leaves a request where nobody but the harness summarizes the session: what the agent named, and nothing else.
+//! And what a pass still takes where Eidnara summarizes and the user's `compaction.own_cuts` is `false`.
 
 use std::collections::BTreeSet;
 
 use serde_json::json;
 
-use super::tests::{assistant_tool_call, item, pctx, req, store, tool_result, with_usage};
+use super::tests::{assistant_tool_call, comp, item, pctx, req, store, tool_result, with_usage};
 use super::*;
 
 const MINUTE_MS: i64 = 60_000;
@@ -160,6 +161,20 @@ fn served(
     messages: &[IngressMessage],
     agent_drops_alone: bool,
 ) -> [TransformResponse; 3] {
+    let full = [(0, 10_000), (7, 96_000), (14, 97_000)];
+    let alone = |ctx: &mut ProducerContext<'_>| ctx.agent_drops_alone = agent_drops_alone;
+    let passes = served_at(store, messages, &full, alone);
+    passes.try_into().ok().unwrap()
+}
+
+/// Serves `messages` once for each minute of `passes`, at its count of tokens in a window of 100,000, with each switch on
+/// that lets a pass cut more.
+fn served_at(
+    store: &MemoryStore,
+    messages: &[IngressMessage],
+    passes: &[(i64, u64)],
+    set: impl Fn(&mut ProducerContext<'_>),
+) -> Vec<TransformResponse> {
     let mut request = req("ses", "cfg0", messages.to_vec());
     request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
     request.provider_id = Some("anthropic".to_string());
@@ -171,18 +186,20 @@ fn served(
     let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
     ctx.temporal_awareness = false;
     ctx.smart_drops = true;
-    ctx.agent_drops_alone = agent_drops_alone;
-    [
-        (0, 10_000),
-        (7 * MINUTE_MS, 96_000),
-        (14 * MINUTE_MS, 97_000),
-    ]
-    .map(|(now_ms, tokens)| {
-        ctx.now_ms = now_ms;
+    set(&mut ctx);
+    let served = passes.iter().map(|&(minute, tokens)| {
+        ctx.now_ms = minute * MINUTE_MS;
         ctx.observed_last_response_at_ms = Some(1);
         let request = with_usage(request.clone(), tokens, 100_000);
         transform(store, &request, &ctx).unwrap()
-    })
+    });
+    served.collect()
+}
+
+/// The messages of an answer, whole.
+fn whole(pass: &TransformResponse) -> Vec<WireMessage> {
+    let served = pass.messages().iter();
+    served.map(|served| served.clone().into_message()).collect()
 }
 
 fn named(mids: &[&str]) -> BTreeSet<String> {
@@ -210,6 +227,17 @@ fn a_pass_with_the_agents_drops_alone_takes_out_what_the_agent_named_and_nothing
     let edits = tempfile::tempdir().unwrap();
     let edits = store(edits.path());
     assert_eq!(serve(&edits, &window(), true), vec![named(&[]); 3]);
+    // With the user's `false` beside them the agent's drops alone still decide: a full window evicts nothing, and the
+    // message that came behind another assistant message keeps its reasoning.
+    let both = tempfile::tempdir().unwrap();
+    let set = |ctx: &mut ProducerContext<'_>| {
+        ctx.agent_drops_alone = true;
+        ctx.cuts_at_the_limit_alone = true;
+    };
+    let full = [(0, 10_000), (7, 96_000), (14, 97_000)];
+    let passes = served_at(&store(both.path()), &window(), &full, set);
+    let cut = passes.iter().map(|pass| changed(pass, &window()));
+    assert_eq!(cut.collect::<Vec<_>>(), vec![named(&[]); 3]);
 
     let drops = ["call#0", "out#0"].map(str::to_string);
     edits.append_pending_agent_drops("ses", &drops, 1).unwrap();
@@ -270,6 +298,23 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
     assert_eq!(content_of(&passes[2], "marked"), left(marked));
     let behind = [vec![text("behind"), text("")], read("behind", false)].concat();
     assert_eq!(content_of(&passes[2], "behind"), left(behind));
+    // With the user's `false` and under the eviction's band the same drop joins the two steps and takes the same. The
+    // repair of messages that stand beside each other as they came stays too, as without the key: the whole answer is
+    // the one above, but for the reasoning of the two that stand behind a neighbor.
+    let dir = tempfile::tempdir().unwrap();
+    let limit_alone = self::store(dir.path());
+    (limit_alone.append_pending_agent_drops("ses", &drops, 1)).unwrap();
+    let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = true;
+    let joined = served_at(&limit_alone, &messages, &[(7, 70_000)], set);
+    let mut repaired = whole(&passes[2]);
+    for served in &mut repaired {
+        if let Some("its neighbor" | "behind it") = served.meta.harness_id.as_deref() {
+            let blocks = served.content_mut().iter_mut();
+            let reasoning = blocks.filter(|block| is_reasoning_block(block));
+            reasoning.for_each(|block| *block = WireBlock::bare(text("")));
+        }
+    }
+    assert_eq!(whole(&joined[0]), repaired);
 }
 
 /// A call and its output in the message of one step, as OpenCode keeps them.
@@ -337,5 +382,166 @@ fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
         transform(&store, &request, &ctx).unwrap();
         let rows = store.load_tags_for_session("ses").unwrap();
         assert_eq!(!rows.is_empty(), stores, "{tool_present}");
+    }
+}
+
+/// The user's `compaction.own_cuts` at `false` in a session that Eidnara summarizes. Under pressure, where a pass with
+/// its own cuts takes every message of the window but its short end, each is served as it came until the agent marks it or a
+/// summary covers it, but for the reasoning of a message that stands behind another assistant message with no output
+/// between them: that repair is no cut. From 85 percent of the window on the pass still evicts tool output. Rejects
+/// a build that makes a cut by any rule of its own there, one that evicts from 95 percent alone or not at all, one that
+/// holds the agent's drops back, and one that leaves the two neighbours both their reasoning.
+#[test]
+fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_other_cut() {
+    let threshold = std::cell::Cell::new(65);
+    let answers = |store: &MemoryStore, passes: &[(i64, u64)], limit_alone: bool| {
+        let set = |ctx: &mut ProducerContext<'_>| {
+            ctx.cuts_at_the_limit_alone = limit_alone;
+            ctx.execute_threshold_percentage = threshold.get() as f64;
+        };
+        served_at(store, &window(), passes, set)
+    };
+    let cut = |store: &MemoryStore, passes: &[(i64, u64)], limit_alone: bool| {
+        let served = answers(store, passes, limit_alone);
+        let cut = served.iter().map(|pass| changed(pass, &window()));
+        cut.collect::<Vec<_>>()
+    };
+    let under_pressure = [(0, 10_000), (7, 70_000), (14, 70_000)];
+    let [cutting, kept, earlier] = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let every_kind: BTreeSet<String> = window().into_iter().map(|came| came.mid).collect();
+    let short_end = named(&["prompt", "answer", "last"]);
+    let own_cuts = cut(&store(cutting.path()), &under_pressure, false);
+    assert_eq!(own_cuts[2], &every_kind - &short_end);
+    // A cut that a pass made without the key stays as it is behind the user's `false`, block for block, and none is
+    // added to it.
+    let earlier = store(earlier.path());
+    let made = answers(&earlier, &under_pressure[..2], false);
+    let sets = made.iter().map(|pass| changed(pass, &window()));
+    assert_eq!(sets.collect::<Vec<_>>(), own_cuts[..2]);
+    let stays = answers(&earlier, &under_pressure[2..], true);
+    assert_eq!(whole(&stays[0]), whole(&made[1]));
+    let kept = store(kept.path());
+    let repaired = named(&["merged"]);
+    assert_eq!(cut(&kept, &under_pressure, true), vec![repaired.clone(); 3]);
+
+    // What the agent marked still leaves, as in any session that Eidnara serves.
+    let marked = ["built#0", "log#0"].map(str::to_string);
+    kept.append_pending_agent_drops("ses", &marked, 1).unwrap();
+    let dropped = &named(&["built", "log"]) | &repaired;
+    assert_eq!(cut(&kept, &[(21, 70_000)], true), vec![dropped.clone()]);
+
+    // A summary takes the six messages that it covers, and the rest is as it was.
+    let summary = comp(1, 1, 6, "out", "A summary.");
+    kept.replace_history_segments("ses", &[summary]).unwrap();
+    let covered = named(&["long", "reminded", "thought", "pictured", "call", "out"]);
+    assert_eq!(cut(&kept, &[(28, 70_000)], true), vec![&covered | &dropped]);
+
+    // The eviction goes by tier and age, as without the key: the look at the notes, then the log of the build, which is
+    // enough. No text, image or reasoning goes with them. Over a threshold of 90 it begins at 92 percent.
+    let evicted = &named(&["listed", "notes", "built", "log"]) | &repaired;
+    for (over, nearly_full) in [(65, 86_000), (65, 96_000), (90, 92_000)] {
+        threshold.set(over);
+        let under = (over + 1) * 1_000;
+        let dir = tempfile::tempdir().unwrap();
+        let cuts = cut(&store(dir.path()), &[(0, under), (7, nearly_full)], true);
+        assert_eq!(
+            cuts,
+            vec![repaired.clone(), evicted.clone()],
+            "{nearly_full}"
+        );
+    }
+
+    // A pass that chose the eviction and deferred it, one minute behind the first pass and ahead of the first summary,
+    // leaves the sample open: the next rewrite at the same count applies it.
+    threshold.set(65);
+    let dir = tempfile::tempdir().unwrap();
+    let passes = [(0, 66_000), (1, 86_000), (8, 86_000)];
+    let deferred = cut(&store(dir.path()), &passes, true);
+    assert_eq!(deferred[1..], [repaired.clone(), evicted.clone()]);
+
+    // A pass with the agent's drops alone evicts nothing and leaves the sample of the full window open: the first
+    // pass with the user's `false` behind it, at the same count, evicts.
+    let dir = tempfile::tempdir().unwrap();
+    let switched = store(dir.path());
+    let alone = |ctx: &mut ProducerContext<'_>| ctx.agent_drops_alone = true;
+    let before = served_at(&switched, &window(), &[(0, 66_000), (7, 86_000)], alone);
+    assert_eq!(changed(&before[1], &window()), named(&[]));
+    assert_eq!(cut(&switched, &[(14, 86_000)], true), vec![evicted.clone()]);
+}
+
+/// The newest assistant message is exempt from the age rule, also where the cutoff has passed its tag. Rejects a build
+/// whose stored cutoff clears that message's reasoning for the first time once a newer answer has come and the user's
+/// `compaction.own_cuts` is `false`.
+#[test]
+fn a_stored_cutoff_clears_no_reasoning_for_the_first_time_behind_the_users_false() {
+    let answer = |mid: &str, ordinal| {
+        let blocks = vec![thought(mid), text(mid)];
+        message(mid, ordinal, "assistant", blocks)
+    };
+    let mut messages = vec![item("asked", 1, "Look."), answer("first", 2)];
+    messages.extend([item("more", 3, "Go on."), item("still more", 4, "And on.")]);
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    // Two tags stand behind the answer, so with an age of one the cutoff of a cutting pass has passed it.
+    let cutting = served_at(&store, &messages, &[(0, 10_000), (7, 10_000)], |_| {});
+    assert_eq!(changed(&cutting[1], &messages), named(&[]));
+    messages.extend([answer("second", 5), item("last", 6, "Thanks.")]);
+    let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = true;
+    for pass in served_at(&store, &messages, &[(14, 10_000), (21, 10_000)], set) {
+        assert_eq!(changed(&pass, &messages), named(&[]));
+    }
+}
+
+/// OpenCode's marks of a step are structure that a pass with its own cuts empties for Anthropic, and so does a pass
+/// with the agent's drops alone, with the key and without it. Rejects a build that empties them in a summarized
+/// session with the user's `compaction.own_cuts` at `false`, where each message is to go out as it came, and one that
+/// empties them nowhere.
+#[test]
+fn with_the_users_false_the_marks_of_a_step_stay_as_they_came() {
+    let mark = |kind: &str| {
+        wire::BlockKind::Opaque(wire::OpaqueBlock {
+            source: json!("opencode"),
+            kind: kind.to_string(),
+            raw: json!({ "type": kind }),
+            arc: None,
+        })
+    };
+    let step = |mid: &str, ordinal| {
+        let said = vec![mark("step-start"), thought(mid), text(mid)];
+        let blocks = [said, read(mid, false), vec![mark("step-finish")]].concat();
+        message(mid, ordinal, "assistant", blocks)
+    };
+    let messages = vec![
+        item("asked", 1, "Look."),
+        step("first", 2),
+        step("second", 3),
+        item("more", 4, "Go on."),
+        step("newest", 5),
+        item("last", 6, "Thanks."),
+    ];
+    let rows = [
+        (false, false, true),
+        (false, true, false),
+        (true, true, true),
+    ];
+    for (alone, limit_alone, emptied) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let set = |ctx: &mut ProducerContext<'_>| {
+            ctx.agent_drops_alone = alone;
+            ctx.cuts_at_the_limit_alone = limit_alone;
+        };
+        let passes = served_at(
+            &store(dir.path()),
+            &messages,
+            &[(0, 10_000), (7, 10_000)],
+            set,
+        );
+        for pass in &passes {
+            let cut = changed(pass, &messages);
+            assert_eq!(!cut.is_empty(), emptied, "{alone} {limit_alone}: {cut:?}");
+            let served = serde_json::to_string(&whole(pass)).unwrap();
+            let marks = ["step-start", "step-finish"].map(|mark| served.contains(mark));
+            assert_eq!(marks, [!emptied; 2], "{alone} {limit_alone}");
+        }
     }
 }

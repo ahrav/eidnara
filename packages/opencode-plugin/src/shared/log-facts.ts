@@ -135,8 +135,18 @@ const ERROR = {
 } as const satisfies Record<string, Field>;
 
 export const LOG_FACTS = {
-    /** A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file. */
-    configuration: { state: ["admitted", "unresolved"], warnings: COUNT, enabled: "switch" },
+    /**
+     * A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file.
+     * `own_cuts` is off where the file says `compaction.own_cuts: false`, as the daemon reads it from a refused file too.
+     * It tells what the file says and not what the daemon holds: an earlier admitted `false` stands behind a refused
+     * `true`, and a file that gives no object holds the cuts back where no admitted object of it stands in.
+     */
+    configuration: {
+        state: ["admitted", "unresolved"],
+        warnings: COUNT,
+        enabled: "switch",
+        own_cuts: "switch",
+    },
     fold_authority: { kind: ["eidnara", "native", "unresolved"] },
     /** A start of the daemon that was refused, or that failed often enough for a notice. */
     start_refused: { reason: [...FAILING_REASONS, ...NON_FAILING_REASONS] },
