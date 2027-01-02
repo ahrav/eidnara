@@ -3267,6 +3267,29 @@ async fn the_marks_beside_a_stored_message_tell_whose_it_is_behind_a_restart() {
     }
 }
 
+/// Behind a restart a message that bob's own session of the id holds is his, also where it is shown next on the route of
+/// alice, whose session is the first of the id. Rejects a question that asks the first session of an id alone.
+#[tokio::test]
+async fn a_message_of_a_persons_own_session_is_theirs_behind_a_restart() {
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let bind = |handler: &Handler| {
+        for (channel, person) in [(WRITER, "alice"), (READER, "bob")] {
+            let binding = persons_binding(&project, "pi", Some(person), "s1");
+            handler.bind_route(test_route(channel), binding);
+        }
+    };
+    bind(&handler);
+    let (hers, his) = (turn_about("hers", "docs/gone.md"), turn_of("his"));
+    for (channel, rows) in [(WRITER, &hers[..]), (READER, &his[..1])] {
+        assert_eq!(notes_behind(&handler, channel, "s1", rows).await, (0, 0));
+    }
+    let handler = restarted_over(handler, &dir).await;
+    bind(&handler);
+    let both = [hers, his.clone()].concat();
+    assert_eq!(notes_behind(&handler, WRITER, "s1", &both).await, (0, 0));
+    assert_eq!(notes_behind(&handler, READER, "s1", &his).await, (0, 1));
+}
+
 /// A session that one named person alone used, or nobody ever named, records a turn for its reader however the session
 /// is opened again in the middle of it: by `/reload`, by `/resume` or a new start of Pi, in a second process, as a fork
 /// under a new id, and behind a restart of the daemon.
