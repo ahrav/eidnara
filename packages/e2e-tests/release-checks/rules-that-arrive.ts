@@ -275,7 +275,7 @@ class Case {
     async refused(
         text: string,
         session: string,
-        notice?: string,
+        notice?: RegExp,
         isFork?: boolean,
     ): Promise<string> {
         this.at = "the message that is not taken: the opening";
@@ -287,7 +287,7 @@ class Case {
         this.at = "the message that is not taken: it was taken";
         if (this.queue(terminal.sessionId).queued > queued) throw new Error(this.at);
         this.at = "the message that is not taken: the notice of it";
-        if (notice !== undefined && !terminal.told.some((told) => told.includes(notice)))
+        if (notice !== undefined && !terminal.told.some((told) => notice.test(told)))
             throw new Error(this.at);
         return terminal.session;
     }
@@ -362,7 +362,7 @@ export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Pr
         await own.refused(
             text,
             parent,
-            "Eidnara can still keep other records of the session for this folder",
+            /not (?:queued|kept) for new memory here\. Eidnara can still keep other records of the session for this folder/,
         );
         await own.sitting("the fork", undefined, parent, true);
     },

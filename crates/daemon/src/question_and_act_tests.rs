@@ -1609,8 +1609,9 @@ async fn a_moved_sessions_pass_is_asked_about_again_by_the_window_it_sent() {
 }
 
 /// Behind the first run of a pass its session is deleted, and another project's first to-do list begins it anew ahead of the
-/// rerun. The pass ends with no answer of the store and leaves that row as it stands, and the next one is refused. Fails for
-/// a rerun that compares no count: it reads the other project's row and commits onto it.
+/// rerun. The pass ends with no answer of the store and leaves that row as it stands, and no word in its trace, and the next
+/// one is refused. Fails for a rerun that compares no count: it reads the other project's row and commits onto it, and for one
+/// whose refusal is written as a rejection of the other project's session.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rerun_is_refused_where_its_session_has_become_another_projects() {
     let producer = Arc::new(ProducerState::default());
@@ -1631,7 +1632,8 @@ async fn a_rerun_is_refused_where_its_session_has_become_another_projects() {
                 });
                 assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
                 first_row(&stored, "ses", &at);
-                *saw.lock().unwrap() = Some(rows_of(&stored, "ses"));
+                let trace = stored.load_pass_trace("ses").unwrap();
+                *saw.lock().unwrap() = Some((rows_of(&stored, "ses"), trace));
             });
         }
     });
@@ -1641,7 +1643,8 @@ async fn a_rerun_is_refused_where_its_session_has_become_another_projects() {
     assert!(answer.starts_with("store_unavailable: "), "{answer}");
     assert_eq!(answer_on(&handler, 7, pass).await, ANOTHER_ROOTS_SESSION);
     passes_settled(&handler).await;
-    assert_eq!(rows_of(&store, "ses"), begun);
+    let trace = store.load_pass_trace("ses").unwrap();
+    assert_eq!((rows_of(&store, "ses"), trace), begun);
 }
 
 /// The stored state is out of reach where a pass that commits nothing asks once more: it ends in `store_unavailable`, with

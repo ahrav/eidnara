@@ -2443,7 +2443,7 @@ Eidnara off in that harness until you correct the file and, in OpenCode, restart
 that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;
 `/eidnara-status` says so. One that Eidnara served under a name is not captured under another name, also where nothing of
-it was captured. What you type in it under the other
+it was captured, once Eidnara has stored something of the session. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
 under one name, or in which you have only typed under it with capture on, or the agent has only written a note, is

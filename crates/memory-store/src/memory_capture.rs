@@ -739,6 +739,24 @@ const FRAGMENT_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-fragment-v1";
 /// The same of the builds before that release, whose ids are looked up and given to no new job.
 const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
 
+/// The id of the record that `source` was refused for the person of the queue `project`. It goes by the message, which the
+/// SHA-256 of its own id names and the id of each part begins with, and by no text: that can be the answer to a transient
+/// result.
+fn record_id(source: &CaptureSource<'_>, project: &str) -> String {
+    let id = source.message_id;
+    let key = match id.split_once(':') {
+        Some((key, at)) if key.len() == 64 && at.parse::<u64>().is_ok() => key.to_owned(),
+        _ => format!("{:x}", Sha256::digest(id)),
+    };
+    let message = CaptureSource {
+        project,
+        message_id: &key,
+        role: "user",
+        ..*source
+    };
+    job_id(JOB_ID_DOMAIN, &message, "")
+}
+
 /// A raw-text digest stored beside the redacted row would confirm guesses
 /// about a redacted secret; hashing redacted text preserves replay identity.
 fn job_id(domain: &[u8], source: &CaptureSource<'_>, redacted_text: &str) -> String {
@@ -915,8 +933,7 @@ pub struct CaptureRoute<'a> {
     own: Vec<PathBuf>,
     /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
     is_elsewhere: Box<dyn Fn() -> bool + 'a>,
-    /// The store takes nothing of this route. What it refuses leaves a record that holds no digest of the text and keeps each
-    /// text of the message out; the rest is a failure.
+    /// The store takes nothing of this route and answers what it does not refuse as if it had.
     pub refuses_only: bool,
 }
 
@@ -1054,9 +1071,10 @@ fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusql
 
 /// What a deletion of a session takes from the queue.
 pub(crate) struct DeletedCaptures {
-    /// The queue and the job of each row, and whether it is a pending source.
-    pub(crate) rows: Vec<(String, String, bool)>,
-    /// How many of them are of the route's own queues, or of the same project and name nobody.
+    /// The queue and the job of each row, whether it is a source of the session and no record, and whether it is pending.
+    pub(crate) rows: Vec<(String, String, bool, bool)>,
+    /// How many of them are of the route's own queues, or of the same project and name nobody. A record of what was refused for
+    /// somebody else is none: the route's person is told of no such message.
     pub(crate) own: usize,
     /// The projects that the deletion is for: the route's own, and where the session is proven each on which it has
     /// lineage and each whose pending sources it takes.
@@ -1076,17 +1094,17 @@ pub(crate) fn captures_of_deletion(
     own: &[String],
     is_proven: bool,
 ) -> rusqlite::Result<DeletedCaptures> {
-    let is_own = |(queue, ..): &(String, String, bool)| {
+    let is_own = |(queue, ..): &(String, String, bool, bool)| {
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
     let mut rows: Vec<_> = tx
-        .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
-        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .prepare_cached(&format!("SELECT project,job_id,last_error IS NOT '{CAPTURE_REFUSED}',commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
+        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
     rows.retain(|row| !projects.is_empty() || is_own(row));
-    let own_rows = rows.iter().filter(|row| is_own(row)).count();
+    let own_rows = rows.iter().filter(|row| row.2 && is_own(row)).count();
     let waiting = rows.iter().filter(|(.., waits)| *waits);
     let queues = own.iter().chain(waiting.map(|(queue, ..)| queue));
     projects.extend(queues.map(|key| queue_project(key).to_owned()));
@@ -1104,7 +1122,7 @@ pub(crate) fn delete_taken(
     said_at: &Mutex<SaidTimes>,
     taken: &DeletedCaptures,
 ) -> rusqlite::Result<()> {
-    for (queue, job, _) in &taken.rows {
+    for (queue, job, ..) in &taken.rows {
         retire_capture_scans(tx, said_at, queue, job)?;
         let gone = tx.execute_cached("DELETE FROM memory_capture_jobs WHERE job_id=?1", [job])?;
         if gone != 1 {
@@ -1563,7 +1581,6 @@ impl MemoryStore {
         };
         let job = job_id(domain, &source, &text);
         let earlier = earlier_job_id(&source, &text);
-        let refused_unread = job_id(domain, &source, "");
         write.domain_owner("project", source.project, job.as_str());
         write.identity("job_id", &job)?;
         let is_unread = route.is_some_and(|route| route.refuses_only);
@@ -1574,7 +1591,7 @@ impl MemoryStore {
             pruned = self.prune_captures(tx, Some((source.project, source.harness)), now_ms)?;
             // The earlier ids first: an edit that this build queued beside such a job can leave the
             // same text as the original, and then has the id that this build gives the original.
-            for id in [Some(&earlier), alone.as_ref(), Some(&job), Some(&refused_unread)].into_iter().flatten() {
+            for id in [Some(&earlier), alone.as_ref(), Some(&job)].into_iter().flatten() {
                 let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [id], |row| row.get(0))?;
                 if exists {
                     return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: id.clone(), replayed: true })));
@@ -1589,25 +1606,26 @@ impl MemoryStore {
                     // One with stored state gets no lineage from a source, and a pass asked again would be let in, so its count stands.
                     gives_lineage = has_no_root && !tx.query_row_cached(super::KNOWS_SESSION, [source.session_id], |row| row.get::<_, bool>(0))?;
                     self.first_marks.fetch_add(u64::from(gives_lineage), Ordering::SeqCst);
-                    refusal(&rows, &route.own, route.lineage.person).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
+                    // A root that is no text is none here, and refuses nothing by itself.
+                    let by_root = !route.lineage.root.is_empty();
+                    refusal(&rows, &route.own, route.lineage.person).filter(|marks| by_root || !marks.is_empty()).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
                 }
                 None => None,
             };
             if refusal.is_some() || is_held_elsewhere(tx, source.session_id, source.project)? {
                 let marks = refusal.unwrap_or_default();
-                let digested = if is_unread { "" } else { text.as_str() };
-                self.record_refused(tx, &source, domain, digested, &marks, now_ms)?;
+                self.record_refused(tx, &source, &marks, now_ms)?;
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
-            if is_unread { return Ok(WriteDisposition::Replay(None)); }
-            // A record of this message in another folder's queue of the same person makes it a replay here too.
-            let mut refused = tx.prepare_cached("SELECT project,job_id FROM memory_capture_jobs WHERE session_id=?1 AND message_id=?2 AND last_error=?3 AND abandoned_at_ms IS NOT NULL
-                AND substr(project,instr(project||':',':'))=substr(?4,instr(?4||':',':'))")?;
-            let mut refused = refused.query([source.session_id, source.message_id, CAPTURE_REFUSED, source.project])?;
-            while let Some(row) = refused.next()? {
-                let (project, job_id): (String, String) = (row.get(0)?, row.get(1)?);
-                if self::job_id(domain, &CaptureSource { project: &project, ..source }, &text) == job_id {
-                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id, replayed: true })));
+            if is_unread { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: false }))); }
+            // A record of this message in a queue of the same person, in whatever folder, makes it a replay here, whatever part
+            // and text is offered. The answer names the job that the source would have.
+            let mut refused = tx.prepare_cached("SELECT DISTINCT project FROM memory_capture_jobs WHERE session_id=?1 AND last_error=?2
+                AND substr(project,instr(project||':',':'))=substr(?3,instr(?3||':',':'))")?;
+            let refused = refused.query_map([source.session_id, CAPTURE_REFUSED, source.project], |row| row.get(0))?;
+            for queue in refused.collect::<rusqlite::Result<Vec<String>>>()? {
+                if tx.query_row_cached("SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE job_id=?1)", [record_id(&source, &queue)], |row| row.get(0))? {
+                    return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Accepted { job_id: job.clone(), replayed: true })));
                 }
             }
             // A placeholder can be longer than what it stands for. The bound is one of a new row:
@@ -1618,8 +1636,7 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::Full)));
             }
             // An edited message is offered under its own id with the time of its first words, which says nothing of the
-            // edit. The record of a refusal is a row of its message here: the same words were a replay of it above, so
-            // what finds it is an edit.
+            // edit.
             let is_edit = said_at_ms.is_some() && tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project=?2 AND message_id=?3)",
                 params![source.session_id, source.project, source.message_id], |row| row.get(0),
@@ -1665,16 +1682,14 @@ impl MemoryStore {
 
     /// Leaves a record of `source`, which its queue refuses, under each other key of the same project that holds the session,
     /// and under that of each person whose mark is one of `marks`, which refuse it, in this project and in that of the mark's
-    /// root: that person can go on with the session in either folder. It is an abandoned row without text, under
-    /// the id that the source has there. What a person typed under another name is then a replay there to the same harness
-    /// once the earlier name is back. A row that stands under the id stays as it is. A key that holds the mark of a deletion
+    /// root: that person can go on with the session in either folder. It is an abandoned row without text, one for the
+    /// whole message ([`record_id`]). Each part of the message is a replay for that person from then on, whatever its text. Where the queue holds the message
+    /// already it is that person's own, and there is no record. A key that holds the mark of a deletion
     /// alone holds no session, as to the refusal itself ([`is_held_elsewhere`]).
     fn record_refused(
         &self,
         tx: &GuardedConn<'_>,
         source: &CaptureSource<'_>,
-        domain: &[u8],
-        redacted_text: &str,
         marks: &[PathBuf],
         now_ms: i64,
     ) -> rusqlite::Result<()> {
@@ -1694,10 +1709,10 @@ impl MemoryStore {
         }
         others.retain(|other| other != source.project);
         for project in &others {
-            let held = CaptureSource { project, ..*source };
             let rowid = self.next_capture_rowid(tx)?;
-            tx.execute_cached("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms,rowid) VALUES (?1,?2,?3,?4,?5,?6,'',?7,?8,?8,?9) ON CONFLICT(job_id) DO NOTHING",
-                params![job_id(domain, &held, redacted_text),project,held.harness,held.session_id,held.message_id,held.role,CAPTURE_REFUSED,now_ms,rowid])?;
+            tx.execute_cached("INSERT INTO memory_capture_jobs (job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms,rowid) SELECT ?1,?2,?3,?4,?5,?6,'',?7,?8,?8,?9
+                WHERE NOT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?4 AND project=?2 AND message_id=?5 AND last_error IS NOT ?7) ON CONFLICT(job_id) DO NOTHING",
+                params![record_id(source, project),project,source.harness,source.session_id,source.message_id,source.role,CAPTURE_REFUSED,now_ms,rowid])?;
         }
         Ok(())
     }
@@ -2597,7 +2612,7 @@ impl MemoryStore {
             let taken = captures_of_deletion(tx, session_id, own, is_proven)?;
             projects = taken.projects;
             Ok((taken.rows.into_iter())
-                .filter_map(|(project, job, is_pending)| is_pending.then_some((project, job)))
+                .filter_map(|(project, job, _, is_pending)| is_pending.then_some((project, job)))
                 .collect())
         })?;
         self.memory_capture_since_open.ended_with_session(ended);
@@ -3882,6 +3897,7 @@ mod tests {
         accepted(store.enqueue_memory_capture(source("A fact."), 3).unwrap());
         let named = CaptureSource {
             project: "/project:principal:alice",
+            message_id: "grows",
             ..source(&raw)
         };
         let refused = store.enqueue_memory_capture(named, 3).unwrap();
@@ -8684,25 +8700,72 @@ mod tests {
 
     /// Bob's message that was refused in Alice's session stays out under her name in each folder that the session goes on in,
     /// while her own next message is taken there. Under his own name it is taken once the session is his too. Fails for a
-    /// look under the offering queue alone, for one that keeps out each message, and for one that goes by no person.
+    /// look under the offering queue alone, for one that keeps out each message, for one that goes by no person, and for a
+    /// record without a digest that is not known there.
     #[test]
     fn a_refused_message_stays_out_in_each_later_folder_of_the_session() {
         let (_dir, store) = session_of(&[], &[]);
         accepted(hand_in(&store, route_of("/acme", ALICE), "hers"));
         let refused = hand_in(&store, route_of("/acme", BOB), "his");
         assert_eq!(refused, CaptureEnqueue::ProjectMismatch);
+        // A model's words, and what his route holds, leave one record each, whatever their text.
+        let his_queue = format!("{ACME}:principal:bob");
+        let mut his_route = store
+            .capture_route("session", route_of("/acme", BOB), || false)
+            .unwrap();
+        let long = format!("{:x}:16384", Sha256::digest("long"));
+        for (id, role, is_held) in [
+            ("answer", "assistant", false),
+            ("held", "user", true),
+            (&long, "assistant", true),
+        ] {
+            his_route.refuses_only = is_held;
+            for text in ["One text.", "Another text."] {
+                let offer = CaptureSource {
+                    project: &his_queue,
+                    message_id: id,
+                    role,
+                    ..source(text)
+                };
+                let refused = store.enqueue_memory_capture_fragment(
+                    offer,
+                    Default::default(),
+                    None,
+                    Some(&his_route),
+                    5,
+                );
+                assert_eq!(refused.unwrap(), CaptureEnqueue::ProjectMismatch);
+            }
+        }
+        let records =
+            "SELECT group_concat(message_id) FROM memory_capture_jobs WHERE last_error IS NOT NULL";
+        let records: String = store
+            .with_conn_for_test(|conn| conn.query_row(records, [], |row| row.get(0)))
+            .unwrap();
+        assert_eq!(records, format!("his,answer,held,{long}"));
         let moved = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
                      VALUES ('session','/globex',5),('session','/globex'||char(0)||'principal:bob',0);";
         store.execute_tag_sql_for_test(moved).unwrap();
         store
             .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs WHERE message_id='hers';")
             .unwrap();
-        let again = hand_in(&store, route_of("/globex", ALICE), "his");
-        assert!(
-            matches!(again, CaptureEnqueue::Accepted { replayed: true, .. }),
-            "{again:?}"
-        );
-        assert_eq!(queues_of(&store), [format!("{ACME}:principal:alice")]);
+        // The message is the same in each folder, whole or as a part of whatever cut.
+        let part = |id: &str, at: u64| format!("{:x}:{at}", Sha256::digest(id));
+        for root in ["/acme", "/globex"] {
+            for id in ["his", "held", "answer"]
+                .map(|id| [id.to_owned(), part(id, 0), part(id, 16_384)])
+                .concat()
+            {
+                let again = hand_in(&store, route_of(root, ALICE), &id);
+                assert!(is_replay(again), "{root}: {id}");
+            }
+            assert!(
+                is_replay(hand_in(&store, route_of(root, ALICE), "long")),
+                "{root}"
+            );
+        }
+        let hers = format!("{ACME}:principal:alice");
+        assert!(queues_of(&store).iter().all(|queue| *queue == hers));
         accepted(hand_in(&store, route_of("/globex", ALICE), "hers-too"));
         store
             .execute_tag_sql_for_test(
@@ -8923,7 +8986,8 @@ mod tests {
     }
 
     /// The record of a refused message holds no text and no plan, waits for nothing, and is counted nowhere. A source that
-    /// waits under the refused message's id stays as it is, and an edit of the message is a new one.
+    /// waits under the refused message's id stays as it is: that message is the queue's own, so there is no record of it and an
+    /// edit of it is a new one. An edit of a message that was refused alone is none.
     #[test]
     fn the_record_of_a_refused_message_holds_nothing_and_counts_nowhere() {
         let dir = tempfile::tempdir().unwrap();
@@ -8981,8 +9045,8 @@ mod tests {
             ))
             .unwrap();
         assert!(is_replay(offer(ACME, "typed", typed, 6)));
-        let edit = offer(ACME, "typed", "Indent my drafts with tabs.", 6);
-        assert!(!is_replay(edit));
+        let edit = |id| is_replay(offer(ACME, id, "Indent my drafts with tabs.", 6));
+        assert_eq!(["typed", "waits"].map(edit), [true, false]);
         assert_eq!(offer(ACME, "more", typed, 6), CaptureEnqueue::Full);
 
         // With every other row of the session gone the record alone keeps the session with its queue.
@@ -9019,13 +9083,12 @@ mod tests {
         (is_replay, times)
     }
 
-    /// A refused message that is edited is offered under its id with the time of its first words, as every edited message
-    /// is. The edit is a new source and holds no typed time, so its arrival places it. Fails where the record of the
-    /// refusal is no row of its message for the enqueue, which then holds the time of the first words for the edit.
+    /// A refused message that is edited is offered under its id. It is the message of the other name still, so it queues
+    /// nothing. Fails for a record that goes by the text.
     #[test]
-    fn an_edit_of_a_refused_message_holds_no_typed_time() {
+    fn an_edit_of_a_refused_message_queues_nothing() {
         let edit = offered_behind_its_refusal("Indent my drafts with tabs.");
-        assert_eq!(edit, (false, vec![]));
+        assert_eq!(edit, (true, vec![]));
     }
 
     /// The same words offered again with their typed time are a replay of the record and queue nothing, so no time of
@@ -9036,9 +9099,9 @@ mod tests {
         assert_eq!(again, (true, vec![]));
     }
 
-    /// The record of a refused fragment stands under the id of the text as it would be stored, so a later offer finds it
-    /// where the fragment's cut runs through a token. Fails for an id of the raw text, of a whole
-    /// message's domain, or of the fragment scanned alone.
+    /// A refused fragment is a replay where its cut runs through a token, and the answer names the job that its text as it
+    /// would be stored has. It is one with other text beside it too. Fails for an answer by the id of the raw text, and for a
+    /// record that goes by a text.
     #[test]
     fn a_refused_fragment_is_a_replay_where_its_cut_runs_through_a_token() {
         let dir = tempfile::tempdir().unwrap();
@@ -9068,7 +9131,7 @@ mod tests {
         };
         assert_eq!(offer("/project"), replay);
 
-        // Offered with other text ahead of it the same part is masked otherwise, so it is a new source. The record stays.
+        // Offered with other text ahead of it the same part is masked otherwise.
         let part = CaptureSource {
             message_id: "part-1",
             ..source(&text[cut..])
@@ -9078,7 +9141,7 @@ mod tests {
             tail: "",
         };
         let changed = store.enqueue_memory_capture_fragment(part, beside, None, None, 3);
-        assert!(!is_replay(changed.unwrap()));
+        assert!(is_replay(changed.unwrap()));
         assert_eq!(offer("/project"), replay);
     }
 

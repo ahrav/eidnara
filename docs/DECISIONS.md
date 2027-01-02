@@ -3044,10 +3044,10 @@ serve versions 1 and 2 already.
   - **What a person types under one name, in a session that is captured under another name or under none, is captured
     under neither while the record of its refusal stands,** also once the earlier name is set again. The record holds
     none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,
-    no capture queue of the project takes the same message of that session again. A message is the same by its text as
-    capture stores it, so an edit outside a masked secret is a new message to capture. An answer of the model that
-    waits for its class leaves its record at once and with no digest of its text, since it can be the answer to a
-    transient result; it is the same by its id, whatever its text (#2582).
+    no capture queue of the project takes the same message of that session again. The record goes by
+    the message's id and holds no digest of a text, which can be the answer to a transient result. So an edit of the
+    message and another cut of it are kept out too, in each folder of the session. What waits for its class leaves its
+    record at once (#2582).
   - **A project's own file can take the project out of the memory review and can never put it in.** Of the two files
     only the user's turns the review of stored memories on; a review of a set of facts waits for the record of the one
     who runs the daemon and for neither file. A project's no is a pause: a session review that is under way goes on, and

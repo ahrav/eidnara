@@ -210,11 +210,6 @@ impl Hold {
         ready
     }
 
-    /// All that is held.
-    pub(super) fn all(&self) -> Vec<Arc<Offered>> {
-        self.fragments.clone()
-    }
-
     /// Takes in what a committed pass has shown, and gives what is held and can be queued now.
     fn show(&mut self, shown: &Arc<Shown>) -> Vec<Arc<Offered>> {
         self.shown = Arc::clone(shown);
@@ -355,7 +350,7 @@ impl HandlerCore {
                 if read_from.is_some() && route.is_err() {
                     continue;
                 }
-                let route = route.ok().flatten();
+                let route = route.ok();
                 // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
                 let queues = &shown[0].queue.queues;
                 let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));

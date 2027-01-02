@@ -12438,6 +12438,12 @@ impl HandlerCore {
             .map_err(|error| {
                 // The run before it committed the block that the next pass replays.
                 self.record_use_outcome(env);
+                // The session can be another route's by now, and so is its trace.
+                if let transform::TransformError::Store(MemoryStoreError::DescentOvertaken) = error
+                {
+                    env.receipt.take();
+                    return store_unavailable_error();
+                }
                 self.reject_transform(&env.receipt, &env.parsed, error)
             })?;
         transform::record_stable_pass_trace(&env.store, &env.parsed, &pass.result);
@@ -33024,10 +33030,17 @@ mod tests {
         );
     }
 
-    /// The store holds roots as text, so of a root that is not UTF-8 the lineage rule is neither asked nor told. Fails for a
-    /// daemon that asks it under the root's name with the bytes replaced.
+    /// The store holds roots as text, so of a root that is not UTF-8 the lineage rule is neither asked nor told. What it says of
+    /// a person is asked all the same. Fails for a
+    /// daemon that asks it under the root's name with the bytes replaced, and for one that asks nothing there.
     #[tokio::test]
     async fn a_root_that_is_not_utf8_is_captured_beside_lineage_of_another_root() {
+        for principal in [None, Some("bob")] {
+            captured_on_a_root_that_is_not_utf8(principal).await;
+        }
+    }
+
+    async fn captured_on_a_root_that_is_not_utf8(principal: Option<&str>) {
         use std::os::unix::ffi::OsStrExt;
         let (handler, store, dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
@@ -33036,9 +33049,15 @@ mod tests {
         let binding = SessionBinding {
             project_root: root.clone(),
             kernel_project: kernel_routes::ProjectBinding::new(&root),
+            principal: principal.map(str::to_owned),
             ..capture_binding(dir.path(), "pi")
         };
         handler.bind_route(test_route(7), binding);
+        let hers = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                    VALUES ('ses','/a'||char(0)||'principal:made',0)";
+        if principal.is_some() {
+            store.execute_tag_sql_for_test(hers).unwrap();
+        }
         let row = format!(
             "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{}',1);",
             canonical_root(&project).display()
@@ -33047,9 +33066,13 @@ mod tests {
         let ahead = session_roots_of(&store);
         let source = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
         let answer = tool_body(handler.handle_memory_capture(test_route(7), &source).await);
-        assert_eq!(answer["state"], "accepted");
-        assert_eq!(answer["jobs"].as_array().unwrap().len(), 1);
-        assert_eq!((ahead.len(), session_roots_of(&store)), (1, ahead));
+        if principal.is_some() {
+            assert_eq!(answer, json!({"state": "project_mismatch", "accepted": []}));
+        } else {
+            assert_eq!(answer["state"], "accepted");
+            assert_eq!(answer["jobs"].as_array().unwrap().len(), 1);
+        }
+        assert_eq!(session_roots_of(&store), ahead);
     }
 
     /// Takes the lineage that what was stored first gave each session, so that one id can stand in two projects, as an earlier

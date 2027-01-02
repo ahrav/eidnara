@@ -1672,14 +1672,14 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(refused, mismatch, "{case}");
 
         let offered = rig.offer_all(first, &session).await;
-        let jobs: Vec<String> = (session.iter())
-            .map(|(id, ..)| rig.stored(first, id, "job_id"))
-            .collect();
-        assert_eq!(
-            offered,
-            json!({"state": "accepted", "jobs": jobs}),
-            "{case}"
-        );
+        // The answer names a job for each, and none of the two is a row that she could find.
+        assert_eq!(offered["state"], "accepted", "{case}");
+        let jobs = offered["jobs"].as_array().unwrap();
+        let has_its_row = |((id, ..), job): (&(&str, &str, &str), &Value)| {
+            *job == rig.stored::<String>(first, id, "job_id")
+        };
+        let has_its_row: Vec<_> = session.iter().zip(jobs).map(has_its_row).collect();
+        assert_eq!(has_its_row, [true, false, false, true], "{case}");
         let work = rig.next(first).await;
         assert_eq!(work["state"], "work", "{case}: {work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -2487,9 +2487,9 @@ async fn a_full_queue_refuses_its_own_routes_and_no_other_queue_of_the_project()
     let full = json!({"state": "queue_full", "accepted": []});
     assert_eq!(rig.offer(ALICE_LATER, "m1", PNPM).await, full);
     let both = [("typed", "user", PNPM), ("new", "user", PNPM)];
-    let record: String = rig.stored(ALICE, "typed", "job_id");
-    let full = json!({"state": "queue_full", "accepted": [record]});
-    assert_eq!(rig.offer_all(ALICE, &both).await, full);
+    let answer = rig.offer_all(ALICE, &both).await;
+    assert_eq!(answer["state"], "queue_full");
+    assert_eq!(answer["accepted"].as_array().unwrap().len(), 1, "{answer}");
     for other in [BOB, NOBODY] {
         let taken = rig.offer(other, "m1", PNPM).await;
         assert_eq!(taken["state"], "accepted", "{other:?}: {taken}");

@@ -56,7 +56,7 @@ use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
     GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, queue_project,
 };
-use memory_store::{MemoryStore, MemoryStoreError};
+use memory_store::{MemoryStore, MemoryStoreError, RouteLineage};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -2538,8 +2538,8 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
     queues
 }
 
-/// The route of `reader` as the capture queue asks the lineage rule for it; `None` for a root that is not UTF-8, for which
-/// it asks nothing. This can wait for a file system, so it stands ahead of the gate that a deletion waits for.
+/// The route of `reader` as the capture queue asks the lineage rule for it. For a root that is not UTF-8 it asks for the person
+/// alone, and gives no lineage. This can wait for a file system, so it stands ahead of the gate that a deletion waits for.
 ///
 /// The enqueue looks in `roots`, what this process holds of each session: an accepted pass can have left the session there on
 /// another root, and none on this one, with nothing stored, and a pass on this root is refused behind it.
@@ -2548,26 +2548,21 @@ fn capture_route<'a>(
     session: &'a str,
     reader: &'a ProjectBinding,
     roots: Option<&'a crate::SessionRoots>,
-) -> Result<Option<CaptureRoute<'a>>, MemoryStoreError> {
+) -> Result<CaptureRoute<'a>, MemoryStoreError> {
+    let lineage = crate::route_lineage(reader, None);
+    let roots = roots.filter(|_| lineage.is_some());
+    let lineage = lineage.unwrap_or(RouteLineage {
+        bound: reader.root(),
+        root: "",
+        person: reader.principal_term(),
+        asked: None,
+    });
     let is_elsewhere = move || {
         let roots = roots.map(|roots| roots.lock().expect("transform session roots mutex"));
         let held = roots.as_ref().and_then(|roots| roots.get(session));
         held.is_some_and(|held| !held.is_empty() && !held.contains(reader.root()))
     };
-    crate::route_lineage(reader, None)
-        .map(|route| store.capture_route(session, route, is_elsewhere))
-        .transpose()
-}
-
-/// [`capture_route`] for what the store is to refuse alone; `None` also where the lineage cannot be read.
-fn refusing_route<'a>(
-    store: &MemoryStore,
-    session: &'a str,
-    reader: &'a ProjectBinding,
-) -> Option<CaptureRoute<'a>> {
-    let mut route = capture_route(store, session, reader, None).ok()??;
-    route.refuses_only = true;
-    Some(route)
+    store.capture_route(session, lineage, is_elsewhere)
 }
 
 /// How long a user's drop waits at most for the truncation behind it, for the connection and for a reader of another process
@@ -2685,7 +2680,7 @@ impl CaptureCheckpoint {
                     },
                     BesideFragment::of(&fragment.source.text, fragment.range.clone()),
                     fragment.said_at_ms,
-                    route.as_ref(),
+                    Some(&route),
                     now_ms(),
                 ) {
                     Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
@@ -3007,7 +3002,6 @@ impl HandlerCore {
                 })
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
-            let refusing = refusing_route(&store, &queue.session, &reader).filter(|_| !is_served);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
@@ -3048,24 +3042,27 @@ impl HandlerCore {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
-            if withholds {
-                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
-                // No pass of a person whom the session refuses releases what is held, so the store keeps its record from here
-                // on. The text can be an answer to a transient result, so the record has no digest of it.
-                let held = lock_hold(&hold).all();
-                for held in held.iter().filter(|_| refusing.is_some()) {
-                    if held.message.role == CaptureRole::Assistant {
-                        let _ = held.enqueue(&store, refusing.as_ref());
-                    }
-                }
-            }
-            let Ok(route) = route else {
+            let Ok(mut route) = route else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
+            if withholds {
+                // No pass of a route that the session refuses releases what is held, so the store keeps its record ahead of
+                // that, also of what finds no room. With no record the offer is not taken.
+                route.refuses_only = true;
+                let mut asked = offered
+                    .iter()
+                    .map(|offered| offered.enqueue(&store, Some(&route)));
+                if asked.any(|asked| asked.is_err()) {
+                    return respond(json!({"state":"store_failed","accepted":[]}));
+                }
+                drop(asked);
+                route.refuses_only = false;
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+            }
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
-                match offered.enqueue(&store, route.as_ref()) {
+                match offered.enqueue(&store, Some(&route)) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
@@ -3074,7 +3071,7 @@ impl HandlerCore {
                         // Each further message goes to the store as well, which keeps a record of what it refuses. What it
                         // says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store, route.as_ref());
+                            let _ = further.enqueue(&store, Some(&route));
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }
