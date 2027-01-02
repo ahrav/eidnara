@@ -1382,13 +1382,20 @@ impl Run<'_> {
                 CaptureBody::Answered(CaptureOutcome::Taken),
             ) => {
                 let quotes = answer.iter().map(|of| of.quote.clone());
-                let quotes = quotes.chain(output.as_ref().map(Value::to_string));
+                let quotes = quotes.chain(output.iter().flat_map(quotes_of));
                 (state.quoted).extend(quotes.map(|text| (names[0].clone(), text)));
             }
             _ => {}
         }
         Ok(())
     }
+}
+
+/// What the memories of a whole output quote. What the model says in its own words is none of it.
+fn quotes_of(output: &Value) -> impl Iterator<Item = String> {
+    let decisions = output["decisions"].as_array().into_iter().flatten();
+    let memories = decisions.flat_map(|of| of["memories"].as_array()).flatten();
+    memories.filter_map(|of| of["quote"].as_str().map(str::to_owned))
 }
 
 /// Whether the text stands in the leased work as it is.

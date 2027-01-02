@@ -1877,8 +1877,8 @@ content-free `error`: `cancelled`, `provider_unavailable`, `model_failed`, or
 every source. For a statement reading it acknowledges that the reading is
 settled (above). On an observational route (Section 8.2) the `processed` of an `output` holds `unused` where the daemon
 did not use the output, a source's decision or a memory that misquotes its source: one fixed word for the rule by which
-the first of these was none to use, and nothing of the output or of a source. It is `schema` (also for a reading that is no
-document), `bounds`, `unknown_source`, `source_missing`, `category`, `content`, `quotation`, `link` or, where the store
+the first of these was none to use, and nothing of the output or of a source. It is `schema` (also for the answer of a
+reading that is no document; an entry that a reading drops alone is not told), `bounds`, `unknown_source`, `source_missing`, `category`, `content`, `quotation`, `link` or, where the store
 refused the plan alone, `store`. No other answer and no other route's holds it. On a source's last attempt, the one after two, five or
 eight recorded failures (before its pause or its abandonment),
 a memory whose quotation is blank, is no exact substring of the source, or

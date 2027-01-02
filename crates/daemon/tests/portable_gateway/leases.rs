@@ -581,10 +581,11 @@ fn shown_output() -> Value {
     serde_json::from_str(shown).expect("a JSON document")
 }
 
-/// The output that the contract's page shows, and each row of its table: what is handed back is `taken`, what the row says is
-/// stored and no more, and the log of `eidnara-host gateway` names the rule by which the rest was not used, or none where
-/// nothing was left out. The line of the `result` is held whole, so it holds no byte of an output. The case file of the
-/// suite hands back the same document. Rejects a log that says `taken` alone, and a page whose example or table is not the
+/// The output that the contract's page shows, and each member of it as the page's table says that it may not be: what is
+/// handed back is `taken`, the quotations that were used are stored as the words of their speaker and no more is, and the
+/// log of `eidnara-host gateway` names the rule by which the rest was not used, or none where nothing was left out. The line
+/// of the `result` is held whole, so it holds no byte of an output. The case file of the suite hands back the same document.
+/// Rejects a log that says `taken` alone, a build that stores the model's own words, and a page whose example is not the
 /// build's.
 #[tokio::test]
 async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
@@ -612,23 +613,29 @@ async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
     let decided = |decisions: &[&Value]| all("decisions", json!(decisions));
     let said = one["memories"][0].clone();
     let [mut stranger, mut wrong] = [one.clone(), one.clone()];
-    stranger["message_id"] = json!("source_9");
     wrong["memories"][0]["category"] = json!("DECISION");
     let mut many = vec![said.clone(); 64];
     for (number, memory) in many.iter_mut().enumerate() {
         memory["content"] = json!(number.to_string());
     }
+    stranger["message_id"] = json!("source_9");
+    stranger["memories"] = json!(many);
     let (long, lower) = (
         "f".repeat(2_049),
         said["quote"].as_str().unwrap().to_lowercase(),
     );
-    let [both, second, none] = [[1, 1], [0, 1], [0, 0]];
+    let quote = |of: &Value| of["memories"][0]["quote"].as_str().unwrap().to_owned();
+    let (asked, reported) = (quote(one), quote(two));
+    let (own, unnamed) = (stated(&asked), format!("Relayed text: {asked}"));
+    let other = format!("Assistant reported: {reported}");
+    let [both, relayed] = [[&*own, &*other], [&*unnamed, &*other]];
+    let [second, none] = [["", &*other], ["", ""]];
     let cases = [
         (whole.to_string(), "", both),
         (format!("```json\n{whole}\n```"), "", both),
         (decided(&[two, one]), "", both),
         (decided(&[one, two, &stranger]), "", both),
-        (memory("speaker", json!(null)), "", both),
+        (memory("speaker", json!(null)), "", relayed),
         (memory("lifetime", json!(null)), "", both),
         (memory("replaces", json!("no-such-memory")), "", both),
         (first("memories", json!([])), "", second),
@@ -656,8 +663,6 @@ async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
         (format!("Here it is: {whole}"), "schema", none),
     ];
     let daemon = Daemon::start().await;
-    let quote = |of: &Value| of["memories"][0]["quote"].as_str().unwrap().to_owned();
-    let (asked, reported) = (quote(one), quote(two));
     for (at, (output, rule, stored)) in cases.into_iter().enumerate() {
         let mut process = started(&daemon, &[]).await;
         let workspace = format!("ws-{at}");
@@ -677,7 +682,17 @@ async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
         );
         let found = ["harbor", "lantern"].map(|word| {
             let found = process.exchange(&json!({"find": find_request(&handle, word, 8)}));
-            found["results"].as_array().expect("results").len()
+            let texts = found["results"]
+                .as_array()
+                .expect("results")
+                .iter()
+                .map(|of| {
+                    let (key, revision) = (of["key"].as_str().unwrap(), of["revision"].as_u64());
+                    let read = read_request(&handle, key, revision.unwrap());
+                    let read = process.exchange(&json!({ "read": read }));
+                    read["content"]["summary"].as_str().unwrap().to_owned()
+                });
+            texts.collect::<Vec<_>>().join("\n")
         });
         assert_eq!(found, stored, "{output}");
         let (status, _, log) = process.finish();

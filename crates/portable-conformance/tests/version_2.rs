@@ -2226,6 +2226,13 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
             json!({"name": name, "directory": "p", "existing_project": true});
     }
     assert_eq!(result(memory, one_project), CaseResult::Pass);
+    // A whole output excuses the words that it quotes, and not what the model says in its own.
+    let mut told = text_of(ANOTHER);
+    let parts = &told["steps"][6]["capture"]["form"]["offer"]["parts"];
+    let memory = json!({"quote": parts[0]["text"], "content": parts[1]["text"]});
+    told["steps"][12]["capture"]["form"]["result"] =
+        json!({"piece": "kite", "output": {"decisions": [{"memories": [memory]}]}});
+    fails(result(Fault::LeasesEachPart, told), 13, another);
     // A denied `offer` hands nothing in, also under the names of a binding whose own `offer` was accepted.
     let mut denied = text_of("capture-offer-twice");
     let part = &mut denied["steps"][8]["capture"]["form"]["offer"]["parts"][0];

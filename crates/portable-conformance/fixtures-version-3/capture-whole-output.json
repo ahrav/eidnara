@@ -1,5 +1,5 @@
 {
-  "name": "the output that a host hands back, word for word, is the document that the build's `system` asks for, with the ids of the `prompt` and not those of the parts: the statement of the user's part is stored as the user's own, and that of the assistant's is not",
+  "name": "a whole output as a host hands it back, the document that the build's `system` asks for, with the ids of the `prompt` and not those of the parts: is taken, and the statement of the user's part is stored as the user's own and that of the assistant's is not",
   "capability": {"source": "memory", "operation": "capture"},
   "steps": [
     {"workspace": {"name": "a"}},

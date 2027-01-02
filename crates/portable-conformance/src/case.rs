@@ -647,8 +647,8 @@ pub enum CaptureCallForm {
         /// What the host's model answers of the piece.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answer: Vec<Quotation>,
-        /// The output word for word, in the form that the build of this source asks for, in the place of what `answer` has the
-        /// stand-in write.
+        /// The whole document of the output, in the form that the build of this source asks for, in the place of what `answer`
+        /// has the stand-in write.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<Value>,
         /// The word that the host hands back in the place of what its model answers.

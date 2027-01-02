@@ -1334,7 +1334,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   - `link`: a memory replaces one that an earlier message of the output has replaced;
   - `store`: the store refused the record, as where a quotation that is cut short reads as a secret.
 
-  A line without `unused` does not say that something was stored. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  A line without `unused` does not say that something was stored. Of a further reading, which the user's file can turn on, `unused`
+  tells only that the output was not its document, and not that an entry of it was passed over. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this

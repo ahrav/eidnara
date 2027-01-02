@@ -1349,7 +1349,7 @@ and its `existing_memories` the stored memories that stand beside them, each wit
 | Member | What it holds | Required | What is not used where it does not |
 | --- | --- | --- | --- |
 | `version` | The number 1 | yes | the whole output |
-| `decisions` | One object for each message of the `prompt`, in any order, with at most 64 memories in all | yes | a message that has no object; the whole output where there are more objects than messages, two for one message, or more memories |
+| `decisions` | One object for each message of the `prompt`, in any order, with at most 64 memories in all | yes | a message that has no object; the whole output where there are more objects than messages, two for one message, or more memories, each counted without an object that the next row leaves out alone |
 | `message_id`, in each of these | The `id` of the message in the `prompt`, as `source_1`, and never the `id` of the part | yes | the whole output; the object alone where each message has one of its own beside it |
 | `memories`, beside it | A list, which is empty where the message holds nothing to keep | yes | the message |
 | `category`, in each memory | `PROJECT_RULES`, `ARCHITECTURE`, `CONSTRAINTS`, `CONFIG_VALUES` or `NAMING`, and no other text, where the `category` of a `write` is any text of 1 to 256 bytes that is not white space alone | yes | the message |
