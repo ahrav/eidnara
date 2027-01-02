@@ -1,0 +1,9 @@
+H718 Pi again, the first call, the lookup works: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_967d8d07839dd1cdd0d4f139a3e6694c","served":"search_only","note":"Stored for search. It has no line of its own in <pro
+H718 Pi again, the same create, the lookup fails (EACCES): {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_90cb308906a0025393493a473b39eb39","served":"search_only","note":"Stored for search. It has no line of its own in <pro
+H718 Pi again, the same create, the lookup works again: {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":4,"objectId":"mem_967d8d07839dd1cdd0d4f139a3e6694c","served":"search_only","note":"Stored for search. It has no line of its own 
+H718 Pi again, rows of the kernel store that hold the word (scope|live): ["project:596e54ae|1","project:15a36d0a|1"]
+440 |             console.log(`H718 Pi again, the same create, the lookup works again: ${third}`);
+442 |                 `H718 Pi again, rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+error: one create said three times in one session
+(fail) a create said again in one Pi session while the lookup of the checkout's .git fails > stores the memory once [1336.32ms]
+EXIT=1

@@ -323,3 +323,125 @@ describe.skipIf(!active)(
         }, 600_000);
     },
 );
+
+/** A made-up word of the create that is said again. */
+const AGAIN_WORD = "marlinspoke";
+const AGAIN_RULE = {
+    action: "create",
+    category: "PROJECT_RULES",
+    content: `Tag every ${AGAIN_WORD} release from the harbor branch.`,
+    reason: "the user asked the agent to remember it",
+};
+
+describe.skipIf(!active)(
+    "a create said again in one Pi session while the lookup of the checkout's .git fails",
+    () => {
+        let stack: HermeticHostStack;
+        let hostRoot: string;
+        let volume: string;
+        let pi: PiTestHarness;
+        let piBase: string;
+
+        /** `scope|live` of each row of the kernel store's decisions whose text holds the word. */
+        function rows(): string[] {
+            const store = new Database(
+                join(hostRoot, "data/eidnara/context/kernel/kernel.sqlite"),
+                { readonly: true },
+            );
+            try {
+                const found = store
+                    .query(
+                        "select scope_id as scope, invalidated_commit_seq is null as live from decisions where cast(decision_payload as text) like ?",
+                    )
+                    .all(`%${AGAIN_WORD}%`) as { scope: string; live: number }[];
+                return found.map((row) => `${row.scope.slice(0, 16)}|${row.live}`);
+            } finally {
+                store.close();
+            }
+        }
+
+        /** One turn of the session in which the scripted model calls `eidnara_memory` once under `callId`. */
+        async function calls(callId: string): Promise<string> {
+            let published = false;
+            pi.mock.reset();
+            pi.mock.addMatcher((body) => {
+                if (published) return null;
+                const name = publishedToolName(body, "eidnara_memory");
+                if (!name) return null;
+                published = true;
+                return {
+                    content: [{ type: "tool_use", id: callId, name, input: AGAIN_RULE }],
+                    stop_reason: "tool_use" as const,
+                    usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+                };
+            });
+            pi.mock.setDefault({ text: "scripted follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
+            const run = await pi.sendPrompt("Remember that.", { timeoutMs: 120_000 });
+            const ends = (run.events as Record<string, unknown>[]).filter(
+                (event) => event.type === "tool_execution_end",
+            );
+            return ends
+                .map((event) => {
+                    const result = event.result as { content?: { text?: string }[] } | undefined;
+                    return result?.content?.map((part) => part.text ?? "").join("") ?? "";
+                })
+                .join("\n")
+                .slice(0, 200);
+        }
+
+        beforeAll(async () => {
+            hostRoot = noteFixtureRoot(
+                realpathSync(mkdtempSync(join(tmpdir(), "h718-git-lookup-again-"))),
+            );
+            const dataDir = join(hostRoot, "data");
+            mkdirSync(dataDir, { recursive: true });
+            volume = join(hostRoot, "volume");
+            const checkout = join(hostRoot, "checkout");
+            const folder = join(checkout, "pkg/app");
+            mkdirSync(join(volume, "gitdir"), { recursive: true });
+            mkdirSync(folder, { recursive: true });
+            symlinkSync(join(volume, "gitdir"), join(checkout, ".git"));
+            stack = await HermeticHostStack.start({
+                dataDir,
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonConfig: { memory: { auto_capture: false } },
+            });
+            await awaitStore(stack, hostRoot);
+            const own = createPiIsolatedEnv();
+            noteFixtureRoot(own.baseDir);
+            piBase = own.baseDir;
+            pi = await PiTestHarness.create({
+                env: { ...own, workdir: folder },
+                eidnaraConfig: { host: { connection_file: stack.connectionFile } },
+            });
+        }, 600_000);
+
+        afterAll(async () => {
+            if (volume) chmodSync(volume, 0o755);
+            await pi?.dispose();
+            await stack?.stop();
+            if (piBase) removeFixtureRoot(piBase);
+            if (hostRoot) removeFixtureRoot(hostRoot);
+        });
+
+        it("stores the memory once", async () => {
+            const first = await calls("toolu_h718_again_1");
+            console.log(`H718 Pi again, the first call, the lookup works: ${first}`);
+            chmodSync(volume, 0o000);
+            let second: string;
+            try {
+                second = await calls("toolu_h718_again_2");
+            } finally {
+                chmodSync(volume, 0o755);
+            }
+            console.log(`H718 Pi again, the same create, the lookup fails (EACCES): ${second}`);
+            const third = await calls("toolu_h718_again_3");
+            console.log(`H718 Pi again, the same create, the lookup works again: ${third}`);
+            console.log(
+                `H718 Pi again, rows of the kernel store that hold the word (scope|live): ${JSON.stringify(rows())}`,
+            );
+            expect(rows().length, "one create said three times in one session").toBe(1);
+        }, 600_000);
+    },
+);
