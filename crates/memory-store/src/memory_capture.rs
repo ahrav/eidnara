@@ -34,10 +34,10 @@ pub const MAX_CAPTURE_PREPARED_BYTES: usize = 512 * 1024;
 const MAX_CAPTURE_BATCH_RETAINED_BYTES: usize = 1024 * 1024;
 /// The sources that wait at most in the queues of one key, a [`CaptureSource::project`]: a project's for one principal, or
 /// for nobody.
-pub const MAX_PENDING_CAPTURE_PER_PROJECT: i64 = 1024;
-/// Those of all keys of one project, which the portable contract calls a workspace: half of the places, so that the other
-/// half is left to the other projects.
-const MAX_PENDING_CAPTURE_PER_WORKSPACE: i64 = MAX_PENDING_CAPTURE_TOTAL / 2;
+pub const MAX_PENDING_CAPTURE_PER_KEY: i64 = 1024;
+/// Those of all keys of one project ([`queue_project`]), which the portable contract calls a workspace: half of the places,
+/// so that the other half is left to the other projects.
+const MAX_PENDING_CAPTURE_PER_QUEUE_PROJECT: i64 = MAX_PENDING_CAPTURE_TOTAL / 2;
 pub const MAX_PENDING_CAPTURE_TOTAL: i64 = 8192;
 /// The recorded model failures between two pauses of a source.
 pub const MAX_CAPTURE_FAILURES: u32 = 3;
@@ -251,13 +251,13 @@ struct PendingCounts {
 }
 
 impl PendingCounts {
-    /// Whether the key gets a place for one source more. At the bound of its project it is given all of its own share of
-    /// [`MAX_PENDING_CAPTURE_PER_PROJECT`] or none of it, whatever it holds: a part of the share would tell the count of the
-    /// project's other keys.
+    /// Whether the key gets a place for one source more. The bound of its project gives it all of its own share of
+    /// [`MAX_PENDING_CAPTURE_PER_KEY`] or none of it, by what waits under the project's other keys: a part of the share
+    /// would measure that.
     fn leave_a_place(&self) -> bool {
         let beside = self.of_project - self.of_key;
-        self.of_key < MAX_PENDING_CAPTURE_PER_PROJECT
-            && beside <= MAX_PENDING_CAPTURE_PER_WORKSPACE - MAX_PENDING_CAPTURE_PER_PROJECT
+        self.of_key < MAX_PENDING_CAPTURE_PER_KEY
+            && beside <= MAX_PENDING_CAPTURE_PER_QUEUE_PROJECT - MAX_PENDING_CAPTURE_PER_KEY
             && self.total < MAX_PENDING_CAPTURE_TOTAL
     }
 }
@@ -1655,7 +1655,7 @@ impl MemoryStore {
     }
 
     /// Each source behind the row `behind` that a window of [`Self::pending_memory_captures_for`] could hold, in the same
-    /// order and without its text: at most [`MAX_PENDING_CAPTURE_PER_PROJECT`].
+    /// order and without its text: at most [`MAX_PENDING_CAPTURE_PER_KEY`].
     pub fn ripe_memory_capture_sources_behind(
         &self,
         project: &str,
@@ -1767,7 +1767,7 @@ impl MemoryStore {
 
     /// The rowids of the project's jobs for `harness` that are neither
     /// completed nor abandoned, whenever their next attempt is due: at most
-    /// [`MAX_PENDING_CAPTURE_PER_PROJECT`].
+    /// [`MAX_PENDING_CAPTURE_PER_KEY`].
     pub fn queued_memory_capture_rowids(
         &self,
         project: &str,
@@ -9093,7 +9093,7 @@ mod tests {
 
     /// Lays `count` sources that wait in each queue of `queues`.
     fn lay_waiting(store: &MemoryStore, queues: &[(String, usize)]) {
-        for (key, count) in queues {
+        for (key, count) in queues.iter().filter(|(_, count)| *count > 0) {
             let rows = format!(
                 "WITH RECURSIVE n(at) AS (SELECT 1 UNION ALL SELECT at+1 FROM n WHERE at<{count})
                  INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,created_at_ms)
@@ -9139,39 +9139,33 @@ mod tests {
         for (at, taker) in [(1, INITECH), (2, &first)] {
             let sql = format!("DELETE FROM memory_capture_jobs WHERE job_id='{first}-{at}';");
             store.execute_tag_sql_for_test(&sql).unwrap();
-            assert_eq!(offer_to(&store, &queue_of(GLOBEX, "a"), "one more"), full);
+            assert_eq!(offer_to(&store, &queue_of(GLOBEX, "e"), "one more"), full);
             accepted(offer_to(&store, taker, "a place given back"));
             assert_eq!(offer_to(&store, taker, "and another"), full);
         }
     }
 
-    /// Where the other principals of her project hold 3,072 sources at most, a principal is given her whole share of 1,024,
-    /// and with one more there she is given none of it, whether she asks for its first place or for its last. So what she
-    /// is given tells her no count of theirs. Fails for a bound that is compared to the project's sources: with 3,073 beside
-    /// her the first would be taken and the last refused.
+    /// Where no more than 3,072 sources wait under the other keys of her project, a principal is given her whole share of
+    /// 1,024, and with one more there she is given none of it, whether she asks for its first place or for its last. Of the
+    /// others one is the key of the routes that name nobody. Fails for a bound that is compared to all sources of the project:
+    /// with 3,073 beside her the first would be taken and the last refused.
     #[test]
     fn at_her_projects_bound_a_principal_is_given_all_of_her_share_or_none() {
         for (beside, is_given) in [(3_072, true), (3_073, false)] {
             for held in [0, 1_023] {
                 let (_dir, store) = session_of(&[], &[]);
                 let others = [
-                    ("a", 1_024),
-                    ("b", 1_024),
-                    ("c", 1_023),
-                    ("d", beside - 3_071),
+                    (ACME.to_owned(), 1_024),
+                    (queue_of(ACME, "b"), 1_024),
+                    (queue_of(ACME, "c"), 1_023),
+                    (queue_of(ACME, "d"), beside - 3_071),
                 ];
-                lay_waiting(
-                    &store,
-                    &others.map(|(name, count)| (queue_of(ACME, name), count)),
-                );
+                lay_waiting(&store, &others);
                 let hers = queue_of(ACME, "alice");
-                if held > 0 {
-                    lay_waiting(&store, &[(hers.clone(), held)]);
-                }
+                lay_waiting(&store, &[(hers.clone(), held)]);
                 let case = format!("{beside} beside her, {held} of her own");
                 let offered = offer_to(&store, &hers, "the next");
-                let is_taken = matches!(offered, CaptureEnqueue::Accepted { .. });
-                assert_eq!(is_taken, is_given, "{case}");
+                assert_eq!(offered != CaptureEnqueue::Full, is_given, "{case}");
                 if held > 0 {
                     assert_eq!(
                         offer_to(&store, &hers, "one over"),
@@ -9183,51 +9177,65 @@ mod tests {
         }
     }
 
-    /// A store that the build before filled with 8,192 sources of one project keeps each of them behind the update. Each is
-    /// offered to a claim, a source that the store knows is taken as a replay, and the project gets a new one as soon as
-    /// fewer than 4,096 wait. Fails for a build that drops what is over the half, and for one that hands none of it out.
+    /// A store that the build before filled with 8,192 sources of one project keeps each of them behind the update. The first
+    /// window of each queue is offered to a claim as before, and a source of theirs that is handed in again is a replay. A new
+    /// one is refused to the project, also once it holds no more than its half, and is taken from the principal who has room
+    /// with 3,072 beside her. Fails for a build that drops what is over the half, for one that hands none of it out, and for
+    /// one that counts ahead of its look for a replay.
     #[test]
     fn a_queue_that_is_over_its_half_loses_nothing_and_drains() {
         let (dir, store) = session_of(&[], &[]);
-        let eight: Vec<_> = (0..8)
-            .map(|at| (queue_of(ACME, &at.to_string()), 1_024))
-            .collect();
-        lay_waiting(&store, &eight);
+        let eight = ["a", "b", "c", "d", "e", "f", "g", "h"].map(|name| queue_of(ACME, name));
+        accepted(offer_to(&store, &eight[0], "handed in before"));
+        lay_waiting(&store, &[(eight[0].clone(), 1_023)]);
+        for key in &eight[1..] {
+            lay_waiting(&store, &[(key.clone(), 1_024)]);
+        }
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let waiting = || {
-            store
-                .memory_capture_overview(2, &HashSet::new())
-                .unwrap()
-                .waiting
-        };
-        assert_eq!(waiting(), 8_192);
-        let first = &eight[0].0;
-        let mut seen = HashSet::new();
-        for (key, _) in &eight {
+        let overview = store.memory_capture_overview(2, &HashSet::new()).unwrap();
+        assert_eq!(overview.waiting, 8_192);
+        for key in &eight {
             let window = store.pending_memory_captures(key, "pi", 2).unwrap();
             assert_eq!(window.len(), 32, "{key}");
-            seen.extend(window.into_iter().map(|job| job.job_id));
         }
-        assert_eq!(seen.len(), 8 * 32);
-        assert_eq!(offer_to(&store, first, "new"), CaptureEnqueue::Full);
-        assert_eq!(offer_to(&store, GLOBEX, "new"), CaptureEnqueue::Full);
+        assert!(is_replay(offer_to(&store, &eight[0], "handed in before")));
+        for key in [&eight[0], GLOBEX] {
+            assert_eq!(offer_to(&store, key, "new"), CaptureEnqueue::Full);
+        }
 
+        // What leaves the queue leaves the oldest first, as where it is read.
         let leave = |count: usize| {
-            let read = format!(
+            let gone = format!(
                 "DELETE FROM memory_capture_jobs WHERE rowid NOT IN (SELECT rowid FROM memory_capture_jobs ORDER BY rowid DESC LIMIT {count});"
             );
-            store.execute_tag_sql_for_test(&read).unwrap();
+            store.execute_tag_sql_for_test(&gone).unwrap();
         };
         leave(4_096);
-        assert_eq!(offer_to(&store, first, "new"), CaptureEnqueue::Full);
+        assert_eq!(offer_to(&store, &eight[0], "new"), CaptureEnqueue::Full);
         accepted(offer_to(&store, GLOBEX, "new"));
-        // The place that another project took here was one of the fifth principal's.
         leave(4_096);
-        let fifth = &eight[4].0;
-        accepted(offer_to(&store, fifth, "new"));
-        assert!(is_replay(offer_to(&store, fifth, "new")));
-        assert_eq!(offer_to(&store, fifth, "another"), CaptureEnqueue::Full);
+        accepted(offer_to(&store, &eight[4], "new"));
+        assert_eq!(offer_to(&store, &eight[4], "another"), CaptureEnqueue::Full);
+    }
+
+    /// A row whose key is no text takes a place of all projects and of none, and costs no other key its next source.
+    #[test]
+    fn a_waiting_row_whose_key_is_no_text_counts_for_no_project() {
+        let (_dir, store) = session_of(&[], &[]);
+        lay_waiting(&store, &[(queue_of(ACME, "a"), 2), (ACME.to_owned(), 1)]);
+        let unread = format!(
+            "UPDATE memory_capture_jobs SET project=CAST(project AS BLOB) WHERE job_id='{ACME}-1';"
+        );
+        store.execute_tag_sql_for_test(&unread).unwrap();
+        let counts = store.with_conn_for_test(|conn| pending_capture_counts(conn, ACME));
+        let expected = PendingCounts {
+            of_key: 0,
+            of_project: 2,
+            total: 3,
+        };
+        assert_eq!(counts.unwrap(), expected);
+        accepted(offer_to(&store, ACME, "the next"));
     }
 
     /// A deletion on a route where the session is proven takes every row of it, and one where it is not its route's own

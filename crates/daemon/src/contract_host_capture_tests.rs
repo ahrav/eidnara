@@ -1156,6 +1156,11 @@ async fn one_workspace_takes_half_of_the_leases_and_leaves_the_other_half() {
         let ninth = person(route + 8, project, Some("the ninth"), OBSERVATIONAL_HARNESS).await;
         assert_eq!(ninth.next().await["state"], "pending");
     }
+    // The lease of a route that is gone makes room for its own queue's next claim, with all eight out.
+    handler.unbind_route(test_route(21));
+    let later = person(30, &project, Some("person-1"), "pi").await;
+    assert_ne!(later.work().await["lease"], leased[1].1["lease"]);
+
     let (first, work) = &leased[0];
     let taken = first.answer(work, &extraction(work, json!([]))).await;
     assert_eq!(taken["state"], "processed", "{taken}");

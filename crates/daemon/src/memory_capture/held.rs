@@ -385,7 +385,8 @@ impl HandlerCore {
                     let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
                     let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store) {
-                            Ok(CaptureEnqueue::Full) => return,
+                            // Another route's queue can have room where this one's has none.
+                            Ok(CaptureEnqueue::Full) => break,
                             enqueued => enqueued.is_ok(),
                         },
                         false => true,

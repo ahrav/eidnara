@@ -479,9 +479,9 @@ fn make_room(root: &Path) {
     assert_eq!(queue_of(root).execute(sql, []).unwrap(), 1);
 }
 
-/// What she is answered is the same line for line, whether the people of another workspace ask for nothing or sixteen of
-/// them have each handed a part in and asked for work. Her own workspace has eight people, and each is given her lease.
-/// Fails for a daemon whose sixteen leases go to whoever asks first: the sixteen hold them all, and she is told `idle`.
+/// Eight people of a workspace each hand a part in, are given it as work, and are told `idle` behind it, by the same answers
+/// but for the lease's own name whether another workspace asks for nothing or sixteen of its people asked ahead of them.
+/// Of the sixteen the first eight have work. Fails for a daemon whose sixteen leases go to whoever asks first.
 #[tokio::test]
 async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answers() {
     let mut told = Vec::new();
@@ -495,23 +495,53 @@ async fn what_the_people_of_another_workspace_ask_for_changes_none_of_her_answer
             theirs.push(other.answer(work()).await["outcome"].clone());
             other.gateway.close().await;
         }
-        let given = theirs.iter().filter(|word| *word == "work").count();
-        assert_eq!(given, others / 2, "{theirs:?}");
-        let mut lines = Vec::new();
+        let (given, refused) = theirs.split_at(others / 2);
+        assert!(given.iter().all(|word| word == "work"), "{theirs:?}");
+        assert!(refused.iter().all(|word| word == "idle"), "{theirs:?}");
+        let mut pieces = Vec::new();
         for index in 0..8 {
             let name = format!("p-{index}");
             let host = Host::bind(&daemon, ["ws-alpha", &name, "s-1"]).await;
-            lines.push(host.offer(&[("a-1", "user", KITE)]).await);
-            let leased = host.answer(work()).await;
-            lines.push(leased["outcome"].to_string());
-            lines.push(leased["prompt"].to_string());
-            lines.push(host.word(work()).await);
+            let part = format!("{KITE} {index}");
+            assert_eq!(host.offer(&[("a-1", "user", &part)]).await, "accepted");
+            let mut piece = json!(host.work().await);
+            assert!(piece["prompt"].as_str().unwrap().contains(&part));
+            assert!(piece["work_id"].take().is_string(), "{piece}");
+            assert_eq!(host.word(work()).await, "idle");
+            pieces.push(piece);
             host.gateway.close().await;
         }
-        told.push(lines);
+        told.push(pieces);
     }
-    assert!(told[0].contains(&"\"work\"".to_owned()), "{:?}", told[0]);
     assert_eq!(told[0], told[1]);
+}
+
+/// Where the other people of her workspace have 3,073 parts waiting, one under no name among them, an `offer` of two parts is
+/// `unavailable` and hands in none, though she has none herself and the workspace is under its 4,096. An `offer` of a part
+/// that the daemon left out takes no place and is `accepted`. With one fewer there, both of the two are handed in.
+#[tokio::test]
+async fn an_offer_at_its_workspaces_bound_hands_in_all_or_nothing() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let other = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    assert_eq!(
+        other.offer(&[("a-first", "user", "beta")]).await,
+        "accepted"
+    );
+    fill(&root, 3_072, None);
+    // The copies stand under four people of the workspace, one of them unnamed.
+    let spread = "UPDATE memory_capture_jobs SET project = substr(project, 1, 64) || \
+        CASE rowid % 4 WHEN 0 THEN '' ELSE ':principal:' || (rowid % 4) END WHERE session_id = 'a-filler'";
+    assert_eq!(queue_of(&root).execute(spread, []).unwrap(), 3_072);
+    let host = Host::bind(&daemon, ["ws-alpha", "p-2", "s-1"]).await;
+    let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
+    let before = rows(&root);
+    assert_eq!(host.offer(&parts).await, "unavailable");
+    assert_eq!(host.offer(&[("a-count", "tool", KITE)]).await, "accepted");
+    assert!(rows(&root) == before);
+    make_room(&root);
+    assert_eq!(host.offer(&parts).await, "accepted");
+    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
 }
 
 /// With one place left of the 1,024 that a queue has, an `offer` of two parts is `unavailable` and hands in the first; sent
