@@ -70,6 +70,9 @@ moved by line diff; each cited test name found there.
   `crates/daemon/src/transient_tests.rs#a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end`
   counts it with each other statement over the table: the same rows and VM
   steps over 5,000 more calls of the project and 5,000 more rows of one call.
+  Each opening of the store, and no pass, reads once the stored identities of
+  the sessions that no pass of this build has stored a withheld call of
+  (`crates/memory-store/src/lib.rs#keep_what_earlier_builds_withheld`).
 - #833 D15 run (`cf89a9c2`, Rust 1.98.1, release test build, W = 300, 30
   samples per point, active summarizer, overlays over the whole session), N =
   1M / H = 50k rows / VM steps: HARD coverage snapshot 1,222 / 6,530, tags 320
