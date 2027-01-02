@@ -57714,24 +57714,32 @@ mod tests {
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 
-    /// One message of OpenCode's holds three tool calls, and the agent drops the first. A daemon that takes its two blocks out
-    /// ahead of the tags shows the second output's number on the third output, and the next drop by a shown number then takes
-    /// another output than the one that the number stood on.
+    /// One message of OpenCode's holds three tool calls with a text ahead of the first and of the second, and the agent drops
+    /// the first. A daemon that takes its two blocks out ahead of the tags shows the second output's number on the third
+    /// output, and the next drop by a shown number then takes another output than the one that the number stood on. One that
+    /// finds no native part for a tagged text beside the removed call serves that text behind the calls, as a part of no id.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_dropped_call_leaves_each_later_output_of_its_message_under_its_own_tag() {
+    async fn a_dropped_call_leaves_each_later_part_of_its_message_in_its_place_under_its_own_tag() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
-        let tool = |call: &str| {
-            json!({ "type": "tool", "callID": call, "tool": "read", "state": {
-            "status": "completed", "title": "", "metadata": {}, "input": { "path": call },
-            "output": format!("output of {call}"), "time": { "start": 2, "end": 3 } } })
+        let say = |id: &str| json!({ "id": id, "type": "text", "text": format!("words of {id}") });
+        let tool = |id: &str| {
+            json!({ "id": id, "type": "tool", "callID": id, "tool": "read", "state": {
+            "status": "completed", "title": "", "metadata": {}, "input": { "path": id },
+            "output": format!("words of {id}"), "time": { "start": 2, "end": 3 } } })
         };
         let row = |id: &str, role: &str, parts: Value| {
             json!({ "parts": parts, "info": {
             "id": id, "sessionID": "ses", "role": role, "time": { "created": 1, "completed": 4 } } })
         };
-        let calls = json!([tool("first"), tool("second"), tool("third")]);
-        let mut rows = vec![row("old", "assistant", calls)];
+        let parts = json!([
+            say("ahead"),
+            tool("first"),
+            say("between"),
+            tool("second"),
+            tool("third")
+        ]);
+        let mut rows = vec![row("old", "assistant", parts)];
         rows.extend((1..=22).map(|n| {
             let text = json!([{ "type": "text", "text": format!("text {n}") }]);
             row(&format!("m{n}"), "user", text)
@@ -57740,7 +57748,8 @@ mod tests {
         body["serializer_profile"] = json!("opencode-aisdk");
         body["tool_present"] = json!(true);
         body["native_messages"] = json!(rows);
-        // The outputs that the old message is served with, each by the block that the store has for the number shown on it.
+        // The parts that the old message is served with: the number shown on each, the block that the store has for it, and
+        // the part's own id, whose words it holds.
         let shown = async |config: &str| -> Vec<(i64, String, String)> {
             let mut body = body.clone();
             body["render_config"] = json!(config);
@@ -57749,18 +57758,18 @@ mod tests {
             let served = served["native_messages"].as_array().unwrap();
             let old = served.iter().find(|row| row["info"]["id"] == "old");
             let parts = old.map_or(&[][..], |row| row["parts"].as_array().unwrap());
-            let outputs = parts
-                .iter()
-                .filter_map(|part| part["state"]["output"].as_str());
-            let tagged = outputs.map(|output| {
-                let number = output.strip_prefix('§');
-                let (number, text) = number
-                    .and_then(|rest| rest.split_once("§ "))
-                    .unwrap_or(("0", output));
+            let tagged = parts.iter().map(|part| {
+                let text = part["text"].as_str().or(part["state"]["output"].as_str());
+                let (text, id) = (text.unwrap(), part["id"].as_str().unwrap_or_default());
+                let number = text
+                    .strip_prefix('§')
+                    .and_then(|rest| rest.split_once("§ "));
+                let (number, words) = number.unwrap_or(("0", text));
+                assert!(id.is_empty() || words == format!("words of {id}"), "{part}");
                 let number = number.parse().unwrap();
                 let of_number = tags.iter().find(|tag| tag.tag_number == number);
-                let id = of_number.map(|tag| tag.block_id.clone());
-                (number, id.unwrap_or_default(), text.to_string())
+                let block = of_number.map(|tag| tag.block_id.clone());
+                (number, block.unwrap_or_default(), id.to_string())
             });
             tagged.collect()
         };
@@ -57773,22 +57782,28 @@ mod tests {
                 json!({ "ok": true, "queued": 1, "accepted": [number] })
             );
         };
-        let block = |number: i64, id: &str, text: &str| (number, id.to_string(), text.to_string());
-        let [first, second, third] = [
-            block(1, "old#1", "output of first"),
-            block(2, "old#3", "output of second"),
-            block(3, "old#5", "output of third"),
+        let part = |number: i64, block: &str, id: &str| (number, block.to_string(), id.to_string());
+        let [ahead, first, between, second, third] = [
+            part(1, "old#0", "ahead"),
+            part(2, "old#2", "first"),
+            part(3, "old#3", "between"),
+            part(4, "old#5", "second"),
+            part(5, "old#7", "third"),
         ];
 
         shown("cfg0").await;
-        assert_eq!(shown("cfg0").await, [first, second.clone(), third.clone()]);
-        drop_shown(1).await;
-        let behind_the_first = shown("cfg1").await;
+        let all = [&ahead, &first, &between, &second, &third].map(Clone::clone);
+        assert_eq!(shown("cfg0").await, all);
         drop_shown(2).await;
+        let behind_the_first = shown("cfg1").await;
+        drop_shown(4).await;
         let behind_the_second = shown("cfg2").await;
         assert_eq!(
             [behind_the_first, behind_the_second],
-            [vec![second, third.clone()], vec![third]]
+            [
+                vec![ahead.clone(), between.clone(), second, third.clone()],
+                vec![ahead, between, third]
+            ]
         );
     }
 
