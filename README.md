@@ -620,8 +620,14 @@ npm registry.
 
 Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. The
 page of the release that GitHub marks "Latest" holds the built packages, with `SHA256SUMS`, as that of each release of
-Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and holds no packages. Load five
-of them, and `SHA256SUMS`, into one directory: `eidnara-cli`, `eidnara-pi`, `eidnara-opencode` and
+Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and holds no packages.
+
+To install them you need Node.js 24.15 or newer with its `npm`, and no compiler. Node.js 26 from nodejs.org asks for the
+library `libatomic.so.1`, which a small Linux can lack, on x64 and on ARM64. Where `node --version` says that it cannot
+open it, install it: `sudo dnf install libatomic` on Amazon Linux, Fedora and their like, `sudo apt install libatomic1`
+on Debian and Ubuntu.
+
+Load five of the packages, and `SHA256SUMS`, into one directory: `eidnara-cli`, `eidnara-pi`, `eidnara-opencode` and
 `eidnara-shm-native`, which are the same on each machine, and the daemon's package for yours. Where `uname -m` prints
 `x86_64` that is `eidnara-host-linux-x64-gnu-0.1.0.tgz`, and where it prints `aarch64`
 `eidnara-host-linux-arm64-gnu-0.1.0.tgz`. Check them there: each of the five has to have a line that ends in `OK`.

@@ -33,7 +33,7 @@ import { type Answer, answerQuestions } from "../src/prove-install/questions";
 import { LOOK, type Readme, readReadme, tarballsOf } from "../src/prove-install/readme";
 import { Registry } from "../src/prove-install/registry";
 import { Red, Report } from "../src/prove-install/report";
-import { sleep, type Terminal } from "../src/prove-install/terminal";
+import { ENTER, sleep, type Terminal } from "../src/prove-install/terminal";
 
 const REPOSITORY = "https://github.com/ahrav/eidnara";
 const USAGE = `usage: node prove-install.mjs --release TAG|DIRECTORY [options]
@@ -243,6 +243,12 @@ async function takeNode(): Promise<void> {
     const into = join(homeDir, basename(archive).replace(/\.tar\.\w+$/, ""));
     if (!existsSync(into)) await type(`tar -xf ${archive} -C ~`, "tar");
     home.addToProfile("Node.js", `export PATH="${into}/bin:$PATH"`);
+    const { status, output } = await home.run("node --version");
+    const library = /error while loading shared libraries: (\S+):/.exec(output)?.[1];
+    if (status !== 0 && library !== undefined)
+        throw new Red(
+            `Node.js does not start, since this machine has no ${library}. The README's Install says how to get it`,
+        );
     await type("node --version && npm --version", "node");
 }
 
@@ -391,6 +397,12 @@ class Session {
         while (!this.terminal.isOver && Date.now() < end && this.terminal.screen.text() === "")
             await sleep(100);
         await this.terminal.settled(1_500, 30_000);
+        // Pi asks it where a folder above the project holds something that Pi would load.
+        if (this.has("Trust project folder?")) {
+            report.note("asked: Trust project folder?\n   answered: Enter");
+            await this.terminal.pressed(ENTER);
+            await this.terminal.settled(1_500, 30_000);
+        }
         const text = this.look();
         if (this.terminal.isOver) throw new Red(`${this.of.name} ended by itself:\n${text}`);
     }
