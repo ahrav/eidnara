@@ -90,7 +90,7 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
 
 /** The first text of `message`, in which alone the daemon looks for given files. */
 function firstText({ content }: Json): string {
-    const texts = Array.isArray(content) ? content.filter(({ type }) => type === "text") : [];
+    const texts = Array.isArray(content) ? content.filter((part) => part?.type === "text") : [];
     return piMessageText({ content: Array.isArray(content) ? texts.slice(0, 1) : content });
 }
 
