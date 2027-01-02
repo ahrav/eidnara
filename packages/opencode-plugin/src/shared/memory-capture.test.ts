@@ -21,6 +21,7 @@ import {
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
+    markOpenCodeUntraced,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
@@ -1777,7 +1778,7 @@ describe("capture native source adapters", () => {
         ]);
     });
 
-    it("says of a message that it has no trace of the plugin", () => {
+    it("takes a message with no trace of the plugin since the traces began for none of the user's in a request", () => {
         const user = (id: string, created: number, metadata?: unknown) => ({
             info: { id, role: "user", time: { created } },
             parts: [{ type: "text", text: "Ship from main.", ...(metadata ? { metadata } : {}) }],
@@ -1794,11 +1795,16 @@ describe("capture native source adapters", () => {
             user("prompted", 11, { "eidnara-typed-at": 10 }),
             answer,
         ];
+        const stored = structuredClone(messages);
         const offers = [...openCodeCaptureMessages(messages, { commands: new Set(["ship"]) })];
         expect(offers.filter(({ untraced }) => untraced).map(({ id }) => id)).toEqual([
             "before",
             "without",
         ]);
+        markOpenCodeUntraced(messages, 10);
+        const [, without] = stored;
+        Object.assign(without?.parts[0] ?? {}, { metadata: { "eidnara-typed": false } });
+        expect(messages).toEqual(stored);
     });
 
     it("offers nothing for a message a part of which is marked not typed, ahead of a command line", () => {

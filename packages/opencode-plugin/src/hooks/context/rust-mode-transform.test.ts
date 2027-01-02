@@ -2470,6 +2470,38 @@ describe("Rust mode transform transport", () => {
         expect(transform.getState(sessionId).passCount).toBe(1);
     });
 
+    it("sends a message with no trace of the plugin as not typed in each pass, though the first alone asks since when", async () => {
+        const sessionId = `rust-untraced-${Date.now()}`;
+        installRawRows(sessionId, rawRows(3));
+        const { client, bodies, discoveries } = recordingClient(
+            (request) => recipeResponse(request, []),
+            undefined,
+            () => ({ anchors: [], traced_since_ms: 2 }),
+        );
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        const messages = (): MessageLike[] =>
+            rawRows(3).map(({ id, timeCreated }) => ({
+                info: { id, role: "user", sessionID: sessionId, time: { created: timeCreated } },
+                parts: [
+                    {
+                        type: "text",
+                        text: id,
+                        ...(id === "m-3" && { metadata: { "eidnara-seen": true } }),
+                    },
+                ],
+            }));
+        for (const pass of [0, 1]) {
+            await transform.run(sessionId, { messages: messages() });
+            const sent = bodies[pass]?.native_messages as MessageLike[];
+            expect(sent.map(({ parts }) => (parts[0] as { metadata?: unknown }).metadata)).toEqual([
+                undefined,
+                { "eidnara-typed": false },
+                { "eidnara-seen": true },
+            ]);
+        }
+        expect(discoveries).toHaveLength(1);
+    });
+
     it("evicts the least recently retained session's output and offers it no previous source", async () => {
         const capacity = __rustModeTransformTest.RETAINED_OUTPUT_SESSION_CAPACITY;
         const stamp = Date.now();

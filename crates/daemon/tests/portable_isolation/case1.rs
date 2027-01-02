@@ -587,9 +587,13 @@ async fn marked_session(site: &Site, table: &mut Table) {
     assert_eq!(imported.expect("an answer")["ok"], true, "probe 1.24");
     hers.say(&TALK).await;
     // By Section 7.10.2 of the wire document: newest first, each by the message that a summary ends with.
-    let ends = json!({"anchors": [{"mid": "m-4", "sequence": 2}, {"mid": "m-2", "sequence": 1}]});
+    let ends = json!([{"mid": "m-4", "sequence": 2}, {"mid": "m-2", "sequence": 1}]);
     let given = hers.call("transform.boundary", json!({})).await;
-    assert_eq!(given.expect("an answer"), ends, "probe 1.24: her own");
+    assert_eq!(
+        given.expect("an answer")["anchors"],
+        ends,
+        "probe 1.24: her own"
+    );
     let before = hers.rows();
     let his = open(&first, Some("bob")).await;
     let his_second = open(&second, Some("bob")).await;
@@ -621,7 +625,11 @@ async fn marked_session(site: &Site, table: &mut Table) {
         .enumerate()
     {
         let answer = session.call("transform.boundary", json!({})).await;
-        assert_eq!(answer.expect("an answer"), ends, "probe 1.24: route {at}");
+        assert_eq!(
+            answer.expect("an answer")["anchors"],
+            ends,
+            "probe 1.24: route {at}"
+        );
     }
     table.same(
         "1.24",

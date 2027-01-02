@@ -470,6 +470,8 @@ export interface TransformSessionState {
      * `undefined` is not yet discovered.
      */
     boundary: TransformBoundary | null | undefined;
+    /** Since when the plugins leave a trace on a message, in milliseconds, as the latest discovery said. */
+    tracedSince?: number | undefined;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
     /** Whether the user's own file kept the daemon from a new summary at the latest transformed response. */
@@ -990,6 +992,8 @@ export interface TransformHostView {
     holds?(id: string): boolean;
     /** Told of the newest page of anchors, newest first, each time that a pass asks for them, also of an empty one. */
     listed?(anchors: readonly TransformBoundary[]): void;
+    /** Told ahead of each window since when the plugins leave a trace on a message, where the daemon says so. */
+    tracedSince?(ms: number): void;
     /** The id of the newest message that the session itself holds, for an array whose newest one has none. */
     newestHeld?(): string | undefined;
 }
@@ -2507,6 +2511,7 @@ export function createTransformSessionClient(
                 const page = parseAnchorPage(reply, before);
                 if (!page)
                     throw new PassDeclined(sessionId, "discovery_declined", "malformed page");
+                state.tracedSince = (reply as { traced_since_ms?: number }).traced_since_ms;
                 if (before === undefined) host.listed?.(page);
                 const last = page.at(-1);
                 if (!last) return { boundary: null, index: 0 };
@@ -2621,6 +2626,7 @@ export function createTransformSessionClient(
                 lease.giveBack(lease.chargedBytes - charged);
             }
             startsAtFirst = boundary === null;
+            if (state.tracedSince !== undefined) host.tracedSince?.(state.tracedSince);
             // A decline serves the whole host array, so the slots before the window weigh with it.
             const servedBeforeWindow = (needed: number): number | undefined =>
                 unlessShort(() => hostBytesBetween(source, 0, boundaryIndex, needed, lease));

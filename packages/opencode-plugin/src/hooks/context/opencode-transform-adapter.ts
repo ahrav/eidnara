@@ -12,6 +12,7 @@ import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { piModelRefToCanonical } from "../../shared/harness-provider-map";
 import { sha256Hex } from "../../shared/kernel-client";
 import { sessionLog } from "../../shared/logger";
+import { markOpenCodeUntraced } from "../../shared/memory-capture";
 import type { ModelLimits } from "../../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import {
@@ -608,6 +609,7 @@ export function openCodeHostView(target: readonly unknown[]): TransformHostView 
             return target.length;
         },
         idAt: (index) => messageId(readOwnDataProperty(target, index)),
+        tracedSince: (ms) => markOpenCodeUntraced(target, ms),
     };
 }
 

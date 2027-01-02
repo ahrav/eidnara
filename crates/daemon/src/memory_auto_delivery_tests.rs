@@ -465,6 +465,12 @@ async fn words_whose_typist_nobody_knows_are_found_and_bind_nothing_until_she_sa
         store.keep_capture_mark(Default::default()).unwrap();
         store.begin_traces(100).unwrap();
         store.begin_traces(7).unwrap();
+        // The plugins ask for the time, to mark such a message in the request too.
+        let ask = json!({"method": "transform.boundary", "session_id": "s2"});
+        let page = handler
+            .handle_transform_boundary_value(test_route(SECOND), &ask)
+            .await;
+        assert_eq!(body(page), json!({"anchors": [], "traced_since_ms": 100}));
         let rule = [("m1", "user", THURSDAY)];
         capture(&handler, FIRST, "s1", &rule, |_, _| vec![fact(THURSDAY)]).await;
         let offer = json!({"method": "memory.capture", "session_id": "s2", "model": "test/model", "messages": [

@@ -338,7 +338,11 @@ pub fn boundary_page(
             Some(json!({ "mid": mid, "sequence": sequence }))
         })
         .collect();
-    Ok(json!({ "anchors": anchors }))
+    let mut page = json!({ "anchors": anchors });
+    if let Some(since) = store.traced_since()? {
+        page["traced_since_ms"] = json!(since);
+    }
+    Ok(page)
 }
 
 #[cfg(test)]

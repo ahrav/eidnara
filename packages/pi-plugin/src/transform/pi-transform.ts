@@ -103,7 +103,7 @@ export function entryRow(
     message: Json,
     reader: PiBranchReader,
     allowance: ReferenceableAllowance,
-    userOffer?: (entryId: string, stored: string) => PiTyped,
+    userOffer?: (entryId: string, stored: string, stamp: unknown) => PiTyped,
 ): PiRow {
     const entryId = rowEntry(id)?.entryId;
     const entry = entryId === undefined ? undefined : reader.getEntry(entryId);
@@ -115,7 +115,7 @@ export function entryRow(
         if (!matches) return { id, message };
         if (stored?.role === "user" && userOffer) {
             const text = piMessageText(stored);
-            const { text: offer, at } = userOffer(entry.id, text);
+            const { text: offer, at } = userOffer(entry.id, text, stored.timestamp);
             const typedAt = at === undefined ? {} : { typedAt: at };
             if (offer !== text) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
@@ -574,8 +574,12 @@ export function createPiTransform(options: PiTransformOptions) {
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
-        const userOffer = (entryId: string, stored: string) =>
-            piUserOffer(stored, typed?.(entryId), branch.recorded(entryId));
+        // The daemon says it ahead of the first row. What nobody knows who typed is not the user's in a row either.
+        let tracedSince = Number.POSITIVE_INFINITY;
+        const userOffer = (entryId: string, stored: string, stamp: unknown): PiTyped => {
+            const offer = piUserOffer(stored, typed?.(entryId), branch.recorded(entryId));
+            return offer.untraced && Number(stamp) >= tracedSince ? { text: null } : offer;
+        };
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {
@@ -617,6 +621,9 @@ export function createPiTransform(options: PiTransformOptions) {
                 idAt: (index) => alignment.idAt(index),
                 holds: (id) => alignment.holds(id),
                 newestHeld: () => newestSent(branch, inputs.reader),
+                tracedSince(ms) {
+                    tracedSince = ms;
+                },
                 listed(anchors) {
                     newestEnd = anchors[0]?.mid;
                     // Without folds the pass sends every turn.

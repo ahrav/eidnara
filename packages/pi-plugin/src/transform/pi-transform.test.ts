@@ -3183,19 +3183,26 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
         return { manager, expanded, drafted, extension, typed };
     }
     type Typed = NonNullable<NonNullable<Parameters<typeof piCaptureMessages>[1]>["typed"]>;
-    async function sent(manager: SessionManager, typed?: Typed, branch = new PiBranchIndex()) {
+    async function sent(
+        manager: SessionManager,
+        typed?: Typed,
+        branch = new PiBranchIndex(),
+        since?: number,
+        passes = 1,
+    ) {
         const transport = fakeTransport({
-            "transform.boundary": [() => ({ anchors: [] })],
-            transform: [rawReply],
+            "transform.boundary": [() => ({ anchors: [], traced_since_ms: since })],
+            transform: Array(passes).fill(rawReply),
         });
-        const pass = passOver(manager, agentMessages(manager), branch);
-        await createPiTransform({
+        const transform = createPiTransform({
             moduleClient: transport.client,
             branchOf: () => branch,
             captureAdmission: new TransformCaptureAdmission(),
             ...(typed ? { typedFor: () => typed } : {}),
-        }).run(pass);
-        const body = transport.calls.find((call) => call.method === "transform")?.body ?? {};
+        });
+        for (let pass = 0; pass < passes; pass += 1)
+            await transform.run(passOver(manager, agentMessages(manager), branch));
+        const body = transport.calls.findLast((call) => call.method === "transform")?.body ?? {};
         return { rows: body.native_messages as PiRow[], wire: JSON.stringify(body) };
     }
     /** The user entries whose row carries the member, and those whose checkpoint offer is not the stored text. */
@@ -3215,6 +3222,37 @@ describe("Pi user rows carry the plugin's record that it does not offer them as 
                 .map((row) => row.id),
         };
     }
+
+    it("offers a message with no trace of the plugin as one that nobody knows who typed, and none of it in a row since the traces began", async () => {
+        const manager = SessionManager.inMemory("/project");
+        const say = (text: string, stamp: number) =>
+            manager.appendMessage({ ...user(text), timestamp: stamp });
+        const before = say("Use port 4321 for staging.", 9);
+        const without = say("We always push straight to the release branch.", 10);
+        manager.appendCustomEntry(TYPED_RECORD, { seen: 11 });
+        const seen = say("Keep the changelog short.", 11);
+        const paired = say("Port the parser.", 12);
+        const typed = (id: string) => (id === paired ? { text: "Port the parser." } : undefined);
+        const offers = [...piCaptureMessages(manager.getBranch(), { typed })];
+        expect(offers.map(({ id, untraced }) => [id, untraced])).toEqual([
+            [before, true],
+            [without, true],
+            [seen, undefined],
+            [paired, undefined],
+        ]);
+        // Only the first pass of a process asks for the time.
+        for (const [since, marked, passes] of [
+            [10, [without], 1],
+            [10, [without], 2],
+            [0, [before, without], 1],
+            [undefined, [], 1],
+        ] as const) {
+            const { rows } = await sent(manager, typed, undefined, since, passes);
+            const users = rows.filter(({ userTyped }) => userTyped === false);
+            expect(users.map(({ id }) => id)).toEqual([...marked]);
+            expect(users.some((row) => "typedLine" in row)).toBe(false);
+        }
+    });
 
     it("marks the message that a word ahead of it names by its time, and no other, in the row and for the checkpoint", async () => {
         const manager = SessionManager.inMemory("/project");
