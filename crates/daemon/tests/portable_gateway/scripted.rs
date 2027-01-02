@@ -876,6 +876,30 @@ fn whole(body: Option<Value>) -> Step {
     }
 }
 
+/// A row that the daemon says was erased is counted and ranked nowhere, whatever the query and the limit are, and takes no
+/// place of another. A live memory whose writer stored the same text is a result. Rejects a scan that goes by the text, and
+/// one that ranks the row and leaves its place empty.
+#[tokio::test]
+async fn an_erased_row_is_no_result_and_a_live_one_with_its_text_is() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    let mut rows: Vec<Value> = [(9, "m-9"), (8, "m-8"), (7, "m-7")]
+        .map(|(seq, id)| memory(seq, id, "[redacted:operator]"))
+        .into();
+    rows[0]["erased"] = json!(true);
+    rows[1]["erased"] = json!(true);
+    for limit in [1, 10] {
+        fixture.script(vec![
+            read(0, page(rows.clone(), false)),
+            lookup(0, &["m-7"]),
+            heads(0, &["m-7"]),
+        ]);
+        let found = fixture
+            .find(&find_request(&handle, "operator", limit, 1000))
+            .await;
+        assert_eq!(found, answer(vec![result("m-7")], complete()), "{limit}");
+    }
+}
+
 /// The contract's one state: a page that tells of a record which lost its text beneath it can have missed a result, so the
 /// Find is made once more at the newer state, and is `complete` where that one meets no such record. Where it meets one too,
 /// or less than half the time was left, the rows at hand are results as far as they stand within the limit behind every

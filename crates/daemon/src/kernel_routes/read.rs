@@ -427,6 +427,8 @@ struct PageDecision {
     /// was read by id is the one that the walk of a matching page has scanned, unless its stored payload is another text.
     text: Vec<u8>,
     tokens: Tokens,
+    /// As [`DecisionRow::erased`] says it.
+    erased: bool,
 }
 
 impl PageDecision {
@@ -434,20 +436,24 @@ impl PageDecision {
     /// fields in stored order, each string in `serde_json`'s encoding. The stored tokens are then the bytes that
     /// decoding the payload and encoding its fields would write, so the page serves them without that round
     /// trip. Any other text is `None`, and the page reads that decision by id.
-    fn from_stored(content: DecisionContent) -> Option<Self> {
+    fn from_stored(content: DecisionContent, erased: bool) -> Option<Self> {
         let text = content.stored_payload;
         let tokens = canonical_tokens(std::str::from_utf8(&text).ok()?)?;
         Some(Self {
             decision_kind: content.decision_kind,
             text,
             tokens,
+            erased,
         })
     }
 
     fn from_row(decision: DecisionRow) -> Self {
         let (payload, attribution) = (decision.payload, decision.attribution);
         let (summary, rationale) = (&payload.summary, &payload.rationale);
-        Self::new(decision.decision_kind, summary, rationale, &attribution)
+        Self {
+            erased: decision.erased,
+            ..Self::new(decision.decision_kind, summary, rationale, &attribution)
+        }
     }
 
     fn new(
@@ -477,6 +483,7 @@ impl PageDecision {
             decision_kind,
             text,
             tokens,
+            erased: false,
         }
     }
 
@@ -497,7 +504,10 @@ impl PageDecision {
                     applies_to: self.applies_to_json().and_then(decode),
                 };
                 let kind = kind.into_owned();
-                Cow::Owned(Self::new(kind, &shown[0], &shown[1], &attribution))
+                Cow::Owned(Self {
+                    erased: self.erased,
+                    ..Self::new(kind, &shown[0], &shown[1], &attribution)
+                })
             }
             (Some(Scan::Clean) | None, Cow::Owned(decision_kind)) => Cow::Owned(Self {
                 decision_kind,
@@ -665,7 +675,8 @@ fn newest_page(
             }
             let mut content = None;
             if let Some(decision) = decision {
-                content = decision.content.and_then(PageDecision::from_stored);
+                content = (decision.content)
+                    .and_then(|stored| PageDecision::from_stored(stored, decision.erased));
                 if content.is_none() {
                     unread.push(rows.len());
                 }
@@ -691,6 +702,8 @@ fn newest_page(
             .iter()
             .map(|&index| rows[index].0.object.object_id.clone())
             .collect();
+        #[cfg(test)]
+        canonical_memory::run_read_cut("texts");
         let mut decisions: HashMap<String, DecisionRow> = store
             .decisions_for_objects_as_of_limited(&ids, requested, budget)?
             .into_iter()
@@ -1059,7 +1072,7 @@ fn ranked_rows(
         rest = later;
         let ids = ids_of(batch.iter().copied());
         let mut response = by_id(&ids, (ids.len(), MAX_READ_ROW_BYTES), true)?;
-        if response.truncated {
+        if response.truncated || response.decisions.values().any(|decision| decision.erased) {
             return Ok(None);
         }
         let served = response.rows.into_iter();
@@ -1202,25 +1215,36 @@ fn matching_page(
             Some(lists),
         )
     };
+    // The erased ones that the walk met. At the tip no row that it lists is retired, so none is erased.
+    let erased_ahead = match requested < walk.tip && !walk.marked.is_empty() {
+        true => store.erased_decisions(&walk.marked, requested, Some(budget))?,
+        false => HashSet::new(),
+    };
     // An erase behind the walk can only have taken a candidate's text from the reads by id. It moved the tip, so a store
     // that stood still asks for nothing. The serving view says which of the erased ones this route was served, so a decision
     // that is hidden from it is not counted.
     let overtaken = |next: Option<&ReadCursor>| {
-        let mut ids = walk.marked.clone();
+        let mut erased = erased_ahead.clone();
         if store.snapshot_tip_within_budget(budget)? > walk.tip {
-            ids.extend(ids_of(&walk.candidates));
+            let ids = ids_of(&walk.candidates);
+            erased.extend(store.erased_decisions(&ids, requested, Some(budget))?);
         }
-        if ids.is_empty() {
+        if erased.is_empty() {
             return Ok(0);
         }
-        let erased = store.erased_decisions(&ids, requested, Some(budget))?;
         let erased: Vec<String> = erased.into_iter().collect();
         let ends_at = next.map(ReadCursor::position);
         let stood = visible(&erased)?.rows.into_iter();
         let is_reached = |row: &VisibleRow| ends_at.is_none_or(|end| !end.precedes(&row.object));
         Ok::<_, KernelError>(stood.filter(is_reached).count())
     };
-    let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
+    // A page that gives a count holds only rows that a scan counts, and a scan counts no erased one. Where a candidate is
+    // one, the page is served as one asked without `top`, with each row that it has.
+    let holds_erased = (erased_ahead.iter()).any(|id| listed.contains_key(id.as_str()));
+    let ranked = match holds_erased {
+        true => None,
+        false => ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?,
+    };
     if let Some((rows, count)) = ranked {
         let page = Page {
             known_as_of: requested,
@@ -1764,6 +1788,9 @@ fn write_row(
         }
         None => body.extend_from_slice(b"null"),
     }
+    if decision.is_some_and(|decision| decision.erased) {
+        body.extend_from_slice(b",\"erased\":true");
+    }
     body.extend_from_slice(b",\"labeled\":");
     body.extend_from_slice(if row.labeled { b"true" } else { b"false" });
     body.extend_from_slice(b",\"object\":{\"created_commit_seq\":");
@@ -2202,6 +2229,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: 3,
             sensitivity: Sensitivity::Normal,
+            erased: false,
         }
     }
 
@@ -2261,11 +2289,12 @@ mod tests {
                 stored_payload.extend(format!(",\"{name}\":{}}}", json!(value)).into_bytes());
             }
         }
-        PageDecision::from_stored(DecisionContent {
+        let content = DecisionContent {
             decision_kind: decision.decision_kind.clone(),
             stored_payload,
-        })
-        .expect("the kernel's text is served as stored")
+        };
+        PageDecision::from_stored(content, decision.erased)
+            .expect("the kernel's text is served as stored")
     }
 
     /// `to_value` of a struct emits its keys in sorted order, so this tree fixes field order too.
@@ -2868,11 +2897,11 @@ mod tests {
         assert_eq!(from_stored.rationale_json(), from_row.rationale_json());
 
         let refused = |stored_payload: &[u8]| {
-            PageDecision::from_stored(DecisionContent {
+            let content = DecisionContent {
                 decision_kind: "fact".to_string(),
                 stored_payload: stored_payload.to_vec(),
-            })
-            .is_none()
+            };
+            PageDecision::from_stored(content, false).is_none()
         };
         assert!(!refused(br#"{"summary":"s","rationale":"r"}"#));
         for other in [
@@ -5002,5 +5031,358 @@ mod tests {
         let before = store.tip().unwrap();
         assert_eq!(count(search, before, "harbor", None), 0);
         assert!(store.tip().unwrap() > before);
+    }
+
+    /// A page's rows, each as its id, the first characters of the summary that it is served with and whether it says that it
+    /// was erased, and whether the page says that rows follow.
+    type Told = (Vec<String>, bool);
+
+    fn told(page: &Page) -> Told {
+        let rows = page.rows.iter().map(|(row, decision)| {
+            let decision = decision.as_ref().unwrap();
+            let summary: String = serde_json::from_slice(decision.summary_json()).unwrap();
+            let mark = if decision.erased { " (erased)" } else { "" };
+            let head: String = summary.chars().take(19).collect();
+            format!("{}: {head}{mark}", row.object.object_id)
+        });
+        (rows.collect(), page.truncated)
+    }
+
+    fn page_of(rows: &[&str], truncated: bool) -> Told {
+        (
+            rows.iter().map(|row| (*row).to_owned()).collect(),
+            truncated,
+        )
+    }
+
+    /// The project's memories at `as_of` as the three forms of `kernel.read` serve them: the plain page, the read of `ids`
+    /// and the page that matches `query`, asked with `top` or without. No page gives a count beside an erased row.
+    fn reads(
+        (store, project): (&KernelStore, &ProjectBinding),
+        as_of: i64,
+        ids: &[&str],
+        (query, top): (&str, Option<usize>),
+    ) -> [Result<Told, KernelError>; 3] {
+        let (surface, at) = (Surface::ExplicitSearch, Some(as_of));
+        let (budget, lists) = (EvalBudget::unbounded(), ScopeListSlot::default());
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+        let matching = Matching {
+            top,
+            ..Matching::new(
+                query,
+                crate::kernel_route_fixtures::MEMORY_DOMAIN,
+                MAX_READ_ROWS,
+            )
+        };
+        let by_ids = read_visible(store, project, surface, at, RowSelection::Objects(&ids));
+        let matched = matching_page(
+            store, project, surface, at, None, &matching, &lists, &budget,
+        );
+        [
+            newest_page(store, project, surface, at, None, &budget).map(|page| told(&page)),
+            by_ids.map(|read| told(&Page::from(read))),
+            matched.map(|(page, _, count)| {
+                let erased = page
+                    .rows
+                    .iter()
+                    .any(|(_, decision)| decision.as_ref().unwrap().erased);
+                assert!(count.is_none() || !erased, "a count beside an erased row");
+                told(&page)
+            }),
+        ]
+    }
+
+    /// What the walk of a memory block delivers at `as_of` under `caps` to a session that wrote none of the memories.
+    fn block(
+        (store, project): (&KernelStore, &ProjectBinding),
+        as_of: i64,
+        caps: (usize, usize),
+    ) -> Result<Told, KernelError> {
+        let reader = [Some("a-session-that-wrote-none")];
+        canonical_memory::read_other_sessions(store, project, &reader, as_of, caps)
+            .map(|response| told(&Page::from(response)))
+    }
+
+    const MARKER: &str = "[redacted:operator]";
+
+    /// At a commit ahead of its end, a record that an operator erased, or that a delete of the project's memory took, is
+    /// answered by each form of `kernel.read` with the marker and says that it was erased, whether its text was short or
+    /// longer than the page statement reads with its row; no block holds it. So is a memory whose writer stored just what an
+    /// erase writes, once an ordinary act retired it. A live one says nothing of it and is in the block, and a retired one with
+    /// a text of its own keeps both. At the tip no form has a retired row. It rejects a mark by the text alone, one by the
+    /// retirement alone, one tied to one of the two operations, and a block that goes by the text.
+    #[test]
+    fn an_erased_record_is_marked_in_each_read_and_in_no_block() {
+        let long = "harbor ".repeat(10_000);
+        for whole_project in [false, true] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            let project = ProjectBinding::new(directory.path());
+            let of = (&store, &project);
+            let memories = [
+                ("older", "harbor opens at six"),
+                ("gone", "harbor shuts at ten"),
+                ("gone-long", &long),
+                ("marked", MARKER),
+                ("marked-ended", MARKER),
+                ("retired", "harbor has one pier"),
+            ];
+            for (id, text) in memories {
+                remember(&store, directory.path(), id, text);
+            }
+            let (noted, ids) = (store.tip().unwrap(), memories.map(|(id, _)| id));
+            let whole = (MAX_READ_ROWS, MAX_READ_ROW_BYTES);
+            let asked = ("harbor redacted", None);
+            let all = page_of(
+                &[
+                    "retired: harbor has one pier",
+                    "marked-ended: [redacted:operator]",
+                    "marked: [redacted:operator]",
+                    "gone-long: harbor harbor harbo",
+                    "gone: harbor shuts at ten",
+                    "older: harbor opens at six",
+                ],
+                false,
+            );
+            assert_eq!(
+                reads(of, noted, &ids, asked),
+                [Ok(all.clone()), Ok(all.clone()), Ok(all.clone())]
+            );
+            assert_eq!(block(of, noted, whole), Ok(all));
+
+            let intent = crate::kernel_route_fixtures::intent("ended");
+            let ended = store.commit(intent, |envelope| {
+                envelope.retire_decision("marked-ended")?;
+                envelope.retire_decision("retired")?;
+                Ok(String::new())
+            });
+            ended.unwrap();
+            let mark = |id: &str| format!("{id}: {MARKER} (erased)");
+            let erased = [
+                "retired",
+                "marked-ended",
+                "marked",
+                "gone-long",
+                "gone",
+                "older",
+            ]
+            .map(mark);
+            let (then, in_block): (Vec<&str>, Vec<&str>) = if whole_project {
+                let intent = crate::kernel_route_fixtures::intent("delete");
+                let deleted = store.commit(intent, |envelope| {
+                    envelope.remediate_project(project.scope(), "operator", 1)?;
+                    Ok(String::new())
+                });
+                deleted.unwrap();
+                (erased.iter().map(String::as_str).collect(), vec![])
+            } else {
+                erase(&store, &["gone", "gone-long"]);
+                let [_, ended, _, long, gone, _] = &erased;
+                let [retired, marked, older] = [
+                    "retired: harbor has one pier",
+                    "marked: [redacted:operator]",
+                    "older: harbor opens at six",
+                ];
+                (
+                    vec![retired, ended, marked, long, gone, older],
+                    vec![retired, marked, older],
+                )
+            };
+            let page = Ok(page_of(&then, false));
+            for asked in [asked, (asked.0, Some(1))] {
+                assert_eq!(
+                    reads(of, noted, &ids, asked),
+                    [page.clone(), page.clone(), page.clone()]
+                );
+            }
+            assert_eq!(block(of, noted, whole), Ok(page_of(&in_block, false)));
+            let live: &[&str] = if whole_project { &[] } else { &in_block[1..] };
+            let live = Ok(page_of(live, false));
+            let tip = store.tip().unwrap();
+            assert_eq!(
+                reads(of, tip, &ids, asked),
+                [live.clone(), live.clone(), live.clone()]
+            );
+            assert_eq!(block(of, tip, whole), live);
+        }
+    }
+
+    /// An erase that lands between the statements that choose a page's rows and the one that reads their texts leaves no row
+    /// that holds the marker and does not say so, in the domain of memory and in that of the host's references, by each form
+    /// of `kernel.read`. A matching page then holds a row for a word that stood in its former text alone: the mark tells it
+    /// from a match, and the page counts it as lost. The page is encoded with the member once, for that row. It rejects a mark
+    /// that is taken where the rows are chosen.
+    #[test]
+    fn a_row_whose_text_is_lost_as_a_page_reads_it_is_marked() {
+        use kernel::{DecisionSpec, EventKind, SourceClass, TaintClass};
+
+        let heavy = format!("harbor {}", "\u{1}".repeat(20_000));
+        let memory = crate::kernel_route_fixtures::MEMORY_DOMAIN;
+        let cases = [(0, None), (1, None), (2, None), (2, Some(1))];
+        let domains = [memory, crate::kernel_routes::reference::DOMAIN_ID];
+        for (domain, (at, asked)) in domains
+            .into_iter()
+            .flat_map(|of| cases.map(|case| (of, case)))
+        {
+            let directory = tempfile::tempdir().unwrap();
+            let store = Arc::new(KernelStore::open(directory.path()).unwrap());
+            let project = ProjectBinding::new(directory.path());
+            let ids = ["one", "gone"];
+            for id in ids {
+                let intent = crate::kernel_route_fixtures::intent(id);
+                let written = store.commit(intent, |envelope| {
+                    use crate::kernel_route_fixtures as fixtures;
+                    fixtures::ensure_domain(envelope, domain)?;
+                    let (_, scope) = fixtures::ensure_route_scope(envelope, directory.path())?;
+                    let spec = fixtures::memory_decision_spec(id, &scope, "PROJECT_RULES", &heavy);
+                    envelope.insert_decision(DecisionSpec {
+                        domain_id: domain.to_owned(),
+                        ..spec
+                    })?;
+                    let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+                    envelope.record_admission(fixtures::admission(
+                        id,
+                        EventKind::Other,
+                        None,
+                        user,
+                    ))?;
+                    Ok(String::new())
+                });
+                written.unwrap();
+            }
+            let (tip, writer) = (store.tip().unwrap(), Arc::clone(&store));
+            let (surface, at_tip, budget) =
+                (Surface::ExplicitSearch, Some(tip), EvalBudget::unbounded());
+            canonical_memory::cut_read_for_test("texts", move || erase(&writer, &["gone"]));
+            let page = match at {
+                0 => newest_page(&store, &project, surface, at_tip, None, &budget).unwrap(),
+                1 => {
+                    let ids = ids.map(str::to_owned);
+                    read_visible(
+                        &store,
+                        &project,
+                        surface,
+                        at_tip,
+                        RowSelection::Objects(&ids),
+                    )
+                    .unwrap()
+                    .into()
+                }
+                _ => {
+                    let matching = Matching {
+                        top: asked,
+                        ..Matching::new("harbor", domain, MAX_READ_ROWS)
+                    };
+                    let lists = ScopeListSlot::default();
+                    let (page, _, count) = matching_page(
+                        &store, &project, surface, at_tip, None, &matching, &lists, &budget,
+                    )
+                    .unwrap();
+                    assert_eq!((count, page.overtaken), (None, 1));
+                    page
+                }
+            };
+            let rows = [
+                "gone: [redacted:operator] (erased)",
+                "one: harbor \u{1}\u{1}\u{1}\u{1}\u{1}\u{1}\u{1}\u{1}\u{1}\u{1}\u{1}\u{1}",
+            ];
+            assert_eq!(
+                told(&page),
+                page_of(&rows, false),
+                "{domain}, {at}, {asked:?}"
+            );
+            let body = encoded(&page, false);
+            assert_eq!(
+                body.matches(r#","erased":true,"labeled""#).count(),
+                1,
+                "{body}"
+            );
+        }
+    }
+
+    /// The walk of a memory block passes erased rows over ahead of its caps and of its bound on pages: with one row to a page
+    /// it comes to the live memory behind eight erased ones, at a cap of bytes that the marker alone would pass too, and it
+    /// says that it left nothing out where an erased row alone stands behind. Ahead of the erase the same walk ends at the
+    /// newest row. It rejects a walk that meets an erased row where it reads the texts of a page.
+    #[test]
+    fn an_erased_row_spends_nothing_of_a_block() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(directory.path());
+        let of = (&store, &project);
+        let gone = [1, 2, 3, 4, 5, 6, 7, 8].map(|at| format!("gone-{at}"));
+        remember(&store, directory.path(), "gone-0", "harbor");
+        remember(&store, directory.path(), "live", "harbor");
+        for id in &gone {
+            remember(&store, directory.path(), id, "harbor");
+        }
+        let noted = store.tip().unwrap();
+        assert_eq!(
+            block(of, noted, (1, 1024)),
+            Ok(page_of(&["gone-8: harbor"], true))
+        );
+        erase(&store, &gone.each_ref().map(String::as_str));
+        assert_eq!(
+            block(of, noted, (1, 1024)),
+            Ok(page_of(&["live: harbor"], true))
+        );
+        erase(&store, &["gone-0"]);
+        let sizes = store
+            .decision_payload_sizes_as_of(&["live".to_owned()], noted)
+            .unwrap();
+        let weight = sizes[0].1 as usize;
+        assert!(weight < r#"{"summary":"","rationale":""}"#.len() + MARKER.len());
+        for bytes in [1024, weight] {
+            assert_eq!(
+                block(of, noted, (1, bytes)),
+                Ok(page_of(&["live: harbor"], false))
+            );
+        }
+    }
+
+    /// A visible decision whose decision row the snapshot lacks fails the read beside an erased row, also where that decision
+    /// row holds the marker; a matching page passes over such a decision, as the wire document says. At the commit that wrote
+    /// it the damaged row stands in both tables, and each form serves it; one that holds the marker says that it was erased,
+    /// since its decision row tells it from no erased one. It rejects a read that takes a damaged row for an erased one.
+    #[test]
+    fn a_visible_decision_with_no_payload_still_fails_the_read() {
+        for text in ["harbor", MARKER] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            let project = ProjectBinding::new(directory.path());
+            let (of, whole) = ((&store, &project), (MAX_READ_ROWS, MAX_READ_ROW_BYTES));
+            remember(&store, directory.path(), "torn", text);
+            let written = store.tip().unwrap();
+            remember(&store, directory.path(), "gone", "harbor");
+            let noted = store.tip().unwrap();
+            erase(&store, &["gone"]);
+            let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+            let tear = "UPDATE decisions SET invalidated_commit_seq=created_commit_seq+1 WHERE object_id='torn'";
+            assert_eq!(db.execute(tear, []).unwrap(), 1);
+            let (ids, asked) = (["torn", "gone"], ("harbor redacted", None));
+            let torn = || Err(KernelError::CorruptCanonicalRow);
+            let gone = Ok(page_of(&["gone: [redacted:operator] (erased)"], false));
+            assert_eq!(
+                reads(of, noted, &ids, asked),
+                [torn(), torn(), gone],
+                "{text}"
+            );
+            assert_eq!(block(of, noted, whole), torn(), "{text}");
+            let (row, in_block): (&str, &[&str]) = match text {
+                MARKER => ("torn: [redacted:operator] (erased)", &[]),
+                _ => ("torn: harbor", &["torn: harbor"]),
+            };
+            let row = Ok(page_of(&[row], false));
+            assert_eq!(
+                reads(of, written, &ids, asked),
+                [row.clone(), row.clone(), row],
+                "{text}"
+            );
+            assert_eq!(
+                block(of, written, whole),
+                Ok(page_of(in_block, false)),
+                "{text}"
+            );
+        }
     }
 }

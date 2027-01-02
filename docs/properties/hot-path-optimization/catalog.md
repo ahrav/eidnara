@@ -239,8 +239,10 @@ thresholds, where the fixed baseline's lag gate and the current reader agree,
 compare the ordered selected rows, rendered memory bytes, revision, truncation
 flag, known-as-of value, and available/withheld outcome with the
 [fixed baseline pipeline](#fixed-reference-identity) on a store that holds
-no record of the `named-files` or the `block-order` domain; every evaluated
-result must agree. The oracle must not reuse candidate selection helpers. The
+no record of the `named-files` or the `block-order` domain, and none that reads
+as erased by the time of its payload's read (`crates/kernel/src/slice/read.rs#DecisionRow`),
+by an erase or by the retirement of a record that stored the marker itself, which the current reader leaves
+out; every evaluated result must agree. The oracle must not reuse candidate selection helpers. The
 fixed baseline has no principal and lists no unread document, so that
 comparison is of a route that names none and a project without such a document.
 A pass answered from a kept list must equal a pass that reads anew for the same

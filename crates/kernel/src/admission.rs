@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
+    "7302d8754c74e18ff002930dd380bc85bcb205de612f96804810d295e37ca46a";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -327,6 +327,8 @@ pub struct ChunkDecision {
     /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
     /// its row, so a caller reads that decision by id when it serves it.
     pub content: Option<DecisionContent>,
+    /// As [`DecisionRow::erased`](crate::DecisionRow::erased) says it.
+    pub erased: bool,
 }
 
 /// The part of a decision row a surface serves, with the payload as the row stores it.
@@ -3180,12 +3182,13 @@ const LAST_SERVED_COLUMN: usize = OBJECT_ROWID_COLUMN;
 /// The first of the decision columns the page statement selects after the served columns, and their aliases in
 /// column order.
 const PAGE_DECISION_COLUMN: usize = LAST_SERVED_COLUMN + 1;
-const PAGE_DECISION_ALIASES: [&str; 5] = [
+const PAGE_DECISION_ALIASES: [&str; 6] = [
     "dec_created_commit_seq",
     "dec_invalidated_commit_seq",
     "dec_payload_bytes",
     "dec_decision_payload",
     "dec_decision_kind",
+    "dec_erased",
 ];
 /// The largest decision payload the page statement returns with its row. SQLite copies a result column's whole
 /// value for every row it returns, so a larger payload is selected as NULL and its decision is read by id when a
@@ -3901,7 +3904,7 @@ impl KernelStore {
             // Both forms close the commits newest first, each in the order of its ids: serving order.
             debug_assert!(listed.is_sorted_by(|newer, older| newer.created >= older.created));
             let (mut candidates, mut marked) = (Vec::new(), Vec::new());
-            let marker_len = crate::envelope::marker_len()?;
+            let marker_len = crate::envelope::marker_len();
             for row in listed {
                 if row.payload_bytes == marker_len {
                     marked.push(row.object_id.clone());
@@ -4811,6 +4814,7 @@ fn chunk_decision(
         ChunkDecision {
             payload_bytes,
             content,
+            erased: row.get(first + 5)?,
         },
         decision_bytes,
     )))
@@ -4997,7 +5001,8 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     length(dec.decision_payload) AS dec_payload_bytes,
                     CASE WHEN length(dec.decision_payload)<={PAGE_PAYLOAD_INLINE_BYTES}
                          THEN dec.decision_payload END AS dec_decision_payload,
-                    dec.decision_kind AS dec_decision_kind"
+                    dec.decision_kind AS dec_decision_kind,{} AS dec_erased",
+        crate::envelope::erased_sql("dec")
     );
     // The page statement orders by the registry's commit index read backwards, so the planner walks
     // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names

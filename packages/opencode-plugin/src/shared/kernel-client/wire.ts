@@ -62,6 +62,8 @@ export interface ReadRow {
     scope_id: string | null;
     token: MutationToken;
     decision?: ReadDecision;
+    /** Set where an operator erased the record: the payload holds a marker in the place of its text, and the row is no memory. */
+    erased?: true;
 }
 
 export const MEMORY_DOMAIN_ID = "memory";
@@ -80,9 +82,9 @@ export const MAX_COMMIT_OPERATIONS = 256;
 /** `kernel.commit` rejects an envelope carrying more tokens with `invalid_params` before any kernel work. Mirrors the daemon route's `MAX_TOKENS`. */
 export const MAX_COMMIT_TOKENS = 1024;
 
-/** A decision row in the memory domain; `decision_kind` carries the memory category, not the domain. */
+/** A decision row in the memory domain that holds a memory: one that was erased holds none. `decision_kind` carries the memory category, not the domain. */
 export function isMemoryDecisionRow(row: ReadRow): row is ReadRow & { decision: ReadDecision } {
-    return row.decision !== undefined && row.object.domain_id === MEMORY_DOMAIN_ID;
+    return row.decision !== undefined && !row.erased && row.object.domain_id === MEMORY_DOMAIN_ID;
 }
 
 export interface ReadPayload {
@@ -320,6 +322,7 @@ function parseReadRow(raw: unknown): ReadRow | null {
     // predates the field, and the row would otherwise vanish silently.
     if (decision === undefined && object.object_kind === "decision") return null;
     if (decision !== undefined && object.object_kind !== "decision") return null;
+    if (raw.erased !== undefined && raw.erased !== true) return null;
     return {
         object,
         visibility: raw.visibility,
@@ -327,6 +330,7 @@ function parseReadRow(raw: unknown): ReadRow | null {
         scope_id: raw.scope_id,
         token,
         ...(decision === undefined ? {} : { decision }),
+        ...(raw.erased === true ? { erased: true } : {}),
     };
 }
 

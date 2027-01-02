@@ -954,7 +954,7 @@ async fn an_operation_of_another_shape_does_not_parse() {
 }
 
 /// A live row names its principal twice. Behind a newer hand-in a plain page at the first snapshot serves that revision
-/// with the marker, an empty rationale and neither name, and a matching page there finds no row by the old field.
+/// with the marker, an empty rationale and neither name, and says that it was overwritten, and a matching page there finds no row by the old field.
 #[tokio::test]
 async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
     let daemon = KernelDaemon::start().await;
@@ -975,12 +975,12 @@ async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
         let mut answer = daemon.call_on(alice, request.clone()).await;
         assert_eq!(state_kind(&answer), "available", "{answer}");
         let rows = answer["rows"].as_array_mut().unwrap().iter_mut();
-        let payloads = rows.map(|row| row["decision"]["payload"].take());
+        let payloads = rows.map(|row| json!([row["decision"]["payload"], row["erased"]]));
         payloads.collect::<Vec<_>>()
     };
-    let live = json!({
+    let live = json!([{
         "summary": "lanternquay", "rationale": r#"[3,["cobaltmooring"]]"#, "author": "alice", "applies_to": "alice",
-    });
+    }, null]);
     assert_eq!(read(&plain).await, std::slice::from_ref(&live));
     assert_eq!(read(&matching).await, [live]);
     told(
@@ -990,7 +990,7 @@ async fn an_earlier_snapshot_serves_no_text_of_an_overwritten_reference() {
         refer("lanternquay", 4, 8, &["ambertiller"]),
     )
     .await;
-    assert_eq!(read(&plain).await, [marker()]);
+    assert_eq!(read(&plain).await, [json!([marker(), true])]);
     assert_eq!(read(&matching).await, [] as [Value; 0]);
 }
 

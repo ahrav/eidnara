@@ -2358,6 +2358,7 @@ mod tests {
             attribution: Default::default(),
             created_commit_seq: seq,
             sensitivity: Sensitivity::Normal,
+            erased: false,
         }
     }
 

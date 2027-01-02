@@ -248,6 +248,9 @@ pub(crate) struct Row {
     #[serde(deserialize_with = "Option::deserialize")]
     pub(crate) decision: Option<Decision>,
     pub(crate) labeled: bool,
+    /// Whether an operator erased the record, whose row then holds a marker in the place of its text.
+    #[serde(default)]
+    erased: bool,
     pub(crate) object: Object,
     /// The scope the row stands under.
     pub(crate) scope_id: String,
@@ -470,6 +473,7 @@ impl Row {
     pub(crate) fn ranks(&self) -> bool {
         let object = &self.object;
         object.domain_id == MEMORY_DOMAIN
+            && !self.erased
             && self.decision.as_ref().is_some_and(|decision| {
                 let Payload {
                     summary, rationale, ..

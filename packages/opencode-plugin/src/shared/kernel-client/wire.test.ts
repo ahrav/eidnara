@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import chainReply from "../../../../../crates/daemon/tests/fixtures/kernel-routes/chain-available-three-states.json";
+import { isServedMemoryDecisionRow } from "./render";
 import {
     isMemoryDecisionRow,
     parseChainEnds,
@@ -36,6 +37,12 @@ function readRow(objectId: string, knownAsOf: number, extra: Record<string, unkn
         token: { object_id: objectId, known_as_of: knownAsOf },
         decision: { decision_kind: "memory", payload: { summary: objectId, rationale: "" } },
     };
+}
+
+/** The members that tell the row `objectId`, which was erased, from another. */
+function erasedAs(objectId: string) {
+    const { object, token } = readRow(objectId, 7);
+    return { object, token, erased: true };
 }
 
 describe("parseKernelResponse", () => {
@@ -188,6 +195,20 @@ describe("parseReadResponse", () => {
             oldest_unconsumed_age_ms: 1,
         });
         expect(parsed.payload).toBeNull();
+    });
+
+    test("a row that was erased says so and is no memory, and a live one with the same text is one", () => {
+        const text = { summary: "[redacted:operator]", rationale: "" };
+        const live = {
+            ...readRow("mem-1", 7),
+            decision: { decision_kind: "memory", payload: text },
+        };
+        const rowsOf = (...rows: unknown[]) => parseReadResponse({ ...good, rows }).payload?.rows;
+        const rows = rowsOf(live, { ...live, ...erasedAs("mem-2") }) ?? [];
+        expect(rows.map((row) => row.erased)).toEqual([undefined, true]);
+        expect(rows.map(isMemoryDecisionRow)).toEqual([true, false]);
+        expect(rows.map((row) => isServedMemoryDecisionRow(row, 0))).toEqual([true, false]);
+        expect(rowsOf({ ...live, erased: false })).toBeUndefined();
     });
 
     test("isMemoryDecisionRow selects decision rows by domain and narrows the decision", () => {

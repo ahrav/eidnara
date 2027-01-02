@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use serde::Deserialize;
 
 use super::{DecisionAttribution, DecisionPayload, ObservationPayload};
+use crate::envelope::erased_sql;
 use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
 
 /// Decision visible at a requested commit sequence.
@@ -25,6 +26,10 @@ pub struct DecisionRow {
     pub attribution: DecisionAttribution,
     pub created_commit_seq: i64,
     pub sensitivity: Sensitivity,
+    /// Whether the row is retired by now, whatever commit it is read at, and its stored payload is exactly what an
+    /// operator's rewrite stores. So reads a record that an operator erased, and one whose writer stored the same text and
+    /// that an ordinary act retired. Whether a reader is given such a row is the caller's to judge.
+    pub erased: bool,
 }
 
 /// Events examined per linked row [`KernelStore::linked_decision_evidence_within_budget`] may return.
@@ -412,9 +417,8 @@ impl KernelStore {
         .map(|(_, sizes)| sizes)
     }
 
-    /// Those of the decisions `object_ids`, live at `requested`, that are erased by now: the row is retired and its stored
-    /// payload is exactly what an operator's rewrite stores. It reads no payload of another length. Under a `budget` it reads
-    /// as [`Self::decisions_for_objects_as_of_limited`] does.
+    /// Those of the decisions `object_ids`, live at `requested`, that are erased by now, as [`DecisionRow::erased`] says it. It reads no payload of another length than the marker's. Under a `budget` it reads as
+    /// [`Self::decisions_for_objects_as_of_limited`] does.
     ///
     /// # Errors
     ///
@@ -431,7 +435,7 @@ impl KernelStore {
         let sql = format!(
             "SELECT object_id FROM decisions
              WHERE object_id IN (SELECT value FROM json_each(?1)) AND ?2<invalidated_commit_seq AND {}",
-            crate::envelope::erased_sql("decisions")?
+            erased_sql("decisions")
         );
         self.read_snapshot_with(requested, budget.map_or(Pooled, Limited), |tx, _| {
             let mut statement = tx.prepare_cached(&sql).map_err(crate::map_sqlite)?;
@@ -653,15 +657,16 @@ pub(super) fn load_decisions(
     requested: i64,
 ) -> Result<Vec<DecisionRow>, KernelError> {
     let mut statement = tx
-        .prepare(
+        .prepare(&format!(
             "SELECT decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,
                     decision_kind,decision_payload,created_commit_seq,
-                    sensitivity_class
+                    sensitivity_class,{}
              FROM decisions
              WHERE created_commit_seq<=?1
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
              ORDER BY decision_id",
-        )
+            erased_sql("decisions")
+        ))
         .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map([requested], decision_row_from)
@@ -680,15 +685,16 @@ fn load_decisions_for_objects(
 ) -> Result<Vec<DecisionRow>, KernelError> {
     let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
     let mut statement = tx
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT decision_id,object_id,proposition_id,scope_id,anchor_id,evidence_id,
                     decision_kind,decision_payload,created_commit_seq,
-                    sensitivity_class
+                    sensitivity_class,{}
              FROM decisions
              WHERE created_commit_seq<=?1
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
                AND object_id IN (SELECT value FROM json_each(?2))",
-        )
+            erased_sql("decisions")
+        ))
         .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map(rusqlite::params![requested, ids], decision_row_from)
@@ -870,6 +876,7 @@ fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
         },
         created_commit_seq: row.get(8)?,
         sensitivity: Sensitivity::from_stored(&sensitivity),
+        erased: row.get(10)?,
     })
 }
 

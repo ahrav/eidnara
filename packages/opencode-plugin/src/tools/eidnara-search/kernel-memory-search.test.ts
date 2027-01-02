@@ -747,6 +747,13 @@ describe("a contested statement in explicit search", () => {
         expect(rationale).not.toContain("500");
     });
 
+    test("a contesting memory that was erased is no result and is not quoted", async () => {
+        const rows = [contested(contestedBy(record)), { ...observed(), erased: true as const }];
+        expect((await shown(rows[0] as ReadRow, rows)).contest).toBeUndefined();
+        const hits = searchKernelMemoryRows({ rows, query: "gateway client limit", limit: 5 });
+        expect(hits?.map((hit) => hit.objectId)).toEqual([OBJECT_A]);
+    });
+
     test("a captured memory names no writer in its header line, approved or kept for search, contested or not", async () => {
         const plain = JSON.stringify({ source: "memory_capture", session: "s1" });
         // On a clock that stands still, a stalled runner cannot run out the time of the mark check.

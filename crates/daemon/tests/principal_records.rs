@@ -378,11 +378,14 @@ async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
         for as_of in written..=daemon.tip() {
             let page = alice.read(json!({"as_of": as_of})).await;
             let rows = page["rows"].as_array().unwrap_or_else(|| panic!("{page}"));
-            payloads.extend(rows.iter().map(|row| row["decision"]["payload"].clone()));
+            payloads.extend(rows.iter().map(|row| {
+                let (payload, erased) = (&row["decision"]["payload"], &row["erased"]);
+                json!([payload, erased])
+            }));
         }
         payloads
     };
-    let stored = |summary: &str| json!({"summary": summary, "rationale": "as stated", "author": "alice", "applies_to": "alice"});
+    let stored = |summary: &str| json!([{"summary": summary, "rationale": "as stated", "author": "alice", "applies_to": "alice"}, null]);
     let whole = ["the harbor ledger", "the harbor ledger, moved"].map(stored);
     assert_eq!(payloads().await, whole);
 
@@ -394,7 +397,7 @@ async fn an_erase_takes_both_names_and_reaches_no_other_principals_record() {
     }
     assert_eq!((daemon.tip(), payloads().await), (tip, whole.to_vec()));
     alice.committed("erase", vec![erase]).await;
-    let erased = json!({"summary": "[redacted:operator]", "rationale": ""});
+    let erased = json!([{"summary": "[redacted:operator]", "rationale": ""}, true]);
     assert_eq!(payloads().await, [erased.clone(), erased]);
     daemon.shutdown().await;
 }

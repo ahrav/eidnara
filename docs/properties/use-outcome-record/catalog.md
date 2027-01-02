@@ -342,7 +342,8 @@ Guarantee: The composition's `known_as_of` is the Kernel tip captured before the
 rows are taken, and the rows are those of that tip: of a read bound at it, or of
 a kept list that no change event separates from it.
 Check: `always` - `known_as_of` equals the captured tip, and every admission
-event at or below it is reflected in the rows.
+event at or below it is reflected in the rows, but for two things that are read as they stand by then: a row
+that reads as erased is left out, and a row whose cited evidence has a stricter class is hidden by it.
 Fault/timing angle: A commit that lands between the tip capture and the
 visible-row read.
 Required faults and enabling state: A Canonical read with a concurrent Kernel
