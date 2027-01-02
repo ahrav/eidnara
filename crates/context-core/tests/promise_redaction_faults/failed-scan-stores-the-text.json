@@ -1,0 +1,11 @@
+{
+  "rule": "a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored",
+  "why": "Where the scan gives up, the text is stored as it stands, with its secrets.",
+  "edits": [
+    {
+      "file": "crates/context-core/src/redaction.rs",
+      "find": "Err(_) => whole_placeholder(input),",
+      "put": "Err(_) => Redaction { text: input.to_owned(), detections: Vec::new() },"
+    }
+  ]
+}

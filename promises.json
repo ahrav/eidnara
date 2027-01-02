@@ -1,0 +1,35 @@
+{
+  "schema": "promises/1",
+  "promises": [
+    {
+      "id": "redaction",
+      "text": "Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does not know is stored as it stands.",
+      "source": "docs/promises.md",
+      "required": false,
+      "checks": [
+        {
+          "name": "stored-text",
+          "judge": ["crates/context-core/tests/promise_redaction.rs"],
+          "stale": [
+            "crates/context-core/*",
+            "crates/secret-scanner/*",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            ".cargo/*"
+          ],
+          "rules": [
+            "a_secret_of_a_known_shape_is_stored_as_a_mark",
+            "a_key_of_an_unknown_shape_is_stored_as_it_stands",
+            "a_secret_in_a_text_that_the_scan_gives_up_on_is_not_stored"
+          ],
+          "run": ["cargo", "test", "--locked", "-p", "context-core", "--test", "promise_redaction", "--", "--exact", "{rule}"],
+          "holds": "^test {rule} \\.\\.\\. ok$",
+          "fails": "^test {rule} \\.\\.\\. FAILED$",
+          "faults": "crates/context-core/tests/promise_redaction_faults/*.json",
+          "seconds": 600
+        }
+      ]
+    }
+  ]
+}
