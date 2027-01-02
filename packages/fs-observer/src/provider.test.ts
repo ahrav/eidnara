@@ -273,6 +273,22 @@ describe("git predicates", () => {
         expect(returned.events[0]?.id).not.toBe(third.events[0]?.id);
     });
 
+    test("git_commit_after fires when fetching history first connects the same tip to its base", async () => {
+        const { repo, firstSha } = await createRepository();
+        await git(repo, "branch", "base");
+        const tip = await commit(repo, "two\n");
+        const client = await temporaryDirectory();
+        await git(client, "clone", "--no-local", "--depth=1", "--no-single-branch", repo, ".");
+        const config = { kind: "git_commit_after", repo_path: client, sha: firstSha } as const;
+        const shallow = await poll(config);
+        expect(shallow.events).toHaveLength(0);
+
+        await git(client, "fetch", "--unshallow", "origin");
+        const complete = await poll(config, shallow.scalar);
+        expect(complete.events.map((event) => event.observed.sha)).toEqual([tip]);
+        expect((await poll(config, complete.scalar)).events).toHaveLength(0);
+    });
+
     test("git_tag_matching tracks new matching tags and semver thresholds", async () => {
         const { repo } = await createRepository();
         await git(repo, "tag", "other-1.0.0");
