@@ -437,6 +437,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         const dir = join(root, name);
         const asked: Asked[] = [];
         let alive = 0;
+        const daemonsFiles = new Map<string, string>();
         const { upstream = scriptedModel(TRUTH), ...others } = given;
         const reports = await compare({
             workflow: WORKFLOW,
@@ -463,6 +464,13 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 };
                 asked.push(call);
                 if (alive === 0) alive = processesIn(dir).length;
+                // A daemon that stops takes its file with it.
+                const arms = join(dir, "arms");
+                for (const arm of existsSync(arms) ? readdirSync(arms) : []) {
+                    const config = join(arms, arm, "host-data", "fixture-config", "eidnara");
+                    const file = join(config, "eidnara.jsonc");
+                    if (existsSync(file)) daemonsFiles.set(arm, readFileSync(file, "utf8"));
+                }
                 const { stream } = (await upstream(command, sent)) as {
                     stream: AsyncIterable<any>;
                 };
@@ -491,13 +499,6 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                     (path) => `${path}\n${git("show", `HEAD:${path}`)}`,
                 );
                 return [arm, [...lines("log", "--format=%ct"), ...files]];
-            }),
-        );
-        const daemonsFiles = new Map(
-            readdirSync(join(dir, "arms")).map((arm) => {
-                const config = join(dir, "arms", arm, "host-data", "fixture-config");
-                const file = join(config, "eidnara", "eidnara.jsonc");
-                return [arm, existsSync(file) ? readFileSync(file, "utf8") : ""];
             }),
         );
         const records = join(dir, "records");
