@@ -1131,6 +1131,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * and any other run's end before it sends.
      */
     const typedOffers = new Map<string, Promise<void>>();
+    /** The project of each session's latest early offer. */
+    const offeredFor = new Map<string, string>();
     function typingOf(sessionId: string, reader: PiBranchReader): SessionTyping {
         let typing = typingBySession.get(sessionId);
         if (!typing) {
@@ -2222,6 +2224,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 }
             })();
             typedOffers.set(sessionId, offer);
+            offeredFor.set(sessionId, scope.projectRoot);
             void offer.then(() => {
                 if (typedOffers.get(sessionId) === offer) typedOffers.delete(sessionId);
             });
@@ -2622,13 +2625,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // With no route on the present connection the daemon does not serve the session, as while it
         // starts, and one that gave the turn's pass no answer can keep the route. The checkpoint can then
         // take the time limits of two calls, for which Pi would hold what the user types, so it goes on
-        // behind the turn.
-        const isSilent = unansweredSessions.delete(sessionId);
+        // behind the turn. Where something is out, or held back, for the folder's earlier project, the turn waits all the
+        // same: a daemon that comes back and takes that refuses what is typed next for the new project.
+        const before = turnCheckpoints.get(sessionId);
+        const now = resolveProjectRootDirectory(ctx.cwd);
+        const root = heldBack.get(sessionId)?.projectRoot ?? now;
+        const offered = typedOffers.has(sessionId) ? offeredFor.get(sessionId) : now;
+        const isMoved = [root, offered, before?.isOut ? before.root : now].some((r) => r !== now);
+        const isSilent = unansweredSessions.delete(sessionId) && !isMoved;
         const isAwaited = !isSilent && moduleClient.hasSessionRoute?.(sessionId) !== false;
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
-        const before = turnCheckpoints.get(sessionId);
-        const root = heldBack.get(sessionId)?.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
         if (before && before.root !== root) before.isKept = true;
         const isOut = before?.isOut === true;
         const own = {
@@ -3125,6 +3132,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         unansweredSessions.delete(sessionId);
+        offeredFor.delete(sessionId);
         stateNoticed.delete(sessionId);
         unresolvedNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);

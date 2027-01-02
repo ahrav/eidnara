@@ -482,7 +482,7 @@ it.each<[string, unknown[]]>([
 });
 
 // Rejects an early offer and a later turn that take what a silent turn left to the project of now, and a call for each prompt.
-it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds_a_switch_for_one_call", async () => {
+it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in", async () => {
     for (const end of ["ahead of", "behind"]) {
         const pi = await openPi();
         const checkpoints = heldCheckpoints(true);
@@ -499,10 +499,14 @@ it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds
         mkdirSync(join(pi.ctx.cwd, ".git"));
         await type(pi, "two", false);
         await passes(pi, [noAnswer()]);
-        if (end === "ahead of") await pi.emit("agent_end");
+        // This turn waits for what the one before it left to the earlier project.
+        let ended: Promise<unknown> | undefined;
+        if (end === "ahead of") ended = pi.emit("agent_end");
         checkpoints[0]?.end.reject(noAnswer());
         await eventually(() => checkpoints.length === 2);
-        if (end === "behind") await pi.emit("agent_end");
+        ended ??= pi.emit("agent_end");
+        const waits = Bun.sleep(20).then(() => "waits");
+        expect(await Promise.race([ended, waits])).toBe("waits");
         checkpoints[1]?.end.resolve({ state: "accepted" });
         await eventually(() => checkpoints.length === 3);
         expect([end, checkpoints.slice(1).map(({ root, ids }) => [root, ids])]).toEqual([
@@ -512,16 +516,8 @@ it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds
                 [pi.ctx.cwd, ["two"]],
             ],
         ]);
-        for (const id of ["three", "four"]) {
-            await type(pi, id, false);
-            await passes(pi, [noAnswer()]);
-            await pi.emit("agent_end");
-        }
-        expect(checkpoints).toHaveLength(3);
-        const switched = pi.emit("session_before_switch", { reason: "new" });
         checkpoints[2]?.end.resolve({ state: "accepted" });
-        await switched;
-        expect(checkpoints).toHaveLength(3);
+        await ended;
         await Promise.all(
             closing
                 .splice(0)
@@ -600,14 +596,26 @@ it("a_prompt_that_waits_behind_an_offer_with_no_answer_goes_to_the_project_that_
         await pi.emit("agent_end");
         await ask("two");
         mkdirSync(join(pi.ctx.cwd, ".git"));
-        await pi.emit("agent_end");
-        expect(checkpoints).toHaveLength(1);
-        await ask("three");
-        await pi.emit("agent_end");
-        for (let n = 0; n < 3; n += 1) {
+        let isOver = false;
+        const ended = pi.emit("agent_end").then(() => {
+            isOver = true;
+        });
+        const answer = async (n: number) => {
             await eventually(() => checkpoints.length > n);
             checkpoints[n]?.end.resolve({ state: "accepted" });
+        };
+        // With a route the turn holds the next prompt, which is typed for the new project, until both are in.
+        if (isServing) {
+            await answer(0);
+            await eventually(() => checkpoints.length > 1);
+            expect(isOver).toBe(false);
+            await answer(1);
         }
+        await ended;
+        expect(checkpoints).toHaveLength(isServing ? 2 : 1);
+        await ask("three");
+        await pi.emit("agent_end");
+        for (const n of [0, 1, 2]) await answer(n);
         expect([isServing, checkpoints.map(({ root, ids }) => [root, ids])]).toEqual([
             isServing,
             [
@@ -619,6 +627,84 @@ it("a_prompt_that_waits_behind_an_offer_with_no_answer_goes_to_the_project_that_
         for (const close of closing.splice(0).reverse()) await close();
         for (const step of undo.splice(0).reverse()) step();
     }
+});
+
+// Rejects a silent turn that lets go of the next prompt while an offer for the folder's earlier project is out: a daemon
+// that takes that offer as it comes back refuses the session's words for the new project.
+it("a_prompt_behind_a_silent_turn_in_which_the_folder_became_another_project_is_taken_for_that_project", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [noAnswer()]);
+    await eventually(() => checkpoints.length === 1);
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    // Pi takes the next prompt once the turn has ended. Each call that the turn waits for runs out meanwhile.
+    let isOver = false;
+    const ended = pi.emit("agent_end").then(() => {
+        isOver = true;
+    });
+    let answered = 0;
+    for (; ; answered += 1) {
+        await eventually(() => isOver || checkpoints.length > answered);
+        await Bun.sleep(20);
+        if (isOver) break;
+        checkpoints[answered]?.end.reject(noAnswer());
+    }
+    await ended;
+    await type(pi, "two", false);
+    await passes(pi, [noAnswer()]);
+    const closes = pi.emit("agent_end");
+    // The daemon is back. It takes the calls that are still out, and holds the session to the project of the first.
+    const taken: [string, string][] = [];
+    const back = setInterval(() => {
+        for (; answered < checkpoints.length; answered += 1) {
+            const { root, ids, end } = checkpoints[answered] as (typeof checkpoints)[number];
+            const isTaken = taken.every(([held]) => held === root);
+            if (isTaken) taken.push(...ids.map((id): [string, string] => [root, id]));
+            end.resolve({ state: isTaken ? "accepted" : "project_mismatch" });
+        }
+    }, 1);
+    await closes;
+    await pi.emit("session_shutdown", { reason: "quit" });
+    clearInterval(back);
+    expect(taken).toEqual([
+        [pi.ctx.cwd, "one"],
+        [pi.ctx.cwd, "two"],
+    ]);
+    expect(JSON.stringify(pi.notify.mock.calls)).not.toContain("for another folder");
+});
+
+// Rejects a wait that goes by what is out as the turn ends alone, and not by this turn's own hand-in.
+it("a_silent_turn_waits_for_the_hand_in_of_its_held_back_prompt_where_the_folder_became_another_project", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await pi.emit("context", { type: "context", messages: messagesOf(pi) });
+    await type(pi, "two", false);
+    checkpoints.isServing = false;
+    await pi.emit("context", { type: "context", messages: messagesOf(pi) });
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await Bun.sleep(5);
+    checkpoints.isServing = true;
+    await passes(pi, [noAnswer()]);
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    const ended = pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 2);
+    const waits = Bun.sleep(20).then(() => "waits");
+    expect(await Promise.race([ended, waits])).toBe("waits");
+    expect(checkpoints[1]).toMatchObject({ root: outer, ids: ["two"] });
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await ended;
 });
 
 // Rejects a project that a stopped turn leaves standing for the one behind it.
@@ -641,11 +727,12 @@ it("a_stopped_turn_leaves_the_project_of_its_held_back_prompt_to_no_later_turn",
     mkdirSync(join(pi.ctx.cwd, ".git"));
     await type(pi, "three", false);
     await passes(pi, [noAnswer()]);
-    await pi.emit("agent_end");
+    const ended = pi.emit("agent_end");
     for (let n = 0; n < 3; n += 1) {
         await eventually(() => checkpoints.length > n);
         checkpoints[n]?.end.resolve({ state: "accepted" });
     }
+    await ended;
     expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
         [outer, ["one"]],
         [outer, ["two"]],
