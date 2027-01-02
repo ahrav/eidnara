@@ -8,7 +8,9 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 use super::label::put;
-use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, ended, is_of_the_log, said};
+use super::resumed_task::{
+    CAME, FINDING_AGAIN, NOT_TOLD, OUTDATED_AGAIN, Task, ended, is_of_the_log, said,
+};
 use super::{ALPHA_ROOT, Daemon, insert_decision};
 use crate::support::cargo_build::example_of;
 
@@ -52,15 +54,15 @@ async fn the_reference_client_prints_a_stale_record_as_current() {
 /// stopped finds again. While no unmarked record is left it takes none and exits with 1. Once one is stored it prints that
 /// one, though a newer marked record stands ahead of it in the Find. A task that takes an `outdated` record as current
 /// fails at the first start of the first row, and one that takes the Find's first result at the second row's second at
-/// the latest.
+/// the latest. The newer record stands beside the printed one as what came since.
 #[tokio::test]
 async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record() {
     let daemon = Daemon::start().await;
     let program = example("resumed_task");
     #[rustfmt::skip]
     let rows = [
-        ("mark_stale", "stale", "content", OUTDATED_AGAIN, "only a record marked `outdated` is left; no result"),
-        ("explicit_reject", "rejected", "missing", FINDING_AGAIN, "the Find named no result"),
+        ("mark_stale", "stale", "content", &[OUTDATED_AGAIN][..], "only a record marked `outdated` is left; no result"),
+        ("explicit_reject", "rejected", "missing", &[FINDING_AGAIN, NOT_TOLD], "the Find named no result"),
     ];
     for (at, (event, disposition, told, again, left)) in rows.into_iter().enumerate() {
         let directory = daemon.scratch.path().join(event);
@@ -83,7 +85,7 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         task.stopped_half_way();
         daemon.dispose(&root, &used, event, disposition).await;
         daemon.await_live_connections(1).await;
-        let none = (1, vec![], said(&[again, left]));
+        let none = (1, vec![], said(&[again, &[left]].concat()));
         assert_eq!(task.ended(), none, "{event}");
 
         daemon.verified(&used, &unmarked, "release caution, verified");
@@ -91,7 +93,11 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         daemon.commit(&root, &newer, vec![marked]).await;
         daemon.await_live_connections(1).await;
         let (code, printed, lines) = task.ended();
-        assert_eq!((code, lines), (0, said(&[again])), "{event}");
+        assert_eq!(
+            (code, lines),
+            (0, said(&[again, &[CAME]].concat())),
+            "{event}"
+        );
         let [printed] = printed.as_slice() else {
             panic!("one line: {printed:?}");
         };
@@ -100,6 +106,9 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
         assert_eq!(printed["label"], Value::Null, "{printed}");
         let summary = &printed["content"]["summary"];
         assert_eq!(summary, "release caution, verified", "{printed}");
+        let since = printed["since"].as_array().expect("what came since");
+        let since: Vec<&Value> = since.iter().map(|record| &record["key"]).collect();
+        assert_eq!(since, [&newer], "{printed}");
     }
 }
 

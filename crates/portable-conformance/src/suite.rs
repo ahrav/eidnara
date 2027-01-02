@@ -2174,6 +2174,18 @@ impl Run<'_> {
             return Err("a Read of memory behind the loss of the store answers unavailable".into());
         }
         read_met(state, &sent.request, read, &answer.body)?;
+        let expected = read.expect.since.as_ref().map(|names| {
+            let memories = names.iter().map(|name| &state.memories[name]);
+            let pairs = memories.map(|it| (it.key.as_str(), it.latest));
+            pairs.collect::<Vec<_>>()
+        });
+        let told = answer.since.as_ref().map(|told| {
+            let pairs = told.iter().map(|it| (it.key.as_str(), it.revision));
+            pairs.collect::<Vec<_>>()
+        });
+        if told != expected {
+            return Err("the Read's `since` is not what the case states".into());
+        }
         if let Some(earlier) = &read.expect.equal_to
             && state.reads[earlier] != answer.body
         {

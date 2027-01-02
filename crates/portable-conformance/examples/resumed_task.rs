@@ -3,7 +3,8 @@
 //!
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
-//! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
+//! under that name, so that under version 2 a record kept for that person alone is reached. With none it binds under a
+//! name that it draws at each start and that no person has.
 //! Both starts of one task have to name the same store, the same project behind the directory and the same principal.
 //! Under another binding the saved pair can read `missing` though its record stands, and a key that was saved under one
 //! data root read `content` under a second one with a text that the task never used.
@@ -29,9 +30,17 @@
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
 //! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
-//! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
-//! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved query
-//! names such a correction only where it holds a word of the query.
+//! checked one for the task.
+//!
+//! A correction can stand in a record of its own beside the one that the task used: nothing joins the two, and the Read
+//! of the saved pair answers `content`. So the task's Bind lists `since`, and the line holds one member more, `since`:
+//! each record that the store took behind the saved revision, whatever its words, the oldest first, as a Read of it
+//! answers now, with the members of the record beside it. The task cannot tell which of them corrects that record, so it
+//! prints them all, and a host gives its model the record and all of them: none is used without the others. The state
+//! file keeps a second pair for that, `newest`, the newest record that stood at the half-way line. Where the saved pair
+//! reads `missing`, what came is asked behind that one, and where the Find leaves no record to take, the line holds
+//! `told` and `since` alone. An empty list says that nothing came. Where the gateway tells none of it, as one of an older
+//! build, or both pairs read `missing`, the line has no `since`, and standard error says so.
 //!
 //! Where the state file keeps another project root or another data root than this start's, the task ends with 1 ahead of
 //! its gateway, and behind the Bind where a link was turned until then. The project root is the nearest directory, at the
@@ -70,7 +79,8 @@
 //! - `the Read was not served; see the gateway's log`, where it answered neither `content`, `changed` nor `missing`;
 //! - `no usable answer to the Find came; the gateway's log may show one`, and so for the Read, where the client answered
 //!   `unavailable` by itself;
-//! - `the record changed at every Read`, `the record that the Find named is gone`;
+//! - `the record changed at every Read`, `the record that the Find named is gone`, `what came since was gone by its Read`,
+//!   `what came since has no end`;
 //! - ``the record reads `missing` `` or `the record is marked outdated`, and ` under another principal than the first
 //!   start's; no result`;
 //! - `only a record marked `, the label and ` is left; no result`, of the results that the Find named, with `; a start with
@@ -83,6 +93,7 @@
 
 #![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{ErrorKind, Read, Write};
@@ -93,9 +104,9 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use portable_contract::{
-    BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Client, Coverage,
-    DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS,
-    MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
+    BindBody, BindReply, BindRequest, Client, Coverage, DEADLINE_MS, FindAnswer, FindBody,
+    FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS, MemoryContent, Pair, ReadAnswer,
+    ReadBody, ReadOutcome, ReadRequest, Reply, SERVED_VERSIONS, SINCE,
 };
 use serde::{Deserialize, Serialize};
 
@@ -121,6 +132,9 @@ struct Saved {
     key: String,
     revision: u64,
     query: String,
+    /// The newest record that stood at the half-way line, where the gateway told it and it is another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    newest: Option<Pair>,
     #[serde(skip_serializing_if = "Option::is_none")]
     first: Option<Start>,
 }
@@ -161,8 +175,21 @@ struct Used {
     content: MemoryContent,
 }
 
-/// The word that the first Read of a pair answered, and the record behind its follows, or none where it is gone.
-type Answered = (&'static str, Option<Used>);
+/// The result's line: the record that the task used, or the word of the saved pair's Read where none is left, and what came
+/// since where it was told.
+#[derive(Serialize)]
+struct Line {
+    #[serde(flatten)]
+    used: Option<Used>,
+    #[serde(rename = "told", skip_serializing_if = "Option::is_none")]
+    left: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    since: Option<Vec<Used>>,
+}
+
+/// The word that the first Read of a pair answered, the record behind its follows, or none where it is gone, and what that
+/// first Read told of the records behind the pair.
+type Answered = (&'static str, Option<Used>, Option<Vec<Pair>>);
 
 /// Why the task ends with 1: one of the phrases that the module documentation lists.
 type Fault = String;
@@ -332,18 +359,15 @@ impl<'a> Task<'a> {
     fn bound(&self) -> Result<Gateway, Fault> {
         let mut client = Client::spawn(Command::new(self.program).args(self.gateway_args))
             .map_err(|_| "the gateway did not start")?;
-        let mut versions = vec![CONTRACT_VERSION];
-        if self.principal.is_some() {
-            versions.push(CONTRACT_VERSION_2);
-        }
+        let drawn = format!("{NAME}-{:x}", RandomState::new().hash_one(()));
         let bind = BindRequest {
             request_id: String::new(),
-            versions,
+            versions: SERVED_VERSIONS.to_vec(),
             workspace: NAME.to_owned(),
-            principal: self.principal.unwrap_or(NAME).to_owned(),
+            principal: self.principal.map_or(drawn, str::to_owned),
             host_session: NAME.to_owned(),
             sources: vec!["memory".to_owned()],
-            operations: vec!["find".to_owned(), "read".to_owned()],
+            operations: ["find", "read", SINCE].map(str::to_owned).into(),
             directory: Some(self.directory.to_owned()),
             existing_project: true,
         };
@@ -393,6 +417,13 @@ struct Gateway {
     handle: String,
 }
 
+/// Ends the task where `pair`, which told what came behind it, told that before: no record comes behind itself, so the
+/// lists of such a gateway have no end.
+fn once(walked: &mut HashSet<(String, u64)>, pair: &Pair) -> Result<(), Fault> {
+    let is_new = walked.insert((pair.key.clone(), pair.revision));
+    Ok(is_new.then_some(()).ok_or("what came since has no end")?)
+}
+
 impl Gateway {
     /// The first half: the pair of the query's first result with no label or, where each has one, of the first, as a Read
     /// of it answered with content. A record that nobody vouches for can stand ahead of one that the user stated.
@@ -400,24 +431,69 @@ impl Gateway {
         let results = self.find(query)?;
         let unmarked = results.iter().find(|result| result.label.is_none());
         let found = (unmarked.or(results.first())).ok_or("the Find named no result")?;
-        let (_, used) = self.read(&found.source, &found.key, found.revision)?;
+        let (_, used, mut behind) = self.read(&found.source, &found.key, found.revision)?;
         let used = used.ok_or("the record that the Find named is gone")?;
+        // The last record of each list tells the next one, up to the newest record that stands.
+        let (mut newest, mut walked) = (None, HashSet::new());
+        while let Some(last) = behind.and_then(|mut told| told.pop()) {
+            behind = self.read(&used.source, &last.key, last.revision)?.2;
+            if behind.is_some() {
+                once(&mut walked, &last)?;
+                newest = Some(last);
+            }
+        }
         Ok(Saved {
             source: used.source,
             key: used.key,
             revision: used.revision,
             query: query.to_owned(),
+            newest,
             first: Some(now),
         })
     }
 
+    /// Each record that came behind the pair whose Read told `behind`, as a Read of it answers now, the oldest first, but
+    /// for the one of the key `used`. The last record that stands tells what came behind it, to the end.
+    fn came(
+        &mut self,
+        source: &str,
+        mut behind: Vec<Pair>,
+        used: &str,
+    ) -> Result<Vec<Used>, Fault> {
+        let (mut came, mut walked): (Vec<Used>, _) = (Vec::new(), HashSet::new());
+        while !behind.is_empty() {
+            let mut next = None;
+            for pair in behind {
+                let (_, record, told) = self.read(source, &pair.key, pair.revision)?;
+                if told.is_some() {
+                    once(&mut walked, &pair)?;
+                    next = told;
+                }
+                // A record that changed since it was named comes again, at its place behind the others.
+                if let Some(record) = record.filter(|record| record.key != used) {
+                    came.retain(|earlier| earlier.key != record.key);
+                    came.push(record);
+                }
+            }
+            behind = next.ok_or("what came since was gone by its Read")?;
+        }
+        Ok(came)
+    }
+
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
-    /// no label. Under another name than the first start's the Find could name a record that is kept for another
-    /// person, so the task takes none.
-    fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
-        let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
+    /// no label, and what came since. Under another name than the first start's the Find could name a record that is kept
+    /// for another person, so the task takes none.
+    fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Line, Fault> {
+        let (told, used, mut behind) = self.read(&saved.source, &saved.key, saved.revision)?;
+        let not_told =
+            "what came behind the saved record is not told; a correction can stand unseen";
         let (state, cause) = match used {
-            Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
+            Some(used) if used.label != Some(Label::Outdated) => {
+                if behind.is_none() {
+                    say(not_told);
+                }
+                return self.line(saved, Ok(used), behind, None);
+            }
             Some(_) => ("is marked outdated", ""),
             None => (
                 "reads `missing`",
@@ -429,13 +505,20 @@ impl Gateway {
             return Err(format!("the record {state} {other}; no result"));
         }
         say(&format!("the record {state}{cause}; finding again"));
+        if let (None, Some(newest)) = (&behind, &saved.newest) {
+            behind = self.read(&saved.source, &newest.key, newest.revision)?.2;
+        }
+        if behind.is_none() {
+            say(not_told);
+        }
         let results = self.find(&saved.query)?;
         let mut label = results.iter().find_map(|result| result.label);
         for found in results.iter().filter(|result| result.label.is_none()) {
             // The record may have been marked since the Find, or be gone.
-            if let (_, Some(used)) = self.read(&found.source, &found.key, found.revision)? {
+            let (_, used, later) = self.read(&found.source, &found.key, found.revision)?;
+            if let Some(used) = used {
                 if used.label.is_none() {
-                    return Ok(Used { told, ..used });
+                    return self.line(saved, Ok(Used { told, ..used }), behind, later);
                 }
                 label = used.label;
             }
@@ -445,11 +528,52 @@ impl Gateway {
             Some(Label::Outdated) => "",
             _ => "; a start with no state file takes it",
         };
-        Err(match serde_json::json!(label).as_str() {
+        let fault = match serde_json::json!(label).as_str() {
             Some(label) => format!("only a record marked `{label}` is left; no result{hint}"),
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),
-        })
+        };
+        self.line(saved, Err((told, fault)), behind, None)
+    }
+
+    /// The result's line of the record `used`, with each record that came behind the saved revision, as `behind` begins to
+    /// tell it, and behind that of a record which the task took in its place, as `later` does. Where no record is left and
+    /// none came, the fault stands.
+    fn line(
+        &mut self,
+        saved: &Saved,
+        used: Result<Used, (&'static str, Fault)>,
+        behind: Option<Vec<Pair>>,
+        later: Option<Vec<Pair>>,
+    ) -> Result<Line, Fault> {
+        let key = used.as_ref().map_or("", |used| &used.key);
+        let mut since: Option<Vec<Used>> = None;
+        for told in [behind, later].into_iter().flatten() {
+            let came = self.came(&saved.source, told, key)?;
+            let all = since.get_or_insert_default();
+            all.retain(|earlier| came.iter().all(|it| it.key != earlier.key));
+            all.extend(came);
+        }
+        let is_any = since.iter().flatten().next().is_some();
+        if is_any {
+            say("records came since; each can correct the record");
+        }
+        match used {
+            Ok(used) => Ok(Line {
+                used: Some(used),
+                left: None,
+                since,
+            }),
+            Err((told, fault)) if is_any => {
+                say(&fault);
+                Ok(Line {
+                    used: None,
+                    left: Some(told),
+                    since,
+                })
+            }
+            Err((_, fault)) => Err(fault),
+        }
     }
 
     fn find(&mut self, query: &str) -> Result<Vec<FindResult>, Fault> {
@@ -493,6 +617,7 @@ impl Gateway {
             revision,
             deadline_ms: DEADLINE_MS.1,
         };
+        let mut behind = None;
         for follow in 0..=MAX_CHANGED_FOLLOWS {
             if follow > 0 {
                 say("the record changed; reading its current revision");
@@ -504,7 +629,12 @@ impl Gateway {
             };
             let line = "the Read answered `unavailable`; sending it again";
             let body = match resending(|| self.client.read(read.clone()), is_unready, line) {
-                Reply::Answer(answer) => Some(answer.body),
+                Reply::Answer(answer) => {
+                    if follow == 0 {
+                        behind = answer.since;
+                    }
+                    Some(answer.body)
+                }
                 Reply::Unavailable => None,
             };
             match body {
@@ -522,13 +652,13 @@ impl Gateway {
                         label: provenance.label,
                         content,
                     };
-                    return Ok((told, Some(used)));
+                    return Ok((told, Some(used), behind));
                 }
                 Some(ReadBody::Answered(ReadOutcome::Changed { key, revision })) => {
                     (read.key, read.revision) = (key, revision);
                 }
                 Some(ReadBody::Answered(ReadOutcome::Missing)) => {
-                    return Ok((told("missing"), None));
+                    return Ok((told("missing"), None, behind));
                 }
                 None => {
                     let line = "no usable answer to the Read came; the gateway's log may show one";

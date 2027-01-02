@@ -88,7 +88,7 @@ pub fn passes_at_version_3(provider: &mut dyn Provider, host_revision: &str) {
     let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
     assert_eq!(cases.len(), 87);
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
-    assert_eq!(of_version_3.len(), 13);
+    assert_eq!(of_version_3.len(), 14);
     cases.extend(of_version_3);
     let report = run(provider, &cases, host_revision);
     let unserved = UNSERVED.map(|(file, _)| name_of(file));
@@ -97,7 +97,7 @@ pub fn passes_at_version_3(provider: &mut dyn Provider, host_revision: &str) {
         assert_eq!(case.result == CaseResult::Pass, is_served, "{case:?}");
     }
     assert_eq!(report.not_served.len(), UNSERVED.len());
-    assert_eq!(Vec::from_iter(report.bound_versions), [1, 3]);
+    assert_eq!(Vec::from_iter(report.bound_versions), [1, 2, 3]);
 }
 
 /// The directory's files have no erase in a workspace with a directory. Here one maps an existing project, which the act

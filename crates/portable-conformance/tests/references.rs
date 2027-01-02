@@ -1,5 +1,5 @@
-//! The cases of `host_references` and of an alias whose name is like it: each fails on the scripted provider with one
-//! planted fault, at the step that holds the rule the fault breaks, and Bind's check takes no capability of an alias.
+//! The cases of version 3, of `host_references`, of an alias whose name is like it and of what came since a revision: each
+//! fails on the scripted provider with one planted fault, at the step that holds the rule the fault breaks, and Bind's check takes no capability of an alias.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -179,6 +179,12 @@ enum Fault {
     TakesEveryPointerAtADelete,
     ForgetsTheOrderAtADelete,
     BarsAKeyAtADelete,
+    /// A Read names what came since from the newest record on, or tells nothing of it where its Bind asked.
+    TellsTheNewestFirst,
+    TellsNothingSince,
+    /// A Read tells that nothing came since where its Bind did not ask, or was of version 2.
+    TellsSinceUnasked,
+    TellsSinceOnVersion2,
 }
 
 /// The scripted provider with the fault, and what it was sent.
@@ -951,6 +957,19 @@ impl Provider for Faulty {
         if self.fault == Fault::TellsAnUnmappedAlias && is_beside && answer.body == denied {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
         }
+        let own = &self.binds[gateway].0;
+        let is_asked = own.operations.iter().any(|word| word == "since");
+        match self.fault {
+            Fault::TellsTheNewestFirst => answer.since.iter_mut().for_each(|told| told.reverse()),
+            Fault::TellsNothingSince => answer.since = None,
+            Fault::TellsSinceUnasked if own.versions == [3] && !is_asked => {
+                answer.since = Some(Vec::new());
+            }
+            Fault::TellsSinceOnVersion2 if own.versions == [2] && is_asked => {
+                answer.since = Some(Vec::new());
+            }
+            _ => {}
+        }
         Ok(answer)
     }
 
@@ -969,7 +988,7 @@ fn malformed_write() -> WriteBody {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 110] = {
+const ROWS: [(Fault, &str, usize); 114] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-the-references";
@@ -984,6 +1003,7 @@ const ROWS: [(Fault, &str, usize); 110] = {
     let scan = "reference-under-a-scan-bound";
     let beside = "reference-beside-a-memory";
     let delete = "reference-behind-a-delete";
+    let since = "what-came-since";
     [
         (Fault::AnswersTheName(None), name, 8),
         (Fault::AnswersTheName(Some(malformed)), name, 8),
@@ -1103,11 +1123,15 @@ const ROWS: [(Fault, &str, usize); 110] = {
         (Fault::BarsAKeyAtADelete, delete, 13),
         (Fault::TakesEveryPointerAtADelete, delete, 16),
         (Fault::RetiresAtAnEnd, "reference-owed-behind-an-end", 7),
+        (Fault::TellsNothingSince, since, 5),
+        (Fault::TellsTheNewestFirst, since, 14),
+        (Fault::TellsSinceUnasked, since, 27),
+        (Fault::TellsSinceOnVersion2, since, 30),
     ]
 };
 
 #[test]
-fn each_case_of_a_reference_or_a_host_name_fails_on_a_provider_with_one_planted_fault() {
+fn each_case_of_version_3_fails_on_a_provider_with_one_planted_fault() {
     let mut without: BTreeSet<String> = own_files().collect();
     for (fault, file, step) in ROWS {
         without.remove(file);

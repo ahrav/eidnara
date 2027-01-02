@@ -3367,14 +3367,14 @@ fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> St
     }
 }
 
-/// Version 3 is version 2 with the source `host_references`: each case of version 2 that does not name the source passes
+/// Version 3 is version 2 with the source `host_references` and the word `since`: each case of version 2 that does not name the source passes
 /// with its Binds at version 3, and each case of version 3 passes beside them. A build that serves versions 1 and 2 alone
 /// serves none of version 3's for want of that version. Rejects a provider, a suite and a loader that hold a rule of
 /// version 2 to that version alone.
 #[test]
 fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
-    assert_eq!(of_version_3.len(), 13);
+    assert_eq!(of_version_3.len(), 14);
     let named = OF_THE_ALIAS.map(|file| text_of(file)["name"].clone());
     let of_version_2 = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let of_version_2 = (of_version_2.into_iter()).filter(|case| !named.contains(&json!(case.name)));
@@ -3385,7 +3385,7 @@ fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
-    assert_eq!(Vec::from_iter(report.bound_versions), [1, 3]);
+    assert_eq!(Vec::from_iter(report.bound_versions), [1, 2, 3]);
     let lacks = run(&mut ScriptedProvider::both_versions(), &of_version_3, "2");
     for case in &lacks.cases {
         let capability = Lacked::Version { version: 3 };

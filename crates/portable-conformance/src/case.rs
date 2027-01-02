@@ -844,6 +844,10 @@ pub struct ReadExpect {
     /// With `content`, the label of the memory's provenance, held as a Find's `labels` holds one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<LabelWord>,
+    /// With `content` and `changed`, the memories that the answer's `since` names, each at its latest pair, in this order.
+    /// An answer that holds a `since` where a case states none fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<Vec<String>>,
     /// An earlier Read whose answer this one equals in every field but the request id. The Reads so joined meet
     /// their expectations together, and where they name a memory each ran when it had had as many corrections.
     /// Their keys may differ: a Read of the unwritten key can equal one of a retired memory.
@@ -4122,6 +4126,12 @@ impl ReadExpect {
             }
             _ => {}
         }
+        if self.since.is_some() && self.memory.is_none() {
+            return Err("content and changed alone tell what came since".into());
+        }
+        for memory in self.since.iter().flatten() {
+            declared.served(memory)?;
+        }
         match (self.label, self.outcome, &self.memory) {
             (Some(word), Some(ReadWord::Content), Some(memory)) => {
                 declared.labelled(memory, word)?
@@ -4175,7 +4185,8 @@ impl ReadExpect {
         let clash = clash(&self.refused, &prior.refused)
             || clash(&self.outcome, &prior.outcome)
             || clash(&self.memory, &prior.memory)
-            || clash(&self.label, &prior.label);
+            || clash(&self.label, &prior.label)
+            || clash(&self.since, &prior.since);
         if clash {
             return Err("a Read expects another answer than the earlier one it equals".into());
         }
@@ -4184,6 +4195,7 @@ impl ReadExpect {
             outcome: self.outcome.or(prior.outcome),
             memory: self.memory.clone().or_else(|| prior.memory.clone()),
             label: self.label.or(prior.label),
+            since: self.since.clone().or_else(|| prior.since.clone()),
             equal_to: self.equal_to.clone(),
         })
     }

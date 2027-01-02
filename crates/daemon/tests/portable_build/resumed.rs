@@ -7,11 +7,19 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use portable_conformance::{BuildProvider, Memory, Provider as _, Statement, Stored};
-use portable_contract::MemoryContent;
+use portable_conformance::{
+    BuildProvider, Memory, Provider as _, Quotation, Sent, SentCapture, Speaker, Statement,
+    StoreState, Stored, extraction,
+};
+use portable_contract::{
+    Author, BindBody, BindRequest, CaptureBody, CaptureOutcome, MemoryContent, Part,
+    SERVED_VERSIONS,
+};
 use serde_json::{Value, json};
 
-use super::resumed_task::{FINDING_AGAIN, OUTDATED_AGAIN, Task, beginning, ended, half_way, said};
+use super::resumed_task::{
+    CAME, FINDING_AGAIN, NOT_TOLD, OUTDATED_AGAIN, Task, beginning, ended, half_way, said,
+};
 use super::{Build, example, run_client};
 
 const QUERY: &str = "kiln glaze";
@@ -72,7 +80,7 @@ pub(super) fn put(
 fn result(told: &str, key: &str, revision: u64, summary: &str) -> Value {
     let content = json!({"category": "DECISION", "summary": summary, "rationale": RATIONALE});
     json!({"told": told, "source": "memory", "key": key, "revision": revision, "label": "inferred",
-        "content": content})
+        "content": content, "since": []})
 }
 
 /// The reference client binds a workspace of its own and maps no project: for a decision stated in a project that a
@@ -163,6 +171,7 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
         put(&mut provider, name, SUMMARY, None);
         let said = said(&[
             FINDING_AGAIN,
+            NOT_TOLD,
             "only a record marked `inferred` is left; no result; a start with no state file takes it",
         ]);
         assert_eq!(again.ended(), (1, vec![], said), "{name}");
@@ -234,7 +243,7 @@ fn found(id: usize, keys: &[&str]) -> String {
 }
 
 fn changed(id: usize, key: &str, revision: u64) -> String {
-    let changed = json!({"outcome": "changed", "key": key, "revision": revision});
+    let changed = json!({"outcome": "changed", "key": key, "revision": revision, "since": []});
     answer(id, changed)
 }
 
@@ -248,7 +257,7 @@ fn content(id: usize, revision: u64, label: Option<&str>) -> String {
         provenance["label"] = label.into();
     }
     let content = json!({"outcome": "content", "revision": revision, "content": text(),
-        "provenance": provenance});
+        "provenance": provenance, "since": []});
     answer(id, content)
 }
 
@@ -302,15 +311,15 @@ fn first_half() -> [String; 3] {
 
 /// The task's result for the record of `key`, with no label.
 fn used(told: &str, key: &str, revision: u64) -> Value {
-    json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text()})
+    json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text(), "since": []})
 }
 
 /// The first result that the Find names is marked, and the next one is taken in its place. That record has changed by its
 /// Read, so the pair that the task saves is the one that it read, and not the Find's. Under an open umask the state file is
 /// its owner's alone, and a file of another's beside it stays. On its next binding, under another handle, the task sends a
 /// Read of exactly that pair ahead of anything else, and behind `changed` one of the pair that the answer names, under an
-/// id of its own. The whole Binds hold what each start offers: version 1 alone, so that the task's own name reaches no
-/// record kept for a person of that name, and version 2 beside it under a name.
+/// id of its own. The whole Binds hold what each start offers: every version, the word `since` and, where no name is given,
+/// one that is drawn at each start, so that the task's own name reaches no record kept for a person of that name.
 #[test]
 fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -338,10 +347,10 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
             .collect();
         (printed, sent)
     };
-    let bind = |versions: &[u32], principal: &str| {
-        json!({"bind": {"request_id": "c1", "versions": versions, "workspace": "resumed-task",
+    let bind = |principal: &str| {
+        json!({"bind": {"request_id": "c1", "versions": SERVED_VERSIONS, "workspace": "resumed-task",
             "principal": principal, "host_session": "resumed-task", "sources": ["memory"],
-            "operations": ["find", "read"], "directory": PROJECT, "existing_project": true}})
+            "operations": ["find", "read", "since"], "directory": PROJECT, "existing_project": true}})
     };
     let read = |id: &str, handle: &str, key: &str, revision: u64| {
         json!({"read": {"request_id": id, "handle": handle.repeat(64), "source": "memory", "key": key,
@@ -358,7 +367,10 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let find = json!({"find": {"request_id": "c2", "handle": "a".repeat(64), "query": QUERY,
         "sources": ["memory"], "limit": 32, "deadline_ms": 5000}});
     let reads = [read("c3", "a", "k", 7), read("c4", "a", "other", 2)];
-    assert_eq!(sent[..2], [bind(&[1], "resumed-task"), find]);
+    let drawn = sent[0]["bind"]["principal"].as_str().expect("a principal");
+    assert!(drawn.len() > "resumed-task-".len() + 8, "{drawn}");
+    assert!(drawn.starts_with("resumed-task-"), "{drawn}");
+    assert_eq!(sent[..2], [bind(drawn), find]);
     assert_eq!(sent[2..], reads);
     let saved = std::fs::read(&state_file).expect("the state file");
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
@@ -375,7 +387,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let (printed, sent) = start(&["--principal", "alice"], &second, &answers);
     assert_eq!(printed, [used("changed", "last", 3)]);
     let reads = [read("c2", "b", "other", 2), read("c3", "b", "last", 3)];
-    assert_eq!(sent[0], bind(&[1, 2], "alice"));
+    assert_eq!(sent[0], bind("alice"));
     assert_eq!(sent[1..], reads);
 }
 
@@ -429,10 +441,10 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (&fresh, vec![found(2, &["k"]), read(3, "missing")], &[gone]),
         (&kept, vec![], &[NO_READ]),
         (&kept, vec![read(2, "denied")], &[read_not_served]),
-        (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, gone]),
-        (&kept, vec![read(2, "missing"), unsearched(3, json!({"source": "memory", "outcome": "denied"}))], &[FINDING_AGAIN, find]),
-        (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, "only a record marked `outdated` is left; no result"]),
-        (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
+        (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, NOT_TOLD, gone]),
+        (&kept, vec![read(2, "missing"), unsearched(3, json!({"source": "memory", "outcome": "denied"}))], &[FINDING_AGAIN, NOT_TOLD, find]),
+        (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, NOT_TOLD, "only a record marked `outdated` is left; no result"]),
+        (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, NOT_TOLD, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
         (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
         (scratch.path(), vec![], &["the state file was not read"]),
         (&scratch.path().join("absent/state"), vec![found(2, &["k"]), content(3, 1, None)], &["the state file was not written"]),
@@ -484,16 +496,16 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     type Row<'a> = (Vec<String>, &'a str, &'a str, u64, &'a [&'a str]);
     let outdated = |id, revision| content(id, revision, Some("outdated"));
     #[rustfmt::skip]
-    let used: [Row; 6] = [
-        (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", 1, &[FINDING_AGAIN]),
+    let printed: [Row; 6] = [
+        (vec![read(2, "missing"), found(3, &["marked k", "l", "m"]), outdated(4, 1), content(5, 1, None)], "missing", "m", 1, &[FINDING_AGAIN, NOT_TOLD]),
         (vec![changed(2, "other", 2), read(3, "missing"), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, FINDING_AGAIN]),
         (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, OUTDATED_AGAIN]),
-        (vec![read(2, "missing"), found(3, &["l"]).replace("\"complete\"", "\"partial\",\"gap\":\"deadline\""), content(4, 1, None)], "missing", "l", 1, &[FINDING_AGAIN]),
+        (vec![read(2, "missing"), found(3, &["l"]).replace("\"complete\"", "\"partial\",\"gap\":\"deadline\""), content(4, 1, None)], "missing", "l", 1, &[FINDING_AGAIN, NOT_TOLD]),
         (vec![changed(2, "other", 2), changed(3, "k", 3), changed(4, "other", 4), content(5, 4, None)], "changed", "other", 4, &[CHANGED, CHANGED, CHANGED]),
         (vec![content(2, 1, Some("disputed"))], "content", "k", 1, &[]),
     ];
-    for (answers, told, key, revision, phrases) in used {
-        let mut used = json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text()});
+    for (answers, told, key, revision, phrases) in printed {
+        let mut used = used(told, key, revision);
         if phrases.is_empty() {
             used["label"] = "disputed".into();
         }
@@ -563,7 +575,7 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     #[rustfmt::skip]
     let rows: [Row; 3] = [
         (r#"{"bind""#, &[], &[], [&either, &bound_at], [rebind, "the Bind was refused; see the gateway's log"], &kept),
-        (r#"{"find""#, &gone, &[FINDING_AGAIN], [&unsearched, &|id| found(id, &["l"])], ["the Find answered `unavailable`; sending it again", "the Find was not served; see the gateway's log"], &again),
+        (r#"{"find""#, &gone, &[FINDING_AGAIN, NOT_TOLD], [&unsearched, &|id| found(id, &["l"])], ["the Find answered `unavailable`; sending it again", "the Find was not served; see the gateway's log"], &again),
         (r#"{"read""#, &late[..3], &[rebind; 2], [&|id| word(id, "unavailable"), &|id| content(id, 1, None)], ["the Read answered `unavailable`; sending it again", "the Read was not served; see the gateway's log"], &kept),
     ];
     for (kind, ahead, said_ahead, [unready, ready], [line, end], record) in rows {
@@ -588,7 +600,7 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     }
     for (ahead, phrases) in [
         (&gone[..1], &[NO_READ][..]),
-        (&gone, &[FINDING_AGAIN, NO_FIND]),
+        (&gone, &[FINDING_AGAIN, NOT_TOLD, NO_FIND]),
     ] {
         let silent = [ahead, &[String::new(), String::new()]].concat();
         let (end, sent) = run(PLAIN, task, &silent);
@@ -612,7 +624,12 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     let root = under("XDG_DATA_HOME", "/dev/.local/share");
     let missing = |id| answer(id, json!({"outcome": "missing"}));
     let gone = || vec![missing(2), found(3, &["l"]), content(4, 1, None)];
-    let again = || (Some(used("missing", "l", 1)), &[FINDING_AGAIN][..]);
+    let again = || {
+        (
+            Some(used("missing", "l", 1)),
+            &[FINDING_AGAIN, NOT_TOLD][..],
+        )
+    };
     let directory = "this start names another directory than the first start's; no result";
     let data_root = "this start names another data root than the first start's; no result";
     let both = "this start names another directory and another data root than the first start's; no result";
@@ -742,4 +759,284 @@ fn a_relative_state_file_is_said_by_its_absolute_path() {
     let begun = format!("no state at `{path}`; beginning the task");
     let lines = said(&[&begun, &format!("half way; the state is in `{path}`")]);
     assert_eq!(ended(command), (0, vec![], lines));
+}
+
+/// A correction in words of which neither the query nor the decision holds one that counts.
+const OTHER_WORDS: &str = "the cobalt line is where every firing stops from now on";
+
+/// Hands `text` in as what the user said, for alice in the project at `directory`, and answers the work on it as a model
+/// does that quotes the text whole and names no stored rule which it replaces.
+fn said_by_alice(provider: &mut BuildProvider, directory: &Path, text: &str) {
+    let gateway = "alice";
+    let (mut sent, mut handle) = (0, String::new());
+    let mut id = || {
+        sent += 1;
+        format!("say-{sent}")
+    };
+    let bind = BindRequest {
+        request_id: id(),
+        versions: SERVED_VERSIONS.to_vec(),
+        // A session of capture's stays with the project that it first spoke in.
+        workspace: directory.to_str().expect("a UTF-8 path").to_owned(),
+        principal: gateway.to_owned(),
+        host_session: "said".to_owned(),
+        sources: vec!["memory".to_owned()],
+        operations: ["capture", "infer"].map(str::to_owned).into(),
+        directory: Some(directory.to_str().expect("a UTF-8 path").to_owned()),
+        existing_project: true,
+    };
+    let bind = Sent {
+        request: bind,
+        extra: serde_json::Map::new(),
+    };
+    let bound = provider.bind(gateway, &bind).expect("a Bind's answer");
+    if let BindBody::Bound { handle: given, .. } = bound.body {
+        handle = given;
+    }
+    let part = Part {
+        id: text.to_owned(),
+        by: Author::User,
+        text: text.to_owned(),
+        source: None,
+    };
+    let parts = vec![part];
+    let mut capture = |form: Value| {
+        let request = SentCapture {
+            request_id: id(),
+            handle: handle.clone(),
+            deadline_ms: 5_000,
+            form: form.as_object().expect("one member").clone(),
+        };
+        let answer = provider.capture(gateway, &request);
+        match answer.expect("a capture's answer").body {
+            CaptureBody::Answered(outcome) => outcome,
+            refused => panic!("{refused:?}"),
+        }
+    };
+    let offer = json!({"offer": {"parts": parts}});
+    assert_eq!(capture(offer), CaptureOutcome::Accepted);
+    let work = match capture(json!({"work": {}})) {
+        CaptureOutcome::Work(work) => work,
+        other => panic!("{other:?}"),
+    };
+    let quotation = Quotation {
+        id: text.to_owned(),
+        quote: text.to_owned(),
+        speaker: Speaker::User,
+    };
+    let output = extraction(&work, &parts, &[quotation]).expect("an extraction's output");
+    let result = json!({"result": {"work_id": work.work_id, "output": output}});
+    assert_eq!(capture(result), CaptureOutcome::Taken);
+    provider.close(gateway).expect("the gateway closes");
+}
+
+/// The summaries of the records that came since, in their order.
+fn since(line: &Value) -> Vec<&str> {
+    let records = line["since"].as_array().expect("what came since").iter();
+    let summaries = records.map(|record| record["content"]["summary"].as_str());
+    summaries.map(|text| text.expect("a text")).collect()
+}
+
+/// Alice states a decision, a task uses it and is stopped, and she corrects it in words that share none with the task's
+/// query, while the model that reads her message names no stored rule: the two stand side by side as her own statements.
+/// Behind a restart of the daemon the task prints the decision and, beside it, the correction, and so does a task that
+/// begins only then. The build that this test was written on prints the decision alone in both, and says nothing.
+#[test]
+fn a_correction_that_nobody_linked_stands_beside_the_decision_whatever_its_words() {
+    let build = Build::new();
+    let data_root = build.data_root();
+    let mut provider = build.provider();
+    let root = provider.open(None).expect("the build starts").root;
+    let program = example("resumed_task");
+    for (name, has_repository) in [("checkout", true), ("folder", false)] {
+        let directory = project(&mut provider, &root, name, has_repository);
+        said_by_alice(&mut provider, &directory, SUMMARY);
+        let [stopped, begun_later] =
+            ["stopped", "later"].map(|of| build.scratch.path().join(format!("{name}-{of}")));
+        let task = Task {
+            program: &program,
+            principal: Some("alice"),
+            state_file: &stopped,
+            directory: &directory,
+            query: QUERY,
+            data_root: &data_root,
+        };
+        task.stopped_half_way();
+        said_by_alice(&mut provider, &directory, OTHER_WORDS);
+        let restarted = provider.set_store(&StoreState::Restarted);
+        restarted.expect("the daemon starts again");
+        let later = Task {
+            state_file: &begun_later,
+            ..task
+        };
+        later.stopped_half_way();
+        for task in [task, later] {
+            let (code, printed, lines) = task.ended();
+            assert_eq!((code, lines), (0, said(&[CAME])), "{name}");
+            let [line] = printed.as_slice() else {
+                panic!("one line: {printed:?}");
+            };
+            let used = &line["content"]["summary"];
+            assert_eq!(used, &format!("User stated: {SUMMARY}"), "{line}");
+            assert_eq!(line["label"], Value::Null, "{line}");
+            assert_eq!(
+                since(line),
+                [format!("User stated: {OTHER_WORDS}")],
+                "{line}"
+            );
+            assert_eq!(line["since"][0]["label"], Value::Null, "{line}");
+        }
+    }
+    provider.stop().expect("the daemon stops");
+}
+
+/// What came since is every record that the store took behind the saved revision, past the thirty-two of one answer, each
+/// once at its newest text, and not the one that the task used. Behind a linked correction of that one the task still
+/// prints what was stated ahead of it. Once the record is retired, which takes its pair, the task goes by the newest
+/// record that stood when it was stopped, prints what came behind that one and no record of its own. A task that saved no
+/// such pair, since its own record was the newest, says that nothing tells it. A task that stops at the first answer, one
+/// that goes by the pair that a `changed` names and one that saves its own pair alone fail here.
+#[test]
+fn what_came_since_is_told_to_the_end_and_behind_a_record_that_is_gone() {
+    let build = Build::new();
+    let data_root = build.data_root();
+    let mut provider = build.provider();
+    let root = provider.open(None).expect("the build starts").root;
+    let program = example("resumed_task");
+    let directory = project(&mut provider, &root, "kiln", true);
+    let used = put(&mut provider, "kiln", SUMMARY, None);
+    let state_file = |name: &str| build.scratch.path().join(name);
+    let [alone, beside] = ["alone", "beside"].map(state_file);
+    let task = Task {
+        program: &program,
+        principal: None,
+        state_file: &alone,
+        directory: &directory,
+        query: QUERY,
+        data_root: &data_root,
+    };
+    task.stopped_half_way();
+    put(&mut provider, "kiln", "the shelf holds nine tiles", None);
+    let behind = Task {
+        state_file: &beside,
+        ..task
+    };
+    behind.stopped_half_way();
+    let texts: Vec<String> = (0..40).map(|at| format!("note {at}")).collect();
+    let notes: Vec<Stored> = (texts.iter())
+        .map(|text| put(&mut provider, "kiln", text, None))
+        .collect();
+    let mut correct = |of: &Stored, summary: &str| {
+        let correct = Statement::Correct {
+            key: of.key.clone(),
+            revision: of.revision,
+            summary: summary.to_owned(),
+            rationale: RATIONALE.to_owned(),
+        };
+        let corrected = provider.seed(&correct).expect("the memory is corrected");
+        corrected.expect("a pair")
+    };
+    correct(&notes[5], "note 5 anew");
+    let Stored { key, revision } = correct(&used, CORRECTED);
+    let mut expected: Vec<&str> = vec!["the shelf holds nine tiles"];
+    expected.extend(
+        texts
+            .iter()
+            .map(String::as_str)
+            .filter(|text| *text != "note 5"),
+    );
+    expected.push("note 5 anew");
+    for task in [&task, &behind] {
+        let (code, printed, lines) = task.ended();
+        assert_eq!((code, lines), (0, said(&[CHANGED, CAME])));
+        assert_eq!(printed[0]["content"]["summary"], CORRECTED);
+        assert_eq!(since(&printed[0]), expected);
+    }
+
+    let retire = Statement::Retire { key, revision };
+    provider.seed(&retire).expect("the memory is retired");
+    let none = "the Find named no result";
+    let lines = said(&[FINDING_AGAIN, NOT_TOLD, none]);
+    assert_eq!(task.ended(), (1, vec![], lines));
+    let (code, printed, lines) = behind.ended();
+    assert_eq!((code, lines), (0, said(&[FINDING_AGAIN, CAME, none])));
+    assert_eq!(since(&printed[0]), expected[1..]);
+    let members = printed[0].as_object().expect("an object").keys();
+    assert!(members.eq(["since", "told"]), "{printed:?}");
+    assert_eq!(printed[0]["told"], "missing");
+    provider.stop().expect("the daemon stops");
+}
+
+/// Behind a scripted gateway: the first half reads the last pair of each list to an empty one, and its state holds the
+/// last. Of a list whose last record is gone the one ahead of it tells what came next, and a record that comes again is
+/// printed once, at its later place. Where each record of a list is gone, and where a later Read is not served, the task
+/// ends with 1 and prints no record, since a correction could stand unseen, and so where a record is told behind itself,
+/// which a task that reads on to an empty list alone never leaves. Of a gateway that tells nothing the task
+/// prints the record with no `since` and says so. A task that reads silence as an empty list fails at the last row.
+#[test]
+fn what_a_list_leaves_open_is_said_or_ends_the_task() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let program = example("resumed_task");
+    let telling = |line: String, pairs: &[(&str, u64)]| {
+        let pairs: Vec<Value> = (pairs.iter())
+            .map(|(key, revision)| json!({"key": key, "revision": revision}))
+            .collect();
+        let told = format!("\"since\":{}", json!(pairs));
+        line.replace("\"since\":[]", &told)
+    };
+    let state = scratch.path().join("state");
+    let first = [
+        bound("a"),
+        found(2, &["k"]),
+        telling(content(3, 1, None), &[("a", 1), ("b", 1)]),
+        telling(content(4, 1, None), &[("c", 4)]),
+        content(5, 4, None),
+    ];
+    let (end, sent) = run(PLAIN, (&program, &state), &first);
+    assert_eq!(end.0, 0, "{end:?}");
+    assert!(sent[3].contains(r#""key":"b","revision":1"#), "{sent:?}");
+    let saved = std::fs::read(&state).expect("the state file");
+    let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
+    assert_eq!(saved["newest"], json!({"key": "c", "revision": 4}));
+    // The last record went ahead of its Read: the newest one that stands is saved.
+    let missing = |id| answer(id, json!({"outcome": "missing"}));
+    let second = scratch.path().join("second");
+    let answers = [&first[..4], &[missing(5)]].concat();
+    let (end, _) = run(PLAIN, (&program, &second), &answers);
+    assert_eq!(end.0, 0, "{end:?}");
+    let saved = std::fs::read(&second).expect("the state file");
+    let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
+    assert_eq!(saved["newest"], json!({"key": "b", "revision": 1}));
+
+    let k = || telling(content(2, 1, None), &[("a", 1), ("b", 1)]);
+    let silent = content(2, 1, None).replace(",\"since\":[]", "");
+    assert!(!silent.contains("since"), "{silent}");
+    let record = |key: &str, revision| {
+        let mut record = used("content", key, revision);
+        record.as_object_mut().expect("an object").remove("since");
+        record
+    };
+    let with = |since: Vec<Value>| {
+        let mut line = record("k", 1);
+        line["since"] = since.into();
+        vec![line]
+    };
+    let gone = "what came since was gone by its Read";
+    let no_end = "what came since has no end";
+    let not_served = "the Read was not served; see the gateway's log";
+    let denied = answer(4, json!({"outcome": "denied"}));
+    #[rustfmt::skip]
+    let rows = [
+        (vec![k(), telling(content(3, 1, None), &[("b", 1), ("a", 2)]), missing(4), missing(5), content(6, 2, None)], 0, with(vec![record("a", 2)]), vec![CAME]),
+        (vec![k(), missing(3), missing(4)], 1, vec![], vec![gone]),
+        (vec![k(), content(3, 1, None), denied], 1, vec![], vec![not_served]),
+        (vec![k(), content(3, 1, None), telling(content(4, 1, None), &[("a", 1)]), content(5, 1, None)], 1, vec![], vec![no_end]),
+        (vec![silent], 0, vec![record("k", 1)], vec![NOT_TOLD]),
+    ];
+    for (answers, code, printed, lines) in rows {
+        let answers = [vec![bound("a")], answers].concat();
+        let (end, sent) = run(PLAIN, (&program, &state), &answers);
+        assert_eq!(end, (code, printed, said(&lines)), "{answers:?}");
+        assert_eq!(sent.len(), answers.len(), "{sent:?}");
+    }
 }

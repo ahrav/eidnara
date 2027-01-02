@@ -1402,7 +1402,11 @@ checkout's source; `cargo build -p portable-conformance --example reference_writ
 crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
 `eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's data root: `XDG_DATA_HOME`
 where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
-up to eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+up to eight times. Beside the record that its task used, the line that it prints holds `since`: each record that came
+into the memory behind it, whatever its words. A correction that nobody linked to that record stands among them and nothing
+says which one it is, so give your model the record and all of them together. That needs a gateway built from this
+checkout's source: behind an older one the line has no `since`, and `resumed_task` says on standard error that what came
+since is not told. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
@@ -1541,10 +1545,10 @@ it to a provider which records a bounded scan reads; the cases with a scan bound
 write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
-`fixtures_version_2_dir()` names that directory, and those of what version 3 adds, the source `host_references`, in
-`fixtures-version-3` beside it, which `fixtures_version_3_dir()` names; the crates at the tag `contract-release-1` hold neither. No contract
-release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
-commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
+`fixtures_version_2_dir()` names that directory, and those of what version 3 adds, the source `host_references` and the
+word `since`, in `fixtures-version-3` beside it, which `fixtures_version_3_dir()` names; the crates at the tag
+`contract-release-1` hold neither. No contract release names these cases yet: version 2 is a draft until one publishes
+it, and its cases are run on a build of the same commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
 start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
 `build`. Take the crates and the case files both at the release's tag. The second line that

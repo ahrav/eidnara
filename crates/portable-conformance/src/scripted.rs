@@ -35,17 +35,18 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
-    CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS, Scope, SourceReport, WorkForm,
-    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    choose_version, decode_request, expired, has_rules_of_2, query_terms, rank,
+    Addition, Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope,
+    CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody,
+    CaptureForm, CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
+    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES,
+    MAX_REVISION, MAX_SINCE, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES,
+    Malformed, MemoryContent, NAME_BYTES, OfferForm, Operation, Pair, Part, Provenance, PutForm,
+    RankEntry, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm,
+    SERVED_VERSIONS, SINCE, Scope, SourceReport, WorkForm, WorkOutcome, WorkResult, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_request, expired,
+    has_rules_of_2, query_terms, rank,
 };
 use serde_json::json;
 
@@ -116,6 +117,8 @@ struct Row {
     /// shifts no key, revision or answer of a binding. Workspaces mapped to one project share its memory, so the
     /// owner and not the workspace keeps two memories apart.
     written: u64,
+    /// Each revision of the row beside the number of the write that gave it, the first one first.
+    revisions: Vec<(u64, u64)>,
     memory: Memory,
     live: bool,
     /// The caution stated since the row's latest correction.
@@ -492,6 +495,41 @@ impl ScriptedProvider {
             .find(|row| row.key == key && row.visible_to(owner, binding.reader()))
     }
 
+    /// The rows that a Find of the binding can name in the source and whose latest write came behind the one that gave the
+    /// row of `key` this `revision`, or its first one where it never held it; `None` where the binding did not ask for
+    /// them or sees no such row.
+    fn since(
+        &self,
+        binding: &Binding,
+        ReadRequest {
+            source,
+            key,
+            revision,
+            ..
+        }: &ReadRequest,
+    ) -> Option<Vec<Pair>> {
+        let asks = Addition::Since.is_in(binding.version) && binding.lists(SINCE);
+        let asked = self.head(binding, source, key).filter(|_| asks)?;
+        let held = (asked.revisions.iter()).find(|(held, _)| held == revision);
+        let (_, written) = held.or(asked.revisions.first())?;
+        let now = now_ms();
+        let seen = |row: &&Row| {
+            let MemoryContent {
+                category, summary, ..
+            } = &row.memory.content;
+            row.visible_to(binding.reached(source), binding.reader())
+                && !expired(category, summary, now)
+        };
+        let rows = self.store.rows.iter().filter(seen);
+        let mut behind: Vec<&Row> = rows.filter(|row| row.written > *written).collect();
+        behind.sort_by_key(|row| row.written);
+        let pair = |row: &Row| Pair {
+            key: row.key.clone(),
+            revision: row.revision,
+        };
+        Some(behind.into_iter().take(MAX_SINCE).map(pair).collect())
+    }
+
     /// Applies a `write` whose pair, where it names one, is the head's, and stores what a `result` left as a `put` does. A
     /// `put` stores a row as a statement does, a
     /// `correct` states the category as well, and the author of either revision is the binding's principal.
@@ -545,6 +583,7 @@ impl ScriptedProvider {
         let row = self.row(key, revision)?;
         row.revision = corrected;
         row.written = written;
+        row.revisions.push((corrected, written));
         row.caution = None;
         Ok(row)
     }
@@ -562,6 +601,7 @@ impl ScriptedProvider {
             key: key.clone(),
             revision: FIRST_REVISION,
             written,
+            revisions: vec![(FIRST_REVISION, written)],
             memory,
             live: true,
             caution: None,
@@ -740,8 +780,12 @@ fn memory_capability() -> Capability {
 impl Binding {
     /// Whether the binding is of version 2 and its Bind's `operations` list the word.
     fn takes(&self, word: &str) -> bool {
-        let mut operations = self.request.operations.iter();
-        has_rules_of_2(self.version) && operations.any(|listed| listed == word)
+        has_rules_of_2(self.version) && self.lists(word)
+    }
+
+    /// Whether its Bind's `operations` list the word.
+    fn lists(&self, word: &str) -> bool {
+        (self.request.operations.iter()).any(|listed| listed == word)
     }
 
     /// Whether Bind's `sources` lists the source and no `end` named it.
@@ -1487,10 +1531,17 @@ impl Provider for ScriptedProvider {
         if outcome == ReadOutcome::Unavailable {
             self.waits_out(binding, request.deadline_ms);
         }
+        let told = matches!(
+            outcome,
+            ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }
+        );
+        let since = binding
+            .filter(|_| told)
+            .and_then(|it| self.since(it, request));
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
-            since: None,
+            since,
         })
     }
 

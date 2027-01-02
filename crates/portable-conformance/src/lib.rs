@@ -34,9 +34,9 @@
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
 //! left it. A `write` step can send an earlier one of `memory` that was `written` again ([`AgainCall`]), which is held to the
 //! first answer where its binding allows it and the store stands, or one that met a paused store, which that send settles.
-//! What this page says of version 2 holds for version 3, whose own cases are those of `host_references`. A `write` of that
-//! source states the host's own key and revision,
-//! and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
+//! What this page says of version 2 holds for version 3, whose own cases are those of `host_references` and one of the
+//! word `since`, in which a Read states what came behind its revision ([`ReadExpect`]). A `write` of `host_references`
+//! states the host's own key and revision, and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
 //! of that source to a pair that stands for its binding's workspace and principal, with no label and no provenance.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
 //! answers of it, which the provider's own stand-in writes ([`Provider::infer`]), or the word of an outcome in its place; a
@@ -193,8 +193,8 @@ pub fn fixtures_version_2_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures-version-2")
 }
 
-/// The directory of this crate's cases of what version 3 of the contract adds, the source `host_references`, which no
-/// release names yet. A case of [`fixtures_version_2_dir`] holds under version 3 too once its Binds offer that version.
+/// The directory of this crate's cases of what version 3 of the contract adds, the source `host_references` and the word
+/// `since`, which no release names yet. A case of [`fixtures_version_2_dir`] holds under version 3 too once its Binds offer that version.
 /// [`ScriptedProvider::with_write`] and the gateway of the same commit serve them.
 ///
 /// The path is `fixtures-version-3/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
