@@ -243,7 +243,7 @@ sessions, and a long session keeps working inside its context window where the h
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
   Eidnara changes. With `compaction.edits` set to `true` in your own file, the agent keeps `eidnara_reduce` where
   Eidnara makes no summary, and the harness's own compaction stays the one that summarizes. A marked output leaves the
-  request, with its call, at the first request behind a pause longer than `cache_ttl` (five minutes as shipped), once
+  request at the first request behind a pause longer than `cache_ttl` (five minutes as shipped), once
   it is no longer among the newest tagged pieces that `protected_tags` keeps (20 as shipped). A window that fills
   brings no cut there, since the harness's own compaction makes the room, unless a summary that Eidnara made of the
   session still stands: then a full window releases it too. The output of a step that was reasoning and tool calls
