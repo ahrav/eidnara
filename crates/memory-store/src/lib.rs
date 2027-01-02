@@ -9124,13 +9124,9 @@ impl MemoryStore {
                     Ok(input)
                 },
             )?;
-            for (name, cell) in [
-                ("erased_cut", erase_cut::Cell::Plain),
-                ("erased_cut_json", erase_cut::Cell::Json),
-                ("erased_cut_packed", erase_cut::Cell::Packed),
-            ] {
+            for (name, is_json) in [("erased_cut", false), ("erased_cut_json", true)] {
                 let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
-                conn.create_scalar_function(name, 2, flags, erase_cut::erased_cut(cell))?;
+                conn.create_scalar_function(name, 2, flags, erase_cut::erased_cut(is_json))?;
             }
             conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
             ConnectionProfile::apply(conn)

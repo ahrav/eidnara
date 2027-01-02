@@ -30484,25 +30484,29 @@ pub(crate) mod tests {
         ];
         let projection = project_messages(&req("rows", "cfg0", messages).messages).unwrap();
         let size = tokenizer::estimate_tokens(text) as i64;
-        let rows = [
-            ("same#0", "message", size),
-            ("edited#0", "message", size),
-            ("filled#0", "message", 0),
-            ("other#0", "tool_result", size),
-        ]
-        .map(|(block_id, kind, token_count)| {
-            Arc::new(TagRow {
-                tag_number: 1,
-                block_id: block_id.to_string(),
-                kind: kind.to_string(),
-                token_count,
-                created_at_ms: 0,
-                source_bytes: Vec::new(),
-            })
-        });
-        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
-        let newest = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 20);
-        assert_eq!(newest, HashSet::from(["same#0".to_string()]));
+        // Also where an operator's erase took the text and left its mark.
+        let erased = memory_store::erased_words::ERASED.as_bytes();
+        for source_bytes in [&b""[..], erased] {
+            let rows = [
+                ("same#0", "message", size),
+                ("edited#0", "message", size),
+                ("filled#0", "message", 0),
+                ("other#0", "tool_result", size),
+            ]
+            .map(|(block_id, kind, token_count)| {
+                Arc::new(TagRow {
+                    tag_number: 1,
+                    block_id: block_id.to_string(),
+                    kind: kind.to_string(),
+                    token_count,
+                    created_at_ms: 0,
+                    source_bytes: source_bytes.to_vec(),
+                })
+            });
+            let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+            let newest = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 20);
+            assert_eq!(newest, HashSet::from(["same#0".to_string()]));
+        }
     }
 
     /// What a pass makes of a message is stored in the message's place. Where the store has no room for it, as it is or with
