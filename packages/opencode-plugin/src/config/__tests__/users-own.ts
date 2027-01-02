@@ -272,7 +272,7 @@ export const readsOfReplacedFile = (load: Load, spyOn: typeof import("bun:test")
         }),
     );
 
-/** What a load says of a switch that a file turns off whose name is gone behind its open, as a save takes it aside. */
+/** What a load says of the switches of a file that turns one off and whose name is gone behind its open, as a save takes it aside. */
 export const readsOfVanishedFile = (load: Load, spyOn: typeof import("bun:test").spyOn) =>
     withProject(OWN, '{ "memory": { "auto_capture": false } }', (root, file) => {
         const opened = fs.fstatSync;
@@ -283,7 +283,9 @@ export const readsOfVanishedFile = (load: Load, spyOn: typeof import("bun:test")
             return stats;
         }) as typeof fs.fstatSync);
         try {
-            return load(root).config.memory.auto_capture;
+            const { config, admission } = load(root);
+            const { enabled, auto_capture } = config.memory;
+            return { enabled, auto_capture, admission: admission.status };
         } finally {
             mock.mockRestore();
         }

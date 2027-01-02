@@ -43,7 +43,11 @@ it("the look judges the very file that was read", () => {
 
 // Rejects a look at the name behind the read by which a file that was read counts as a missing one.
 it("a file whose name is gone behind its open keeps its no", () => {
-    expect(readsOfVanishedFile(load, spyOn)).toBe(false);
+    expect(readsOfVanishedFile(load, spyOn)).toEqual({
+        enabled: true,
+        auto_capture: false,
+        admission: "admitted",
+    });
 });
 
 // Rejects a load that clears who folds while it admits the configuration.

@@ -725,7 +725,8 @@ impl TierConfig {
             (ConfigKey::TerseTextCompressionEnabled, false),
             (ConfigKey::TerseTextCompressionMinChars, true),
         ] {
-            let fits = |it: &&Value| (is_length && it.is_u64()) || (!is_length && **it == false);
+            let fits =
+                |it: &&Value| is_length && it.as_u64() > Some(0) || !is_length && **it == false;
             if let Some(word) = tier.pointer(key.pointer()).filter(fits) {
                 key.put(&mut noes, word.clone());
             }
@@ -1716,6 +1717,7 @@ impl ConfigCache {
         // What counted of a file that others could write stands in for no refused one. It stays held for the save gap.
         let stands_in = |held: &&Admitted| project_rejections.is_empty() || !held.tier.is_anothers;
         let project_held = retained.as_ref().filter(stands_in).map(of);
+        let mut but = String::new();
         let mut admits = true;
         let (project, admitted_project) = if project_rejections.is_empty() {
             let (at, tier) = (self.loads, Arc::clone(&self.project));
@@ -1737,8 +1739,8 @@ impl ConfigCache {
             // What others could write stands in for nothing, and a refused file undoes no no of it.
             if let Some(held) = retained.as_ref().filter(|held| held.tier.is_anothers_no()) {
                 held.tier.keeps_noes_in(settings.get_or_insert_default());
-                let shown = &held.tier.shown;
-                key_warnings.push(format!("an earlier no of config file {shown} still holds"));
+                let noes = serde_json::json!(held.tier.value);
+                but = format!(", but for its earlier no {noes}");
             }
             (settings, retained)
         };
@@ -1851,11 +1853,12 @@ impl ConfigCache {
             if rejections.is_empty() {
                 continue;
             }
+            let but = if name == "project" { &*but } else { "" };
             clauses.push(match (whole, &held) {
                 (false, _) if document.is_none() => {
-                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults")
+                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults{but}")
                 }
-                (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
+                (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks{but}"),
                 _ if unread => {
                     format!("the last admitted document of the {name} tier stays in effect, and no whole version of {file} is held, so a portable binding made under this configuration reaches no memory until it ends")
                 }
@@ -15132,6 +15135,13 @@ mod users_own {
                 on,
                 (true, 2000),
             ),
+            (
+                r#"{ "memory": { "auto_capture": false }, "memory_reviewer": { "enabled": false } }"#.to_owned(),
+                refused(r#", "memory": false"#),
+                off,
+                (true, 900),
+            ),
+            (text(r#""min_chars": 0"#), refused(""), on, (true, 900)),
             ("{}".to_owned(), refused(""), on, (true, 900)),
         ] {
             let (home, project) = (home_with(user), Project::new());
@@ -15146,14 +15156,20 @@ mod users_own {
                 assert!(config.temporal_awareness, "{row}");
                 let it = &config.terse_text_compression;
                 assert_eq!((it.enabled, it.min_size), shortening, "{row}");
-                let told = warnings
-                    .iter()
-                    .any(|line| line.starts_with("an earlier no of"));
-                // Another form than that of a no is held as none.
-                let holds = !["{}", r#": 1 }"#, r#": true }"#, r#""min_chars": false"#]
+                // The line says what holds: each word of the earlier file that is a no or a length, and no other.
+                let told = (warnings.iter()).find_map(|line| line.split_once("but for its earlier no "));
+                let mut words: Value = serde_json::from_str(&shared).unwrap();
+                words.as_object_mut().unwrap().remove("temporal_awareness");
+                let is_none = ["{}", r#": 1 }"#, r#": true }"#, r#""min_chars": false"#, r#": 0 }"#]
                     .iter()
                     .any(|none| shared.contains(none));
-                assert_eq!(told, holds, "{row}");
+                let told = told.map(|(line, noes)| {
+                    assert!(line.contains("of the project tier is held"), "{row}");
+                    let mut noes = serde_json::Deserializer::from_str(noes).into_iter::<Value>();
+                    noes.next().unwrap().unwrap()
+                });
+                let expected = (!is_none).then_some(words);
+                assert_eq!(told, expected, "{row}");
             };
             place(&project.path(), &shared, OPEN_ROOT);
             load_of(&project);
@@ -15177,7 +15193,11 @@ mod users_own {
                 "{row}"
             );
             place(&project.path(), &refused(""), OWN);
-            assert_eq!(switches(&load_of(&project).0), on, "{row}");
+            let (config, warnings) = load_of(&project);
+            assert_eq!(switches(&config), on, "{row}");
+            let it = &config.terse_text_compression;
+            assert_eq!((it.enabled, it.min_size), (true, 900), "{row}");
+            assert!(!warnings.iter().any(|line| line.contains("earlier no")), "{row}");
         }
     }
 
@@ -15202,10 +15222,18 @@ mod users_own {
             let (_, warnings) = ConfigCache::load_for_project(&cache, &*read, &project.path());
             assert_eq!(warnings.iter().any(|line| line.contains(&key)), at == 0);
         }
-        let cache = cache.lock().unwrap();
-        assert_eq!(cache.admitted_projects.len(), ADMITTED_PROJECT_CAPACITY + 1);
-        let (root, held) = &cache.admitted_projects[0];
-        assert_eq!(*root, projects[0].path());
+        let locked = cache.lock().unwrap();
+        assert_eq!(
+            locked.admitted_projects.len(),
+            ADMITTED_PROJECT_CAPACITY + 1
+        );
+        let (root, held) = &locked.admitted_projects[0];
+        assert_eq!(*root, fs::canonicalize(projects[0].path()).unwrap());
         assert!(!format!("{:?}", held.tier).contains(&key));
+        drop(locked);
+        // The no still holds while a save has its file aside.
+        fs::remove_file(projects[0].path().join(".eidnara/eidnara.jsonc")).unwrap();
+        let (config, _) = ConfigCache::load_for_project(&cache, &*read, &projects[0].path());
+        assert!(!config.memory_enabled && config.opt_out_missing);
     }
 }
