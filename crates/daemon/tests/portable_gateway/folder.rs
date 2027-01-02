@@ -265,7 +265,7 @@ async fn a_folder_that_came_to_lead_elsewhere_is_refused() {
         workspace: "any".to_owned(),
         directory: Some(link.to_str().unwrap().to_owned()),
     };
-    let archive = MemoryOrder {
+    let mut archive = MemoryOrder {
         act: MemoryAct::Archive,
         workspace: "any".to_owned(),
         directory: show.directory.clone(),
@@ -291,8 +291,11 @@ async fn a_folder_that_came_to_lead_elsewhere_is_refused() {
     assert!(show.send(&daemon.config()).await.is_ok());
     let refused = show.send(&config).await.err();
     assert_eq!(refused.as_deref(), Some("directory_unresolved"));
-    let refused = archive.send(&config).await.err().unwrap();
-    assert!(refused.contains("directory_unresolved"), "{refused}");
+    for directory in [&link, &other] {
+        archive.directory = directory.to_str().map(str::to_owned);
+        let refused = archive.send(&config).await.err().unwrap();
+        assert!(refused.contains("directory_unresolved"), "{refused}");
+    }
 
     std::fs::create_dir(other.join("src")).unwrap();
     std::fs::rename(&folder, folder.with_file_name("moved")).unwrap();
