@@ -2071,17 +2071,24 @@ says so.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
-- In a store that this build alone wrote, a page of a version 2 Find that searches both a workspace's shared records
-  and records kept for the binding's principal can pass over entries of the whole store, in place of the release 1
-  rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
-  can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
-  roughly how many entries the store holds and that others were written, and neither whose they are nor what they
-  hold. A Find for a principal for whom no such record was ever written, and one under version 1, scans as the section
-  above states, but for one case. Where records of their own were ever written for more than 511 principals of one
-  workspace, or for two or more and no shared record ever was, a page of such a Find too can pass over entries of the
-  whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
-  above says, that records of their own were written for principals of that workspace, and neither for which principals
-  nor what the records hold.
+- In a store that this build alone wrote, a page of a version 2 Find on a binding whose principal holds records of its
+  own, a reference of `host_references` among them, tests the text of the workspace's shared records and of that
+  principal's own records, counts those records alone, and passes over no record of another workspace or of another
+  principal. Beside those records a page reads two things that others wrote, and no text of either: the short entries
+  of the scopes of its own workspace, which are one for its shared records and one for each principal that holds
+  records of its own, and the index entries of one commit, the newest at or before the page's position, whoever wrote
+  it. So a Find's time can grow with the number of those principals and with the size of that one commit. A Find for
+  a principal for whom no such record was ever written, and one under version 1, scans as the section above states,
+  with the same two reads. Where more than 512 scopes may name the binding's project or hold no project term, the
+  build keeps no list of them, as the section above states; a workspace's shared records, once one was ever written,
+  are one such scope, and each of its principals with records of its own is one. Each page of a Find of that
+  workspace then reads short entries of every scope that the store holds, so its time can grow with the number of
+  scopes, and it passes over no record of another all the same. In a store written otherwise a page steps over the
+  records of every workspace, and reads no text of another's, in two cases: where three or more scopes can name the
+  binding's project for the binding, in place of the second such scope of the section above; and where it finds a record
+  out of the order of its commits. A Find's time can then grow with the whole store. Where its time grows with what
+  others wrote, a caller may tell from it roughly how many such principals, scopes or records there are, and neither
+  whose they are nor what they hold.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
@@ -2232,6 +2239,8 @@ says so.
 - Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.
+- A Read whose first lookup shows that there is no record, no live head, or a head hidden on explicit search sends the
+  daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
 - The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
   memory that the product captured as work in progress of the user's own and that a later statement of the user ended
