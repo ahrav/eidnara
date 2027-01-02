@@ -1326,9 +1326,23 @@ fn help_exits_0_with_the_usage_in_lines() {
     let delete = "
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
+      (takes what is kept for one person too, whoever that is, though show and export tell of it only where
+       a --principal names that person)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace show --workspace <id> [--directory <dir>] [--principal <name>]...
+      (prints how many memories one workspace holds and how many of them are kept for one person; a memory
+       kept for one person is counted only where a --principal names that person, and a delete takes it all
+       the same)
+      (writes nothing)
 ";
     assert!(usage.contains(delete), "{usage}");
+    let export = "
+  workspace export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]...
+      (writes one archived workspace's memories to a file with their keys and revisions; a memory kept for
+       one person is carried only where a --principal names that person, and a delete takes it all the same)
+      (changes nothing in the store)
+";
+    assert!(usage.contains(export), "{usage}");
     let archive = "
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
@@ -1386,7 +1400,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>]..., archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file> [--principal <name>]..., or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

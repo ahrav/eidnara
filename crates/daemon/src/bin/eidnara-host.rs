@@ -1468,8 +1468,8 @@ usage: eidnara-host <command>
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
-      (takes what is kept for one person too, whoever that is, though show and export tell of it only under
-       --principal)
+      (takes what is kept for one person too, whoever that is, though show and export tell of it only where
+       a --principal names that person)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
   workspace show --workspace <id> [--directory <dir>] [--principal <name>]...
       (prints how many memories one workspace holds and how many of them are kept for one person; a memory
