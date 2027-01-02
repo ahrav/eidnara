@@ -57,3 +57,13 @@ end.
 - `judged/cut-shipped.md` and its archive: five cells of the cut under the shipped settings (`CS-*`). Their lines
   carry the reading's mark for an output that stands beside its request; under these settings that is as the README
   says until the first rewrite, so the cells are read by their sequence, as the request on the cut does.
+
+## The second prototype
+
+- `crates/daemon/src/transform.rs`, 87 lines (`requested_cuts_not_in_force` and its call in `apply_once`): with
+  `EIDNARA_H720_CUTS` in the daemon's environment a cut is queued again where the window shows the agent's request
+  for it and no cut of that target is frozen or queued. The driver sets the variable for the daemon where
+  `H720_CUTS=1` stands in front of its line.
+- `judged/cut-requeue.md` (the 39 cells of the cut), `judged/fold-requeue.md` (the 80 cells of the fold) and the
+  archive `records/cut-shipped-requeue.tar.xz` (the five cells under the shipped settings) are its runs;
+  `timing-cuts.txt` is its clock.

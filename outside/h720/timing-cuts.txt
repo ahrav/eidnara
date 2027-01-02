@@ -1,0 +1,8 @@
+tipA Z-timing-plain          n 100  median 60.24 ms  mean 60.58 ms  p10 56.69  p90 64.96
+tipA Z-timing-cut            n 100  median 86.27 ms  mean 88.00 ms  p10 78.05  p90 94.11
+cuts Z-timing-plain          n 100  median 59.92 ms  mean 60.60 ms  p10 56.79  p90 64.83
+cuts Z-timing-cut            n 100  median 85.39 ms  mean 87.01 ms  p10 77.03  p90 94.18
+tipB Z-timing-plain          n 100  median 60.37 ms  mean 60.57 ms  p10 57.22  p90 64.38
+tipB Z-timing-cut            n 100  median 84.87 ms  mean 86.65 ms  p10 76.90  p90 94.00
+cutsB Z-timing-plain         n 100  median 60.50 ms  mean 60.63 ms  p10 57.56  p90 64.08
+cutsB Z-timing-cut           n 100  median 84.65 ms  mean 86.89 ms  p10 78.16  p90 91.68

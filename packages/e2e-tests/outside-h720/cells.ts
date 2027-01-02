@@ -263,4 +263,9 @@ const shippedCells: Cell[] = [
     { name: "CS-second-deep", stored: 20_000, cut: true, shipped: true, steps: [...shippedLead, { op: "second", steps: [{ op: "tree", n: 41 }, T(401), T(403)] }, T(301, FULL), settle, T(303), settle, T(305), T(307), reopen, T(309)] },
 ];
 
-export const CELLS: Cell[] = [...cuts, ...matrix, ...cutCells, ...shippedCells];
+// For the clock alone: twenty quiet turns behind a cut, with the agent's request for it in every window.
+const clockCells: Cell[] = [
+    { name: "Z-timing-cut", stored: 20_000, cut: true, steps: [READ, ASK, ...quietTurns(85, 20)] },
+];
+
+export const CELLS: Cell[] = [...cuts, ...matrix, ...cutCells, ...shippedCells, ...clockCells];

@@ -1,0 +1,11 @@
+history-edits-pi, variable unset: exit 0  5 pass  1 skip  0 fail 
+history-edits-pi, variable set: exit 0  5 pass  1 skip  0 fail 
+rust-eidnara-reduce-roundtrip, variable unset: exit 0  1 pass  0 fail 
+rust-eidnara-reduce-roundtrip, variable set: exit 0  1 pass  0 fail 
+history-edits-opencode, variable unset: exit 0  5 pass  0 fail 
+history-edits-opencode, variable set: exit 0  5 pass  0 fail 
+pi-rust-eviction, variable unset: exit 0  8 pass  0 fail 
+pi-rust-eviction, variable set: exit 0  8 pass  0 fail 
+pi-rust-folding, variable unset: exit 0  19 pass  1 skip  0 fail 
+pi-rust-folding, variable set: exit 0  19 pass  1 skip  0 fail 
+Sat Jan  2 15:34:49 UTC 2027

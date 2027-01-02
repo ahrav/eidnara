@@ -77,6 +77,8 @@ async function runCell(cell: Cell): Promise<void> {
         dataDir,
         fixtureBin,
         startTimeoutMs: 120_000,
+        // The daemon's half of the seat's second prototype: cuts go by the requests that the window shows.
+        ...(process.env.H720_CUTS ? { daemonEnv: { EIDNARA_H720_CUTS: "1" } } : {}),
         ...(cell.cut
             ? { daemonConfig: { history_summarizer: { module_model: "fixture/deterministic" }, memory: { auto_capture: false }, ...cutConfig } }
             : {}),
