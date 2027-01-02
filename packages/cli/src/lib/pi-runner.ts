@@ -174,7 +174,7 @@ function noteUnfit(directory: string, pi: UsersPi, manifest: typeof filesOf): vo
 }
 
 /** The version of the Node.js at `program`, as a session under it reads it. */
-function versionOf(program: string): string {
+export function versionOf(program: string): string {
     const asked = ["-p", "process.versions.node"];
     const limits = { encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" } as const;
     return spawnSync(program, asked, limits).stdout?.trim() ?? "";

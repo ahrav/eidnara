@@ -3,10 +3,13 @@
 # store or the keys that it holds.
 #
 #   sh own-user.sh install <login> [<folder outside the home with projects> ...]
+#   sh own-user.sh models <login> < <the file of 'eidnara daemon start-file'>
+#   sh own-user.sh models <login> lay
 #   sh own-user.sh remove <login>
 #
 # Root runs it from the unpacked package, in a directory that root alone can change: the daemon's program is copied from
-# there. `install` once more updates the program. Each of the two says what it has done and what is left for the login.
+# there. `install` once more updates the program. Each says what it has done and what is left for the login. `models` takes
+# the login's keys, harnesses and addresses for summaries: it shows them first, and lays what it has shown when it is told.
 set -eu
 umask 022
 
@@ -16,7 +19,8 @@ fail() {
 }
 
 [ "$(id -u)" = 0 ] || fail "only root can do this"
-[ $# -ge 2 ] || fail "usage: own-user.sh install|remove <login> [<folder> ...]"
+usage="usage: own-user.sh install <login> [<folder> ...], models <login> [lay], or remove <login>"
+[ $# -ge 2 ] || fail "$usage"
 act=$1
 login=$2
 shift 2
@@ -38,6 +42,8 @@ programs=/usr/local/lib/$name
 data=/var/lib/$name
 run=/run/$name
 units=/etc/systemd/system
+# The daemon gets this file at its start and cannot read it later. What else an administrator puts there stays.
+settings=/etc/eidnara/$login.json
 theirs=$home/.local/share/eidnara
 
 # In the home only the login itself reads and writes: root would follow a link that a command of the login put there.
@@ -77,22 +83,42 @@ copy_store() {
     "$3" rm -rf "$coming"
 }
 
+[ "$act" = install ] || [ -e "$units/$name.service" ] || fail "$login has no daemon with a user of its own"
+if [ "$act" = models ]; then
+    # A command of the login can change its file at any time, so what root lays is the copy that root has seen.
+    case $* in
+        "")
+            "$programs/package/payload/bin/eidnara-host" start-file "$settings" "$settings.new"
+            echo "Nothing is laid yet. Look at each address, proxy and path above, then: sh own-user.sh models $login lay"
+            ;;
+        lay)
+            [ -e "$settings.new" ] || fail "nothing was shown: give the login's file first"
+            cp -p "$settings" "$settings.before"
+            mv "$settings.new" "$settings"
+            systemctl restart "$name.service" ||
+                fail "the daemon does not start with it: see journalctl -u $name. $settings.before is the file of before"
+            echo "The daemon of $login runs with it. $settings.before is the file of before."
+            ;;
+        *) fail "$usage" ;;
+    esac
+    exit 0
+fi
 if [ "$act" = remove ]; then
     [ $# = 0 ] || fail "remove takes a login alone"
-    [ -e "$units/$name.service" ] || fail "$login has no daemon with a user of its own"
     ! has_store as_login "$(dirname "$theirs")" || fail "$theirs holds a store already: move it away first"
     systemctl disable --now "$name.service" "$name-view.service"
     copy_store as_daemon "$data" as_login "$(dirname "$theirs")"
     # Out of the way of a later `install`, which takes the store that the login has by then.
     kept=$data/eidnara.$(date +%Y%m%d%H%M%S)
     as_daemon mv "$data/eidnara" "$kept"
-    rm -rf "${units:?}/$name.service" "${units:?}/$name-view.service" "${programs:?}" "/etc/eidnara/${login:?}.json"
+    rm -rf "${units:?}/$name.service" "${units:?}/$name-view.service" "${programs:?}"
+    rm -f "${settings:?}" "$settings.new" "$settings.before"
     systemctl daemon-reload
     echo "The store is back at $theirs. $kept still holds it: once you have seen the one, delete the other."
     echo "Left for $login: take host.connection_file out of the settings, and open the harness."
     exit 0
 fi
-[ "$act" = install ] || fail "usage: own-user.sh install|remove <login> [<folder> ...]"
+[ "$act" = install ] || fail "$usage"
 
 command -v systemctl >/dev/null || fail "this needs systemd"
 digest=$(head -c -1 "$package/payload-manifest.json" | sha256sum | cut -d ' ' -f 1)
@@ -132,8 +158,8 @@ for folder in "$home" "$@"; do
 done
 
 person="{\"uid\":$uid,\"door\":\"$run/eidnara/run\",\"homes\":[$homes]}"
-# The daemon gets this file at its start and cannot read it later. What else an administrator puts there stays.
-settings=/etc/eidnara/$login.json
+# What was shown ahead of this can have another person in it.
+rm -f "$settings.new"
 [ -e "$settings" ] || (umask 077 && echo '{"schema":2,"person":{}}' >"$settings")
 sed -i "s|\"person\": *{[^}]*}|\"person\":$person|" "$settings"
 grep -qF "$person" "$settings" || fail "$settings names no person: give it the member \"person\":$person"

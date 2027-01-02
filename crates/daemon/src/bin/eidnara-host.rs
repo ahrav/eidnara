@@ -41,6 +41,8 @@ mod network;
 mod serve;
 #[path = "eidnara_host/spawn.rs"]
 mod spawn;
+#[path = "eidnara_host/start_file.rs"]
+mod start_file;
 #[cfg(target_os = "linux")]
 #[path = "eidnara_host/view.rs"]
 mod view;
@@ -428,6 +430,11 @@ enum Command {
     InstallSearchAdmission {
         manifest: PathBuf,
         campaign: PathBuf,
+    },
+    /// Shows root what a login's file changes in the start of a daemon under a user of its own.
+    StartFile {
+        laid: PathBuf,
+        new: PathBuf,
     },
     /// Makes the view of a person's home for a daemon under a user of its own.
     #[cfg(target_os = "linux")]
@@ -1437,6 +1444,9 @@ usage: eidnara-host <command>
   input-lock-digest
   build-profile
   install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  start-file <laid> <new>
+      (for root: shows what a login's file, on standard input, changes in the start that is laid, and writes
+       the start that it becomes; `eidnara daemon start-file` writes the login's file)
   view <home> <place> <person's uid>:<gid> <daemon's uid>:<gid>
       (Linux, for root: mounts the home at the place as a daemon under a user of its own has to have it)
   search <status|rebuild|disable>
@@ -1591,6 +1601,13 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .filter(|paths| !paths.iter().any(asks_help))
             .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
+    }
+    if first == "start-file" {
+        let [laid, new] = iter.as_slice() else {
+            return Err("start-file takes the file that is laid and the one to write".to_owned());
+        };
+        let (laid, new) = (laid.into(), new.into());
+        return Ok(Command::StartFile { laid, new });
     }
     #[cfg(target_os = "linux")]
     if first == "view" {
@@ -4118,6 +4135,26 @@ fn real_main() -> i32 {
             }
         }
         Command::Stop => emit(cmd_stop()),
+        Command::StartFile { laid, new } => {
+            match start_file::show(std::io::stdin().lock(), &laid, &new) {
+                Ok(lines) => {
+                    let mut out = lines.join("\n");
+                    if lines.is_empty() {
+                        out.push_str("nothing changes");
+                    }
+                    let mut stdout = std::io::stdout().lock();
+                    i32::from(
+                        writeln!(stdout, "{out}")
+                            .and_then(|()| stdout.flush())
+                            .is_err(),
+                    )
+                }
+                Err(why) => {
+                    bounded_line(why);
+                    1
+                }
+            }
+        }
         #[cfg(target_os = "linux")]
         Command::View(view) => match view.make() {
             Ok(()) => 0,

@@ -537,6 +537,14 @@
             ]
         },
         {
+            "path": "tests/summary-at-the-door.test.ts",
+            "tier": "pi-rust",
+            "rationale": "behind the door of a daemon under a user of its own, which EIDNARA_E2E_DOOR names, a long session of the Pi on PATH is folded: the login writes its keys, its harness and its addresses with eidnara daemon start-file, the command in EIDNARA_E2E_LAY has root show and lay them, and the daemon's own copy of Pi then answers the history summarizer at the scripted Bedrock peer; the file skips where either variable is unset",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/start-directory-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi started in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",

@@ -3535,6 +3535,16 @@ serve versions 1 and 2 already.
     and Linux 5.12, and that the person deletes the old store. Evidence:
     `crates/daemon/tests/user_view.rs#a_view_is_sealed_and_gives_the_persons_files_to_the_daemon_alone`, and
     `packages/e2e-tests/tests/key-in-reach.test.ts` behind the script, in the job of the built payload.
+  - **Root lays what a daemon under a user of its own needs for a model call, by a file that the login writes (#1324).**
+    The unit hands the daemon its start on standard input already, so neither the wire nor the daemon changes. The login
+    knows its keys, its harness and its addresses, and root does not. A command of the agent can write that file too, so
+    root sees every value that it changes but those of keys, and lays the copy that it has seen and not the file, which
+    can change in between. No session brings keys through the door, since a person's command would then say what the
+    daemon calls. The program `eidnara-host` reads and compares the file, by the same rules as a start: a shell script has
+    no safe way to read JSON that somebody else wrote. The harness can come from the login's home, since the daemon takes
+    a copy only where each file has the sum that the release lists. The price is two steps again for each new key.
+    Evidence: `crates/daemon/src/bin/eidnara_host/start_file.rs#root_sees_every_change_and_the_name_of_a_key_alone` and
+    `packages/e2e-tests/tests/summary-at-the-door.test.ts`.
 
 ### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
 

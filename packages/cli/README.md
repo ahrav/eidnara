@@ -14,7 +14,7 @@ eidnara setup                # interactive setup; add --dry-run to preview
 eidnara doctor               # check configuration
 eidnara doctor --force       # repair configuration conflicts
 eidnara doctor --issue       # write a report for a public issue
-eidnara daemon <action>      # start | stop | restart | status | doctor
+eidnara daemon <action>      # start | stop | restart | status | doctor | start-file
 eidnara review <action>      # list | show <causal-identity> | outcome <decision-object-id> | status
 eidnara projects [--json]    # show projects of the data root, their stored counts and what waits; count the projects not shown
 eidnara --version

@@ -82,7 +82,7 @@ const defaultDependencies: DaemonCommandDependencies = {
 };
 
 function usage(): string {
-    return "Usage: eidnara daemon <start|stop|restart|status|doctor> [--json]";
+    return "Usage: eidnara daemon <start|stop|restart|status|doctor> [--json], or eidnara daemon start-file";
 }
 
 function parseArgs(args: string[]): { action: LifecycleCommand; json: boolean } | null {

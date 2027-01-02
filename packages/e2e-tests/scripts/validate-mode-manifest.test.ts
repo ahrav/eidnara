@@ -63,6 +63,7 @@ describe("mode manifest validator", () => {
             "tests/standing-rules-older-store.test.ts",
             "tests/named-session-pi.test.ts",
             "tests/standing-rules-pi.test.ts",
+            "tests/summary-at-the-door.test.ts",
             "tests/start-directory-pi.test.ts",
             "tests/statement-roads-pi.test.ts",
             "tests/two-people-pi.test.ts",

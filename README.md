@@ -613,7 +613,7 @@ do hangs on the user that the daemon runs as:
 | The daemon runs as | A command that the agent runs | Long sessions |
 | --- | --- | --- |
 | **you**, as each install of this page sets it up | can read the daemon's key and its store. With the key it can ask for and change every memory under that data home, whoever's it is, and stop the daemon. | are summarized, as this page says |
-| **a user of its own**, which serves you alone | can ask Eidnara what you can ask and nothing more: the daemon's store, the provider keys that it holds and every other person's memory belong to another user. | **get no summary yet**: the copy of your harness and the provider keys that one needs reach such a daemon by no road that this page gives |
+| **a user of its own**, which serves you alone | can ask Eidnara what you can ask and nothing more: the daemon's store, the provider keys that it holds and every other person's memory belong to another user. | are summarized once root has laid your keys and your harness there, as [the steps below](#summaries-under-such-a-user) say. Until then they get no summary |
 
 In the second setup the daemon has no key that could be read. It asks the kernel which user is at the other end of each
 connection. What you can ask there is what your sessions ask: a command of the agent can still read all of your own
@@ -667,6 +667,28 @@ is one person's for good: it starts on none that has the memory of another accou
   is a link turns memory off for its project, also where the link leads to nothing, unless the daemon has read a file in
   its place since its start: then it goes on by what that one said. Your own settings file has to be a file, a guidance
   file that it names has to lie in your home, and a Git repository that keeps a part of itself elsewhere counts as none.
+
+#### Summaries under such a user
+
+A summary needs a copy of your harness, the key of the model's provider, and your proxy and addresses. No session hands
+them to such a daemon, so you write them down and root lays them:
+
+```bash
+# You, in the shell in which your harness runs:
+(umask 077; eidnara daemon start-file > ~/start.json)
+# Root, twice: the first shows what the file changes, and the second lays what the first has shown.
+sh /root/eidnara/package/own-user.sh models ann < /home/ann/start.json
+sh /root/eidnara/package/own-user.sh models ann lay
+```
+
+**Root looks at each address, each proxy and each certificate file in that list before the second:** the text of your
+sessions goes there, and a command of the agent can write this file as well as you can. They are shown whole, and a key
+by its name alone. A file that names a person is refused. Delete `~/start.json` then. The model is the one that
+`history_summarizer.model` names in your own settings file, and the daemon summarizes a session only where your harness has
+the same key and calls the same address. After a change of a key, do the three again.
+
+This keeps the key out of no place where it is today: your harness has it in its environment, and the shell of the agent
+inherits it from there.
 
 ## Install
 

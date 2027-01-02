@@ -11,6 +11,10 @@ export interface CliDispatchDependencies {
 
 const defaultDependencies: CliDispatchDependencies = {
     runDaemon: async (args) => {
+        if (args.length === 1 && args[0] === "start-file") {
+            const { runStartFile } = await import("./commands/start-file");
+            return runStartFile();
+        }
         const { runDaemonCommand } = await import("./commands/daemon");
         return runDaemonCommand(args);
     },
@@ -53,6 +57,7 @@ export function usageText(): string {
         "    daemon restart   Restart the managed eidnara-host as one transaction",
         "    daemon status    Show lifecycle and readiness state without mutation",
         "    daemon doctor    Run read-only lifecycle diagnostics",
+        "    daemon start-file  Write what a daemon under a user of its own needs for summaries, for root",
         "    review list      List completed MemoryReviewer outcomes for a project",
         "    review show      Show the proposal a completed outcome selected",
         "    review outcome   Show a decision's unretired serves and the serves disputed after",

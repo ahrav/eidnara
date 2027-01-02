@@ -1427,6 +1427,14 @@ jobs:
             --cwd packages/e2e-tests --timeout 600000 \
             ./tests/key-in-reach.test.ts 2>&1 | tee "$log"
           test "$(grep -c '^(pass) .* under another user' "$log")" = 24
+          # The pinned Pi folds a long session there once root has laid the
+          # login's keys, which are made up, and its addresses.
+          own="sudo sh /root/eidnara/package/own-user.sh models $USER"
+          PATH="$PATH:$RUNNER_TEMP/pi/bin" TMPDIR="$projects" \
+            EIDNARA_E2E_DOOR="$door" EIDNARA_E2E_LAY="$own && $own lay" \
+            bun test --cwd packages/e2e-tests --timeout 600000 \
+            ./tests/summary-at-the-door.test.ts 2>&1 | tee "$log"
+          grep -q '^(pass) a long session of Pi at the door' "$log"
           sudo sh /root/eidnara/package/own-user.sh remove "$USER"
 
       - name: Rust-mode E2E on the fixture
