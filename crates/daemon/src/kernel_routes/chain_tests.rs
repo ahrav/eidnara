@@ -2315,3 +2315,21 @@ fn a_retired_head_whose_id_the_redactor_flags_has_no_caution() {
     };
     assert_eq!(fixture.lookup(&[FLAGGED], 4, PLENTY), [retired]);
 }
+
+/// The count is of links and not of revisions: a record written at revision 5 and corrected at revisions 40 and 41
+/// stands two corrections past its first version, looked up by its first id and by its head.
+#[test]
+fn the_hops_of_a_head_count_its_links_and_not_its_revisions() {
+    let fixture = Fixture::new();
+    fixture.insert("h0", 5, &fixture.scope_a);
+    fixture.correct("h0", "h1", 40, &fixture.scope_a);
+    fixture.correct("h1", "h2", 41, &fixture.scope_a);
+    let entry = resolved("h0", "h2", "h0", 41, 2);
+    for id in ["h0", "h2"] {
+        assert_eq!(
+            fixture.lookup(&[id], 4, PLENTY),
+            std::slice::from_ref(&entry),
+            "{id}"
+        );
+    }
+}

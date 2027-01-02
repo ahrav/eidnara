@@ -556,8 +556,9 @@ pub(crate) enum Chain {
         /// which the head's row must then hold.
         head_revision: i64,
         /// The corrections on the way from the record's first version, at `head_first_id`, to its head, as the lookup's
-        /// walk back from the head counted them. An entry that names none is no answer of the lookup: a gateway binds a
-        /// daemon of its own build alone, which names the count in every resolved entry.
+        /// walk back from the head counted them. An entry that names none is no answer of the lookup: Bind takes a
+        /// daemon whose wire document is the gateway's own, and that document names the count in every resolved entry.
+        /// Bind does not compare the builds: a gateway of that document with no guard in its `write` binds as well.
         head_hops: u64,
         head_live: bool,
         /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which
@@ -576,6 +577,26 @@ pub(crate) enum Chain {
     /// `unavailable`, since no answer reads it as proof that a record is gone.
     #[serde(other)]
     Unknown,
+}
+
+/// The hops that one walk of the daemon's lookup takes at most (Section 7.12 of `docs/host-wire-protocol.md`).
+const WALK_HOPS: u64 = 65_536;
+
+impl Chain {
+    /// Whether a resolved entry's count can stand beside its own ids and the walk's bound: 0 exactly where the head is
+    /// its own first id, and no more than a walk takes. An entry that fails it is no answer of the lookup. It holds no
+    /// more of the count: a wrong one that fits the ids and the bound passes.
+    fn counts_its_way(&self) -> bool {
+        match self {
+            Self::Resolved {
+                head_id,
+                head_first_id,
+                head_hops,
+                ..
+            } => (*head_hops == 0) == (head_id == head_first_id) && *head_hops <= WALK_HOPS,
+            _ => true,
+        }
+    }
 }
 
 /// A caution decodes from a JSON string, and a `null` reads as an absent member does, as no caution. The wire document
@@ -1871,7 +1892,8 @@ async fn keys<D: Daemon>(
 type Confirmed = (Vec<Keyed>, Option<Gap>, u64);
 
 /// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
-/// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
+/// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id, each with a
+/// count that can stand beside its own ids ([`Chain::counts_its_way`]).
 pub(crate) async fn lookup<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -1884,7 +1906,10 @@ pub(crate) async fn lookup<D: Daemon>(
     }
     let answer = daemon.chain(source.route, ids, left).await;
     let chains = decoded(budget, source.is_own, answer, |answer: &Chains| {
-        answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
+        let is_whole = answer.chains.len() == ids.len();
+        answer.state.kind == AVAILABLE
+            && is_whole
+            && answer.chains.iter().all(Chain::counts_its_way)
     })?;
     Ok(chains.map(|answer| answer.chains))
 }

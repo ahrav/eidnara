@@ -171,6 +171,9 @@ fn is_of_capture(lineage: &str) -> bool {
 /// shorter or longer, which the count does not see. The bound is the count that release 1 promises to follow. The
 /// lookup's walk ends a little later, at 65,536 hops, and a record that is corrected past that is read, found,
 /// corrected and retired by nobody.
+///
+/// The guard is of hops alone. The lookup has a second bound, its total of rows, which a record that very many records
+/// were folded into can pass with one correction; the entry names no count of rows, and such a `correct` is written.
 fn cannot_keep(hops: u64, revision: u64, provenance: &Provenance, principal: &str) -> bool {
     let written = (provenance.scope == Scope::Principal).then_some(principal);
     hops >= u64::from(RELEASE_1_CORRECTIONS_BOUND)

@@ -2317,14 +2317,27 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
         fixture.calls();
     }
 
-    // A first lookup that gives no entries, fewer or more entries than ids, or a state that is not available
+    // A first lookup that gives no entries, fewer or more entries than ids, a state that is not available, or an
+    // entry whose count its own ids or the walk's bound contradict,
     // leaves out every row, also where the entries it holds are right for the rows they stand beside.
     let pair = || vec![memory(3, "m-3", "alpha"), memory(1, "m-1", "alpha")];
     let unavailable = Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
     let mut refused = chains(&["m-3", "m-1"]);
     refused.as_mut().unwrap()["state"]["kind"] = json!("unavailable");
     let longer = chains(&["m-3", "m-1", "m-1"]);
-    for lookup in [None, chains(&["m-3"]), longer, unavailable, refused] {
+    // A correction counted behind a head that is its own first id, none behind one that is not, and more than a
+    // walk takes.
+    let counted = |first: &str, hops: u64| {
+        let mut lookup = chains(&["m-3", "m-1"]);
+        let entry = &mut lookup.as_mut().unwrap()["chains"][1];
+        entry["head_first_id"] = json!(first);
+        entry["head_hops"] = json!(hops);
+        lookup
+    };
+    let miscounted =
+        [("m-1", 1), ("m-0", 0), ("m-0", 65_537)].map(|(first, hops)| counted(first, hops));
+    let failing = [None, chains(&["m-3"]), longer, unavailable, refused];
+    for lookup in failing.into_iter().chain(miscounted) {
         let failed = chain(0, lookup.clone()).asking(&["m-3", "m-1"]);
         fixture.script(vec![read(0, page(pair(), false)), failed]);
         let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
@@ -3233,7 +3246,11 @@ async fn a_tie_row_without_a_key_is_partial() {
             "corrected behind",
             2,
             at_9(&pair),
-            vec![altered(&pair, &[1], json!({"head_id": "new"}))],
+            vec![altered(
+                &pair,
+                &[1],
+                json!({"head_id": "new", "head_hops": 1}),
+            )],
             &["a-9", "short-key"],
             full(),
         ),

@@ -96,8 +96,13 @@ const _: () = assert!(
     4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS,
     "a plain chain at the hop bound must resolve from each member asked first"
 );
+/// The corrections that the portable contract's release 1 promises to follow, at which the portable gateway refuses
+/// a further `correct`: the count that the figures of the promise above are worked from.
+const PROMISED_CORRECTIONS: usize = portable_contract::RELEASE_1_CORRECTIONS_BOUND as usize;
 const _: () = assert!(
-    4 * 65_000 - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS && 65_001 <= MAX_CHAIN_HOPS,
+    4 * PROMISED_CORRECTIONS - 1 + 4 * 20 + 2_065 <= MAX_CHAIN_ROWS
+        // One hop more than the count, for a record merged into the first id, still fits a walk.
+        && PROMISED_CORRECTIONS < MAX_CHAIN_HOPS,
     "the documented promise and the rows it leaves for later folds must fit the row total, and its walks the hop bound"
 );
 
