@@ -4695,7 +4695,7 @@ async fn a_refused_list_ends_no_document() {
     assert_eq!(evidence_is_live(&store, &guide), [false]);
 }
 
-/// A user's file that names no list and holds a key twice, or one that the schema does not hold, can have its list under that key: a composition ends no copy off the default list that stands in. One that names a list ends the copies that it leaves out, whatever else it holds, and so does one that names none and holds no such key. It rejects a composition that goes by the default list for a misspelled one, and one that lets such a key hold back a list that stands.
+/// A user's file that names no list can have it under a misspelled key or in a `project_docs` that a second one replaced: a composition ends no copy off the default list that stands in. One that names a list ends the copies that it leaves out, whatever else it holds, and so does one that names none and holds no such key, also beside a fault in another block. It rejects a composition that goes by the default list for a misspelled one, and one that lets any fault of the file hold an end back.
 #[tokio::test]
 async fn a_list_under_a_misspelled_key_ends_no_document() {
     let (handler, dir, project) = capture_handler(docs_config(&["GUIDE.md"]), true).await;
@@ -4711,6 +4711,8 @@ async fn a_list_under_a_misspelled_key_ends_no_document() {
             true,
         ),
         (r#""project_docs": {}"#, false),
+        (r#""language": "en", "language": "de""#, false),
+        (r#""verifier": { "enabeld": true }"#, false),
         (
             r#""project_docs": { "files": [] }, "no_such_key": 1"#,
             false,

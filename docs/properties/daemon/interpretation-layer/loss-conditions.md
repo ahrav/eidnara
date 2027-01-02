@@ -99,10 +99,10 @@ composed the project's block from a list without that path, an empty list
 included, retires the live capture-domain row there
 (`crates/daemon/src/source_capture.rs#retire_unlisted`), but not where the default
 list stands in for one the loader refused, or for one that can stand under a key
-that the file holds twice or the schema does not hold. Each such job reads every
-live `RepositoryDocuments` descriptor of the store once for it. With no session, the
-maintenance pass retires such rows of every project by the list that the user
-wrote (`crates/daemon/src/source_capture.rs#end_unlisted`), and none where the
+that the schema does not hold or in a `project_docs` that a second one replaced. Each
+such job reads every live `RepositoryDocuments` descriptor of the store once for it.
+With no session, the maintenance pass retires such rows of every project by the
+list that the user wrote (`crates/daemon/src/source_capture.rs#end_unlisted`), and none where the
 user's file is absent, unreadable or refused, names no list, or holds a key twice
 or one that the schema does not hold. A row that fails the Kernel's checks stays,
 and the log counts it. Each retirement

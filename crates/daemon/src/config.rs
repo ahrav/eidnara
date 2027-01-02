@@ -723,18 +723,18 @@ impl TierConfig {
         }
     }
 
-    /// Whether the file names a list of documents, and whether the schema holds each of its keys and none stands twice. Any other key can be a misspelled one.
-    fn names_documents(&self) -> (bool, bool) {
+    /// Whether the file names no list of documents and can hold one all the same: under a key that the schema does not hold, at the top or in `project_docs`, or in a `project_docs` that a second one replaced.
+    fn can_hide_a_list(&self) -> bool {
         let Some(file) = &self.value else {
-            return (false, true);
+            return false;
         };
-        let mut blocks = file.as_object().into_iter().flatten();
-        let schema = &plugin_config_schema()["properties"];
-        let is_known = self.repeated_keys.is_empty()
-            && holds_known_keys(file)
-            && blocks.all(|(name, block)| fits_schema(block, &schema[name]));
-        let list = file.pointer(ConfigKey::ProjectDocsFiles.pointer());
-        (list.is_some(), is_known)
+        let mut keys = file.as_object().into_iter().flat_map(serde_json::Map::keys);
+        let is_unknown = |key: &String| !schema_holds(None, key) && !REMOVED_KEYS.contains(&&**key);
+        file.pointer(ConfigKey::ProjectDocsFiles.pointer())
+            .is_none()
+            && (keys.any(is_unknown)
+                || !holds_known_keys_in(file, "project_docs")
+                || (self.repeated_keys.iter()).any(|told| told.contains(": /project_docs ")))
     }
 
     /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
@@ -1489,7 +1489,13 @@ impl ConfigCache {
         }
         // With no home the held file is that of an earlier call.
         tier.user_config_path.as_ref()?;
-        let is_told = self.user.names_documents() == (true, true);
+        let file = self.user.value.as_ref()?;
+        let mut blocks = file.as_object().into_iter().flatten();
+        let schema = &plugin_config_schema()["properties"];
+        let is_told = (file.pointer(ConfigKey::ProjectDocsFiles.pointer())).is_some()
+            && self.user.repeated_keys.is_empty()
+            && holds_known_keys(file)
+            && blocks.all(|(name, block)| fits_schema(block, &schema[name]));
         let is_resolved = tier.admission == ConfigAdmission::Admitted;
         (is_told && is_resolved && !tier.project_doc_files_refused)
             .then(|| tier.project_doc_files.clone())
@@ -1846,12 +1852,12 @@ impl ConfigCache {
         // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
         if user_path.is_some() {
             self.user.lists_tools_in(&mut effective, &mut warnings);
-            // The list can stand under that key, so no composition ends a captured document by the default one.
-            let captures = effective.source_capture_enabled || effective.memory_reviewer.enabled;
-            if captures && self.user.names_documents() == (false, false) {
+            let stores = effective.source_capture_enabled || effective.memory_reviewer.enabled;
+            // A composition by the list that stands in would end what the hidden one names.
+            if effective.memory_enabled && stores && self.user.can_hide_a_list() {
                 effective.project_doc_files_refused = true;
                 warnings.push(format!(
-                    "config file {} names no /project_docs/files and holds a key twice or one that the schema does not hold; the default documents are read, and no copy of another one ends",
+                    "config file {} names no /project_docs/files, and an unknown key or a second project_docs can hide them; no kept document ends for being off the list",
                     self.user.shown
                 ));
             }
@@ -5568,19 +5574,24 @@ mod tests {
     fn a_list_that_can_stand_under_a_misspelled_key_is_told_of_once() {
         let dir = tempfile::tempdir().unwrap();
         let user = dir.path().join("eidnara.jsonc");
-        for on in [true, false] {
-            let list = serde_json::json!({ "files": ["A.md"] });
-            let text =
-                serde_json::json!({ "source_capture": { "enabled": on }, "project_doc": list });
+        for (memory, capture) in [(true, true), (true, false), (false, true)] {
+            let text = serde_json::json!({
+                "memory": { "enabled": memory },
+                "source_capture": { "enabled": capture },
+                "project_doc": { "files": ["unheard-of.md"] },
+            });
             std::fs::write(&user, text.to_string()).unwrap();
             let mut cache = ConfigCache::default();
             let (read, warnings) = cache.effective_with_warnings(Some(&user), dir.path());
             let told = (warnings.iter()).filter(|line| line.contains("/project_docs/files"));
+            let on = memory && capture;
             assert_eq!(
                 (read.project_doc_files_refused, told.count()),
                 (on, usize::from(on))
             );
-            assert!(!warnings.concat().contains("A.md"), "{warnings:?}");
+            assert!(!warnings.concat().contains("unheard-of"), "{warnings:?}");
+            let default = crate::project_docs::default_document_paths();
+            assert_eq!(read.project_doc_files, default);
         }
     }
 
