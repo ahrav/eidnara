@@ -6748,13 +6748,14 @@ fn apply_once(
     });
     if let Some(taken) = taken {
         let owner = meta.last_todo_state_owner_message_id.as_ref();
+        let place = meta.last_todo_state_place.as_ref();
+        let end = (req.projection.live_messages().last()).map(|message| message.ordinal);
         // The newest durable list of the owner's message. Where it is not the stored one, no pass has read it.
         let held = live.iter().rposition(|block| {
-            let is_owner = owner == Some(&block.mid) || owner == block.tool_call_id.as_ref();
+            let is_owner = owner == Some(&block.mid)
+                || (place.is_none() && owner == block.tool_call_id.as_ref());
             is_owner && !block.transient && block.hash_of_written_list().is_some()
         });
-        let place = meta.last_todo_state_place.as_ref();
-        let end = live.last().map(|block| block.ordinal);
         let is_current = match held {
             Some(held) => {
                 held > taken && live[held].hash_of_written_list() == meta.last_todo_state_hash
@@ -9658,7 +9659,10 @@ fn wrote_a_list(call: &FlatBlock, live: &[&FlatBlock]) -> bool {
         return is_read();
     }
     let mut behind = live.iter().filter(|block| block.ordinal >= call.ordinal);
-    let result = behind.find(|it| it.output_kind.is_some() && it.tool_call_id == call.tool_call_id);
+    let result = behind.find(|it| {
+        it.tool_call_id == call.tool_call_id
+            && matches!(it.wire.kind(), wire::BlockKind::ToolResult { tool_name, .. } if is_injected_todo_tool(tool_name))
+    });
     result.map_or_else(is_read, |it| {
         matches!(it.output_kind, Some("text" | "json" | "content"))
     })

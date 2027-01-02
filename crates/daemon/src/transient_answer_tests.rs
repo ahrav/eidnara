@@ -3026,10 +3026,12 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
     let ask = |id: &str| row(harness, id, "ask");
     let [older, newer] = two_lists(harness);
     let superseded = [&older[..], &newer].concat();
-    let followed = |rows: &[Value], config: &str| {
+    let folds = async |handler: &Handler, rows: &[Value], config: &str| {
         let mut request = configured(harness, rows, config);
         request["suffix_follows"] = json!(true);
-        request
+        let served = pass(handler, request).await;
+        assert_eq!(served["action"], "HARD", "{served}");
+        served
     };
 
     // The harness's hook named the call of the current list and not its message, and no whole window came since.
@@ -3044,10 +3046,7 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
     assert_eq!(tool_body(answer.await)["ok"], true);
     bind(&handler, 7, &project, harness, &[VAULT]);
     fold(&store, &turns, 0);
-    assert_eq!(
-        pass(&handler, followed(&turns, "cfg2")).await["action"],
-        "HARD"
-    );
+    folds(&handler, &turns, "cfg2").await;
     let window = [&turns[..], &[ask("u4")]].concat();
     let served = pass(&handler, configured(harness, &window, "cfg3")).await;
     assert_eq!(pairs(&served), ["the third list"], "{served}");
@@ -3061,12 +3060,12 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
     pass(&handler, configured(harness, &whole, "cfg1")).await;
     let behind = ["u3", "u4", "u5", "u9"]
         .map(|id| [ask(id), row(harness, &id.replace('u', "b"), "step, say")]);
-    let edited = [&newer[..], &behind.concat()].concat();
+    let mut edited = [&newer[..], &behind.concat()].concat();
+    // The last message of the window stands at the number that the place names. It is empty and has no block.
+    edited.truncate(7);
+    edited.push(row(harness, "b7", "nothing"));
     fold(&store, &newer, 0);
-    assert_eq!(
-        pass(&handler, followed(&edited, "cfg2")).await["action"],
-        "HARD"
-    );
+    folds(&handler, &edited, "cfg2").await;
     assert_eq!(store.load(SESSION).unwrap().meta.last_todo_state, None);
 
     // The current list repeats the older one, whose pair stands ahead of the tail, also where the store masks the text.
@@ -3084,10 +3083,21 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
         assert_eq!(meta.synthetic_todo.unwrap().anchor_mid, None);
         assert_eq!(meta.last_todo_state_owner_message_id.as_deref(), Some("a4"));
         fold(&store, &turns, older.len());
-        let served = pass(&handler, followed(&turns, "cfg3")).await;
-        assert_eq!(served["action"], "HARD", "{served}");
+        let served = folds(&handler, &turns, "cfg3").await;
         assert_eq!(pairs(&served).len(), 1, "{served}");
     }
+
+    // The owner is known by its message, and a call of another message has the same id.
+    let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+    let mut named = [&superseded[..], &[ask("u3")]].concat();
+    named.extend(to_do(harness, "m4", "the third list"));
+    named[1]["parts"][1]["callID"] = json!("m4");
+    named[6]["parts"][1]["callID"] = json!("c4");
+    rendered(&handler, harness, &named, "cfg1").await;
+    fold(&store, &superseded, 0);
+    folds(&handler, &named[..6], "cfg2").await;
+    let list = store.load(SESSION).unwrap().meta.last_todo_state;
+    assert!(list.is_some_and(|list| list.contains("the third list")));
 
     // The tool was listed in the middle of the session, and the pair waits for a message past the window.
     let (handler, store, _dir, project) = bound(Arc::default(), harness, &[]).await;
@@ -3101,13 +3111,39 @@ async fn a_followed_fold_over_a_withheld_call_goes_by_what_the_window_shows_of_t
     assert_eq!(anchor().as_deref(), Some("a5"));
     bind(&handler, 7, &project, harness, &[VAULT]);
     fold(&store, &superseded, 0);
-    let served = pass(&handler, followed(&turns[..=superseded.len()], "cfg2")).await;
-    assert_eq!(
-        (&served["action"], pairs(&served).len()),
-        (&json!("HARD"), 0)
-    );
+    let served = folds(&handler, &turns[..=superseded.len()], "cfg2").await;
+    assert_eq!(pairs(&served).len(), 0, "{served}");
     assert_eq!(store.load(SESSION).unwrap().meta.last_todo_state, None);
     assert_eq!(anchor().as_deref(), Some("a5"));
+}
+
+/// Pi's calls lose what stands behind the bar of their id, so two calls of one step can share one. Rejects a pass that takes
+/// the first result of that id for the to-do call's own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_withheld_call_goes_by_the_result_of_its_own_tool() {
+    let harness = "pi";
+    for is_refused in [true, false] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+        let [older, newer] = two_lists(harness);
+        let mut answer = to_do(harness, "a3", "the newer list");
+        let bash = json!({ "type": "toolCall", "id": "c|one", "name": "bash", "arguments": { "command": "made" } });
+        answer[0]["message"]["content"][0]["id"] = json!("c|two");
+        let written = answer[0]["message"]["content"][0].take();
+        answer[0]["message"]["content"] = json!([bash, written]);
+        answer[1]["message"]["toolCallId"] = json!("c|two");
+        answer[1]["message"]["isError"] = json!(is_refused);
+        let mut ran = row(harness, "b3", "result bash");
+        ran["message"]["toolCallId"] = json!("c|one");
+        ran["message"]["isError"] = json!(!is_refused);
+        answer.insert(1, ran);
+        let turns = [&older[..], &newer[..3], &answer].concat();
+        rendered(&handler, harness, &older, "cfg1").await;
+        fold(&store, &turns, 0);
+        let window = [&turns[..], &[row(harness, "u4", "ask")]].concat();
+        let served = pass(&handler, configured(harness, &window, "cfg2")).await;
+        let shown: &[&str] = if is_refused { &["the older list"] } else { &[] };
+        assert_eq!(pairs(&served), shown, "{served}");
+    }
 }
 
 /// The newest withheld call that a fold takes decides, and the list between two of them is superseded as well. Rejects a fold
