@@ -7187,10 +7187,10 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
 }
 
 /// A link at one place below a data root that no daemon has used, to an empty directory. The host refuses the start at
-/// eight of the lifecycle's twelve places and leaves the directory empty. Behind the three of the stores the daemon
-/// runs and the store does not open: at `eidnara/context` it first makes a lease file and an empty database file behind
-/// the link, and at the Kernel's two nothing. The twelfth, `eidnara/host-bootstrap`, is the plugins' launcher's and no
-/// part of the host.
+/// eight of the lifecycle's thirteen places and leaves the directory empty. Behind the three of the stores the daemon
+/// runs and the store does not open: at `eidnara/context` a lease and an empty file can come behind the link ahead of the
+/// refusal, and at the Kernel's two nothing. The other two, `eidnara/host-bootstrap` and the release's directory in it,
+/// are the plugins' launcher's and no part of the host.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_behind_it() {
@@ -7247,21 +7247,15 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
             assert_eq!(behind, 0, "{place}: the start wrote behind the link");
         });
     }
-    for (place, attempt, made) in [
-        (
-            "eidnara/context",
-            "daemon: store open attempt failed: ",
-            &["store.db"][..],
-        ),
+    for (place, attempt) in [
+        ("eidnara/context", "daemon: store open attempt failed: "),
         (
             "eidnara/context/kernel",
             "daemon: kernel store open attempt failed: ",
-            &[],
         ),
         (
             "eidnara/context/kernel/artifacts",
             "daemon: kernel store open attempt failed: ",
-            &[],
         ),
     ] {
         start_behind(place, &|data, disk, out| {
@@ -7274,24 +7268,26 @@ fn a_link_at_a_place_of_the_daemons_own_is_refused_by_the_start_or_by_the_store_
             let mut behind = Vec::new();
             for entry in std::fs::read_dir(disk).expect("the disk").flatten() {
                 let name = entry.file_name().into_string().expect("a name");
-                if !name.ends_with(".lease") {
-                    behind.push((name, entry.metadata().expect("a file").len()));
+                let length = entry.metadata().expect("a file").len();
+                let holds_nothing = name.ends_with(".lease") || length == 0;
+                if place != "eidnara/context" || !holds_nothing {
+                    behind.push((name, length));
                 }
             }
-            let made: Vec<_> = made.iter().map(|name| ((*name).to_owned(), 0)).collect();
-            assert_eq!(behind, made, "{place}: a store opened behind the link");
+            assert_eq!(behind, [], "{place}: a store opened behind the link");
         });
     }
 }
 
 /// The order that the lifecycle's text gives a person who left a link at `eidnara/context`: stop the daemon, take the
-/// link away and move the directory back. The daemon behind that opens the store that was moved, and no second one
-/// stands beside it. A daemon that still tried the store as the link went would make a new one there, and the
-/// directory would come to lie in it.
+/// link away and move the directory back. The daemon behind that opens the store that was moved, serves the memory that
+/// it was given ahead of the move, and no second store stands beside it. A daemon that still tried the store as the link
+/// went would make a new one there, and the directory would come to lie in it.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens() {
     use std::os::unix::fs::MetadataExt as _;
+    use support::gateway_process::{GatewayProcess, bind, handle_of, put, read};
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
     let data = root.path().join("data");
@@ -7316,6 +7312,15 @@ async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens(
     let file = |path: &Path| std::fs::metadata(path).map(|found| (found.dev(), found.ino()));
     start();
     wait_for_storage(&data, root.path()).await;
+    let (workspace, summary) = ("ws-moved", "the ledger sits under the north window");
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seeded = seed_with(&data, &put(workspace, "ledger", summary));
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+    let key = seeded.json()["object_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
     end_and_wait(&data, stop);
     let own = file(&store).expect("the first daemon's store");
 
@@ -7342,6 +7347,12 @@ async fn a_store_moved_back_behind_a_stop_is_the_one_that_the_next_daemon_opens(
             .any(|entry| file(&entry.path()).is_ok_and(|found| found == own)),
         "the daemon does not hold the store that was moved back"
     );
+    let mut session = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
+    let answer = session.exchange(&read("r-1", &handle, &key, 1));
+    assert_eq!(answer["content"]["summary"], summary, "{answer}");
+    let (status, left, stderr) = session.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
 }
 
 /// Runs the host binary under `root` as [`run`] does, with its standard error on `/dev/full`, which refuses every
