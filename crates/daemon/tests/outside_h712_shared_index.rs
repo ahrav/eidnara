@@ -902,7 +902,17 @@ mod through_the_handler {
             &manifest_json_with(
                 &identity,
                 &ProjectionHook::ALL,
-                &[("catchup_lag_commits", 1_000)],
+                // The fixture's byte limits are 1,000,000 each, and a publication of some hundred memories in one
+                // commit is over half of that; these are wide enough for the two thousand memories of the cut.
+                &[
+                    ("catchup_lag_commits", 1_000),
+                    ("catchup_batch_encoded_bytes", 512 << 20),
+                    ("catchup_batch_source_bytes", 256 << 20),
+                    ("export_live_decoded_bytes", 512 << 20),
+                    ("local_transaction_bytes", 1 << 30),
+                    ("pending_bytes", 256 << 20),
+                    ("capture_disk_bytes", 4 << 30),
+                ],
             ),
             &campaign_json(&identity),
         );
@@ -1150,7 +1160,7 @@ mod through_the_handler {
         let created = daemon.commit("create", own).await;
         assert_eq!(created["state"]["kind"], "available", "{created}");
         daemon.handler().resume_claim_sources_for_test();
-        let six = |answer: &Value| served(answer).len() == 6;
+        let six = |answer: &Value| served(answer).len() == 6 && fused(answer).len() == 9;
         let before = asked_until(
             &daemon,
             None,
@@ -1172,29 +1182,26 @@ mod through_the_handler {
             .collect();
         let started = Instant::now();
         neighbour_writes(&daemon, route, &root, "b", rows).await;
-        // The daemon's own slices index B's rows; A asks until its answer is no longer the one it had alone.
-        let changed =
-            |answer: &Value| !six(answer) || answer["lanes"]["lexical"]["status"] != "complete";
+        // The daemon's own slices index B's rows. B is served its own rows once the first of them are in the index.
         let after = asked_until(
             &daemon,
-            None,
-            &project,
+            Some(route),
+            &root,
             "deploy",
             Duration::from_secs(600),
-            changed,
+            |answer: &Value| !served(answer).is_empty(),
         )
         .await;
         println!(
-            "RESULT handler cut first changed answer, {:.0?} behind B's first commit: {} {:?}",
+            "RESULT handler cut B is served its own rows {:.0?} behind its first commit: {} rows on its lexical lane",
             started.elapsed(),
-            after["lanes"]["lexical"],
-            served(&after)
+            served(&after).len()
         );
-        // Then until the index has settled: the same answer three times, two seconds apart.
-        let mut last = after;
+        // Then until the index has settled: A's answer the same six times, three seconds apart.
+        let mut last = Value::Null;
         let mut equal = 0;
-        while equal < 3 {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+        while equal < 6 {
+            tokio::time::sleep(Duration::from_secs(3)).await;
             let next = asked_until(
                 &daemon,
                 None,
@@ -1204,7 +1211,10 @@ mod through_the_handler {
                 |_| true,
             )
             .await;
-            equal = if served(&next) == served(&last) {
+            equal = if last != Value::Null
+                && served(&next) == served(&last)
+                && next["lanes"]["lexical"] == last["lanes"]["lexical"]
+            {
                 equal + 1
             } else {
                 0
@@ -1221,6 +1231,12 @@ mod through_the_handler {
             last["lanes"]["lexical"],
             last["degraded"],
             served(&last)
+        );
+        println!("RESULT handler cut fused before {:?}", fused(&before));
+        println!(
+            "RESULT handler cut fused settled, dense lane {}: {:?}",
+            last["lanes"]["dense"],
+            fused(&last)
         );
         assert_eq!(
             served(&before).len(),
