@@ -22,21 +22,21 @@ Production schema and code:
   no `contentless_delete`, and no `trigram` tokenizer. They are the only
   `CREATE VIRTUAL TABLE` statements in the baseline; every `CREATE
   INDEX` in the file is a B-tree index on a `STRICT` table.
-- `fts5_table_args` (`crates/retrieval/src/lexical/mod.rs:43`) formats the
-  same argument list from `TOKENIZER` (`:30`, `unicode61 remove_diacritics 2
+- `fts5_table_args` (`crates/retrieval/src/lexical/mod.rs:44`) formats the
+  same argument list from `TOKENIZER` (`:31`, `unicode61 remove_diacritics 2
   tokenchars '_'`) and `DETAIL` (`:33`, `full`), so the projection table and
   every scratch oracle table share one tokenizer and detail mode.
 - `BASELINE` (`crates/retrieval/src/lib.rs:46`) is `include_str!` of
   `baseline.sql`, so the file the schema test opens is the file production
   stores open.
-- `probe_engine` (`crates/retrieval/src/lexical/index.rs:251`) issues
+- `probe_engine` (`crates/retrieval/src/lexical/index.rs:280`) issues
   `MATCH '"probe"'` against `lexical` at open, so a build without FTS5 or the
   tokenizer is refused as `Unsupported` rather than served by another path.
 - `crates/retrieval/src/claims.rs#IS_MEMORY_SQL` names the rows that are a memory's: the
   claims of the domain `memory`. `crates/retrieval/src/lexical/index.rs#insert` writes a
   row to the table that this names, and `crates/retrieval/src/lexical/index.rs#verify_rows`
   refuses a row that stands in the other.
-- The frozen inventory `docs/properties/search-projection/projection-schema.md:175`
+- The frozen inventory `docs/properties/search-projection/projection-schema.md:177`
   records the same `fts5(...)` definition for both tables and names the shadow tables of the first
   (`lexical_data`, `lexical_idx`, `lexical_content`, `lexical_docsize`,
   `lexical_config`) as engine-owned and outside the inventory.
@@ -100,7 +100,7 @@ inventory comparison reads the schema after open with no concurrent writer.
   `:170` (the `stored` reader's virtual table and shadow table handling),
   `:292` (the `compare` function), `:312` through `:339`;
   `crates/retrieval/baseline.sql:94`;
-  `docs/properties/search-projection/projection-schema.md:175`.
+  `docs/properties/search-projection/projection-schema.md:177`.
 - Findings: `stored` records any table whose SQL starts with `CREATE VIRTUAL
   TABLE` under its own name with the full `USING` clause, and skips only the
   `config`, `content`, `data`, `docsize`, and `idx` shadow tables of a
