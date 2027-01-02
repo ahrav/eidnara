@@ -1771,7 +1771,7 @@ repository.
   than 32 KiB. So one long quoted value in one document took the history, the profile and every approved statement from
   the agent, for as long as the file held it. A message over 512 KiB is refused, and the pass fails. What is served
   without the documents is, byte for byte, what the same session has where `project_docs.files` names no file, behind
-  one more line.
+  one more line; at the store's bound the line on whose words the history holds can stand in the one alone.
 - Rejected: to lay the failure to the section in which it stood. The scan can say where a match begins that it could not
   finish and not where it ends, so a match can run from a document into the history, and a scan of each section by
   itself misses that.
