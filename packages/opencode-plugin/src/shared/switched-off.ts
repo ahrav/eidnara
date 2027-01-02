@@ -5,6 +5,9 @@ import { userFileNow, userPath } from "./asked-models";
 import { hostName } from "./credential-notice";
 import { configRoot, parseDaemonFoldAuthority } from "./fold-authority-status";
 
+/** A summary whose first word on the user's file is not that there is none. */
+const UNTOLD = /^(?:(?!; user config ).)*; user config (?!none;)/;
+
 /**
  * What a status of either harness says of the switches that are off, each by its file, where `loaded` is of the load at the
  * start and `summary` of the daemon's answer, or none. The user's file is read as it stands now. It tells what the files
@@ -37,7 +40,7 @@ export function switchedOff(loaded: LoadedOffSources = {}, summary?: unknown) {
         return texts.join(" ").trimEnd();
     };
     // A path that was cut or that cannot be read names a file as well, and not which.
-    const isUntold = !daemons && /; user config (?!none;)/.test(String(summary));
+    const isUntold = !daemons && UNTOLD.test(JSON.stringify(summary));
     const isOfStart = loaded.startMark === undefined || loaded.startMark === mark;
     const tellsLater =
         !isOther && !isUntold && isOfStart && !isFleeting && admission?.status === "admitted";

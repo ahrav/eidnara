@@ -359,13 +359,14 @@ async function loadRustSessionStatus(
     sessionId: string,
     directory: string,
     owner: number,
-    /** What tells the answer of a look at the user's file from another one; none for a poll, for which the daemon takes no look. */
-    look?: string,
+    /** The mark of the user's file by which a look at it goes; none for a poll, for which the daemon takes no look. */
+    look: string | false,
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
     const key = pollCacheKey(sessionId, directory, owner);
-    return rustStatusCache.getOrLoad(look ? `${key}\u001f${look}` : key, () =>
-        fetchRustSessionStatus(client, sessionId, directory, look !== undefined),
+    // A load that is discarded logs its key, so the mark stands in it without the path.
+    return rustStatusCache.getOrLoad(look ? `${key} ${look.split(" ").slice(-4)}` : key, () =>
+        fetchRustSessionStatus(client, sessionId, directory, Boolean(look)),
     );
 }
 
@@ -969,14 +970,13 @@ export function registerRpcHandlers(
                         ),
                 );
             };
-            // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it.
-            // Both reads of one question go by one mark. A load that is discarded logs it, so no path stands in it.
-            const client = looks ? rustModeModuleClient : undefined;
-            const look = client && `looks ${markAhead(client, sessionId)?.split(" ").slice(-4)}`;
             const readStatus = () =>
                 loadRustSessionStatus(rustModeModuleClient, sessionId, root, registration, look);
             const load = () => Promise.all([readStatus(), readMemory()]);
             const latest = performance.now() + QUEUE_DEADLINE_MS;
+            // The daemon's look goes by the user's file, so an answer of before an edit is none for a user who asks behind it.
+            // Both reads of one question go by one mark.
+            const look = looks && (markAhead(sessionId, rustModeModuleClient) ?? "no route");
             const first = await load();
             const asks = looks && performance.now() < latest;
             const queue = asks ? await rustModeModuleClient?.captureQueue?.() : undefined;

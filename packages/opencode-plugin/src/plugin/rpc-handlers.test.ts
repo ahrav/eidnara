@@ -914,7 +914,10 @@ describe("registerRpcHandlers", () => {
     });
 
     // Rejects the answer of a moment before an edit, which says that capture is on beside the switch that the edit turned off.
-    test("status-detail has the daemon look again once the user's file was edited, and not before", async () => {
+    test.each([
+        ["tells of its routes", 1],
+        ["tells of none", 0],
+    ])("status-detail has the daemon look again once the user's file was edited, and not before: a client that %s", async (_client, opening) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-edited-"));
         let clock: { mockRestore(): void } | undefined;
         const configHome = process.env.XDG_CONFIG_HOME;
@@ -924,9 +927,10 @@ describe("registerRpcHandlers", () => {
             mkdirSync(join(root, "eidnara"));
             writeFileSync(file, "{}");
             const { handlers, looks, client } = register({}, { ...DAEMON_STATUS, capture: "on" });
-            const ask = () => handlers.get("status-detail")?.({ sessionId: "ses-looked-again" });
+            const ask = () =>
+                handlers.get("status-detail")?.({ sessionId: `ses-looked-again-${opening}` });
             // The first question opens the session's route, and its two reads are one look all the same.
-            client.hasSessionRoute = () => looks.length > 0;
+            if (opening) client.hasSessionRoute = () => looks.length > 0;
             client.captureQueue = async () => undefined;
             // The answer is kept for two seconds of the clock, which stands still here.
             const at = Date.now();
@@ -935,16 +939,24 @@ describe("registerRpcHandlers", () => {
             expect(looks).toEqual([true]);
             await ask();
             await ask();
-            expect(looks).toEqual([true, true]);
+            expect(looks).toHaveLength(1 + opening);
             writeFileSync(file, '{ "memory": { "auto_capture": false } }');
             await ask();
-            expect(looks).toEqual([true, true, true]);
+            expect(looks).toHaveLength(2 + opening);
         } finally {
             clock?.mockRestore();
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
             rmSync(root, { recursive: true, force: true });
         }
+    });
+
+    test("status-detail shows what else the daemon says where its summary is no text", async () => {
+        const status = { ...DAEMON_STATUS, capture: "on", summary: { toString: null } } as never;
+        const answer = await register({}, status).handlers.get("status-detail")?.({
+            sessionId: "ses-summary-no-text",
+        });
+        expect((answer as unknown as StatusDetail).captureStatus).toStartWith("Capture is on");
     });
 
     const CAPTURE_ON =

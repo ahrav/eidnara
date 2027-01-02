@@ -63,9 +63,13 @@ function save(file: string, settings: Settings | string): void {
     writeFileSync(file, typeof settings === "string" ? settings : JSON.stringify(settings));
 }
 
+/** The path as the daemon writes it into its summary (`status_path` in `crates/daemon/src/lib.rs`). */
+export const encodedPath = (file: string) =>
+    `encoded:${file.replace(/[%;\s]/g, encodeURIComponent)}`;
+
 const answer = (capture: string, file: string, stall = "") => ({
     capture,
-    summary: `fold authority eidnara${stall}; user config encoded:${encodeURIComponent(file)}; session ses (last active 0s ago)`,
+    summary: `fold authority eidnara${stall}; user config ${encodedPath(file)}; session ses (last active 0s ago)`,
 });
 
 /**
@@ -223,7 +227,8 @@ export const SWITCHED_OFF_ROWS: readonly SwitchedOffRow[] = [
         ["another file as your own"],
         () => ({
             capture: "off",
-            summary: "fold authority eidnara; user config none; session ses",
+            summary:
+                "fold authority eidnara; user config none; session ses: failed; user config gone",
         }),
     ),
     row(

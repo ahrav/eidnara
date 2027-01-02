@@ -127,7 +127,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     looks ? statusTimeoutMs(deps.moduleClient, sessionId) : undefined,
                 )) as RustSessionStatus;
 
-            let mark = markAhead(deps.moduleClient, sessionId);
+            let mark = markAhead(sessionId, deps.moduleClient);
             let daemonStatus: RustSessionStatus | null = null;
             let statusError: string | undefined;
             try {
