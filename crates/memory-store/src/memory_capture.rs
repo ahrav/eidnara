@@ -6632,6 +6632,48 @@ mod tests {
         ELAPSED_FOR_TEST.set(None);
     }
 
+    /// A source waits, and an operator's delete clears it, while the clock runs 31 days behind. The clock is then set
+    /// right, which the elapsed clock shows as one second and no wait, and an hour later an enqueue prunes. The same
+    /// source handed in again is still a replay of the one that the delete cleared, and queues no text. Rejects a prune
+    /// that reads every forward move of the clock as a wait, under which the identity is gone and the deleted text is
+    /// queued anew.
+    #[test]
+    fn a_source_that_a_delete_cleared_under_a_clock_that_ran_behind_stays_known_once_the_clock_is_set()
+     {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |message_id: &str, now_ms: i64| {
+            let source = CaptureSource {
+                message_id,
+                ..source("An unread project fact.")
+            };
+            store.enqueue_memory_capture(source, now_ms).unwrap()
+        };
+        let (now, behind) = (100 * DAY_MS, 31 * DAY_MS);
+        ELAPSED_FOR_TEST.set(Some(1_000));
+        let old = accepted(offer("old", now - behind));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let act = OperatorAct::Delete;
+        let cleared =
+            store.abandon_captures_of_project("/project", act, now - behind + 1, deadline, &|| {
+                false
+            });
+        assert!(cleared.unwrap(), "the delete clears the source that waits");
+        ELAPSED_FOR_TEST.set(Some(2_000));
+        offer("behind the clock's correction", now + 1_000);
+        ELAPSED_FOR_TEST.set(Some(2_000 + HOUR_MS));
+        offer("an hour later", now + 1_000 + HOUR_MS);
+        assert_eq!(
+            offer("old", now + 2_000 + HOUR_MS),
+            CaptureEnqueue::Accepted {
+                job_id: old.clone(),
+                replayed: true
+            },
+            "a source that a delete cleared an hour ago is known, and its text is not queued anew"
+        );
+        ELAPSED_FOR_TEST.set(None);
+    }
+
     #[test]
     fn an_unprepared_source_expires_once_it_waits_past_its_bound() {
         let dir = tempfile::tempdir().unwrap();

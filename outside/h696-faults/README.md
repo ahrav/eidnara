@@ -37,9 +37,14 @@ the correction (the seat's row e11).
 The test `a_source_stamped_by_a_clock_that_ran_behind_waits_on_once_the_clock_is_set` fails where that shift is taken
 out (the tip's behavior) and passes with it. In a test build the elapsed reading is `None` unless a test sets it, since
 the existing tests move the clock forward to stand for a wait. Checked on the seat's worker: `cargo fmt --all --check`,
-`scripts/forbid-comment-markers.sh`, `cargo test --locked -p memory-store capture` (137 passed),
+`scripts/forbid-comment-markers.sh`, `cargo test --locked -p memory-store capture` (138 passed with the second test below),
 `cargo test --locked -p daemon --test capture_clock` (5 passed),
 `cargo clippy --locked -p memory-store --all-targets -- -D warnings`. No other check of `.github/workflows/ci.yml` was
 run, and the branch opens no pull request.
 
 `bun all-cases.ts proto-<case>` runs a clock case on the prototype's build (`host.ts`, `BUILDS.proto`).
+
+A second test, `a_source_that_a_delete_cleared_under_a_clock_that_ran_behind_stays_known_once_the_clock_is_set`, holds
+the seat's second finding at the store: a waiting source that an operator's delete cleared while the clock ran behind
+is queued anew an hour behind the clock's correction (`replayed: false`) where the shift is taken out, and is a replay
+(`replayed: true`) with it.
