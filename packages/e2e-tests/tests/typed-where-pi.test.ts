@@ -7,7 +7,7 @@
  */
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
@@ -25,8 +25,8 @@ const RULE = "Name every temporary file with the prefix zq17.";
 const NEXT = "Begin every branch with hx42.";
 const CONTROL = "Write every changelog entry under the heading kp93.";
 const NO_ANSWER = { status: 400, type: "invalid_request_error", message: "not now" };
-const REFUSED =
-    "What you typed in work while Eidnara was not running is not in that project's memory: this session now belongs to app. Type it there in a new session if it should hold.";
+const refusedIn = (checkout: string): string =>
+    `What you typed in ${checkout} is not in that project's memory: this session came to belong to ${checkout}/app before Eidnara had stored it. Type it in ${checkout} in a new session if it should hold.`;
 
 /** What became of the rule: the projects that keep it, those of the control and of the next words, and what Pi showed. */
 async function typedWithNoDaemon(isAnswered: boolean) {
@@ -61,7 +61,7 @@ async function typedWithNoDaemon(isAnswered: boolean) {
             60_000,
             () => stack.hostLog().slice(-4_000),
         );
-    const checkout = env.workdir;
+    const checkout = realpathSync(env.workdir);
     const folder = join(checkout, "app");
     const shown: string[] = [];
     const running: PiTestHarness[] = [];
@@ -102,7 +102,7 @@ async function typedWithNoDaemon(isAnswered: boolean) {
         // The session's end settles what was still on its way.
         await close();
         const told = shown.filter((text) => text.startsWith("What you typed in"));
-        return { rule: projectsOf(RULE), ofCheckout, told };
+        return { rule: projectsOf(RULE), ofCheckout, told, refused: refusedIn(checkout) };
     } finally {
         await close();
         await stack.stop();
@@ -112,14 +112,14 @@ async function typedWithNoDaemon(isAnswered: boolean) {
 
 describe.skipIf(!(rust.ok && pi.ok))("a rule typed in a Pi session while no daemon ran", () => {
     it("is kept for the project in which it was typed where the model gave no answer to it, or for none with a word on that", async () => {
-        const { rule, ofCheckout, told } = await typedWithNoDaemon(false);
+        const { rule, ofCheckout, told, refused } = await typedWithNoDaemon(false);
         // A daemon that has given the session to the folder refuses the rule.
-        expect([rule, told]).toEqual(told.length === 0 ? [ofCheckout, []] : [[], [REFUSED]]);
+        expect([rule, told]).toEqual(told.length === 0 ? [ofCheckout, []] : [[], [refused]]);
     }, 600_000);
 
     it("is kept for no project where the folder's keeps the answer to it, and its user is told once", async () => {
-        const { rule, told } = await typedWithNoDaemon(true);
-        expect([rule, told]).toEqual([[], [REFUSED]]);
+        const { rule, told, refused } = await typedWithNoDaemon(true);
+        expect([rule, told]).toEqual([[], [refused]]);
     }, 600_000);
 });
 

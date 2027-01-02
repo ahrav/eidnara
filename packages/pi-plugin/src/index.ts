@@ -1053,6 +1053,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         given?: { prompt: string; at: number };
         typed: boolean;
         at: number;
+        /** As {@link PiTyped} has it. */
+        root: string;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
         /**
@@ -1566,10 +1568,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 refusedNotices.set(sessionId, refused);
                 refusedSessions.add(sessionId);
             } else if (outcome && !refused) refusedNotices.delete(sessionId);
-            if (outcome?.kind === "applied") {
-                refusedSessions.delete(sessionId);
-                if (sendCapture.served(sessionId, deps.projectDir)) void checkpointMemory(ctx);
-            }
+            if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
+            if (outcome?.kind === "applied" && sendCapture.served(sessionId, deps.projectDir))
+                offerTyped(sessionId, ctx, true);
             const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
             const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
@@ -1701,17 +1702,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const endOverdue = new AbortController();
     const sendCapture = createMemoryCaptureCheckpoint(captureClient, (sessionId, notice) => {
         const ctx = contextInUse;
-        if (ctx?.hasUI && readableSessionId(ctx) === sessionId) ctx.ui.notify(notice, "warning");
+        if (!ctx?.hasUI || readableSessionId(ctx) !== sessionId) return false;
+        ctx.ui.notify(notice, "warning");
     });
     const captureCheckpoint = (input: Parameters<typeof sendCapture>[0]) =>
-        sendCapture({ signal: endOverdue.signal, isWhole: true, ...input });
+        sendCapture({ signal: endOverdue.signal, ...input });
+    /** An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction. */
+    const keepsWords = ({ projectIdentity, config }: ResolvedPiProjectDeps): boolean =>
+        projectIdentity !== "" && memoryAutoCaptureEnabled(config);
     function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
-        // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
-        if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
+        if (!keepsWords(deps)) return undefined;
         const isUnattended = !ctx.hasUI;
         return {
             sessionId,
@@ -1889,6 +1893,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
+    /** The user entry ahead of `first` on its branch, whose answer a reading can begin with. */
+    function askedAhead(reader: PiBranchReader, first?: SessionEntry): string | undefined {
+        let entry = first;
+        do entry = entry?.parentId ? reader.getEntry(entry.parentId) : undefined;
+        while (entry && !(entry.type === "message" && entry.message.role === "user"));
+        return entry?.id;
+    }
     pi.on("input", (event, ctx) => {
         try {
             const sessionId = sessionIdFromContext(ctx);
@@ -1914,6 +1925,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words = piTypedWords(event.text, pi.getCommands?.() ?? []);
             } catch {}
             typing.waiting.push({
+                root: resolveProjectRootDirectory(ctx.cwd),
                 text: event.text,
                 words,
                 given: own?.given,
@@ -2053,7 +2065,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text === storedText(entry) &&
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
-            offers.set(entry, isTold ? { text } : { text, at });
+            offers.set(entry, { text, root: input.root, ...(isTold ? {} : { at }) });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -2152,9 +2164,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             if (!sessionId) return [];
             const paired = pairTyped(sessionId, ctx.sessionManager);
-            const ids = paired.map(({ id }) => id);
-            // A later process can find another root for the folder.
-            noteTyped(sessionId, resolveCurrentProjectDeps(ctx).projectDir, ids);
+            const typed = typedFor(sessionId);
+            for (const { id } of paired) {
+                const root = typed(id)?.root ?? resolveProjectRootDirectory(ctx.cwd);
+                if (keepsWords(resolveProjectDepsForDir(root))) noteTyped(sessionId, [id], root);
+            }
             return paired;
         } catch (error) {
             warnFailed(sessionId, "typed input not paired:", error);
@@ -2179,13 +2193,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * failed store or a lost call keeps the order for a later offer. The offer does not wait for
      * the daemon; a run's end that Pi waits for, a switch and the shutdown await it before they read
      * the branch or close the session's routes, and any other run's end before it sends. The
-     * checkpoint's receipts then skip the same message.
+     * checkpoint's receipts then skip the same message. At the session's `isFirstPass` it offers what has waited for that.
      */
-    function offerTyped(sessionId: string, ctx: ExtensionContext): void {
+    function offerTyped(sessionId: string, ctx: ExtensionContext, isFirstPass = false): void {
         // The pairing moves this mark past the entries it pairs.
         const lastRead = typingBySession.get(sessionId)?.readLeaf;
         const paired = pairTypedSafely(sessionId, ctx);
-        if (paired.length === 0) return;
+        if (paired.length === 0 && !isFirstPass) return;
         try {
             const scope = captureScope(ctx);
             if (!scope) return;
@@ -2203,7 +2217,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // the messages, and not the records that say what the user typed in them.
             const typed = typedFor(sessionId);
             const waiting = entries.filter(({ type }, index) => index < end || type === "custom");
-            const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
+            const asked = askedAhead(ctx.sessionManager, entries[0]);
+            const earlier = [...piCaptureMessages(waiting, { notBefore, typed, asked })];
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             const previous = typedOffers.get(sessionId);
@@ -2555,6 +2570,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
                 notBefore,
                 typed,
+                asked: askedAhead(ctx.sessionManager, left[0]),
             });
             if (turn?.isLast) {
                 const held = [...messages];

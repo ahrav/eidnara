@@ -21,7 +21,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
-import { noteTyped, typedElsewhere } from "@eidnara/opencode/shared/typed-roots";
+import { noteName, noteTyped, typedElsewhere } from "@eidnara/opencode/shared/typed-roots";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
 import { noteFile, noteGoneTold, noteOpened, type Place, toldFile } from "../opened-sessions";
 import { FORGET_COMMAND, registerEidnaraForgetCommand } from "./eidnara-forget";
@@ -167,8 +167,7 @@ describe("/eidnara-forget", () => {
         rmSync(sessionFile);
         // Typed under another root than the one that the deletion names.
         const other = join(project, "..", "other");
-        mkdirSync(join(other, ".git"), { recursive: true });
-        noteTyped("one", project, ["typed"]);
+        noteTyped("one", ["typed"], project);
         const typed = () => [...typedElsewhere("one", other).keys()];
         for (const typed of ["", "y", "no", "yes please"]) {
             const { asked, told } = await run({ typed });
@@ -177,7 +176,7 @@ describe("/eidnara-forget", () => {
             expect(told).toBe(NOTHING);
         }
         expect(sent).toEqual([]);
-        expect(typed()).toEqual(["typed"]);
+        expect(typed()).toEqual([noteName("one", "typed")]);
         expect(notes()).toHaveLength(2);
 
         // A message behind an opening that told of the session left its mark, which goes with the notes.

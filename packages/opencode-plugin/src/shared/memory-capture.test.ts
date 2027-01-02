@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +7,7 @@ import { loadedOffSources, type MemoryOptOutTier } from "../config/project-secur
 import { shownFilePath } from "../config/schema/eidnara";
 import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import { CAPTURE_QUEUE, severalRest } from "../testing/capture-queue-block";
+import { getEidnaraStorageDir } from "./data-path";
 import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -43,7 +44,7 @@ import {
     tellingOfTheSwitch,
 } from "./memory-capture";
 import { FAILURE_CAUSES } from "./summarizer-failure";
-import { noteTyped } from "./typed-roots";
+import { noteName, noteTyped } from "./typed-roots";
 
 const message: CaptureMessage = {
     id: "native-1",
@@ -1113,24 +1114,24 @@ describe("memory capture checkpoint", () => {
         let top: string;
         let dataHome: string | undefined;
         const roots = () => [join(top, "checkout"), join(top, "checkout", "app")] as const;
-        const says = (id: string, role: CaptureMessage["role"] = "user") => ({
+        const says = (id: string, answers?: string): CaptureMessage => ({
             id,
-            role,
+            role: answers ? "assistant" : "user",
             text: id,
+            ...(answers ? { answers } : {}),
         });
         const transcript = [
             says("rule"),
-            says("answer", "assistant"),
+            says("answer", "rule"),
             says("next"),
-            says("answer-2", "assistant"),
+            says("answer-2", "next"),
         ];
 
         beforeEach(() => {
             top = realpathSync(mkdtempSync(join(tmpdir(), "typed-elsewhere-")));
             dataHome = process.env.XDG_DATA_HOME;
             process.env.XDG_DATA_HOME = join(top, "data");
-            for (const root of roots()) mkdirSync(join(root, ".git"), { recursive: true });
-            noteTyped(sessionId, roots()[0], ["rule"]);
+            noteTyped(sessionId, ["rule"], roots()[0]);
         });
         afterEach(() => {
             if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
@@ -1139,7 +1140,10 @@ describe("memory capture checkpoint", () => {
         });
 
         /** A checkpoint of the session under the folder's root, with each request as the daemon got it and what was told. */
-        function checkpoint(answers: (at: string) => string = () => "accepted") {
+        function checkpoint(
+            answers: (at: string) => string = () => "accepted",
+            shows = () => true,
+        ) {
             const [checkout, folder] = roots();
             const sent: [string, string[]][] = [];
             const told: unknown[][] = [];
@@ -1148,72 +1152,158 @@ describe("memory capture checkpoint", () => {
                     call: async ({ projectRoot, body }) => {
                         const at = projectRoot === checkout ? "checkout" : "folder";
                         const { messages } = body as { messages: CaptureMessage[] };
+                        for (const message of messages)
+                            expect(message).not.toHaveProperty("answers");
                         sent.push([at, messages.map(({ id }) => id)]);
                         return { state: answers(at) };
                     },
                 },
-                (...all) => told.push(all),
+                (...all) => told.push(all) > 0 && shows(),
             );
             const send = (messages: CaptureMessage[], how = {}) =>
                 capture({ sessionId, projectRoot: folder, messages, ...how });
             return { capture, folder, sent, told, send };
         }
+        const inOrder: [string, string[]][] = [
+            ["checkout", ["rule", "answer"]],
+            ["folder", ["next", "answer-2"]],
+        ];
 
         it("hands nothing in before a pass, then the earlier words where they were typed, then the rest", async () => {
             const { capture, folder, sent, told, send } = checkpoint();
-            const whole = { isWhole: true };
-            expect(await send(transcript, whole)).toBe("stopped");
-            expect(await send([says("next")])).toBe("stopped");
+            expect(await send(transcript)).toBe("stopped");
             expect(sent).toEqual([]);
-
             expect(capture.served(sessionId, folder)).toBe(true);
-            // This one does not say that there is more.
-            expect(await send([says("next")])).toBe("stopped");
-            expect(sent).toEqual([]);
-            expect(await send(transcript, whole)).toBe("accepted");
-            const inOrder = [
-                ["checkout", ["rule", "answer"]],
-                ["folder", ["next", "answer-2"]],
-            ];
-            expect(sent as unknown).toEqual(inOrder);
-            expect(await send([says("third")])).toBe("accepted");
-            expect(sent as unknown).toEqual([...inOrder, ["folder", ["third"]]]);
+            expect(await send(transcript)).toBe("accepted");
+            expect(sent).toEqual(inOrder);
             expect(told).toEqual([]);
             expect(capture.served(sessionId, folder)).toBe(false);
         });
 
-        it("waits for no pass with what holds none of the earlier words", async () => {
-            const { sent, send } = checkpoint();
-            expect(await send([says("next")], { isWhole: true })).toBe("accepted");
-            expect(await send([says("third")])).toBe("accepted");
+        it("has an offer wait for the pass alone, and hand in itself what stands ahead of it until the earlier words have gone", async () => {
+            let atCheckout = "queue_full";
+            const { capture, folder, sent, send } = checkpoint((at) =>
+                at === "checkout" ? atCheckout : "accepted",
+            );
+            // The store ahead of the offer, whose failure is its own to tell of.
+            const earlier = mock(() => send(transcript.slice(0, 2)).catch(() => undefined));
+            expect(await send([says("next")], { earlier })).toBe("stopped");
+            expect(earlier).not.toHaveBeenCalled();
+            expect(capture.served(sessionId, folder)).toBe(true);
+            expect(await send([says("next")], { earlier })).toBe("stopped");
+            atCheckout = "accepted";
+            expect(capture.served(sessionId, folder)).toBe(true);
+            expect(await send([says("next")], { earlier })).toBe("accepted");
+            expect(await send([says("third")], { earlier })).toBe("accepted");
             expect(sent).toEqual([
+                ["checkout", ["rule", "answer"]],
+                ["checkout", ["rule", "answer"]],
                 ["folder", ["next"]],
                 ["folder", ["third"]],
             ]);
+            expect(earlier).toHaveBeenCalledTimes(2);
         });
 
-        it("hands in the last words with no pass, and never the earlier ones here", async () => {
+        it("waits for no pass with what holds none of the earlier words", async () => {
             const { sent, send } = checkpoint();
-            expect(await send(transcript, { isWhole: true, isLast: true })).toBe("accepted");
-            expect(sent).toEqual([["folder", ["next", "answer-2"]]]);
+            expect(await send([says("next")])).toBe("accepted");
+            expect(sent).toEqual([["folder", ["next"]]]);
         });
 
-        it("tells once of earlier words that are refused, once the rest stands", async () => {
-            let atFolder = "store_failed";
+        it("hands in the last words first, and the earlier ones behind a pass alone, and never here", async () => {
+            const { capture, folder, sent, send } = checkpoint();
+            expect(await send(transcript, { isLast: true })).toBe("stopped");
+            expect(sent).toEqual(inOrder.slice(1));
+            capture.served(sessionId, folder);
+            expect(await send([...transcript, says("third")], { isLast: true })).toBe("accepted");
+            expect(sent.slice(1)).toEqual([["folder", ["third"]], ...inOrder.slice(0, 1)]);
+        });
+
+        // Rejects a build that drops a note once its words are acknowledged: this transcript is read anew by each process.
+        it("keeps what the other root took out of this one in a later process too", async () => {
+            for (let process = 0; process < 2; process++) {
+                const { capture, folder, sent, send } = checkpoint();
+                await send(transcript);
+                capture.served(sessionId, folder);
+                await send(transcript);
+                expect(sent).toEqual(inOrder);
+            }
+        });
+
+        it("hands in an answer where the message that it answers was typed, also where that is not read any more", async () => {
+            const { capture, folder, sent, send } = checkpoint();
+            capture.served(sessionId, folder);
+            await send(transcript.slice(1));
+            expect(sent).toEqual([["checkout", ["answer"]], ...inOrder.slice(1)]);
+        });
+
+        it.each([
+            "queue_full",
+            "store_failed",
+            "a lost answer",
+        ])("offers all of it again behind %s at the other root, and tells of no loss", async (failure) => {
+            let state = failure;
+            const { capture, folder, sent, told, send } = checkpoint((at) => {
+                if (at === "checkout" && state === "a lost answer") throw new Error(state);
+                return at === "checkout" ? state : "accepted";
+            });
+            capture.served(sessionId, folder);
+            await expect(send(transcript)).rejects.toThrow(failure);
+            state = "accepted";
+            expect(await send(transcript)).toBe("accepted");
+            expect(sent).toEqual([...inOrder.slice(0, 1), ...inOrder]);
+            expect(told).toEqual([]);
+        });
+
+        it("sends nothing more once it is stopped at the other root", async () => {
+            const { capture, folder, sent, send } = checkpoint();
+            capture.served(sessionId, folder);
+            expect(await send(transcript, { stop: () => true })).toBe("stopped");
+            expect(sent).toEqual([]);
+        });
+
+        it("goes on where the other root's project keeps nothing", async () => {
             const { capture, folder, sent, told, send } = checkpoint((at) =>
-                at === "folder" ? atFolder : "project_mismatch",
+                at === "checkout" ? "disabled" : "accepted",
             );
             capture.served(sessionId, folder);
-            await expect(send(transcript, { isWhole: true })).rejects.toThrow("store_failed");
+            expect(await send(transcript)).toBe("accepted");
+            expect(sent).toEqual(inOrder);
+            expect(told).toEqual([]);
+        });
+
+        it("tells of earlier words that are refused, once the rest stands, until that was shown", async () => {
+            let atFolder = "store_failed";
+            let isShown = false;
+            const { capture, folder, sent, told, send } = checkpoint(
+                (at) => (at === "folder" ? atFolder : "project_mismatch"),
+                () => isShown,
+            );
+            capture.served(sessionId, folder);
+            await expect(send(transcript)).rejects.toThrow("store_failed");
             expect(told).toEqual([]);
             atFolder = "accepted";
-            for (let n = 0; n < 2; n++) await send(transcript, { isWhole: true });
+            await send(transcript);
+            isShown = true;
+            for (let n = 0; n < 2; n++) await send(transcript);
+            const [checkout] = roots();
             const notice = (session: string) =>
-                `What you typed in checkout while Eidnara was not running is not in that project's memory: ${session} now belongs to app. Type it there in a new session if it should hold.`;
-            expect(told).toEqual([[sessionId, notice("this session"), notice("that session")]]);
+                `What you typed in ${checkout} is not in that project's memory: ${session} came to belong to ${folder} before Eidnara had stored it. Type it in ${checkout} in a new session if it should hold.`;
+            const words = [sessionId, notice("this session"), notice("that session")];
+            expect(told).toEqual([words, words]);
             expect(sent.filter(([at]) => at === "folder").flatMap(([, ids]) => ids)).not.toContain(
                 "rule",
             );
+        });
+
+        it("holds back a message whose note cannot be read, with the answer to it, and fails for it behind the rest", async () => {
+            const notes = join(getEidnaraStorageDir(), "typed-roots");
+            writeFileSync(join(notes, noteName(sessionId, "next")), "");
+            const { capture, folder, sent, send } = checkpoint();
+            capture.served(sessionId, folder);
+            const all = [...transcript, says("third")];
+            await expect(send(all)).rejects.toThrow("cannot be read");
+            expect(sent).toEqual([...inOrder.slice(0, 1), ["folder", ["third"]]]);
         });
     });
 
@@ -1484,7 +1574,7 @@ describe("capture native source adapters", () => {
             ]),
         ]).toEqual([
             { id: "u", role: "user", text: "Project fact" },
-            { id: "a", role: "assistant", text: "A decision" },
+            { id: "a", role: "assistant", text: "A decision", answers: "u" },
         ]);
     });
 
@@ -1775,7 +1865,7 @@ describe("capture native source adapters", () => {
             { id: "paired-text", role: "user", text: "/release v3" },
             { id: "recorded", role: "user", text: "/release v2" },
             { id: "stored", role: "user", text: "Cut release branches from main every Tuesday." },
-            { id: "answer", role: "assistant", text: "Done." },
+            { id: "answer", role: "assistant", text: "Done.", answers: "stored" },
         ]);
     });
 

@@ -3,12 +3,16 @@ import { afterEach, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { typedElsewhere } from "@eidnara/opencode/shared/typed-roots";
+import { noteName, typedElsewhere } from "@eidnara/opencode/shared/typed-roots";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
@@ -624,7 +628,7 @@ it("what_was_typed_in_the_checkout_waits_for_a_pass_in_the_folder_and_the_end_ha
     await type(pi, "one");
     await eventually(() => checkpoints.length === 1);
     checkpoints[0]?.end.reject(new Error("no daemon runs"));
-    expect(typedElsewhere(SESSION, nested)).toEqual(new Map([["one", outer]]));
+    expect(typedElsewhere(SESSION, nested)).toEqual(new Map([[noteName(SESSION, "one"), outer]]));
 
     pi.ctx.cwd = nested;
     await type(pi, "two");
@@ -638,6 +642,86 @@ it("what_was_typed_in_the_checkout_waits_for_a_pass_in_the_folder_and_the_end_ha
     checkpoints[1]?.end.resolve({ state: "accepted" });
     await ended;
     expect(checkpoints).toHaveLength(2);
+});
+
+/** A session in which "one" was typed in a checkout, and that goes on in a repository in it. The daemon applies each pass. */
+async function goesOnInTheFolder() {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    const call = spyOn(moduleTransport.HostModuleTransport.prototype, "call");
+    const answer = call.getMockImplementation();
+    call.mockImplementation(async (input) => {
+        if (input.method === "transform.boundary") return { anchors: [] };
+        if (input.method !== "transform") return answer?.(input);
+        const { base_revision, native_messages } = input.body as Record<string, unknown>;
+        const count = (native_messages as unknown[]).length;
+        const operations = [{ op: "keep", source: "input", start: 0, count }];
+        const output_revision = `out-${base_revision}`;
+        const kept = { boundary: null, base_revision, output_revision, operations };
+        return { status: "ok", action: "HARD", ...kept };
+    });
+    const outer = pi.ctx.cwd;
+    const nested = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(join(nested, ".git"), { recursive: true });
+    pi.branch.splice(0);
+    await type(pi, "one");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await pi.emit("agent_end");
+    pi.ctx.cwd = nested;
+    const pass = () => {
+        const messages = pi.branch.map(({ message }) => message);
+        return pi.emit("context", { type: "context", messages });
+    };
+    return { pi, checkpoints, outer, nested, pass };
+}
+
+// Rejects a runtime that leaves what has waited for the pass to the turn's end, and one that takes an answer at the start of
+// what it reads for the folder's own.
+it("the_first_pass_in_the_folder_hands_in_what_was_typed_in_the_checkout_and_then_what_waited", async () => {
+    const { pi, checkpoints, outer, nested, pass } = await goesOnInTheFolder();
+    pi.branch.push(entry("answer", "assistant", "Noted."));
+    await type(pi, "two", false);
+    await pass();
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]).toMatchObject({ ids: ["answer"], root: outer });
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 3);
+    expect(checkpoints[2]).toMatchObject({ ids: ["two"], root: nested });
+});
+
+it("a_turns_end_hands_in_an_answer_where_the_message_ahead_of_it_was_typed", async () => {
+    const { pi, checkpoints, outer, pass } = await goesOnInTheFolder();
+    await pass();
+    pi.branch.push(entry("answer", "assistant", "Noted."));
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]).toMatchObject({ ids: ["answer"], root: outer });
+});
+
+// Pi can hold an input in another extension's handler, or behind a compaction, for as long as a repository takes to be made.
+it("what_is_typed_counts_for_the_root_of_that_moment_and_for_none_where_pi_keeps_nothing", async () => {
+    const pi = await openPi();
+    heldCheckpoints(false);
+    const outer = pi.ctx.cwd;
+    const nested = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(nested);
+    pi.ctx.cwd = nested;
+    pi.branch.splice(0);
+    await pi.emit("input", { text: "Statement one.", source: "interactive" });
+    mkdirSync(join(nested, ".git"));
+    pi.branch.push(entry("one", "user", "Statement one."));
+    await pi.emit("context", { type: "context", messages: [] });
+    // The home directory is no project, so Pi checkpoints nothing in it.
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-home-")));
+    undo.push(() => rmSync(home, { recursive: true, force: true }));
+    __setProjectIdentityTestHooks({ homeDirectory: () => home });
+    undo.push(__resetProjectIdentityForTests);
+    pi.ctx.cwd = home;
+    await type(pi, "two");
+    expect(typedElsewhere(SESSION, "/else")).toEqual(new Map([[noteName(SESSION, "one"), outer]]));
 });
 
 it("a_turn_behind_which_pi_goes_on_is_offered_as_it_ended", async () => {

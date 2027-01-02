@@ -23,13 +23,12 @@ import { caughtField } from "./guarded-read";
 import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
-import { sessionLog } from "./logger";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
-import { typedElsewhere } from "./typed-roots";
+import { noteName, typedElsewhere, UNREAD } from "./typed-roots";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -46,6 +45,8 @@ export interface CaptureMessage {
      * said ahead of the delete.
      */
     created_at_ms?: number;
+    /** The id of the user message that an answer answers, which the daemon is not sent. */
+    answers?: string;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -86,7 +87,8 @@ function isWireId(id: string): boolean {
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
  * piece of it. A message whose id the daemon would refuse goes out as fragments too, since one such
  * id refuses its whole batch. */
-export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
+export function* captureFragments(said: CaptureMessage): Generator<OfferedMessage> {
+    const { answers: _, ...message } = said;
     if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
     if (bytes.length <= CHUNK_BYTES && isWireId(message.id)) {
@@ -162,6 +164,8 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
+    /** The project root in which Pi took the input. */
+    root?: string;
 }
 
 /** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
@@ -798,6 +802,8 @@ export interface PiCaptureSourceOptions extends CaptureSourceOptions {
      * outranks that of a record among the entries read.
      */
     typed?: (entryId: string) => PiTyped | undefined;
+    /** The user entry ahead of the entries read, which an answer at their start answers. */
+    asked?: string;
 }
 
 /** `undefined` means the age is unknown, which never excludes a message. */
@@ -861,11 +867,13 @@ export function* piCaptureMessages(
 ): Generator<CaptureMessage> {
     const read = [...entries];
     const records = piTypedRecords(read);
+    let asked = options.asked;
     for (const value of read) {
         const entry = record(value);
         const message = record(entry?.message);
         if (entry?.type !== "message" || typeof entry.id !== "string" || !message) continue;
         if (message.role !== "user" && message.role !== "assistant") continue;
+        if (message.role === "user") asked = entry.id;
         if (
             message.role === "assistant" &&
             (message.stopReason === "error" || message.stopReason === "aborted")
@@ -885,7 +893,8 @@ export function* piCaptureMessages(
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        const answers = message.role === "assistant" && asked ? { answers: asked } : {};
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...answers };
     }
 }
 
@@ -984,7 +993,9 @@ function* openCodeOwnMessages(
             ? parts.flatMap((part) => userWords(part, options.editor === true))
             : parts.map((part) => part.text);
     const text = typed ?? words().join("\n");
-    if (text.trim()) yield { id, role, text, ...said };
+    const answers =
+        role === "assistant" && typeof info.parentID === "string" ? { answers: info.parentID } : {};
+    if (text.trim()) yield { id, role, text, ...said, ...answers };
     if (role !== "user") return;
     for (const value of stored) {
         const part = record(value);
@@ -2071,10 +2082,10 @@ export function foreignSessionNotice(): string {
 export const FOREIGN_SESSION_ELSEWHERE_NOTICE =
     "Another session goes on where Eidnara took what was said in it earlier for another folder, or under another name or none, so its messages are not queued for new memory. To save memory there, start a new session there.";
 
-/** What the user is told where the daemon does not take what was typed under the root `from` of a session that goes on
- * under `to`. A terminal that does not show the session is told of `session`. */
+/** What the user is told where the daemon refuses what was typed under the root `from` of a session that goes on under `to`.
+ * A terminal that does not show the session is told of `session`. */
 const typedElsewhereNotice = (from: string, to: string, session: string): string =>
-    `What you typed in ${basename(from)} while Eidnara was not running is not in that project's memory: ${session} now belongs to ${basename(to)}. Type it there in a new session if it should hold.`;
+    `What you typed in ${shownFilePath(from)} is not in that project's memory: ${session} came to belong to ${shownFilePath(to)} before Eidnara had stored it. Type it in ${shownFilePath(from)} in a new session if it should hold.`;
 
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
@@ -2089,13 +2100,16 @@ const typedElsewhereNotice = (from: string, to: string, session: string): string
  * the outcome.
  * What is noted as typed under another root goes to that one and never to `projectRoot`, and so does an answer to it. It goes
  * once a pass is `served` under `projectRoot`, since the daemon can give a session to the first root that it hears of it from,
- * and ahead of what was typed here, since that can have it refused there. So an input that `isWhole`, with all that the
- * session has to hand in, waits for the pass where it holds such a message, and any other one waits for the first whole one.
- * Where it is refused, `tell` gets the words for the session's terminal and for the others once the rest stands here. What
- * `isLast` waits for nothing and leaves what was typed elsewhere to a later process. */
+ * and ahead of what was typed here, since that can have it refused there. So what holds such a message waits for the pass, and
+ * an offer has `earlier` hand in what stands ahead of it until such messages have gone. Where the daemon refuses
+ * them as another project's, the rest goes on, and `tell` gets the words for the session's terminal and for the others again where it
+ * answers `false`, since they were not shown. Another failure ends the checkpoint, which is to come again. What `isLast` waits for nothing,
+ * and what was typed here goes first. A message whose note cannot be read is held back, and the checkpoint fails for it once the
+ * rest stands.
+ */
 export function createMemoryCaptureCheckpoint(
     client: Pick<RustModeModuleClient, "call">,
-    tell?: (sessionId: string, notice: string, inOthers: string) => void,
+    tell?: (sessionId: string, notice: string, inOthers: string) => unknown,
 ) {
     const acknowledged = new Map<string, string>();
     const handIn = async (input: {
@@ -2214,44 +2228,61 @@ export function createMemoryCaptureCheckpoint(
         return "accepted";
     };
     const servedAt = new BoundedSessionMap<string>(1_000);
-    const handedInAt = new BoundedSessionMap<string>(1_000);
+    /** The sessions whose earlier messages have gone, each with the root under which it goes on. */
+    const clearedAt = new BoundedSessionMap<string>(1_000);
+    const waiting = new Set<string>();
     const told = new Set<string>();
-    type Input = Parameters<typeof handIn>[0] & { isWhole?: boolean; isLast?: boolean };
+    type Input = Parameters<typeof handIn>[0] & {
+        isLast?: boolean;
+        earlier?: () => Promise<unknown>;
+    };
     const handInByRoot = async (input: Input): ReturnType<typeof handIn> => {
-        const { sessionId, projectRoot, isWhole, isLast } = input;
+        const { sessionId, projectRoot, isLast, earlier } = input;
         const elsewhere = typedElsewhere(sessionId, projectRoot);
         if (elsewhere.size === 0) return handIn(input);
-        const parts = new Map<string, CaptureMessage[]>([[projectRoot, []]]);
-        let root = projectRoot;
+        const parts = new Map<string, CaptureMessage[]>();
         for (const message of input.messages) {
-            if (message.role === "user") root = elsewhere.get(message.id) ?? projectRoot;
-            parts.set(root, [...(parts.get(root) ?? []), message]);
+            const name = noteName(sessionId, message.answers ?? message.id);
+            const root = elsewhere.get(name) ?? projectRoot;
+            if (!parts.get(root)?.push(message)) parts.set(root, [message]);
         }
-        const [[, messages = []] = [], ...others] = parts;
-        const isReady = (isWhole ? servedAt : handedInAt).peek(sessionId) === projectRoot;
-        const isOrdered = !isWhole || others.length > 0;
-        if (isOrdered && !isReady && !isLast) return "stopped";
+        const isUnread = parts.delete(UNREAD);
+        const others = [...parts.keys()].filter((root) => root !== projectRoot);
+        const isServed = servedAt.peek(sessionId) === projectRoot;
+        const isCleared = () => clearedAt.peek(sessionId) === projectRoot;
+        if (earlier && !isLast && isServed && !isCleared()) await earlier();
+        if (!isLast && (earlier ? !isCleared() : others.length > 0 && !isServed)) {
+            waiting.add(sessionId);
+            return "stopped";
+        }
         const refused: string[] = [];
-        for (const [projectRoot, messages] of isReady ? others : [])
-            await handIn({ ...input, projectRoot, messages }).catch((error) => {
-                sessionLog.warn(sessionId, "what was typed under another root is refused:", error);
-                refused.push(projectRoot);
+        for (const root of isLast ? [projectRoot, ...others] : [...others, projectRoot]) {
+            const isOwn = root === projectRoot;
+            // Without a pass this is the last hand-in, and a later process has the rest.
+            if (!isOwn && !isServed) return "stopped";
+            const messages = parts.get(root) ?? [];
+            const part = { ...input, projectRoot: root, messages };
+            const outcome = await handIn(part).catch((error) => {
+                if (isOwn || !refusesForeignSession(error)) throw error;
+                refused.push(root);
             });
-        const outcome = await handIn({ ...input, messages });
-        if (isWhole) handedInAt.set(sessionId, projectRoot);
+            // A project whose own file says no keeps nothing of what was typed in it, and the rest goes on.
+            if (outcome === "stopped" || (isOwn && outcome === "disabled")) return outcome;
+        }
+        if (!earlier) clearedAt.set(sessionId, projectRoot);
         // Another checkpoint of the session can have run beside this one.
         for (const from of refused.filter((from) => !told.has(`${sessionId}\n${from}`))) {
-            told.add(`${sessionId}\n${from}`);
             const notice = (session: string) => typedElsewhereNotice(from, projectRoot, session);
-            tell?.(sessionId, notice("this session"), notice("that session"));
+            if (tell?.(sessionId, notice("this session"), notice("that session")) !== false)
+                told.add(`${sessionId}\n${from}`);
         }
-        return outcome;
+        if (isUnread) throw new Error("the note of where a message was typed cannot be read");
+        return "accepted";
     };
-    /** Says that a pass of the session was applied, and answers whether what it has to hand in can have waited for that. */
+    /** Says that a pass of the session was applied, and answers whether something of it has waited for that. */
     const served = (sessionId: string, projectRoot: string): boolean => {
-        const isFirst = servedAt.peek(sessionId) !== projectRoot;
         servedAt.set(sessionId, projectRoot);
-        return isFirst && typedElsewhere(sessionId, projectRoot).size > 0;
+        return waiting.delete(sessionId);
     };
     return Object.assign(handInByRoot, { served });
 }

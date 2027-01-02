@@ -7,7 +7,7 @@
  */
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
@@ -42,8 +42,8 @@ const RULE = "Name every temporary file with the prefix zq17.";
 const NEXT = "Begin every branch with hx42.";
 const CONTROL = "Write every changelog entry under the heading kp93.";
 /** No terminal shows the session here, so each is told, of another one. */
-const REFUSED =
-    "What you typed in work while Eidnara was not running is not in that project's memory: that session now belongs to app. Type it there in a new session if it should hold.";
+const refusedIn = (checkout: string): string =>
+    `What you typed in ${checkout} is not in that project's memory: that session came to belong to ${checkout}/app before Eidnara had stored it. Type it in ${checkout} in a new session if it should hold.`;
 
 describe.skipIf(!prereqs.ok)("a rule typed in an OpenCode session while no daemon ran", () => {
     it("is kept for the project in which it was typed or for none, with a word on that, and the next words for the folder's own", async () => {
@@ -114,7 +114,7 @@ describe.skipIf(!prereqs.ok)("a rule typed in an OpenCode session while no daemo
                 () => h.diagnosticLog().slice(-6_000),
             );
             expect([projectsOf(RULE), told()]).toEqual(
-                told().length === 0 ? [ofCheckout, []] : [[], [REFUSED]],
+                told().length === 0 ? [ofCheckout, []] : [[], [refusedIn(realpathSync(checkout))]],
             );
         } finally {
             reading.abort();

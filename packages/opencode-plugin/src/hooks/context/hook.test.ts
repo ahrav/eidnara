@@ -35,7 +35,7 @@ import { registerRpcHandlers } from "../../plugin/rpc-handlers";
 import { getEidnaraStorageDir } from "../../shared/data-path";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
-import { HostCallError } from "../../shared/host-client/errors";
+import { HostCallError, HostClientError } from "../../shared/host-client/errors";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
@@ -75,6 +75,7 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
+import { noteName, typedElsewhere } from "../../shared/typed-roots";
 import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
@@ -12546,21 +12547,24 @@ describe("eidnara hook", () => {
 
     describe("a rule typed in a folder of a checkout with no daemon, and then a repository made there", () => {
         const sessionID = "ses-typed-before";
-        const said = (id: string, role = "user") => ({
+        const said = (id: string, parentID?: string, metadata?: Record<string, unknown>) => ({
             info: {
                 id,
-                role,
+                role: parentID ? "assistant" : "user",
+                parentID,
                 sessionID,
                 time: { created: Date.now(), completed: Date.now() },
                 finish: "stop",
             },
-            parts: [{ type: "text", text: `The words of ${id}.` }],
+            parts: [{ type: "text", text: `The words of ${id}.`, metadata }],
         });
 
-        /** Types the rule in one process and opens the session in another. `answers` gives the daemon's state at each root. */
+        /** Types the rule in one process and opens the session in another. `answers` gives the daemon's state at each root,
+         * and `mark` is the plugin's on the rule. */
         async function goesOn(
             answers: (root: string) => string = () => "accepted",
             changes = (folder: string) => void mkdirSync(join(folder, ".git")),
+            mark?: Record<string, unknown>,
         ) {
             useTempDataHome("hook-typed-before-");
             __closeWaitForTest.forMs = 1_000;
@@ -12574,21 +12578,28 @@ describe("eidnara hook", () => {
                     rustModeModuleClient: fake.client,
                 });
                 const hook = requireHook(createEidnaraHook(deps));
-                const types = async (id: string) => {
-                    const { info, parts } = said(id);
-                    void hook["chat.message"]({ sessionID }, { message: info, parts });
+                const types = async (id: string, metadata?: Record<string, unknown>) => {
+                    const { info, parts } = said(id, undefined, metadata);
+                    await hook["chat.message"]({ sessionID }, { message: info, parts });
+                    const elsewhere = typedElsewhere(sessionID, tree.plain);
+                    notedAtOnce.push(elsewhere.get(noteName(sessionID, id)));
                     await Bun.sleep(20);
                 };
                 return { fake, client, hook, types };
             };
+            const notedAtOnce: (string | undefined)[] = [];
             const away = open(() => {
                 throw new HostClientError("no daemon runs", "ENOENT");
             });
             away.fake.folders.holds = () => {
                 throw new HostClientError("no daemon runs", "ENOENT");
             };
-            await away.types("rule");
+            await away.types("rule", mark);
+            // OpenCode stores the message once the hook has returned, and can end in any wait behind that.
+            expect(notedAtOnce).toEqual([tree.first]);
             await away.hook.closeMemoryCapture();
+            // The later process has a quit of its own.
+            __closeWaitForTest.began = Number.NEGATIVE_INFINITY;
             changes(tree.below);
 
             const here = open(({ method, body, projectRoot }) => {
@@ -12600,8 +12611,11 @@ describe("eidnara hook", () => {
                 return { state: method === "memory.capture" ? answers(projectRoot) : "ready" };
             });
             here.client.session.messages = mock(async () => ({
-                data: [said("rule"), said("answer", "assistant"), said("next")],
+                data: [said("rule", undefined, mark), said("answer", "rule"), said("next")],
             })) as never;
+            Object.assign(here.client, {
+                command: { list: async () => ({ data: [{ name: "rules" }] }) },
+            });
             const handedIn = () =>
                 here.fake.calls
                     .filter(({ method }) => method === "memory.capture")
@@ -12616,8 +12630,12 @@ describe("eidnara hook", () => {
             return { ...here, tree, handedIn, pass };
         }
 
-        it("hands the rule in under the checkout's root behind the first pass, and then the next words under the folder's", async () => {
-            const { tree, types, handedIn, pass, hook } = await goesOn();
+        // No listing has named the command of the second one as it is typed, so it is offered from the store alone.
+        it.each([
+            ["as it is", undefined],
+            ["behind a command's name", { "eidnara-typed": "/rules use tabs" }],
+        ])("hands the rule %s in under the checkout's root behind the first pass, and then the next words under the folder's", async (_, mark) => {
+            const { tree, types, handedIn, pass, hook } = await goesOn(undefined, undefined, mark);
             try {
                 await types("next");
                 await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
@@ -12651,7 +12669,7 @@ describe("eidnara hook", () => {
                 const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
                 const told = calls.map(([{ body }]) => body.message as string);
                 expect(told.filter((text) => text.startsWith("What you typed in"))).toEqual([
-                    "What you typed in first while Eidnara was not running is not in that project's memory: that session now belongs to api. Type it there in a new session if it should hold.",
+                    `What you typed in ${tree.first} is not in that project's memory: that session came to belong to ${tree.below} before Eidnara had stored it. Type it in ${tree.first} in a new session if it should hold.`,
                 ]);
             } finally {
                 tree.remove();
@@ -12664,13 +12682,37 @@ describe("eidnara hook", () => {
         ])("hands the next words in alone as OpenCode closes ahead of a pass: words %s", async (when) => {
             const { tree, types, handedIn, hook, fake } = await goesOn();
             try {
-                fake.client.hasSessionRoute = () => true;
+                // A prompt that waits for its first pass can be what has kept a route from being opened.
+                fake.client.hasSessionRoute = () => false;
                 const typed = types("next");
                 if (when === "that waited") await typed;
                 await Promise.resolve();
                 expect(handedIn()).toEqual([]);
                 await hook.closeMemoryCapture();
                 expect(handedIn()).toEqual([[tree.below, ["next"]]]);
+            } finally {
+                tree.remove();
+            }
+        });
+
+        it("hands in what was typed here first as OpenCode closes, where the daemon was gone at the turn's end", async () => {
+            let isGone = false;
+            const { tree, handedIn, pass, hook, fake } = await goesOn(() => {
+                if (isGone) throw new HostClientError("no daemon runs", "ENOENT");
+                return "accepted";
+            });
+            try {
+                fake.client.hasSessionRoute = () => true;
+                await pass();
+                isGone = true;
+                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                const before = handedIn().length;
+                isGone = false;
+                await hook.closeMemoryCapture();
+                expect(handedIn().slice(before)).toEqual([
+                    [tree.below, ["next"]],
+                    [tree.first, ["rule", "answer"]],
+                ]);
             } finally {
                 tree.remove();
             }
