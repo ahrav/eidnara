@@ -370,8 +370,6 @@ interface InvokeOptions {
     mutating?: boolean;
     /** {@link KernelTransportCall.expectedPerson} */
     expectedPerson?: KernelTransportCall["expectedPerson"];
-    /** The call goes out also where the plugin reads memory as off, since the daemon serves it there. */
-    ifOff?: boolean;
 }
 
 /** The marks that `kernel.user.mark` takes, also on a route whose memory is off (host wire protocol, section 7.25). */
@@ -477,11 +475,11 @@ export class KernelClient {
     }
 
     /**
-     * The client for what a user asks for by a command of their own: the list, the memory that a mark's question shows, and
-     * the mark. Its marks go out as `kernel.user.mark`, which the daemon takes also where it alone reads memory as off.
-     * Where the plugin reads it as off, its reads go out as `kernel.user.list`; every other call of it still ends at the
-     * gate there, as every call of a client that is not the user's does. No tool of a model and nothing that feeds one may
-     * take it.
+     * The client for what a user asks for by a command of their own: the list, one memory of it, and a mark. Its reads go
+     * out as `kernel.user.list`, and the marks of `USERS_MARKS` that name no approval as `kernel.user.mark`: the daemon
+     * answers both also where it reads memory as off, by another file than the plugin's or under an archive. Where the plugin
+     * reads it as off, every other call of it still ends at the gate, as every call of a client that is not the user's does.
+     * No tool of a model and nothing that feeds one may take it.
      */
     forUser(): KernelClient {
         return this.options.forUser ? this : new KernelClient({ ...this.options, forUser: true });
@@ -514,9 +512,14 @@ export class KernelClient {
         return Deadline.start(timeoutMs, this.clock);
     }
 
+    /** Whether the plugin's own reading of the switch ends a call of `method`. The user's two methods ask nothing of it. */
+    private isGated(method: string): boolean {
+        return !this.enabled && method !== "kernel.user.list" && method !== "kernel.user.mark";
+    }
+
     /** Preconditions every call shares, checked before any transport work. */
-    private gate({ signal, ifOff }: InvokeOptions): NonAvailableState | null {
-        if (!this.enabled && !ifOff) return nonAvailable(disabled(this.memoryOffSources));
+    private gate(method: string, { signal }: InvokeOptions): NonAvailableState | null {
+        if (this.isGated(method)) return nonAvailable(disabled(this.memoryOffSources));
         if (signal?.aborted) return nonAvailable(cancelled());
         if (!this.transport.connectionFileExists()) {
             return nonAvailable(unavailable("daemon_absent"));
@@ -529,7 +532,7 @@ export class KernelClient {
         bodyFor: () => Record<string, unknown>,
         options: InvokeOptions,
     ): Promise<Invoked> {
-        const gated = this.gate(options);
+        const gated = this.gate(method, options);
         if (gated) return { ok: false, state: gated };
         let rebound = false;
         let reissued = false;
@@ -693,8 +696,7 @@ export class KernelClient {
         asOf: number | null,
         deadline: Deadline,
     ): Promise<ReadResult> {
-        const ifOff = this.options.forUser && !this.enabled;
-        const method = ifOff ? "kernel.user.list" : "kernel.read";
+        const method = this.options.forUser ? "kernel.user.list" : "kernel.read";
         const body = this.wireBody(method, {
             surface: args.surface,
             as_of: asOf,
@@ -714,7 +716,7 @@ export class KernelClient {
             method,
             () => body,
             // Reads have no side effects, so an ambiguous transport outcome reissues once instead of answering daemon_absent for a transient drop.
-            { signal: args.signal, deadline, reissuable: true, ifOff },
+            { signal: args.signal, deadline, reissuable: true },
             parseReadResponse,
         );
         if (this.enabled && isAvailable(result) && args.cacheTokens !== false) {
@@ -949,9 +951,7 @@ export class KernelClient {
      */
     private async commitOnce(args: CommitArgs, deadline: Deadline): Promise<CommitResult> {
         const method = this.commitMethod(args.operations);
-        const ifOff = method === "kernel.user.mark";
-        if (!this.enabled && !ifOff)
-            return { state: nonAvailable(disabled(this.memoryOffSources)) };
+        if (this.isGated(method)) return { state: nonAvailable(disabled(this.memoryOffSources)) };
         const connection = this.connectionIdentity();
         let { tokens, missing } = this.collectTokens(args);
         if (missing.length > 0) {
@@ -966,7 +966,7 @@ export class KernelClient {
         const { result, connectionIdentity } = await this.call(
             method,
             () => this.commitBody(args, tokens, deadline),
-            { ...args, deadline, reissuable: true, mutating: true, ifOff },
+            { ...args, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
         if (this.enabled && isAvailable(result) && args.cacheTokens !== false) {
@@ -1018,12 +1018,11 @@ export class KernelClient {
 
     private async previewOnce(args: PreviewArgs, deadline: Deadline): Promise<PreviewResult> {
         const method = this.commitMethod(args.operations);
-        const ifOff = method === "kernel.user.mark";
         const { result } = await this.call(
             method,
             () => this.commitBody(args, [], deadline, true),
             // A preview writes nothing, so an ambiguous transport outcome reissues once, as a read does.
-            { signal: args.signal, deadline, reissuable: true, ifOff },
+            { signal: args.signal, deadline, reissuable: true },
             parsePreviewResponse,
         );
         return result;

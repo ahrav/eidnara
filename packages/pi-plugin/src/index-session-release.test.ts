@@ -231,7 +231,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) =>
-                request.method === "kernel.read" ? kernel.reply(request) : { state: "ready" },
+                request.method === "kernel.user.list" ? kernel.reply(request) : { state: "ready" },
         );
         try {
             await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
@@ -272,7 +272,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) =>
-                request.method === "kernel.read" ? kernel.reply(request) : { state: "ready" },
+                request.method === "kernel.user.list" ? kernel.reply(request) : { state: "ready" },
         );
         try {
             await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
@@ -305,7 +305,7 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) =>
-                request.method === "kernel.read"
+                request.method === "kernel.user.list"
                     ? kernel.reply(request)
                     : { result: { capture: "refused" } },
         );
@@ -363,7 +363,7 @@ describe("a memory list under way when Pi leaves its session", () => {
         let onReply = async (_sessionId: string): Promise<void> => undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => {
-                if (request.method !== "kernel.read" && request.method !== "kernel.chain") {
+                if (request.method !== "kernel.user.list" && request.method !== "kernel.chain") {
                     return { state: "ready" };
                 }
                 calls.push([request.sessionId, request.method]);
@@ -379,7 +379,7 @@ describe("a memory list under way when Pi leaves its session", () => {
             cwd: root,
             hasUI: false,
         });
-        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
+        const methods = ["kernel.user.list", "kernel.user.list", "kernel.chain"];
         try {
             await list("list", contextOf("ses-stays"));
             expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));

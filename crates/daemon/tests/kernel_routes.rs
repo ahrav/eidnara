@@ -10105,7 +10105,7 @@ fn read_with(root: &Path, members: &Value) -> Value {
 /// for a project with no memory, whatever harness opened it, and `retrieval.query` ranks nothing. A gate keyed on
 /// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
 /// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
-/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone, but for the marks of section 7.12: one that
+/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone: one that
 /// runs a preview ahead of its refusal takes a reader, and one that writes ahead of it moves the store's tip. One that
 /// looks for a receipt ahead of its refusal answers a commit that was applied, and its preview, from what the store
 /// recorded.

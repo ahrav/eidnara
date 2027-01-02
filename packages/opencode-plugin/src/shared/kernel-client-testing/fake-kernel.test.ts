@@ -583,6 +583,15 @@ describe("FakeKernel on a route whose memory is off", () => {
         expect(call("kernel.read", read)).toEqual(empty);
         const listed = call("kernel.user.list", read);
         expect((listed.rows as unknown[]).length).toBe(1);
+        expect(kernel.blockLeftOut).toEqual([]);
+        expect(call("kernel.user.list", { ...read, block_room: true })).toEqual(listed);
+        for (const method of ["kernel.read", "kernel.user.list"]) {
+            for (const user_list of [true, false, null]) {
+                expect(() => call(method, { ...read, user_list })).toThrow(
+                    `invalid ${method}: unknown field \`user_list\``,
+                );
+            }
+        }
         for (const refused of [{ surface: "none" }, { ...read, as_of: -1 }]) {
             expect(call("kernel.read", refused).state).toEqual({
                 kind: "invalid",
@@ -598,9 +607,14 @@ describe("FakeKernel on a route whose memory is off", () => {
             ...commitCall(operations),
             method: "kernel.user.mark",
         });
+        // A body that does not parse is refused as one, and a plain commit ahead of that.
+        expect(kernel.reply(commitCall([null])).state).toEqual({
+            kind: "invalid",
+            reason: "admission_policy",
+        });
+        expect(() => kernel.reply(marks([null]))).toThrow("invalid kernel.user.mark: operations");
         const unmarked = [
             [],
-            [null],
             [{ op: "insert_decision", spec: decisionSpec("mem_new") }],
             [{ ...mark, approval_object_id: "approval-1" }],
             [mark, { op: "retire_decision", object_id: "mem_a" }],

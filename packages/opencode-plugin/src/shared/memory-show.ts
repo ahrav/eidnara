@@ -159,13 +159,15 @@ function contestLines({ result }: ListedMemory): string[] {
 
 /** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */
 export async function renderMemoryShow(
-    client: KernelClient,
+    asked: KernelClient,
     projectRoot: string,
     objectId: string,
     signal?: AbortSignal,
     autoInject?: boolean,
     isAgain = false,
 ): Promise<MemoryList | undefined> {
+    // Where the plugin reads memory as off, the answer says so. Where the daemon alone does, the list shows the memory.
+    const client = asked.memoryOffCause === undefined ? asked.forUser() : asked;
     const connection = client.connectionIdentity();
     const { state, memory: named } = await readListedMemory(client, objectId, signal);
     if (state.kind !== "available") return signal?.aborted ? undefined : unreadList(state);

@@ -113,7 +113,8 @@ The property holds for a history block that this build composes. A stored m0 or
 m1 that an earlier build composed is replayed with the `[` and the unindented
 headings it holds until a pass composes that block anew: a pass that defers
 replays both, a SOFT pass composes m1 and keeps m0, and a HARD pass or a refold
-composes both. Where the memory went off or the project moved, a pass that is no
+composes both. Where the memory went off or the project moved, and where automatic injection
+alone went off over a stored unit that names a memory block or a profile elsewhere, a pass that is no
 HARD one composes an m0 for its answer alone and leaves the summaries out of m1
 (`m0-bytes-change-only-at-hard`). No render epoch moves for this change (issue
 #2472, Limit b).

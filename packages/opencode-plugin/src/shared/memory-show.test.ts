@@ -84,6 +84,10 @@ describe("the source", () => {
                 TIME,
             ].join("\n"),
         );
+        // The daemon alone can read memory as off, by another user file or under an archive, and the list shows it there too.
+        const shown = await h.show(id(1));
+        h.kernel.memoryOff = true;
+        expect(await h.show(id(1))).toBe(shown);
     });
 
     test("of a captured memory whose text an agent wrote later is what it was rewritten from, and names no speaker", async () => {
@@ -430,7 +434,7 @@ describe("the block", () => {
         );
         // The whole answer is of one reader, whether the read of the row or the next question opens a route of nobody.
         const named = h.kernel.reply.bind(h.kernel);
-        for (const opens of ["kernel.chain", "kernel.read"]) {
+        for (const opens of ["kernel.chain", "kernel.user.list"]) {
             h.transport.person = ALICE;
             h.kernel.reply = (call) => {
                 if (call.method === opens) h.transport.person = undefined;
@@ -438,7 +442,7 @@ describe("the block", () => {
             };
             h.transport.calls.length = 0;
             const once = await h.show(id(16));
-            const reads = h.transport.methods().filter((method) => method === "kernel.read");
+            const reads = h.transport.methods().filter((method) => method === "kernel.user.list");
             expect(reads, opens).toHaveLength(2);
             expect(once, opens).toStartWith(`- ${id(16)}\n  stale, not in block: `);
             expect(once, opens).toContain(`${cannot} you marked it stale.`);
@@ -598,7 +602,7 @@ describe("the requests", () => {
             await ask(id(n));
             return h.transport.methods();
         };
-        const read = "kernel.read";
+        const read = "kernel.user.list";
         const expected: Record<number, string[]> = {
             1: [read],
             3: [read, "kernel.chain"],
@@ -711,7 +715,7 @@ test("an answer that a second daemon can have had a part in is read once more", 
         };
         Object.assign(h.transport, { connectionIdentity: () => String(replaced) });
         expect(await h.show(id(1))).toStartWith(first);
-        const reads = h.transport.methods().filter((method) => method === "kernel.read");
+        const reads = h.transport.methods().filter((method) => method === "kernel.user.list");
         expect(reads).toHaveLength(2);
     }
 });
@@ -744,7 +748,7 @@ test("the second read is of the later memory too, and ends with the session's si
     for (const said of ["ses-second\n", '"Second."\n', `${id(9)}: "Second later."\n`])
         expect(shown).toContain(said);
     for (const gone of ["ses-source", '"Always run clippy."']) expect(shown).not.toContain(gone);
-    const once = ["kernel.read", "kernel.chain", "kernel.read"];
+    const once = ["kernel.user.list", "kernel.chain", "kernel.user.list"];
     expect(h.transport.methods()).toEqual([...once, ...once]);
 
     const lifetime = new AbortController();

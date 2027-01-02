@@ -673,7 +673,10 @@ async function renderPage(
     // What explains the room of the rows that are shown.
     const roomLines = (rows: readonly ReadRow[], isTold = leftOut !== undefined) => [
         ...(!isTold && !isOff && rows.some(entersBlock)
-            ? ["Whether each of these finds room in the block cannot be told now."]
+            ? [
+                  "Whether each of these finds room in the block cannot be told now.",
+                  ...(input.autoInject === false ? [] : [DAEMON_MAY_READ_OFF]),
+              ]
             : []),
         // Where memory is off nothing that is stated again is stored, so the legend goes with its advice. The row keeps its word.
         ...(isTold && !isOff && rows.some(findsNoRoom)
@@ -715,12 +718,9 @@ async function renderPage(
         const waiting = waitingMessagesText(status);
         const notice = noticeBeside(status, input.memoryNotice);
         if (input.signal?.aborted) return undefined;
-        // A read of a route whose memory is off gives no row of any kind, as an empty store does, and stands at no snapshot
-        // and tells no room. So does a store with nothing in it yet where the block is off, of which this says nothing. The
-        // status goes over a route of its own, which can have been opened under another word.
-        // The first holds but for the user's own list of a plugin that reads memory as off too, which the daemon answers with the stored rows.
-        const isRouteOff =
-            read.known_as_of === 0 && leftOut === undefined && input.autoInject !== false;
+        // A list on a route whose memory is off gives the stored rows and tells no room. So does one where the block is off,
+        // of which this says nothing. The status goes over a route of its own, which can have been opened under another word.
+        const isRouteOff = leftOut === undefined && input.autoInject !== false;
         // A status without a look says `off`, `refused` or nothing, so the list speaks of it where it says the first, or where there is none.
         const mayBeOff = isRouteOff || status === undefined || saysCaptureOff(status);
         const first =

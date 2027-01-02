@@ -1602,8 +1602,12 @@ describe("createEidnaraCommandHandler", () => {
                     `${asked.replace("  block:", `  block${owner}:`)}${reach}`,
                 );
                 expect(kernel.receipts.size).toBe(0);
-                const read = Array.from({ length: reads }, () => "kernel.read");
-                expect(transport.methods()).toEqual(["kernel.user.mark", ...read, "kernel.read"]);
+                const read = Array.from({ length: reads }, () => "kernel.user.list");
+                expect(transport.methods()).toEqual([
+                    "kernel.user.mark",
+                    ...read,
+                    "kernel.user.list",
+                ]);
                 transport.calls.length = 0;
                 const said = await answer(`mark_stale ${RULE} --yes`);
                 // The first session is under no name, and a named one's answer is that and the sentence.
@@ -1661,7 +1665,7 @@ describe("createEidnaraCommandHandler", () => {
             transport.person = ALICE;
             const reply = kernel.reply.bind(kernel);
             kernel.reply = (call) =>
-                call.method === "kernel.read"
+                call.method === "kernel.user.list"
                     ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                     : reply(call);
             expect(await answer(`mark_stale ${RULE} --yes`)).toBe(applied);
@@ -1850,7 +1854,7 @@ describe("createEidnaraCommandHandler", () => {
                 const kernel = new FakeKernel();
                 class Meanwhile extends FakeKernelTransport {
                     override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
-                        if (args.method === "kernel.read") await onRead(kernel, this);
+                        if (args.method === "kernel.user.list") await onRead(kernel, this);
                         return super.call(args);
                     }
                 }
@@ -1872,7 +1876,7 @@ describe("createEidnaraCommandHandler", () => {
                 expect(asked, name).toContain(`\n\nmark_stale on ${RULE} changes what is served`);
                 expect(asked, name).not.toContain("as the list shows it");
                 expect(asked, name).not.toContain("clippy");
-                expect(transport.methods(), name).toEqual(["kernel.user.mark", "kernel.read"]);
+                expect(transport.methods(), name).toEqual(["kernel.user.mark", "kernel.user.list"]);
                 // A failure inside of the read would pass for a failed read, so the refused reply is looked at here.
                 if (name.startsWith("a reply")) expect(refusedRows, name).toContain("clippy");
                 refusedRows = "";
@@ -2501,7 +2505,7 @@ describe("createEidnaraCommandHandler", () => {
             return { ...set, transport, showToast };
         }
 
-        const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+        const contestReads = ["kernel.user.list", "kernel.user.list", "kernel.chain"];
         for (const [when, endsAt] of [
             ["after the read of the page", 1],
             ["after the read of the observation, before its mark check", 2],
@@ -2554,7 +2558,7 @@ describe("createEidnaraCommandHandler", () => {
             const received = connectTui("ses-mark");
             const h = watched(new FakeKernel(), (_replies, end) => end());
             await expectSentinel(h.run(COMMAND, "ses-mark", `show ${RULE}`), COMMAND);
-            expect(h.transport.methods()).toEqual(["kernel.read"]);
+            expect(h.transport.methods()).toEqual(["kernel.user.list"]);
             expect(received).toEqual([]);
         });
 

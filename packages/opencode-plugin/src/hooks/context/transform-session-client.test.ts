@@ -1821,6 +1821,8 @@ describe("a request that would pass the model's limit", () => {
             base_revision: body.base_revision,
             output_revision: `edge-${outputCounter++}`,
             history_summarizer: summarizer,
+            // Each answer for a route whose memory is on has the member, also while the store opens.
+            project_memory: { kind: "withheld", state: "unavailable:store_starting" },
             operations: [
                 { op: "keep", source: "input", start: 0, count: ids(body.native_messages).length },
             ],
@@ -2871,7 +2873,8 @@ describe("a request that would pass the model's limit", () => {
             const host = english(COUNTED);
             const unreadable: Reply = (body) => {
                 const reply = unread(body) as { operations: unknown[] };
-                return { ...reply, boundary: { mid: "m9", sequence: 1 } };
+                const project_memory = { kind: "canonical" };
+                return { ...reply, boundary: { mid: "m9", sequence: 1 }, project_memory };
             };
             const request = gated(host, [RULES, RULES, unreadable]);
             expect((await request()).branch).toBe("fits");
@@ -4579,11 +4582,15 @@ describe("an answer with a placeholder in the place of the history", () => {
             ];
             return reply;
         };
-    const unread = answer([PLACEHOLDER]);
-    /** The same with other members beside it. */
+    /** An answer on a route whose memory is on, with other members beside it. */
     const unreadWith =
         (members: Record<string, unknown>, texts = [PLACEHOLDER]): Reply =>
-        (body) => ({ ...(answer(texts)(body) as Record<string, unknown>), ...members });
+        (body) => ({
+            ...(answer(texts)(body) as Record<string, unknown>),
+            project_memory: { kind: "canonical" },
+            ...members,
+        });
+    const unread = unreadWith({});
     const gone: Reply = () => {
         throw new Error("the daemon is gone");
     };
@@ -4733,6 +4740,33 @@ describe("an answer with a placeholder in the place of the history", () => {
         expect(refused).toMatchObject({ kind: "applied", isWithoutHistory: true });
         expect(sent().slice(0, 2)).toEqual(["eidnara:synthetic:m0", "m4"]);
         expect(passes()).toBe(4);
+    });
+
+    // An answer without `project_memory` is one for a route whose memory or automatic injection is off. Rejects a plugin
+    // that puts the block of an earlier answer there all the same, in that request or behind a busy daemon in the next one.
+    it("puts what it served last there without its memory block where the daemon answered for a route without memory", async () => {
+        const HISTORY = "<session-history>\nsummary\n</session-history>";
+        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>`;
+        const told = answer([whole], FIRST);
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const isRefused of [stays.isRefused, undefined])
+            for (const [reply, first] of [
+                [unread, whole],
+                [answer([PLACEHOLDER]), HISTORY],
+            ] as const) {
+                const busy: Reply = () => ({ status: "session_busy" });
+                const { send, say, texts } = talk(6, [told, told, reply, busy]);
+                for (const count of [6, 7]) {
+                    say(count);
+                    expect((await send({ withTextAhead, isRefused })).kind).toBe("applied");
+                }
+                for (const count of [11, 12]) {
+                    say(count);
+                    const answered = await send({ withTextAhead, isRefused });
+                    expect(answered).toEqual({ kind: "declined", servedLastApplied: true });
+                    expect(texts()[0]).toBe(first);
+                }
+            }
     });
 
     it("goes out without the history where the whole is too long, until it is shorter or the history is back", async () => {

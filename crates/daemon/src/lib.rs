@@ -17652,11 +17652,11 @@ impl HandlerCore {
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
                 "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
                 "kernel.commit" => {
-                    self.handle_kernel_commit(channel, request, false, entry.runner)
+                    self.handle_kernel_commit(channel, request, "kernel.commit", entry.runner)
                         .await
                 }
                 "kernel.user.mark" => {
-                    self.handle_kernel_commit(channel, request, true, entry.runner)
+                    self.handle_kernel_commit(channel, request, "kernel.user.mark", entry.runner)
                         .await
                 }
                 "kernel.eligibility.batch" => {

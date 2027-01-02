@@ -34,6 +34,7 @@ import {
     type Visibility,
 } from "../kernel-client";
 import type { NamedPerson } from "../named-person";
+import { isRecord } from "../record-type-guard";
 
 export type FakeDisposition =
     | "active"
@@ -264,6 +265,12 @@ const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** The members of a matching `kernel.read` page (`docs/host-wire-protocol.md`, Section 7.13). */
 const MATCHING_READ_FIELDS = ["matching", "decisions_of", "max_rows", "top", "room"] as const;
+/** What a plain page's body holds; the daemon refuses any other member, whatever it is set to. */
+const READ_FIELDS: ReadonlySet<string> = new Set([
+    ...["method", "session_id", "project_root"],
+    ...["surface", "as_of", "object_ids", "before", "gated", "block_room"],
+    ...MATCHING_READ_FIELDS,
+]);
 const PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/;
 /** `confined_path::MAX_COMPONENTS` in the daemon. */
 const MAX_PATH_COMPONENTS = 16;
@@ -393,14 +400,13 @@ function resolveClasses(
 }
 
 /** Whether `operations` are what `kernel.user.mark` takes. */
-function isUsersMark(operations: unknown): boolean {
+function isUsersMark(operations: readonly Record<string, unknown>[]): boolean {
     const marks: readonly unknown[] = ["mark_stale", "explicit_reject", "quarantine"];
     return (
-        Array.isArray(operations) &&
         operations.length > 0 &&
-        (operations as Operation[]).every(
+        operations.every(
             (sent) =>
-                sent?.op === "disposition" &&
+                sent.op === "disposition" &&
                 marks.includes(sent.event) &&
                 (sent.approval_object_id ?? null) === null,
         )
@@ -435,7 +441,7 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
-    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a `kernel.read` gets the empty page, a chain is `absent`, and a `kernel.commit` is refused, while `kernel.user.list` and `kernel.user.mark` (Section 7.25) are served as ever. `retrieval.query` answers by `routeReply` as before. */
+    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a `kernel.read` gets the empty page, a chain is `absent`, and a `kernel.commit` is refused, while `kernel.user.list`, which then tells no room of a block, and `kernel.user.mark` (Section 7.25) are served as ever. `retrieval.query` answers by `routeReply` as before. */
     memoryOff = false;
     /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
     blockLeftOut: string[] | undefined = [];
@@ -529,7 +535,7 @@ export class FakeKernel {
      */
     snapshot(surface: Surface = "explicit_search", projectRoot?: string): KernelMemorySnapshot {
         const parsed = parseReadResponse(
-            this.readReply({ surface, gated: false }, projectRoot ?? null),
+            this.readReply("kernel.read", { surface, gated: false }, projectRoot ?? null),
         );
         return parsed.payload
             ? {
@@ -600,19 +606,24 @@ export class FakeKernel {
     }
 
     private readReply(
+        method: "kernel.read" | "kernel.user.list",
         body: Record<string, unknown>,
         projectRoot: string | null,
-        isUsersList = false,
     ): WireReply {
+        for (const key of Object.keys(body)) {
+            if (!READ_FIELDS.has(key)) {
+                throw invalidParams(`invalid ${method}: unknown field \`${key}\``);
+            }
+        }
         // The fake serves no matching page (`docs/host-wire-protocol.md`, Section 7.13) and refuses each of its members, which no TypeScript caller sends; a null member reads as absent, as the daemon reads it.
         for (const key of MATCHING_READ_FIELDS) {
             if (body[key] !== undefined && body[key] !== null) {
-                throw invalidParams(`invalid kernel.read: \`${key}\` is not served`);
+                throw invalidParams(`invalid ${method}: \`${key}\` is not served`);
             }
         }
         const surface = body.surface;
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
-        if (this.memoryOff && !isUsersList) {
+        if (this.memoryOff && method === "kernel.read") {
             if (typeof body.as_of === "number" && body.as_of < 0) return invalid("invalid_input");
             return {
                 state: { kind: "available" },
@@ -685,7 +696,7 @@ export class FakeKernel {
             gated: body.gated === true,
             truncated,
             rows,
-            ...(body.block_room === true && this.blockLeftOut !== undefined
+            ...(body.block_room === true && !this.memoryOff && this.blockLeftOut !== undefined
                 ? { block_left_out: this.blockLeftOut }
                 : {}),
         };
@@ -1152,9 +1163,8 @@ export class FakeKernel {
         const projectRoot = call.projectRoot;
         switch (call.method) {
             case "kernel.read":
-                return this.readReply(body, projectRoot);
             case "kernel.user.list":
-                return this.readReply(body, projectRoot, true);
+                return this.readReply(call.method, body, projectRoot);
             case "kernel.chain":
                 return this.chainReply(body.ids as string[], projectRoot);
             case "retrieval.query":
@@ -1162,10 +1172,15 @@ export class FakeKernel {
                 return this.routeReply(body);
             case "kernel.commit":
             case "kernel.user.mark":
-                if (
-                    call.method === "kernel.commit" ? this.memoryOff : !isUsersMark(body.operations)
-                ) {
-                    return invalid("admission_policy");
+                if (call.method === "kernel.commit") {
+                    if (this.memoryOff) return invalid("admission_policy");
+                } else {
+                    // The daemon parses this body first, and so an operation that is none is no refusal of the policy.
+                    const sent = body.operations;
+                    if (!Array.isArray(sent) || !sent.every(isRecord)) {
+                        throw invalidParams(`invalid ${call.method}: operations`);
+                    }
+                    if (!isUsersMark(sent)) return invalid("admission_policy");
                 }
                 return body.preview === true
                     ? this.previewReply(body, projectRoot)

@@ -105,7 +105,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:16532` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` and
@@ -144,7 +144,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16532` dispatch; the five
+Reachability: default-production - `crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -204,7 +204,7 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16532`; every disposition event
+Reachability: default-production - `crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes`; every disposition event
 reaches `evaluate_admission` through `record_admission`
 (`crates/kernel/src/admission.rs#record_admission`).
 Status: active
@@ -254,7 +254,7 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16532`; `approval_object_id` is
+Reachability: default-production - `crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes`; `approval_object_id` is
 an optional request field (`commit.rs:184-185`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
@@ -306,7 +306,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16532`; strict parsing applies
+Reachability: default-production - `crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes`; strict parsing applies
 to every body after envelope keys are stripped (`crates/daemon/src/kernel_routes/mod.rs#parse_request_body`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -512,7 +512,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16532`; `disposition_request`
+Reachability: default-production - `crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -579,7 +579,7 @@ operations against the same tip with no intervening commit, each
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
-chain is refused as malformed (`commit.rs:1756-1762`).
+chain is refused as malformed (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`).
 Required faults and enabling state: subjects in each disposition; a
 preview with a recorded identity (replays, judges nothing).
 Confidence: high - [evidence](evidence/disposition-preview-writes-nothing-and-reports-the-commit-verdict.md).
@@ -930,7 +930,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16532`
+and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs#dispatch_value_with_inbound_bytes`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` sends `actor`
@@ -954,7 +954,7 @@ intent `I` on binding `B`: the `commit_log` row at `c` has `actor =
 redact(I.actor)`, `cause = redact(I.cause)`, `producer = I.producer`
 whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
-(`commit.rs:1680-1687`); the request's `session_id` equals the channel's
+(`crates/daemon/src/kernel_routes/commit.rs#resolve_classes`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
 (`crates/daemon/src/lib.rs#management_binding`). Holds on
 every request, so `always`.
@@ -969,7 +969,7 @@ the binding and the store that it works against (`crates/daemon/src/kernel_route
 `crates/daemon/src/kernel_routes/mod.rs#checked_binding`, `crates/daemon/src/kernel_routes/mod.rs#scope_of`; the
 harness selects there whether a route whose memory is off takes the commit), the envelope keys stripped before
 body parsing (`crates/daemon/src/kernel_routes/mod.rs#ENVELOPE_KEYS`), and every use of the bound
-scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1653`, `:1676`, `:1700`, `:1719-1723`, `:1726`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`).
 Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:

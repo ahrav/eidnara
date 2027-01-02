@@ -1964,27 +1964,29 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         match self.kernel_memory_request(entry.route, request, OPERATION) {
-            Ok((scope, parsed)) => self.read_page(entry, scope, parsed).await,
+            Ok((scope, parsed)) => self.read_page(entry, OPERATION, scope, parsed).await,
             Err(outcome) => outcome,
         }
     }
 
-    /// The list that a user asks for: a `kernel.read` that every route answers as one whose memory is on.
+    /// The list that a user asks for: a `kernel.read` that every route answers as one whose memory is on, but for the room
+    /// of the next session's block, which a route whose memory is off and an archived project are not told.
     pub(crate) async fn handle_kernel_user_list(
         &self,
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
         match self.kernel_request(entry.route, request, USERS_LIST) {
-            Ok((scope, parsed)) => self.read_page(entry, Some(scope), parsed).await,
+            Ok((scope, parsed)) => self.read_page(entry, USERS_LIST, Some(scope), parsed).await,
             Err(outcome) => outcome,
         }
     }
 
-    /// The page that `parsed` asks for. `scope` is `None` for a read that asks nothing of the store.
+    /// The page that `parsed` asks `operation` for. `scope` is `None` for a read that asks nothing of the store.
     async fn read_page(
         &self,
         entry: &PassEntry<'_>,
+        operation: &'static str,
         scope: Option<RouteScope>,
         parsed: ReadRequest,
     ) -> PreparedOutcome {
@@ -1994,18 +1996,18 @@ impl HandlerCore {
             .is_some_and(|ids| ids.len() > MAX_READ_OBJECT_IDS)
         {
             return crate::invalid_params_error(format!(
-                "{OPERATION} object_ids must name at most {MAX_READ_OBJECT_IDS} objects"
+                "{operation} object_ids must name at most {MAX_READ_OBJECT_IDS} objects"
             ));
         }
         let matching = match parsed.matching() {
             Ok(matching) => matching,
             Err(refusal) => {
-                return crate::invalid_params_error(format!("{OPERATION} {refusal}"));
+                return crate::invalid_params_error(format!("{operation} {refusal}"));
             }
         };
         if parsed.misplaces_block_room() {
             return crate::invalid_params_error(format!(
-                "{OPERATION} block_room stands with the first plain page of explicit_search at the tip"
+                "{operation} block_room stands with the first plain page of explicit_search at the tip"
             ));
         }
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {

@@ -8895,10 +8895,11 @@ describe("eidnara hook", () => {
             }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
-            return recipeResponse(body, [
-                { info: { id: "eidnara_m0", role: "user" }, parts },
-                ...window,
-            ]);
+            return recipeResponse(
+                body,
+                [{ info: { id: "eidnara_m0", role: "user" }, parts }, ...window],
+                { project_memory: { kind: "canonical" } },
+            );
         });
         const hook = requireHook(
             createEidnaraHook(
@@ -14087,7 +14088,7 @@ describe("eidnara hook", () => {
                 { parts: [] } as never,
             );
 
-        const methods = ["kernel.read", "kernel.read", "kernel.chain"];
+        const methods = ["kernel.user.list", "kernel.user.list", "kernel.chain"];
         await expect(list("ses-stays")).rejects.toMatchObject({ status: 400 });
         expect(calls).toStrictEqual(methods.map((method) => ["ses-stays", method]));
         // No terminal is connected, so OpenCode's own toast says that there is an answer.

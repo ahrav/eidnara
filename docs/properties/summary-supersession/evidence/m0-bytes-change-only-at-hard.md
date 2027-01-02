@@ -70,7 +70,9 @@ before `render_m0_with_decay_pressure_retry`.
 
 A folding pass of a route whose memory or automatic injection is off that defers
 while the m0 rebuild is owed (`crates/daemon/src/transform.rs#memory_disable_due`) keeps the frozen
-unit and serves an m0 composed for its answer.
+unit and serves an m0 of its own: with automatic injection alone off the frozen one
+without its memory block (`crates/daemon/src/transform.rs#m0_cut_of_memory`), and else
+one composed for its answer.
 `crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
 runs three such passes: the stored unit stays, and the answers are byte-equal
 while the store and the documents stay the same.

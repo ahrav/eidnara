@@ -335,8 +335,8 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.kernel.receipts.size).toBe(1);
             expect(h.transport.methods()).toEqual([
                 "kernel.user.mark",
-                ...(person === undefined ? [] : ["kernel.read"]),
-                "kernel.read",
+                ...(person === undefined ? [] : ["kernel.user.list"]),
+                "kernel.user.list",
                 "kernel.user.mark",
             ]);
             expect(JSON.stringify(logged)).toContain("mark_stale: applied");
@@ -427,7 +427,7 @@ describe("Pi /eidnara-memory-mark", () => {
         });
         const call = h.transport.call.bind(h.transport);
         h.transport.call = async (request) => {
-            if (request.method === "kernel.read") throw new Error("the daemon went");
+            if (request.method === "kernel.user.list") throw new Error("the daemon went");
             return call(request);
         };
         const applied = await h.run("mark_stale mem_verified");
@@ -513,7 +513,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 return answer;
             };
             await h.run("mark_stale mem_verified", false);
-            const asked = ["kernel.user.mark", "kernel.read"];
+            const asked = ["kernel.user.mark", "kernel.user.list"];
             expect(h.transport.methods()).toEqual(leaves ? asked.slice(0, 1) : asked);
             expect(h.entries).toHaveLength(leaves ? 0 : 1);
         }
@@ -635,11 +635,11 @@ describe("Pi /eidnara-memory-mark", () => {
 
         const scope = { sessionId: "ses-1", projectRoot: PROJECT };
         expect(h.transport.calls).toMatchObject([
-            { ...scope, method: "kernel.read" },
+            { ...scope, method: "kernel.user.list" },
             { ...scope, method: "kernel.user.mark", body: { preview: true } },
-            { ...scope, method: "kernel.read", body: { object_ids: ["mem_rule"] } },
+            { ...scope, method: "kernel.user.list", body: { object_ids: ["mem_rule"] } },
             { ...scope, method: "kernel.user.mark" },
-            { ...scope, method: "kernel.read" },
+            { ...scope, method: "kernel.user.list" },
             { ...scope, method: "kernel.chain", body: { ids: ["mem_rule"] } },
         ]);
         expect(h.transport.calls[3]?.body).not.toHaveProperty("preview");
@@ -742,7 +742,7 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.entries.map((entry) => entry.text)).toEqual(kept);
             for (const word of ["mem_rule", "clippy", "ses-source", "msg-source"])
                 expect(JSON.stringify(h.entries)).not.toContain(word);
-            expect(h.transport.methods()).toEqual(["kernel.read"]);
+            expect(h.transport.methods()).toEqual(["kernel.user.list"]);
         } finally {
             stderr.mockRestore();
         }
@@ -802,7 +802,7 @@ describe("Pi /eidnara-memory-mark", () => {
             return answer;
         };
         expect(await loggedBy(() => h.run(`show mem_${"a".repeat(32)}`))).toEqual([]);
-        expect(h.transport.methods()).toEqual(["kernel.read"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list"]);
         expect(h.entries).toEqual([]);
         expect(h.notified).toEqual([]);
     });
@@ -831,7 +831,10 @@ describe("Pi /eidnara-memory-mark", () => {
             h.transport.person = ALICE;
             await h.run("mark_stale mem_rule", false);
             expect(h.entries[1]?.text).toBe(`${entry?.text}\n${ALICE_REACH}`);
-            expect(h.transport.methods().slice(1)).toEqual(["kernel.user.mark", "kernel.read"]);
+            expect(h.transport.methods().slice(1)).toEqual([
+                "kernel.user.mark",
+                "kernel.user.list",
+            ]);
         });
     }
 
@@ -955,7 +958,7 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.transport.calls).toEqual([]);
     });
 
-    const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+    const contestReads = ["kernel.user.list", "kernel.user.list", "kernel.chain"];
     for (const [when, endsAt] of [
         ["after the read of the page", 1],
         ["after the read of the observation, before its mark check", 2],
@@ -1081,7 +1084,7 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.transport.methods()).toEqual([
             "kernel.user.mark",
             "kernel.user.mark",
-            "kernel.read",
+            "kernel.user.list",
         ]);
         expect(h.entries).toEqual([]);
         // The switch can be called off, and the session's next command is not held back.
@@ -1264,7 +1267,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const amber = [294, 252, 210, 168, 126, 84, 42].map((n) => `mem_${n}`);
         for (const { answer, transport, lead } of inBothHarnesses(300)) {
             const text = await answer("list --all");
-            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(transport.methods()).toEqual(["kernel.user.list"]);
             expect(text).toStartWith(
                 `Eidnara Memory\n\n${lead}300 memories of ${PROJECT}.\n\n- mem_300\n`,
             );
@@ -1275,7 +1278,7 @@ describe("Pi /eidnara-memory-mark", () => {
 
             transport.calls.length = 0;
             const held = await answer("list --all amber");
-            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(transport.methods()).toEqual(["kernel.user.list"]);
             expect(held).toContain(`\n7 of 300 memories of ${PROJECT} with "amber".\n`);
             expect(idsOf(held)).toEqual(amber);
             const first = await answer("list amber");

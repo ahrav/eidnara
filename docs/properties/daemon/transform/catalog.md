@@ -736,6 +736,9 @@ Fault/timing angle: The read is taken once per pass in `lib.rs:7994`, through
 closure, and the same value is handed to a history_summarizer firing the pass triggers
 (`lib.rs:5104`), so a store phase change after that point cannot
 split one pass between a served block and a withheld record on either surface.
+With automatic injection off, and on a route that names a principal, the firing
+reads the project's facts itself (`crates/daemon/src/lib.rs#project_facts_read`), at a
+commit of its own; with memory off neither reads.
 Equality between `ModuleMeta.project_memory` and
 `HistorySummarizerDiagnostics.project_memory` in one response is not claimed:
 `meta.project_memory` is the stored m0's record, rewritten only on a HARD (a

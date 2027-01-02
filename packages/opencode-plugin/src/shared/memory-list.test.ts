@@ -300,10 +300,12 @@ describe("listedMemory", () => {
                 gated: false,
             });
             // What contests a rule is named in it alone, so it takes a read of its own, and a question for the marks of what was read.
-            const contest = lines?.includes("contested") ? ["kernel.read", "kernel.chain"] : [];
+            const contest = lines?.includes("contested")
+                ? ["kernel.user.list", "kernel.chain"]
+                : [];
             // A labeled row alone can be stale, so of no other one is it asked.
             const chain = lines?.includes("not in block") ? ["kernel.chain"] : [];
-            expect(h.transport.methods()).toStrictEqual(["kernel.read", ...chain, ...contest]);
+            expect(h.transport.methods()).toStrictEqual(["kernel.user.list", ...chain, ...contest]);
             if (listed === id(2)) {
                 expect(h.transport.calls[1]?.body).toMatchObject({
                     object_ids: [id(1)],
@@ -538,14 +540,14 @@ describe("renderMemoryList", () => {
         // page is of one reader, so it is read once more, and refused where the name changes again.
         const reply = h.kernel.reply.bind(h.kernel);
         const bob = { ...ALICE, name: "bob" };
-        for (const method of ["kernel.read", "kernel.chain"]) {
+        for (const method of ["kernel.user.list", "kernel.chain"]) {
             h.transport.calls.length = 0;
             h.kernel.reply = (call) => {
                 if (call.method === method) h.transport.person = bob;
                 return reply(call);
             };
             expect(await h.list("list 2")).toContain('\nThis session reads as "bob": ');
-            const reads = h.transport.methods().filter((name) => name === "kernel.read");
+            const reads = h.transport.methods().filter((name) => name === "kernel.user.list");
             expect(reads, method).toHaveLength(2);
             h.transport.person = ALICE;
         }
@@ -617,7 +619,7 @@ describe("renderMemoryList", () => {
             expect(await h.list()).toContain(`\n${row}\n`);
             expect(await listedMemory(h.client, id(n))).toBe(row);
             // The read of the rows and the lookup of the stale marks, each time: the replacing memory is not asked for.
-            const once = ["kernel.read", "kernel.chain"];
+            const once = ["kernel.user.list", "kernel.chain"];
             expect(h.transport.methods()).toEqual([...once, ...once]);
         }
     });
@@ -635,7 +637,7 @@ describe("renderMemoryList", () => {
         // The rule stands on the page that was read, so behind the page's own two calls it is not asked for again.
         h.transport.calls.length = 0;
         expect(`${await h.list()}\n`).toContain(`\n${row(2, 1)}\n`);
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list", "kernel.chain"]);
         // Kept for search for another reason, and one whose rule no read serves.
         h.capture(3, "User stated: Use port 4321.", true, { lifetime: "request" });
         h.capture(4, "User stated: Use port 4321.", true, late(id(99)));
@@ -654,7 +656,7 @@ describe("renderMemoryList", () => {
             h.transport.calls.length = 0;
             expect(await listedMemory(h.client, id(6))).not.toContain("typed before");
             // The read of the row, and the lookup of the marks of a labeled one.
-            const asked = labeled ? ["kernel.read", "kernel.chain"] : ["kernel.read"];
+            const asked = labeled ? ["kernel.user.list", "kernel.chain"] : ["kernel.user.list"];
             expect(h.transport.methods()).toEqual(asked);
         }
         const lists = async (rows: string[]) => {
@@ -795,7 +797,7 @@ describe("renderMemoryList", () => {
         expect(await listedMemory(h.client, id(1))).toBe(row);
         expect(await h.list()).toContain(`\n${row}\n`);
         // Neither asks for the memory that the record names.
-        const once = ["kernel.read", "kernel.chain"];
+        const once = ["kernel.user.list", "kernel.chain"];
         expect(h.transport.methods()).toEqual([...once, ...once]);
     });
 
@@ -1102,7 +1104,7 @@ describe("renderMemoryList", () => {
         // A mark's confirmation names the row as the list does, and a rejected approach has the reason as well.
         h.transport.calls.length = 0;
         expect(await listedMemory(h.client, id(5))).toBe(row);
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list", "kernel.chain"]);
         const rejected = renderAntiMemoryContent({
             trigger: "caching",
             rejectedStrategy: "Redis",
@@ -1119,7 +1121,7 @@ describe("renderMemoryList", () => {
         h.byTool(1, "Cut releases on Tuesdays.");
         h.byTool(2, "Use tabs.");
         expect((await h.list()).match(/a search finds it/g)).toHaveLength(2);
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list", "kernel.chain"]);
         expect(h.transport.calls[1]?.body).toMatchObject({ ids: [id(2), id(1)] });
         // The lookup has its two seconds and no more.
         expect(h.transport.calls[1]?.timeoutMs).toBe(2_000);
@@ -1200,16 +1202,17 @@ describe("renderMemoryList", () => {
             '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.';
         const off = await h.list("", undefined, { autoInject: false });
         expect(off).toBe(page.replace(on, isOff));
-        // An answer that says nothing of the room can have many causes, so it changes neither sentence.
+        // An answer that says nothing of the room can have many causes, so it changes neither sentence. Memory that the
+        // daemon reads as off is one where the plugin's own file does not explain it.
         h.kernel.blockLeftOut = undefined;
-        for (const [autoInject, sentence] of [
-            [true, on],
-            [false, isOff],
+        for (const [autoInject, sentence, cause] of [
+            [true, on, `${DAEMON_MAY_READ_OFF}\n`],
+            [false, isOff, ""],
         ] as const) {
             const untold = await h.list("", undefined, { autoInject });
             const behind = `${BUDGET}, and \`eidnara_search\` returns them.\n`;
             expect(untold).toBe(
-                page.replace(on, sentence).replace(behind, `${behind}${CANNOT_TELL}\n`),
+                page.replace(on, sentence).replace(behind, `${behind}${CANNOT_TELL}\n${cause}`),
             );
         }
     });
@@ -1458,7 +1461,7 @@ describe("renderMemoryList", () => {
             const page = await h.list();
             // The page asks first whether its own labeled row is marked stale, and then what marks the observation has.
             expect(h.transport.methods()).toStrictEqual([
-                "kernel.read",
+                "kernel.user.list",
                 "kernel.chain",
                 "kernel.chain",
             ]);
@@ -1488,7 +1491,7 @@ describe("renderMemoryList", () => {
             const asked: Array<[ids: unknown, asOf: unknown]> = [];
             const call = h.transport.call.bind(h.transport);
             h.transport.call = async (request) => {
-                if (request.method !== "kernel.read") return call(request);
+                if (request.method !== "kernel.user.list") return call(request);
                 const body = request.body as { object_ids?: string[]; as_of?: number | null };
                 asked.push([body.object_ids, body.as_of ?? null]);
                 if (unread && body.object_ids)
@@ -1546,7 +1549,7 @@ describe("renderMemoryList", () => {
             expect(ids(past)).toEqual([]);
             expect(past).not.toContain("Next page");
         }
-        expect(h.transport.methods()).toEqual(Array(3).fill("kernel.read"));
+        expect(h.transport.methods()).toEqual(Array(3).fill("kernel.user.list"));
         expect(ids(await h.list("list 0"))).toEqual(ids(first));
     });
 
@@ -1698,11 +1701,11 @@ describe("renderMemoryList", () => {
         expect(await reads(0)).toEqual([expect.stringContaining("3+ memories of "), 6]);
         const complete = h.transport.calls.slice(-6);
         expect(complete.map((call) => call.method)).toStrictEqual([
-            "kernel.read",
+            "kernel.user.list",
             "kernel.chain",
-            "kernel.read",
-            "kernel.read",
-            "kernel.read",
+            "kernel.user.list",
+            "kernel.user.list",
+            "kernel.user.list",
             "kernel.chain",
         ]);
         // The first chain asks whether the memory tool's row is marked stale; the second checks the contests.
@@ -1726,7 +1729,7 @@ describe("renderMemoryList", () => {
             return answer;
         };
         await listedMemory(h.client, id(5), ended.signal);
-        expect(h.transport.methods()).toEqual(["kernel.read"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list"]);
     });
 
     test("shows a long text of several lines as one short line", async () => {
@@ -1891,7 +1894,7 @@ describe("renderMemoryList", () => {
         );
         expect(await h.list()).toBe([empty, next].join("\n"));
         // One read for each list: the clause on the daemon asks it nothing more.
-        expect(h.transport.methods()).toEqual(Array(4).fill("kernel.read"));
+        expect(h.transport.methods()).toEqual(Array(4).fill("kernel.user.list"));
     });
 
     test("an_empty_list_says_first_what_waits", async () => {
@@ -1930,7 +1933,7 @@ describe("renderMemoryList", () => {
                 expect.stringMatching(/^To store a rule, state it as a plain sentence/),
             ]);
             // The count comes by the caller's reader, and not by a second call of the list's own client.
-            expect(h.transport.methods()).toEqual(["kernel.read"]);
+            expect(h.transport.methods()).toEqual(["kernel.user.list"]);
         }
     });
 
@@ -2011,29 +2014,39 @@ describe("renderMemoryList", () => {
     });
 
     // The daemon fixes the switch for each route as it opens, and the status goes over another one than the rows. Rejects a
-    // list that goes by the status alone, and one that takes each answer without a word on the room for a route that is off.
+    // list that goes by the status alone, and one that says it of the block that the plugin's own file turned off.
     test("says that memory may be off where the rows' own route is off, whatever the status says", async () => {
         for (const capture of [undefined, "on", "unanswered"]) {
             const readStatus = async () => ({ ...(capture && { capture }) });
             const h = harness();
             expect(await h.list("", undefined, { readStatus })).not.toContain(DAEMON_MAY_READ_OFF);
-            // Such a route answers a page of no row at snapshot 0, and says nothing of the room.
+            // Such a route says nothing of the room.
             h.kernel.blockLeftOut = undefined;
             expect(await h.list("", undefined, { readStatus })).toContain(DAEMON_MAY_READ_OFF);
-            // So does a store with nothing in it yet where the block is off, and memory is on then.
+            // So does one whose memory is on where the block is off.
             const blockOff = { readStatus, autoInject: false };
             expect(await h.list("", undefined, blockOff)).not.toContain(DAEMON_MAY_READ_OFF);
-            // Memory is on, and the room is not told for another cause: the store has the memory of another project.
-            h.kernel.seedDecision({
-                object_id: id(1),
-                decision_kind: "PROJECT_RULES",
-                summary: "User stated: Always run clippy.",
-                projectRoot: "/repo/other",
-            });
-            const text = await h.list("", undefined, { readStatus });
-            expect(text).toStartWith("/repo/project has no memory to list.");
-            expect(text).not.toContain(DAEMON_MAY_READ_OFF);
         }
+    });
+
+    // The daemon alone reads memory as off: another user file, or an archive that the operator set behind the plugin's
+    // start. Rejects a list that goes by `kernel.read` there, and one that calls a rule whose mark it could not read fresh.
+    test("lists what is stored where the daemon alone reads memory as off, and says what it cannot tell", async () => {
+        const h = harness();
+        h.capture(1, "User stated: Rule 1.", false);
+        h.capture(2, "User stated: Rule 2.", true).disposition = "stale";
+        expect((await h.list()).split("\n")).toContain(
+            "  stale, not in block: User stated: Rule 2.",
+        );
+        h.kernel.memoryOff = true;
+        const page = (await h.list()).split("\n");
+        expect(page[0]).toBe("2 memories of /repo/project, page 1 of 1.");
+        expect(ids(page.join("\n"))).toEqual([id(1), id(2)]);
+        const unread = "Which of these are marked stale could not be read.";
+        for (const line of [CANNOT_TELL, DAEMON_MAY_READ_OFF, unread]) expect(page).toContain(line);
+        expect(await listedMemory(h.client, id(1))).toContain("User stated: Rule 1.");
+        h.transport.person = ALICE;
+        expect(await projectMemoryReach(h.client, id(1))).toBe(ALICE_REACH);
     });
 
     test("answers nothing where the session ends while the status is read", async () => {
@@ -2156,7 +2169,7 @@ describe("renderMemoryList", () => {
             expect(others).toContain(CANNOT_TELL);
             const budget = `${BUDGET}, and \`eidnara_search\` returns them.`;
             expect(others).toContain(budget);
-            const ofBlock = [untold, budget, CANNOT_TELL];
+            const ofBlock = [untold, budget, CANNOT_TELL, DAEMON_MAY_READ_OFF];
             expect([place, ...rest]).toEqual(others.filter((line) => !ofBlock.includes(line)));
 
             // A word that a later message set stands without the advice to state the rule again, which stores nothing there.
@@ -2174,7 +2187,7 @@ describe("renderMemoryList", () => {
             expect(await off.list("list 9")).toStartWith(
                 `${FIRST}\n4 memories of /repo/project.\n\nNo page 9: `,
             );
-            expect(on.transport.calls[0]?.method).toBe("kernel.read");
+            expect(on.transport.calls[0]?.method).toBe("kernel.user.list");
         });
 
         test("says the first sentence alone over an empty list, which asks for no status", async () => {
@@ -2256,6 +2269,8 @@ describe("renderMemoryList", () => {
             for (const h of [off, on]) {
                 for (const n of [1, 2]) h.capture(n, `User stated: Rule ${n}.`, false);
                 h.kernel.blockLeftOut = [id(1)];
+                // The plugin alone reads memory as off: on a route that is off itself the daemon tells no room.
+                h.kernel.memoryOff = false;
             }
             for (const args of ["list", "list --all"]) {
                 const [first, ...rest] = (await off.list(args)).split("\n");
@@ -2328,7 +2343,7 @@ describe("a rule marked stale", () => {
         );
         expect(page).not.toContain(UNREAD);
         // One call takes 64 ids, so a page asks about its own rows alone.
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list", "kernel.chain"]);
         expect(h.transport.calls[1]?.body).toMatchObject({ ids: [4, 3].map(id) });
         const second = [
             `- ${id(2)}\n  not in block: ${RULE}`,
@@ -2345,7 +2360,7 @@ describe("a rule marked stale", () => {
     });
 
     test("puts no answer of one daemon beside the rows of another", async () => {
-        for (const method of ["kernel.read", "kernel.chain"]) {
+        for (const method of ["kernel.user.list", "kernel.chain"]) {
             const h = harness();
             h.capture(1, RULE, true).disposition = "stale";
             const daemon = { generation: 1, isGoing: false };
@@ -2379,7 +2394,7 @@ describe("a rule marked stale", () => {
             const page = await h.list();
             expect(page).toContain(`\n\n${row}\n\n`);
             expect(page).not.toContain(LEGEND);
-            const once = ["kernel.read", "kernel.chain"];
+            const once = ["kernel.user.list", "kernel.chain"];
             expect(h.transport.methods()).toEqual([...once, ...once]);
 
             // Nor does the second reading of a page whose daemon went as well.
@@ -2421,7 +2436,7 @@ describe("a rule marked stale", () => {
             expect(page).toContain(`${line}\n`);
             expect(page).not.toContain("contested");
             expect(h.transport.methods()).toEqual(
-                Array(2).fill(["kernel.read", "kernel.chain"]).flat(),
+                Array(2).fill(["kernel.user.list", "kernel.chain"]).flat(),
             );
         }
     });
@@ -2483,7 +2498,9 @@ describe("list --all", () => {
         for (let n = 1; n <= 7; n += 1) h.capture(n, `Rule ${n}.`, n === 7);
         h.kernel.readTruncated = true;
         const all = await h.list("list --all");
-        expect(h.transport.calls.filter(({ method }) => method === "kernel.read")).toHaveLength(1);
+        expect(
+            h.transport.calls.filter(({ method }) => method === "kernel.user.list"),
+        ).toHaveLength(1);
         expect(all).toStartWith("7+ memories of /repo/project. Older ones were not read.\n\n- ");
         expect(ids(all)).toEqual([6, 5, 4, 3, 2, 1, 7].map(id));
         expect(await h.list("list rule")).toContain(
@@ -2506,7 +2523,11 @@ describe("list --all", () => {
         for (const args of [`list ${id(1)}`, `list --all ${id(1)}`]) {
             h.transport.calls.length = 0;
             answers.push(await h.list(args));
-            expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
+            expect(h.transport.methods()).toEqual([
+                "kernel.user.list",
+                "kernel.chain",
+                "kernel.user.list",
+            ]);
         }
         expect(answers[1]).toBe(
             `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.\n- ${id(2)}\n  block: User stated: Use spaces.`,
@@ -2597,7 +2618,7 @@ describe("list --all", () => {
             `- ${id(170)}\n  block, contested: User stated: 70 sheets.\n  contested by ${id(70)}: "Assistant reported: 70 pages."\n`,
         );
         expect(ids(all)).toHaveLength(70);
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.chain"]);
+        expect(h.transport.methods()).toEqual(["kernel.user.list", "kernel.chain", "kernel.chain"]);
     });
 
     test("calls no rule contested by a memory that is marked, whichever call read its mark", async () => {
@@ -2635,10 +2656,10 @@ describe("list --all", () => {
         // The second call for marks is answered behind their deadline, so its six rows stand in doubt.
         expect(contests(listed)).toEqual([rules(170, 107), rules(106, 101)]);
         expect(h.transport.calls.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
-            ["kernel.read", 10_000],
+            ["kernel.user.list", 10_000],
             ["kernel.chain", 2_000],
-            ["kernel.read", 8_500],
-            ["kernel.read", 7_000],
+            ["kernel.user.list", 8_500],
+            ["kernel.user.list", 7_000],
             ["kernel.chain", 2_000],
             ["kernel.chain", 500],
         ]);
@@ -2672,11 +2693,11 @@ describe("list --all", () => {
             `\n  kept for search: typed before the rule ${id(2)} that stands\n`,
         );
         expect(h.transport.calls.map(({ method, timeoutMs }) => [method, timeoutMs])).toEqual([
-            ["kernel.read", 10_000],
+            ["kernel.user.list", 10_000],
             ["kernel.chain", 2_000],
-            ["kernel.read", 10_000],
+            ["kernel.user.list", 10_000],
             ["kernel.chain", 1_000],
-            ["kernel.read", 2_000],
+            ["kernel.user.list", 2_000],
         ]);
     });
 
@@ -2693,8 +2714,8 @@ describe("list --all", () => {
         };
         expect(contests(await h.list("list --all"))).toEqual([rules(170, 101), []]);
         expect(h.transport.methods()).toEqual([
-            ...["kernel.read", "kernel.chain"],
-            ...["kernel.read", "kernel.chain", "kernel.chain"],
+            ...["kernel.user.list", "kernel.chain"],
+            ...["kernel.user.list", "kernel.chain", "kernel.chain"],
         ]);
     });
 });

@@ -471,6 +471,11 @@ export interface TransformSessionState {
     boundary: TransformBoundary | null | undefined;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
+    /**
+     * Whether the daemon has answered for a route that has no memory since the last output went out: memory or its
+     * automatic injection is off there, or the project is archived. That output then goes out again without its block.
+     */
+    outlastsMemory?: boolean;
     /** Whether the user's own file kept the daemon from a new summary at the latest transformed response. */
     isUnfoldedByFile?: boolean;
     /** The latest requests, the oldest first: also those that brought no answer. */
@@ -2390,7 +2395,7 @@ export function createTransformSessionClient(
             // What went out last can be the very request that the model refused. It is over the limit too where the count
             // of an answer with a fold is.
             if (!source.isRefused() && !rerun?.ahead?.from) {
-                hasServedLast = serveLastApplied();
+                hasServedLast = serveLastApplied(state.outlastsMemory);
                 if (hasServedLast) return false;
                 if (!isKnownTooLong) {
                     recheck("without-history");
@@ -2965,6 +2970,7 @@ export function createTransformSessionClient(
                     toEnd: true,
                 });
             }
+            if (isLatest) state.outlastsMemory = response.project_memory === undefined;
             // A missing or malformed boundary says as little as no answer.
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
@@ -3254,6 +3260,7 @@ export function createTransformSessionClient(
                 state.boundary = nextBoundary;
                 state.initialized = true;
                 state.consecutiveFailures = 0;
+                state.outlastsMemory = false;
                 state.hasWaitedInVain = false;
                 state.bare = undefined;
                 state.refused = undefined;
@@ -3358,7 +3365,7 @@ export function createTransformSessionClient(
                     LAST_APPLIED_DECLINES.has(error.reason) &&
                     // It can be the very request that the model refused.
                     !(isUnreadable && source.isRefused?.()) &&
-                    (hasServedLast ?? serveLastApplied(isWithoutMemory))
+                    (hasServedLast ?? serveLastApplied(isWithoutMemory || state.outlastsMemory))
                 ) {
                     servedFrom = "last_applied";
                     if (isWithoutMemory)
@@ -3369,7 +3376,7 @@ export function createTransformSessionClient(
                 }
             } else {
                 decision = "error";
-                const servedLastApplied = serveLastApplied(isWithoutMemory);
+                const servedLastApplied = serveLastApplied(isWithoutMemory || state.outlastsMemory);
                 if (servedLastApplied) servedFrom = "last_applied";
                 if (!rerun?.absent)
                     markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);

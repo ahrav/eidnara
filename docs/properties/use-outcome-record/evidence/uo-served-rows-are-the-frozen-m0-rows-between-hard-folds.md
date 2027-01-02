@@ -31,11 +31,12 @@ revision.
   (`apply_additive_only` (`crates/daemon/src/transform.rs:2871`)).
 - A folding pass of a route whose memory or automatic injection is off that defers while
   `crates/daemon/src/transform.rs#memory_disable_due` holds keeps both as well,
-  and serves neither: its answer holds an m0 composed without memory and no
+  and serves neither: its answer holds an m0 without memory and no
   `project_memory`
   (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
-- Each pass still reads the Kernel (`project_memory_read`
-  (`crates/daemon/src/lib.rs:5590`)); the read feeds only the m1 revision
+- Each other pass still reads the Kernel (`project_memory_read`
+  (`crates/daemon/src/lib.rs:5590`)), and one whose memory or automatic injection is off
+  does not; the read feeds only the m1 revision
   signal, and a changed revision requests a HARD fold
   (`project_memory_revision_change_requests_a_hard_fold`
   (`crates/daemon/src/transform.rs:14092`)).
@@ -46,8 +47,8 @@ revision.
 
 - Guarantee under test: Between two HARD folds of a session, the served
   `<project-memory>` rows are the composition frozen into session meta at the
-  last HARD fold (m0), not the result of a later Kernel read. The memory-off
-  deferral named above serves no such row.
+  last HARD fold (m0), not the result of a later Kernel read. The
+  deferral named above, with memory or automatic injection off, serves no such row.
 - Existing check:
   `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
   (`crates/daemon/tests/transform_canonical_memory.rs:46`) (third pass keeps

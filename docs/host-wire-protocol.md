@@ -3809,10 +3809,17 @@ and each plugin strips it from the project tier. False composes m0 with
 neither the `<project-memory>` nor the user-profile block and m1 with no
 `<new-user-profile>` delta, and turning it off rebuilds m0, while explicit
 search and capture are unchanged and the history summarizer reads the
-project's facts itself, without the `NAMED_FILES` element. A pass that has to
-defer that rebuild serves none of the three. This build composes no user-profile
-block and no such delta under true either, where a stored m0 or m1 can still
-carry what an earlier build composed. While Eidnara holds
+project's facts itself, without the `NAMED_FILES` element. Where memory is off
+already, m0 was composed with neither block, and the switch leaves it as it is. A
+pass that has to defer that rebuild serves none of the three: with memory on it
+serves the stored m0 without its `<project-memory>` block, and a document that
+was edited since reaches it with the rebuild. Where the stored m0 or m1 still
+names a memory block or a profile then, as one that an earlier build composed with
+a profile does and one that holds a document or a system message that quotes such
+a tag, it serves an m0 that is composed for that answer, and of m1 the notes. This
+build composes no user-profile block and no such delta under true either, where a
+stored m0 or m1 can still carry what an earlier build composed; the first pass
+that finds such an m0 and memory or its automatic injection off rebuilds it. While Eidnara holds
 the fold authority of a session marked `is_subagent`, that session is served the
 `<project-memory>` block alone, as its first message, with no document, profile,
 history, or second message beside it. The block is composed on the first pass that
@@ -4675,8 +4682,8 @@ does not accept answers `invalid`/`project_mismatch` first, and neither the
 Kernel's state nor its store is read. The answer does not tell this refusal from
 another refusal of the admission policy. It comes ahead of the receipt lookup,
 so a repeat of a commit that was applied earlier is refused there too, and the
-answer does not tell that it was applied. A person's own list and mark have
-methods of their own, which ask nothing of the switch (Section 7.25).
+answer does not tell that it was applied. A person's own list and three of their
+marks have methods of their own, which ask nothing of the switch (Section 7.25).
 On a `cli` route, `kernel.commit` is
 answered as with memory on, except for the restrictions on an archived project
 in Section 7.20. On a route of
@@ -5166,7 +5173,7 @@ write by `eidnara_memory` or `eidnara_note` takes no effect and is refused with 
 an `invalid` state on a kernel route or a tool error on the facade. On a route with a transient tool a session state
 that cannot be read refuses such a write as well, and a `kernel.commit` that is the user's own mark or an erase is not
 refused. Either refusal names its path, `memory_write` for `eidnara_memory` or `note_write` for `eidnara_note`.
-On `kernel.commit` the refusal meets each commit and each preview but two: one whose `source_kind` is `user` and whose operations, at least one, are all `disposition`, which is the user's own mark, and one whose only operation is an `erase_decision` or an `erase_project`; an `archive_project` is refused. There it comes behind the checks of the route and of the body's shape and behind the refusal of a route whose memory is off (Section 7.12), and ahead of the size checks and of every later check, that of an archived project among them.
+On `kernel.commit` the refusal meets each commit and each preview but two: one whose `source_kind` is `user` and whose operations, at least one, are all `disposition`, which is the user's own mark, and one whose only operation is an `erase_decision` or an `erase_project`; an `archive_project` is refused. There it comes behind the checks of the route and of the body's shape and behind the refusal of a route whose memory is off (Section 7.12), for a `kernel.user.mark` behind the one of what its body holds (Section 7.25), and ahead of the size checks and of every later check, that of an archived project among them.
 For a
 given path and answer form, the refusal bytes are the same regardless of the content and on a repeat under the same
 condition; they include no byte, length or digest of that content. The refusal comes ahead of the look-up of a receipt,
@@ -5200,9 +5207,9 @@ The response has `op:"host.projects"` and `state`, `available` or `unavailable`.
 
 `kernel.user.list` takes the body of `kernel.read` and gives its answer. Where memory is off for the route, the page carries no `block_left_out` (Section 7.18).
 
-`kernel.user.mark` takes the body of `kernel.commit` and gives its answer, for a commit and for its preview, where the body holds an operation and each is a `disposition` whose `event` is `mark_stale`, `explicit_reject` or `quarantine` and which names no `approval_object_id`; `null` names none, as where the member is absent. `mark_stale` can take back a mark under the valid approval that the memory's own admission holds. Any other body that parses answers `invalid` with `admission_policy` and writes nothing, on a route whose memory is on too. Its receipts are those of `kernel.commit`, so a mark that was sent by either method is answered from its receipt when it is repeated by this one. Section 7.21 holds for it as for a `kernel.commit` of the same body. On a route of an archived project, `cli` among them, each mark and its preview answers `invalid` with `admission_policy` and writes nothing, once the route, body shape and size checks have passed.
+`kernel.user.mark` takes the body of `kernel.commit` and gives its answer, for a commit and for its preview, where the body holds an operation and each is a `disposition` whose `event` is `mark_stale`, `explicit_reject` or `quarantine` and which names no `approval_object_id`; `null` names none, as where the member is absent. `mark_stale` can take back a mark under the valid approval that the memory's own admission holds. Any other body that parses answers `invalid` with `admission_policy` and writes nothing, on a route whose memory is on too. Its receipts are those of `kernel.commit`, so a mark that was sent by either method is answered from its receipt when it is repeated by this one. Section 7.21 holds for it as for a `kernel.commit` of the same body. On a route of an archived project, `cli` among them, each mark and its preview answers `invalid` with `admission_policy` and writes nothing, once the route, body shape and size checks have passed, unless Section 7.21 refuses it first. Section 9.2 holds for a mark that is no preview as for a `kernel.commit` write.
 
-A client sends `kernel.user.list` only for the list and its count that a user asks for, including the list's related reads, and for a target read needed for a mark of theirs, and `kernel.user.mark` only for a mark that the user gives; it sends neither for a model tool, nor for a read whose rows feed a model. The daemon cannot check that: the method is the client's word and grants no access that the route does not have. Both plugins send each such mark of their user's by `kernel.user.mark`, and the list by `kernel.user.list` where their own reading has memory off and by `kernel.read` where it has memory on; no tool that they give a model sends either method, and neither does the portable gateway. A daemon that predates the two refuses them as any method that it does not know.
+A client sends `kernel.user.list` only for the list and its count that a user asks for, including the list's related reads, for one memory that they ask for by its id, and for a target read needed for a mark of theirs, and `kernel.user.mark` only for a mark that the user gives; it sends neither for a model tool, nor for a read whose rows feed a model. The daemon cannot check that: the method is the client's word and grants no access that the route does not have. Both plugins send the list and each such mark of their user's by these two methods, also where their own reading has memory on, since the daemon alone can have it off; no tool that they give a model sends either method, and neither does the portable gateway.
 
 ## 8. Host and handler lifecycle
 
@@ -5303,9 +5310,9 @@ Transport never parses routed application bodies. Handler `Response(Vec<u8>)` be
 
 Client sends pure-header `Cancel` with target route and correlation. If request is pending, host requests task cancellation and emits exactly one terminal `Error{code:"cancelled"}` when cancellation wins. If work already terminated, Cancel is a no-op. Cancellation is best effort: without an observed terminal, caller outcome remains `outcome_unknown`.
 
-For the Context component's `kernel.commit` write (not preview) and `kernel.artifact.ingest.page`, the daemon stops waiting for a write gate or lock when it observes cancellation. It checks again at admission. An abandoned wait publishes no new commit or receipt, or no staged page, respectively. The host joins the request's unit before publishing its `cancelled` terminal. A cancellation racing with an admitted write does not undo it: a commit or staged page may exist. So `cancelled` does not say that a `kernel.commit` wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself.
+For the Context component's `kernel.commit` and `kernel.user.mark` writes (not previews) and `kernel.artifact.ingest.page`, the daemon stops waiting for a write gate or lock when it observes cancellation. It checks again at admission. An abandoned wait publishes no new commit or receipt, or no staged page, respectively. The host joins the request's unit before publishing its `cancelled` terminal. A cancellation racing with an admitted write does not undo it: a commit or staged page may exist. So `cancelled` does not say that one of the two writes wrote nothing: a client tells it as a write whose outcome is not known, and does not send it again by itself.
 
-For one of these requests already waiting on a held application gate or SQLite lock before admission, the host targets one second from processing the matching `Cancel` to publishing its `cancelled` terminal, when cancellation wins and the connection can publish it. This is not a client receipt deadline. It excludes work queued in a full blocking pool, operating-system stalls, admitted transactions, and settlement after a failed COMMIT. After a `kernel.commit` COMMIT failure, the host still waits for the settling attempt, including its SQLite lock wait, even if the request is cancelled; if this delays the terminal beyond the managed TypeScript client's default five-second cleanup deadline, the client retires the connection.
+For one of these requests already waiting on a held application gate or SQLite lock before admission, the host targets one second from processing the matching `Cancel` to publishing its `cancelled` terminal, when cancellation wins and the connection can publish it. This is not a client receipt deadline. It excludes work queued in a full blocking pool, operating-system stalls, admitted transactions, and settlement after a failed COMMIT. After a COMMIT failure of one of the two writes, the host still waits for the settling attempt, including its SQLite lock wait, even if the request is cancelled; if this delays the terminal beyond the managed TypeScript client's default five-second cleanup deadline, the client retires the connection.
 
 For `memory.capture`, `session.delete`, `kernel.artifact.ingest.finish`, `review.accept`, the memory classifier's `run_task`, and `search.lifecycle.rebuild`, `.recover`, and `.abandon`, cancellation stops waiting for the answer, not the submitted store work. Its effects can appear after `cancelled`. Reconcile through the operation's own receipt or status rules; neither class permits generic replay. A capture goes on because a harness that ends cancels what it has just handed in, and no other one hands that in for it; behind the deletion of its session it stores no message that Section 7.9 keeps out of capture. Cancellation behavior for reads is unchanged.
 

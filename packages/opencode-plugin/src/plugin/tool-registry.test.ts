@@ -166,9 +166,7 @@ describe("createToolRegistry — registered tool set", () => {
                     config: config as never,
                 });
                 await asked.forUser().read({ surface: "explicit_search" });
-                expect(call.mock.calls.map(([{ method }]) => method)).toEqual([
-                    enabled ? "kernel.read" : "kernel.user.list",
-                ]);
+                expect(call.mock.calls.map(([{ method }]) => method)).toEqual(["kernel.user.list"]);
             }
         } finally {
             reaches.mockRestore();

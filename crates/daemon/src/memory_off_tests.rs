@@ -1449,6 +1449,43 @@ async fn every_commit_is_refused_where_memory_is_off() {
             .await;
         assert_eq!(written["receipt"]["replayed"], false, "{key}: {written}");
     }
+    let marked = by_the_user(records.commit("users", vec![mark("mem-a", "mark_stale")]));
+    let marked = records.ask(MAIN, marked).await;
+    let verdict = &marked["dispositions"][0];
+    assert_eq!(verdict["disposition"], "stale", "{marked}");
+    let tip = records.kernel.tip().unwrap();
+    let inserts = by_the_user(records.commit("by the user", vec![insertion("mem-newer")]));
+    assert_eq!(records.bytes(MAIN, &inserts).await, REFUSED);
+    assert_eq!(records.kernel.tip().unwrap(), tip);
+}
+
+/// A refusal that names the method names the one that was sent. Rejects a daemon whose two methods for a user's command
+/// speak of `kernel.read` and `kernel.commit`.
+#[tokio::test]
+async fn a_refusal_names_the_method_that_was_sent() {
+    let records = Records::seeded().await;
+    let ids: Vec<String> = (0..65).map(|at| format!("mem-{at}")).collect();
+    let read = records.read(json!({"object_ids": ids}));
+    let many = records.commit("many", vec![mark("mem-a", "mark_stale"); 257]);
+    for (plain, method, says) in [
+        (
+            &read,
+            "kernel.user.list",
+            "object_ids must name at most 64 objects",
+        ),
+        (&many, "kernel.user.mark", "carries at most 256 operations"),
+    ] {
+        for (request, method) in [
+            (plain.clone(), plain["method"].as_str().unwrap()),
+            (by_the_user(plain.clone()), method),
+        ] {
+            let refused = json!({
+                "transport_error": "invalid_params",
+                "message": format!("{method} {says}"),
+            });
+            assert_eq!(records.ask(MAIN, request).await, refused, "{method}");
+        }
+    }
 }
 
 /// The native request of a session of `harness` whose window holds `turns`, each an id, a role, and a text. Every
@@ -1927,15 +1964,20 @@ async fn a_route_bound_ahead_of_an_archive_answers_as_one_whose_memory_is_off() 
 
 /// Under an archive a plugin's route refuses each of the user's marks as every other commit, a preview and a commit
 /// alike, by `kernel.user.mark` and by `kernel.commit`, with nothing written, on a route that a file turns off and on one
-/// whose file leaves memory on. A mark that was applied ahead of the archive is refused there too and is answered from its
+/// whose file leaves memory on, and a `cli` route does so too. A mark that was applied ahead of the archive is refused there too and is answered from its
 /// receipt behind the restore, where each refused mark applies. The operator's three operations are refused on such a
-/// route, and more marks than a commit carries are `invalid_params` as anywhere. `kernel.user.list` gives the rows there,
-/// with no word of the room of a block, and `kernel.read` the empty page. Rejects a daemon whose method for the marks passes
+/// route, on one of `cli` by `kernel.user.mark`, and more marks than a commit carries are `invalid_params` as anywhere. `kernel.user.list` gives the rows there,
+/// with no word of the room of a block, which the route whose memory is on told ahead of the archive, and `kernel.read` the
+/// empty page. Rejects a daemon whose method for the marks passes
 /// the archive.
 #[tokio::test]
 async fn the_users_marks_are_refused_under_an_archive() {
-    for harness in ["pi", "opencode"] {
+    for harness in ["pi", "opencode", "cli"] {
         let records = Records::off_beside_on(harness, Some(OFF)).await;
+        // By now each file turns memory on, as the next session would find it.
+        records.write_file(WHOLE);
+        let user = records.dir.path().join("user/.eidnara/eidnara.jsonc");
+        std::fs::write(user, EVERY_FEATURE).unwrap();
         let memories = USERS_MARKS.map(|(event, _)| (event, "Rule."));
         seed_memories(&records.kernel, &records.project, &memories);
         let ahead = by_the_user(records.commit("ahead", vec![mark("mem-a", "mark_stale")]));
@@ -1950,6 +1992,8 @@ async fn the_users_marks_are_refused_under_an_archive() {
             stored.contains(&"quarantine".to_owned()),
             "{harness}: {stored:?}"
         );
+        let told = records.ask(OTHER, asked.clone()).await;
+        assert_eq!(told["block_left_out"], json!([]), "{harness}: {told}");
 
         let archived = set_archive(&records.handler, &records.project, true).await;
         assert_eq!(archived["archive"]["state"], "archived", "{archived}");
@@ -1969,7 +2013,11 @@ async fn the_users_marks_are_refused_under_an_archive() {
                 refused.extend([preview, commit]);
             }
             let order = |operation: &Value| records.commit("order", vec![operation.clone()]);
-            refused.extend(orders.iter().map(order));
+            let ordered = orders.iter().map(order);
+            refused.extend(ordered.map(|order| match harness {
+                "cli" => by_the_user(order),
+                _ => order,
+            }));
             for request in &refused {
                 let answer = records.bytes(route, request).await;
                 assert_eq!(answer, REFUSED, "{case}: {request}");

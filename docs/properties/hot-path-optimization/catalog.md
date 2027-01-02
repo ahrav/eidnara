@@ -93,8 +93,10 @@ but can replace m1 and other rendered units; pressure refold can rematerialize
 m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
 folding route whose memory or automatic injection is off while the m0 rebuild is
 owed
-(`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an m0
-composed for it, and the retained prefix stays stored. The
+(`crates/daemon/src/transform.rs#memory_disable_due`): with automatic injection alone
+off that answer serves the retained m0 without its memory block
+(`crates/daemon/src/transform.rs#m0_cut_of_memory`), and else an m0 composed for it,
+and the retained prefix stays stored. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
 [daemon/Cargo.toml:21-32][tokenizer-dependency] declares a normal dependency.
@@ -704,7 +706,9 @@ nonpositive budgets disable that guard. Outer results match the reference's
 wrapped-slice 105% threshold and at-most-three rerenders, even if still over
 budget. Ordinary SOFT preserves m0 but may replace m1/rendered units; pressure
 refold may rematerialize m0. Pure Defer/SoftPlus preserves the retained prefix
-in the store, and serves it unless a memory-off m0 rebuild is owed.
+in the store, and serves it unless the m0 rebuild is owed for memory or its automatic
+injection that is off (`crates/daemon/src/transform.rs#memory_disable_due`), or for a
+move to another project. Once the rebuild is done, it serves the stored prefix again.
 These checks do not impose a whole-prompt token limit.
 Fault/timing angle: A shared budget helper conflates body, wrapper, request
 validation, or replay semantics.

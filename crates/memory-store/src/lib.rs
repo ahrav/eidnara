@@ -2672,6 +2672,11 @@ pub struct ModuleMeta {
     /// as in all metadata written before the member.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory_reader: Option<String>,
+    /// Whether the frozen m0 was composed with memory or its automatic injection off, so that it holds neither a memory
+    /// block nor the user's profile. Set where m0 is frozen and nowhere else; `false` in metadata written before the
+    /// member, whose m0 can hold either.
+    #[serde(default)]
+    pub bare_m0: bool,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory

@@ -54,15 +54,15 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
-//! than `cli` whose memory is off, but to `kernel.user.mark`, the same envelope for the user's own marks alone,
-//! answers `admission_policy`; an identity reused with different bytes answers
+//! than `cli` whose memory is off, to a `kernel.commit`, or any route, to a `kernel.user.mark` that holds anything but
+//! a `mark_stale`, an `explicit_reject` or a `quarantine` without an approval, answers `admission_policy`; an identity reused with different bytes answers
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
 //! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
 //! erase, while the newest committed window of the session holds a transient result that no message answers,
 //! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
-//! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
-//! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
-//! operator's orders from `cli`: an erase of a record or of the project, and an `archive_project`.
+//! commit would. That last refusal, the one of a route whose memory is off and the one of what a `kernel.user.mark`
+//! holds come ahead of the receipt lookup. On a route of an archived project every harness, `cli` too, is refused with
+//! `admission_policy` behind them, but for the operator's orders from `cli` by `kernel.commit`: an erase, and an `archive_project`.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
 //! approved and, from a route that names a principal, of one kept for the project whose lineage is
 //! not the memory tool's.
@@ -1647,7 +1647,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: Value,
-        is_mark: bool,
+        operation: &'static str,
         runner: &dyn UnitRunner,
     ) -> PreparedOutcome {
         // The transport strips `session_id` before the body is parsed, so the
@@ -1660,7 +1660,7 @@ impl HandlerCore {
         let named_root = (request.get("project_root").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let (scope, mut parsed) = match self.commit_request(channel, request, is_mark) {
+        let (scope, mut parsed) = match self.commit_request(channel, request, operation) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -1670,12 +1670,12 @@ impl HandlerCore {
         }
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(
-                "{OPERATION} carries at most {MAX_OPERATIONS} operations"
+                "{operation} carries at most {MAX_OPERATIONS} operations"
             ));
         }
         if parsed.tokens.len() > MAX_TOKENS {
             return crate::invalid_params_error(format!(
-                "{OPERATION} carries at most {MAX_TOKENS} tokens"
+                "{operation} carries at most {MAX_TOKENS} tokens"
             ));
         }
         let dependencies: usize = parsed
@@ -1688,7 +1688,7 @@ impl HandlerCore {
             .sum();
         if dependencies > MAX_DEPENDENCIES {
             return crate::invalid_params_error(format!(
-                "{OPERATION} carries at most {MAX_DEPENDENCIES} observation dependencies"
+                "{operation} carries at most {MAX_DEPENDENCIES} observation dependencies"
             ));
         }
         let lone = !parsed.preview && parsed.operations.len() == 1;
@@ -1747,7 +1747,7 @@ impl HandlerCore {
         };
         let Some(intent) = parsed.intent.into_intent(&scope.project, family) else {
             return crate::invalid_params_error(format!(
-                "{OPERATION} intent.operation_key must not be blank"
+                "{operation} intent.operation_key must not be blank"
             ));
         };
         let deadline = parsed
@@ -1775,7 +1775,7 @@ impl HandlerCore {
         if parsed.preview {
             if !plan.tokens.is_empty() {
                 return crate::invalid_params_error(format!(
-                    "{OPERATION} preview checks no tokens; send none"
+                    "{operation} preview checks no tokens; send none"
                 ));
             }
             if plan
@@ -1784,7 +1784,7 @@ impl HandlerCore {
                 .any(|operation| !matches!(operation, Operation::Disposition { .. }))
             {
                 return crate::invalid_params_error(format!(
-                    "{OPERATION} preview supports disposition operations only"
+                    "{operation} preview supports disposition operations only"
                 ));
             }
             return match blocking(move || preview(&store, &plan)).await {
@@ -1803,7 +1803,7 @@ impl HandlerCore {
                 // A malformed combination of operations, not a kernel state: each operation previews on its own.
                 Ok(Err(CommitFailure::Kernel(KernelError::PreviewAuthorityChanged))) => {
                     crate::invalid_params_error(format!(
-                        "{OPERATION} preview cannot judge an operation whose approval chain an \
+                        "{operation} preview cannot judge an operation whose approval chain an \
                          earlier operation in the same request changes; preview them in \
                          separate requests"
                     ))
@@ -1898,20 +1898,20 @@ pub(crate) fn reject_capture(
 }
 
 impl HandlerCore {
-    /// The store and the parsed body of a `kernel.commit` or a `kernel.user.mark`, or its answer ahead of them. A
+    /// The store and the parsed body of `operation`, a `kernel.commit` or a `kernel.user.mark`, or its answer ahead of them. A
     /// plugin's route whose memory is off refuses each `kernel.commit` in one form, which tells nothing of the body nor of
     /// the store. A `cli` route commits also there: the gateway's seeding mode binds with it and writes into a project
     /// whose memory may be off. `harness` is a claim and no authority, so this is no boundary. `kernel.user.mark` asks
-    /// nothing of the switch and takes the user's marks alone ([`is_users_mark`]). An archived project's route takes the
+    /// nothing of the switch and takes the marks of [`is_users_mark`] alone. An archived project's route takes the
     /// operator's operations alone, which only the body tells.
     fn commit_request(
         &self,
         channel: RouteHandle,
         request: Value,
-        is_mark: bool,
+        operation: &'static str,
     ) -> Result<(super::RouteScope, CommitRequest), PreparedOutcome> {
         let refused = || state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
-        if !is_mark {
+        if operation != USERS_MARK {
             return self.kernel_request_behind_switch(channel, request, OPERATION, |binding| {
                 (!binding.is_observational()).then(refused)
             });
@@ -1928,8 +1928,8 @@ impl HandlerCore {
 /// The commit of a mark that the user gives.
 const USERS_MARK: &str = "kernel.user.mark";
 
-/// Whether it takes `operation`: a `mark_stale`, an `explicit_reject` or a `quarantine` that names no
-/// approval. The commit's `source_kind` is not asked: it is the caller's own word.
+/// Whether `kernel.user.mark` takes `operation`: a `mark_stale`, an `explicit_reject` or a `quarantine` that names no
+/// approval. The `source_kind` is not asked, and another one than `user` still meets the refusal of a waiting result.
 fn is_users_mark(operation: &Operation) -> bool {
     use DispositionEvent::{ExplicitReject, MarkStale, Quarantine};
     operation.disposition().is_some_and(|mark| {

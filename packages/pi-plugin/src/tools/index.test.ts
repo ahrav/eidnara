@@ -31,6 +31,7 @@ import {
 import { fakeKernelResolver } from "../__tests__/test-utils";
 import { inactiveToolsLine } from "../dialogs/status-dialog";
 import eidnara, { __test } from "../index";
+import { createPiRustToolBackends } from "../rust-tool-backends";
 import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
@@ -364,7 +365,14 @@ describe("registerEidnaraTools", () => {
             kernel.memoryOff = !enabled;
             const resolve = (scope: { sessionId: string; projectRoot: string }) =>
                 new KernelClient({ transport, enabled, ...scope });
-            const reached: string[] = [];
+            // The backends of the other tools are the plugin's own, over a client that notes the method of each call.
+            const facade = new Set<string>();
+            const moduleClient = {
+                call: async ({ method }: { method: string }) => {
+                    facade.add(method);
+                    return { content: [{ type: "text", text: "[]" }] };
+                },
+            } as never;
             const registered = new Map<string, { execute: (...args: never[]) => unknown }>();
             const pi = {
                 registerTool: (tool: { name: string; execute: (...args: never[]) => unknown }) =>
@@ -375,11 +383,7 @@ describe("registerEidnaraTools", () => {
                 ...baseOptions,
                 kernelClient: resolve,
                 memoryActions: EIDNARA_MEMORY_ACTIONS,
-                rustToolBackends: {
-                    reduce: async () => reached.push("reduce"),
-                    note: async ({ action }) => reached.push(action) && "noted",
-                    summaries: async () => reached.push("summaries") && { content: [] },
-                },
+                rustToolBackends: createPiRustToolBackends(moduleClient),
             });
             expect([...registered.keys()].sort()).toEqual(Object.keys(EVERY_TOOL_CALL).sort());
             const ctx = { cwd: process.cwd(), sessionManager: { getSessionId: () => "ses-every" } };
@@ -404,15 +408,16 @@ describe("registerEidnaraTools", () => {
                       ]
                     : [],
             );
-            expect(reached).toContain("reduce");
-            expect(reached).toContain("dismiss");
+            expect([...facade].sort()).toEqual([
+                "agent_drops.append",
+                "eidnara_note",
+                "eidnara_search",
+            ]);
 
             // What a call of the command sends is seen here.
             const asked = resolve({ sessionId: "ses-every", projectRoot: process.cwd() });
             await asked.forUser().read({ surface: "explicit_search" });
-            expect(transport.calls.map(({ method }) => method)).toEqual([
-                enabled ? "kernel.read" : "kernel.user.list",
-            ]);
+            expect(transport.calls.map(({ method }) => method)).toEqual(["kernel.user.list"]);
         }
     });
 

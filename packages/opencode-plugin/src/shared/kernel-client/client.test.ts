@@ -254,13 +254,13 @@ describe("KernelClient gating", () => {
         const on = client(transport);
         await on.forUser().read(read);
         await on.read(read);
-        // With memory on the user's mark keeps its method, since the daemon alone can read memory as off.
+        // With memory on the user's list and mark keep their methods, since the daemon alone can read memory as off.
         await on.forUser().commit({ ...intent, operations: [mark("mark_stale")] });
         await on.commit({ ...intent, operations: [mark("mark_stale")] });
         const methods = transport.calls.map(({ method }) => method);
         expect(methods).toEqual([
             "kernel.user.list",
-            "kernel.read",
+            "kernel.user.list",
             "kernel.read",
             "kernel.user.mark",
             "kernel.commit",
@@ -268,6 +268,7 @@ describe("KernelClient gating", () => {
         expect(transport.calls.map(({ body }) => (body as { method: string }).method)).toEqual(
             methods,
         );
+        for (const { body } of transport.calls) expect(body).not.toHaveProperty("user_list");
         expect([off.tokens.get(PROJECT, "mem_a"), on.tokens.size(PROJECT)]).toEqual([undefined, 1]);
     });
 
@@ -1902,7 +1903,7 @@ describe("readSearchMemorySnapshot", () => {
             };
             const marks = (ids: string[]) => ({
                 state: { kind: "available" },
-                chains: ids.map(() => ({ state: "absent" })),
+                chains: ids.map((head_id) => ({ state: "resolved", head_id, head_live: true })),
             });
             transport.queue(
                 spend(rowsTook, readReply(9, ...many)),

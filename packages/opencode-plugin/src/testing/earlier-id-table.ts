@@ -23,6 +23,9 @@ export interface Doors {
     get: (...objectIds: string[]) => Promise<string>;
 }
 
+/** The agent's tools read by the first, and a person's commands by the second. */
+const READS: ReadonlySet<string> = new Set(["kernel.read", "kernel.user.list"]);
+
 type Door = "list" | "show" | "mark" | "search" | "get";
 type Answers = Record<Door, string>;
 
@@ -107,7 +110,7 @@ function headRetired(): FakeKernelTransport {
 export function sentBehind(calls: FakeKernelTransport["calls"], asked = EARLIER): Sent {
     const reads = calls.filter(({ method, body }) => {
         const named = (body as { object_ids?: string[] }).object_ids;
-        return method === "kernel.read" && named !== undefined && !named.includes(asked);
+        return READS.has(method) && named !== undefined && !named.includes(asked);
     });
     const lookups = calls.filter(({ method }) => method === "kernel.chain");
     return { lookups: lookups.length, headReads: reads.length };

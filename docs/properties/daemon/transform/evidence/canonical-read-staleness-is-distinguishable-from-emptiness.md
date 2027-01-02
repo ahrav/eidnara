@@ -56,8 +56,9 @@ Verified at HEAD.
   (`crates/daemon/src/transform.rs#project_memory_composition`) maps a
   `None` context read to `None`, so a memory-disabled pass records no
   composition.
-- `crates/daemon/src/transform.rs:1751-1758` (`compose_m0_for_context`) and
-  the additive path pass `ctx.project_memory_rows()` to the renderer, so a
+- `crates/daemon/src/transform.rs#compose_m0_for_context` and
+  `crates/daemon/src/transform.rs#compose_additive_m0` pass the rows of
+  `crates/daemon/src/transform.rs#project_memory_block` to the renderer, so a
   withheld read renders no block because it has no rows, not because a
   separate flag suppresses it.
 - `crates/daemon/src/lib.rs#project_memory_read`: the read is taken once per pass
@@ -66,8 +67,10 @@ Verified at HEAD.
   `run_transform` closure; every attempt of that pass clones the same value
   into its `ProducerContext`, so the m1 revision signal, m0, and additive m0
   compose from one snapshot. A history_summarizer firing the pass triggers receives the
-  same pinned value through `HistorySummarizerPrepareContext` (`lib.rs:5104`). The
-  wrapup route takes its own read through the same helper (`lib.rs:5244`).
+  same pinned value through `HistorySummarizerPrepareContext` (`lib.rs:5104`), where
+  automatic injection is on and the route names no principal. Elsewhere, and on the
+  wrapup route, it takes a read of its own through
+  `crates/daemon/src/lib.rs#project_facts_read`.
 - `crates/daemon/src/history_summarizer_chunk.rs:681-687`: the assembler gates the read
   on `memory_enabled` once, renders the block from that gated read's `rows()`,
   and (`:734`) records the same gated read's `composition()` on
@@ -163,7 +166,7 @@ the store tip.
   whose memory or automatic injection is off that defers while the m0 rebuild
   is owed
   (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an
-  m0 composed without memory and carries no record
+  m0 without memory and carries no record
   (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
 
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?

@@ -792,14 +792,11 @@ impl ProducerContext<'_> {
     }
 }
 
-/// What a render configuration holds of automatic injection that is off.
-const INJECTION_OFF: &str = "|memory-auto-inject-off";
-
 fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
-    if ctx.memory_auto_inject {
+    if ctx.injects_memory() || !ctx.memory_enabled {
         base
     } else {
-        base + INJECTION_OFF
+        format!("{base}|memory-auto-inject-off")
     }
 }
 
@@ -810,6 +807,7 @@ fn freeze_project_memory(
 ) -> Option<(ServedSet, crate::canonical_memory::BlockReport)> {
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
+    meta.bare_m0 = !ctx.injects_memory();
     match ctx.injected_memory()? {
         CanonicalMemoryRead::Available(read) => Some((read.served_set(), read.report())),
         CanonicalMemoryRead::Withheld(_) => None,
@@ -886,13 +884,24 @@ fn memory_epoch_hold(
     read.shows(inventory).then_some(EpochHold::Held)
 }
 
-/// Whether turning memory off, or its automatic injection, owes a HARD that rebuilds m0 without its memory blocks: on
-/// the first pass behind the switch, and on a later one while a composition, withheld at the freeze or kept by a pass that
-/// recorded the switch and built no m0, is still frozen.
-fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
-    let is_recorded = (ctx.memory_enabled || meta.memory_disabled)
-        && (ctx.memory_auto_inject || meta.last_render_config.contains(INJECTION_OFF));
-    meta.initialized && !ctx.injects_memory() && (!is_recorded || meta.project_memory.is_some())
+/// Whether memory that is off, or its automatic injection, owes a HARD: the frozen m0 is one that can hold a memory block
+/// or the user's profile. Only the pass that froze it says what it holds. A pass that recorded a switch, a provider or a
+/// configuration beside it does not.
+fn memory_disable_due(loaded: &memory_store::LoadedState, ctx: &ProducerContext<'_>) -> bool {
+    let has_m0 = || (loaded.core.frozen_units.iter()).any(|unit| unit.key == "m0");
+    !ctx.injects_memory() && !loaded.meta.bare_m0 && has_m0()
+}
+
+/// The m0 that `core` serves, without its memory block. `None` where that block is all of it, as for a subagent, and
+/// where its m0 or its m1 still names a memory block or a profile then: an m0 or an m1 of an earlier build can hold the
+/// user's profile, and a text can quote such a tag.
+fn m0_cut_of_memory(core: &CoreState) -> Option<String> {
+    let unit = |key| core.frozen_units.iter().find(|unit| unit.key == key);
+    let kept = crate::memory_render::without_delivered_block(&unit("m0")?.frozen_payload);
+    let m1 = unit("m1").map_or("", |m1| &m1.frozen_payload);
+    let is_named = |tag| kept.contains(tag) || m1.contains(tag);
+    let holds_memory = is_named("project-memory>") || is_named("user-profile>");
+    (!kept.is_empty() && !holds_memory).then(|| kept.to_owned())
 }
 
 /// Whether what is stored of a session proves that passes served it as the user's own: an m1, or a
@@ -2792,9 +2801,9 @@ fn apply_once_with_estimator(
                 }
                 output.response.cache_ttl =
                     response_marker_ttl(req, &ctx.cache_ttl, ctx.cache_ttl_provenance);
-                // A memory-disabled route reports no composition, even while the stored m0 has one.
+                // A route that injects no memory reports no composition, even while the stored m0 has one.
                 let project_memory = &mut output.response.project_memory;
-                project_memory.take_if(|_| !ctx.memory_enabled);
+                project_memory.take_if(|_| !ctx.injects_memory());
                 // The boundary as the store holds it after the commit. Publishers only append
                 // segments; `session.recomp` is the one writer outside the session's lane that
                 // moves `core.boundary_id`, and a reset read here answers `null`, which is the
@@ -4067,7 +4076,7 @@ fn apply_additive_only(
         && inventory
             .as_ref()
             .is_some_and(|inventory| inventory.project != ctx.memory_project);
-    let memory_disable_due = memory_disable_due(&loaded.meta, ctx);
+    let memory_disable_due = memory_disable_due(&loaded, ctx);
     // An m0 with no readable inventory rebuilds at this pass on every profile, so the HARD
     // records the project the move check reads. A Pi or OpenCode m0 is held only on proof, so one
     // that holds kernel memory under a withheld read rebuilds too.
@@ -5282,7 +5291,7 @@ fn apply_once(
         && (inventory.as_ref()).is_some_and(|inventory| inventory.project != ctx.memory_project);
     let project_memory_epoch_hard_due = project_moved
         || reader_moved
-        || memory_disable_due(&loaded.meta, ctx)
+        || (!req.is_subagent && memory_disable_due(&loaded, ctx))
         || (epoch_pending && !epoch_held)
         || inventory_check_failed;
     let emergency_no_head_escape =
@@ -6796,11 +6805,21 @@ fn apply_once(
         let project = ctx.note_project_path;
         leave_out_other_notes(store, project, &req.session_id, &mut core, &mut composed)?;
     }
-    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0 and, of m1, the
-    // notes that are not left out above. `put_back_payloads` restores the stored pair.
+    // When `memory_disable_due` holds and `m0_settled` is false, the response serves a memory-free m0: with automatic
+    // injection alone off the stored one without its block, and else one composed for it, with the notes of m1 that are
+    // not left out above. `put_back_payloads` restores the stored pair.
     let m0_settled = req.is_subagent || matches!(plan, PassPlan::Hard | PassPlan::MigrateHard);
-    let serves_own_m0 = (memory_disable_due(&loaded.meta, ctx) || project_moved) && !m0_settled;
-    if serves_own_m0 {
+    let serves_own_m0 = (memory_disable_due(&loaded, ctx) || project_moved) && !m0_settled;
+    let cut = (serves_own_m0 && ctx.memory_enabled && !project_moved)
+        .then(|| m0_cut_of_memory(&core))
+        .flatten();
+    if let Some(cut) = cut {
+        let mut units = core.frozen_units.iter_mut();
+        if let Some(m0) = units.find(|unit| unit.key == "m0") {
+            let stored = std::mem::replace(&mut m0.frozen_payload, cut);
+            composed.insert(0, (m0.key.clone(), stored));
+        }
+    } else if serves_own_m0 {
         let compose_started_at = Instant::now();
         // The answer serves each message behind `served_from` live, so m0 holds the covered system messages up to it.
         let first_live = req.projection.live_messages().next();
@@ -17138,16 +17157,14 @@ pub(crate) mod tests {
     }
 
     /// A session that has named no provider so far can name its first one on the pass that the switch meets, which takes
-    /// that name for no change of its render configuration. Rejects a build that takes the switch for none either, also
-    /// where memory is off already.
+    /// that name for no change of its render configuration. Rejects a build that takes the switch for none either.
     #[test]
     fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
-        for (folds, named, memory) in [
-            (true, false, true),
-            (false, false, true),
-            (true, true, true),
-            (false, true, true),
-            (true, true, false),
+        for (folds, named, reason) in [
+            (true, false, "epoch_change"),
+            (false, false, "epoch_change"),
+            (true, true, "project_memory_epoch"),
+            (false, true, "epoch_change"),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -17158,12 +17175,11 @@ pub(crate) mod tests {
             );
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             ctx.fold_authority.eidnara_folds = folds;
-            ctx.memory_enabled = memory;
-            ctx.project_memory = memory.then(|| {
-                CanonicalMemoryRead::Withheld(crate::kernel_routes::KernelOutcome::unavailable(
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+                crate::kernel_routes::KernelOutcome::unavailable(
                     crate::kernel_routes::UnavailableReason::StoreStarting,
-                ))
-            });
+                ),
+            ));
             assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
             lay_profile_in_stored_m0(
                 &store,
@@ -17174,11 +17190,13 @@ pub(crate) mod tests {
             assert_ne!(on.action, "HARD");
             assert!(served_bytes(&on).contains("Prefers short commit subjects."));
             ctx.memory_auto_inject = false;
+            ctx.project_memory = None;
             request.provider_id = named.then(|| "anthropic".to_owned());
             let off = transform(&store, &request, &ctx).unwrap();
             assert_eq!(
-                off.action, "HARD",
-                "folds {folds}, named {named}, memory {memory}"
+                (off.action.as_str(), off.materialize_reason.as_deref()),
+                ("HARD", Some(reason)),
+                "folds {folds}, named {named}"
             );
             assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
         }

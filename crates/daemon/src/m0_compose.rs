@@ -1,7 +1,7 @@
 //! This module composes m0 from a session's stored history_segments and the project's documents, which it reads from their
 //! files; the caller supplies the pass's canonical memory rows.
-//! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan with `memory_disable_due` serves freshly
-//! composed m0 bytes for one response and preserves the stored composition.
+//! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan that serves an m0 of its own gets
+//! freshly composed m0 bytes for one response and preserves the stored composition.
 //!
 //! This module produces bytes but does not classify HARD versus SOFT.
 //! `apply_once` feeds these bytes into the cache core.
