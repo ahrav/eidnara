@@ -224,6 +224,27 @@ export function brokenFileAbove(
 }
 
 /**
+ * The settings file that has memory off in a session whose route does not read it so: that of {@link brokenFileAbove}, or the
+ * one of the checkout around the session's folder that turns memory off, where the session is held to another root. A
+ * subagent has its parent's root, and a checkout can have come between the two since.
+ */
+export function fileAboveWithMemoryOff(
+    ...[deps, sessionId]: Parameters<typeof brokenFileAbove>
+): ReturnType<typeof projectFileWithoutObject> {
+    const broken = brokenFileAbove(deps, sessionId);
+    const directory = deps.sessionDirectoryBySession?.get(sessionId);
+    if (broken || directory === undefined) return broken;
+    const root = resolveProjectRootDirectory(directory);
+    if (root === deps.projectRootBySession?.get(sessionId)) return undefined;
+    try {
+        const { memoryOffSources = [] } = inspectPluginConfig(root).config;
+        return memoryOffSources.find(({ tier }) => tier === "project");
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
  * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked.
  */

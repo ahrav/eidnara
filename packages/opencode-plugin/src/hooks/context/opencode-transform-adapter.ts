@@ -6,6 +6,7 @@
  * `transform-session-client`.
  */
 
+import type { MemoryOffSource } from "../../config/project-security";
 import { shownPlainText } from "../../config/schema/eidnara";
 import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
@@ -125,8 +126,9 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     terse_text_compressionTextCompression?: { enabled: boolean; minChars: number };
     memoryEnabled?: boolean;
-    /** Whether a pass of the session has memory and the search hint off, whatever this instance loaded. */
-    isOffAbove?: (sessionId: string) => boolean;
+    /** The settings file that has memory off in a pass of the session, whatever this instance loaded. One that cannot be read
+     * has the search hint off too. */
+    offAbove?: (sessionId: string) => MemoryOffSource | undefined;
     autoSearch?: { enabled: boolean; scoreThreshold: number; minPromptChars: number };
     cacheTtl: string | Record<string, string>;
     compactionOff?: boolean;
@@ -1057,11 +1059,11 @@ export function createRustModeTransform(
                 );
                 const midTurn = isMidTurn(deps, sessionId);
                 const requestObservedAtMs = Date.now();
-                const isOff = deps.isOffAbove?.(sessionId) === true;
+                const offAbove = deps.offAbove?.(sessionId);
                 const passInputs: Record<string, unknown> = {
                     effective_execute_threshold: threshold,
-                    memory_enabled: isOff ? false : deps.memoryEnabled,
-                    auto_search_enabled: !isOff && (deps.autoSearch?.enabled ?? true),
+                    memory_enabled: offAbove ? false : deps.memoryEnabled,
+                    auto_search_enabled: !offAbove?.unread && (deps.autoSearch?.enabled ?? true),
                     auto_search_score_threshold: deps.autoSearch?.scoreThreshold ?? 0.6,
                     auto_search_min_prompt_chars: deps.autoSearch?.minPromptChars ?? 20,
                     history_budget_tokens: historyBudgetTokens,

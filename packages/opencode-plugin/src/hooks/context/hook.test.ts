@@ -12465,6 +12465,45 @@ describe("eidnara hook", () => {
         }
     });
 
+    // README: "A `false` for `memory.enabled` in the project file at the root of the innermost checkout that holds an OpenCode
+    // session's directory turns memory off for that session too." A subagent goes by its parent's root, whose route does not
+    // read that file. Rejects a subagent that is served the outer checkout's memory there, a parent that loses its own, and a
+    // search hint that goes with a `false`.
+    it("has memory off in a subagent whose folder has come to lie in a checkout that turns it off, and leaves its parent as it was", async () => {
+        useTempDataHome("hook-nested-no-");
+        const { tree, client, open, turnIn } = belowFile("{}");
+        const parentID = "ses-parent";
+        client.session.get = mock(async ({ path: { id } }: { path: { id: string } }) => ({
+            data: hostSession(id, tree.below, id === parentID ? {} : { parentID }),
+        })) as never;
+        const turn = turnIn(open());
+        const passes = async (id: string) => (await turn(id, `m-${id}`)).passes;
+        const nested = dirname(tree.below);
+        try {
+            expect(await passes(parentID)).toEqual([[tree.first, true, true]]);
+            mkdirSync(join(nested, ".git"));
+            mkdirSync(join(nested, ".eidnara"));
+            const file = join(nested, ".eidnara", "eidnara.jsonc");
+            for (const [n, [written, isOn]] of (
+                [
+                    ['{ "memory": { "enabled": false } }', false],
+                    ['{ "memory": { "auto_capture": false } }', true],
+                    ["{}", true],
+                ] as const
+            ).entries()) {
+                writeFileSync(file, written);
+                expect([written, await passes(`ses-child-${n}`)]).toEqual([
+                    written,
+                    [[tree.first, isOn, true]],
+                ]);
+            }
+            writeFileSync(file, '{ "memory": { "enabled": false } }');
+            expect(await passes(parentID)).toEqual([[tree.first, true, true]]);
+        } finally {
+            tree.remove();
+        }
+    });
+
     // A pass that went out on the launch's folder, since OpenCode had not named the session's, says nothing of the file above
     // that. Rejects a session that counts as one that was open ahead of the break by such a pass.
     it("has memory off in a session below a broken file once OpenCode names its folder, whatever went out ahead of that", async () => {

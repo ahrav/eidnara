@@ -146,6 +146,7 @@ import {
     askRootAgain,
     askRootOnceMore,
     brokenFileAbove,
+    fileAboveWithMemoryOff,
     folderUse,
     knownSessionDirectory,
     knownSessionRoot,
@@ -1930,12 +1931,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const memoryOffAbove = (sessionId: string): ReturnType<typeof brokenFileAbove> =>
         servedUnderFile.has(sessionId)
             ? undefined
-            : brokenFileAbove(sessionDirectoryDeps, sessionId);
-    const isOffAbove = (sessionId: string): boolean => {
-        if (memoryOffAbove(sessionId)) return true;
+            : fileAboveWithMemoryOff(sessionDirectoryDeps, sessionId);
+    const offAbove: typeof memoryOffAbove = (sessionId) => {
+        const file = memoryOffAbove(sessionId);
+        if (file) return file;
         // Until then the launch's folder stands for the session's, and its file says nothing of the one above that.
         if (namedDirectoryBySession.has(sessionId)) servedUnderFile.set(sessionId, true);
-        return false;
+        return undefined;
     };
     const refusals = createRefusals(MAX_LIVE_USAGE_SESSIONS);
     /** Whether no summary can come for the session. The user's file can have changed since this process started. */
@@ -2037,7 +2039,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     }
                   : undefined,
             memoryEnabled: deps.config.memory?.enabled,
-            isOffAbove,
+            offAbove,
             autoSearch: {
                 enabled: deps.config.memory?.auto_search?.enabled ?? true,
                 scoreThreshold: deps.config.memory?.auto_search?.score_threshold ?? 0.6,
