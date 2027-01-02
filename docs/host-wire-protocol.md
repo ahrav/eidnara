@@ -3141,11 +3141,12 @@ the first eight observed paths that the daemon does not hold as recorded for the
 the project root, reached through no symbolic link or mount point, and that the Kernel's durable-text redaction leaves
 as written, are offered to a tracked background write that the reply does not wait for, which takes them except in the
 cases named below. The recorder, the `NAMED_FILES` element and the `CHANGED_DOCS` element each open the project root at
-most once for a pass, by its resolved form as the bind resolved it (Section 8.2). Each takes the opened directory only
-where the daemon reads its name from `/proc/self/fd/<n>`, `<n>` being the descriptor, as that form or as a second name
-that the bind noted. The bind notes a second name only for a root that does not resolve at the bind and that the daemon
-does not find to be itself a link: the name that the path above it resolves to then. So a root is not taken where a link
-in its place leads elsewhere, or where the daemon cannot read `/proc/self/fd/<n>`.
+most once for a pass, by its resolved form as the bind resolved it (Section 8.2). Each opens no link that stands in the
+root's own place, and takes the opened directory only where the daemon reads its name from `/proc/self/fd/<n>`, `<n>`
+being the descriptor, as the second name that the bind noted or, where it noted none, as that form, with each `..` of
+either taken against the name ahead of it. The bind notes a second name only for a root that does not resolve at the
+bind and that the daemon does not find to be itself a link: the name that the path above it resolves to then. So a root
+is not taken where a link in its place leads elsewhere, or where the daemon cannot read `/proc/self/fd/<n>`.
 The same path check applies when recording a named file, choosing a previously recorded file for the
 block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `openat2` returns `ENOSYS`, `EPERM`,
 `EINVAL`, or `EOPNOTSUPP`, the fallback considers only regular files directly in the project root. It needs the daemon
