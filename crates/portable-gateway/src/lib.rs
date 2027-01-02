@@ -1116,7 +1116,7 @@ impl<D: Daemon> Gateway<D> {
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
     /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
     /// whatever the form. Such a `denied` stores nothing of an
-    /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
+    /// output and leaves the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
     /// statement is kept for the binding's principal alone. A
     /// spent budget, a look at the user's file that got no answer in time, a `result` under a lease whose earlier `result` is
     /// still being settled, a full queue, a store that failed, a host session that the daemon still knows under another root of the

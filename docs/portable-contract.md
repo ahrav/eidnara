@@ -1234,7 +1234,8 @@ gateway or the provider, for as long as the provider knows the part again, which
 states. Behind that time, and where any of the three members differs, also under an equal `id`, it is a part of its own.
 
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
-a store or a queue holds. A `result` refused because capture is off stores no output but can end the lease. A host
+a store or a queue holds. A `result` refused because capture is off stores no output and leaves its lease as it
+stood. A host
 hands in no part it knows was said while capture was turned off, even after capture is on again; an `offer` gives no
 time at which a part was said. In version 2 the expiry rule is not alone in reading the system
 clock: a provider may read it for an `offer` too, to date each part by the arrival of the `offer`'s line, and may leave
@@ -1488,9 +1489,8 @@ A client keeps these rules whatever the provider does:
   that has answered `reached` states the `source` that [Capture](#capture) asks of each part of `assistant`, and is
   otherwise unchanged; an `unsupported_use` to it says that this send took in no part, and leaves open whether an earlier
   send did. A `denied` to an `offer` or a `result`
-  sent again says that this send took no effect, except that a `result` refused because capture is off can have ended
-  the lease that it names, and leaves open whether an earlier send took effect. For a `work` it leaves open whether a
-  lease was given out: the client cannot learn its `work_id`, and `work` may answer `idle` until that lease
+  sent again says that this send took no effect and leaves open whether an earlier one did. For a `work` it leaves open
+  whether a lease was given out: the client cannot learn its `work_id`, and `work` may answer `idle` until that lease
   ends.
 - It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
   and exits; a gateway whose later answer's write fails ends there.

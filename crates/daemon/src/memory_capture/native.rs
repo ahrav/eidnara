@@ -1154,9 +1154,9 @@ impl HandlerCore {
             // The model has answered, and nothing of the answer is kept behind a no.
             let word = consent.word();
             if !word.is_yes() {
-                let is_host = work.binding.is_observational();
-                if is_host && matches!(word, CaptureWord::Unanswered) {
-                    // Nothing is settled, so the host can send the same answer again.
+                if work.binding.is_observational() {
+                    // The contract tells a host that a send which was refused took no effect, so the lease stands to its own end
+                    // and the same answer can be sent again.
                     guard.give_back(plan);
                 }
                 return word.refusal(&work.binding);

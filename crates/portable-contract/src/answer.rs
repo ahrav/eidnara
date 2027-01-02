@@ -1305,7 +1305,7 @@ pub enum CaptureOutcome {
     Expired,
     /// The binding does not allow the `capture`, or the `source` that a part of its `offer` names, and this one takes no
     /// effect; or capture is turned off. A `result` that is
-    /// refused because capture is off stores no output but can end the lease, and a `work` that is can have finished the commit
+    /// refused because capture is off stores no output and leaves its lease, and a `work` that is can have finished the commit
     /// of an earlier result.
     Denied,
     /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends

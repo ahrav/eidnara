@@ -613,48 +613,41 @@ async fn a_part_handed_in_again_behind_a_restart_makes_no_second_row_and_no_seco
 }
 
 /// The user turns capture off while a lease stands. A `work` then answers `idle`, since the daemon finds the queue leased
-/// ahead of its look at the user's file; the `result` is `denied`, ends the lease and stores nothing; and the same `result`
-/// again is `expired`. With no lease a `work` is `denied`. Once capture is on again an `offer` that is dated ahead of that
-/// change is `accepted` and queued nowhere, the next one is queued, and what
-/// waited is leased. A binding that was made under the no stays without it, and its `result` under the lease of another
-/// binding of the same names leaves that lease as it stands.
+/// ahead of its look at the user's file. The `result` is `denied` each time it is sent and stores nothing, and the lease
+/// stands as it stood: once capture is on again the same `result` is `taken`, and its statement is found once. An outcome
+/// that is so denied leaves the lease too. A binding that was made under the no stays without capture, and its `result`
+/// under the lease of another binding of the same names ends nothing. Rejects a build that ends a lease with a `result`
+/// that it refuses, which answers `expired` to the second one.
 #[tokio::test]
-async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
+async fn a_result_behind_the_users_no_stores_nothing_and_leaves_its_lease() {
     let daemon = Daemon::start().await;
     let root = daemon.fixture.root().to_owned();
     let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
     assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
     let leased = host.work().await;
-    let tip = daemon.tip().await;
+    let (tip, before) = (daemon.tip().await, rows(&root));
     let users_file = user_tier(&daemon, Path::new(""));
     std::fs::create_dir_all(users_file.parent().unwrap()).unwrap();
     std::fs::write(&users_file, CAPTURE_OFF).unwrap();
     assert_eq!(host.word(work()).await, "idle");
-    assert_eq!(host.hands_back(&leased, &[KITE]).await, "denied");
-    assert_eq!(host.hands_back(&leased, &[KITE]).await, "expired");
-    assert_eq!(host.word(work()).await, "denied");
-    assert_eq!(daemon.tip().await, tip);
+    for _ in 0..2 {
+        assert_eq!(host.hands_back(&leased, &[KITE]).await, "denied");
+    }
+    let refused = outcome_of(&leased.work_id, "refused");
+    assert_eq!(host.word(refused).await, "denied");
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!((daemon.tip().await, rows(&root)), (tip, before));
     assert_eq!(host.found("delta").await, []);
     let bound_under_the_no = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
-    let mut under_the_no = Received::now();
-    under_the_no.unix_ms -= FILE_MARGIN_MS;
     std::fs::write(&users_file, CAPTURE_ON).unwrap();
-    let lamp = [("a-lamp", "user", LAMP)];
-    assert_eq!(bound_under_the_no.offer(&lamp).await, "denied");
-    let before = rows(&root);
-    let dated = host.answer_at(offer_of(&lamp), under_the_no).await;
-    assert_eq!(dated["outcome"], "accepted");
-    assert_eq!(rows(&root), before);
-    assert_eq!(host.offer(&lamp).await, "accepted");
-    // The first lease set the time ahead of which its source is leased to nobody.
-    let due = "UPDATE memory_capture_jobs SET retry_at_ms = 0";
-    queue_of(&root).execute(due, []).unwrap();
-    let leased = host.work().await;
-    assert_eq!(sources(&leased), [KITE, LAMP]);
     let denied = bound_under_the_no.hands_back(&leased, &[KITE]).await;
     assert_eq!(denied, "denied");
+    let lamp = [("a-lamp", "user", LAMP)];
+    assert_eq!(bound_under_the_no.offer(&lamp).await, "denied");
     assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
     assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(host.offer(&lamp).await, "accepted");
+    assert_eq!(sources(&host.work().await), [LAMP]);
 }
 
 /// Sends the order `act` of an operator for the workspace of [`ALPHA_ROOT`], which the daemon carries out.

@@ -327,6 +327,10 @@ async fn the_users_switches_bind_work_that_names_no_model() {
         .answer(&work, &extraction(&work, said_by_the_user(STATED)))
         .await;
     assert_eq!(answered, json!({"state": "disabled"}));
+    // The refused answer left the lease, so the queue is leased until its end.
+    assert_eq!(host.next().await, json!({"state": "pending"}));
+    let lease = Duration::from_secs(180);
+    (handler.native_capture.lock().unwrap()).age_leases_for_test(lease);
     assert_eq!(host.next().await, json!({"state": "disabled"}));
     assert_eq!(summaries(&handler, &project), [""; 0]);
     assert_eq!(held_texts(&store), [STATED]);
@@ -398,21 +402,32 @@ async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result()
     }
 }
 
-/// Alone here: a look at the user's file gets no answer in time. Nothing is queued, stored or handed out behind it. On a
-/// host's route each call answers `unavailable` and the lease stands, so the same result is taken once the file answers, and
+/// Alone here: a look at the user's file gets no answer in time, or a no. Nothing is queued, stored or handed out behind it.
+/// On a host's route each call answers `unavailable`, or `disabled` behind the no, and the lease stands, so the same result
+/// is taken once the file says yes, and
 /// no later than the lease's first end. A `work` that met such a look at its second counts as no attempt. On
-/// a plugin's route it answers as a no does, and the lease has ended.
+/// a plugin's route a look with no answer answers as a no does, and the lease has ended. Rejects a host's lease that a
+/// refused result ends, and one that it makes last longer.
 #[tokio::test]
-async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
+async fn a_look_that_finds_no_yes_leaves_a_hosts_lease_as_it_stood() {
     use crate::memory_capture::{UserConsent, switch::CaptureWord};
-    for (harness, word, then, stored) in [
+    let no = CaptureWord::No { unread: false };
+    for (harness, found, word, then, stored) in [
         (
             OBSERVATIONAL_HARNESS,
+            CaptureWord::Unanswered,
             "unavailable",
             "processed",
             &[STATED_BY_THE_USER][..],
         ),
-        ("pi", "disabled", "stale", &[]),
+        (
+            OBSERVATIONAL_HARNESS,
+            no,
+            "disabled",
+            "processed",
+            &[STATED_BY_THE_USER],
+        ),
+        ("pi", CaptureWord::Unanswered, "disabled", "stale", &[]),
     ] {
         let (mut handler, store, _dir, project) = handler_on_a_kernel().await;
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
@@ -422,7 +437,7 @@ async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
             let left = |looks: usize| looks.checked_sub(1);
             match answers.try_update(Ordering::SeqCst, Ordering::SeqCst, left) {
                 Ok(_) => of_the_file.word(),
-                Err(_) => CaptureWord::Unanswered,
+                Err(_) => found.clone(),
             }
         });
         let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));

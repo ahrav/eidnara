@@ -2487,11 +2487,10 @@ is one that holds one of the four as anything but a literal `true`, also where t
 and one that holds a key at its top, in its `memory` or in its `history_summarizer` that the plugins' schema does not
 name, which can be a misspelled no, and one that does not answer within two seconds. The operation then answers
 `disabled`, and a transform stores nothing for capture. On an observational route (Section 8.2), a `memory.capture`, a
-`next` or a `submit` that is refused because the file did not answer in time answers `unavailable` instead, and that
-refusal neither ends nor extends the lease that the `submit` names. Where the no comes from a file that gives no JSON
-object, or from such a key
-alone, the `disabled` of `memory.capture`, `next` or `submit` has `"unread": true` beside it, since such a file says
-nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
+`next` or a `submit` that is refused because the file did not answer in time answers `unavailable` instead, and a
+`submit` that is refused there for that or for a no neither ends nor extends the lease that it names. Where the no comes
+from a file that gives no JSON object, or from such a key alone, the `disabled` of `memory.capture`, `next` or `submit`
+has `"unread": true` beside it, since such a file says nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
 for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not
 been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the settled time (below), which a later change
