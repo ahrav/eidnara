@@ -2416,7 +2416,8 @@ those that stand. The delete also takes what still waits here to be read for mem
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a seeding statement under the id is refused with `admission_policy`, and
-a host's `write` is answered `denied`.
+a host's `write` is answered `denied`. The delete takes each memory that the export left out as well, which the file does
+not hold; where it left one out, a second line on standard error said so.
 
 ## Configuration
 

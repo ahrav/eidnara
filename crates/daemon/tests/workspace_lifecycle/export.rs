@@ -47,6 +47,8 @@ const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 pub const BOUND: usize = 8192;
 const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root\n";
+/// The second line where a memory was left out.
+const LEFT_OUT: &str = "eidnara-host workspace: the file lacks the memories that the line on standard output counts under left_out, by their reasons; a delete of this workspace's memory takes them with the rest\n";
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob'`.
@@ -57,11 +59,19 @@ pub const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5c
 /// A status, a standard output and a standard error.
 pub type Ended = (i32, String, String);
 
+/// The end of a `workspace` command under `root`, each line of its standard error less its end, which has to name `root`.
+pub fn ended_by_lines(root: &Path, command: std::process::Command) -> Ended {
+    let (status, stdout, stderr) = ended(command);
+    let lines = stderr.lines();
+    let lines = lines.map(|line| without_root(root, &format!("{line}\n")));
+    (status, stdout, lines.collect())
+}
+
 /// Runs the command for the memory that `named` names, with `to` as the file's place.
 pub fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     let to = to.to_str().unwrap();
     let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
-    ended_under(root, workspace_command(root, "export", &args))
+    ended_by_lines(root, workspace_command(root, "export", &args))
 }
 
 pub fn export_in(root: &Path, to: &Path) -> Ended {
@@ -877,7 +887,8 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
     .await;
     set(&root, "archive", &named);
     let (status, stdout, stderr) = export_of(&root, &named, &to);
-    assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
+    let said = format!("{WRITTEN}{LEFT_OUT}");
+    assert_eq!((status, &stderr), (0, &said), "{stdout}");
     // No two counts are equal, so no two reasons can stand in each other's place.
     let told = r#"{"records":5,"revisions":5,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":16,"disputed":5,"stale":1,"erased":2,"joined":4,"daemon_written":3},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
@@ -1044,7 +1055,8 @@ async fn the_file_never_holds_what_it_must_not() {
     let log = root.join("daemon.log");
     let logged = std::fs::read(&log).unwrap().len();
     let (status, stdout, stderr) = export_in(&root, &to);
-    assert_eq!((status, stderr.as_str()), (0, WRITTEN), "{stdout}");
+    let said = format!("{WRITTEN}{LEFT_OUT}");
+    assert_eq!((status, &stderr), (0, &said), "{stdout}");
     let file = std::fs::read_to_string(&to).unwrap();
 
     let rows = revisions(&file);
