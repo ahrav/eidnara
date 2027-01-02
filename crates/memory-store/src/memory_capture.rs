@@ -1009,12 +1009,15 @@ pub(crate) fn captures_of_deletion(
 }
 
 /// Deletes the rows of `taken` with the audits that they own under `project`, which the session's sweep does not retire.
-/// A row that an index misses, or that a trigger keeps, still has its text, so it fails the deletion. Their typed times are
-/// the caller's to take out, behind the commit ([`retire_scans_of`]).
+/// A row that an index misses or takes for another one, or that a trigger keeps, still has its text, so it fails the
+/// deletion. Their typed times are the caller's to take out, behind the commit ([`retire_scans_of`]).
 pub(crate) fn delete_taken(tx: &GuardedConn<'_>, taken: &DeletedCaptures) -> rusqlite::Result<()> {
-    for (queue, job, ..) in &taken.rows {
+    for (queue, job, rowid, _) in &taken.rows {
         retire_scans_of(tx, queue, job)?;
-        let gone = tx.execute_cached("DELETE FROM memory_capture_jobs WHERE job_id=?1", [job])?;
+        let gone = tx.execute_cached(
+            "DELETE FROM memory_capture_jobs WHERE job_id=?1 AND rowid=?2",
+            params![job, rowid],
+        )?;
         if gone != 1 {
             return Err(rusqlite::Error::StatementChangedRows(gone));
         }
@@ -7069,6 +7072,42 @@ mod tests {
             assert!(!behind[0].contains("fact"), "{queue} by {by}: {behind:?}");
             assert_eq!(behind[1], before[1], "{queue} by {by}");
         }
+    }
+
+    /// The same index lists the messages of two sessions in each other's place. The deletion of one session takes its own
+    /// row, or it fails and leaves both, since the entry does not fit the row. Rejects a deletion that finds the row by the
+    /// job's id alone: it takes the other session's message, and its own stays.
+    #[test]
+    fn a_sessions_deletion_takes_no_row_of_another_where_the_index_of_the_jobs_is_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let [own, other] = ["session", "another"].map(|session_id| {
+            let source = CaptureSource {
+                session_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        });
+        drop(store);
+        exchange_in_the_index_of_the_jobs(dir.path(), &own, &other);
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let sessions = || {
+            let rows = "SELECT session_id FROM memory_capture_jobs NOT INDEXED WHERE text<>'' ORDER BY rowid";
+            let read = store.with_conn_for_test(|conn| {
+                let mut rows = conn.prepare(rows)?;
+                rows.query_map([], |row| row.get(0))?.collect()
+            });
+            let read: Vec<String> = read.unwrap();
+            read
+        };
+        assert_eq!(sessions(), ["session", "another"]);
+        let deleted = store.delete_session("session", "/project");
+        let left: &[&str] = if deleted.is_ok() {
+            &["another"]
+        } else {
+            &["session", "another"]
+        };
+        assert_eq!(sessions(), left, "{deleted:?}");
     }
 
     /// The index of the job ids lists two messages in each other's place. A drop of the first one, which alone was counted,

@@ -4130,11 +4130,12 @@ async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_
 }
 
 /// A delete comes as the answer for a message is taken: the daemon has asked whether the message still waits, and has yet to
-/// hold the link that the answer dropped, which quotes it. Behind both it holds no link. Rejects a question and a hold with
-/// nothing held over the two: the delete ends between them, and the quotation stays behind its `done`.
+/// hold the link that the answer dropped, which quotes it. What keeps the message in the queue is held there, so the delete
+/// comes behind the hold, and then no link is held. Rejects a question and a hold with nothing held between them: a delete
+/// can end there, and the quotation stays behind its `done`.
 #[tokio::test]
 async fn a_delete_beside_an_answer_leaves_no_link_of_it() {
-    let (handler, _store, _dir, project) = two_sessions().await;
+    let (handler, store, _dir, project) = two_sessions().await;
     bind(&handler, SECOND, &project, "s2", capture_config());
     say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
     enqueue(&handler, 32, "says", &[("m2", "user", LISTED)]).await;
@@ -4153,31 +4154,29 @@ async fn a_delete_beside_an_answer_leaves_no_link_of_it() {
     };
     let (mut stops, [links]) = stop_at(&handler, ["links"]);
     let (reached, goes) = tokio::sync::oneshot::channel();
-    let (answered, mut answers) = tokio::sync::oneshot::channel();
     let submits = submit_capture(&handler, 33, "works", &work, output.to_string());
     let erases = async {
         goes.await.unwrap();
         let operation = json!({"op": "erase_project", "operator_id": "operator"});
         let mut request =
             kernel_route_fixtures::commit_request(&project, "s2", "erase", vec![operation], vec![]);
-        // It waits for the answer below, and then has its own work to do.
+        // It can wait for the answer, and then has its own work to do.
         request["deadline_ms"] = json!(30_000);
         let answer = handler.dispatch_value_for_test(test_route(SECOND), request);
         let answer = body(answer.await);
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
         assert_ne!(answer["erase"]["cause"], "records", "{answer}");
-        let _ = answered.send(());
     };
     let steps = async {
         assert_eq!(stops.recv().await, Some("links"));
         assert_eq!(held(), 0, "the links are not held yet");
+        // No delete runs yet, so the answer alone can hold it.
+        let is_kept = store.unread_captures_are_held();
         reached.send(()).unwrap();
-        // The delete waits for the answer. One that does not has all the time that it needs here.
-        let waits = tokio::time::timeout(Duration::from_secs(1), &mut answers).await;
         drop(links);
         assert!(
-            waits.is_err(),
-            "the delete ended between the question and the hold"
+            is_kept,
+            "a delete can end between the question and the hold"
         );
     };
     within(async { tokio::join!(submits, erases, steps) }).await;
@@ -4223,8 +4222,16 @@ async fn a_delete_lets_go_of_what_was_read_of_a_waiting_message() {
             let answer = commit_operation(&handler, &project, key, operation).await;
             assert_eq!(answer["state"]["kind"], "available", "{answer}");
         }
-        let held = handler.native_capture.lock().unwrap();
-        assert_eq!(held.held_readings_for_test(), left, "{key}");
+        let held = {
+            let native = handler.native_capture.lock().unwrap();
+            native.held_readings_for_test()
+        };
+        assert_eq!(held, left, "{key}");
+        if key == "own" {
+            // The one that is left is bob's: his message goes on to its extraction, and is not read again.
+            let (work, _) = issue(&handler, 32, "hers").await;
+            assert_eq!(work["system"], crate::memory_capture::CAPTURE_SYSTEM_PROMPT);
+        }
     }
 }
 
