@@ -1327,7 +1327,7 @@ describe("the session review in the status", () => {
         const at = said.findIndex((line) => line.startsWith("Session review"));
         expect(said.splice(at + 1, 1)).toEqual([LINE]);
         expect(said.join("\n")).toBe(without);
-        const fromHome = `~/${relative(homedir(), project)}`;
+        const fromHome = `~/${relative(realpathSync(homedir()), project)}`;
         for (const listed of [scratch, `${project}/`, join(link, "no-names-here"), fromHome, "/"])
             expect(await run(leaving([listed]))).toContain(`\n${LINE}\n`);
         expect(await run(leaving([project]), below)).toContain(`\n${LINE}\n`);

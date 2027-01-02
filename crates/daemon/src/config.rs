@@ -9682,6 +9682,7 @@ mod memory_switch {
     fn what_an_older_file_turns_off_counts_beside_the_list_of_a_missing_one() {
         for (older, has_memory) in [
             ("{", false),
+            ("[]", false),
             (r#"{ "memory": { "enabled": false } }"#, false),
             (r#"{ "memory_reviewer": { "enabled": false } }"#, true),
             (
