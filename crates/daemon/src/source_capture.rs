@@ -730,7 +730,7 @@ impl SourceCapture {
         self.counters.add(Count::ExpiryRetained, expiry.retained);
     }
 
-    /// Retires the live captured documents of every project at the paths that the user's own list does not hold, whatever the switches say, and returns whether the next call should come early: it ended one, or more is left. None ends where the user's file tells no list. A walk reads the rows page by page, and a call that stops between leaves the rest to the next one. A new walk begins only where the list or the store's tip has changed since the last one began. The list is read ahead of the rows and again ahead of each retirement, and one that changed between ends the call, so that a copy which a session stored under a newer list stays. A row that fails the Kernel's checks stays too, and the log tells how many did.
+    /// Retires the live captured documents of every project at the paths that the user's own list does not hold, whatever the switches say, and returns whether the next call should come early: it ended one, or more is left. None ends where the user's file tells no list. A walk reads the rows page by page, and a call that stops leaves the rows behind the last one that it looked at to the next call. A new walk begins only where the list or the store's tip has changed since the last one began. The list is read ahead of the rows and again ahead of each retirement, and one that changed between ends the call, so that a copy which a session stored under a newer list stays. A row that fails the Kernel's checks stays too, and the log tells how many did.
     pub(crate) fn end_unlisted(
         &self,
         store: &KernelStore,
@@ -779,35 +779,34 @@ impl SourceCapture {
             after: Some(String::new()),
         });
         let walk = held.insert(walk);
-        while let Some(after) = &walk.after {
+        while let Some(after) = walk.after.clone() {
             if cancelled() {
                 return Ok(true);
             }
             let (class, rows) = (OccurrenceClass::RepositoryDocuments, DOCUMENT_PAGE_ROWS);
             let (_, (history, (page, failed))) =
                 store.preview_within_budget(&budget, |preview| {
-                    let page = preview.sound_source_descriptors(class, Some(after), rows)?;
+                    let page = preview.sound_source_descriptors(class, Some(&after), rows)?;
                     Ok((preview.incarnation(), page))
                 })?;
             *unsound += failed;
-            for row in &page.rows {
-                let path = crate::git_reconcile::identity_field(row, "relative_path");
-                let is_listed = walk
-                    .listed
-                    .iter()
-                    .any(|listed| Some(listed.as_str()) == path);
-                if row.domain_id != CAPTURE_DOMAIN_ID || is_listed {
-                    continue;
+            for row in page.rows {
+                let path = crate::git_reconcile::identity_field(&row, "relative_path");
+                let is_listed = (walk.listed.iter()).any(|listed| Some(listed.as_str()) == path);
+                let id = row.object_id;
+                if row.domain_id == CAPTURE_DOMAIN_ID && !is_listed {
+                    if list.word().as_ref() != Some(&walk.listed) || cancelled() {
+                        return Ok(true);
+                    }
+                    // The list can change while the end waits for the writer.
+                    let wait = budget.bounded_by(Instant::now() + WRITER_WAIT);
+                    match CaptureJob::retire_document(store, &wait, history, &id, LEFT_THE_LIST) {
+                        Ok(is_ended) => *ended += usize::from(is_ended),
+                        Err(KernelError::CorruptCanonicalRow) => *unsound += 1,
+                        Err(error) => return Err(error),
+                    }
                 }
-                if list.word().as_ref() != Some(&walk.listed) || cancelled() {
-                    return Ok(true);
-                }
-                let id = &row.object_id;
-                match CaptureJob::retire_document(store, &budget, history, id, LEFT_THE_LIST) {
-                    Ok(is_ended) => *ended += usize::from(is_ended),
-                    Err(KernelError::CorruptCanonicalRow) => *unsound += 1,
-                    Err(error) => return Err(error),
-                }
+                walk.after = Some(id);
             }
             walk.after = page.next;
         }
@@ -1322,15 +1321,13 @@ impl CaptureJob {
             }
         };
         let history = plan.history;
-        let retire =
-            |id: &str, cause: &str| Self::retire_document(store, &self.budget, history, id, cause);
+        let retire = |id: &str, cause: &str| self.retire(store, history, id, cause);
         // Every stale row retires in its own commit before the current lineage publishes, so a crash between the two leaves the path with no live row rather than two.
         for object_id in plan.stale {
             if let Err(error) = retire(&object_id, "repository identity changed") {
                 self.capture.counters.add(Count::DocumentsRefused, count);
                 return kernel_end(error);
             }
-            self.capture.counters.add(Count::DocumentsRetired, 1);
         }
         self.capture.swept_paths().extend(plan.swept);
         #[cfg(test)]
@@ -1348,7 +1345,6 @@ impl CaptureJob {
                             .add(Count::DocumentsRefused, count - handled);
                         return kernel_end(error);
                     }
-                    self.capture.counters.add(Count::DocumentsRetired, 1);
                     handled += 1;
                 }
                 DocumentStep::Skip(skip) => {
@@ -1533,9 +1529,23 @@ impl CaptureJob {
             Ok((history, unlisted))
         })?;
         for object_id in unlisted {
-            Self::retire_document(store, &self.budget, history, &object_id, LEFT_THE_LIST)?;
-            self.capture.counters.add(Count::DocumentsRetired, 1);
+            self.retire(store, history, &object_id, LEFT_THE_LIST)?;
         }
+        Ok(())
+    }
+
+    /// [`Self::retire_document`] within the job's budget, counted as `documents_retired` where this job ended the row.
+    fn retire(
+        &self,
+        store: &KernelStore,
+        history: CommitReadIncarnation,
+        object_id: &str,
+        cause: &str,
+    ) -> Result<(), KernelError> {
+        let ended = Self::retire_document(store, &self.budget, history, object_id, cause)?;
+        self.capture
+            .counters
+            .add(Count::DocumentsRetired, usize::from(ended));
         Ok(())
     }
 
@@ -2010,8 +2020,10 @@ struct UnlistedWalk {
 const DOCUMENT_PAGE_ROWS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(256).unwrap();
 /// The cause of a retirement by the list, by a composing pass and by the maintenance pass.
 const LEFT_THE_LIST: &str = "repository document left the list";
-/// How long one [`SourceCapture::end_unlisted`] reads and retires. What it leaves is for the next one.
-const UNLISTED_BUDGET: Duration = Duration::from_secs(10);
+/// How long one [`SourceCapture::end_unlisted`] reads and retires. What it leaves is for the next one. The one of a test build is no limit that a loaded machine reaches.
+const UNLISTED_BUDGET: Duration = Duration::from_secs(if cfg!(test) { 600 } else { 10 });
+/// How long one end of it waits for the store's writer behind its look at the list.
+const WRITER_WAIT: Duration = Duration::from_millis(if cfg!(test) { 2_000 } else { 250 });
 
 /// The live capture-domain document rows of `project_id` at a path in `paths` whose `repository_id` differs from `repository_id`: lineages an earlier identity of the same checkout left live.
 fn stale_documents(

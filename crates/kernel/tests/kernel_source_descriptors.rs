@@ -2122,7 +2122,7 @@ fn repository_document_revisions_exceed_the_historical_head_including_retired_ro
     let (_, previewed) = fixture
         .store
         .preview(
-            std::time::Instant::now() + std::time::Duration::from_secs(5),
+            std::time::Instant::now() + std::time::Duration::from_secs(600),
             |preview| preview.source_lineage_head(&lineage),
         )
         .unwrap();

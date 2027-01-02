@@ -891,6 +891,21 @@ struct KeptList {
 /// How long the file of a held document that turns memory or the review off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
+/// Waits for as long as a save can have a file aside.
+fn wait_out_a_save() {
+    #[cfg(test)]
+    if let Some(save) = SAVE_ENDS.take() {
+        return save();
+    }
+    std::thread::sleep(REMOVAL_WAIT);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What a test does in the place of this thread's next wait.
+    pub(crate) static SAVE_ENDS: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
+}
+
 /// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
 
@@ -1429,7 +1444,7 @@ impl ConfigCache {
         effective.admission == ConfigAdmission::Admitted && effective.memory_pasted_text
     }
 
-    /// The list that the user wrote at `project_docs.files` as the user tier stands at this call, by which captured documents end with no session. `None` where nothing tells what she took off it: with no home, no file or no such key, where the merge cannot resolve the file or refuses its list, and beside a key that stands twice or that Eidnara does not know, which can be a misspelled one. The default list is no word of hers, and an update can change it. A file of the other extension counts only from its second look on: a save can have hers aside for an instant.
+    /// The list that the user wrote at `project_docs.files` as the user tier stands at this call, by which captured documents end with no session. `None` where nothing tells what she took off it: with no home, no file or no such key, where the merge cannot resolve the file or refuses its list, and beside a key that stands twice or that the schema does not hold, which can be a misspelled one. The default list is no word of hers, and an update can change it.
     pub(crate) fn listed_documents(
         &mut self,
         xdg_config_home: Option<&std::ffi::OsStr>,
@@ -1440,18 +1455,21 @@ impl ConfigCache {
             TierClass::UserOnly
         ));
         let before = self.user.path.clone();
-        let tier = self.user_tier(xdg_config_home, home);
+        let mut tier = self.user_tier(xdg_config_home, home);
+        // A save can have the `.jsonc` aside for an instant, and the `.json` beside it answers then.
+        if self.user.path != before && self.user.path.extension() == Some("json".as_ref()) {
+            wait_out_a_save();
+            tier = self.user_tier(xdg_config_home, home);
+        }
         // With no home the held file is that of an earlier call.
         tier.user_config_path.as_ref()?;
         let file = self.user.value.as_ref()?;
-        let is_other = self.user.path != before && before != Path::new("");
-        let is_told = !is_other
-            && file
-                .pointer(ConfigKey::ProjectDocsFiles.pointer())
-                .is_some()
+        let mut blocks = file.as_object().into_iter().flatten();
+        let schema = &plugin_config_schema()["properties"];
+        let is_told = (file.pointer(ConfigKey::ProjectDocsFiles.pointer())).is_some()
             && self.user.repeated_keys.is_empty()
             && holds_known_keys(file)
-            && holds_known_keys_in(file, "project_docs");
+            && blocks.all(|(name, block)| fits_schema(block, &schema[name]));
         let is_resolved = tier.admission == ConfigAdmission::Admitted;
         (is_told && is_resolved && !tier.project_doc_files_refused)
             .then(|| tier.project_doc_files.clone())
@@ -3564,12 +3582,25 @@ fn without_authority_blocks(tier: &Value) -> Option<Value> {
 
 const PLUGIN_CONFIG_SCHEMA: &str = include_str!("../../../assets/eidnara.schema.json");
 
+fn plugin_config_schema() -> &'static Value {
+    static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    SCHEMA.get_or_init(|| {
+        serde_json::from_str(PLUGIN_CONFIG_SCHEMA).expect("the plugin config schema asset parses")
+    })
+}
+
+/// Whether `schema` holds each key of `value`, at every depth that it closes.
+fn fits_schema(value: &Value, schema: &Value) -> bool {
+    let mut entries = value.as_object().into_iter().flatten();
+    entries.all(|(key, value)| match schema["properties"].get(key) {
+        Some(schema) => fits_schema(value, schema),
+        None => schema["additionalProperties"] != false,
+    })
+}
+
 /// Whether the schema holds `key` in `block`, or at its top level for `None`.
 fn schema_holds(block: Option<&str>, key: &str) -> bool {
-    static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let schema = SCHEMA.get_or_init(|| {
-        serde_json::from_str(PLUGIN_CONFIG_SCHEMA).expect("the plugin config schema asset parses")
-    });
+    let schema = plugin_config_schema();
     let holder = block.map_or(schema, |block| &schema["properties"][block]);
     holder["properties"].get(key).is_some()
 }

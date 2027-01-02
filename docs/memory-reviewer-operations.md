@@ -578,7 +578,7 @@ After verification resolves or reaches its bound, each pass runs an applicabilit
 
 The check is a push from republication, and its limits follow from that:
 
-- A retired document descriptor leaves the attestation `Active`. Source capture retires a document whose file is missing or whose path `project_docs.files` no longer names, by a later composition or by the maintenance pass, and a lineage with no live descriptor writes nothing and counts `applicability_unavailable`.
+- A retired document descriptor leaves the attestation `Active`. A composition retires a document whose file it finds missing or whose path its list does not hold, the maintenance pass one whose path `project_docs.files` no longer names, and a lineage with no live descriptor writes nothing and counts `applicability_unavailable`.
 - The step sees only changes source capture published. With source capture disabled, no new descriptor is published, though a descriptor published before it was disabled still marks its attestation `Stale` at the next pass that evaluates it.
 - The step compares the witnessed and live digests exactly, with no line-ending conversion, so a republication whose only change is line endings marks the attestation `Stale`.
 - A stale mark is terminal for the decision and oid pair. A later revision that restores the witnessed digest leaves the attestation `Stale`, since the step evaluates only `Active` attestations, and the pass writes no second attestation for the model decision and oid, since that attestation id is already registered (`p6-mark-stale-withdraws-support-and-is-terminal-in-place`, `p6-new-attestation-identity-unique-per-decision-oid`).

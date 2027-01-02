@@ -14,7 +14,7 @@ An unreadable document retires its descriptor and every decision citing it turns
 
 ## Timing windows and dependencies
 
-A document edited or removed between passes, or its path taken off the list ahead of a pass that composes its prompt block anew. The maintenance pass reads the list again ahead of each retirement; a list that changes between that read and the commit is met by the next pass alone.
+A document edited or removed between passes, or its path taken off the list ahead of a pass that composes its prompt block anew. The maintenance pass reads the list again ahead of each retirement and waits at most 250 ms for the store's writer behind that read; a list that changes between the two is met by the next pass alone.
 
 ## What a test must construct
 

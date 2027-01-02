@@ -86,6 +86,7 @@ fn scope_of(project: &Path) -> crate::memory_reviewer::worker::RootScope {
 
 /// A daemon as its own start builds it, and one bound project. Prints what each reader read.
 async fn print_what_each_reader_reads() {
+    crate::memory_capture::stepped_clock::SteppedClock::new().holds_here();
     let (data, handler, worker) = started().await;
     let project = data.path().join("project");
     std::fs::create_dir(&project).unwrap();
