@@ -1194,13 +1194,15 @@ then be stored in pieces. A daemon that does not know the members refuses the wh
 checkpoint with `invalid_params` and stores none of it.
 
 `answered_calls` says which tool results the model answers in the message: for each of its steps that ended, those behind
-the last step ahead of it that ended. It is an array of at most 1,024 objects with exactly the members `id`, the id of the
-result's call, and `tool`, the name of its tool, both as the harness gives them on the result and each a string of at most
-256 bytes; any other value is refused with `invalid_params`. A message that answers a result which a pass has withheld in a
-session of the route's project (below) is skipped as a transient fragment is, whatever the route's list names and
-whether or not a pass has shown the message. A client leaves out a result whose id or tool it cannot read, and the member
-where it knows of none. What the member does not name is taken as it is without the member. Each part of a split message
-carries what the whole message answers.
+the last step ahead of it that ended, and those that the provider itself brought within the step. It is an array of at most
+1,024 objects with exactly the members `id`, the id of the result's call, and `tool`, the name of its tool, both as the
+harness gives them on the result and each a string of at most 256 bytes; any other value is refused with `invalid_params`. A
+message that names a withheld result is skipped as a transient fragment is, whatever the route's list names and whether or
+not a pass has shown the message. A result counts here where a pass has withheld it in a session of the route's project, on
+a route of the same principal or of none, and not only because it repeats the call of a transient answer (below). A client
+leaves out a result whose id it cannot read, names `tool` for one that gives no tool's name, and leaves the member out where
+it knows of none. Of more than 1,024 it names the newest. What the member does not name is taken as it is without the member.
+Each part of a split message carries what the whole message answers.
 
 `created_at_ms` is when the message was said, by its harness, or, for a part that the portable contract's gateway hands
 in, when the line of its `offer` arrived, in milliseconds: an integer from 0 to 2^53 - 1, and any other value, `null`
@@ -5223,11 +5225,11 @@ it. On a route without a transient tool it is held to its shape and changes noth
 On a route with a transient tool, or in a session in
 which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
 stored the list, since the list can be an argument of a transient answer that no pass has shown. So it does on every route where
-the request's optional `answered_calls`, of the form that Section 7.9 gives it on a message, names a result that a pass has withheld: those that the step answers which made the list. When the route's tool
+the request's optional `answered_calls` names a withheld result, both as Section 7.9 has them for a message: here it names those that the step answers which made the list. When the route's tool
 list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
-the anchor from its `todo_synthetic_anchor`. So it does on every route where its optional `answered_calls`, of the same form and
-for the step that made that list, names a result that a pass has withheld. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
+the anchor from its `todo_synthetic_anchor`. So it does on every route where its optional `answered_calls` for the step that made
+that list names a withheld result. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
 newest to-do call that stands behind the last rendered segment and in no transient answer.
 
