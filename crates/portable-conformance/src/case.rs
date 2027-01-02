@@ -36,7 +36,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::provider::{
     BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, Memory, READ_FIELDS,
-    Sent, SentCapture, StoreState,
+    STATES_A_RECORD, Sent, SentCapture, StoreState, states_a_record,
 };
 use crate::suite::{REQUEST_IDS, unleased};
 
@@ -2589,6 +2589,9 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.seeded(&correct.memory)?;
+                if states_a_record(&correct.rationale) {
+                    return Err(STATES_A_RECORD.into());
+                }
                 declared.correct(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {

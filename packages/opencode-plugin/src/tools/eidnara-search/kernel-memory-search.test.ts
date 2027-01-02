@@ -757,6 +757,8 @@ describe("a contested statement in explicit search", () => {
         ["tool_failure:0f3a", false],
     ])("the text of a row of the lineage %s is told as a caller's by its row alone", async (sourceId, isCallers) => {
         const lead = isCallers ? "(as a caller wrote it) " : "";
+        // On a clock that stands still, a stalled runner cannot run out the time of the mark check.
+        const still = () => 0;
         for (const summary of [
             "User stated: The client limit is 500.",
             "The client limit is 500.",
@@ -773,10 +775,11 @@ describe("a contested statement in explicit search", () => {
             const rows = [contested(contestedBy(record)), other];
             const hits = searchKernelMemoryRows({ rows, query: "client limit", limit: 5 }) ?? [];
             await resolveContests({
-                client: fromRows(rows).client,
+                client: fromRows(rows, still).client,
                 results: hits,
                 rows,
                 asOf: null,
+                deadline: Deadline.start(2_000, still),
             });
             const { text } = packSearchResults("client limit", hits, "/repo");
             expect(text).toContain(`\n  ${lead}${summary}`);

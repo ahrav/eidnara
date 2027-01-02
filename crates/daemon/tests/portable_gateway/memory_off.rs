@@ -381,9 +381,11 @@ async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again()
 }
 
 /// Shared acceptance case 4, a deletion that was denied: a `retire` that a binding made while memory was off was answered
-/// `denied` changed nothing and is over. Where its caller still wants it and sends it on a binding made once memory is on, ahead of that binding's first Find, it is
-/// `written`, and the Find names nothing of the record. The tests beside this one search first and retire then. A daemon
-/// that held the denial against the `write_id`, or whose Find still named the record behind the `written`, fails here.
+/// `denied` changed nothing and is over. Where its caller still wants the record gone, it reads the pair on a binding made
+/// once memory is on and sends a new `retire` under a new `write_id`, ahead of that binding's first Find: it is `written`,
+/// and the Find names nothing of the record. The tests beside this one search first and retire then. The name of the one
+/// that was denied is not taken: under it a `put` is written. A daemon whose Read still missed the record, that held the
+/// denial against its `write_id`, or whose Find still named the record behind the `written`, fails here.
 #[tokio::test]
 async fn a_retire_denied_while_memory_was_off_is_written_ahead_of_the_first_find_behind_it() {
     let daemon = Daemon::start().await;
@@ -392,12 +394,16 @@ async fn a_retire_denied_while_memory_was_off_is_written_ahead_of_the_first_find
     let gone = pair_of(&made_on.write("gone", put("a velvet harbor")).await);
     switch_memory(&daemon, &directory, &tier, OFF).await;
     let made_off = Writer::of(daemon.unhurried(), &request).await;
-    assert_eq!(made_off.write("owed", retire(&gone)).await, said("denied"));
+    let denied = made_off.write("denied", retire(&gone)).await;
+    assert_eq!(denied, said("denied"));
     switch_memory(&daemon, &directory, &tier, ON).await;
     let behind = Writer::of(daemon.unhurried(), &request).await;
-    let owed = behind.write("owed", retire(&gone)).await;
-    assert_eq!(owed, named("written", &gone));
+    assert_eq!(behind.read(&gone).await["outcome"], "content");
+    let anew = behind.write("anew", retire(&gone)).await;
+    assert_eq!(anew, named("written", &gone));
     assert_eq!(behind.found("velvet").await, Vec::<String>::new());
+    let under_its_name = behind.write("denied", put("a tin kettle")).await;
+    assert_eq!(under_its_name["outcome"], "written", "{under_its_name}");
     for writer in [made_on, made_off, behind] {
         end(&daemon, writer.gateway).await;
     }

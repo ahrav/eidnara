@@ -29,7 +29,29 @@ pub enum Writer {
 }
 
 impl Writer {
-    /// Who a memory's statement says said it: memory capture opens a statement with its writer's label and `: `. A user message's quotation stored as relayed text has the user's standing, as one stored under the user's label does.
+    /// Who said what the memory `decision` states, by the lineage that the store holds of it. Memory capture alone opens a statement with its writer's label ([`Self::of_statement`]). The text of any other writer, such as the agent's memory tool or the caller of a `write`, can open with the same words, and it is that writer's own note whatever they are.
+    pub fn of_memory(
+        kernel: &kernel::KernelStore,
+        decision: &kernel::DecisionRow,
+        budget: &kernel::applicability::EvalBudget,
+    ) -> Result<Self, kernel::KernelError> {
+        let id = std::slice::from_ref(&decision.object_id);
+        let (_, states) = kernel.object_states_within_budget(budget, id)?;
+        let state = states.first().and_then(Option::as_ref);
+        Ok(Self::of_state(state, decision))
+    }
+
+    /// [`Self::of_memory`] for a registry `state` that the caller has read.
+    pub fn of_state(state: Option<&kernel::ObjectState>, decision: &kernel::DecisionRow) -> Self {
+        match state {
+            Some(state) if portable_gateway::is_capture_lineage(&state.object.source_id) => {
+                Self::of_statement(&decision.payload.summary)
+            }
+            _ => Self::Unrecorded,
+        }
+    }
+
+    /// Who a statement of memory capture says said it: memory capture opens a statement with its writer's label and `: `. A user message's quotation stored as relayed text has the user's standing, as one stored under the user's label does.
     pub fn of_statement(statement: &str) -> Self {
         let [_, assistant] = crate::memory_capture::STATEMENT_WRITERS;
         if crate::memory_capture::quotes_a_user_message(statement) {
@@ -90,7 +112,7 @@ pub struct ReviewState {
     pub later: Vec<StateReference>,
 }
 
-/// Whether a later reference `writer` wrote is evidence of change for a memory `said_by` wrote. A statement of the user and a fact the assistant reported take evidence from the user. Work in progress and a note that carries no writer's label take it from any writer.
+/// Whether a later reference `writer` wrote is evidence of change for a memory `said_by` wrote. A statement of the user and a fact the assistant reported take evidence from the user. Work in progress and a note, which capture did not write, take it from any writer.
 ///
 /// The user's later word outranks both a statement and a report. The assistant's later messages and tool results restate and extend its earlier reports turn after turn, so they would bring every report back to review at each turn; a report is delivered on explicit search alone, where a review's dispute leaves it. Work in progress ends when anyone reports it finished, and a note is the agent's own record, which its later messages and tool results may correct.
 pub fn takes_evidence(said_by: Writer, work_in_progress: bool, writer: Writer) -> bool {

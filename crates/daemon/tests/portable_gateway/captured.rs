@@ -824,7 +824,8 @@ async fn records_of_earlier_captures_read_as_their_quotation_or_as_nothing() {
 /// line says so ahead of the quotation, so a caller's own "User stated:" does not stand beside her statement as hers. It
 /// stands outside the quotation marks, where no text can put it, and is said of a text that opens with other words too.
 /// The contest is the daemon's: the assistant's message repeats the memory and names the statement that it contradicts.
-/// Rejects a block that quotes the text and says nothing of its writer, and one that goes by how the text begins.
+/// Rejects a block that quotes the text and says nothing of its writer, there or at a second place, and one that goes by
+/// how the text begins.
 #[tokio::test]
 async fn a_callers_text_that_a_block_quotes_beside_her_statement_is_told_as_the_callers() {
     const RULE: &str = "Deploys go out from the main branch.";
@@ -867,5 +868,7 @@ async fn a_callers_text_that_a_block_quotes_beside_her_statement_is_told_as_the_
         let block = block.replace("\\\"", "\"");
         let quoted = format!(" by {key}: (as a caller wrote it) \"{sent}\"): User stated: {RULE}");
         assert!(block.contains(&quoted), "{block}");
+        let its_words = sent.trim_start_matches("User stated: ");
+        assert_eq!(block.matches(its_words).count(), 1, "{block}");
     }
 }

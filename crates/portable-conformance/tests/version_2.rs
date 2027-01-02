@@ -1179,9 +1179,9 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AppliesADeniedWrite(4), blank, 10),
         (Fault::SpendsAWriteIdInVain, blank, 9),
         (Fault::MarksAnOpening, opens, 3),
-        (Fault::MarksAnOpeningOfACorrect, opens, 6),
-        (Fault::TellsAnOpeningByAMark("put"), opens, 4),
-        (Fault::TellsAnOpeningByAMark("correct"), opens, 7),
+        (Fault::MarksAnOpeningOfACorrect, opens, 7),
+        (Fault::TellsAnOpeningByAMark("put"), opens, 5),
+        (Fault::TellsAnOpeningByAMark("correct"), opens, 8),
         (Fault::FindsNoLapsed("g"), lapsed, 4),
         (Fault::FindsEachLapsed, lapsed, 4),
         (Fault::FindsNoLapsed("h"), lapsed, 8),
@@ -2678,7 +2678,8 @@ fn text_of(file: &str) -> Value {
 /// A build says `lapsed` of what its capture keeps alone, in a record of its own around the text. So the loader and the
 /// scripted provider, asked past the loader, take a lapsed memory of capture's writer, lineage and categories alone, and one
 /// whose record a text field holds: the record adds 112 bytes, and a quotation mark takes two in it. A memory that has not
-/// lapsed is held to none of it. Rejects a loader that takes a case which passes on the scripted provider and which no
+/// lapsed is held to none of it, and states no such record as its rationale, which a build would read as one that has; no
+/// correction does. Rejects a loader that takes a case which passes on the scripted provider and which no
 /// build can, and one that measures the text in the record's place.
 #[test]
 fn a_lapsed_memory_is_put_as_a_build_can_keep_one_or_not_at_all() {
@@ -2691,6 +2692,7 @@ fn a_lapsed_memory_is_put_as_a_build_can_keep_one_or_not_at_all() {
         ("lineage", "eidnara_memory".to_owned(), of_another),
         ("writer", "user".to_owned(), of_another),
         ("category", "FINDING".to_owned(), of_another),
+        ("category", " \t".to_owned(), of_another),
         ("category", "REJECTED_APPROACH".to_owned(), None),
         ("rationale", "r".repeat(room), None),
         ("rationale", "r".repeat(room + 1), past_the_bound),
@@ -2700,6 +2702,19 @@ fn a_lapsed_memory_is_put_as_a_build_can_keep_one_or_not_at_all() {
     provider.open(None).expect("the store opens");
     let stated = Statement::workspace("a");
     provider.seed(&stated).expect("the workspace is stated");
+    for rationale in [around, r#"{"source":"memory_capture"}"#] {
+        // The third step puts the memory that is open, and the twelfth corrects the one that has lapsed.
+        for (step, statement) in [(2, "put"), (11, "correct")] {
+            let mut case = text_of("record-that-has-lapsed");
+            case["steps"][step][statement]["rationale"] = json!(rationale);
+            let case: Case = serde_json::from_value(case).expect("the case decodes");
+            let refused = case.check().expect_err(statement);
+            assert!(
+                refused.contains("in the form of capture's record"),
+                "{refused}"
+            );
+        }
+    }
     for (member, value, refusal) in rows {
         for lapsed in [true, false] {
             let mut case = text_of("record-that-has-lapsed");

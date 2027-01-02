@@ -424,7 +424,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     let read_not_served = "the Read was not served; see the gateway's log";
     let gone = "the record that the Find named is gone";
     #[rustfmt::skip]
-    let rows: [(&Path, Vec<String>, &[&str]); 21] = [
+    let rows: [(&Path, Vec<String>, &[&str]); 22] = [
         (&fresh, vec![], &[NO_FIND]),
         (&fresh, vec![refused(2)], &[find]),
         (&fresh, vec![unsearched(2, json!({"source": "memory", "outcome": "unavailable"}))], &[again, NO_FIND]),
@@ -442,6 +442,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         // A record that has lapsed is none to take, by the word of its Read or of the Find, whatever its label is, and the
         // hint goes by what a start anew would take.
         (&kept, vec![read(2, "missing"), found(3, &["l"]), lapsed(content(4, 1, None))], &[FINDING_AGAIN, OVER]),
+        (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), lapsed(content(4, 1, None))], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
         (&kept, vec![read(2, "missing"), found(3, &["marked l"]).replace("\"label\":", "\"lapsed\":true,\"label\":")], &[FINDING_AGAIN, OVER]),
         (&kept, vec![read(2, "missing"), found(3, &["marked l", "marked k"]).replacen("\"label\":", "\"lapsed\":true,\"label\":", 1)], &[FINDING_AGAIN, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
         (&kept, vec![lapsed(content(2, 1, Some("inferred"))), found(3, &[])], &[LAPSED_AGAIN, "the Find named no result"]),

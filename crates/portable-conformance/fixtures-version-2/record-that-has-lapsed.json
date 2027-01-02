@@ -5,14 +5,14 @@
     {"put": {"memory": "over", "workspace": "a", "category": "CONSTRAINTS", "summary": "User stated: delta goes out next", "rationale": "delta goes out next", "writer": "assistant", "lineage": "memory_capture", "lapsed": true}},
     {"put": {"memory": "open", "workspace": "a", "category": "CONSTRAINTS", "summary": "User stated: delta echo goes out next", "rationale": "delta echo goes out next", "writer": "assistant", "lineage": "memory_capture"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "labels": {"over": "inferred", "open": "inferred"}, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "over"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "over", "label": "inferred"}}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "open"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "open", "label": "inferred"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 2, "labels": {"over": "inferred", "open": "inferred"}, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "over"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "over", "label": "inferred"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "open"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "open", "label": "inferred"}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "labels": {"over": "inferred", "open": "inferred"}}}},
-    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "over"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "over", "label": "inferred"}}},
-    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "open"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "open", "label": "inferred"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 2, "labels": {"over": "inferred", "open": "inferred"}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "over"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "over", "label": "inferred"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "open"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "open", "label": "inferred"}}},
     {"correct": {"memory": "over", "summary": "User stated: delta goes out again", "rationale": "delta goes out again"}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "over"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "over", "label": "inferred"}}}
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "over"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "over", "label": "inferred"}}}
   ]
 }

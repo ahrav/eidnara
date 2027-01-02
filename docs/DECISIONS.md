@@ -3475,13 +3475,16 @@ serve versions 1 and 2 already.
     with the gateway: it passes over `lapsed` and is left with `inferred`. No release had that label. Evidence:
     `crates/daemon/tests/portable_gateway/captured.rs#an_ended_plan_is_read_inferred_and_lapsed` and
     `crates/daemon/tests/portable_gateway/scripted.rs#what_holds_no_longer_has_lapsed_by_its_heads_own_record`.
-  - **Each line that shows the text of a memory which capture did not write says `(as a caller wrote it)` ahead of it, and
-    the text stays as it was sent (#1324).** A `write` can send a summary that opens with `User stated:`, and the block
+  - **The block's quotation of a contest, a search and the list say `(as a caller wrote it)` ahead of the text of a memory
+    which capture did not write, and the text stays as it was sent (#1324).** A `write` can send a summary that opens with `User stated:`, and the block
     quoted it beside the user's own statement as hers. Capture's own openings in such a text were first to get a mark in
     the store. That changed a text which the contract gives back as it was sent, and it missed each opening that it did
     not list, each other spelling of one and each text stored before. The row's lineage knows the writer, so the lines go
-    by it and by no word of the text. A host has the same in Read's `lineage`. Evidence:
-    `crates/daemon/tests/portable_gateway/captured.rs#a_callers_text_that_a_block_quotes_beside_her_statement_is_told_as_the_callers`.
+    by it and by no word of the text, and so does the memory review where it asks who said a memory. The tool mode says it in
+    a text of its own behind the answer of a Read, and a host has the same in Read's `lineage`. The block's own line of a
+    memory that was verified names no writer. Evidence:
+    `crates/daemon/tests/portable_gateway/captured.rs#a_callers_text_that_a_block_quotes_beside_her_statement_is_told_as_the_callers`
+    and `crates/daemon/src/memory_reviewer_switch_tests.rs#a_note_is_reviewed_on_a_tool_result_that_ended_after_it`.
   - **An import that would store a memory of the workspace without the author that its file gives is refused ahead of
     the first write (#2790).** With a name left out or mistyped it stored such a memory with no author and ended as
     done, and no later import gives an author back. `--drop-unnamed-authors` stores it so by the operator's word. No

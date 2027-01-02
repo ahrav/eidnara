@@ -930,8 +930,11 @@ impl Run<'_> {
             )?
             .into_iter()
             .next();
-        Ok(decision.map(|decision| ReviewState {
-            said_by: Writer::of_statement(&decision.payload.summary),
+        let Some(decision) = decision else {
+            return Ok(None);
+        };
+        Ok(Some(ReviewState {
+            said_by: Writer::of_memory(store, &decision, &budget)?,
             memory: shown(&decision.payload.summary),
             category: decision.decision_kind.clone(),
             work_in_progress: crate::memory_capture::states_current_work(&decision),
@@ -1710,7 +1713,7 @@ impl ReferenceFact {
     }
 }
 
-/// The facts of each of a memory's linked references, in order. The writer is the source class the Kernel admitted the descriptor under, or for a later statement's claim the statement's own label, and the time is the message's own, which a message descriptor carries as its revision. A descriptor the Kernel holds no admission for is a source of unrecorded origin.
+/// The facts of each of a memory's linked references, in order. The writer is the source class the Kernel admitted the descriptor under, or for a later statement's claim who made the statement ([`Writer::of_memory`]), and the time is the message's own, which a message descriptor carries as its revision. A descriptor the Kernel holds no admission for is a source of unrecorded origin.
 fn reference_facts(
     store: &KernelStore,
     subject: &ReferenceExpectation,
@@ -1759,7 +1762,7 @@ fn reference_facts(
                 let written = (*class == OccurrenceClass::Messages).then_some(*source_revision);
                 (writer, written, cited.contains(evidence_id))
             }
-            // A later statement linked by its own claim: who said it is read from its label, as for the memory under review, and a claim carries no message time.
+            // A later statement linked by its own claim: who said it is read as for the memory under review, and a claim carries no message time.
             ReferenceExpectation::CanonicalSource {
                 originating_decision_id,
                 ..
@@ -1769,9 +1772,10 @@ fn reference_facts(
                     tip,
                     &budget,
                 )?;
-                let writer = statement.first().map_or(Writer::Unrecorded, |statement| {
-                    Writer::of_statement(&statement.payload.summary)
-                });
+                let writer = match statement.first() {
+                    Some(statement) => Writer::of_memory(store, statement, &budget)?,
+                    None => Writer::Unrecorded,
+                };
                 (writer, None, false)
             }
             _ => (Writer::Unrecorded, None, false),

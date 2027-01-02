@@ -823,6 +823,10 @@ pub fn select_and_enqueue(
             walk.bound
         );
     }
+    let stated_ids: Vec<String> = rows.iter().map(|row| row.object_id.clone()).collect();
+    let (_, states) = kernel
+        .object_states_within_budget(&budget, &stated_ids)
+        .map_err(CycleError::Kernel)?;
     // When the Kernel recorded the commit that first stored each statement of the walk, read in one statement.
     let first_stated = stated_commits(&rows);
     let recorded = kernel
@@ -851,7 +855,7 @@ pub fn select_and_enqueue(
         let cited = cited_by(decision);
         let stated = first_stated[index];
         let work_in_progress = crate::memory_capture::states_current_work(decision);
-        let said_by = Writer::of_statement(&decision.payload.summary);
+        let said_by = Writer::of_state(states[index].as_ref(), decision);
         let mut evidence: Vec<LaterEvidence> = Vec::new();
         // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest, or stated again in a repeat that capture recorded on its row, is the user's latest word, which sources older than it leave standing.
         let mut reviewed_through =
@@ -943,8 +947,8 @@ pub fn select_and_enqueue(
             let Some(first) = cited_by(statement).into_iter().next() else {
                 continue;
             };
-            // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first` ([`crate::memory_capture::cited_by_rule_first`]), as it does for a command's typed line; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record, and the Kernel still serves it as approved.
-            let stated_by = Writer::of_statement(&statement.payload.summary);
+            // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: the user made it, as is told for the memory under review; capture cited its message's lowest block by the rule `first` ([`crate::memory_capture::cited_by_rule_first`]), as it does for a command's typed line; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record, and the Kernel still serves it as approved.
+            let stated_by = Writer::of_state(states[later].as_ref(), statement);
             let evidence_id = if stated_by == Writer::User
                 && crate::memory_capture::cited_by_rule_first(statement)
                 && let Some(block) = memory.source(kernel, &first, tip, &budget)?
@@ -1849,7 +1853,14 @@ pub fn apply_proposal(
         Ok(None) => return release(Applied::Dropped),
         Err(error) => return Applied::Refused(error.to_string()),
     };
-    let writer = Writer::of_statement(&memory.payload.summary);
+    let budget = EvalBudget::new(
+        Some(Instant::now() + Duration::from_secs(5)),
+        Arc::default(),
+    );
+    let writer = match Writer::of_memory(kernel, &memory, &budget) {
+        Ok(writer) => writer,
+        Err(error) => return Applied::Refused(error.to_string()),
+    };
     if proposal.action == ProposalAction::Revise && writer == Writer::User {
         return match contest_with_later_statement(
             kernel,

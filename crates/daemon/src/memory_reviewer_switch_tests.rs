@@ -3020,46 +3020,50 @@ async fn contest_leaves_a_reported_fact_a_revise_names_as_it_is() {
     );
 }
 
-/// A tool result carries the time its call ended. One that ended before a note was stored is published after the note and starts no review of it; one that ended after the note is evidence, and the review state names the tool as its writer.
+/// A tool result carries the time its call ended. One that ended before a note was stored is published after the note and starts no review of it; one that ended after the note is evidence, and the review state names the tool as its writer. So it is with a note whose writer, no capture, opened it with the words that capture puts ahead of what the user said: the store knows that capture did not write it. A review that goes by the text's opening takes it for the user's own, which no tool result brings to review.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_note_is_reviewed_on_a_tool_result_that_ended_after_it() {
     const NOTE: &str = "The integration suite reads its fixtures from tests/data/fixtures.";
-    let rig = Rig::open(ReviewApply::Contest).await;
-    let before_the_note = later_than_now(-6_000);
-    commit_decision(
-        &rig,
-        "mem_note_fixtures",
-        crate::canonical_memory::MEMORY_DOMAIN_ID,
-        "repo",
-        NOTE,
-    );
-    rig.tool_returns_later(
-        "tool-1",
-        before_the_note,
-        "ls: the integration suite reads its fixtures from tests/data/fixtures",
-    )
-    .await;
-    rig.decides(&[KEEP]);
-    assert_eq!(
-        rig.drain().await,
-        0,
-        "a result of the turn that wrote the note is its origin"
-    );
-    assert!(rig.attempts().is_empty());
+    for note in [NOTE.to_owned(), stated(NOTE)] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let before_the_note = later_than_now(-6_000);
+        commit_decision(
+            &rig,
+            "mem_note_fixtures",
+            crate::canonical_memory::MEMORY_DOMAIN_ID,
+            "repo",
+            &note,
+        );
+        rig.tool_returns_later(
+            "tool-1",
+            before_the_note,
+            "ls: the integration suite reads its fixtures from tests/data/fixtures",
+        )
+        .await;
+        rig.decides(&[KEEP]);
+        assert_eq!(
+            rig.drain().await,
+            0,
+            "a result of the turn that wrote the note is its origin"
+        );
+        assert!(rig.attempts().is_empty());
 
-    rig.tool_returns_later(
-        "tool-2",
-        later_than_now(60_000),
-        "ls: no such directory tests/data/fixtures; the integration suite fixtures moved",
-    )
-    .await;
-    assert_eq!(rig.drain().await, 1);
-    let attempts = rig.attempts();
-    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
-    assert_eq!(state["memory"]["text"], NOTE);
-    let later = state["later"].as_array().unwrap();
-    assert_eq!(later.len(), 1, "{state}");
-    assert_eq!(later[0]["writer"], "tool");
+        rig.tool_returns_later(
+            "tool-2",
+            later_than_now(60_000),
+            "ls: no such directory tests/data/fixtures; the integration suite fixtures moved",
+        )
+        .await;
+        assert_eq!(rig.drain().await, 1);
+        let attempts = rig.attempts();
+        let state: Value =
+            serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+        assert_eq!(state["memory"]["text"], note);
+        assert_eq!(state["memory"]["said_by"], "unrecorded", "{state}");
+        let later = state["later"].as_array().unwrap();
+        assert_eq!(later.len(), 1, "{state}");
+        assert_eq!(later[0]["writer"], "tool");
+    }
 }
 
 /// Work the user left in progress ends when anyone reports it done: the assistant's later message brings the statement to review, where the same message starts no review of a lasting statement.

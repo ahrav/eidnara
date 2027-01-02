@@ -26,8 +26,8 @@
 //! not by the one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
 //! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
 //! which a host shows with the content. What has lapsed it never prints, and a first start saves the pair of one only where
-//! the Find names nothing else. Standard error says each follow and the new Find. The task ends here and leaves
-//! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
+//! the Find names nothing else, or where it lapsed behind that Find: a later start then finds again. Standard error says
+//! each follow and the new Find. The task ends here and leaves the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
 //! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
 //! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
@@ -458,7 +458,10 @@ impl Gateway {
                 if used.label.is_none() && !used.lapsed {
                     return Ok(Used { told, ..used });
                 }
-                left = Some((used.label, used.lapsed));
+                // A record that has not lapsed is told ahead of one that has.
+                if !used.lapsed || left.is_none_or(|(_, has_lapsed)| has_lapsed) {
+                    left = Some((used.label, used.lapsed));
+                }
             }
         }
         // The second half of a start anew would print no outdated record either, and none that has lapsed.

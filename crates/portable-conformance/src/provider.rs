@@ -383,12 +383,15 @@ impl Memory {
             lapsed,
         } = self;
         let is_of_capture = (&**writer, &**lineage) == ("assistant", "memory_capture")
-            && content.category != "FINDING";
+            && content.category != "FINDING"
+            && !content.category.trim().is_empty();
         let fits = |text: &str| text.len() <= MAX_TEXT_FIELD_BYTES;
         if *own && author.is_none() {
             Some(OWN_WITHOUT_AUTHOR)
         } else if *lapsed && !is_of_capture {
             Some(LAPSED_OF_ANOTHER)
+        } else if !*lapsed && states_a_record(&content.rationale) {
+            Some(STATES_A_RECORD)
         } else if *lapsed && fits(&content.rationale) && !fits(&self.seeded_rationale()) {
             Some(LAPSED_PAST_A_BOUND)
         } else {
@@ -411,11 +414,22 @@ impl Memory {
 }
 
 /// What a put of a lapsed memory is refused with where another than capture would have written it.
-const LAPSED_OF_ANOTHER: &str = "a lapsed memory has the writer `assistant`, the lineage `memory_capture` and another category than `FINDING`";
+const LAPSED_OF_ANOTHER: &str = "a lapsed memory has the writer `assistant`, the lineage `memory_capture` and a category that is neither blank nor `FINDING`";
 
 /// What a put of a lapsed memory is refused with whose rationale is within a text field's bound and whose record is not.
 const LAPSED_PAST_A_BOUND: &str =
     "the record that a build is seeded with for a lapsed memory passes a text field's bound";
+
+/// Whether the text has the form of the record that the product's capture keeps of a memory: a JSON object whose member
+/// `source` is the string `memory_capture`.
+pub(crate) fn states_a_record(rationale: &str) -> bool {
+    let text: Option<Map<String, Value>> = serde_json::from_str(rationale).ok();
+    text.is_some_and(|text| text.get("source").is_some_and(|it| it == "memory_capture"))
+}
+
+/// What a put and a correction are refused with whose rationale a build would read as such a record: it answers what was
+/// said in it and, of one that tells of ended work, says `lapsed`, which a case states by that member.
+pub(crate) const STATES_A_RECORD: &str = "a rationale in the form of capture's record reads as another text on a build; `lapsed` states a memory of ended work";
 
 /// What a put that keeps a memory for one principal is refused with where it names none.
 pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";

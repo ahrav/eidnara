@@ -73,9 +73,13 @@ const DEFAULT_SCAN_BOUND: usize = 131_072;
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
 
-/// What the provider answers as the source kind and the lineage of a record that a `write` put or a `result` left: an
-/// assistant's statement, under a lineage that no build of the product names.
+/// What the provider answers as the source kind and the lineage of a record that a `write` put: an assistant's statement,
+/// under a lineage that no build of the product names.
 const WRITTEN_BY: [&str; 2] = ["assistant", "scripted_write"];
+
+/// The same of a record that a `result` left. By this lineage alone a caller tells its own text from what a capture read,
+/// and no `write` changes a record that stands under it.
+const CAPTURED_BY: [&str; 2] = ["assistant", "scripted_capture"];
 
 /// What the provider asks of the host's model: a JSON list of [`Quotation`]s.
 const SYSTEM: &str = "The prompt holds parts of an exchange, each behind a JSON line with its `id`, who made it and its \
@@ -455,8 +459,16 @@ impl ScriptedProvider {
                 summary,
                 rationale: String::new(),
             };
-            let form = WriteForm::Put(PutForm { content });
-            self.apply(owner.clone(), Some(principal.clone()), form)?;
+            let [writer, lineage] = CAPTURED_BY.map(str::to_owned);
+            let memory = Memory {
+                content,
+                writer,
+                lineage,
+                author: Some(principal.clone()),
+                own: false,
+                lapsed: false,
+            };
+            self.put(owner.clone(), memory)?;
         }
         Ok(CaptureOutcome::Taken)
     }
@@ -481,8 +493,7 @@ impl ScriptedProvider {
             .find(|row| row.key == key && row.visible_to(owner, binding.reader()))
     }
 
-    /// Applies a `write` whose pair, where it names one, is the head's, and stores what a `result` left as a `put` does. A
-    /// `put` stores a row as a statement does, a
+    /// Applies a `write` whose pair, where it names one, is the head's. A `put` stores a row as a statement does, a
     /// `correct` states the category as well, and the author of either revision is the binding's principal.
     fn apply(
         &mut self,
@@ -1231,17 +1242,24 @@ impl Provider for ScriptedProvider {
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
                     WriteForm::Retire(form) => Some((&form.key, form.revision)),
                 };
+                let head = pair.map(|(key, sent)| {
+                    let head = self.head(binding, &request.source, key);
+                    (key, sent, head)
+                });
                 // What a Read of the pair answers, where that is not the pair's content.
-                let unmet =
-                    pair.and_then(
-                        |(key, sent)| match self.head(binding, &request.source, key) {
-                            None => Some(WriteOutcome::Missing),
-                            Some(row) => (row.revision != sent).then(|| WriteOutcome::Changed {
-                                key: key.clone(),
-                                revision: row.revision,
-                            }),
-                        },
-                    );
+                let unmet = head.and_then(|(key, sent, head)| match head {
+                    None => Some(WriteOutcome::Missing),
+                    Some(row) => (row.revision != sent).then(|| WriteOutcome::Changed {
+                        key: key.clone(),
+                        revision: row.revision,
+                    }),
+                });
+                let of_capture = |row: &Row| row.memory.lineage == CAPTURED_BY[1];
+                if unmet.is_none() && head.is_some_and(|(.., row)| row.is_some_and(of_capture)) {
+                    let refusal = Refusal::RecordProtected;
+                    let body = WriteBody::Refused { refusal };
+                    return Ok(WriteAnswer { request_id, body });
+                }
                 match unmet {
                     Some(outcome) => outcome,
                     None => {
@@ -1652,11 +1670,22 @@ mod tests {
         source: &str,
         form: WriteForm,
     ) -> WriteBody {
+        send(provider, handle, source, "a-lamp", form)
+    }
+
+    /// The same under a `write_id` of its own.
+    fn send(
+        provider: &mut ScriptedProvider,
+        handle: &str,
+        source: &str,
+        write_id: &str,
+        form: WriteForm,
+    ) -> WriteBody {
         let request = WriteRequest {
             request_id: "w".into(),
             handle: handle.into(),
             source: source.into(),
-            write_id: "a-lamp".into(),
+            write_id: write_id.into(),
             deadline_ms: 1000,
             form,
         };
@@ -1692,6 +1721,58 @@ mod tests {
         assert_eq!(provider.store.references, held);
         written(&mut provider, &handle, MEMORY_SOURCE, put());
         assert_eq!(provider.store.receipts.len(), 1);
+    }
+
+    /// The same words stand once as a `result` left them and once as a `write` sent them: their lineages tell the two apart,
+    /// a `correct` and a `retire` of the first are refused and leave it as it was, and the second takes both. Rejects a
+    /// provider that stores the two under one lineage, and one whose `write` changes what its capture stored.
+    #[test]
+    fn no_write_changes_what_a_capture_stored_and_the_lineage_tells_it_from_a_writes() {
+        let mut provider = ScriptedProvider::optional_operations().with_write();
+        let handle = bound(&mut provider, "g", ["w", "p", "s"], "capture infer write");
+        let kite = [["k", "user", "kite"]];
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), ACCEPTED);
+        let work = asked(&mut provider, "g", &handle).expect("a piece");
+        let output = r#"[{"id":"k","quote":"kite","speaker":"user"}]"#;
+        let id = &work.work_id;
+        assert_eq!(returns(&mut provider, "g", &handle, id, output), TAKEN);
+        let content = |summary: &str| MemoryContent {
+            category: "DECISION".into(),
+            summary: summary.into(),
+            rationale: String::new(),
+        };
+        let put = WriteForm::Put(PutForm {
+            content: content("User stated: kite"),
+        });
+        written(&mut provider, &handle, MEMORY_SOURCE, put);
+        assert_eq!(summaries(&provider), ["User stated: kite"; 2]);
+        let of = |row: &Row| (row.key.clone(), row.revision, row.memory.lineage.clone());
+        let rows: Vec<_> = provider.store.rows.iter().map(of).collect();
+        let refusal = Refusal::RecordProtected;
+        for ((key, revision, lineage), is_captured) in rows.into_iter().zip([true, false]) {
+            assert_eq!(lineage == "scripted_capture", is_captured, "{lineage}");
+            let correct = WriteForm::Correct(CorrectForm {
+                key: key.clone(),
+                revision,
+                content: content("a lamp"),
+            });
+            let corrected = send(&mut provider, &handle, MEMORY_SOURCE, "correct", correct);
+            let revision = match corrected {
+                WriteBody::Answered(WriteOutcome::Written { revision, .. }) => revision,
+                _ => revision,
+            };
+            let retire = WriteForm::Retire(RetireForm {
+                key,
+                revision,
+                order: None,
+            });
+            let retired = send(&mut provider, &handle, MEMORY_SOURCE, "retire", retire);
+            let refused = [corrected, retired].map(|body| body == WriteBody::Refused { refusal });
+            assert_eq!(refused, [is_captured; 2]);
+        }
+        let live: Vec<_> = provider.store.rows.iter().filter(|row| row.live).collect();
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].memory.content, content("User stated: kite"));
     }
 
     fn put() -> WriteForm {
