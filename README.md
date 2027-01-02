@@ -2262,10 +2262,12 @@ Any other cause means that the text is replaced, and the same command is run aga
 whole of a shorter text. A text of fewer than four words is looked for only where one of them has twelve letters or more,
 as a token has. The reason that an agent stored with the erased memory counts only where another memory says it in its own
 text, since many memories can give one reason. A memory that says the same in other words, or a shorter part of it, is not
-listed. Of the memories that are kept for one principal only those of the principal that `--principal` names are looked
-at, and the command says nothing of any other. The list is made as the erase is applied, since nothing in the store tells
-the words behind it, and the same command prints what still stands of it. Where the text was gone ahead of the command, as
-where an earlier release erased it or another `--operator` ordered its erase, the line holds `"quotes":"not_searched"`.
+listed, and neither is one that was retired or an earlier text of one that was corrected: nobody is served these, and the
+store and an export keep their words. Of the memories that are kept for one principal only those of the principal that
+`--principal` names are looked at, and the command says nothing of any other. The list is made as the erase is applied,
+since nothing in the store tells the words behind it, and the same command prints what still stands of it. Where the text
+was gone ahead of the command, as where an earlier release erased it or another `--operator` ordered its erase, the line
+holds `"quotes":"not_searched"`.
 
 The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
 answers anew. A memory that an earlier release erased needs the command once more, and until then the store keeps a

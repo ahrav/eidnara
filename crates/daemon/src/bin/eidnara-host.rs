@@ -1217,7 +1217,7 @@ const ERASE_PENDING: &str =
     "the memory's text is replaced in the store, and what the cause names may still hold it";
 
 /// What follows either.
-const ERASE_LEAVES: &str = "; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, another memory that says it in other words, one that holds its words and is kept for a person whom the command does not name, the copy for search of such a memory, a stored source message that it cites and that its session or another memory still holds, an exported file, a memory that was imported from one, a copy that a host made, or a page that an earlier build freed";
+const ERASE_LEAVES: &str = "; an erase does not reach a paraphrase or a short part of the memory in a session's stored history, what an open session sends again, a note, another memory that says it in other words, a retired one or an earlier text of one that holds its words, one that holds its words and is kept for a person whom the command does not name, the copy for search of such a memory, a stored source message that it cites and that its session or another memory still holds, an exported file, a memory that was imported from one, a copy that a host made, or a page that an earlier build freed";
 
 /// What follows either where the answer says that no session was searched.
 const ERASED_EARLIER: &str = ". This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.";
