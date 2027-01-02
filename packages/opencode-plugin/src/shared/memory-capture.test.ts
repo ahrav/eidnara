@@ -20,6 +20,7 @@ import {
     givenUpToast,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
+    markEditorAttachments,
     markOpenCodeCommandParts,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
@@ -2166,6 +2167,25 @@ describe("capture native source adapters", () => {
             "See this.\n[/repo/a.ts:12]\ntext",
         ])("keeps %j, which an editor's attachment does not look like", (value) => {
             expect(offered([text(value)], { editor: true })).toEqual([value]);
+        });
+
+        // The daemon withholds such a part where the user's list names `read`, and memory reads it as typed either way.
+        it.each([
+            [SELECTION, true],
+            ["[/repo/a] b.ts]\ntext", "unsure"],
+            ["[/etc/hosts] needs [this]\nFix it.", "unsure"],
+            ["[HTTPS://example.com/spec]\nUse v2", "unsure"],
+            ["[TODO: check this]\nThen use tabs.", undefined],
+            ["[/repo/a.ts:12]", undefined],
+            ["See this.\n[/repo/a.ts:12]\ntext", undefined],
+        ])("records %j, which an editor sent, as %j", (value, told) => {
+            const part: Record<string, unknown> = text(value);
+            markEditorAttachments([part]);
+            expect((part.metadata as Record<string, unknown>)?.["eidnara-attachment"]).toBe(told);
+            const words = [
+                ...openCodeCaptureMessages([{ info: { id: "m", role: "user" }, parts: [part] }]),
+            ];
+            expect(words.map((message) => message.text)).toEqual(told === true ? [] : [value]);
         });
 
         it("keeps a sentence that quotes a marker, and plain text whoever wrote it", () => {

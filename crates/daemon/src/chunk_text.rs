@@ -472,6 +472,13 @@ pub(crate) fn is_editor_attachment(metadata: Option<&Value>) -> bool {
         == Some(true)
 }
 
+/// Whether an OpenCode part's `metadata` holds that record, or `"unsure"` in its place: the plugin's word that an editor sent the
+/// part with a first line that an attachment and a typed text can both have. It takes no text from the user's words.
+pub(crate) fn can_be_an_attachment(metadata: Option<&Value>) -> bool {
+    is_editor_attachment(metadata)
+        || metadata.is_some_and(|metadata| metadata["eidnara-attachment"] == "unsure")
+}
+
 /// Whether an OpenCode part's `metadata` says a plugin wrote the part: `marker.kind` with a value
 /// other than null, the plugin's `hasPluginMarker`.
 pub(crate) fn has_marker_kind(metadata: Option<&Value>) -> bool {

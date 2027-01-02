@@ -1325,7 +1325,9 @@ is an absolute path that holds no `] `, with or without a line number, or a URI 
 scheme of at least two characters. OpenCode writes such a line over an attached file or selection; an attachment with
 another first line is offered as the user's text. As such a message arrives, the plugin records `true` under
 `eidnara-attachment` in the `metadata` of each part that it leaves out so, and a part with that record is left out in
-every process, since only the one that serves the editor knows that an editor sent it. Any other value is no record.
+every process, since only the one that serves the editor knows that an editor sent it. Of a part whose first line is alone
+in brackets and is a path that holds `] `, or a URI with no white space whose scheme of at least two characters has a capital, it records `"unsure"` there, since typed text has
+such lines too: the part is offered as the user's text all the same. Any other value is no record.
 OpenCode does not say who wrote a part, so text that a plugin adds with no such sign is offered as the user's. Optional
 `model` is a nonempty provider/model identifier of at most 512 bytes without control characters. A checkpoint never
 invokes a model, with or without this hint.
@@ -3397,7 +3399,8 @@ alone: the first answer behind it is a transient answer, and the user's message 
 it is the `synthetic` text part directly behind a `synthetic` one whose text begins
 `Called the Read tool with the following input: `, and the one file part directly behind either, if its `url` begins with
 `data:`; a file part whose `mime` is `text/plain` and whose `url` begins so is one at any place, and so is a text part that
-holds `true` under `eidnara-attachment` in its `metadata`, from behind its first line. In a `user` message of Pi
+holds `true` or `"unsure"` under `eidnara-attachment` in its `metadata`, from behind its first line, or whole where that line
+is a `data:` address. In a `user` message of Pi
 whose first text begins with `<file name="/`, it is one place in that text, and the
 message's images. The place runs from behind the opening to the `</file>` that closes the block, or the last of the
 blocks where others of this form directly follow, without one line feed at each end, but with the one behind the opening

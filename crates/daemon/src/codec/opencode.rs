@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use crate::chunk_text::is_editor_attachment;
+use crate::chunk_text::can_be_an_attachment;
 use crate::injection::SYNTHETIC_TIMESTAMP;
 use crate::tool_vocabulary::TASK_TOOL;
 use crate::transform::RESERVED_ID_PREFIX;
@@ -208,7 +208,7 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
         let text = part["text"].as_str().filter(|_| is_own);
         let holds_it = matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
         let is_behind = is_line || is_read || part["mime"] == "text/plain";
-        let is_attached = is_text && is_editor_attachment(part.get("metadata"));
+        let is_attached = is_text && can_be_an_attachment(part.get("metadata"));
         is_read = is_line && is_own;
         is_line = text.is_some_and(|text| text.starts_with(READ_OF_A_GIVEN_FILE));
         is_read || is_attached || (is_behind && holds_it && !is_text)
@@ -219,8 +219,9 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
 /// The place in `text`, that of a given `part`, of what was read: all of it, but for the line with the name that stands above
 /// what an editor attached. An address that holds the content is no name.
 fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
-    let is_attached = |_: &usize| is_editor_attachment(part.get("metadata"));
-    let name = text.find('\n').filter(|_| !text.starts_with("[data:"));
+    let is_attached = |_: &usize| can_be_an_attachment(part.get("metadata"));
+    let holds_it = crate::wire::is_an_address_that_holds_it(text);
+    let name = text.find('\n').filter(|_| !holds_it);
     (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
@@ -1761,6 +1762,7 @@ pub(crate) mod tests {
             "t o d",
             "o o d",
             "t a+ o d",
+            "b+ t c",
         ] {
             let part = |letter: &str| match &letter[..1] {
                 "f" => json!({ "type": "file", "mime": "text/plain", "url": "file:///w/a" }),
@@ -1772,8 +1774,13 @@ pub(crate) mod tests {
                 "d" => {
                     json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" })
                 }
-                "a" => {
-                    json!({ "type": "text", "text": "[/w/a]\nten", "metadata": { "eidnara-attachment": true } })
+                kind @ ("a" | "b" | "c") => {
+                    let record = match kind {
+                        "a" => json!(true),
+                        "b" => json!("unsure"),
+                        _ => json!("yes"),
+                    };
+                    json!({ "type": "text", "text": "[/w/a]\nten", "metadata": { "eidnara-attachment": record } })
                 }
                 "x" => {
                     json!({ "type": "file", "mime": "text/plain", "url": "data:text/plain;base64,AAAA" })
@@ -1824,19 +1831,23 @@ pub(crate) mod tests {
                 "[data:text/plain;base64,dGVu]\n",
                 "[output withheld; bytes=0]",
             ),
+            ("[DATA:,ten]\nten", "[output withheld; bytes=3]"),
+            ("[/é] b]\nten", "[/é] b]\n[output withheld; bytes=3]"),
             ("[/w/a]\n", "[/w/a]\n"),
         ] {
-            let part =
-                json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
-            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
-            assert_eq!(
-                without_given_files(&row).unwrap()["parts"][0]["text"],
-                shown
-            );
-            let message = decode_opencode(&[row]).messages.remove(0);
-            let block = &message.ck.content()[0];
-            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
-            assert_eq!(cut.as_deref(), Some(shown));
+            for record in [json!(true), json!("unsure")] {
+                let told = json!({ "eidnara-attachment": record });
+                let part = json!({ "type": "text", "text": text, "metadata": told });
+                let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+                assert_eq!(
+                    without_given_files(&row).unwrap()["parts"][0]["text"],
+                    shown
+                );
+                let message = decode_opencode(&[row]).messages.remove(0);
+                let block = &message.ck.content()[0];
+                let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+                assert_eq!(cut.as_deref(), Some(shown));
+            }
         }
     }
 

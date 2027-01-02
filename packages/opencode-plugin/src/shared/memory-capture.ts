@@ -1089,7 +1089,14 @@ export function openCodeQuestionAnswers(
  */
 const EDITOR_ATTACHMENT = /^\[(?:(?:\/|[A-Za-z]:[\\/])(?:(?!\] )[^\n])*|[a-z][a-z0-9+.-]+:\S+)\]\n/;
 
-/** The key of the record on a part that an editor attached, whose value is `true` ({@link markEditorAttachments}). */
+/** A first line that {@link EDITOR_ATTACHMENT} leaves to the user's words, though an attachment of a path or a URI can have it. */
+const CAN_BE_AN_ATTACHMENT = /^\[(?:(?:\/|[A-Za-z]:[\\/])[^\n]*|[A-Za-z][A-Za-z0-9+.-]+:\S+)\]\n/;
+
+/**
+ * The key of the record on a part that an editor attached, whose value is `true` ({@link markEditorAttachments}). Of one
+ * that the user can have typed as well it is `"unsure"`, which takes nothing from the user's words: the daemon reads it only
+ * where the user's list of transient tools names `read`.
+ */
 const ATTACHMENT_RECORD = "eidnara-attachment";
 
 /**
@@ -1099,8 +1106,9 @@ const ATTACHMENT_RECORD = "eidnara-attachment";
 export function markEditorAttachments(parts: Iterable<unknown>): void {
     for (const value of parts) {
         const part = sourceTextPart(value);
-        if (part && EDITOR_ATTACHMENT.test(part.text))
-            part.metadata = { ...record(part.metadata), [ATTACHMENT_RECORD]: true };
+        const told = part && (EDITOR_ATTACHMENT.test(part.text) || "unsure");
+        if (part && CAN_BE_AN_ATTACHMENT.test(part.text))
+            part.metadata = { ...record(part.metadata), [ATTACHMENT_RECORD]: told };
     }
 }
 
