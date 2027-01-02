@@ -26,12 +26,12 @@ function faultOf(writtenText: string | undefined): string | undefined {
         // No object, as below.
     }
     if (!isRecord(written)) return "the file does not read as a JSON object";
+    if (!Object.hasOwn(written, "retention")) return undefined;
     // A path of the block comes ahead of one inside it.
     const repeated = repeatedKeyPaths(parseJsoncTree(writtenText ?? "")).find((path) =>
         path.every((key, depth) => key === ["retention", "transient_tools"][depth]),
     );
     if (repeated !== undefined) return `/${repeated.join("/")} stands more than once`;
-    if (!Object.hasOwn(written, "retention")) return undefined;
     const retention = written.retention;
     if (!isRecord(retention)) return "/retention is not an object";
     if (hasUnsafeKey || Object.keys(retention).some((key) => key !== "transient_tools"))
