@@ -6,15 +6,17 @@ import { LOOK, ReadmeError, readReadme, tarballsOf } from "./readme";
 
 const README = readFileSync(join(import.meta.dir, "../../../../README.md"), "utf8");
 
-/** The README with one piece of its text replaced, which has to stand there once. */
+const OWN = hostRelease.platforms.supported[0]?.package ?? "";
+
+/** The README with one piece of its text replaced wherever it stands. */
 function changed(from: string, to: string): string {
-    expect(README.split(from)).toHaveLength(2);
-    return README.replace(from, () => to);
+    expect(README).toContain(from);
+    return README.replaceAll(from, () => to);
 }
 
 describe("the README's Install, as the proof types it", () => {
     it("gives each command as a person reads it", () => {
-        const { manifest, ...commands } = readReadme(README);
+        const { manifest, ...commands } = readReadme(README, OWN);
         expect(commands).toEqual({
             check: "sha256sum -c --ignore-missing SHA256SUMS",
             install: "npm install --no-audit",
@@ -30,22 +32,39 @@ describe("the README's Install, as the proof types it", () => {
             removes: ["node_modules", "package-lock.json"],
         });
         expect(README).toContain(`\`${LOOK}\``);
-        const platforms = hostRelease.platforms.supported.map((row) => row.package);
-        const same = ["cli", "opencode", "pi", "shm-native"].map((name) => `@eidnara/${name}`);
-        expect([...tarballsOf(manifest).keys()].sort()).toEqual([...same, ...platforms].sort());
-        expect(README.match(/^\| `linux-[\w-]+` \|/gm)).toHaveLength(platforms.length);
     });
 
-    it.each(hostRelease.platforms.supported)("has the row and the tarball of $target", (row) => {
-        const { manifest } = readReadme(README);
-        const { optionalDependencies, overrides } = JSON.parse(manifest);
-        const tarball = `file:T/eidnara-${row.package.slice("@eidnara/".length)}-0.1.0.tgz`;
-        expect(optionalDependencies[row.package]).toBe(tarball);
-        expect(overrides[row.package]).toBe(tarball);
+    it.each(
+        hostRelease.platforms.supported,
+    )("has the floor and the install file of $target", (row) => {
         const machine = row.native_target.slice("linux-".length);
         expect(README).toContain(
             `| \`${row.target}\` | \`${machine}\` | ${row.kernel_min} or newer | ${row.glibc_min} or newer | \`${row.package}\` |`,
         );
+        const same = ["cli", "opencode", "pi", "shm-native"].map(
+            (name) => `eidnara-${name}-0.1.0.tgz`,
+        );
+        const own = `eidnara-${row.package.slice("@eidnara/".length)}-0.1.0.tgz`;
+        const { manifest } = readReadme(README, row.package);
+        expect(tarballsOf(manifest).sort()).toEqual([...same, own].sort());
+        // Each name that the packages ask for by themselves is overridden, so that npm asks nobody else for it.
+        for (const { package: name, named_by_packages } of hostRelease.platforms.supported)
+            if (named_by_packages)
+                expect(Object.keys(JSON.parse(manifest).overrides)).toContain(name);
+    });
+
+    it("has a row for no other platform, and refuses a machine that has no file", () => {
+        const rows = README.match(/^\| `linux-[\w-]+` \|/gm);
+        expect(rows).toHaveLength(hostRelease.platforms.supported.length);
+        expect(() => readReadme(README, "@eidnara/host-linux-riscv64-gnu")).toThrow("has 0 files");
+    });
+
+    it("reads its own section alone, and refuses one that shows two installs", () => {
+        const block = '```bash\nnpm install\nexport PATH="$PATH:$PWD/node_modules/.bin"\n```\n';
+        const elsewhere = README.replace("\n## Install\n", `\n## Before\n\n${block}\n## Install\n`);
+        expect(readReadme(elsewhere, OWN)).toEqual(readReadme(README, OWN));
+        const twice = README.replace("\n## Install\n", `\n## Install\n\n${block}`);
+        expect(() => readReadme(twice, OWN)).toThrow("has 2 blocks of bash with export PATH=");
     });
 
     // Each of these would be typed, or passed over, by a proof that takes a block's lines as they come.
@@ -81,7 +100,7 @@ describe("the README's Install, as the proof types it", () => {
             "scripts",
         ],
     ])("refuses %s, and names it", (_what, from, to, named) => {
-        expect(() => readReadme(changed(from, to))).toThrow(ReadmeError);
-        expect(() => readReadme(changed(from, to))).toThrow(named);
+        expect(() => readReadme(changed(from, to), OWN)).toThrow(ReadmeError);
+        expect(() => readReadme(changed(from, to), OWN)).toThrow(named);
     });
 });

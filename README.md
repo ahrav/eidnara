@@ -672,11 +672,11 @@ done
 daemon's embedding lane reports ready. CI runs it on every change to the native packages.
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
-absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. It is the same file on x64 and
-on ARM64: leave the lines of both daemon packages in it, and npm installs the one of your machine and passes over the one
-that is not there. The `overrides` entries make the plugins resolve the shared-memory addon and the native payload from
-the tarballs, and without them npm would ask its public registry for these names, where none of Eidnara's packages is. So
-each of them has to stay, also that of the other machine:
+absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. It is one file on x64 and
+another on ARM64. The two `overrides` entries make the plugins resolve the shared-memory addon and
+the native payload from the tarballs, so both have to stay.
+
+On x64, where `uname -m` prints `x86_64`:
 
 ```json
 {
@@ -687,22 +687,37 @@ each of them has to stay, also that of the other machine:
     "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
     "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz"
   },
-  "optionalDependencies": {
-    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
-    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
-  },
   "overrides": {
     "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
-    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz",
-    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-host-linux-x64-gnu-0.1.0.tgz"
   }
 }
 ```
 
-Of the daemon's package for the other machine, which is not in your directory, npm can say in a warning that its data
-"seems to be corrupted. Trying again." That is as it should be. But npm ends without an error also where it did not find
-the one of your own machine. So look behind the install: `ls node_modules/@eidnara` has to show five names, `cli`,
-`host-linux-x64-gnu` or on ARM64 `host-linux-arm64-gnu`, `opencode`, `pi` and `shm-native`.
+On ARM64, where it prints `aarch64`. Eidnara's packages name the payload for x64 too, which this machine does not need and
+npm's public registry does not have. The last entry lays the small addon package in its place, so that npm asks the registry
+for no such name:
+
+```json
+{
+  "name": "eidnara-install",
+  "private": true,
+  "dependencies": {
+    "@eidnara/cli": "file:T/eidnara-cli-0.1.0.tgz",
+    "@eidnara/pi": "file:T/eidnara-pi-0.1.0.tgz",
+    "@eidnara/opencode": "file:T/eidnara-opencode-0.1.0.tgz",
+    "@eidnara/host-linux-arm64-gnu": "file:T/eidnara-host-linux-arm64-gnu-0.1.0.tgz"
+  },
+  "overrides": {
+    "@eidnara/shm-native": "file:T/eidnara-shm-native-0.1.0.tgz",
+    "@eidnara/host-linux-x64-gnu": "file:T/eidnara-shm-native-0.1.0.tgz"
+  }
+}
+```
+
+Look behind the install, since npm can end without an error where it did not find the daemon's package:
+`ls node_modules/@eidnara` has to show five names, `cli`, `host-linux-x64-gnu`, `opencode`, `pi` and `shm-native`. On
+ARM64 `host-linux-arm64-gnu` has to stand there as well, as a sixth.
 
 `--no-audit` is there since npm's audit asks the public registry for names of Eidnara's, where none of them is published.
 It leaves out npm's list of known faults in the packages that come along. To see that list, run `npm audit` in the install

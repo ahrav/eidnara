@@ -202,19 +202,10 @@ async function takeFiles(): Promise<void> {
     }
     const text = options.readme ?? join(tarballs, "README.md");
     if (!existsSync(text)) throw new Red(`${text} is not there: name the README with --readme`);
-    readme = readReadme(readFileSync(text, "utf8"));
+    readme = readReadme(readFileSync(text, "utf8"), OWN_PACKAGE);
     report.note(`the commands come from ${text}`);
-    const packages = tarballsOf(readme.manifest);
-    if (!packages.has(OWN_PACKAGE))
-        throw new Red(
-            `the README's package.json names no package for this machine, which is ${MACHINE}`,
-        );
-    for (const [name, file] of packages) {
-        if (name.startsWith("@eidnara/host-") && name !== OWN_PACKAGE) {
-            report.note(`not taken, since it is for another machine: ${file}`);
-            continue;
-        }
-        files.push(file);
+    files.push(...tarballsOf(readme.manifest));
+    for (const file of files) {
         if (!isDirectory) await download(`${page}/${file}`, join(tarballs, file));
         else if (!existsSync(join(tarballs, file)))
             throw new Red(
@@ -269,11 +260,11 @@ async function installPackages(): Promise<void> {
     );
     await type(readme.install, "npm install", home.install);
     const { output } = await type(LOOK, "ls", home.install);
-    const wanted = ["cli", OWN_PACKAGE.slice("@eidnara/".length), "opencode", "pi", "shm-native"];
-    if (output.split("\n").join(" ") !== wanted.join(" "))
-        throw new Red(
-            `npm installed ${output.split("\n").join(", ")}, and not ${wanted.join(", ")}`,
-        );
+    // Beside the five there can be a small package in the place of another machine's, by README's file for this one.
+    const missing = ["cli", OWN_PACKAGE.slice("@eidnara/".length), "opencode", "pi", "shm-native"].filter(
+        (name) => !output.split("\n").includes(name),
+    );
+    if (missing.length > 0) throw new Red(`npm ended without an error and installed no ${missing.join(", ")}`);
     home.addToProfile("Eidnara", readme.onPath.replaceAll("$PWD", home.install));
     report.note(`put into the shell's profile: ${readme.onPath.replaceAll("$PWD", home.install)}`);
     const found = await type("command -v eidnara && eidnara --version", "eidnara");

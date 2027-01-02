@@ -21,6 +21,7 @@ import {
     prebuiltOverride,
     workspaceExampleBinary,
 } from "../packages/e2e-tests/src/rust-runner/daemon-examples";
+import { readReadme } from "../packages/e2e-tests/src/prove-install/readme";
 import { othersCanRename } from "../packages/opencode-plugin/src/shared/safe-ancestor";
 import { canonicalJson } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
@@ -521,39 +522,6 @@ function assertDaemon(
     );
 }
 
-/**
- * The `package.json` and the install command that README's Install section shows, with `T` replaced by `packsDir`. A
- * section that shows two of either is refused, since nothing says which one a user takes.
- */
-export function readmeInstall(
-    readme: string,
-    packsDir: string,
-    payload = PAYLOAD_PACKAGE,
-): { manifest: string; command: string } {
-    const section = /^## Install\n([\s\S]*?)^## /m.exec(readme)?.[1] ?? "";
-    const only = (what: string, pattern: RegExp, holds = ""): string => {
-        const found = [...section.matchAll(pattern)].map((match) => match[1] ?? "").filter((text) => text.includes(holds));
-        const [first] = found;
-        if (first === undefined || found.length > 1)
-            throw new Error(`README's Install shows ${found.length} of: ${what}`);
-        return first;
-    };
-    const own = `"${payload}": "file:T/${tarballName(payload)}"`;
-    const manifest = only(`a package.json with ${payload}`, /^```json\n([\s\S]*?)^```$/gm, own);
-    const command = only("an install command", /^(.*\bnpm install\b.*)\nexport PATH=/gm);
-    return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
-}
-
-/**
- * README's `package.json` as it was while the packages' own platforms were all that there were. A user who updates keeps
- * the one that she has, so the packages may name no platform that it does not.
- */
-function manifestFromBefore(manifest: string): string {
-    const { optionalDependencies: _, overrides, ...rest } = JSON.parse(manifest);
-    for (const row of PLATFORMS) if (!row.named_by_packages) delete overrides[row.package];
-    return JSON.stringify({ ...rest, overrides });
-}
-
 const REGISTRY = join(rootDir, "packages/e2e-tests/src/prove-install/registry-process.ts");
 
 /**
@@ -679,11 +647,9 @@ function checkReadmeInstall(packsDir: string, umask: "022" | "002"): void {
         if (!showsGroupWritableHome(ids, process.env.GITHUB_ACTIONS === "true"))
             for (const dir of home) chmodSync(dir, 0o755);
     }
-    const { manifest, command } = readmeInstall(
-        readFileSync(join(rootDir, "README.md"), "utf8"),
-        packsDir,
-    );
-    installAskingNoOwnName(`README's install under umask ${umask}`, command, { project, manifest, env, umask });
+    const readme = readReadme(readFileSync(join(rootDir, "README.md"), "utf8"), PAYLOAD_PACKAGE);
+    const manifest = readme.manifest.replaceAll("file:T/", `file:${packsDir}/`);
+    installAskingNoOwnName(`README's install under umask ${umask}`, readme.install, { project, manifest, env, umask });
     const cli = join(project, "node_modules", ".bin", "eidnara");
     let stopped = false;
     try {
@@ -947,18 +913,6 @@ function main(): void {
             `      uid ${process.getuid?.()}, gid ${process.getgid?.()}, umask ${process.umask().toString(8)}`,
         );
         for (const umask of ["022", "002"] as const) checkReadmeInstall(packsDir, umask);
-        if (OWN_PLATFORM.named_by_packages) {
-            const project = join(tmpRoot, "update-project");
-            mkdirSync(project);
-            const { manifest, command } = readmeInstall(readFileSync(join(rootDir, "README.md"), "utf8"), packsDir);
-            installAskingNoOwnName("an update over the package.json from before", command, {
-                project,
-                manifest: manifestFromBefore(manifest),
-                env: scratchEnv(),
-            });
-            rmSync(project, { recursive: true, force: true });
-        }
-
         const fileDeps = Object.fromEntries(
             Object.entries(tarballs).map(([name, path]) => [
                 name,

@@ -8,7 +8,7 @@ import { Red } from "./report";
 export interface Readme {
     /** The check of the loaded files. The README of `eidnara-2026.12.29` names none: that release's own page does. */
     readonly check: string;
-    /** The `package.json` of the install directory, with `T` for the directory of the tarballs. */
+    /** The `package.json` of the install directory on this machine, with `T` for the directory of the tarballs. */
     readonly manifest: string;
     /** `npm install`. */
     readonly install: string;
@@ -83,10 +83,22 @@ function asKnown(lines: string[], known: readonly RegExp[]): string[] {
     return lines;
 }
 
-/** The text of a `package.json` that names packages of Eidnara alone, each by a tarball of the release. */
-function manifestOf(lines: string[]): string {
-    const text = lines.join("\n");
-    let manifest: Record<string, unknown>;
+interface Manifest {
+    readonly name: unknown;
+    readonly private: unknown;
+    readonly dependencies: Record<string, string>;
+    readonly overrides: Record<string, string>;
+}
+
+/** What a `package.json` gives each package. */
+const given = ({ dependencies, overrides }: Manifest): Record<string, string> => ({
+    ...dependencies,
+    ...overrides,
+});
+
+/** A `package.json` that names packages of Eidnara alone, each by a tarball of the release. */
+function manifestOf(text: string): Manifest {
+    let manifest: Manifest;
     try {
         manifest = JSON.parse(text);
     } catch (error) {
@@ -94,17 +106,8 @@ function manifestOf(lines: string[]): string {
             `the README's package.json is no JSON: ${error instanceof Error ? error.message : error}`,
         );
     }
-    const {
-        name: _name,
-        private: _private,
-        dependencies,
-        optionalDependencies,
-        overrides,
-        ...more
-    } = manifest;
-    const packages = [dependencies, optionalDependencies, overrides].flatMap((each) =>
-        Object.entries(each ?? {}),
-    );
+    const { name: _name, private: _private, dependencies, overrides, ...more } = manifest;
+    const packages = [dependencies, overrides].flatMap((each) => Object.entries(each ?? {}));
     const other =
         Object.keys(more)[0] ??
         packages.find(([name, from]) => !PACKAGE.test(name) || !TARBALL.test(String(from)))?.[0];
@@ -112,11 +115,25 @@ function manifestOf(lines: string[]): string {
         throw new ReadmeError(
             `the README's package.json has "${other}", which this proof does not know`,
         );
-    return text;
+    return manifest;
 }
 
-/** The commands of the README's section "Install". */
-export function readReadme(readme: string): Readme {
+/** The `package.json` in which `own`, the daemon's package of this machine, comes from its own tarball. */
+function manifestFor(section: string, own: string): string {
+    const tarball = `file:T/${own.slice(1).replace("/", "-")}-`;
+    const found = [...section.matchAll(FENCED)]
+        .filter(([, language, body]) => language === "json" && body?.includes('"overrides"'))
+        .map(([, , body = ""]) => manifestOf(body))
+        .filter((manifest) => given(manifest)[own]?.startsWith(tarball));
+    if (found.length !== 1)
+        throw new ReadmeError(
+            `the section "Install" has ${found.length} files for a machine whose package is ${own}, and not one`,
+        );
+    return JSON.stringify(found[0], null, 2);
+}
+
+/** The commands of the README's section "Install" for the machine whose daemon package is `own`. */
+export function readReadme(readme: string, own: string): Readme {
     const section = installSection(readme);
     const prose = section.replace(FENCED, "");
     const inText = (command: RegExp, what: string): string => {
@@ -138,7 +155,7 @@ export function readReadme(readme: string): Readme {
         check: hasCheck
             ? (asKnown(block(section, "bash", "SHA256SUMS"), [exactly(CHECK)])[0] as string)
             : CHECK,
-        manifest: manifestOf(block(section, "json", '"overrides"')),
+        manifest: manifestFor(section, own),
         install: install as string,
         onPath: onPath as string,
         pi: asKnown(block(section, "bash", "pi install"), PI),
@@ -152,15 +169,11 @@ export function readReadme(readme: string): Readme {
     };
 }
 
-/** The tarballs that the manifest names, by package. */
-export const tarballsOf = (manifest: string): Map<string, string> => {
-    const { dependencies, optionalDependencies, overrides } = JSON.parse(manifest) as Record<
-        string,
-        Record<string, string>
-    >;
-    return new Map(
-        Object.entries({ ...dependencies, ...optionalDependencies, ...overrides }).map(
-            ([name, from]) => [name, (TARBALL.exec(from) as RegExpExecArray)[1] as string],
+/** The tarballs that the manifest names. */
+export const tarballsOf = (manifest: string): string[] => [
+    ...new Set(
+        Object.values(given(JSON.parse(manifest))).map(
+            (from) => (TARBALL.exec(from) as RegExpExecArray)[1] as string,
         ),
-    );
-};
+    ),
+];
