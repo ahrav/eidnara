@@ -739,15 +739,19 @@ const FRAGMENT_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-fragment-v1";
 /// The same of the builds before that release, whose ids are looked up and given to no new job.
 const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
 
-/// The id of the record that `source` was refused for the person of the queue `project`. It goes by the message, which the
-/// SHA-256 of its own id names and the id of each part begins with, and by no text: that can be the answer to a transient
-/// result.
-fn record_id(source: &CaptureSource<'_>, project: &str) -> String {
-    let id = source.message_id;
-    let key = match id.split_once(':') {
+/// What names the message that the wire id `id` is of: the SHA-256 of the message's own id, which the id of each part begins
+/// with.
+pub fn message_key(id: &str) -> String {
+    match id.split_once(':') {
         Some((key, at)) if key.len() == 64 && at.parse::<u64>().is_ok() => key.to_owned(),
         _ => format!("{:x}", Sha256::digest(id)),
-    };
+    }
+}
+
+/// The id of the record that `source` was refused for the person of the queue `project`. It goes by the message and by no
+/// text: that can be the answer to a transient result.
+fn record_id(source: &CaptureSource<'_>, project: &str) -> String {
+    let key = message_key(source.message_id);
     let message = CaptureSource {
         project,
         message_id: &key,

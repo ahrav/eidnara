@@ -567,6 +567,17 @@ impl RouteBindings {
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
 
+    /// The holds of the session of `binding` on the routes that name another person than it does, or nobody where it names one.
+    pub(crate) fn holds_of_others(
+        &self,
+        binding: &SessionBinding,
+    ) -> Vec<memory_capture::RouteHold> {
+        let others = self.by_route.values().filter(|route| {
+            route.binding.session == binding.session && route.binding.principal != binding.principal
+        });
+        others.map(|route| Arc::clone(&route.held)).collect()
+    }
+
     /// Drops what each route holds for the queues of `project`.
     pub(crate) fn drop_held_of(&self, project: &str) {
         for route in self.by_route.values() {
@@ -12249,10 +12260,16 @@ impl HandlerCore {
             && !is_passed_through(&pass.response)
             && let Some(taken) = env.after_commit.lock().expect("after-commit mutex").take()
         {
+            // What another person's route held is recorded ahead of what this pass offers.
+            let handed = self.queue_shown_fragments(binding, Some(taken.shown));
             if let Some(checkpoint) = taken.checkpoint {
-                self.spawn_tracked_task(checkpoint.run());
+                self.spawn_tracked_task(async move {
+                    if let Some(handed) = handed {
+                        let _ = handed.await;
+                    }
+                    checkpoint.run().await
+                });
             }
-            self.queue_shown_fragments(binding, Some(taken.shown));
         }
         if pass.response.committed
             && let Some(composed) = pass.froze_composition.take()

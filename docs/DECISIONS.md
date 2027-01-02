@@ -3046,8 +3046,8 @@ serve versions 1 and 2 already.
     none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,
     no capture queue of the project takes the same message of that session again. The record goes by
     the message's id and holds no digest of a text, which can be the answer to a transient result. So an edit of the
-    message and another cut of it are kept out too, in each folder of the session. What waits for its class leaves its
-    record at once (#2582).
+    message and another cut of it are kept out too, in each folder of the session. A fragment that still waits for
+    its class leaves no record (#2582).
   - **A project's own file can take the project out of the memory review and can never put it in.** Of the two files
     only the user's turns the review of stored memories on; a review of a set of facts waits for the record of the one
     who runs the daemon and for neither file. A project's no is a pause: a session review that is under way goes on, and

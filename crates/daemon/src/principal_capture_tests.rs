@@ -1672,14 +1672,13 @@ async fn what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_
         assert_eq!(refused, mismatch, "{case}");
 
         let offered = rig.offer_all(first, &session).await;
-        // The answer names a job for each, and none of the two is a row that she could find.
         assert_eq!(offered["state"], "accepted", "{case}");
         let jobs = offered["jobs"].as_array().unwrap();
-        let has_its_row = |((id, ..), job): (&(&str, &str, &str), &Value)| {
-            *job == rig.stored::<String>(first, id, "job_id")
-        };
-        let has_its_row: Vec<_> = session.iter().zip(jobs).map(has_its_row).collect();
-        assert_eq!(has_its_row, [true, false, false, true], "{case}");
+        for (id, job) in [("m1", jobs.first()), ("m4", jobs.last())] {
+            let stored: String = rig.stored(first, id, "job_id");
+            assert_eq!(job, Some(&json!(stored)), "{case}");
+        }
+        assert!(!rig.queue_rows().concat().contains("Juniper"), "{case}");
         let work = rig.next(first).await;
         assert_eq!(work["state"], "work", "{case}: {work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
@@ -1858,15 +1857,14 @@ async fn what_was_typed_under_his_name_is_not_captured_where_her_mark_alone_hold
         assert_eq!(rig.offer_all(bob, &typed).await, mismatch, "{has_rows}");
         let again = [typed[0], typed[1], ("m4", "user", THURSDAY)];
         let taken = rig.offer_all(ALICE, &again).await;
-        assert_eq!(taken["jobs"].as_array().unwrap().len(), 3, "{taken}");
+        // The answer to him is held on his route, and is refused here in memory alone.
+        assert_eq!(taken["jobs"].as_array().unwrap().len(), 2, "{taken}");
         let hers = has_rows.then(|| format!("m1 {RULE} "));
-        let refused = ["m2", "m3"].map(|id| format!("{id}  refused_for_principal"));
+        let refused = ["m2  refused_for_principal".to_owned()];
         let rows = hers.into_iter().chain(refused);
         let rows = rows.chain([format!("m4 {THURSDAY} ")]);
         let rows: Vec<_> = rows.map(|rest| rig.row(ALICE, &rest)).collect();
-        let mut stored = rig.queue_rows();
-        stored.sort();
-        assert_eq!(stored, rows, "{has_rows}");
+        assert_eq!(rig.queue_rows(), rows, "{has_rows}");
     }
 }
 

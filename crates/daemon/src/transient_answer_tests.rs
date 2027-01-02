@@ -2307,7 +2307,7 @@ async fn what_one_persons_pass_has_shown_is_told_to_no_other_person() {
     let later = [&turn[..], &[("u3", "ask"), ("m9", "say"), ("h9", "say")]].concat();
     pass(&handler, shown_as("pi", &later)).await;
     assert_eq!([7, 10].map(|route| held(&handler, route)), [[""; 0]; 2]);
-    assert_eq!([8, 9].map(|route| held(&handler, route)), [["a3", "m9"]; 2]);
+    assert_eq!([8, 9].map(|route| held(&handler, route)), [[""; 0]; 2]);
     let count = |ids: Vec<String>| ids.iter().filter(|id| *id == "h9").count();
     assert_eq!((count(before), count(queued(&dir))), (0, 1));
     assert_eq!(
@@ -3229,11 +3229,10 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
 }
 
 /// A session of another person's queue goes on under no name, on a route with a transient tool. What the user types is
-/// refused and leaves its record there. The answer to it is held for a pass, and the route ends ahead of one. Its record stands
-/// by then and holds no digest of it, since an answer can be transient: other words of the same message make no second one. It
-/// rejects a hold that leaves no record, and a record by the text.
+/// refused and leaves its record there. The answer to it is held for a pass, and the route ends ahead of one: it leaves
+/// no row. A record for each message of the request, held or not, would keep a digest of an answer that can be transient.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_answer_that_is_held_until_its_route_ends_leaves_a_record_without_a_digest() {
+async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refusal() {
     let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let source = memory_store::memory_capture::CaptureSource {
         project: &format!("{}:made", capture_key(&project)),
@@ -3250,20 +3249,14 @@ async fn an_answer_that_is_held_until_its_route_ends_leaves_a_record_without_a_d
     let mismatch = json!({ "state": "project_mismatch", "accepted": [] });
     assert_eq!(tool_body(refused), mismatch);
     assert_eq!(held(&handler, 7), ["m0"]);
-    let other_words = json!([assistant("m0", "other words")]);
-    assert_eq!(offer_on(&handler, 7, other_words).await, 0);
     handler.unbind_route(test_route(7));
     settled(&handler).await;
-    let mut rows = queued(&dir);
-    rows.sort();
-    assert_eq!(rows, ["m0", "u0", "w0"]);
+    assert_eq!(queued(&dir), ["w0", "u0"]);
     assert_eq!(text_of(&dir, "u0"), "");
-    assert_eq!(text_of(&dir, "m0"), "");
 }
 
 /// What a route of another project holds is not stored where a pass of the session's own project shows it, and the same
-/// fragment on that project's route is. What another person's route holds is released by no pass of the session's own, and has
-/// left its record. The hand-ins
+/// fragment on that project's route is. What another person's route holds is refused so as well, and leaves its record then. The hand-ins
 /// themselves were `accepted` with no job. Fails for a release that asks the lineage rule for no route.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
@@ -3306,7 +3299,7 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     pass(&handler, shown_as("opencode", &shown)).await;
     assert_eq!(
         (queued(&dir), held(&handler, 8)),
-        (vec!["m0".to_owned()], vec!["m0".to_owned()])
+        (vec!["m0".to_owned()], vec![])
     );
     let record = "SELECT project||' '||text||last_error FROM memory_capture_jobs";
     let record: String = store
@@ -3315,13 +3308,13 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
     assert_eq!(record, format!("{her_queue} refused_for_principal"));
 }
 
-/// Bob goes on in alice's session, and his plugin offers the model's answer to him: it is held, and his answer has no job. His
-/// route closes, and alice goes on. Her pass shows the same message, and her plugin offers it with a later one: the later one is
-/// captured and his is not, under a list of his, in a session that has withheld something, and with neither. The record is the
-/// same whatever the text was, so it confirms no guess at a transient answer. So is it of what he typed, which his list can have
-/// his route hold. It is the same for a route that names nobody, which a
-/// pass is open to and her queue is not. Fails for a hold that leaves no record, for one that leaves it by the text, for one
-/// that leaves none of a typed message, and for one that goes by what the process serves.
+/// Bob goes on in alice's session, and his plugin offers the model's answer to him: it is held, his answer has no job, and
+/// nothing of it is written. What her plugin offers of the same message is taken nowhere meanwhile. Her next pass shows it, and
+/// the store refuses it for him then and keeps the record: his route closes, and what she offers again is captured but for
+/// that, under a list of his, in a session that has withheld something, and with neither. So it is of what he typed, which his
+/// list can have his route hold. It is the same for a route that names nobody, which a pass is open to and her queue is not.
+/// Fails for a record of what is still held, for an offer of hers that is taken beside the hold, and for a pass of hers that
+/// leaves his hold as it is, or has its own offers queued ahead of the record.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_the_model_answered_another_person_is_not_captured_once_the_first_goes_on() {
     let typed = format!("{}:0", sha256_hex(b"typed"));
@@ -3374,28 +3367,91 @@ async fn what_the_model_answered_another_person_is_not_captured_once_the_first_g
             );
         }
         assert_eq!(held(&handler, 8), ["m5"]);
+        let of_his = |id: &str| {
+            let mut rows = rows("message_id||' '||text||coalesce(last_error,'')");
+            rows.retain(|row| row.starts_with(id));
+            rows
+        };
+        assert_eq!(of_his("m5"), [""; 0]);
         let typed_as = |text: &str| json!({ "id": typed, "role": "user", "text": text });
         let his = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed_as("his words")] });
         handler.handle_memory_capture(test_route(8), &his).await;
-        handler.unbind_route(test_route(8));
         offer_on(&handler, 7, json!([typed_as("her own words")])).await;
-        let later = [&turn[..], &[("m5", "say"), ("u3", "ask"), ("m6", "say")]].concat();
+        let later = [
+            &turn[..],
+            &[
+                ("typed", "ask"),
+                ("m5", "say"),
+                ("u3", "ask"),
+                ("m6", "say"),
+            ],
+        ]
+        .concat();
         let offers = json!([assistant("m5", "say"), assistant("m6", "say")]);
         offer_on(&handler, 7, offers.clone()).await;
+        assert_eq!(of_his("m5"), [""; 0]);
         pass(&handler, shown_as("pi", &later)).await;
+        assert_eq!(held(&handler, 8), [""; 0]);
+        handler.unbind_route(test_route(8));
         offer_on(&handler, 7, offers).await;
+        offer_on(&handler, 7, json!([typed_as("her own words")])).await;
         settled(&handler).await;
         let case = format!(
             "{his_list:?}, {hers:?}: {:?}",
             rows("message_id||' '||text")
         );
-        let of_his = rows("message_id||text||coalesce(last_error,'')");
-        let of_his: Vec<_> = of_his.iter().filter(|row| row.starts_with("m5")).collect();
-        assert_eq!(of_his, ["m5refused_for_principal"], "{case}");
-        let stored = rows("message_id||' '||text");
-        assert!(stored.contains(&"m6 say".to_owned()), "{case}");
-        assert!(stored.contains(&format!("{typed} ")), "{case}");
+        assert_eq!(of_his("m5"), ["m5 refused_for_principal"], "{case}");
+        assert_eq!(
+            of_his(&typed),
+            [format!("{typed} refused_for_principal")],
+            "{case}"
+        );
+        assert_eq!(of_his("m6"), ["m6 say"], "{case}");
     }
+}
+
+/// Her pass shows that what his route holds is the answer to a transient result of hers: nothing is written of it, and it
+/// stays with his route. So does what it shows durable once the session is his too: his own pass queues that. Fails for a pass
+/// that hands over all that is held, and for one that lets go of what the store would take.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_her_pass_shows_transient_leaves_nothing_of_another_persons_hold() {
+    let (handler, store, dir, project) = bound(Arc::default(), "pi", &[]).await;
+    for (route, tools, person) in [(7, &[VAULT][..], "alice"), (8, &[], "bob")] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(tools));
+        bound.principal = Some(person.to_owned());
+        handler.bind_route(test_route(route), bound);
+    }
+    let turn = [
+        ("u1", "ask"),
+        ("a1", "call vault"),
+        ("r1", "result vault"),
+        ("a2", "say"),
+        ("u2", "ask"),
+    ];
+    pass(&handler, shown_as("pi", &turn[..1])).await;
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("a2", "say")])).await,
+        0
+    );
+    pass(&handler, shown_as("pi", &turn)).await;
+    assert_eq!(held(&handler, 8), ["a2"]);
+    assert!(!queued(&dir).contains(&"a2".to_owned()));
+
+    let his = handler.facade_binding(test_route(8)).unwrap().reader();
+    let mark = memory_store::marked_root(his.root(), his.principal_term().unwrap());
+    let mark = mark.to_str().unwrap().replace('\0', "'||char(0)||'");
+    let mark = format!(
+        "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{mark}',0);"
+    );
+    store.execute_tag_sql_for_test(&mark).unwrap();
+    assert_eq!(
+        offer_on(&handler, 8, json!([assistant("m5", "say")])).await,
+        0
+    );
+    let later = [&turn[..], &[("m5", "say")]].concat();
+    pass(&handler, shown_as("pi", &later)).await;
+    assert_eq!(held(&handler, 8), ["a2", "m5"]);
 }
 
 /// Her deletion answers the same whether or not another person's messages were refused in her session, and takes their
@@ -3415,8 +3471,8 @@ async fn her_deletion_tells_nothing_of_what_was_refused_for_her() {
         pass(&handler, shown_as("pi", &[("u1", "ask")])).await;
         bind(8, "bob");
         if is_refused {
-            let typed = json!({ "id": "his", "role": "user", "text": "his words" });
-            let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("m5", "say"), typed] });
+            let typed = |id: &str| json!({ "id": id, "role": "user", "text": "his words" });
+            let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed("m5"), typed("his")] });
             handler.handle_memory_capture(test_route(8), &offer).await;
         }
         assert_eq!(
@@ -3437,11 +3493,11 @@ async fn her_deletion_tells_nothing_of_what_was_refused_for_her() {
     assert_eq!(answers[0], answers[1]);
 }
 
-/// His route holds as much as it has room for, and an answer more: her plugin offers each of them, and none is captured.
-/// Where the store cannot write the record, his hand-in is refused and nothing is held. Fails for records of what is held
-/// alone, and for an offer that is taken with no record.
+/// His route holds as much as it has room for, and is offered an answer more: the store keeps the record of that one, since it
+/// is held no more, and where it cannot his hand-in is refused. Her plugin offers each of them, and none is captured. Fails
+/// for an answer that goes with no record, and for one that is taken with none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_answer_to_another_person_is_taken_with_its_record_alone() {
+async fn an_answer_to_another_person_that_finds_no_room_leaves_its_record() {
     let (handler, store, dir, project) = bound(Arc::default(), "pi", &[]).await;
     let bind = |route: u16, person: &str| {
         let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
@@ -3452,26 +3508,32 @@ async fn an_answer_to_another_person_is_taken_with_its_record_alone() {
     bind(7, "alice");
     pass(&handler, shown_as("pi", &[("u1", "ask")])).await;
     bind(8, "bob");
+    let ids: Vec<String> = (0..65).map(|at| format!("b{at}")).collect();
+    let all_by = async |route: u16, ids: &[String]| {
+        for offers in ids.chunks(16) {
+            let offers: Vec<_> = offers.iter().map(|id| assistant(id, "say")).collect();
+            offer_on(&handler, route, json!(offers)).await;
+        }
+    };
+    all_by(8, &ids[..64]).await;
+    assert_eq!(
+        queued(&dir).iter().filter(|id| id.starts_with('b')).count(),
+        0
+    );
     let fails = "CREATE TRIGGER fails BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'made'); END;";
     store.execute_tag_sql_for_test(fails).unwrap();
-    let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("b0", "say")] });
+    let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant("b64", "say")] });
     let failed = handler.handle_memory_capture(test_route(8), &offer).await;
     assert_eq!(
         tool_body(failed),
         json!({ "state": "store_failed", "accepted": [] })
     );
-    assert_eq!(held(&handler, 8), [""; 0]);
     store
         .execute_tag_sql_for_test("DROP TRIGGER fails;")
         .unwrap();
-    let ids: Vec<String> = (0..65).map(|at| format!("b{at}")).collect();
-    for route in [8, 7] {
-        for offers in ids.chunks(16) {
-            let offers: Vec<_> = offers.iter().map(|id| assistant(id, "say")).collect();
-            offer_on(&handler, route, json!(offers)).await;
-        }
-    }
-    assert_eq!(held(&handler, 8).len(), 64);
+    all_by(8, &ids[64..]).await;
+    assert_eq!(held(&handler, 8), ids[..64]);
+    all_by(7, &ids).await;
     settled(&handler).await;
     assert_eq!(live_rows(&dir, "b%"), 0);
 }

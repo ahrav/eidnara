@@ -212,16 +212,16 @@ impl Hold {
         held.map(|held| held.message.id.clone()).collect()
     }
 
-    /// The part of `offered` that can be queued now. What is transient is passed over, and what no pass has shown is held.
+    /// The part of `offered` that can be queued now, and what the hold has no room for. What is transient is passed over, and what no pass has shown is held.
     pub(super) fn sort(
         &mut self,
         route: RouteHandle,
         tools: &crate::transient::TransientTools,
         budget: &ByteBudget,
         offered: Vec<Offered>,
-    ) -> Vec<Offered> {
+    ) -> (Vec<Offered>, Vec<Arc<Offered>>) {
         let asks = tools.matches(QUESTION_TOOL);
-        let mut ready = Vec::with_capacity(offered.len());
+        let (mut ready, mut gone) = (Vec::with_capacity(offered.len()), Vec::new());
         for fragment in offered {
             let id = fragment.message.id.as_str();
             if asks && id.starts_with(QUESTION_ANSWER_ID) {
@@ -233,27 +233,39 @@ impl Hold {
             };
             match self.shown.is_transient(id) {
                 Some(true) => {}
-                None if needs_a_pass => self.take(fragment, route, budget),
+                None if needs_a_pass => gone.extend(self.take(fragment, route, budget)),
                 _ => ready.push(fragment),
             }
         }
-        ready
+        (ready, gone)
     }
 
     /// Takes in what a committed pass has shown, and gives what is held and can be queued now.
     fn show(&mut self, shown: &Arc<Shown>) -> Vec<Arc<Offered>> {
         self.shown = Arc::clone(shown);
-        let is_transient = |held: &Arc<Offered>| shown.is_transient(&held.message.id);
-        (self.fragments).retain(|held| is_transient(held) != Some(true));
-        let ready = self.fragments.iter();
-        ready
-            .filter(|held| is_transient(held) == Some(false))
-            .cloned()
-            .collect()
+        (self.fragments).retain(|held| shown.is_transient(&held.message.id) != Some(true));
+        self.durable_by(shown)
     }
 
-    /// Holds `fragment`, in the place of an earlier offer of it. A full hold first gives up what was said before the oldest message of the session's window, which no pass shows any more, and then `fragment` itself.
-    fn take(&mut self, mut fragment: Offered, route: RouteHandle, budget: &ByteBudget) {
+    /// Whether a pass has shown the message to be no transient answer.
+    pub(super) fn has_shown(&self, id: &str) -> bool {
+        self.shown.is_transient(id) == Some(false)
+    }
+
+    /// What is held and `shown` tells to be no transient answer.
+    fn durable_by(&self, shown: &Shown) -> Vec<Arc<Offered>> {
+        let is_durable = |held: &&Arc<Offered>| shown.is_transient(&held.message.id) == Some(false);
+        self.fragments.iter().filter(is_durable).cloned().collect()
+    }
+
+    /// Holds `fragment`, in the place of an earlier offer of it. A full hold first gives up what was said before the oldest message of the session's window, which no pass shows any more, and then `fragment` itself. What it gives up is the answer.
+    fn take(
+        &mut self,
+        mut fragment: Offered,
+        route: RouteHandle,
+        budget: &ByteBudget,
+    ) -> Vec<Arc<Offered>> {
+        let mut gone = Vec::new();
         let is_another = |held: &Arc<Offered>| held.message.id != fragment.message.id;
         let has_room = |fragments: &[Arc<Offered>]| {
             let others = fragments.iter().filter(|held| is_another(held));
@@ -264,11 +276,12 @@ impl Hold {
         };
         if !has_room(&self.fragments) {
             let shown = &self.shown;
-            self.fragments.retain(|held| {
+            let is_old = |held: &mut Arc<Offered>| {
                 let said_at_ms = held.beside.said_at_ms;
-                shown.is_transient(&held.message.id).is_some()
-                    || said_at_ms.is_none_or(|said| Some(said) >= shown.from_ms)
-            });
+                shown.is_transient(&held.message.id).is_none()
+                    && said_at_ms.is_some_and(|said| Some(said) < shown.from_ms)
+            };
+            gone.extend(self.fragments.extract_if(.., is_old));
         }
         let ids = fragment.message.id.len() + fragment.queue.bytes();
         let bytes = fragment.bytes() + ids + std::mem::size_of::<Offered>();
@@ -283,7 +296,9 @@ impl Hold {
                 route.channel,
                 route.epoch
             );
+            gone.push(Arc::new(fragment));
         }
+        gone
     }
 }
 
@@ -296,17 +311,23 @@ impl Queue {
 }
 
 impl HandlerCore {
-    /// Whether something waits for a pass on a route of the session of `binding` that has the same list and person.
+    /// Whether something waits for a pass on a route of the session of `binding` that has the same list and person, or that
+    /// names another person.
     pub(crate) fn holds_a_fragment(&self, binding: &SessionBinding) -> bool {
         let bindings = self.bindings.lock().expect("bindings mutex");
         let holds = bindings.holds_of(binding);
-        holds
-            .iter()
+        (holds.iter().chain(&bindings.holds_of_others(binding)))
             .any(|hold| !lock_hold(hold).fragments.is_empty())
     }
 
     /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
-    pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
+    /// Ahead of that the store is to refuse what another person's route holds of it, and keeps the record: the message is then
+    /// captured under this name no more. That route is told nothing of it, and what the store would take there stays held.
+    pub(crate) fn queue_shown_fragments(
+        &self,
+        binding: &SessionBinding,
+        shown: Option<Shown>,
+    ) -> Option<tokio::task::JoinHandle<()>> {
         let shown = shown.map(Arc::new);
         let session = binding.session.clone();
         let is_on = capture_enabled(binding);
@@ -314,6 +335,15 @@ impl HandlerCore {
         {
             // A route that binds meanwhile waits here, and then begins with what is shown now.
             let bindings = self.bindings.lock().expect("bindings mutex");
+            for hold in bindings.holds_of_others(binding) {
+                let shown = shown.as_ref().filter(|_| is_on);
+                let durable = shown.map(|shown| lock_hold(&hold).durable_by(shown));
+                ready.extend(
+                    durable
+                        .filter(|held| !held.is_empty())
+                        .map(|held| (hold, held)),
+                );
+            }
             for hold in bindings.holds_of(binding) {
                 let mut held = lock_hold(&hold);
                 let shown = shown.clone().unwrap_or_else(|| held.shown());
@@ -327,9 +357,8 @@ impl HandlerCore {
                 }
             }
         }
-        let Some(store) = self.store().filter(|_| !ready.is_empty()) else {
-            return;
-        };
+        let store = self.store().filter(|_| !ready.is_empty())?;
+        let person = binding.reader().principal_term().map(str::to_owned);
         // A drain of these queues waits for the task.
         let pins: Vec<_> = {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
@@ -351,7 +380,7 @@ impl HandlerCore {
         let gate = Arc::clone(&self.capture_commit_gate);
         let routes = Arc::clone(&self.bindings);
         let roots = Arc::clone(&self.transform_session_roots);
-        let _ = self.admission().spawn_blocking(move || {
+        self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
             let ready: Vec<_> = (ready.iter())
@@ -380,7 +409,11 @@ impl HandlerCore {
                 if read_from.is_some() && route.is_err() {
                     continue;
                 }
-                let route = route.ok();
+                let is_own = shown[0].queue.reader.principal_term() == person.as_deref();
+                let mut route = route.ok();
+                if let Some(route) = &mut route {
+                    route.refuses_only = !is_own;
+                }
                 // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
                 let queues = &shown[0].queue.queues;
                 let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));
@@ -400,6 +433,7 @@ impl HandlerCore {
                     let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store, route.as_ref()) {
                             Ok(CaptureEnqueue::Full) => return,
+                            Ok(CaptureEnqueue::Accepted { .. }) => is_own,
                             enqueued => enqueued.is_ok(),
                         },
                         false => true,
@@ -409,6 +443,21 @@ impl HandlerCore {
                     }
                 }
             }
-        });
+        })
+    }
+
+    /// The messages that routes of the session of `binding` hold for another person than it names.
+    pub(super) fn held_for_others(
+        bindings: &Mutex<crate::RouteBindings>,
+        binding: &SessionBinding,
+    ) -> HashSet<String> {
+        let others = bindings
+            .lock()
+            .expect("bindings mutex")
+            .holds_of_others(binding);
+        let held = others
+            .iter()
+            .flat_map(|hold| lock_hold(hold).fragments.clone());
+        held.map(|held| message_key(&held.message.id)).collect()
     }
 }

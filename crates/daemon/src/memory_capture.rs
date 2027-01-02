@@ -54,7 +54,7 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureRoute, CaptureSource,
-    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, queue_project,
+    GIVEN_UP_ERRORS, QueuedMessages, ToldGivenUp, message_key, queue_project,
 };
 use memory_store::{MemoryStore, MemoryStoreError, RouteLineage};
 use serde_json::{Value, json};
@@ -2977,7 +2977,7 @@ impl HandlerCore {
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
             && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
-        let budget = self.hold_budget.clone();
+        let (budget, routes) = (self.hold_budget.clone(), Arc::clone(&self.bindings));
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
         // comes between two messages of a batch, and behind one what was said ahead of it is not stored.
         //
@@ -3045,20 +3045,25 @@ impl HandlerCore {
             let Ok(mut route) = route else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
+            // What waits for a pass on another person's route is that person's until a pass has shown it, and is refused here
+            // in memory alone. What a pass of this person has shown ahead of that is this person's.
+            let theirs = Self::held_for_others(&routes, &binding);
+            offered.retain(|offered| {
+                let id = &offered.message.id;
+                !theirs.contains(&message_key(id)) || lock_hold(&hold).has_shown(id)
+            });
             if withholds {
-                // No pass of a route that the session refuses releases what is held, so the store keeps its record ahead of
-                // that, also of what finds no room. With no record the offer is not taken.
+                offered.retain_mut(|offered| offered.cut_given_files(&tools));
+                let (ready, gone) = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+                offered = ready;
+                // What finds no room is held no more, so the store keeps its record where it refuses it.
                 route.refuses_only = true;
-                let mut asked = offered
-                    .iter()
-                    .map(|offered| offered.enqueue(&store, Some(&route)));
-                if asked.any(|asked| asked.is_err()) {
+                let mut gone = gone.iter().map(|gone| gone.enqueue(&store, Some(&route)));
+                if gone.any(|gone| gone.is_err()) {
                     return respond(json!({"state":"store_failed","accepted":[]}));
                 }
-                drop(asked);
+                drop(gone);
                 route.refuses_only = false;
-                offered.retain_mut(|offered| offered.cut_given_files(&tools));
-                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
