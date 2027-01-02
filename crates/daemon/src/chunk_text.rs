@@ -720,16 +720,21 @@ fn is_user_written(text: &str) -> bool {
 /// at once.
 const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 
+/// A part of a message's presented text and, for a typed one, its native text and where in that the typed bytes stand.
+pub(crate) type Part<T> = (String, Option<(T, std::ops::Range<usize>)>);
+
 /// The byte ranges the user's words take in the text the chunk builder presents for a message:
 /// the parts joined by `" / "`, each as `escape_native` leaves it. A part is its text and, for
-/// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and the
-/// count of bytes at its start that were typed: the whole text, or the typed line where an adapter
-/// marks the block, which is judged as if nothing stood behind it. A message with another role
+/// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and where in
+/// it the typed bytes stand: the whole text, or its start as far as the typed line where an adapter
+/// marks the block, which is judged as if nothing stood behind it. They begin behind a file that Pi
+/// puts ahead of them where the presented text has a mark in the file, which `native` lacks: the
+/// native text is then laid along the end of the part, where the two are the same. A message with another role
 /// than `user`, or with a reserved id, has no such range. The id is read so of every harness: in doubt a text has none.
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,
-    parts: &[(String, Option<(impl AsRef<str>, usize)>)],
+    parts: &[Part<impl AsRef<str>>],
 ) -> Vec<std::ops::Range<usize>> {
     if role != "user" || crate::codec::pi::is_reserved_id(mid) {
         return Vec::new();
@@ -738,11 +743,13 @@ pub(crate) fn user_text_ranges(
     let mut start = 0;
     for (text, source) in parts {
         let escaped = crate::history_summarizer_chunk::escape_native(text);
-        let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
+        let shown = escaped.as_deref().unwrap_or(text);
+        let end = start + shown.len();
         // Typed whole, the part's text is this block already cleaned and normalized.
-        if let Some((native, typed_bytes)) = source
+        if let Some((native, typed)) = source
             .as_ref()
-            .map(|(native, bytes)| (native.as_ref(), *bytes))
+            .map(|(native, typed)| (native.as_ref(), typed.clone()))
+            && let typed_bytes = typed.end
             && typed_bytes <= MAX_USER_PROSE_BYTES
             && (if typed_bytes == native.len() {
                 is_user_written(text)
@@ -752,14 +759,19 @@ pub(crate) fn user_text_ranges(
                 )))
             })
         {
-            ranges.extend(presented_prose(native, typed_bytes, start..end));
+            let plain = normalize_text(&clean_user_text_cow(native));
+            let plain = crate::history_summarizer_chunk::escape_native(&plain).unwrap_or(plain);
+            if typed.start > 0 || plain == shown {
+                let from = end.saturating_sub(plain.len());
+                ranges.extend(presented_prose(native, typed, from..end));
+            }
         }
         start = end + " / ".len();
     }
     ranges
 }
 
-/// Where the user's prose in the first `typed_bytes` of `native`
+/// Where the user's prose in the `typed` bytes of `native`, read from its first byte on
 /// ([`crate::memory_capture::Prose::user_prose`]) stands in `part`, the presented bytes that
 /// [`clean_user_text`], [`normalize_text`] and the marker escape leave of `native`. One pass drops
 /// what they drop, a marker as it stands once the reminders are out. What a plugin's notice holds is counted and in no
@@ -767,13 +779,13 @@ pub(crate) fn user_text_ranges(
 /// Were its count of the bytes another than theirs, the text would have no range.
 fn presented_prose(
     native: &str,
-    typed_bytes: usize,
+    typed: std::ops::Range<usize>,
     part: std::ops::Range<usize>,
 ) -> Vec<std::ops::Range<usize>> {
     use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_ESCAPE, ALIAS_OPEN};
-    let prose = crate::memory_capture::Prose::of(&native[..typed_bytes]);
+    let prose = crate::memory_capture::Prose::of(&native[..typed.end]);
     let mut prose = prose.user_prose().peekable();
-    let mut notices = injected_notice_ranges(&native[..typed_bytes])
+    let mut notices = injected_notice_ranges(&native[..typed.end])
         .into_iter()
         .peekable();
     let mut reminders = reminder_ranges(native).into_iter().peekable();
@@ -808,7 +820,7 @@ fn presented_prose(
         while prose.next_if(|&(_, last)| last <= at).is_some() {}
         while notices.next_if(|notice| notice.end <= at).is_some() {}
         let is_noticed = notices.peek().is_some_and(|notice| notice.start <= at);
-        if !is_noticed && prose.peek().is_some_and(|&(first, _)| first <= at) {
+        if !is_noticed && at >= typed.start && prose.peek().is_some_and(|&(first, _)| first <= at) {
             match ranges.last_mut().filter(|range| range.end == before) {
                 Some(range) => range.end = end,
                 None => ranges.push(start..end),
@@ -998,7 +1010,7 @@ mod tests {
         let text = normalize_text(&clean_user_text(native));
         let presented = escape_native(&text).unwrap_or_else(|| text.clone());
         let presented = format!("file / {presented}");
-        let part = (text, Some((native, native.len())));
+        let part = (text, Some((native, 0..native.len())));
         user_text_ranges("user", "m", &[("file".into(), None), part])
             .into_iter()
             .map(|range| presented[range].to_owned())
@@ -1178,12 +1190,20 @@ mod tests {
         let native = "lift\n<n>\nlift\n</n>\nlift";
         let part = (
             "lift <n> lift </n> lift".to_owned(),
-            Some((native, native.len())),
+            Some((native, 0..native.len())),
         );
         assert_eq!(user_text_ranges("user", "m", &[part]), [0..4, 19..23]);
         // A presented text of another length than the pass counts has no range.
-        let part = ("lift it".to_owned(), Some(("lift", 4)));
-        assert!(user_text_ranges("user", "m", &[part]).is_empty());
+        // Nor has one that ends as its native text does, as the size that stands for a withheld answer can.
+        let as_long = "x".repeat(24) + "27]";
+        for (shown, native) in [
+            ("lift it", "lift"),
+            ("[answer withheld; bytes=2]", "2]"),
+            ("[answer withheld; bytes=27]", &as_long),
+        ] {
+            let part = (shown.to_owned(), Some((native, 0..native.len())));
+            assert!(user_text_ranges("user", "m", &[part]).is_empty());
+        }
     }
 
     /// Behind a typed line the count of the presented bytes goes on over all the cleaning drops and
@@ -1207,7 +1227,7 @@ mod tests {
         ] {
             let native = format!("{typed}{behind}");
             let text = normalize_text(&clean_user_text(&native));
-            let part = (text, Some((&*native, typed.len())));
+            let part = (text, Some((&*native, 0..typed.len())));
             assert_eq!(
                 user_text_ranges("user", "m", &[part]),
                 vec![expected],
@@ -1228,10 +1248,10 @@ mod tests {
         assert!(user_words(&lift(1024 * 1024 + 1)).is_empty());
         assert_eq!(parses() - before, 1);
         let over = lift(1024 * 1024 + 1);
-        let part = ("Lift it.".to_owned(), Some((&*over, "Lift it.".len())));
+        let part = ("Lift it.".to_owned(), Some((&*over, 0.."Lift it.".len())));
         assert_eq!(user_text_ranges("user", "m", &[part]), vec![0..8]);
         let (long, parsed) = (lift(1024 * 1024 + 2), parses());
-        let part = ("Lift it.".to_owned(), Some((&*long, 1024 * 1024 + 1)));
+        let part = ("Lift it.".to_owned(), Some((&*long, 0..1024 * 1024 + 1)));
         assert!(user_text_ranges("user", "m", &[part]).is_empty());
         assert_eq!(parses(), parsed);
     }
