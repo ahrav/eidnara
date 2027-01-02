@@ -70,7 +70,7 @@ async fn refused_as(
     let request = request.to_string().into_bytes();
     let answer = client.request(route, request, Default::default()).await;
     client.close().await.expect("the connection closes");
-    answer.err().expect("no answer").code().to_owned()
+    answer.expect_err("no answer").code().to_owned()
 }
 
 /// The file of a workspace with two persons' memories goes into an empty data root with both named, and there each of them
