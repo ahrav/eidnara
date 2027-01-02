@@ -12809,8 +12809,15 @@ impl HandlerCore {
         }
         diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
-        let scope_id = env.binding.kernel_project.scope_id();
-        response.taken_back_project = Some(kernel::taken_back_entry(&scope_id));
+        // Only an answer with a composed block names the project: a host needs the name to tell whether that block holds.
+        let composed = response.project_memory.as_ref();
+        if composed
+            .and_then(memory_store::ProjectMemoryComposition::revision)
+            .is_some()
+        {
+            let scope_id = env.binding.kernel_project.scope_id();
+            response.taken_back_project = Some(kernel::taken_back_entry(&scope_id));
+        }
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
         };

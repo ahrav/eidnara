@@ -110,6 +110,8 @@ pub(super) async fn pass_on(handler: &Handler, route: RouteHandle, request: Valu
     fields.remove("timings");
     fields.remove("output_revision");
     fields.remove("previous_output_revision");
+    // Each handler has a project of its own, which the answer names where it has a block.
+    fields.remove("taken_back_project");
     response
 }
 
@@ -1526,7 +1528,14 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
             panic!("unexpected outcome {outcome:?}");
         };
         let mut response: Value = serde_json::from_slice(&bytes).unwrap();
-        for field in ["timings", "output_revision", "previous_output_revision"] {
+        // Each handler has a project of its own, which the answer names.
+        let own = [
+            "timings",
+            "output_revision",
+            "previous_output_revision",
+            "taken_back_project",
+        ];
+        for field in own {
             response.as_object_mut().unwrap().remove(field);
         }
         responses.push(response);

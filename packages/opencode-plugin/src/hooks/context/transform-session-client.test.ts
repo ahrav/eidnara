@@ -2973,6 +2973,32 @@ describe("a request that would pass the model's limit", () => {
             }
         });
 
+        // Rejects a word that the project's memory went, where the form held none to lose.
+        it("says nothing of the memory where the last form held none and no list can be read", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+            const read: Partial<TransformPassSource> = {
+                textAhead: (value) => {
+                    const { id, text } = value as { id: string; text: string };
+                    return id === "eidnara:synthetic:memory" ? text : undefined;
+                },
+                withTextAhead: (value, text) => ({ ...(value as object), text }),
+            };
+            const host = japanese(COUNTED);
+            const request = gated(host, [HISTORY, busy]);
+            expect((await request()).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            listed.now = undefined;
+            const { outcome } = await request(read).finally(() => {
+                listed.now = NOTHING_TAKEN_BACK;
+            });
+            expect(outcome).toEqual({ kind: "declined", servedLastApplied: true });
+            expect(host.published.at(-1)?.[0]).toEqual({
+                id: "eidnara:synthetic:memory",
+                text: HISTORY,
+            });
+        });
+
         // Rejects a count that is left alone once a session has folds. By the charge both requests are over the limit.
         it("keeps the count in a session with summaries, where the request before is on record", async () => {
             for (const [tokens, total] of [

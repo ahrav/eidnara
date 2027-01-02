@@ -2395,7 +2395,9 @@ export function createTransformSessionClient(
                 if (judged) noteServed(judged, applied.boundary);
                 const endId = source.requestTokensAt ? source.idOf(members.at(-1)) : undefined;
                 if (endId !== undefined) servedAs = { endId, bytes: textBytesOf(served) };
-                isLastCut = cut;
+                // A form that held no block lost none to the list, whatever that tells.
+                const hadBlock = textsAhead(applied.values.slice(0, prefix)).some(endsInMemory);
+                isLastCut = cut === "ruled" || hadBlock ? cut : undefined;
                 return true;
             } catch (error) {
                 sessionLog.debug(sessionId, "rust transform fail-open reuse declined:", error);

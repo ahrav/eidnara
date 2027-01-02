@@ -1947,7 +1947,7 @@ pub struct TransformResponse {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub project_memory_epoch: Option<String>,
     /// The entry under which the Kernel's list of taken-back objects names the project of the route (`kernel::taken_back_entry`
-    /// of its scope id), on a settled pass: a host that serves this answer once more goes by it.
+    /// of its scope id), on a settled pass with a composed block: a host that serves this answer once more goes by it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub taken_back_project: Option<String>,
     /// The module omits `descent_edge_id` on ordinary, subagent, defer-only protocol-error, and pending-build-skew responses.
