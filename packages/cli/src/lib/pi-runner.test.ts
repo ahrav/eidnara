@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
+import { lockedHarnessClosures, unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { mountNotTold, mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import npmPackage from "../../../../release/pi-runner/package.json";
@@ -61,6 +61,27 @@ function lay(path: string, text: string): string {
     writeFileSync(file, text);
     return file;
 }
+
+// Rejects a list of releases that is taken once, at the import, where the first look at the C library failed.
+it("knows its platform and the pinned releases again once the machine names its glibc", () => {
+    const code = `
+        Object.defineProperty(process, "platform", { value: "linux" });
+        Object.defineProperty(process, "arch", { value: "x64" });
+        process.report.getReport = () => { throw new Error("no report at this moment"); };
+        const { fetchedPi, isRunnersPlatform } = await import("./pi-runner");
+        const told = () => [isRunnersPlatform(), fetchedPi(".", undefined, () => [])];
+        const first = told();
+        process.report.getReport = () => ({ header: { glibcVersionRuntime: "2.34" } });
+        console.log(JSON.stringify([first, told()]));`;
+    const ran = spawnSync(process.execPath, ["-e", code], {
+        cwd: import.meta.dir,
+        encoding: "utf8",
+    });
+    expect(JSON.parse(ran.stdout || ran.stderr)).toEqual([
+        [false, "torn"],
+        [true, PI.version],
+    ]);
+});
 
 describe("the lock that npm gets", () => {
     it("names the newest pinned Pi and its Node.js at their places, each with its digest and none with an address", () => {
@@ -513,7 +534,8 @@ describe.if(process.platform === "linux" && process.arch === "x64")("whether a P
     });
 
     it("takes the daemon's own copy of the newest release where each file of it is whole", () => {
-        const copy = `eidnara/harness-closures/${newest.closure.sha256}/files`;
+        const pinned = lockedHarnessClosures("pi").find(({ version }) => version === NEWEST);
+        const copy = `eidnara/harness-closures/${pinned?.manifest_sha256}/files`;
         for (const [path, text] of [
             [source_path, `#!${node}\n`],
             ["node", program(PINNED_NODE)],

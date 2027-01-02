@@ -26,7 +26,8 @@ jobs:
           set -euo pipefail
           lock=release/production-inputs.lock.json
           rows=$(jq -r '
-            .inputs | to_entries[] | .key as $key | .value |
+            (.inputs, .platforms[].inputs) | to_entries[] |
+            .key as $key | .value |
             select(.source | startswith("repo:") | not) |
             if (.source | startswith("https://") | not) then
               error("\($key): source is neither https nor repo")

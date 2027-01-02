@@ -28,6 +28,7 @@ import {
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -2028,7 +2029,7 @@ describe("doctor OpenCode read-only checks", () => {
         const copy = join(
             managedSubtreePath(process.env.XDG_DATA_HOME ?? ""),
             "harness-closures",
-            productionInputs.harnesses.opencode.closure.sha256,
+            lockedHarnessClosures("opencode")[0]?.manifest_sha256 ?? "",
         );
         // A directory alone is what a copy that broke off leaves.
         mkdirSync(copy, { recursive: true });

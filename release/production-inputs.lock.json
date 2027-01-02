@@ -44,12 +44,6 @@
             "source_path": "opencode.exe"
           }
         },
-        "manifest_path": "release/harness-closures/opencode-linux-x64-1.19.6.json",
-        "platforms": [
-          "linux-x64-gnu"
-        ],
-        "qualified": true,
-        "sha256": "e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390",
         "source_roots": [
           "runtime"
         ]
@@ -77,12 +71,6 @@
                 "source_path": "node"
               }
             },
-            "manifest_path": "release/harness-closures/pi-linux-x64-1.11.0-node-24.24.0.json",
-            "platforms": [
-              "linux-x64-gnu"
-            ],
-            "qualified": true,
-            "sha256": "e7863d2655eec9c876afb9a67e9f99c272df71f5217d3440c15ed30976775a29",
             "source_roots": [
               "pi-install",
               "runtime"
@@ -108,12 +96,6 @@
                 "source_path": "node"
               }
             },
-            "manifest_path": "release/harness-closures/pi-linux-x64-1.12.0-node-24.24.0.json",
-            "platforms": [
-              "linux-x64-gnu"
-            ],
-            "qualified": true,
-            "sha256": "216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555",
             "source_roots": [
               "pi-install",
               "runtime"
@@ -139,12 +121,6 @@
             "source_path": "node"
           }
         },
-        "manifest_path": "release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json",
-        "platforms": [
-          "linux-x64-gnu"
-        ],
-        "qualified": true,
-        "sha256": "285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72",
         "source_roots": [
           "pi-install",
           "runtime"
@@ -207,24 +183,6 @@
       "size_bytes": 596392315,
       "source": "https://huggingface.co/Alibaba-NLP/gte-modernbert-base/resolve/e7f32e3c00f91d699e8c43b53106206bcc72bb22/onnx/model.onnx"
     },
-    "ort_runtime": {
-      "archive": {
-        "member": "onnxruntime-linux-x64-1.24.2/lib/libonnxruntime.so.1.24.2",
-        "sha256": "43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6",
-        "size_bytes": 8123282
-      },
-      "license": {
-        "approved_by": "host SPDX allowlist",
-        "redistribution_approved": true,
-        "spdx": "MIT"
-      },
-      "payload_path": "payload/ort/libonnxruntime.so",
-      "provenance": "lib/libonnxruntime.so.1.24.2 extracted from Microsoft ONNX Runtime v1.24.2 official CPU linux-x64 release archive SHA-256 43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6, first published at https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/onnxruntime-linux-x64-1.24.2.tgz and fetched from the project's byte-identical mirror of that archive",
-      "qualified": true,
-      "sha256": "ffc84d48e845cf0b562ba4ea5ca32aaafc0d4069019fef4f63095b307d0270ad",
-      "size_bytes": 22065056,
-      "source": "https://github.com/ahrav/eidnara/releases/download/host-inputs-1/onnxruntime-linux-x64-1.24.2.tgz"
-    },
     "special_tokens_map": {
       "license": {
         "approved_by": "host SPDX allowlist",
@@ -274,26 +232,65 @@
   "mode": "production",
   "model_lane": {
     "execution_provider": "cpu",
-    "id": "gte-modernbert-base-f32",
-    "platforms": [
-      "linux-x64-gnu"
-    ]
+    "id": "gte-modernbert-base-f32"
   },
   "oracle": {
     "qualified": false,
     "reason": "offline semantic-oracle evidence not yet recorded against real locked ORT/model bytes"
   },
-  "package_size_limits_bytes": {
-    "@eidnara/host-linux-x64-gnu": {
-      "compressed_max": 471859200,
-      "unpacked_max": 943718400
-    }
-  },
-  "platform_floors": {
+  "platforms": {
     "linux-x64-gnu": {
-      "glibc_min": "2.28",
-      "kernel_min": "4.18",
-      "procfs_self_fd_exec": true
+      "closures": {
+        "opencode": {
+          "1.19.6": {
+            "manifest_path": "release/harness-closures/opencode-linux-x64-1.19.6.json",
+            "qualified": true,
+            "sha256": "e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390"
+          }
+        },
+        "pi": {
+          "1.10.0": {
+            "manifest_path": "release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json",
+            "qualified": true,
+            "sha256": "285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72"
+          },
+          "1.11.0": {
+            "manifest_path": "release/harness-closures/pi-linux-x64-1.11.0-node-24.24.0.json",
+            "qualified": true,
+            "sha256": "e7863d2655eec9c876afb9a67e9f99c272df71f5217d3440c15ed30976775a29"
+          },
+          "1.12.0": {
+            "manifest_path": "release/harness-closures/pi-linux-x64-1.12.0-node-24.24.0.json",
+            "qualified": true,
+            "sha256": "216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555"
+          }
+        }
+      },
+      "inputs": {
+        "ort_runtime": {
+          "archive": {
+            "member": "onnxruntime-linux-x64-1.24.2/lib/libonnxruntime.so.1.24.2",
+            "sha256": "43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6",
+            "size_bytes": 8123282
+          },
+          "license": {
+            "approved_by": "host SPDX allowlist",
+            "redistribution_approved": true,
+            "spdx": "MIT"
+          },
+          "payload_path": "payload/ort/libonnxruntime.so",
+          "provenance": "lib/libonnxruntime.so.1.24.2 extracted from Microsoft ONNX Runtime v1.24.2 official CPU linux-x64 release archive SHA-256 43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6, first published at https://github.com/microsoft/onnxruntime/releases/download/v1.24.2/onnxruntime-linux-x64-1.24.2.tgz and fetched from the project's byte-identical mirror of that archive",
+          "qualified": true,
+          "sha256": "ffc84d48e845cf0b562ba4ea5ca32aaafc0d4069019fef4f63095b307d0270ad",
+          "size_bytes": 22065056,
+          "source": "https://github.com/ahrav/eidnara/releases/download/host-inputs-1/onnxruntime-linux-x64-1.24.2.tgz"
+        }
+      },
+      "node_package": "node-linux-x64",
+      "package_size_limits_bytes": {
+        "compressed_max": 471859200,
+        "unpacked_max": 943718400
+      }
     }
   },
   "production_qualified": false,
@@ -301,7 +298,7 @@
     "id": "eidnara-host-release",
     "version": "0.1.0"
   },
-  "release_contract_sha256": "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea",
+  "release_contract_sha256": "d18901cf8f5978fe47294cb98af6cab0e55dd715ef67bf448165fb65cad25e0d",
   "rust_runtime": {
     "fastembed": "6.0.0",
     "ort": "2.0.0-rc.13",
@@ -323,7 +320,7 @@
       "disable-linking"
     ]
   },
-  "schema": "eidnara.host-production-inputs-lock/v1",
+  "schema": "eidnara.host-production-inputs-lock/v2",
   "unqualified": [
     "oracle: offline semantic-oracle evidence not yet recorded against real locked ORT/model bytes"
   ]

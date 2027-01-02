@@ -756,13 +756,14 @@ impl fmt::Debug for LeaseError {
     }
 }
 
-/// A tiny pool over an anonymous mapping, so Miri witnesses run without a memfd. Nothing is
-/// parked on the capacity doorbell, so no token is ever sent.
+/// The producer's and the consumer's backing of one tiny pool over an anonymous mapping, with
+/// their doorbells connected, so Miri witnesses run both ends without a memfd.
 #[cfg(test)]
-pub(crate) fn retained_fixture() -> Arc<Retained> {
+pub(crate) fn retained_pair() -> [Arc<Retained>; 2] {
     use crate::backend::retained::{Mapping, initialize_mapping};
     use crate::descriptor::Incarnation;
     use crate::pool::{ClassSpec, MappingLayout, PoolGeometry};
+    use std::os::unix::net::UnixStream;
 
     let geometry = PoolGeometry::new(
         2,
@@ -779,22 +780,34 @@ pub(crate) fn retained_fixture() -> Arc<Retained> {
     )
     .unwrap();
     let layout = MappingLayout::new(&geometry, 4096).unwrap();
-    let mapping = Mapping::anonymous(layout.total).unwrap();
+    let [producer, consumer] = Mapping::anonymous_pair(layout.total).unwrap();
     let incarnation = Incarnation::from_bytes([7; 16]);
-    initialize_mapping(&mapping, &layout, &geometry, incarnation, 3).unwrap();
-    let (data, _data_peer) = std::os::unix::net::UnixStream::pair().unwrap();
-    let (capacity, _capacity_peer) = std::os::unix::net::UnixStream::pair().unwrap();
-    // The peer ends are dropped so no reader exists; `send` is never reached because `parked`
-    // stays zero in these tests.
-    Arc::new(Retained::new(
-        mapping,
-        layout,
-        geometry,
-        incarnation,
-        3,
-        data,
-        capacity,
-    ))
+    initialize_mapping(&producer, &layout, &geometry, incarnation, 3).unwrap();
+    let data = UnixStream::pair().unwrap();
+    let capacity = UnixStream::pair().unwrap();
+    [
+        (producer, data.0, capacity.0),
+        (consumer, data.1, capacity.1),
+    ]
+    .map(|(mapping, data, capacity)| {
+        Arc::new(Retained::new(
+            mapping,
+            layout,
+            geometry,
+            incarnation,
+            3,
+            data,
+            capacity,
+        ))
+    })
+}
+
+/// One end of [`retained_pair`] whose peer is gone. Nothing is parked on the capacity
+/// doorbell, so no token is ever sent.
+#[cfg(test)]
+pub(crate) fn retained_fixture() -> Arc<Retained> {
+    let [retained, _peer] = retained_pair();
+    retained
 }
 
 #[cfg(test)]

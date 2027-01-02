@@ -22,20 +22,20 @@ import {
     workspaceExampleBinary,
 } from "../packages/e2e-tests/src/rust-runner/daemon-examples";
 import { othersCanRename } from "../packages/opencode-plugin/src/shared/safe-ancestor";
-import { canonicalJson } from "./build-host-payload";
+import { canonicalJson, ORT_LIBRARY } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
+import { OWN_PLATFORM, packageDir, PLATFORMS } from "./platform-table";
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = "0.1.0";
-const PAYLOAD_PACKAGE = "@eidnara/host-linux-x64-gnu";
+const PAYLOAD_PACKAGE = OWN_PLATFORM.package;
 const PACKAGE_DIRS: Record<string, string> = {
     "@eidnara/shm-native": "packages/shm-native",
     "@eidnara/opencode": "packages/opencode-plugin",
     "@eidnara/pi": "packages/pi-plugin",
     "@eidnara/cli": "packages/cli",
-    [PAYLOAD_PACKAGE]: "packages/host-linux-x64-gnu",
+    [PAYLOAD_PACKAGE]: packageDir(OWN_PLATFORM),
 };
-const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
 const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
 const LOCKED_INPUTS = lockedInputs(rootDir);
 const PAYLOAD_FILES = [
@@ -63,6 +63,7 @@ const LANE_BUDGET_MS = CERTIFICATION_BUDGET_MS + LANE_OBSERVATION_LAG_MS;
 const LANE_SETTLE_TIMEOUT_MS = 2 * LANE_BUDGET_MS;
 /** Packages an operator installs directly. */
 const PARENT_PACKAGES = ["@eidnara/opencode", "@eidnara/pi", "@eidnara/cli"];
+const PAYLOAD_PACKAGES = PLATFORMS.filter((row) => row.named_by_packages).map((row) => row.package);
 /** The `@eidnara/*` edges each packed manifest must declare, all pinned to VERSION. */
 const LEAF_EDGES: Record<
     string,
@@ -70,19 +71,19 @@ const LEAF_EDGES: Record<
 > = {
     "@eidnara/opencode": {
         dependencies: ["@eidnara/shm-native"],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
     "@eidnara/pi": {
         dependencies: ["@eidnara/shm-native"],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
     "@eidnara/cli": {
         dependencies: ["@eidnara/shm-native"],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
     "@eidnara/shm-native": {
         dependencies: [],
-        optionalDependencies: [PAYLOAD_PACKAGE],
+        optionalDependencies: PAYLOAD_PACKAGES,
     },
 };
 const PAYLOAD_TARBALL = [
@@ -94,15 +95,13 @@ const PAYLOAD_TARBALL = [
 ]
     .map((path) => `package/${path}`)
     .sort();
-const { pi } = JSON.parse(
+const LOCKED_PLATFORMS: Record<string, { closures: { pi: Record<string, { manifest_path: string }> } }> = JSON.parse(
     readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
-).harnesses as {
-    pi: { closure: { manifest_path: string }; also_qualified?: { closure: { manifest_path: string } }[] };
-};
+).platforms;
 /** The files of each pinned Pi, which setup and doctor of the CLI compare a Pi with. */
-const PI_MANIFESTS = [pi, ...(pi.also_qualified ?? [])].map(
-    ({ closure }) => `package/dist/${basename(closure.manifest_path)}`,
-);
+const PI_MANIFESTS = Object.values(LOCKED_PLATFORMS)
+    .flatMap(({ closures }) => Object.values(closures.pi))
+    .map(({ manifest_path }) => `package/dist/${basename(manifest_path)}`);
 const TEST_FILE = /\.test\./;
 type Pattern = string | RegExp;
 interface TarballRule {

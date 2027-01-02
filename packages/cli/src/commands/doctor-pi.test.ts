@@ -28,6 +28,7 @@ import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
@@ -2439,8 +2440,9 @@ describe("Pi doctor", () => {
         expect(torn.output.includes(toSetup)).toBe(onX64);
 
         // A copy from before goes by its name, and the daemon looks at it.
-        const [oldest = productionInputs.harnesses.pi] = [productionInputs.harnesses.pi];
-        const copy = join(managedSubtreePath(data), "harness-closures", oldest.closure.sha256);
+        const [oldest] = lockedHarnessClosures("pi");
+        if (oldest === undefined) throw new Error("the lock names no Pi");
+        const copy = join(managedSubtreePath(data), "harness-closures", oldest.manifest_sha256);
         mkdirSync(copy, { recursive: true });
         writeFileSync(join(copy, "manifest.json"), "{}");
         fetched = undefined;

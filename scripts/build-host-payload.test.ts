@@ -117,8 +117,10 @@ async function fixtureRoot(dir: string): Promise<string> {
     const lockPath = join(dir, "release/production-inputs.lock.json");
     const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
         inputs: Record<string, Record<string, unknown>>;
+        platforms: Record<string, { inputs: Record<string, Record<string, unknown>> }>;
     };
-    for (const [key, input] of Object.entries(lock.inputs)) {
+    const own = Object.values(lock.platforms).flatMap(({ inputs }) => Object.entries(inputs));
+    for (const [key, input] of [...Object.entries(lock.inputs), ...own]) {
         const bytes = Buffer.from(`fixture ${key}\n`);
         writeFileSync(join(dir, "fixture-inputs", key), bytes);
         input.sha256 = sha256(bytes);
@@ -391,6 +393,33 @@ describe("build-host-payload", () => {
             }),
         ).rejects.toThrow(/unsafe payload path/);
         expect(() => verifyPayloadDir(built.outDir, built.manifest)).not.toThrow();
+    });
+
+    test("a platform with certified embeddings is refused without its ONNX Runtime", () => {
+        const { shadow } = shadowRoot("shadow-no-runtime");
+        expect(() => loadReleaseContext(shadow)).not.toThrow();
+        const lockPath = join(shadow, "release/production-inputs.lock.json");
+        const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+        const own = lock.platforms[PAYLOAD_TARGET.target];
+        const elsewhere = { ort_runtime: { ...own.inputs.ort_runtime, payload_path: "payload/ort/renamed.so" } };
+        for (const inputs of [{}, elsewhere]) {
+            own.inputs = inputs;
+            writeFileSync(lockPath, JSON.stringify(lock));
+            expect(() => loadReleaseContext(shadow)).toThrow(
+                /has certified_cpu embeddings and no payload\/ort\/libonnxruntime.so/,
+            );
+        }
+        const daemon = readFileSync(join(rootDir, "crates/host-runtime/src/generation.rs"), "utf8");
+        expect(daemon).toContain('const DEFERRED_ORT: &str = "payload/ort/libonnxruntime.so";');
+    });
+
+    test("a payload package that the contract does not list is refused", () => {
+        const { shadow } = shadowRoot("shadow-unlisted");
+        const path = join(shadow, "release/host-release.json");
+        const contract = JSON.parse(readFileSync(path, "utf8"));
+        contract.packages.payloads = [];
+        writeFileSync(path, JSON.stringify(contract));
+        expect(() => loadReleaseContext(shadow)).toThrow(/packages.payloads must include @eidnara\/host-/);
     });
 
     test("debug-profile addon is refused", async () => {

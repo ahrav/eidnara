@@ -22,6 +22,7 @@ import {
     lockedInputs,
     verifiedCacheEntry,
 } from "./host-inputs";
+import { hostPlatform, OWN_PLATFORM, packageDir, type Platform, PLATFORMS } from "./platform-table";
 
 function fail(message: string): never {
     throw new Error(`eidnara-host payload: ${message}`);
@@ -29,6 +30,8 @@ function fail(message: string): never {
 
 export const LAUNCHER_PATH = "payload/bin/eidnara-host";
 export const ADDON_PATH = "payload/native/shm_native.node";
+/** Where the daemon loads ONNX Runtime from: `DEFERRED_ORT` in `crates/host-runtime/src/generation.rs`. */
+export const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
 export const MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
 
 const RELEASE_CONTRACT_PATH = "release/host-release.json";
@@ -45,16 +48,8 @@ const FORBIDDEN_PACKAGE_FIELDS = [
     "bin",
 ] as const;
 
-export const PAYLOAD_TARGET = {
-    package: "@eidnara/host-linux-x64-gnu",
-    dir: "packages/host-linux-x64-gnu",
-    target: "linux-x64-gnu",
-    /** `buildTarget()` string the addon must report; `packages/shm-native/index.ts` refuses any other value with `wrong_platform_binary`. */
-    nativeTarget: "linux-x86_64",
-    os: ["linux"],
-    cpu: ["x64"],
-    libc: ["glibc"],
-} as const;
+/** The payload whose files are checked here. */
+export const PAYLOAD_TARGET = { ...OWN_PLATFORM, dir: packageDir(OWN_PLATFORM) };
 
 const PATH_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
@@ -93,6 +88,7 @@ export interface PayloadManifest {
 
 export interface ReleasePlatform {
     target: string;
+    package: string;
     kernel_min: string;
     glibc_min: string;
     local_embeddings: string;
@@ -109,7 +105,9 @@ export interface ReleaseContext {
     contract: ReleaseContract;
     contractSha256: string;
     lockSha256: string;
-    /** Inputs every payload stages at their locked paths, sizes, and digests. */
+    /** The platform that the payload is for. */
+    platform: Platform;
+    /** Inputs the payload stages at their locked paths, sizes, and digests. */
     inputs: LockedInput[];
 }
 
@@ -188,6 +186,7 @@ function asContract(value: unknown): ReleaseContract {
         if (
             !isRecord(platform) ||
             typeof platform.target !== "string" ||
+            typeof platform.package !== "string" ||
             typeof platform.kernel_min !== "string" ||
             typeof platform.glibc_min !== "string" ||
             typeof platform.local_embeddings !== "string" ||
@@ -210,7 +209,7 @@ function asContract(value: unknown): ReleaseContract {
 }
 
 /** Digests match `release_contract_sha256` (contract, one trailing newline stripped) and `production_inputs_lock_sha256` (lock, full bytes). */
-export function loadReleaseContext(rootDir: string): ReleaseContext {
+export function loadReleaseContext(rootDir: string, platform: Platform = OWN_PLATFORM): ReleaseContext {
     const contract = asContract(readJson(rootDir, RELEASE_CONTRACT_PATH));
     const contractBytes = readFileSync(join(rootDir, RELEASE_CONTRACT_PATH));
     const trimmed =
@@ -221,45 +220,41 @@ export function loadReleaseContext(rootDir: string): ReleaseContext {
     const lockBytes = readFileSync(join(rootDir, PRODUCTION_INPUTS_LOCK_PATH));
     if (lockBytes.length === 0) fail(`${PRODUCTION_INPUTS_LOCK_PATH} is empty`);
     const lockSha256 = sha256Hex(lockBytes);
-    if (!contract.packages.payloads.includes(PAYLOAD_TARGET.package)) {
-        fail(
-            `${RELEASE_CONTRACT_PATH}: packages.payloads must include ${PAYLOAD_TARGET.package}`,
-        );
+    if (platformRow(contract, platform.target).package !== platform.package) {
+        fail(`${RELEASE_CONTRACT_PATH}: the package of ${platform.target} must be ${platform.package}`);
     }
-    const packageJsonPath = `${PAYLOAD_TARGET.dir}/package.json`;
+    if (!contract.packages.payloads.includes(platform.package)) {
+        fail(`${RELEASE_CONTRACT_PATH}: packages.payloads must include ${platform.package}`);
+    }
+    const packageJsonPath = `${packageDir(platform)}/package.json`;
     const pkg = readJson(rootDir, packageJsonPath);
     if (!isRecord(pkg) || pkg.version !== contract.release.version) {
         fail(
             `${packageJsonPath}: version must be the release version ${contract.release.version}`,
         );
     }
-    return { contract, contractSha256, lockSha256, inputs: lockedInputs(rootDir) };
+    const inputs = lockedInputs(rootDir, platform.target);
+    const { local_embeddings } = platformRow(contract, platform.target);
+    if (local_embeddings === "certified_cpu" && !inputs.some((input) => input.payload_path === ORT_LIBRARY)) {
+        fail(`${PRODUCTION_INPUTS_LOCK_PATH}: ${platform.target} has ${local_embeddings} embeddings and no ${ORT_LIBRARY}`);
+    }
+    return { contract, contractSha256, lockSha256, platform, inputs };
+}
+
+function platformRow(contract: ReleaseContract, target: string): ReleasePlatform {
+    return contract.platforms.supported.find((row) => row.target === target) ?? fail(`unknown target ${target}`);
 }
 
 export function platformFloorFor(
     contract: ReleaseContract,
     target: string,
 ): PlatformFloor {
-    const platform = contract.platforms.supported.find(
-        (entry) => entry.target === target,
-    );
-    if (platform === undefined) fail(`unknown target ${target}`);
+    const platform = platformRow(contract, target);
     return {
         kernel_min: platform.kernel_min,
         glibc_min: platform.glibc_min,
         procfs_self_fd_exec: platform.capabilities.procfs_self_fd_exec,
     };
-}
-
-function local_embeddingsFor(
-    contract: ReleaseContract,
-    target: string,
-): string {
-    const platform = contract.platforms.supported.find(
-        (entry) => entry.target === target,
-    );
-    if (platform === undefined) fail(`unknown target ${target}`);
-    return platform.local_embeddings;
 }
 
 function assertExactKeys(
@@ -320,7 +315,7 @@ export function validatePayloadManifest(
         ],
         "payload manifest",
     );
-    const { contract } = context;
+    const { contract, platform } = context;
     if (manifest.schema !== MANIFEST_SCHEMA)
         fail("unknown payload-manifest schema");
     assertExactKeys(manifest.release, ["id", "version"], "release");
@@ -340,12 +335,12 @@ export function validatePayloadManifest(
         fail("payload manifest mode must be development or production");
     assertExactKeys(manifest.package, ["name", "version", "target"], "package");
     if (
-        manifest.package.name !== PAYLOAD_TARGET.package ||
+        manifest.package.name !== platform.package ||
         manifest.package.version !== contract.release.version ||
-        manifest.package.target !== PAYLOAD_TARGET.target
+        manifest.package.target !== platform.target
     ) {
         fail(
-            `payload manifest package identity mismatch for ${PAYLOAD_TARGET.package}`,
+            `payload manifest package identity mismatch for ${platform.package}`,
         );
     }
     assertExactKeys(
@@ -353,19 +348,12 @@ export function validatePayloadManifest(
         ["kernel_min", "glibc_min", "procfs_self_fd_exec"],
         "platform_floor",
     );
-    const floor = platformFloorFor(contract, PAYLOAD_TARGET.target);
+    const floor = platformFloorFor(contract, platform.target);
     if (canonicalJson(manifest.platform_floor) !== canonicalJson(floor)) {
-        fail(
-            `payload manifest platform floor drift for ${PAYLOAD_TARGET.target}`,
-        );
+        fail(`payload manifest platform floor drift for ${platform.target}`);
     }
-    if (
-        manifest.local_embeddings !==
-        local_embeddingsFor(contract, PAYLOAD_TARGET.target)
-    ) {
-        fail(
-            `payload manifest local_embeddings claim mismatch for ${PAYLOAD_TARGET.target}`,
-        );
+    if (manifest.local_embeddings !== platformRow(contract, platform.target).local_embeddings) {
+        fail(`payload manifest local_embeddings claim mismatch for ${platform.target}`);
     }
     if (manifest.launcher !== LAUNCHER_PATH) {
         fail(`payload manifest launcher must be ${LAUNCHER_PATH}`);
@@ -543,23 +531,6 @@ function readSourceFile(path: string, what: string): Buffer {
     return bytes;
 }
 
-/** Locally built artifacts share the builder host's libc, which the addon's `buildTarget()` (`OS-ARCH` only) cannot report, and the manifest labels them `linux-x64-gnu`. */
-function assertGlibcLinuxX64Host(): void {
-    // `@types/node` types the report as `object`; `header.glibcVersionRuntime` is absent on musl.
-    const report = process.report?.getReport?.() as
-        | { header?: { glibcVersionRuntime?: unknown } }
-        | undefined;
-    if (
-        process.platform !== "linux" ||
-        process.arch !== "x64" ||
-        typeof report?.header?.glibcVersionRuntime !== "string"
-    ) {
-        fail(
-            `a ${PAYLOAD_TARGET.target} development payload must be built on x86-64 glibc Linux`,
-        );
-    }
-}
-
 /** A development payload launches through the daemon's development path, which only debug builds accept (`trusted_payload_sources` in `eidnara-host.rs`), so its default launcher is the debug build; a production payload carries the release build. */
 function defaultLauncherPath(rootDir: string, mode: PayloadMode): string {
     const profile = mode === "development" ? "debug" : "release";
@@ -649,25 +620,20 @@ export function payloadManifest(
         production_inputs_lock_sha256: context.lockSha256,
         mode,
         package: {
-            name: PAYLOAD_TARGET.package,
+            name: context.platform.package,
             version: context.contract.release.version,
-            target: PAYLOAD_TARGET.target,
+            target: context.platform.target,
         },
-        platform_floor: platformFloorFor(
-            context.contract,
-            PAYLOAD_TARGET.target,
-        ),
-        local_embeddings: local_embeddingsFor(
-            context.contract,
-            PAYLOAD_TARGET.target,
-        ),
+        platform_floor: platformFloorFor(context.contract, context.platform.target),
+        local_embeddings: platformRow(context.contract, context.platform.target).local_embeddings,
         launcher: LAUNCHER_PATH,
         files,
     };
 }
 
 export interface BuildPayloadOptions {
-    outDir: string;
+    /** Defaults to the directory of the platform's package. */
+    outDir?: string;
     launcherPath?: string;
     addonPath?: string;
     /** Content-addressed input cache `bun run inputs:fetch` fills; defaults to `target/host-inputs`. */
@@ -680,8 +646,12 @@ export async function buildPayload(
     mode: PayloadMode,
     options: BuildPayloadOptions,
 ): Promise<PayloadResult> {
-    assertGlibcLinuxX64Host();
-    const context = loadReleaseContext(rootDir);
+    // Locally built artifacts share the builder host's libc, which the addon's `buildTarget()` (`OS-ARCH` only) cannot report, and the manifest labels them with the row's target.
+    const platform = hostPlatform();
+    if (platform === undefined) {
+        fail(`a ${PAYLOAD_TARGET.target} payload must be built on ${PAYLOAD_TARGET.os} ${PAYLOAD_TARGET.cpu} with ${PAYLOAD_TARGET.libc}`);
+    }
+    const context = loadReleaseContext(rootDir, platform);
     // Absolute paths keep `readSourceFile` (working-directory relative) and `probeAddon` (`require`, module-directory relative) reading the same file.
     const launcherPath = resolve(
         options.launcherPath ?? defaultLauncherPath(rootDir, mode),
@@ -702,7 +672,7 @@ export async function buildPayload(
         inputSources.push({ input, source: await verifiedCacheEntry(inputsDir, input, input.key) });
     }
 
-    const outDir = resolve(options.outDir);
+    const outDir = resolve(options.outDir ?? join(rootDir, packageDir(platform)));
     const payloadDir = join(outDir, "payload");
     const manifestPath = join(outDir, MANIFEST_FILE_NAME);
     // Removing the output tree prevents files absent from the manifest from surviving.
@@ -726,9 +696,10 @@ export async function buildPayload(
                 `payload requires a release-profile addon; ${addonPath} reports ${profile}`,
             );
         }
-        if (target !== PAYLOAD_TARGET.nativeTarget) {
+        // `packages/shm-native/index.ts` refuses any other value with `wrong_platform_binary`.
+        if (target !== platform.native_target) {
             fail(
-                `payload requires a ${PAYLOAD_TARGET.nativeTarget} addon; ` +
+                `payload requires a ${platform.native_target} addon; ` +
                     `${addonPath} reports ${target}`,
             );
         }
@@ -790,27 +761,25 @@ function sameStringSet(actual: unknown, expected: readonly string[]): boolean {
     );
 }
 
-export function validatePayloadPackageDir(rootDir: string): void {
-    const context = loadReleaseContext(rootDir);
-    const packageDir = join(rootDir, PAYLOAD_TARGET.dir);
-    const where = `${PAYLOAD_TARGET.dir}/package.json`;
-    regularFilePresent(join(packageDir, "package.json"), where);
+export function validatePayloadPackageDir(rootDir: string, platform: Platform = OWN_PLATFORM): void {
+    const context = loadReleaseContext(rootDir, platform);
+    const dir = packageDir(platform);
+    const packagePath = join(rootDir, dir);
+    const where = `${dir}/package.json`;
+    regularFilePresent(join(packagePath, "package.json"), where);
     const pkg = readJson(rootDir, where);
     if (!isRecord(pkg)) fail(`${where} must be an object`);
-    if (pkg.name !== PAYLOAD_TARGET.package)
-        fail(`${where}: name must be ${PAYLOAD_TARGET.package}`);
+    if (pkg.name !== platform.package)
+        fail(`${where}: name must be ${platform.package}`);
     if (pkg.version !== context.contract.release.version) {
         fail(
             `${where}: version must be the release version ${context.contract.release.version}`,
         );
     }
     for (const field of ["os", "cpu", "libc"] as const) {
-        if (
-            canonicalJson(pkg[field]) !== canonicalJson(PAYLOAD_TARGET[field])
-        ) {
-            fail(
-                `${where}: ${field} must be ${JSON.stringify(PAYLOAD_TARGET[field])}`,
-            );
+        const expected = JSON.stringify([platform[field]]);
+        if (canonicalJson(pkg[field]) !== expected) {
+            fail(`${where}: ${field} must be ${expected}`);
         }
     }
     if (!sameStringSet(pkg.files, PACKAGE_FILES)) {
@@ -823,26 +792,26 @@ export function validatePayloadPackageDir(rootDir: string): void {
         if (field in pkg) fail(`${where}: ${field} is not allowed`);
     }
     for (const doc of PACKAGE_DOCS) {
-        if (lstatIfPresent(join(packageDir, doc))?.isFile() !== true) {
-            fail(`${PAYLOAD_TARGET.dir}: missing ${doc}`);
+        if (lstatIfPresent(join(packagePath, doc))?.isFile() !== true) {
+            fail(`${dir}: missing ${doc}`);
         }
     }
     const manifestPresent = regularFilePresent(
-        join(packageDir, MANIFEST_FILE_NAME),
-        `${PAYLOAD_TARGET.dir}/${MANIFEST_FILE_NAME}`,
+        join(packagePath, MANIFEST_FILE_NAME),
+        `${dir}/${MANIFEST_FILE_NAME}`,
     );
     // npm packs `payload/` whether or not a manifest sits beside it, and `packages/shm-native/index.ts` refuses a package without one, so both must be present or both absent.
-    if (payloadRootPresent(packageDir) && !manifestPresent) {
+    if (payloadRootPresent(packagePath) && !manifestPresent) {
         fail(
             `${MANIFEST_FILE_NAME} is missing but a payload directory is staged`,
         );
     }
     if (manifestPresent) {
         const manifest = validatePayloadManifest(
-            readJson(rootDir, `${PAYLOAD_TARGET.dir}/${MANIFEST_FILE_NAME}`),
+            readJson(rootDir, `${dir}/${MANIFEST_FILE_NAME}`),
             context,
         );
-        verifyPayloadDir(packageDir, manifest);
+        verifyPayloadDir(packagePath, manifest);
     }
 }
 
@@ -893,18 +862,21 @@ async function main(): Promise<void> {
     const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
     try {
         if (flags.has("--check")) {
-            validatePayloadPackageDir(rootDir);
-            console.log(
-                `checked ${PAYLOAD_TARGET.dir} against the release contract ` +
-                    `(${RELEASE_CONTRACT_PATH}, ${PRODUCTION_INPUTS_LOCK_PATH})`,
-            );
+            for (const platform of PLATFORMS) {
+                validatePayloadPackageDir(rootDir, platform);
+                console.log(
+                    `checked ${packageDir(platform)} against the release contract ` +
+                        `(${RELEASE_CONTRACT_PATH}, ${PRODUCTION_INPUTS_LOCK_PATH})`,
+                );
+            }
             return;
         }
         const mode: PayloadMode = flags.has("--dev") ? "development" : "production";
+        const out = values["--out"];
         const launcher = values["--launcher"];
         const inputsDir = values["--inputs-dir"];
         const result = await buildPayload(rootDir, mode, {
-            outDir: values["--out"] ?? join(rootDir, PAYLOAD_TARGET.dir),
+            ...(out === undefined ? {} : { outDir: out }),
             ...(launcher === undefined ? {} : { launcherPath: launcher }),
             ...(addon === undefined ? {} : { addonPath: addon }),
             ...(inputsDir === undefined ? {} : { inputsDir }),

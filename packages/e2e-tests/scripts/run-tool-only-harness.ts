@@ -45,6 +45,7 @@ import {
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { waitFor } from "../src/harness-primitives";
 import { MockProvider, type MockResponse } from "../src/mock-provider/server";
+import { PAYLOAD_PACKAGE } from "../src/payload-package";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
 import {
     missingPayloadFiles,
@@ -711,7 +712,7 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
 
 async function main(): Promise<boolean> {
     const payload = resolve(
-        process.env[PAYLOAD_DIR_ENV] ?? join(REPO_ROOT, "packages/host-linux-x64-gnu"),
+        process.env[PAYLOAD_DIR_ENV] ?? join(REPO_ROOT, "packages", PAYLOAD_PACKAGE),
     );
     const client =
         process.env.EIDNARA_E2E_REFERENCE_CLIENT_BIN ??

@@ -1,4 +1,5 @@
 /** `eval:compare`: one comparison of memory means, from its arguments to a run's whole directory. */
+
 import { spawnSync } from "node:child_process";
 import {
     accessSync,
@@ -26,6 +27,7 @@ import * as usage from "../src/ab-eval/usage";
 import { readWorkflow } from "../src/ab-eval/workflow";
 import { realDirectory } from "../src/atomic-publish";
 import * as runtime from "../src/bedrock-peer/harness-runtime";
+import { SUPPORTED_TARGETS } from "../src/payload-package";
 import * as examples from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample } from "../src/rust-runner/hermetic-host";
 import { missingPayloadFiles } from "../src/rust-runner/payload-host";
@@ -253,7 +255,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     }
     const platform = (given.platform ?? checkPlatform)();
     if (!platform.ok)
-        fail(`this host is not Linux x64 gnu (${platform.detail}). Nothing was started.`);
+        fail(`this host is not ${SUPPORTED_TARGETS} (${platform.detail}). Nothing was started.`);
     const built = asked.releasePiPlugin && join(asked.releasePiPlugin, "dist/index.js");
     for (const path of [asked.labels, asked.thresholds, built])
         if (path && !existsSync(path)) fail(`${path} is absent`);
