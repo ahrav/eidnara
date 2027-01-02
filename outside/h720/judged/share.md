@@ -1,3 +1,61 @@
+## B1-tree-deep-with-pis-branch-summary-under-way: held
+- main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 4 prompt 201 (say): ok · 44 messages: H u? 1-40 u? 201 | no summary
+- main step 7 prompt 203 (say): ok · 46 messages: H u? 1-40 u? 201-203 | no summary
+- main step 9 prompt 205 (say): ok · 30 messages: H u? 19-40 u? 201-205 | summaries 1-18
+- main step 11 prompt 207 (say): ok · 32 messages: H u? 19-40 u? 201-207 | summaries 1-18
+  - end of main step 0 block: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 blocked: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 203: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 8 settle: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 9 turn 205: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 10 reopen: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 11 turn 207: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main released: {"answer":{"released":true}}
+  - cost: 2 calls of the summarizer's model; 5 requests of 235 messages in all, the largest 83; 437187 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## B2-tree-deep-with-pis-branch-summary-after-fold: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 5 prompt 201 (say): ok · 44 messages: H u? 1-40 u? 201 | no summary
+- main step 6 prompt 203 (say): ok · 30 messages: H u? 17-40 u? 201-203 | summaries 1-16
+- main step 8 prompt 205 (say): ok · 32 messages: H u? 17-40 u? 201-205 | summaries 1-16
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 tree 41: rendered 1@m56 (OFF her branch); segments 1:1-56@m56 2:57-58@m58; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of main step 6 turn 203: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 7 reopen: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - end of main step 8 turn 205: rendered 1@m16; segments 1:1-16@m16; rows in her branch 1>m16[1-16]
+  - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 3 calls of the summarizer's model; 5 requests of 218 messages in all, the largest 83; 405584 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+## B3-tree-last-with-pis-branch-summary-behind-confirmation: held
+- main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
+- main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
+- main step 4 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
+- main step 7 prompt 201 (say): ok · 32 messages: H u? 57-84 u? 201 | summaries 1-56
+- main step 8 prompt 203 (say): ok · 34 messages: H u? 57-84 u? 201-203 | summaries 1-56
+- main step 10 prompt 205 (say): ok · 34 messages: H u? 59-84 u? 201-205 | summaries 1-56,57-58
+  - end of main step 0 turn 81: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 1 settle: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 2 turn 83: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 3 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 4 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 5 settle: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 6 tree 85: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 7 turn 201: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 8 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
+  - end of main step 10 turn 205: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
+  - main tree: {"step":6,"to":"8f3f1595","n":85,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 2 calls of the summarizer's model; 6 requests of 243 messages in all, the largest 83; 451350 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## D1-prompt-while-the-eviction-compacts: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
@@ -239,7 +297,7 @@
   - end of main step 6 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 7 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
   - main killed: {"where":"model","step":2}
-  - main tree: {"step":3,"to":"5b625d66","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":3,"to":"42aecc78","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
 ## K2-kill-pi-at-eviction-then-go-on: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -288,7 +346,7 @@
   - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
   - main killed: {"where":"session_compact","step":3}
-  - main tree: {"step":4,"to":"2a7208f4","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":4,"to":"276b88e6","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
 ## K2-kill-pi-before-eviction-row-then-tree-last: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -305,30 +363,30 @@
   - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
   - main killed: {"where":"session_before_compact","step":3}
-  - main tree: {"step":4,"to":"2935f6c1","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":4,"to":"5069c32f","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
 ## K3-kill-pi-under-way-then-tree-deep: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
-- main step 8 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
-- main step 10 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
-- main step 12 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-16,17-18
+- main step 8 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 10 prompt 205 (say): ok · 29 messages: H u? 19-40 201-205 | summaries 1-18
+- main step 12 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-18
   - end of main step 0 block: rendered none; segments none; rows in her branch none
   - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
   - end of main step 2 blocked: rendered none; segments none; rows in her branch none
   - end of main step 4 tree 41: rendered none; segments none; rows in her branch none
-  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 6 release: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 7 settle: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 8 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 9 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 10 turn 205: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 11 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 12 turn 207: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 release: rendered none; segments none; rows in her branch none
+  - end of main step 7 settle: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 203: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 9 settle: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 10 turn 205: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 11 reopen: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 12 turn 207: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
   - main killed: {"where":"between","step":3}
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - main released: {"answer":{"released":true}}
-  - cost: 3 calls of the summarizer's model; 5 requests of 217 messages in all, the largest 83; 409037 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 5 requests of 231 messages in all, the largest 83; 436343 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
 ## K4-restart-daemon-then-compact: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
@@ -381,28 +439,28 @@
   - end of main step 7 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 8 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 9 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
-  - main tree: {"step":5,"to":"01b77fac","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":5,"to":"2eae2985","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## K5-restart-daemon-under-way-then-tree-deep: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 5 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
-- main step 7 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
-- main step 9 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
-- main step 11 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-16,17-18
+- main step 7 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 9 prompt 205 (say): ok · 47 messages: H u? 1-40 201-205 | no summary
+- main step 11 prompt 207 (say): ok · 49 messages: H u? 1-40 201-207 | no summary
   - end of main step 0 block: rendered none; segments none; rows in her branch none
   - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
   - end of main step 2 blocked: rendered none; segments none; rows in her branch none
   - end of main step 3 daemon: rendered none; segments none; rows in her branch none
   - end of main step 4 tree 41: rendered none; segments none; rows in her branch none
-  - end of main step 5 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 6 settle: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 7 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 8 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 9 turn 205: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 10 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 11 turn 207: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 8 settle: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 205: rendered none; segments none; rows in her branch none
+  - end of main step 10 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 207: rendered none; segments none; rows in her branch none
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - cost: 3 calls of the summarizer's model; 5 requests of 217 messages in all, the largest 83; 409037 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+  - cost: 1 calls of the summarizer's model; 5 requests of 267 messages in all, the largest 83; 507137 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## K6-kill-pi-in-her-compact-after-fold: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
@@ -500,7 +558,7 @@
   - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
   - main killed: {"where":"pass","step":3}
-  - main tree: {"step":4,"to":"b1f43f0e","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":4,"to":"459108f2","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 3 calls of the summarizer's model; 4 requests of 158 messages in all, the largest 83; 296903 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
 ## M1-abort: held
 - main step 0 prompt 301 (abort): ok · 83 messages: H u? 1-80 301 | no summary
@@ -570,7 +628,7 @@
   - end of main step 6 turn 207: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
   - end of main step 7 reopen: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
   - end of main step 8 turn 209: rendered 2@m56; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54] 2>m56[1-54,55-56]
-  - main forked: {"step":0,"from":"/data/tsw/tmp/h720-r1FbuK/c-Xfwxws/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-Xfwxws/2027-01-02T14-17-50-356Z_01a2d6c3-9014-77e2-88b4-c06b2cb9135c.jsonl","session":"01a2d6c3-9014-77e2-88b4-c06b2cb9135c","leaf":"m78"}
+  - main forked: {"step":0,"from":"/data/tsw/tmp/h720-r1FbuK/c-RtkB6b/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-RtkB6b/2027-01-02T14-59-17-573Z_01a2d6e9-83c5-7275-8a9f-f366616e46fc.jsonl","session":"01a2d6e9-83c5-7275-8a9f-f366616e46fc","leaf":"m78"}
   - cost: 2 calls of the summarizer's model; 5 requests of 207 messages in all, the largest 81; 389425 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
 ## M1-model: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -644,7 +702,7 @@
   - end of main step 7 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
   - end of main step 8 turn 209: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
   - main tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - cost: 2 calls of the summarizer's model; 5 requests of 169 messages in all, the largest 43; 314489 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 5 requests of 169 messages in all, the largest 43; 314489 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
 ## M1-tree-last: held
 - main step 1 prompt 201 (say): ok · 81 messages: H u? 1-78 201 | no summary
 - main step 3 prompt 203 (say): ok · 29 messages: H u? 55-78 201-203 | summaries 1-54
@@ -661,7 +719,7 @@
   - end of main step 7 reopen: rendered 1@m54; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54]
   - end of main step 8 turn 209: rendered 2@m56; segments 1:1-54@m54 2:55-56@m56; rows in her branch 1>m54[1-54] 2>m56[1-54,55-56]
   - main tree: {"step":0,"to":"m79","n":79,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - cost: 2 calls of the summarizer's model; 5 requests of 207 messages in all, the largest 81; 389425 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 5 requests of 207 messages in all, the largest 81; 389425 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
 ## M2-abort: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 3 prompt 301 (abort): ok · 85 messages: H u? 1-82 301 | no summary
@@ -743,7 +801,7 @@
   - end of main step 9 turn 205: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 11 turn 207: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
-  - main forked: {"step":3,"from":"/data/tsw/tmp/h720-r1FbuK/c-73ghiA/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-73ghiA/2027-01-02T14-17-51-102Z_01a2d6c3-92fe-70d9-aa62-81422cac28d5.jsonl","session":"01a2d6c3-92fe-70d9-aa62-81422cac28d5","leaf":"c605acae"}
+  - main forked: {"step":3,"from":"/data/tsw/tmp/h720-r1FbuK/c-9BmnkM/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-9BmnkM/2027-01-02T14-59-18-273Z_01a2d6e9-8681-774e-b06d-25215f6933f3.jsonl","session":"01a2d6e9-8681-774e-b06d-25215f6933f3","leaf":"b7d82de2"}
   - main released: {"answer":{"released":true}}
   - cost: 3 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 83; 487917 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
 ## M2-model: held
@@ -815,61 +873,61 @@
 ## M2-tree-deep: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
-- main step 7 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
-- main step 9 prompt 205 (say): ok · 31 messages: H u? 17-40 201-205 | summaries 1-16
-- main step 11 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-16,17-18
+- main step 7 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 9 prompt 205 (say): ok · 29 messages: H u? 19-40 201-205 | summaries 1-18
+- main step 11 prompt 207 (say): ok · 31 messages: H u? 19-40 201-207 | summaries 1-18
   - end of main step 0 block: rendered none; segments none; rows in her branch none
   - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
   - end of main step 2 blocked: rendered none; segments none; rows in her branch none
   - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
-  - end of main step 4 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 5 release: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 6 settle: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 7 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 8 settle: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 9 turn 205: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 10 reopen: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 11 turn 207: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 release: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 203: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 8 settle: rendered none; segments 1:1-18@m18; rows in her branch none
+  - end of main step 9 turn 205: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 10 reopen: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
+  - end of main step 11 turn 207: rendered 1@m18; segments 1:1-18@m18; rows in her branch 1>m18[1-18]
   - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - main released: {"answer":{"released":true}}
-  - cost: 3 calls of the summarizer's model; 5 requests of 217 messages in all, the largest 83; 409037 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 5 requests of 231 messages in all, the largest 83; 436343 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## M2-tree-deep-long: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 4 prompt 201 (say): ok · 43 messages: H u? 1-40 201 | no summary
-- main step 5 prompt 203 (say): ok · 29 messages: H u? 17-40 201-203 | summaries 1-16
-- main step 6 prompt 205 (say): ok · 29 messages: H u? 19-40 201-205 | summaries 1-16,17-18
-- main step 7 prompt 207 (say): ok · 29 messages: H u? 21-40 201-207 | summaries 1-16,17-18,19-20
-- main step 8 prompt 209 (say): ok · 29 messages: H u? 23-40 201-209 | summaries 1-16,17-18,19-20,21-22
-- main step 9 prompt 211 (say): ok · 29 messages: H u? 25-40 201-211 | summaries 1-16,17-18,19-20,21-22,23-24
-- main step 10 prompt 213 (say): ok · 29 messages: H u? 27-40 201-213 | summaries 1-16,17-18,19-20,21-22,23-24,25-26
-- main step 11 prompt 215 (say): ok · 29 messages: H u? 29-40 201-215 | summaries 1-16,17-18,19-20,21-22,23-24,25-26,27-28
-- main step 12 prompt 217 (say): ok · 29 messages: H u? 31-40 201-217 | summaries 1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30
-- main step 15 prompt 219 (say): ok · 29 messages: H u? 33-40 201-219 | summaries 1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32
-- main step 17 prompt 221 (say): ok · 31 messages: H u? 33-40 201-221 | summaries 1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32
-- main step 19 prompt 223 (say): ok · 31 messages: H u? 35-40 201-223 | summaries 1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32,33-34
+- main step 5 prompt 203 (say): ok · 45 messages: H u? 1-40 201-203 | no summary
+- main step 6 prompt 205 (say): ok · 47 messages: H u? 1-40 201-205 | no summary
+- main step 7 prompt 207 (say): ok · 49 messages: H u? 1-40 201-207 | no summary
+- main step 8 prompt 209 (say): ok · 51 messages: H u? 1-40 201-209 | no summary
+- main step 9 prompt 211 (say): ok · 53 messages: H u? 1-40 201-211 | no summary
+- main step 10 prompt 213 (say): ok · 55 messages: H u? 1-40 201-213 | no summary
+- main step 11 prompt 215 (say): ok · 57 messages: H u? 1-40 201-215 | no summary
+- main step 12 prompt 217 (say): ok · 59 messages: H u? 1-40 201-217 | no summary
+- main step 15 prompt 219 (say): ok · 61 messages: H u? 1-40 201-219 | no summary
+- main step 17 prompt 221 (say): ok · 29 messages: H u? 35-40 201-221 | summaries 1-34
+- main step 19 prompt 223 (say): ok · 31 messages: H u? 35-40 201-223 | summaries 1-34
   - end of main step 0 block: rendered none; segments none; rows in her branch none
   - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
   - end of main step 2 blocked: rendered none; segments none; rows in her branch none
   - end of main step 3 tree 41: rendered none; segments none; rows in her branch none
-  - end of main step 4 turn 201: rendered none; segments 1:1-16@m16; rows in her branch none
-  - end of main step 5 turn 203: rendered 1@m16; segments 1:1-16@m16 2:17-18@m18; rows in her branch 1>m16[1-16]
-  - end of main step 6 turn 205: rendered 2@m18; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18]
-  - end of main step 7 turn 207: rendered 3@m20; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20]
-  - end of main step 8 turn 209: rendered 4@m22; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22]
-  - end of main step 9 turn 211: rendered 5@m24; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24]
-  - end of main step 10 turn 213: rendered 6@m26; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26]
-  - end of main step 11 turn 215: rendered 7@m28; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28]
-  - end of main step 12 turn 217: rendered 8@m30; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30]
-  - end of main step 13 release: rendered 8@m30; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30]
-  - end of main step 14 settle: rendered 8@m30; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30]
-  - end of main step 15 turn 219: rendered 9@m32; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32 10:33-34@m34; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30] 9>m32[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32]
-  - end of main step 16 settle: rendered 9@m32; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32 10:33-34@m34; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30] 9>m32[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32]
-  - end of main step 17 turn 221: rendered 9@m32; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32 10:33-34@m34; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30] 9>m32[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32]
-  - end of main step 18 reopen: rendered 9@m32; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32 10:33-34@m34; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30] 9>m32[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32]
-  - end of main step 19 turn 223: rendered 10@m34; segments 1:1-16@m16 2:17-18@m18 3:19-20@m20 4:21-22@m22 5:23-24@m24 6:25-26@m26 7:27-28@m28 8:29-30@m30 9:31-32@m32 10:33-34@m34; rows in her branch 1>m16[1-16] 2>m18[1-16,17-18] 3>m20[1-16,17-18,19-20] 4>m22[1-16,17-18,19-20,21-22] 5>m24[1-16,17-18,19-20,21-22,23-24] 6>m26[1-16,17-18,19-20,21-22,23-24,25-26] 7>m28[1-16,17-18,19-20,21-22,23-24,25-26,27-28] 8>m30[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30] 9>m32[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32] 10>m34[1-16,17-18,19-20,21-22,23-24,25-26,27-28,29-30,31-32,33-34]
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 205: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 207: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 209: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 211: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 213: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 215: rendered none; segments none; rows in her branch none
+  - end of main step 12 turn 217: rendered none; segments none; rows in her branch none
+  - end of main step 13 release: rendered none; segments none; rows in her branch none
+  - end of main step 14 settle: rendered none; segments none; rows in her branch none
+  - end of main step 15 turn 219: rendered none; segments 1:1-34@m34; rows in her branch none
+  - end of main step 16 settle: rendered none; segments 1:1-34@m34; rows in her branch none
+  - end of main step 17 turn 221: rendered 1@m34; segments 1:1-34@m34; rows in her branch 1>m34[1-34]
+  - end of main step 18 reopen: rendered 1@m34; segments 1:1-34@m34; rows in her branch 1>m34[1-34]
+  - end of main step 19 turn 223: rendered 1@m34; segments 1:1-34@m34; rows in her branch 1>m34[1-34]
   - main tree: {"step":3,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - main released: {"answer":{"released":true}}
-  - cost: 11 calls of the summarizer's model; 13 requests of 449 messages in all, the largest 83; 841352 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 13 requests of 663 messages in all, the largest 83; 1257312 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## M2-tree-last: held
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary
@@ -880,7 +938,7 @@
   - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
   - end of main step 2 blocked: rendered none; segments none; rows in her branch none
   - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
-  - end of main step 4 turn 201: rendered none; segments 1:1-56@m56; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
   - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
   - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
   - end of main step 7 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
@@ -888,9 +946,9 @@
   - end of main step 9 turn 205: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 11 turn 207: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
-  - main tree: {"step":3,"to":"787838dc","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":3,"to":"37f6f939","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - main released: {"answer":{"released":true}}
-  - cost: 3 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 83; 487917 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 83; 487849 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## M3-abort: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 2 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
@@ -957,7 +1015,7 @@
   - end of main step 6 turn 203: rendered 1@m58; segments 1:1-58@m58; rows in her branch 1>m58[1-58]
   - end of main step 7 reopen: rendered 1@m58; segments 1:1-58@m58; rows in her branch 1>m58[1-58]
   - end of main step 8 turn 205: rendered 1@m58; segments 1:1-58@m58; rows in her branch 1>m58[1-58]
-  - main forked: {"step":4,"from":"/data/tsw/tmp/h720-r1FbuK/c-JpfkzP/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-JpfkzP/2027-01-02T14-17-51-975Z_01a2d6c3-9667-74bd-8b08-a1ec88ba5572.jsonl","session":"01a2d6c3-9667-74bd-8b08-a1ec88ba5572","leaf":"036a71db"}
+  - main forked: {"step":4,"from":"/data/tsw/tmp/h720-r1FbuK/c-dux2Gr/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-dux2Gr/2027-01-02T14-59-20-892Z_01a2d6e9-90bc-7755-9de7-318c984968d1.jsonl","session":"01a2d6e9-90bc-7755-9de7-318c984968d1","leaf":"49a5bcc5"}
   - cost: 3 calls of the summarizer's model; 5 requests of 257 messages in all, the largest 85; 487724 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
 ## M3-model: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -1045,7 +1103,7 @@
   - end of main step 6 turn 203: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 7 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58]
   - end of main step 8 turn 205: rendered 3@m70; segments 1:1-56@m56 2:57-58@m58 3:59-70@m70; rows in her branch 2>m58[1-56,57-58] 3>m70[1-56,57-58,59-70]
-  - main tree: {"step":4,"to":"139d76d4","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":4,"to":"a07d9b21","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 3 calls of the summarizer's model; 5 requests of 187 messages in all, the largest 83; 350323 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## M3a-abort-in-applying-turn: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -1156,7 +1214,7 @@
   - end of main step 8 turn 203: rendered none; segments none; rows in her branch 1>m56[1-56]
   - end of main step 9 reopen: rendered none; segments none; rows in her branch 1>m56[1-56]
   - end of main step 10 turn 205: rendered none; segments none; rows in her branch 1>m56[1-56]
-  - main forked: {"step":6,"from":"/data/tsw/tmp/h720-r1FbuK/c-NLjhLY/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-NLjhLY/2027-01-02T14-17-53-001Z_01a2d6c3-9a69-73b2-904e-225d980d9eff.jsonl","session":"01a2d6c3-9a69-73b2-904e-225d980d9eff","leaf":"e1f3a1ef"}
+  - main forked: {"step":6,"from":"/data/tsw/tmp/h720-r1FbuK/c-3P9OQq/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-3P9OQq/2027-01-02T14-59-22-162Z_01a2d6e9-95b1-72f0-8a11-0da1a24eeaee.jsonl","session":"01a2d6e9-95b1-72f0-8a11-0da1a24eeaee","leaf":"e3316c24"}
   - cost: 2 calls of the summarizer's model; 6 requests of 248 messages in all, the largest 83; 460811 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
 ## M4-model: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -1259,7 +1317,7 @@
   - end of main step 8 turn 203: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 9 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 10 turn 205: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
-  - main tree: {"step":6,"to":"2f60d661","n":85,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":6,"to":"2e378019","n":85,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - cost: 2 calls of the summarizer's model; 6 requests of 240 messages in all, the largest 83; 450717 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## R1-tree-deep-then-return-to-answer-84: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -1285,7 +1343,7 @@
   - end of main step 13 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 14 turn 305: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - main tree: {"step":9,"to":"14fd2e27","n":84,"result":"{\"cancelled\":false}"}
+  - main tree: {"step":9,"to":"05356993","n":84,"result":"{\"cancelled\":false}"}
   - cost: 4 calls of the summarizer's model; 7 requests of 281 messages in all, the largest 83; 527706 bytes of text; 2 keys named to the daemon; 10 asks for the anchors
 ## R2-tree-deep-then-return-to-row: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -1311,7 +1369,7 @@
   - end of main step 13 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56]
   - end of main step 14 turn 305: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - main tree: {"step":9,"to":"a2e4e28b","result":"{\"cancelled\":false}"}
+  - main tree: {"step":9,"to":"8baa9684","result":"{\"cancelled\":false}"}
   - cost: 4 calls of the summarizer's model; 7 requests of 281 messages in all, the largest 83; 527706 bytes of text; 2 keys named to the daemon; 8 asks for the anchors
 ## R3-return-to-answer-84-while-summary-of-the-other-branch-under-way: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
@@ -1339,7 +1397,7 @@
   - end of main step 15 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
   - end of main step 16 turn 307: rendered 3@m62; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58] 3>m62[1-56,57-58,59-62]
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - main tree: {"step":8,"to":"2454bf56","n":84,"result":"{\"cancelled\":false}"}
+  - main tree: {"step":8,"to":"3d3c4cd1","n":84,"result":"{\"cancelled\":false}"}
   - main released: {"answer":{"released":true}}
   - cost: 4 calls of the summarizer's model; 7 requests of 281 messages in all, the largest 83; 528064 bytes of text; 2 keys named to the daemon; 10 asks for the anchors
 ## R4-return-to-row-while-summary-of-the-other-branch-under-way: held
@@ -1368,7 +1426,7 @@
   - end of main step 15 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
   - end of main step 16 turn 307: rendered 3@m62; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58] 3>m62[1-56,57-58,59-62]
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - main tree: {"step":8,"to":"fbb8dc9a","result":"{\"cancelled\":false}"}
+  - main tree: {"step":8,"to":"76a9a203","result":"{\"cancelled\":false}"}
   - main released: {"answer":{"released":true}}
   - cost: 4 calls of the summarizer's model; 7 requests of 281 messages in all, the largest 83; 528064 bytes of text; 2 keys named to the daemon; 8 asks for the anchors
 ## R5-long-stay-then-return-to-row-while-summary-under-way: held
@@ -1417,7 +1475,7 @@
   - end of main step 25 reopen: rendered 2@m58; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58]
   - end of main step 26 turn 307: rendered 3@m62; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58] 3>m62[1-56,57-58,59-62]
   - main tree: {"step":4,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
-  - main tree: {"step":18,"to":"efbcb7db","result":"{\"cancelled\":false}"}
+  - main tree: {"step":18,"to":"c3e22295","result":"{\"cancelled\":false}"}
   - main released: {"answer":{"released":true}}
   - cost: 5 calls of the summarizer's model; 17 requests of 661 messages in all, the largest 83; 1239864 bytes of text; 2 keys named to the daemon; 8 asks for the anchors
 ## S1-second-at-earlier-point-after-fold: held
@@ -1449,27 +1507,27 @@
 - main step 1 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - second step 1 prompt 401 (say): ok · 43 messages: H u? 1-40 401 | no summary
 - main step 4 prompt 83 (say): ok · 85 messages: H u? 1-83 | no summary
-- main step 7 prompt 85 (say): ok · 31 messages: H u? 57-85 | summaries 1-56
-- main step 9 prompt 87 (say): ok · 33 messages: H u? 57-87 | summaries 1-56
-- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-56,57-60
+- main step 7 prompt 85 (say): ok · 87 messages: H u? 1-85 | no summary
+- main step 9 prompt 87 (say): ok · 29 messages: H u? 61-87 | summaries 1-60
+- main step 11 prompt 89 (say): ok · 31 messages: H u? 61-89 | summaries 1-60
   - end of main step 0 block: rendered none; segments none; rows in her branch none
   - end of main step 1 turn 81: rendered none; segments none; rows in her branch none
   - end of main step 2 blocked: rendered none; segments none; rows in her branch none
   - end of second step 0 tree 41: rendered none; segments none; rows in her branch none
-  - end of second step 1 turn 401: rendered none; segments 1:1-16@m16; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
   - end of main step 3 second: rendered none; segments none; rows in her branch none
   - end of main step 4 turn 83: rendered none; segments none; rows in her branch none
-  - end of main step 5 release: rendered none; segments 1:1-56@m56; rows in her branch none
-  - end of main step 6 settle: rendered none; segments 1:1-56@m56; rows in her branch none
-  - end of main step 7 turn 85: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
-  - end of main step 8 settle: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
-  - end of main step 9 turn 87: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
-  - end of main step 10 reopen: rendered 1@m56; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56]
-  - end of main step 11 turn 89: rendered 2@m60; segments 1:1-56@m56 2:57-60@m60; rows in her branch 1>m56[1-56] 2>m60[1-56,57-60]
+  - end of main step 5 release: rendered none; segments none; rows in her branch none
+  - end of main step 6 settle: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 85: rendered none; segments 1:1-60@m60; rows in her branch none
+  - end of main step 8 settle: rendered none; segments 1:1-60@m60; rows in her branch none
+  - end of main step 9 turn 87: rendered 1@m60; segments 1:1-60@m60; rows in her branch 1>m60[1-60]
+  - end of main step 10 reopen: rendered 1@m60; segments 1:1-60@m60; rows in her branch 1>m60[1-60]
+  - end of main step 11 turn 89: rendered 1@m60; segments 1:1-60@m60; rows in her branch 1>m60[1-60]
   - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - main second: {"step":3,"answer":{"exit":0}}
   - main released: {"answer":{"released":true}}
-  - cost: 3 calls of the summarizer's model; 6 requests of 306 messages in all, the largest 85; 580663 bytes of text; 2 keys named to the daemon; 7 asks for the anchors
+  - cost: 2 calls of the summarizer's model; 6 requests of 358 messages in all, the largest 87; 682956 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
 ## S2-two-terminals-at-once-as-fold-applies: held
 - main step 0 prompt 81 (say): ok · 83 messages: H u? 1-81 | no summary
 - main step 3 prompt 83 (say): ok · 29 messages: H u? 57-83 | summaries 1-56
@@ -1550,7 +1608,7 @@
   - end of main step 15 turn 93: rendered 4@m66; segments 1:1-56@m56 2:57-58@m58 3:59-62@m62 4:63-66@m66; rows in her branch 1>m56[1-56] 2>m58[1-56,57-58] 3>m62[1-56,57-58,59-62] 4>m66[1-56,57-58,59-62,63-66]
   - second tree: {"step":0,"to":"m41","n":41,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
   - main second: {"step":4,"answer":{"exit":0}}
-  - second tree: {"step":0,"to":"d9155721","n":404,"result":"{\"cancelled\":false}"}
+  - second tree: {"step":0,"to":"a525d1c9","n":404,"result":"{\"cancelled\":false}"}
   - main second: {"step":9,"answer":{"exit":0}}
   - cost: 7 calls of the summarizer's model; 11 requests of 399 messages in all, the largest 83; 746260 bytes of text; 2 keys named to the daemon; 10 asks for the anchors
 ## base: held

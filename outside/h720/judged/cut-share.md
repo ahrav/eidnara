@@ -1,0 +1,762 @@
+## C-applied-abort: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 301 (abort): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-86 301 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-86 301 a? 87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-86 301 a? 87-89 | no summary · output not shown
+- main step 7 prompt 91 (say): ok · 98 messages: H u? 1-81 a? 82-83 a? t? 84-86 301 a? 87-91 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 91: rendered none; segments none; rows in her branch none
+  - cost: 0 calls of the summarizer's model; 9 requests of 813 messages in all, the largest 98; 1557339 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-applied-compact: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+- main step 7 prompt 91 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-91 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 91: rendered none; segments none; rows in her branch none
+  - main compact: {"step":3,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 0 calls of the summarizer's model; 8 requests of 715 messages in all, the largest 96; 1379673 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-applied-fork-at-the-ask: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 201 (say): ok · 87 messages: H u? 1-81 a? t? 82 201 | no summary · output shown
+- main step 5 prompt 203 (say): ok · 89 messages: H u? 1-81 a? t? 82 201-203 | no summary · output shown
+- main step 7 prompt 205 (say): ok · 91 messages: H u? 1-81 a? t? 82 201-205 | no summary · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 fork 83: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 205: rendered none; segments none; rows in her branch none
+  - main forked: {"step":3,"from":"/data/tsw/tmp/h720-r1FbuK/c-By7IwA/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-By7IwA/2027-01-02T15-05-55-460Z_01a2d6ef-9604-7270-aba9-7f504e185dac.jsonl","session":"01a2d6ef-9604-7270-aba9-7f504e185dac","leaf":"4d2fe105"}
+  - cost: 0 calls of the summarizer's model; 8 requests of 700 messages in all, the largest 91; 1412010 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
+## C-applied-model: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+- main step 7 prompt 91 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-91 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 model: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 91: rendered none; segments none; rows in her branch none
+  - main model: {"step":3,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 0 calls of the summarizer's model; 8 requests of 715 messages in all, the largest 96; 1379673 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-applied-second: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- second step 0 prompt 401 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-86 401 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+- main step 7 prompt 91 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-91 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of second step 0 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 3 second: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 91: rendered none; segments none; rows in her branch none
+  - main second: {"step":3,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 9 requests of 807 messages in all, the largest 96; 1551420 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-applied-second-at-the-read: NOT held in 3 of 10 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- second step 1 prompt 401 (say): ok · 83 messages: H u? 1-80 401 | no summary · output not shown
+- second step 2 prompt 403 (say): ok · 85 messages: H u? 1-80 401-403 | no summary · output not shown
+- main step 4 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 5 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 7 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of second step 0 tree 81: rendered none; segments none; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
+  - end of second step 2 turn 403: rendered none; segments none; rows in her branch none
+  - end of main step 3 second: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 91: rendered none; segments none; rows in her branch none
+  - second tree: {"step":0,"to":"d6c269a7","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":3,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 10 requests of 886 messages in all, the largest 97; 1759506 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-applied-tree-to-the-ask: NOT held in 3 of 8 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 201 (say): NOT · 86 messages: H u? 1-81 a? 82 201 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 5 prompt 203 (say): NOT · 88 messages: H u? 1-81 a? 82 201-203 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 7 prompt 205 (say): NOT · 90 messages: H u? 1-81 a? 82 201-205 | no summary · the output is cut though her branch holds no request for it · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 83: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":3,"to":"33eb0c7a","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 8 requests of 697 messages in all, the largest 90; 1355760 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-applied-tree-to-the-read: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary · output not shown
+- main step 5 prompt 203 (say): ok · 85 messages: H u? 1-80 201-203 | no summary · output not shown
+- main step 7 prompt 205 (say): ok · 87 messages: H u? 1-80 201-205 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":3,"to":"071594bf","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 8 requests of 688 messages in all, the largest 90; 1343820 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-asked-abort: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 301 (abort): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84 301 | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84 301 a? 85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84 301 a? 85-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84 301 a? 85-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - cost: 0 calls of the summarizer's model; 8 requests of 715 messages in all, the largest 96; 1373761 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-asked-compact: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - main compact: {"step":2,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 619 messages in all, the largest 94; 1200039 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-asked-fork-at-the-ask: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 201 (say): ok · 87 messages: H u? 1-81 a? t? 82 201 | no summary · output shown
+- main step 4 prompt 203 (say): ok · 89 messages: H u? 1-81 a? t? 82 201-203 | no summary · output shown
+- main step 6 prompt 205 (say): ok · 91 messages: H u? 1-81 a? t? 82 201-205 | no summary · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 fork 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 205: rendered none; segments none; rows in her branch none
+  - main forked: {"step":2,"from":"/data/tsw/tmp/h720-r1FbuK/c-54RGdc/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-54RGdc/2027-01-02T15-05-54-796Z_01a2d6ef-936c-71d7-9cfb-c06bc9989add.jsonl","session":"01a2d6ef-936c-71d7-9cfb-c06bc9989add","leaf":"eb78c7bd"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 610 messages in all, the largest 91; 1244208 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
+## C-asked-model: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 model: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - main model: {"step":2,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 619 messages in all, the largest 94; 1200039 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-asked-second: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- second step 0 prompt 401 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84 401 | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of second step 0 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 2 second: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - main second: {"step":2,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 8 requests of 709 messages in all, the largest 94; 1367842 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-asked-second-at-the-read: NOT held in 3 of 9 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- second step 1 prompt 401 (say): ok · 83 messages: H u? 1-80 401 | no summary · output not shown
+- second step 2 prompt 403 (say): ok · 85 messages: H u? 1-80 401-403 | no summary · output not shown
+- main step 3 prompt 85 (say): NOT · 91 messages: H u? 1-81 a? t? 82-83 a? t? 84-85 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 4 prompt 87 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-87 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of second step 0 tree 81: rendered none; segments none; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
+  - end of second step 2 turn 403: rendered none; segments none; rows in her branch none
+  - end of main step 2 second: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - second tree: {"step":0,"to":"cb8ca2d7","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":2,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 9 requests of 790 messages in all, the largest 95; 1579872 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-asked-tree-to-the-ask: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 201 (say): NOT · 86 messages: H u? 1-81 a? 82 201 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 4 prompt 203 (say): NOT · 88 messages: H u? 1-81 a? 82 201-203 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 6 prompt 205 (say): NOT · 90 messages: H u? 1-81 a? 82 201-205 | no summary · the output is cut though her branch holds no request for it · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 tree 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":2,"to":"149c29c6","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 607 messages in all, the largest 90; 1187958 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-asked-tree-to-the-read: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary · output not shown
+- main step 4 prompt 203 (say): ok · 85 messages: H u? 1-80 201-203 | no summary · output not shown
+- main step 6 prompt 205 (say): ok · 87 messages: H u? 1-80 201-205 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":2,"to":"4f96e18d","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 598 messages in all, the largest 88; 1176018 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-base: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - cost: 0 calls of the summarizer's model; 7 requests of 619 messages in all, the largest 94; 1200039 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-before-the-ask-abort: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 301 (abort): ok · 87 messages: H u? 1-81 a? t? 82 301 | no summary · output shown
+- main step 2 prompt 83 (reduce-call): ok · 89 messages: H u? 1-81 a? t? 82 301 a? 83 | no summary · output shown
+- main step 2 prompt 83 (say): ok · 90 messages: H u? 1-81 a? 82 301 a? 83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 92 messages: H u? 1-81 a? 82 301 a? 83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 94 messages: H u? 1-81 a? 82 301 a? 83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 96 messages: H u? 1-81 a? 82 301 a? 83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 2 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - cost: 0 calls of the summarizer's model; 8 requests of 716 messages in all, the largest 96; 1392444 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-before-the-ask-compact: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 2 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 2 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 2 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - main compact: {"step":1,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 619 messages in all, the largest 94; 1200039 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-before-the-ask-model: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 2 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 2 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 model: rendered none; segments none; rows in her branch none
+  - end of main step 2 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - main model: {"step":1,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 619 messages in all, the largest 94; 1200039 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-before-the-ask-second: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- second step 0 prompt 401 (say): ok · 87 messages: H u? 1-81 a? t? 82 401 | no summary · output shown
+- main step 2 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 2 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of second step 0 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 1 second: rendered none; segments none; rows in her branch none
+  - end of main step 2 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - main second: {"step":1,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 8 requests of 706 messages in all, the largest 94; 1382579 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-before-the-ask-second-at-the-read: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- second step 1 prompt 401 (say): ok · 83 messages: H u? 1-80 401 | no summary · output not shown
+- second step 2 prompt 403 (say): ok · 85 messages: H u? 1-80 401-403 | no summary · output not shown
+- main step 2 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 2 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 6 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of second step 0 tree 81: rendered none; segments none; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
+  - end of second step 2 turn 403: rendered none; segments none; rows in her branch none
+  - end of main step 1 second: rendered none; segments none; rows in her branch none
+  - end of main step 2 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 89: rendered none; segments none; rows in her branch none
+  - second tree: {"step":0,"to":"0fe45771","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":1,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 9 requests of 787 messages in all, the largest 94; 1523571 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-before-the-ask-tree-to-the-read: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 2 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary · output not shown
+- main step 3 prompt 203 (say): ok · 85 messages: H u? 1-80 201-203 | no summary · output not shown
+- main step 5 prompt 205 (say): ok · 87 messages: H u? 1-80 201-205 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 4 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":1,"to":"71f6d376","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 5 requests of 423 messages in all, the largest 87; 829621 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-confirmed-abort: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 4 prompt 301 (abort): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-88 301 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-88 301 a? 89 | no summary · output not shown
+- main step 6 prompt 91 (say): ok · 98 messages: H u? 1-81 a? 82-83 a? t? 84-88 301 a? 89-91 | no summary · output not shown
+- main step 8 prompt 93 (say): ok · 100 messages: H u? 1-81 a? 82-83 a? t? 84-88 301 a? 89-93 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 93: rendered none; segments none; rows in her branch none
+  - cost: 0 calls of the summarizer's model; 10 requests of 913 messages in all, the largest 100; 1744861 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-confirmed-compact: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+- main step 6 prompt 91 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-91 | no summary · output not shown
+- main step 8 prompt 93 (say): ok · 98 messages: H u? 1-81 a? 82-83 a? t? 84-93 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 compact: rendered none; segments none; rows in her branch none; notices ["info: Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost."]
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 93: rendered none; segments none; rows in her branch none
+  - main compact: {"step":4,"result":"{\"threw\":\"Error: Compaction cancelled\"}"}
+  - cost: 0 calls of the summarizer's model; 9 requests of 813 messages in all, the largest 98; 1563251 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-confirmed-fork-at-the-ask: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 201 (say): ok · 87 messages: H u? 1-81 a? t? 82 201 | no summary · output shown
+- main step 6 prompt 203 (say): ok · 89 messages: H u? 1-81 a? t? 82 201-203 | no summary · output shown
+- main step 8 prompt 205 (say): ok · 91 messages: H u? 1-81 a? t? 82 201-205 | no summary · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 fork 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 205: rendered none; segments none; rows in her branch none
+  - main forked: {"step":4,"from":"/data/tsw/tmp/h720-r1FbuK/c-2vXUfR/s.jsonl","file":"/data/tsw/tmp/h720-r1FbuK/c-2vXUfR/2027-01-02T15-05-55-962Z_01a2d6ef-97fa-7205-bdd8-6dd58bd517fd.jsonl","session":"01a2d6ef-97fa-7205-bdd8-6dd58bd517fd","leaf":"c1795537"}
+  - cost: 0 calls of the summarizer's model; 9 requests of 792 messages in all, the largest 92; 1583756 bytes of text; 2 keys named to the daemon; 6 asks for the anchors
+## C-confirmed-model: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+- main step 6 prompt 91 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-91 | no summary · output not shown
+- main step 8 prompt 93 (say): ok · 98 messages: H u? 1-81 a? 82-83 a? t? 84-93 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 model: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 93: rendered none; segments none; rows in her branch none
+  - main model: {"step":4,"now":"faux-other","window":200000,"result":"null"}
+  - cost: 0 calls of the summarizer's model; 9 requests of 813 messages in all, the largest 98; 1563251 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-confirmed-second: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- second step 0 prompt 401 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-88 401 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-89 | no summary · output not shown
+- main step 6 prompt 91 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-91 | no summary · output not shown
+- main step 8 prompt 93 (say): ok · 98 messages: H u? 1-81 a? 82-83 a? t? 84-93 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of second step 0 turn 401: rendered none; segments none; rows in her branch none
+  - end of main step 4 second: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 93: rendered none; segments none; rows in her branch none
+  - main second: {"step":4,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 10 requests of 907 messages in all, the largest 98; 1738942 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-confirmed-second-at-the-read: NOT held in 3 of 11 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- second step 1 prompt 401 (say): ok · 83 messages: H u? 1-80 401 | no summary · output not shown
+- second step 2 prompt 403 (say): ok · 85 messages: H u? 1-80 401-403 | no summary · output not shown
+- main step 5 prompt 89 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-89 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 6 prompt 91 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-91 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 93 (say): NOT · 99 messages: H u? 1-81 a? t? 82-83 a? t? 84-93 | no summary · the output stands though her branch holds the request for its cut · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of second step 0 tree 81: rendered none; segments none; rows in her branch none
+  - end of second step 1 turn 401: rendered none; segments none; rows in her branch none
+  - end of second step 2 turn 403: rendered none; segments none; rows in her branch none
+  - end of main step 4 second: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 91: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 93: rendered none; segments none; rows in her branch none
+  - second tree: {"step":0,"to":"132324a2","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main second: {"step":4,"answer":{"exit":0}}
+  - cost: 0 calls of the summarizer's model; 11 requests of 984 messages in all, the largest 99; 1943085 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-confirmed-tree-to-the-ask: NOT held in 3 of 9 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 201 (say): NOT · 86 messages: H u? 1-81 a? 82 201 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 6 prompt 203 (say): NOT · 88 messages: H u? 1-81 a? 82 201-203 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 8 prompt 205 (say): NOT · 90 messages: H u? 1-81 a? 82 201-205 | no summary · the output is cut though her branch holds no request for it · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 83: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":4,"to":"bc333b71","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 9 requests of 789 messages in all, the largest 92; 1527506 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-confirmed-tree-to-the-read: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary · output not shown
+- main step 6 prompt 203 (say): ok · 85 messages: H u? 1-80 201-203 | no summary · output not shown
+- main step 8 prompt 205 (say): ok · 87 messages: H u? 1-80 201-205 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":4,"to":"e2c18be7","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 9 requests of 780 messages in all, the largest 92; 1515566 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-escape-behind-the-ask: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (abort): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? a? 85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? a? 85-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? a? 85-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - cost: 0 calls of the summarizer's model; 7 requests of 619 messages in all, the largest 94; 1194123 bytes of text; 1 keys named to the daemon; 4 asks for the anchors
+## C-kill-pi-behind-the-ask: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (kill): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 89 messages: H u? 1-81 a? 82-83 a? t? 85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 91 messages: H u? 1-81 a? 82-83 a? t? 85-87 | no summary · output not shown
+- main step 5 prompt 89 (say): ok · 93 messages: H u? 1-81 a? 82-83 a? t? 85-89 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 89: rendered none; segments none; rows in her branch none
+  - main killed: {"where":"model","step":1}
+  - cost: 0 calls of the summarizer's model; 7 requests of 616 messages in all, the largest 93; 1194123 bytes of text; 1 keys named to the daemon; 6 asks for the anchors
+## C-kill-pi-behind-the-ask-then-tree-to-the-ask: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (kill): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 3 prompt 201 (say): NOT · 86 messages: H u? 1-81 a? 82 201 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 4 prompt 203 (say): NOT · 88 messages: H u? 1-81 a? 82 201-203 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 6 prompt 205 (say): NOT · 90 messages: H u? 1-81 a? 82 201-205 | no summary · the output is cut though her branch holds no request for it · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 2 tree 83: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 5 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 205: rendered none; segments none; rows in her branch none
+  - main killed: {"where":"model","step":1}
+  - main tree: {"step":2,"to":"be9ea9cc","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 607 messages in all, the largest 90; 1187958 bytes of text; 1 keys named to the daemon; 8 asks for the anchors
+## C-restart-daemon-behind-the-ask-then-tree-to-the-ask: NOT held in 3 of 7 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 4 prompt 201 (say): NOT · 86 messages: H u? 1-81 a? 82 201 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 5 prompt 203 (say): NOT · 88 messages: H u? 1-81 a? 82 201-203 | no summary · the output is cut though her branch holds no request for it · output not shown
+- main step 7 prompt 205 (say): NOT · 90 messages: H u? 1-81 a? 82 201-205 | no summary · the output is cut though her branch holds no request for it · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 daemon: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 83: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":3,"to":"7f281088","n":83,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 7 requests of 607 messages in all, the largest 90; 1187958 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-tree-behind-the-ask: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 3 prompt 87 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-87 | no summary · output not shown
+- main step 5 prompt 201 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-86 201 | no summary · output not shown
+- main step 6 prompt 203 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-86 201-203 | no summary · output not shown
+- main step 8 prompt 205 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-86 201-205 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 turn 87: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 87: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 205: rendered none; segments none; rows in her branch none
+  - main tree: {"step":4,"to":"be80a0db","n":87,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - cost: 0 calls of the summarizer's model; 9 requests of 807 messages in all, the largest 96; 1551428 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-tree-to-the-read-and-back-with-no-prompt: held
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 5 prompt 301 (say): ok · 92 messages: H u? 1-81 a? 82-83 a? t? 84-86 301 | no summary · output not shown
+- main step 6 prompt 303 (say): ok · 94 messages: H u? 1-81 a? 82-83 a? t? 84-86 301-303 | no summary · output not shown
+- main step 8 prompt 305 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-86 301-305 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 tree 86: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 6 turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 7 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 305: rendered none; segments none; rows in her branch none
+  - main tree: {"step":3,"to":"c6be08b3","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":4,"to":"790f17cb","n":86,"result":"{\"cancelled\":false}"}
+  - cost: 0 calls of the summarizer's model; 8 requests of 715 messages in all, the largest 96; 1379682 bytes of text; 1 keys named to the daemon; 5 asks for the anchors
+## C-tree-to-the-read-then-return: NOT held in 3 of 10 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary · output not shown
+- main step 5 prompt 203 (say): ok · 85 messages: H u? 1-80 201-203 | no summary · output not shown
+- main step 7 prompt 301 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-86 301 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 303 (say): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-86 301-303 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 10 prompt 305 (say): NOT · 97 messages: H u? 1-81 a? t? 82-83 a? t? 84-86 301-305 | no summary · the output stands though her branch holds the request for its cut · output shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 tree 86: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 8 turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 9 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 10 turn 305: rendered none; segments none; rows in her branch none
+  - main tree: {"step":3,"to":"72919718","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":6,"to":"ac3c456d","n":86,"result":"{\"cancelled\":false}"}
+  - cost: 0 calls of the summarizer's model; 10 requests of 886 messages in all, the largest 97; 1759515 bytes of text; 1 keys named to the daemon; 7 asks for the anchors
+## C-tree-to-the-read-then-return-then-ask-again: NOT held in 2 of 12 requests
+- main step 0 prompt 81 (read-call): ok · 83 messages: H u? 1-81 | no summary · output not shown
+- main step 0 prompt 81 (say): ok · 85 messages: H u? 1-81 a? t? | no summary · output shown
+- main step 1 prompt 83 (reduce-call): ok · 87 messages: H u? 1-81 a? t? 82-83 | no summary · output shown
+- main step 1 prompt 83 (say): ok · 88 messages: H u? 1-81 a? 82-83 a? t? | no summary · output not shown
+- main step 2 prompt 85 (say): ok · 90 messages: H u? 1-81 a? 82-83 a? t? 84-85 | no summary · output not shown
+- main step 4 prompt 201 (say): ok · 83 messages: H u? 1-80 201 | no summary · output not shown
+- main step 5 prompt 203 (say): ok · 85 messages: H u? 1-80 201-203 | no summary · output not shown
+- main step 7 prompt 301 (say): NOT · 93 messages: H u? 1-81 a? t? 82-83 a? t? 84-86 301 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 303 (reduce-call): NOT · 95 messages: H u? 1-81 a? t? 82-83 a? t? 84-86 301-303 | no summary · the output stands though her branch holds the request for its cut · output shown
+- main step 8 prompt 303 (say): ok · 96 messages: H u? 1-81 a? 82-83 a? t? 84-86 301-303 a? t? | no summary · output not shown
+- main step 9 prompt 305 (say): ok · 98 messages: H u? 1-81 a? 82-83 a? t? 84-86 301-303 a? t? 304-305 | no summary · output not shown
+- main step 11 prompt 307 (say): ok · 100 messages: H u? 1-81 a? 82-83 a? t? 84-86 301-303 a? t? 304-307 | no summary · output not shown
+  - end of main step 0 read-turn 81: rendered none; segments none; rows in her branch none
+  - end of main step 1 reduce-turn 83: rendered none; segments none; rows in her branch none
+  - end of main step 2 turn 85: rendered none; segments none; rows in her branch none
+  - end of main step 3 tree 81: rendered none; segments none; rows in her branch none
+  - end of main step 4 turn 201: rendered none; segments none; rows in her branch none
+  - end of main step 5 turn 203: rendered none; segments none; rows in her branch none
+  - end of main step 6 tree 86: rendered none; segments none; rows in her branch none
+  - end of main step 7 turn 301: rendered none; segments none; rows in her branch none
+  - end of main step 8 reduce-turn 303: rendered none; segments none; rows in her branch none
+  - end of main step 9 turn 305: rendered none; segments none; rows in her branch none
+  - end of main step 10 reopen: rendered none; segments none; rows in her branch none
+  - end of main step 11 turn 307: rendered none; segments none; rows in her branch none
+  - main tree: {"step":3,"to":"553815cc","n":81,"result":"{\"editorText\":\"The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes down what it found there. The build reads its settings from a file and writes"}
+  - main tree: {"step":6,"to":"6d730de1","n":86,"result":"{\"cancelled\":false}"}
+  - cost: 0 calls of the summarizer's model; 12 requests of 1083 messages in all, the largest 100; 2100288 bytes of text; 1 keys named to the daemon; 7 asks for the anchors

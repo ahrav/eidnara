@@ -76,6 +76,13 @@ describe("the key of a line of a Pi session's tree", () => {
         );
     });
 
+    it("goes by the session's id where the daemon holds no summary for any candidate, and by its own under the eager rule", async () => {
+        expect(await createPiLines().choose("s", reader(SECOND), daemon({}).anchors)).toBe("s");
+        expect(await createPiLines(true).choose("s", reader(SECOND), daemon({}).anchors)).toBe(
+            "s~x",
+        );
+    });
+
     it("prefers the line's own key once the daemon holds summaries for it", async () => {
         const lines = createPiLines();
         const { asked, anchors } = daemon({ s: ["b"], "s~x": ["x"] });

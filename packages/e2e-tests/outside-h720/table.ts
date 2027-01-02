@@ -26,6 +26,8 @@ interface Row {
     stray: number[];
     disorder?: boolean;
     unknownRanges: string[];
+    cut?: string;
+    mark?: string;
     ok: boolean;
 }
 const faults = (row: Row): string =>
@@ -36,11 +38,12 @@ const faults = (row: Row): string =>
         row.stray.length ? `holds taken-back ${spans(row.stray)}` : "",
         row.disorder ? "out of her order" : "",
         row.unknownRanges.length ? `ranges with no row ${row.unknownRanges.join(",")}` : "",
+        row.cut ?? "",
     ]
         .filter(Boolean)
         .join("; ");
 const say = (row: Row | undefined): string =>
-    row ? `${row.words.replaceAll("|", "/")}${row.ok ? "" : ` (NOT: ${faults(row)})`}` : "no request";
+    row ? `${row.words.replaceAll("|", "/")}${row.mark ? ` · output ${row.mark}` : ""}${row.ok ? "" : ` (NOT: ${faults(row)})`}` : "no request";
 
 const MOMENTS: Record<string, string> = {
     M1: "before the fold is chosen",
@@ -95,9 +98,22 @@ for (const cell of CELLS) {
     const last = found.rows.at(-1);
     const bad = found.rows.filter((row) => !row.ok);
     const prefix = cell.name.split("-")[0] as string;
+    const cutMoment = !cell.name.startsWith("C-")
+        ? undefined
+        : cell.name.includes("before-the-ask")
+          ? "ahead of the agent's request for the cut"
+          : cell.name.includes("asked")
+            ? "behind the request and its first request without the output"
+            : cell.name.includes("applied")
+              ? "one turn behind the cut"
+              : cell.name.includes("confirmed")
+                ? "two turns behind the cut"
+                : cell.name.includes("behind-the-ask")
+                  ? "in the turn of the request, behind the tool's answer"
+                  : "behind the cut";
     const pair = cell.name.replace(/^[A-Z]\d?a?-/, "").replaceAll("-", " ");
     piRows.push(
-        `| ${cell.name} | fold × ${pair} | ${MOMENTS[prefix] ?? ""} | ${bad.length === 0 ? "held" : `NOT in ${bad.length} of ${found.rows.length}`}${found.notes.length ? " (the cell's own condition did not arise)" : ""} | ${say(bad[0] ?? behind)} | ${say(last)} |`,
+        `| ${cell.name} | ${cutMoment ? "cut" : "fold"} × ${pair} | ${cutMoment ?? MOMENTS[prefix] ?? ""} | ${bad.length === 0 ? "held" : `NOT in ${bad.length} of ${found.rows.length}`}${found.notes.length ? " (the cell's own condition did not arise)" : ""} | ${say(bad[0] ?? behind)} | ${say(last)} |`,
     );
 }
 

@@ -40,7 +40,8 @@ function entryOf(mid: string): string {
  * `eager`: a line takes a key of its own as soon as one summary of the key it would share ends off its path, so the
  * line it left keeps every summary, and the new line begins with none. Without it a line shares the key while at
  * least one of its summaries ends on the line's path: the daemon then removes the others, as it does today, and
- * the new line keeps the ones that survive. It takes a key of its own only where none would survive.
+ * the new line keeps the ones that survive. It takes a key of its own only where none would survive, and where the
+ * daemon holds no summary for any candidate the line goes by the session's id, as without the prototype.
  */
 export function createPiLines(eager = false) {
     /** Per reader, the marks of the path to the leaf they were read at: each entry that is not its parent's first child. */
@@ -103,10 +104,15 @@ export function createPiLines(eager = false) {
             ];
             let empty: string | undefined;
             let key: string | undefined;
+            let holdsAny = false;
             for (const candidate of candidates) {
                 const listed = (await anchors(candidate)) ?? [];
-                if (listed.length === 0) empty ??= candidate;
-                else if (
+                if (listed.length === 0) {
+                    empty ??= candidate;
+                    continue;
+                }
+                holdsAny = true;
+                if (
                     eager
                         ? listed.every(({ mid }) => path.has(entryOf(mid)))
                         : listed.some(({ mid }) => path.has(entryOf(mid)))
@@ -115,7 +121,8 @@ export function createPiLines(eager = false) {
                     break;
                 }
             }
-            key ??= empty ?? (candidates[0] as string);
+            // Where no candidate holds a summary there is nothing to keep apart, and the line goes by the session's id.
+            key ??= eager || holdsAny ? (empty ?? (candidates[0] as string)) : sessionId;
             chosen.set(at, key);
             return key;
         },

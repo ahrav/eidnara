@@ -11,7 +11,7 @@ import { awaitStore, userConfig } from "../src/pi-runner/rust-fixture";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { CELLS, type Cell } from "./cells";
 import type { Spec, Step } from "./child-pi";
-import { type Json, readEvents, sha, writeSession } from "./lib";
+import { type Json, MARK, readEvents, SENTENCE, sha, writeSession } from "./lib";
 
 const OUT = process.argv[2] as string;
 const SCRATCH = process.argv[3] as string;
@@ -53,6 +53,7 @@ async function daemonView(stack: HermeticHostStack, identity: { project_root: st
         coverage: status.coverage_ordinal,
         boundaryPresent: status.boundary_present,
         maxSequence: status.max_sequence,
+        pendingDrops: status.pending_drop_count,
         segments,
         rendered: anchors[0] ?? null,
         runAlive: run?.run_alive,
@@ -69,7 +70,17 @@ async function runCell(cell: Cell): Promise<void> {
     const root = realpathSync(mkdtempSync(join(SCRATCH, "c-")));
     const dataDir = join(root, "d");
     mkdirSync(dataDir);
-    const stack = await HermeticHostStack.start({ dataDir, fixtureBin, startTimeoutMs: 120_000 });
+    // For the cells of the cut both the plugin and the daemon go by the same two settings, as in an install, where they
+    // read one file: one newest output is protected, and every request counts as one behind a pause.
+    const cutConfig = { protected_tags: 1, cache_ttl: "0" };
+    const stack = await HermeticHostStack.start({
+        dataDir,
+        fixtureBin,
+        startTimeoutMs: 120_000,
+        ...(cell.cut
+            ? { daemonConfig: { history_summarizer: { module_model: "fixture/deterministic" }, memory: { auto_capture: false }, ...cutConfig } }
+            : {}),
+    });
     const session = "s";
     const project = join(root, "proj");
     const configHome = join(root, "config");
@@ -90,6 +101,7 @@ async function runCell(cell: Cell): Promise<void> {
         window: WINDOW,
         tokens: TOKENS,
         ...(cell.otherWindow ? { otherWindow: cell.otherWindow } : {}),
+        ...(cell.cut ? { cut: true } : {}),
     });
     const spawnChild = (spec: Spec) =>
         Bun.spawn(["bun", "outside-h720/child-pi.ts"], {
@@ -145,7 +157,8 @@ async function runCell(cell: Cell): Promise<void> {
     try {
         await awaitStore(stack, root);
         mkdirSync(project, { recursive: true });
-        userConfig(configHome, stack.connectionFile);
+        userConfig(configHome, stack.connectionFile, cell.cut ? cutConfig : {});
+        if (cell.cut) writeFileSync(join(project, "out-1.txt"), `${MARK} ${SENTENCE.repeat(60)}\n`.repeat(4));
         writeSession(file, session, project, COUNT, TOKENS, cell.stored ?? 172_000, process.env.H720_TOOL_AT ? Number(process.env.H720_TOOL_AT) : undefined);
         let startStep = 0;
         let forkedFrom: string | undefined;

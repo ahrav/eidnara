@@ -11,6 +11,8 @@ export interface Cell {
     /** What the stored answers say of the window; 172,000 of 200,000 where unset. */
     stored?: number;
     otherWindow?: number;
+    /** Eidnara's edit is the cut of a tool's output that the agent asked for, in a session with the tools `read` and `eidnara_reduce`. */
+    cut?: boolean;
     steps: Step[];
 }
 
@@ -194,4 +196,53 @@ const cuts: Cell[] = [
     { name: "Z-timing-back-and-return", steps: [T(81, FULL), settle, T(83), settle, { op: "tree", n: 41 }, T(201), T(203), { op: "tree", n: 84 }, ...Array.from({ length: 18 }, (_, k) => T(301 + 2 * k))] },
 ];
 
-export const CELLS: Cell[] = [...cuts, ...matrix];
+/**
+ * The cells of the cut. The stored answers say that the window is empty, so no fold stands in the way. In turn 81 the
+ * model reads a marked file; in turn 83 it asks for the cut of that output; turn 85 and 87 follow.
+ */
+const READ: Step = { op: "read-turn", n: 81 };
+const ASK: Step = { op: "reduce-turn", n: 83 };
+const cutCell = (name: string, steps: Step[]): Cell => ({ name: `C-${name}`, stored: 20_000, cut: true, steps });
+const CUT_ACTS: Record<string, { steps: Step[]; moves: boolean }> = {
+    // Back to the prompt in which the model read the file: the output and the request for its cut are both taken back.
+    "tree-to-the-read": { steps: [{ op: "tree", n: 81 }], moves: true },
+    // Back to the prompt in which the model asked for the cut: the request is taken back, the output stays.
+    "tree-to-the-ask": { steps: [{ op: "tree", n: 83 }], moves: true },
+    "fork-at-the-ask": { steps: [{ op: "fork", n: 83 }], moves: true },
+    compact: { steps: [{ op: "compact" }], moves: false },
+    abort: { steps: [T(301, 20_000, "abort")], moves: false },
+    model: { steps: [{ op: "model" }], moves: false },
+    second: { steps: [{ op: "second", steps: [T(401)] }], moves: false },
+    "second-at-the-read": { steps: [{ op: "second", steps: [{ op: "tree", n: 81 }, T(401), T(403)] }], moves: false },
+};
+const cutCells: Cell[] = [
+    cutCell("base", [READ, ASK, T(85), T(87), reopen, T(89)]),
+    // Escape, and a kill of Pi, behind the tool's answer to the request for the cut and ahead of the model's next word.
+    cutCell("escape-behind-the-ask", [READ, { ...ASK, answer: "abort" }, T(85), T(87), reopen, T(89)]),
+    cutCell("kill-pi-behind-the-ask", [READ, { ...ASK, answer: "kill" }, T(85), T(87), reopen, T(89)]),
+    cutCell("kill-pi-behind-the-ask-then-tree-to-the-ask", [READ, { ...ASK, answer: "kill" }, { op: "tree", n: 83 }, T(201), T(203), reopen, T(205)]),
+    cutCell("restart-daemon-behind-the-ask-then-tree-to-the-ask", [READ, ASK, { op: "daemon", act: "restart" }, { op: "tree", n: 83 }, T(201), T(203), reopen, T(205)]),
+    // She steps back ahead of the read, works there, and returns to where she was: her branch holds the read and the request again.
+    cutCell("tree-to-the-read-then-return", [READ, ASK, T(85), { op: "tree", n: 81 }, T(201), T(203), { op: "tree", n: 86 }, T(301), T(303), reopen, T(305)]),
+    // She steps back to a prompt behind the request: her new branch holds the read and the request.
+    cutCell("tree-behind-the-ask", [READ, ASK, T(85), T(87), { op: "tree", n: 87 }, T(201), T(203), reopen, T(205)]),
+    // Behind the return the model asks for the same cut once more.
+    cutCell("tree-to-the-read-then-return-then-ask-again", [READ, ASK, T(85), { op: "tree", n: 81 }, T(201), T(203), { op: "tree", n: 86 }, T(301), { op: "reduce-turn", n: 303 }, T(305), reopen, T(307)]),
+    // She goes ahead of the read and back without a prompt in between.
+    cutCell("tree-to-the-read-and-back-with-no-prompt", [READ, ASK, T(85), { op: "tree", n: 81 }, { op: "tree", n: 86 }, T(301), T(303), reopen, T(305)]),
+    ...Object.entries(CUT_ACTS).flatMap(([act, { steps, moves }]) => {
+        const go = (from: number, count: number): Step[] => Array.from({ length: count }, (_, k) => T((moves ? 201 : from) + 2 * k));
+        return [
+            // Ahead of the request for the cut (for a step back or a fork this is a turn that has no ask to go back to, so it is left out).
+            ...(act.includes("the-ask") ? [] : [cutCell(`before-the-ask-${act}`, [READ, ...steps, ...(moves ? [T(201), T(203)] : [ASK, T(85), T(87)]), reopen, T(moves ? 205 : 89)])]),
+            // Behind the request and ahead of the first request that shows the cut.
+            cutCell(`asked-${act}`, [READ, ASK, ...steps, ...go(85, 2), reopen, T(moves ? 205 : 89)]),
+            // Behind the first request that shows the cut.
+            cutCell(`applied-${act}`, [READ, ASK, T(85), ...steps, ...go(87, 2), reopen, T(moves ? 205 : 91)]),
+            // One turn later.
+            cutCell(`confirmed-${act}`, [READ, ASK, T(85), T(87), ...steps, ...go(89, 2), reopen, T(moves ? 205 : 93)]),
+        ];
+    }),
+];
+
+export const CELLS: Cell[] = [...cuts, ...matrix, ...cutCells];

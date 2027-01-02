@@ -47,6 +47,9 @@ export const numbersIn = (text: string): number[] =>
 export const rangesIn = (text: string): string[] =>
     [...text.matchAll(/^## (\d+-\d+) ·/gm)].map((match) => match[1] as string);
 
+/** Stands in the file that the model reads in the cells of the cut, so in that tool's output. */
+export const MARK = "H720MARK";
+
 export const PI_COMPACTED =
     "The conversation history before this point was compacted into the following summary:";
 
@@ -68,6 +71,10 @@ export interface RequestView {
     heads: string[];
     /** The `a-b` of each summary of the harness's own that the request shows (the rig's scripted model writes `OWNSUMMARY a-b`). */
     own: string[];
+    /** How many results of a tool hold the mark, how many other messages do, and how many calls of `eidnara_reduce` the request holds. */
+    marks: number;
+    strayMarks: number;
+    reduces: number;
     /** The results of a tool that stand in the request without their call in the nearest answer ahead of them, and the calls without a result behind them. A provider refuses such a request. */
     unpaired: string[];
 }
@@ -148,6 +155,9 @@ export function requestView(messages: readonly unknown[]): RequestView {
         bytes: texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0),
         heads,
         own: ownRanges,
+        marks: messages.filter((message) => (message as { role?: string }).role === "toolResult" && JSON.stringify((message as Json).content ?? "").includes(MARK)).length,
+        strayMarks: messages.filter((message) => (message as { role?: string }).role !== "toolResult" && JSON.stringify((message as Json).content ?? "").includes(MARK)).length,
+        reduces: messages.filter((message) => Array.isArray((message as Json).content) && ((message as Json).content as Json[]).some((part) => part.type === "toolCall" && String(part.name).endsWith("eidnara_reduce"))).length,
         unpaired: unpairedOf(messages),
     };
 }

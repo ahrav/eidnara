@@ -18,6 +18,9 @@ interface Entry {
     parentId: string | null;
     type: string;
     n?: number;
+    /** The call that a tool's result answers, and whether an answer of the agent calls `eidnara_reduce`. */
+    result?: string;
+    asks?: boolean;
 }
 function entriesOf(paths: string[]): Map<string, Entry> {
     const map = new Map<string, Entry>();
@@ -38,6 +41,13 @@ function entriesOf(paths: string[]): Map<string, Entry> {
                     type: String(entry.type),
                     ...(entry.type === "message" && numberOf(entry.message) !== undefined
                         ? { n: numberOf(entry.message) as number }
+                        : {}),
+                    ...((entry.message as Json | undefined)?.role === "toolResult"
+                        ? { result: String((entry.message as Json).toolCallId) }
+                        : {}),
+                    ...(Array.isArray((entry.message as Json | undefined)?.content) &&
+                    ((entry.message as Json).content as Json[]).some((part) => part.type === "toolCall" && String(part.name).endsWith("eidnara_reduce"))
+                        ? { asks: true }
                         : {}),
                 });
         }
@@ -74,6 +84,8 @@ export interface Judged {
     disorder: boolean;
     unknownRanges: string[];
     unpaired: string[];
+    cut: string;
+    mark: string;
     ok: boolean;
 }
 
@@ -148,7 +160,19 @@ function judgeCell(name: string): { rows: Judged[]; notes: string[]; steps: Json
         const inOrder = branch.filter((n) => rawSet.has(n));
         const disorder = JSON.stringify(inOrder) !== JSON.stringify(raw.filter((n) => held.has(n)));
         const unpaired = view.unpaired ?? [];
-        const ok = !lost.length && !twice.length && !tookBack.length && !stray.length && !disorder && !unknownRanges.length && !unpaired.length;
+        // The cut: the marked output stands in the request where her branch holds the read and no request of the
+        // agent for its cut, and does not where her branch holds that request.
+        let cut = "";
+        if (name.startsWith("C-")) {
+            const path = pathTo(map, (event.branch as Json).leaf as string);
+            const hasRead = path.some((entry) => entry.result?.startsWith("call-read-"));
+            const hasAsk = path.some((entry) => entry.asks);
+            const shown = (view.marks ?? 0) + (view.strayMarks ?? 0) > 0;
+            if (hasRead && !hasAsk && !shown) cut = "the output is cut though her branch holds no request for it";
+            if (hasAsk && shown) cut = "the output stands though her branch holds the request for its cut";
+            if (!hasRead && shown) cut = "the output stands though her branch does not hold the read";
+        }
+        const ok = !lost.length && !twice.length && !tookBack.length && !stray.length && !disorder && !unknownRanges.length && !unpaired.length && cut === "";
         rows.push({
             cell: name,
             who: String(event.who),
@@ -164,6 +188,8 @@ function judgeCell(name: string): { rows: Judged[]; notes: string[]; steps: Json
             disorder,
             unknownRanges,
             unpaired,
+            cut,
+            mark: (view.marks ?? 0) + (view.strayMarks ?? 0) > 0 ? "shown" : "not shown",
             ok,
         });
     }
@@ -212,7 +238,7 @@ for (const name of names) {
     lines.push(`## ${name}: ${bad.length === 0 ? "held" : `NOT held in ${bad.length} of ${rows.length} requests`}${goneSteps.length ? `; rendered boundary off her branch at the end of ${goneSteps.length} turns` : ""}${notes.length ? `; ${notes.join("; ")}` : ""}`);
     for (const row of rows)
         lines.push(
-            `- ${row.who} step ${row.step} prompt ${row.n} (${row.how}): ${row.ok ? "ok" : "NOT"} · ${row.words}${row.lost.length ? ` · lost ${spans(row.lost)}` : ""}${row.twice.length ? ` · twice ${spans(row.twice)}` : ""}${row.tookBack.length ? ` · a summary stands for taken-back ${spans(row.tookBack)}` : ""}${row.stray.length ? ` · holds taken-back ${spans(row.stray)}` : ""}${row.disorder ? " · out of her order" : ""}${row.unknownRanges.length ? ` · ranges with no row ${row.unknownRanges.join(",")}` : ""}${row.unpaired.length ? ` · UNPAIRED ${row.unpaired.join(", ")}` : ""}`,
+            `- ${row.who} step ${row.step} prompt ${row.n} (${row.how}): ${row.ok ? "ok" : "NOT"} · ${row.words}${row.lost.length ? ` · lost ${spans(row.lost)}` : ""}${row.twice.length ? ` · twice ${spans(row.twice)}` : ""}${row.tookBack.length ? ` · a summary stands for taken-back ${spans(row.tookBack)}` : ""}${row.stray.length ? ` · holds taken-back ${spans(row.stray)}` : ""}${row.disorder ? " · out of her order" : ""}${row.unknownRanges.length ? ` · ranges with no row ${row.unknownRanges.join(",")}` : ""}${row.unpaired.length ? ` · UNPAIRED ${row.unpaired.join(", ")}` : ""}${row.cut ? ` · ${row.cut}` : ""}${name.startsWith("C-") ? ` · output ${row.mark}` : ""}`,
         );
     for (const step of steps)
         lines.push(

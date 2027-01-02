@@ -4,7 +4,7 @@
  * on: the turns of the conversation, Eidnara's edit as the daemon makes it, and the person's act at its moment.
  */
 import { pluginModules } from "../src/pi-runner/rust-fixture";
-import { emit, type Json, numberOf, rangesIn, requestView, rpc, textFor, textOf, usageOf } from "./lib";
+import { emit, type Json, MARK, numberOf, rangesIn, requestView, rpc, textFor, textOf, usageOf } from "./lib";
 
 export interface Step {
     op: string;
@@ -42,6 +42,8 @@ export interface Spec {
     forkedFrom?: string;
     window: number;
     tokens: number;
+    /** The cells of the cut: the session has the tools `read` and `eidnara_reduce`. */
+    cut?: boolean;
     /** The window of the second model of the session, which a switch goes to. */
     otherWindow?: number;
 }
@@ -186,6 +188,7 @@ const harness = await agent.createTestAgentSession({
         retry: { enabled: true, maxRetries: 2, baseDelayMs: 50 },
     },
     ui: { notify: (text: string, kind?: string) => void notices.push(`${kind ?? "info"}: ${text}`) },
+    ...(spec.cut ? { tools: ["read", "eidnara_reduce"] } : {}),
     ...(spec.forkedFrom ? { startEvent: { reason: "fork", previousSessionFile: spec.forkedFrom } } : {}),
 });
 const session = harness.session as unknown as {
@@ -244,11 +247,16 @@ const assistant = (text: string, extra: Json = {}) => ({
     timestamp: Date.now(),
     ...extra,
 });
+/** How the marked output begins in a request, with the tag that the daemon wrote ahead of it, or nothing where it is not there. */
+const markHeadOf = (messages: unknown[]): string | undefined => {
+    const result = (messages as Json[]).find((message) => JSON.stringify(message.content ?? "").includes(MARK));
+    return result ? `${String(result.role)}: ${textOf(result).slice(0, 24)}` : undefined;
+};
 /** One answer of the scripted model. It writes down what it was asked. */
 const answers = (step: Step, how: "say" | "abort" | "error" | "kill") =>
     async (context: { messages: { role?: string }[] }) => {
         const messages = context.messages.filter((message) => message.role !== "system");
-        out({ ev: "request", step: state.step, n: step.n, how, view: requestView(messages), branch: branchView() });
+        out({ ev: "request", step: state.step, n: step.n, how, view: requestView(messages), branch: branchView(), ...(spec.cut ? { markHead: markHeadOf(messages) } : {}) });
         if (how === "kill") die("model");
         if (how === "abort") {
             void session.abort();
@@ -258,6 +266,30 @@ const answers = (step: Step, how: "say" | "abort" | "error" | "kill") =>
             return assistant("", { content: [], stopReason: "error", errorMessage: "503 Service Unavailable: overloaded_error" });
         return assistant(textFor((step.n as number) + 1, spec.tokens));
     };
+/** The tag that the daemon gave the marked output, as the model sees it in its request. */
+function tagOfMark(messages: unknown[]): string | undefined {
+    const result = (messages as Json[]).find((message) => message.role === "toolResult" && JSON.stringify(message.content ?? "").includes(MARK));
+    return /§(\d+)§/.exec(JSON.stringify(result?.content ?? ""))?.[1];
+}
+/** A turn in which the model calls a tool once and then answers: `read` of the marked file, or `eidnara_reduce` of the marked output. */
+const toolTurn = (step: Step, tool: "read" | "reduce", behind: "say" | "abort" | "kill") => [
+    async (context: { messages: { role?: string }[] }) => {
+        const messages = context.messages.filter((message) => message.role !== "system");
+        out({ ev: "request", step: state.step, n: step.n, how: `${tool}-call`, view: requestView(messages), branch: branchView() });
+        const drop = tool === "reduce" ? tagOfMark(messages) : undefined;
+        if (tool === "reduce") out({ ev: "asks-cut", step: state.step, drop });
+        return assistant(`I call ${tool}.`, {
+            content: [
+                { type: "text", text: `I call ${tool}.` },
+                tool === "read"
+                    ? { type: "toolCall", id: `call-read-${step.n}`, name: "read", arguments: { path: "out-1.txt" } }
+                    : { type: "toolCall", id: `call-reduce-${step.n}`, name: "eidnara_reduce", arguments: { drop: drop ?? "0" } },
+            ],
+            stopReason: "toolUse",
+        });
+    },
+    answers(step, behind),
+];
 async function idle(): Promise<void> {
     for (const end = Date.now() + 60_000; session.isCompacting || session.isStreaming; await Bun.sleep(10))
         if (Date.now() > end) throw new Error("the session did not come to rest within a minute");
@@ -279,7 +311,16 @@ let code = 0;
 try {
     for (; state.step < spec.steps.length; state.step += 1) {
         const step = spec.steps[state.step] as Step;
-        if (step.op === "turn") {
+        if (step.op === "read-turn" || step.op === "reduce-turn") {
+            state.input = step.input ?? 20_000;
+            await rpc(spec.rpc, "script").catch(() => undefined);
+            harness.respond(toolTurn(step, step.op === "read-turn" ? "read" : "reduce", (step.answer as "say" | "abort" | "kill" | undefined) ?? "say") as never);
+            await session.prompt(textFor(step.n as number, spec.tokens)).catch((error) => out({ ev: "prompt-threw", step: state.step, n: step.n, error: String(error).slice(0, 300) }));
+            const reduced = session.messages.filter((message) => message.role === "toolResult" && String(message.toolCallId).startsWith("call-reduce-")).at(-1);
+            if (reduced) out({ ev: "cut-answer", step: state.step, text: JSON.stringify(reduced.content).slice(0, 300) });
+            await Bun.sleep(350);
+            await idle();
+        } else if (step.op === "turn") {
             state.input = step.input ?? 20_000;
             await rpc(spec.rpc, "script").catch(() => undefined);
             const how = step.answer ?? "say";

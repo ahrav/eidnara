@@ -47,3 +47,10 @@ end.
 - `judged/branchsum.md`: three cells of `/tree` with Pi's own summary of the branch that she leaves.
 - `judged/oc.md` and `records/oc.tar.xz` also hold the eight cells `oc-A-*`: her act while the model answers.
 - `table/pi-branchsum.rows` and `table/oc-mid.rows`: the rows of those cells for the result table.
+- `judged/cut.md`, `judged/cut-share.md`, `judged/cut-eager.md` and their archives: the 39 cells in which Eidnara's
+  edit is the cut of a tool's output that the agent asked for (`C-*` in `cells.ts`), at the tip and under each rule.
+- `judged/share.md` and `judged/share7.md` are of the final code: the share rule goes by the session's id where the
+  daemon holds no summary for any candidate. `judged/pi-rust-folding.final-code.txt` holds the counts of the
+  repository's own folding test under the tip and each rule of that code.
+- `packages/e2e-tests/outside-h720/fallback.ts` lists the summaries that begin at Pi's row; `table.ts` also writes
+  the rows of the cut's cells.

@@ -1,0 +1,4 @@
+mode 0:  19 pass  1 skip  0 fail  
+mode 1:  18 pass  1 skip  1 fail  (fail) pi folding against the direct-host fixture > tells every message of a long session behind a return from an edit of its first prompt, with the folded mess;
+mode 2:  17 pass  1 skip  2 fail  (fail) pi folding against the direct-host fixture > tells every message of a long session behind a return from an edit of its first prompt, with the folded mess;(fail) pi folding against the direct-host fixture > resolves navigation across the rendered boundary and keeps every surviving segment [548.49ms];
+Sat Jan  2 15:06:17 UTC 2027
