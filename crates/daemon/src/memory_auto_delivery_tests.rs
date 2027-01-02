@@ -29101,3 +29101,112 @@ pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
         ..classed(quote, "lasting")
     }
 }
+
+/// Runs a unit behind `cut` on the unit's own thread, where the cut points of a read are set.
+struct Behind(std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+impl transform_unit::UnitRunner for Behind {
+    fn run_unit(
+        &self,
+        work: Box<dyn FnOnce() -> transform_unit::UnitOutcome + Send>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<Output = Result<transform_unit::UnitOutcome, BlockingWorkFailed>>
+                + Send
+                + 'static,
+        >,
+    > {
+        let cut = self.0.lock().unwrap().take();
+        let unit = tokio::task::spawn_blocking(move || {
+            cut.into_iter().for_each(|cut| cut());
+            work()
+        });
+        Box::pin(async move { Ok(unit.await.unwrap()) })
+    }
+
+    fn cancel_signal(&self) -> host_runtime::CancelSignal {
+        host_runtime::CancelSignal::observing(Default::default())
+    }
+}
+
+/// The findings C44 and C45 of the review round on ticket #2479. A restore through the store's own handle lands between the
+/// reads of a page, and the restored history holds the page's memory under another project, at a commit that the page's
+/// snapshot admits. Each form of page, a plain one, one by ids and a matching one, answers that the store is busy and holds
+/// no text of either project. With no restore the same page is served, and the same request sent again reads the restored
+/// history alone. The memory's text is long, so that a plain page reads it apart from its row.
+///
+/// Rejects a page whose later reads are of another history than its first, and a restore that blames the request.
+#[tokio::test]
+async fn a_restore_between_the_reads_of_a_page_serves_no_mix_of_the_two_histories() {
+    let own = format!("harbor {}", "own ".repeat(20_000));
+    let foreign = format!("harbor {}", "foreign ".repeat(10_000));
+    let keep = |store: &kernel::KernelStore, root: &Path, text: &str| {
+        let scope = kernel_routes::ProjectBinding::new(root).scope_id();
+        store
+            .commit(kernel_route_fixtures::intent("the scope"), |envelope| {
+                kernel_route_fixtures::ensure_route_scope(envelope, root).map(|_| String::new())
+            })
+            .unwrap();
+        let (key, kind) = ("the memory", "PROJECT_RULES");
+        kernel_route_fixtures::commit_verified_memory(store, key, "mem-shared", &scope, kind, text);
+    };
+    for (form, member) in [
+        ("plain", json!({})),
+        ("by ids", json!({"object_ids": ["mem-shared"]})),
+        (
+            "matching",
+            json!({"matching": "harbor", "decisions_of": "memory"}),
+        ),
+    ] {
+        for restores in [false, true] {
+            let (handler, _store, dir, project) = delivery_handler(capture_config()).await;
+            let kernel = handler.kernel.kernel_store().unwrap();
+            keep(&kernel, &project, &own);
+            let other = kernel::KernelStore::open(dir.path().join("another-kernel")).unwrap();
+            keep(&other, &dir.path().join("another-project"), &foreign);
+            for filler in 0.. {
+                if other.tip().unwrap() >= kernel.tip().unwrap() {
+                    break;
+                }
+                let intent = kernel_route_fixtures::intent(&format!("filler {filler}"));
+                other.commit(intent, |_| Ok(String::new())).unwrap();
+            }
+            let (_backups, backup) = kernel_backup(&other);
+            let mut request =
+                kernel_route_fixtures::read_request(&project, "s1", "explicit_search", None);
+            let members = member.as_object().unwrap().clone();
+            request.as_object_mut().unwrap().extend(members);
+            let reached = Arc::new(AtomicUsize::new(0));
+            let (at_cut, restored) = (Arc::clone(&reached), Arc::clone(&kernel));
+            let cut = move || {
+                canonical_memory::cut_read_for_test("texts", move || {
+                    at_cut.fetch_add(1, Ordering::SeqCst);
+                    if restores {
+                        restored.restore(&backup).unwrap();
+                    }
+                });
+            };
+            let runner = Behind(std::sync::Mutex::new(Some(Box::new(cut))));
+            let answer = body(
+                handler
+                    .dispatch_value_on(test_route(FIRST), request.clone(), &runner)
+                    .await,
+            );
+            let case = format!("{form}, restores {restores}");
+            assert_eq!(reached.load(Ordering::SeqCst), 1, "{case}");
+            if !restores {
+                assert_eq!(
+                    answer["rows"][0]["decision"]["payload"]["summary"], own,
+                    "{case}"
+                );
+                continue;
+            }
+            let busy = json!({"kind": "unavailable", "reason": "store_busy"});
+            assert_eq!(answer, json!({"state": busy}), "{case}");
+            let again = handler
+                .dispatch_value_for_test(test_route(FIRST), request)
+                .await;
+            assert_eq!(body(again)["rows"], json!([]), "{case}");
+        }
+    }
+}

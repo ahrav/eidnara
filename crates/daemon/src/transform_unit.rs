@@ -327,7 +327,7 @@ impl crate::Handler {
             ..Default::default()
         };
         let units = Arc::clone(&runner.units);
-        let outcome = self.dispatch_value_on(route, request, runner).await;
+        let outcome = self.dispatch_value_on(route, request, &runner).await;
         (outcome, units.load(std::sync::atomic::Ordering::SeqCst))
     }
 }

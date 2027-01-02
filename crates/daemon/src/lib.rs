@@ -4316,7 +4316,7 @@ impl Handler {
         route: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
-        self.dispatch_value_on(route, request, transform_unit::DetachedRunner::default())
+        self.dispatch_value_on(route, request, &transform_unit::DetachedRunner::default())
             .await
     }
 
@@ -4332,7 +4332,7 @@ impl Handler {
             ..Default::default()
         };
         let units = Arc::clone(&runner.units);
-        let outcome = self.dispatch_value_on(route, request, runner).await;
+        let outcome = self.dispatch_value_on(route, request, &runner).await;
         (outcome, units.load(Ordering::SeqCst))
     }
 
@@ -4349,14 +4349,14 @@ impl Handler {
             gate: Some(gate),
             ..Default::default()
         };
-        self.dispatch_value_on(route, request, runner).await
+        self.dispatch_value_on(route, request, &runner).await
     }
 
     async fn dispatch_value_on(
         &self,
         route: RouteHandle,
         request: Value,
-        runner: transform_unit::DetachedRunner,
+        runner: &dyn transform_unit::UnitRunner,
     ) -> PreparedOutcome {
         let reserve = metered_decode::unbounded_reserve();
         let meter = ResidentMeter::new(&reserve);
@@ -4365,7 +4365,7 @@ impl Handler {
             route,
             probe: None,
             meter: &meter,
-            runner: &runner,
+            runner,
             clock: transform_unit::PassClock::now(),
         };
         self.dispatch_value_with_inbound_bytes(&entry, request, None)

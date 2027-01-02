@@ -680,6 +680,8 @@ fn newest_page(
             None,
         )?;
     };
+    #[cfg(test)]
+    crate::canonical_memory::run_read_cut("texts");
     if !unread.is_empty() {
         // The page's row text is within the byte budget, or is its first row alone, so the kinds and payloads of the
         // decisions read here are too; their other ids are not counted.
@@ -1429,6 +1431,8 @@ pub(crate) fn read_visible_page(
     let visible = selected_rows(
         store, project, surface, requested, selection, before, budget, lists,
     )?;
+    #[cfg(test)]
+    crate::canonical_memory::run_read_cut("texts");
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut newest = NewestRows::new(max_rows);
     for row in visible.rows {
@@ -2042,6 +2046,9 @@ impl HandlerCore {
         let gated = parsed.gated;
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
+            // A page joins its rows to what later reads find under their ids and its snapshot, and after a restore through
+            // this handle both can name another project's row. So the history is taken ahead of the first read.
+            let history = store.capture_commit_read_target_within_budget(budget);
             if let Some((now_ms, unserved)) = gate {
                 let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
                     store
@@ -2104,6 +2111,12 @@ impl HandlerCore {
                     })
                 }
             };
+            // Asked behind the last read of each form of page, and ahead of an error, which the mix can be the cause of. The
+            // caller's request is whole, so it is told to send it again.
+            let body = history.and_then(|history| {
+                let stands = store.require_incarnation(history.incarnation);
+                stands.map_err(|_| KernelError::Busy).and(body)
+            });
             match body {
                 Ok(body) => page_outcome(body),
                 Err(error) => state_only(KernelOutcome::from(error)),
