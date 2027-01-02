@@ -341,7 +341,9 @@ describe("direct-file snapshot", () => {
 
         test("is refused where its user is one whom the namespace does not map", async () => {
             owners.set(door, { uid: 65_534, mode: 0o755 });
-            await expectFailure(filePath, "foreign_owner", reader);
+            // The file is refused as well, so the words tell that the directory was.
+            const read = readConnectionFile(filePath, options(reader));
+            await expect(read).rejects.toThrow("no door of a daemon");
         });
 
         test("is refused below a directory where others can make or change a name", async () => {
