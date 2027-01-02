@@ -4,6 +4,10 @@ export const isPlaceholder = (text: string): boolean => /^<REDACTED:\w+>$/.test(
 /** The same below the heading of a summary, where the daemon escapes it. What later summaries correct can stand behind it. */
 const UNREAD_SUMMARY = /^## [^\n]*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: [\s\S]*)?$/;
 
+/** The first line of a summary, and the one that can stand alone: it names the messages of those that the history leaves out. */
+const HEADING = /^## \d+-\d+ ·/m;
+const LEFT_OUT = /^Messages \d[^\n]* have no summary here\.$/m;
+
 /** Whether `summaries`, the inside of a block, holds nothing but summaries whose scan gave up. */
 const areUnread = (summaries: string): boolean =>
     // The daemon indents a line like a heading inside a summary.
@@ -60,7 +64,9 @@ export function lacksHistory(m0: string): boolean {
     const at = m0.lastIndexOf(open);
     if (at < 0) return false;
     const end = m0.indexOf(close, at);
-    return end < 0 || areUnread(m0.slice(at + open.length, end).trim());
+    const inside = m0.slice(at + open.length, end).trim();
+    const isWhole = inside === "" || HEADING.test(inside) || LEFT_OUT.test(inside);
+    return end < 0 || !isWhole || areUnread(inside);
 }
 
 /**
@@ -84,7 +90,7 @@ export function summariesSince(m1: string): string | undefined {
         opens("new-user-profile", at) || opens("new-notes", at) || m1.slice(at) === last;
     const end = from < 0 ? -1 : behindBlock(m1, tag, from, "\n", isBehindSummaries);
     if (end < 0) return undefined;
-    if (end === from) return "";
+    if (end === from) return isBehindSummaries(from) ? "" : undefined;
     const inside = m1.slice(from + `<${tag}>\n`.length, end - `\n</${tag}>\n`.length);
-    return !/^## /m.test(inside) || areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
+    return !HEADING.test(inside) || areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
 }

@@ -3491,7 +3491,7 @@ async fn a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statemen
     };
     let (short, is_kept, _) = folded(true, 250_000).await;
     assert_eq!((OwnSession::shown(&short, 3), is_kept), (IN_BLOCK, false));
-    for length in [262_000, 523_900] {
+    for length in [262_000, 524_000] {
         let (pass, is_kept, bytes) = folded(true, length).await;
         let (without, ..) = folded(false, length).await;
         assert_eq!(pass["action"], "SOFT", "{length}");
@@ -3500,7 +3500,7 @@ async fn a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statemen
         assert!(is_kept, "{length}");
         let in_one = bytes + OwnSession::summary().len();
         let is_too_long = in_one > memory_store::MAX_DURABLE_TEXT_BYTES;
-        assert_eq!(is_too_long, length == 523_900, "{in_one}");
+        assert_eq!(is_too_long, length == 524_000, "{in_one}");
     }
 }
 

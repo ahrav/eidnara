@@ -52,6 +52,9 @@ describe("the blocks that tell a session's history", () => {
             m0(`${WHOSE}\n${LOST}`, LOST),
             m0(`${WHOSE}\n${LEFT_OUT}`, LOST),
             m0(`A line of a later release.\n${LOST}`),
+            // The daemon writes its line ahead of a summary or of the one on what is left out.
+            m0(WHOSE),
+            m0("## Notes\nIt began."),
             `${AHEAD}\n\n${m0(LOST)}${MEMORY}`,
             // A mask from the last summary into the memory.
             `<session-history>\n${TOLD}\n\n## 3-4 · B\nOne: [masked]" on.\n</project-memory>`,
@@ -65,7 +68,9 @@ describe("the blocks that tell a session's history", () => {
             since(newer(`A line of a later release.\n${LOST}`)),
             // The daemon writes no block without a summary.
             since(newer(WHOSE)),
-            since(newer("It began."), NOTES),
+            since(newer("## Notes\nIt began."), NOTES),
+            // Another text stands where the block begins.
+            since(newer(TOLD).replace("segments>", "segments >")),
             since(UPDATES, newer(CORRECTED, LOST), NOTES),
             since(`<new-history_segments>\n${TOLD} [masked]`),
             since(`<new-history_segments>\n${TOLD} [masked]`, NOTES),

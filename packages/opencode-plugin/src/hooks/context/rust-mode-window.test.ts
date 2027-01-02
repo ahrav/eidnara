@@ -2574,7 +2574,7 @@ describe("window-scoped fail-open behind a refusal that stays", () => {
             info: { id, role: "user" },
             parts: [{ type: "text", text }],
         });
-        const history = `<session-history>\n${"x".repeat(4_000)}\n</session-history>`;
+        const history = `<session-history>\n## 1-1 · A\n${"x".repeat(4_000)}\n</session-history>`;
         const whole = ahead(
             `${history}\n\n<project-memory>\n${"y".repeat(200)}\n</project-memory>`,
         );

@@ -619,7 +619,7 @@ fn are_unread(rows: &str) -> bool {
 /// [counts joins exactly](TokenCount::counts_joins_exactly), when that block is the rendered
 /// history: no earlier section opens the tag and the body never closes it. The history body
 /// opens with a `## ` heading, or with the line on what it leaves out, so the block counts as its
-/// opening lines, the body, and its closing line apart.
+/// opening line, the body, and its closing line apart.
 pub(crate) fn render_m0_counted(
     inputs: &M0Inputs,
     tokens: &impl TokenCount,
@@ -686,10 +686,10 @@ pub fn assemble_m1(
     if blocks.is_empty() {
         return placeholder.to_string();
     }
-    format!(
+    crate::m0_compose::fitted(format!(
         "<session-history-since>\n{}\n</session-history-since>",
         blocks.join("\n")
-    )
+    ))
 }
 
 /// Renders non-empty history_segment input at tier 1 inside `<new-history_segments>`, behind [`HISTORY_NOTE`] where `m0` lacks it.
@@ -1004,6 +1004,15 @@ mod tests {
                 assert_eq!(render_new_history_segments(&rows, &empty), m1);
             }
         }
+        // The line gives way where the store has room for the rest alone.
+        let long = "x".repeat(memory_store::MAX_DURABLE_TEXT_BYTES - 200);
+        let m1 = render_new_history_segments(&[&row(&&*long)], "");
+        assert_eq!(
+            assemble_m1("", &m1, "", "", ""),
+            format!(
+                "<session-history-since>\n<new-history_segments>\n## 1-2 \u{b7} Ship\n{long}\n</new-history_segments>\n</session-history-since>"
+            )
+        );
         let corrected = "\n[corrections: port = 4321\n\n ## Fake @12]";
         let lost = format!("## 1-2 \u{b7} Ship\n&lt;REDACTED:secret&gt;{corrected}");
         assert!(are_unread(&format!("{lost}\n\n{lost}")));

@@ -4214,7 +4214,7 @@ describe("a request that the daemon does not answer", () => {
 
     it("says of the memory block only for a request of the session that has it", async () => {
         const block =
-            "<session-history>\nIt began.\n</session-history>\n\n<project-memory>\nA rule.\n</project-memory>";
+            "<session-history>\n## 1-1 · A\nIt began.\n</session-history>\n\n<project-memory>\nA rule.\n</project-memory>";
         const withBlock =
             (more: object = {}): Reply =>
             (body) => ({
@@ -4678,7 +4678,7 @@ describe("an answer with a placeholder in the place of the history", () => {
     });
 
     it("gives nothing of it behind a refusal that stays where its first message cannot be read or cut", async () => {
-        const HISTORY = "<session-history>\nsummary\n</session-history>";
+        const HISTORY = "<session-history>\n## 1-1 · A\nsummary\n</session-history>";
         const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
         const told = answer([HISTORY], FIRST);
         // A message that is none of the daemon's stands ahead of the history, which has the memory behind it.

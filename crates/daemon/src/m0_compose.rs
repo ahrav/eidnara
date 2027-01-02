@@ -467,7 +467,7 @@ fn render_m0_with_decay_pressure_retry(
 }
 
 /// `m0` without the text of its project documents, where the store does not keep it with them. The daemon's log says so.
-/// Where it does, a mask that begins in the documents ends with them ([`masked_to_the_docs_end`]).
+/// Where it does, a mask that begins in the documents ends with them ([`masked_to`]).
 ///
 /// The commit stores one placeholder in the place of a unit whose scan fails, and every pass serves it. m0 is one unit,
 /// so an overlong quoted value in a document would cost the model its history and its memories as well. A unit that is
@@ -479,7 +479,15 @@ pub(crate) fn scannable_m0(m0: String, docs_block: &str, session_id: &str) -> St
     if let Some(reason) = withheld {
         reportln!("{}", withheld_docs_line(session_id, reason));
     }
-    m0
+    masked_to_the_systems_end(&m0).unwrap_or(m0)
+}
+
+/// As [`masked_to`], for a mask that runs from the covered system messages into the history.
+fn masked_to_the_systems_end(m0: &str) -> Option<String> {
+    const CLOSE: &str = "</covered-system-message>\n</covered-system-messages>";
+    let end = m0.rfind(&format!("{CLOSE}\n\n<session-history>"))? + CLOSE.len();
+    let ended = masked_to(m0, end, CLOSE, &kept_by_the_store(m0).ok()?)?;
+    kept_by_the_store(&ended).is_ok().then_some(ended)
 }
 
 /// The harness chose the id, so it is written on one line, without what could forge another.
@@ -500,7 +508,7 @@ fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<Redactio
     };
     let failure = match kept_by_the_store(&m0) {
         Ok(masks) => {
-            let ended = masked_to_the_docs_end(&m0, docs_block.len(), &masks)
+            let ended = masked_to(&m0, docs_block.len(), LAST_FILE_CLOSE, &masks)
                 // What the mask hid can be a text that no scan reads, and the mask is better then.
                 .filter(|ended| kept_by_the_store(ended).is_ok());
             return (ended.unwrap_or(m0), None);
@@ -523,14 +531,14 @@ fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<Redactio
     }
 }
 
-/// `m0` with the mask that runs over `docs_end`, where its project documents end, put at that end. `None` where none
+/// `m0` with the mask that runs over `docs_end`, where its project documents end with `close`, put there. `None` where none
 /// does.
 ///
 /// A quoted value whose closing mark is missing runs on to the next mark, which can be the first one of the history or
 /// of the memories. In one piece with them the mask takes the summaries ahead of that mark along. A value of a document
 /// does not go on in another section, so the rest of its document is masked, and the missing mark is set behind it. An
 /// open one would pair with the next again, and take the marks of a secret that stands there apart.
-fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Option<String> {
+fn masked_to(m0: &str, docs_end: usize, close: &str, masks: &[Detection]) -> Option<String> {
     let over = masks
         .iter()
         .find(|mask| mask.offset < docs_end && docs_end < mask.offset + mask.length)?;
@@ -540,7 +548,7 @@ fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Opt
         .find(|mark| shown.ends_with(mark))
         .unwrap_or_default();
     Some(format!(
-        "{shown}<REDACTED:{}>{mark}{LAST_FILE_CLOSE}{}",
+        "{shown}<REDACTED:{}>{mark}{close}{}",
         over.secret_type,
         &m0[docs_end..]
     ))
@@ -564,6 +572,14 @@ pub(crate) fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionE
 pub(crate) fn has_room_in_the_store(text: &str) -> bool {
     text.len() <= MAX_DURABLE_TEXT_BYTES / MAX_REDACTION_MARKER_BYTES
         || kept_by_the_store(text) != Err(RedactionErrorKind::InputLimit)
+}
+
+/// `text`, an m0 or an m1, without the line on whose words it holds where the store has no room for it with that line.
+pub(crate) fn fitted(text: String) -> String {
+    match text.rsplit_once(&format!(">\n{}", crate::memory_render::HISTORY_NOTE)) {
+        Some((ahead, rows)) if !has_room_in_the_store(&text) => format!("{ahead}>\n{rows}"),
+        _ => text,
+    }
 }
 
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.
@@ -639,6 +655,7 @@ pub fn compose_m0(
         m0_bytes.push_str(&project_memory);
     }
     let m0_bytes = scannable_m0(m0_bytes, &docs.rendered_block, inputs.session_id);
+    let m0_bytes = fitted(m0_bytes);
 
     Ok(M0Composition {
         m0_bytes,

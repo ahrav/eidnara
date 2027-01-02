@@ -25594,6 +25594,32 @@ pub(crate) mod tests {
         }
     }
 
+    /// A covered system message can leave a quotation with a secret in it open. The mask ends with that message, so the history
+    /// keeps its line and its first summary, also in the replay.
+    #[test]
+    fn a_mask_from_a_covered_system_message_ends_ahead_of_the_history() {
+        for mark in ["'", "\""] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let said = "U: Don't push. She said \"wait\".";
+            s.replace_history_segments("ses", &[comp(1, 1, 2, "m2", said)])
+                .unwrap();
+            let system = ["Log in with pass", "word=", mark, "hunter-two and no end"].concat();
+            let live = vec![
+                system_item("sys1", 1, &system),
+                item("m2", 2, "covered"),
+                item("m3", 3, "tail"),
+            ];
+            let m0 = format!(
+                "<covered-system-messages>\n<covered-system-message>Log in with password={mark}<REDACTED:password>{mark}</covered-system-message>\n</covered-system-messages>\n\n<session-history>\n{HISTORY_LINE}\n## 1-2 \u{b7} C1\n{said}\n</session-history>"
+            );
+            for action in ["HARD", "SOFT+"] {
+                let served = run(&s, &cc_req("ses", "cfg0", live.clone()), &spine());
+                assert_eq!((&*served.action, m0_bytes(&served)), (action, &*m0));
+            }
+        }
+    }
+
     /// A correcting publish leaves m0 unchanged across SOFT passes while m1 names it, and the
     /// next HARD splices it into m0.
     #[test]
