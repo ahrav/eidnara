@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use portable_contract::Request;
-use portable_gateway::SeedStanding;
+use portable_gateway::{RecordErase, SeedStanding};
 use serde_json::{Value, json};
 
 use super::own::{note, state};
@@ -266,6 +266,37 @@ async fn the_schema_of_each_form_is_the_contracts() {
     assert_eq!(server.finish().0, 0);
 }
 
+/// A `put` whose answer the caller never read, and whose record the operator has erased since, is sent again: the caller is
+/// told `write_id_reused` and to send this same write no more, and the store holds no record of it. The
+/// Find ahead of the erase is the control that it held one. Rejects a mode that says of this answer that a write still
+/// wanted goes under a fresh id, which would store the erased text anew, and one whose repeat stores it.
+#[tokio::test]
+async fn a_write_whose_record_was_erased_is_told_to_send_its_text_no_more() {
+    let daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let form = put("a velvet harbor");
+    let (key, _) = pair_of(&answer(&mut server, &write_call(1, "a-harbor", &form)));
+    let found = |server: &mut GatewayProcess, id: u64| {
+        let found = answer(server, &find_call(id, "velvet"));
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        found["results"].as_array().expect("results").len()
+    };
+    assert_eq!(found(&mut server, 2), 1);
+    let erase = RecordErase {
+        workspace: WORKSPACE.to_owned(),
+        directory: None,
+        key,
+        operator: "an operator".to_owned(),
+        principal: None,
+    };
+    erase.send(&daemon.config()).await.expect("the erase");
+    let again = result(&mut server, &write_call(3, "a-harbor", &form));
+    assert_eq!(answer_in(&again)["refusal"], "write_id_reused", "{again}");
+    assert_eq!(again["content"][1]["text"], sentence("write_id_reused"));
+    assert_eq!(found(&mut server, 4), 0);
+    assert_eq!(server.finish().0, 0);
+}
+
 /// A caller names no authority and no second binding, gives no member twice, and sends one form of the three: each other call
 /// is `malformed_request`, as an error of the result, with the rule in its sentence and in the log, and commits nothing. The
 /// call beside them, with none of that, is written. A member that the tool does not take is told also that a `put` of the
@@ -370,8 +401,9 @@ const PROTECTED: &str = "Nothing was written. As a rule such a record rests on t
     does not take the rule's place.";
 
 /// What it says behind the row of `write_id_reused`: what became of this call, and when a new `write_id` is right.
-const REUSED: &str = "This call wrote nothing. Where you still want this write and no earlier try of it under another \
-    `write_id` is open, send it under a fresh one; where one is, repeat that one.";
+const REUSED: &str = "This call wrote nothing. Send it under a fresh `write_id` only where another write holds this one \
+    and no try of this write is open under any other; repeat an open try under its own. Where this same write may hold it, \
+    send it no more: it took effect, and its text may have been erased since.";
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence, less what it says of a reference and of an `end` and with what is still owed in the caller's terms, and
