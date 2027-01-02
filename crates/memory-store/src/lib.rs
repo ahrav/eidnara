@@ -12935,6 +12935,21 @@ impl MemoryStore {
         request: TransformCommit<'_>,
         made_by: Option<RouteLineage<'_>>,
     ) -> Result<u64, MemoryStoreError> {
+        self.commit_transform_behind(session_id, request, made_by, None, false)
+    }
+
+    /// [`Self::commit_transform_by_route`] of a caller that asked a question about the session ahead of the write,
+    /// with [`Self::first_marks`] as it stood then. Where the count has moved, the session can be another one by
+    /// now: nothing is written, and the answer is the conflict of a row that moved. `keeps_divergence` is for a
+    /// write that is no pass: it leaves `first_divergence` as the last pass's commit set it.
+    fn commit_transform_behind(
+        &self,
+        session_id: &str,
+        request: TransformCommit<'_>,
+        made_by: Option<RouteLineage<'_>>,
+        asked_marks: Option<u64>,
+        keeps_divergence: bool,
+    ) -> Result<u64, MemoryStoreError> {
         ensure_durable_text_bound(session_id)?;
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
         // `row_version` uses SQLite's signed `i64` range; reject values whose successor
@@ -13164,7 +13179,7 @@ impl MemoryStore {
                 None => current == NO_ROW,
                 Some(v) => current == v as i64,
             };
-            if !cas_ok {
+            if !cas_ok || asked_marks.is_some_and(|asked| asked != self.first_marks()) {
                 // Empty txn (commits nothing); the caller re-loads and re-steps.
                 return Ok(WriteDisposition::Replay(CommitOutcome::CasConflict(
                     current.max(0) as u64,
@@ -13261,7 +13276,8 @@ impl MemoryStore {
                      CASE WHEN ?6 IS NOT NULL THEN json_array(json(?6)) ELSE '[]' END
                  )
                  ON CONFLICT(session_id) DO UPDATE SET
-                     first_divergence = excluded.first_divergence,
+                     first_divergence = CASE WHEN ?7 THEN pass_trace.first_divergence
+                                             ELSE excluded.first_divergence END,
                      last_divergence = CASE WHEN excluded.first_divergence IS NOT NULL THEN
                           json_object(
                               'pass_id', ?3,
@@ -13315,7 +13331,8 @@ impl MemoryStore {
                 divergence_pass_id,
                 divergence_at_ms,
                 scheduler_observation_json,
-                scheduler_interesting_json
+                scheduler_interesting_json,
+                keeps_divergence
             ])?;
             let mut evictions: Vec<(&[&str], usize)> = Vec::with_capacity(2);
             if scheduler_observation_json.is_some() {
@@ -14376,13 +14393,16 @@ impl MemoryStore {
     /// one of the message `mid`. Where that segment is the rendered one, it is in use from here on, and the session's
     /// record names it. So is a segment at or below the newest that was in use, for which nothing is written. Every
     /// other pair, and a session without a row, changes nothing and answers `false`. No segment and nothing that a
-    /// pass renders changes.
+    /// pass renders changes. `asked_marks` is [`Self::first_marks`] as it stood ahead of the caller's question whether
+    /// its route may ask about the session: where the count has moved at the write, nothing is written and the answer
+    /// is `None`, since a session of this name can be another one by then.
     pub fn confirm_applied_boundary(
         &self,
         session_id: &str,
         mid: &str,
         sequence: i64,
-    ) -> Result<bool, MemoryStoreError> {
+        asked_marks: Option<u64>,
+    ) -> Result<Option<bool>, MemoryStoreError> {
         let mut last_conflict = None;
         for _ in 0..8 {
             let (coverage, named) = self.inner.with_conn(|conn| {
@@ -14393,19 +14413,20 @@ impl MemoryStore {
             let ends_on_mid = |row: &HistorySegmentEdge| {
                 let index = row.end_message_id.strip_prefix(mid);
                 let index = index.and_then(|index| index.strip_prefix('#'));
-                index.is_some_and(|index| index.bytes().all(|digit| digit.is_ascii_digit()))
+                let is_digits = |index: &str| index.bytes().all(|digit| digit.is_ascii_digit());
+                index.is_some_and(|index| !index.is_empty() && is_digits(index))
             };
             let rendered = coverage.deferred_boundary.unwrap_or(coverage.rendered);
             let (Some(rendered), Some(named)) = (rendered, named.filter(ends_on_mid)) else {
-                return Ok(false);
+                return Ok(Some(false));
             };
             // A session without a record has its rendered segment in use.
             let in_use = coverage.declared.unwrap_or(Some(rendered.sequence));
             if in_use.is_some_and(|in_use| named.sequence <= in_use) {
-                return Ok(true);
+                return Ok(Some(true));
             }
             if named.sequence != rendered.sequence {
-                return Ok(false);
+                return Ok(Some(false));
             }
             let loaded = self.load(session_id)?;
             if loaded.row_version != coverage.row_version {
@@ -14416,9 +14437,25 @@ impl MemoryStore {
                 revert_epoch: meta.revert_epoch,
                 segment: Some((named.sequence, named.end_message)),
             });
-            let (expected, core) = (loaded.row_version, &loaded.core);
-            match self.commit_with_consumed_drops(session_id, expected, core, &meta, &[], None) {
-                Ok(_) => return Ok(true),
+            let commit = TransformCommit {
+                expected: loaded.row_version,
+                core: &loaded.core,
+                meta: &meta,
+                consumed_drop_ids: &[],
+                first_applied_command_ids: &[],
+                history_segment_max_seq: None,
+                project_root: None,
+                first_divergence: None,
+                pass: None,
+                overlays: TransformOverlayBatch::default(),
+            };
+            match self.commit_transform_behind(session_id, commit, None, asked_marks, true) {
+                Ok(_) => return Ok(Some(true)),
+                Err(MemoryStoreError::CasConflict { .. })
+                    if asked_marks.is_some_and(|asked| asked != self.first_marks()) =>
+                {
+                    return Ok(None);
+                }
                 Err(error @ MemoryStoreError::CasConflict { .. }) => last_conflict = Some(error),
                 Err(error) => return Err(error),
             }

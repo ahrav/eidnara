@@ -423,7 +423,10 @@ function parseAnchorPage(
         if (!anchor || anchor.sequence >= bound) return undefined;
         bound = anchor.sequence;
         page.all.push(anchor);
-        if ((entry as { in_use?: unknown }).in_use !== false) page.inUse.push(anchor);
+        const inUse = (entry as { in_use?: unknown }).in_use;
+        // The member is `false` or absent; any other form is no page.
+        if (inUse === undefined) page.inUse.push(anchor);
+        else if (inUse !== false) return undefined;
     }
     return page;
 }
@@ -946,6 +949,8 @@ interface DeliveryPlan {
     /** A pass that waited ends its wait for the receipts then too, not only with the turn. */
     until?: number;
     outcome: TransformPassOutcome;
+    /** Tells the daemon that the pass's answer was applied, where that is to be told. It does not reject. */
+    confirm?: () => Promise<void>;
 }
 
 /**
@@ -2500,13 +2505,19 @@ export function createTransformSessionClient(
                 if (before === undefined) host.listed?.(listed.all);
                 const last = listed.all.at(-1);
                 if (!last) {
-                    // Only where no anchor at all is in use is one that is not in use a place to begin at.
-                    if (isAnyInUse) offered = undefined;
+                    // Only where no anchor at all is in use is one that is not in use a place to begin at: the newest
+                    // one that the host holds, by one scan of its ids.
+                    if (!isAnyInUse && unused.size > 0)
+                        scan((id) => {
+                            offered = unused.get(id);
+                            return offered !== undefined;
+                        });
                     return { boundary: null, index: 0 };
                 }
                 const page = listed.inUse;
                 isAnyInUse ||= page.length > 0;
-                offered ??= listed.all.find((anchor) => host.holds?.(anchor.mid) !== false);
+                for (const anchor of isAnyInUse ? [] : listed.all)
+                    if (!unused.has(anchor.mid)) unused.set(anchor.mid, anchor);
                 state.hasFolded = true;
                 // Both paths declare the held anchor latest in the host, the newest by sequence
                 // when two share a mid. Host order follows segment sequence (D16: writers append
@@ -2577,6 +2588,10 @@ export function createTransformSessionClient(
         /** The newest anchor that a walk listed and the host holds, where the walk listed none that is in use. */
         let offered: TransformBoundary | undefined;
         let isAnyInUse = false;
+        /** The anchors of a walk in which none is in use, the newest of each message. */
+        const unused = new Map<string, TransformBoundary>();
+        /** The daemon has answered this attempt's request. */
+        let isAnswered = false;
         /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
         let ended = rerun?.ended;
         try {
@@ -2588,8 +2603,15 @@ export function createTransformSessionClient(
                 : source.preflight());
             assertCurrentPass();
             routeRoot ??= directory;
-            // An unknown boundary, or one the scan cannot find, needs a discovery walk.
-            const known = rerun?.offered ?? (asksWhole(state.unanswered) ? null : state.boundary);
+            // An unknown boundary, or one the scan cannot find, needs a discovery walk, and so does a window from the
+            // first message that did not fit, whatever an earlier answer left as known.
+            const walks = state.unanswered === "walk";
+            const remembered = walks
+                ? undefined
+                : asksWhole(state.unanswered)
+                  ? null
+                  : state.boundary;
+            const known = rerun?.offered ?? remembered;
             let boundary = known ?? null;
             let boundaryIndex = !known
                 ? 0
@@ -2974,6 +2996,7 @@ export function createTransformSessionClient(
             if (!boundary || !sameBoundary(state.boundary ?? null, boundary))
                 state.boundary = undefined;
             const response = await sendTransformSeriesWithSingleRestart(body, "");
+            isAnswered = true;
             // A pass that a newer one took the place of says nothing over what that one has learned.
             const isLatest = !lease.signal.aborted;
             if (response.status === "boundary_unknown") {
@@ -2992,6 +3015,8 @@ export function createTransformSessionClient(
                 lease.refund();
                 return execute(sessionId, source, lease, {
                     ...rerun,
+                    // The pair that a walk offered is none to declare again: the rerun walks.
+                    offered: undefined,
                     deliveries,
                     timings,
                     startedAt: passStartedAt,
@@ -3326,11 +3351,13 @@ export function createTransformSessionClient(
                 const isDeclared = !nextBoundary || sameBoundary(boundary, nextBoundary);
                 source.applied?.(outcome, isDeclared);
                 // The daemon is told that the answer is in use, so that a walk of the consumer's next process is given its
-                // boundary. The turn does not wait for the word, and where it is lost, the next request's declaration says
-                // the same.
-                if (nextBoundary && !isDeclared) {
+                // boundary. The turn does not wait for the word, which goes out behind the receipts of the pass's notes,
+                // and where it is lost, the next request's declaration says the same. No word goes out for a turn that
+                // was stopped, whose answer went into no request, nor for an output that has a placeholder in the place
+                // of the history.
+                if (nextBoundary && !isDeclared && !isWithoutHistory && !source.turn?.aborted) {
                     const named = nextBoundary;
-                    void (async () => {
+                    deliveries.confirm = async () => {
                         try {
                             const answer = await options.moduleClient.call({
                                 sessionId,
@@ -3349,7 +3376,7 @@ export function createTransformSessionClient(
                         } catch {
                             // No failure of the pass: its answer is published.
                         }
-                    })();
+                    };
                 }
                 applyLap();
             } catch (error) {
@@ -3364,7 +3391,7 @@ export function createTransformSessionClient(
                 const isOver = signal.aborted || source.turn?.aborted === true;
                 // Nothing of the session is in use, and its array from the first message is too large for a request: the
                 // pass begins at the newest anchor that the walk listed. Its request declares that one, which confirms it.
-                if (offered && !rerun?.offered && !isOver && isTooLarge(caught)) {
+                if (offered && !rerun?.offered && !isOver && !isAnswered && isTooLarge(caught)) {
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
@@ -3382,6 +3409,10 @@ export function createTransformSessionClient(
                     if (doesNotFit(caught) || (isRefused && state.unanswered === "refused"))
                         state.unanswered = "walk";
                     else if (isRefused) state.unanswered = "refused";
+                } else if (!isOver && !isAnswered && isTooLarge(caught)) {
+                    // A window from the first message that is too large for a request needs a walk, also where the
+                    // client went by a boundary that it knew and did not ask whole.
+                    state.unanswered = "walk";
                 }
                 const isServable =
                     !(caught instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(caught.reason);
@@ -3598,6 +3629,9 @@ export function createTransformSessionClient(
                 .finally(lease.release.bind(lease))
                 .then(async (plan) => {
                     const delivery = deliverTransformNotes(options.moduleClient, plan, source.turn);
+                    // The transport sends the calls of a session one behind the other, and the request waits for the
+                    // notes' receipts alone: the word that the answer was applied goes out behind them.
+                    void delivery.catch(() => undefined).then(() => plan.confirm?.());
                     // The request goes out with the notes behind the ninety seconds of a wait too, so the daemon is told
                     // of each of them all the same, and would give it once more otherwise. Nobody waits for that.
                     const end =

@@ -201,7 +201,8 @@ async fn road_of(name: &str, steps: &[Step], profile: &str) -> Vec<Row> {
             Declares::Applied => applied.clone(),
             Declares::Nothing => Value::Null,
             Declares::Listed => {
-                let newest = walked(&handler).await.into_iter().next();
+                let mut anchors = walked(&handler).await.into_iter();
+                let newest = anchors.find(|anchor| anchor["in_use"] != false);
                 newest.unwrap_or(Value::Null)
             }
         };
@@ -584,6 +585,12 @@ async fn a_pass_at_the_window_cap_folds_what_is_published_and_leaves_what_is_in_
             assert_eq!(in_use(&store), Some((1, 2)), "{id}");
             assert_eq!(marked(&handler).await, ["m6/3?", "m4/2?", "m2/1"], "{id}");
         }
+        // The consumer that applied the answer which named the second segment, and whose word of it was lost,
+        // declares that segment: the declaration is its confirmation, though a newer segment is rendered by now.
+        let older = call(&handler, declaring(last, anchor("m4", 2), None)).await;
+        assert_eq!(short(&older["boundary"]), "m6/3", "{id}: {older}");
+        assert_eq!(in_use(&store), Some((2, 4)), "{id}");
+        assert_eq!(marked(&handler).await, ["m6/3?", "m4/2", "m2/1"], "{id}");
         let confirmed = call(
             &handler,
             with_suffix(declaring(last, anchor("m6", 3), None)),
@@ -1028,4 +1035,53 @@ async fn a_consumer_whose_array_fits_no_request_begins_at_a_segment_that_is_not_
     assert_eq!(served_mids(&begun), mids(5..=8));
     assert_eq!(state(&store), (2, vec![1, 2], 0));
     assert_eq!(marked(&handler).await, ["m4/2?", "m2/1"]);
+}
+
+/// An end id without an index is no anchor. The page leaves such a row out, and a word that an answer which named
+/// it was applied is not recorded, also where the row stands below the segment in use.
+#[tokio::test(flavor = "current_thread")]
+async fn a_row_whose_end_id_has_no_index_is_confirmed_by_no_word() {
+    let (handler, store, _dir) = handler_for("applied-no-index");
+    let without_index = StoredHistorySegment {
+        end_message_id: "m2#".to_string(),
+        ..fold(1)
+    };
+    store
+        .replace_history_segments(session(), &[without_index, fold(2)])
+        .unwrap();
+    let first = call(&handler, declaring(8, Value::Null, None)).await;
+    assert_eq!(short(&first["boundary"]), "m4/2", "{first}");
+    call(&handler, declaring(8, anchor("m4", 2), None)).await;
+    assert_eq!(marked(&handler).await, ["m4/2"]);
+    let written = durable(&store);
+    assert!(!confirm(&handler, &anchor("m2", 1)).await);
+    assert_eq!(durable(&store), written);
+}
+
+/// The word is written inside one transaction with a look at the store's count of first marks, as it stood ahead of
+/// the question whether the route may ask about the session. Where the count has moved, a session of this name can
+/// be another one by now, and nothing is written.
+#[tokio::test(flavor = "current_thread")]
+async fn a_word_behind_a_moved_count_of_first_marks_writes_nothing() {
+    let (_handler, store, _dir) = behind_a_lost_answer("applied-marks", 8).await;
+    let written = durable(&store);
+    let asked = store.first_marks();
+    let word = |asked| store.confirm_applied_boundary(session(), "m4", 2, Some(asked));
+    assert_eq!(word(asked + 1).unwrap(), None);
+    assert_eq!(durable(&store), written);
+    assert_eq!(word(asked).unwrap(), Some(true));
+    assert_eq!(in_use(&store), Some((2, 4)));
+}
+
+/// The word is no pass: what the last pass found of a divergence stands behind it, as the session's status tells
+/// it. Rejects a confirmation that is written as a pass without a divergence is.
+#[tokio::test(flavor = "current_thread")]
+async fn a_word_leaves_the_divergence_that_the_last_pass_found() {
+    let (handler, store, _dir) = behind_a_lost_answer("applied-divergence", 8).await;
+    let found = || store.load_pass_trace(session()).unwrap().unwrap();
+    let ahead = found().first_divergence;
+    assert!(ahead.is_some(), "the pass that folded found a divergence");
+    assert!(confirm(&handler, &anchor("m4", 2)).await);
+    assert_eq!(in_use(&store), Some((2, 4)));
+    assert_eq!(found().first_divergence, ahead);
 }

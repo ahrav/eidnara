@@ -7208,19 +7208,31 @@ fn apply_once(
         first_fold_due,
     );
     withdraw_selection_outside_window(&mut meta, req, plan);
-    // The newest segment that is in use, which `transform.boundary` tells of each anchor that it lists. The first
-    // run of a session's own pass whose request declares the rendered segment, or none where none is rendered, writes
-    // it with its commit, also on a pass that no hold can take. A pass that is held declares nothing anew.
-    let declares_the_rendered = matches!(
-        coverage.resolved.resolution,
-        crate::window_coverage::Resolution::Normal | crate::window_coverage::Resolution::FirstPass
-    );
-    if is_first_run && !req.is_subagent && declares_the_rendered {
-        let anchor = coverage.resolved.anchor.as_ref();
-        meta.declared_boundary = Some(memory_store::DeclaredBoundary {
-            revert_epoch: meta.revert_epoch,
-            segment: anchor.map(|anchor| (anchor.sequence, anchor.end_message)),
-        });
+    // The newest segment that is in use, which `transform.boundary` tells of each anchor that it lists. A request's
+    // declaration is its consumer's confirmation, so the first run of a session's own pass writes, with its commit,
+    // what its request declares: the rendered segment, or none where none is rendered, also on a pass that no hold
+    // can take; and an older segment that stands, where the record names none so new, also on a pass that is held.
+    if is_first_run && !req.is_subagent {
+        use crate::window_coverage::Resolution;
+        let resolved = &coverage.resolved;
+        let edge = |row: &memory_store::HistorySegmentEdge| (row.sequence, row.end_message);
+        let epoch = meta.revert_epoch;
+        let recorded = (meta.declared_boundary).filter(|record| record.revert_epoch == epoch);
+        let segment = match (resolved.resolution, resolved.declared.as_ref().map(edge)) {
+            (Resolution::Normal | Resolution::FirstPass, _) => {
+                Some(resolved.anchor.as_ref().map(edge))
+            }
+            (_, Some(declared)) => recorded
+                .filter(|record| record.segment.is_none_or(|in_use| in_use.0 < declared.0))
+                .map(|_| Some(declared)),
+            _ => None,
+        };
+        if let Some(segment) = segment {
+            meta.declared_boundary = Some(memory_store::DeclaredBoundary {
+                revert_epoch: epoch,
+                segment,
+            });
+        }
     }
     // Behind the last unit that a pass adds, so the bound covers a HARD, a refold and a SOFT.
     let core_changed = core != loaded.core;

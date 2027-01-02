@@ -76,6 +76,9 @@ impl Resolution {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
     pub resolution: Resolution,
+    /// The row that the request declares, where it stands at or below the rendered row: the rendered row itself or
+    /// an older one that the window is cut behind. `None` where the request declares none, and for a revert.
+    pub declared: Option<HistorySegmentEdge>,
     /// The row whose end message heads the processed window, if any; for a revert, the row that stays.
     pub anchor: Option<HistorySegmentEdge>,
     /// One ordinal per message of the submitted window after the cut; empty for `Unknown`.
@@ -147,6 +150,7 @@ pub fn resolve(
                 _ => {
                     return Ok(Resolved {
                         resolution: Resolution::Unknown,
+                        declared: None,
                         anchor: None,
                         ordinals: Vec::new(),
                         leaves_open: false,
@@ -159,6 +163,7 @@ pub fn resolve(
             None => {
                 return Ok(Resolved {
                     resolution: Resolution::FirstPass,
+                    declared: None,
                     anchor: None,
                     ordinals: assign_ordinals(window, None, snapshot.continuation_base),
                     leaves_open: false,
@@ -169,6 +174,7 @@ pub fn resolve(
     let anchored_at = |resolution: Resolution| {
         Ok(Resolved {
             resolution,
+            declared: declared_row.cloned(),
             anchor: Some(rendered.clone()),
             ordinals: assign_ordinals(
                 &window[resolution.cut()..],
@@ -224,6 +230,7 @@ pub fn resolve(
         .next_back();
     let kept = snapshot.newest_standing.as_ref();
     Ok(Resolved {
+        declared: None,
         resolution: Resolution::Revert {
             keep_through_seq: kept.map(|row| row.sequence),
         },

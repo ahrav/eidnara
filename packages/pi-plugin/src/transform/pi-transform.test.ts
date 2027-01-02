@@ -632,8 +632,9 @@ describe("Pi publication by return", () => {
     }
 
     /**
-     * Two passes over one session. The first is held at the delivery of its note, and what it
-     * published has to be there while it waits, ahead of the second.
+     * Two passes over one session. The first is held at the delivery of its note. The word that its
+     * answer was applied goes out behind that note's receipt, so no cut is offered at its boundary
+     * while it waits, ahead of the second.
      */
     async function overlapping(first: Json, second: (head: string) => Reply[]) {
         const manager = SessionManager.inMemory("/project");
@@ -672,14 +673,7 @@ describe("Pi publication by return", () => {
         };
         try {
             expect(transform.folds("ses")).toBe(true);
-            const published = transform.eviction("ses", manager, 42);
-            if (first.boundary === null) expect(published).toBeUndefined();
-            else
-                expect(published).toMatchObject({
-                    summary: "older m0",
-                    firstKeptEntryId: older,
-                    details: { sequence: 1 },
-                });
+            expect(transform.eviction("ses", manager, 42)).toBeUndefined();
             return { transform, manager, head, newer: await transform.run(pass), settle };
         } catch (error) {
             await settle();

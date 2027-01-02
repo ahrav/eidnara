@@ -8655,8 +8655,8 @@ impl HandlerCore {
             Ok(parsed) => parsed,
             Err(message) => return invalid_params_error(message),
         };
-        let page = |store: &MemoryStore| {
-            window_coverage::boundary_page(store, session_id, before_sequence)
+        let page = |store: &MemoryStore, _| {
+            window_coverage::boundary_page(store, session_id, before_sequence).map(Some)
         };
         (self.answer_of_coverage(channel, request, ("transform.boundary", session_id), page)).await
     }
@@ -8672,21 +8672,23 @@ impl HandlerCore {
             Ok(parsed) => parsed,
             Err(message) => return invalid_params_error(message),
         };
-        let record = |store: &MemoryStore| {
-            let recorded = store.confirm_applied_boundary(session_id, mid, sequence)?;
-            Ok(json!({ "recorded": recorded }))
+        let record = |store: &MemoryStore, asked| {
+            let recorded = store.confirm_applied_boundary(session_id, mid, sequence, asked)?;
+            Ok(recorded.map(|recorded| json!({ "recorded": recorded })))
         };
         (self.answer_of_coverage(channel, request, ("transform.applied", session_id), record)).await
     }
 
     /// What `answer` gives of the store for a method that asks about a session's coverage, behind the checks of the
-    /// route and of the person.
+    /// route and of the person. It is handed the store's count of first marks as it stood ahead of the person's
+    /// question, on a route that names a person: a write takes it into its own transaction and gives `None` where
+    /// the count has moved there, so that it writes into no session that was made anew behind the question.
     async fn answer_of_coverage(
         &self,
         channel: RouteHandle,
         request: &Value,
         (method, session_id): (&str, &str),
-        answer: impl Fn(&MemoryStore) -> Result<Value, memory_store::MemoryStoreError>,
+        answer: impl Fn(&MemoryStore, Option<u64>) -> Result<Option<Value>, MemoryStoreError>,
     ) -> PreparedOutcome {
         let route = match self.management_binding(channel, request, method) {
             Ok((_, binding)) => binding.reader(),
@@ -8707,10 +8709,12 @@ impl HandlerCore {
             {
                 return error;
             }
-            let page = answer(&store);
+            let page = answer(&store, person.map(|_| asked)).transpose();
             #[cfg(test)]
             self.at_step(&format!("boundary_read:{session_id}"));
-            if person.is_none() || asked == store.first_marks() {
+            if let Some(page) = page
+                && (person.is_none() || asked == store.first_marks())
+            {
                 break page;
             }
         };
@@ -62366,8 +62370,9 @@ mod tests {
 
     /// A later run of one pass is held as its first run was, and not by what that run did. The first run of a pass that
     /// is not held renders what is stored, so its request no longer declares the rendered segment: its later run
-    /// folds the summary that the pass waited for all the same.
-    #[tokio::test(flavor = "current_thread")]
+    /// folds the summary that the pass waited for all the same. The run that the pass meets is the test's own, which
+    /// stores its summary and ends as the pass comes to its wait, so the wait's three seconds measure nothing here.
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
     async fn handler_emergency_rerun_is_held_as_its_first_run_was() {
         const AT_EASE: (u64, u64) = (1_000, 2_000_000);
         const CHANNEL: u16 = 8;
@@ -62385,6 +62390,8 @@ mod tests {
             ..Default::default()
         };
         let producer = Arc::new(ProducerState::default());
+        // No run of the producer lands: the pass begins one behind the test's own, and the clock passes its wait.
+        producer.block_output.store(true, Ordering::SeqCst);
         let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
         handler.bind_route(
@@ -62406,7 +62413,24 @@ mod tests {
         store
             .append_history_segments(session, &[segment(2)])
             .unwrap();
-        // The first run renders the second segment and starts the run whose summary lands.
+        let LiveHistorySummarizerSessionClaim::Acquired(run) =
+            handler.try_claim_live_history_summarizer_session(session, None)
+        else {
+            panic!("a run is alive");
+        };
+        let (run, stored) = (Mutex::new(Some(run)), Arc::clone(&store));
+        transform::install_transform_attempt_hook(
+            &format!("emergency_wait:{session}"),
+            move || {
+                if let Some(run) = run.lock().unwrap().take() {
+                    stored
+                        .append_history_segments(session, &[segment(3)])
+                        .unwrap();
+                    drop(run);
+                }
+            },
+        );
+        // The first run renders the second segment and meets the run, whose summary lands as the pass waits.
         let answer = pass(s1.clone(), (48_000, 50_000)).await;
         assert_eq!(answer["history_summarizer"]["fired"], true, "{answer}");
         assert_eq!(store.load_history_segments(session).unwrap().len(), 3);
