@@ -1,6 +1,5 @@
-//! The shape of a tool result's output, an instrument for corpus measurement. Tests and the
-//! source-corpus report example are its only readers; no digest, summary, or selection rule
-//! reads it.
+//! The shape of a tool result's output, an instrument for corpus measurement. Tests are its only
+//! readers; no digest, summary, or selection rule reads it.
 
 use super::OutputText;
 

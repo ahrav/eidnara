@@ -21,11 +21,6 @@ path = "examples/search_admission_records.rs"
 required-features = ["direct-host-fixture"]
 
 [[example]]
-name = "source_corpus_report"
-path = "examples/source_corpus_report.rs"
-required-features = ["test-support"]
-
-[[example]]
 name = "test_seeder"
 path = "examples/test_seeder.rs"
 required-features = ["test-support"]
