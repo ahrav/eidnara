@@ -1434,7 +1434,7 @@ answers `seeding rejected (host.invalid_params); nothing was written`, and is re
 build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`. The pinned
 build's client matches an answer to its request by the request id alone, so it prints one that does not fit the
 request, such as a `content` at another revision. The client built from this checkout discards such an answer, as the
-contract's client rules ask under version 2 and advise under version 1.
+contract's client rules ask. A varied run of the suite names a client of version 1 that does not in its report's `advice`.
 
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
@@ -1512,7 +1512,7 @@ may still run, its line names the data root and the directory of the unpacked bu
 The run passes 31 cases, and `report.not_served` holds the 6 that the tag's manifest lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A pass
-does not say that every case ran: keep `not_served` beside it, which names each that did not. In the crates of the
+does not say that every case was served: keep `not_served` beside it, which names each that was not. In the crates of the
 default branch `shared-case-2-delayed-search.json` needs `derived` too, and `host-records-beside-hidden.json` and
 `shared-case-3-fresh-run-behind-a-hide.json` need `cautioned`, so a build of that branch leaves these nine not served; it
 reports `stale` for `host_references`, which `reference-stale.json` of version 2 holds it to. A provider
@@ -1601,10 +1601,10 @@ provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 A pass of this run says that the program hands on what this build answers. `env` in the program's place passes it too,
 since it hands every line on unchanged. So run the cases a second time with
 `.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. In
-the crates of the default branch that run holds a client to two rules under version 2 alone, since release 1 asks
-neither: that it discards a value outside its bound, and an answer that does not fit its request. A client of version 1
-is well advised to keep both, since one that does not hands your host what a faulty provider sends: the report's
-`advice` names each that yours does not keep, with the fault, and fails no run. No case asks
+the crates of the default branch that run fails a client for two of the contract's rules under version 2 alone, since
+release 1's document asks them of no client: that it discards a value outside its bound, and an answer that does not fit
+its request. Where a client of version 1 was seen to lack one, it hands your host what a faulty provider sends, so the
+report's `advice` names the rule and what failed, and the run does not fail for it. No case asks
 whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
 `unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
 the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 use portable_conformance::ThroughProgram;
 use portable_conformance::{
     Answers, Case, CaseClient, CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Opened,
@@ -1752,17 +1752,25 @@ fn read_by_release_1<T: Answer>(line: &[u8]) -> Option<T> {
     };
     let parts: Vec<String> = text.split('"').enumerate().map(within).collect();
     let decoded = decode_answer(line).or_else(|| decode_answer(parts.join("\"").as_bytes()))?;
-    Some(serde_json::from_slice(line).unwrap_or(decoded))
+    // The type's own read takes no unknown member that holds what a JSON library refuses.
+    let text = String::from_utf8_lossy(line).replace(r#""\ud800",1e400"#, "0");
+    Some(serde_json::from_str(&text).unwrap_or(decoded))
 }
 
 /// A client that reads as release 1's crate does ([`read_by_release_1`]) and holds no answer to its request, as that
-/// crate's client holds none: it takes the first line that it reads under its request's id.
+/// crate's client holds none: it takes the first line that it reads under its request's id. It refuses a request that the
+/// contract refuses itself and writes no line for it.
 struct OfRelease1 {
     answers: Answers,
     requests: Requests,
     sent: u64,
     /// What each request id begins with.
     id: &'static str,
+    /// Whether it discards `content` at another revision than its Read asked: the half of the rule on a Read's
+    /// answer that a client may keep without the half on `changed`.
+    holds_content: bool,
+    /// Whether it panics where it takes a line that the contract's decoder refuses.
+    asserts: bool,
 }
 
 fn of_release_1(answers: Answers, requests: Requests) -> std::io::Result<OfRelease1> {
@@ -1771,6 +1779,8 @@ fn of_release_1(answers: Answers, requests: Requests) -> std::io::Result<OfRelea
         requests,
         sent: 0,
         id: "u",
+        holds_content: false,
+        asserts: false,
     })
 }
 
@@ -1782,15 +1792,28 @@ impl OfRelease1 {
 
     fn exchange<T: Answer>(&mut self, request: Request, id_of: fn(&T) -> &Option<String>) -> T {
         let id = Some(request.request_id().to_owned());
-        self.requests
-            .write_all(&line_of(request))
-            .expect("the line is written");
-        let mut line = Vec::new();
+        let asked = match &request {
+            Request::Read(read) if self.holds_content => Some(read.revision),
+            _ => None,
+        };
+        let mut line = line_of(request);
+        if decode_request(&line).is_err() {
+            let refusal = json!({"request_id": id, "refusal": "malformed_request"});
+            return serde_json::from_value(refusal).expect("a refusal");
+        }
+        (self.requests.write_all(&line)).expect("the line is written");
         loop {
             line.clear();
             let read = self.answers.read_until(b'\n', &mut line);
             assert!(read.is_ok_and(|read| read > 0), "an answer line");
-            if let Some(answer) = read_by_release_1(&line).filter(|answer| *id_of(answer) == id) {
+            let elsewhere = asked.is_some_and(|asked| {
+                let answer: Value = serde_json::from_slice(&line).unwrap_or_default();
+                answer["outcome"] == "content" && answer["revision"] != asked
+            });
+            let answer = read_by_release_1(&line).filter(|answer| *id_of(answer) == id);
+            if let Some(answer) = answer.filter(|_| !elsewhere) {
+                let refused = self.asserts && decode_answer::<T>(&line).is_none();
+                assert!(!refused, "a value outside its bound");
                 return answer;
             }
         }
@@ -1827,14 +1850,32 @@ impl CaseClient for OfRelease1 {
 }
 
 /// A client that hands on a line that the far end wrote ahead of the true answer passes the release set as release 1
-/// sends its lines, and fails every case of it under that variation alone, in a sentence that names the client and
-/// the member at fault: one of its Bind or its Find. That the planted readers pass as sent, the test above holds. Rejects
-/// an adapter that writes no such line, and one that leaves the failure to the suite's own words.
+/// sends its lines, and fails every case of it under that variation alone, beside `Advised` where version 1 has no such
+/// line, in a sentence that names the client and the member at fault: one of its Bind or its Find, or of its Find or its Read where a Bind has no such line. That
+/// the planted readers pass as sent, the test above holds. Rejects an adapter that writes no such line, one that
+/// leaves the failure to the suite's own words, and one that does not hold a client's `changed` against the pair that
+/// its own Read asked: the last row's client discards `content` at another revision and hands on that `changed`.
 #[test]
 fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_client_named() {
+    use Variation::{Advised, Entries, OutOfBounds, Unfit, Unreadable};
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let unchecked = |vary: &[Variation], holds_content: bool| {
+        let make = move |answers, requests| {
+            Ok(OfRelease1 {
+                holds_content,
+                ..of_release_1(answers, requests)?
+            })
+        };
+        let mut provider = ThroughClient::new(counted(), make).varied(vary);
+        run(&mut provider, &cases, HOST_REVISION)
+    };
+    assert!(unchecked(&[], false).passed, "as sent");
+    assert!(
+        !unchecked(&[Entries, Advised], false).passed,
+        "an entry with an ill-formed source"
+    );
     let wait = Some(Duration::from_secs(5));
-    let planted = |planted| planted_run(planted, &[Variation::Unreadable], wait, &cases);
+    let planted = |planted| planted_run(planted, &[Unreadable], wait, &cases);
     for (report, faults) in [
         (
             planted(Planted::TakesTheLastOfAMemberHeldTwice),
@@ -1852,6 +1893,24 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
             [
                 "version, written with a fraction",
                 "results[0].revision, written `1.0`",
+            ],
+        ),
+        (
+            unchecked(&[OutOfBounds, Advised], false),
+            ["handle, of no byte", "results[0].key, of no byte"],
+        ),
+        (
+            unchecked(&[Unfit, Advised], false),
+            [
+                "results, one more than the limit",
+                "revision, of `content` at another than the one asked",
+            ],
+        ),
+        (
+            unchecked(&[Unfit, Advised], true),
+            [
+                "results, one more than the limit",
+                "key and revision, of `changed` to the pair that was asked",
             ],
         ),
     ] {
@@ -1888,24 +1947,50 @@ fn a_client_of_release_1_passes_every_case_of_version_1_under_every_variation() 
         let failed: Vec<_> = report.cases.iter().filter(failed).collect();
         assert!(report.passed && failed.is_empty(), "{vary:?}: {failed:#?}");
         let advice = [
-            (Variation::OutOfBounds, "OutOfBounds: handle, of no byte"),
+            (
+                Variation::OutOfBounds,
+                "OutOfBounds: results[0].key, of no byte",
+            ),
             (Variation::Unfit, "Unfit: results, one more than the limit"),
         ];
         let asked = advice.into_iter().filter(|(rule, _)| vary.contains(rule));
         let asked: Vec<_> = asked.map(|(_, said)| said).collect();
         assert_eq!(report.advice, asked, "{vary:?}");
-        let again = run(&mut provider, &cases, HOST_REVISION);
-        assert_eq!(
-            report, again,
-            "{vary:?}: the run's variations stand behind the advice"
-        );
+        assert_eq!(provider.routes().left, [""; 0], "{vary:?}");
     }
+}
+
+/// A client of version 1 that panics at a value outside its bound passes version 1's case, and the advice says that it
+/// panicked. Rejects a run that the advice ends with no report.
+#[test]
+fn a_client_that_panics_at_the_advice_keeps_its_report() {
+    let asserts = |answers, requests| {
+        let client = of_release_1(answers, requests)?;
+        Ok(OfRelease1 {
+            asserts: true,
+            ..client
+        })
+    };
+    let mut provider = ThroughClient::new(counted(), asserts).varied(Variation::ALL);
+    let report = run(
+        &mut provider,
+        &[case(json!([find_victor()]))],
+        HOST_REVISION,
+    );
+    let said = [
+        "OutOfBounds: the client panicked",
+        "Unfit: results, one more than the limit",
+    ];
+    assert_eq!(
+        (report.passed, report.advice),
+        (true, said.map(str::to_owned).to_vec())
+    );
 }
 
 /// No test of its own: the body of the program that the test below starts, a client between its standard input and the
 /// gateway whose command stands behind `--`. It writes its answers to the file 3, since the test harness has the
 /// standard output. With `OF_RELEASE_1` set the client is release 1's, and else the contract crate's.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_client_as_a_program() {
     let words: Vec<_> = (std::env::args_os().skip_while(|word| word != "--").skip(1)).collect();
@@ -1954,17 +2039,19 @@ fn a_client_as_a_program() {
 /// version 2 it passes as sent and fails each of the two rules that came behind release 1, in a sentence that names it.
 /// The contract crate's client passes each row with no advice. Rejects a far end that asks the two rules of no version,
 /// of version 1 too, or by the versions that the Bind offers, and a run that advises a client which bound version 2.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_client_of_release_1_fails_the_two_later_rules_under_version_2_alone() {
     use Variation::{Entries, OutOfBounds, Unfit};
     const PROGRAM: &str = r#"exec "$0" --exact a_client_as_a_program -- "$@" 3>&1 > /dev/null"#;
     let (one, both): (fn() -> ScriptedProvider, fn() -> _) =
         (ScriptedProvider::new, ScriptedProvider::both_versions);
-    let dir = std::env::temp_dir().join(format!("through-client-{}", std::process::id()));
-    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
-        .create(&dir)
-        .expect("a scratch directory");
+    let mut private = std::fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+    let name = format!("through-client-{}", std::process::id());
+    let free = |at: u32| std::env::temp_dir().join(format!("{name}-{at}"));
+    let dir = (0..1000).map(free).find(|dir| private.create(dir).is_ok());
+    let dir = dir.expect("a scratch directory");
     for (provider, versions, vary, fault) in [
         (one, &[1, 2][..], Variation::ALL, None),
         (both, &[1], Variation::ALL, None),
@@ -2081,7 +2168,7 @@ fn an_answer_that_holds_the_text_of_a_line_ahead_passes_through_the_contract_s_c
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/ahead");
     let cases = load_cases(&dir).expect("the case loads");
     let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
-    provider = provider.varied(Variation::ALL);
+    provider = provider.varied(&[Variation::ALL, &[Variation::Advised]].concat());
     let report = run(&mut provider, &cases, HOST_REVISION);
     assert_eq!(report.cases[0].result, CaseResult::Pass);
     let vary = [Variation::Unreadable];

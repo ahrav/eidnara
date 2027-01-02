@@ -8,6 +8,7 @@
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -101,7 +102,7 @@ pub struct Report {
     /// is of, lists a capability which that answer lacked. Any of them fails the run.
     pub listed_but_not_served: Vec<NotServed>,
     /// The run passes exactly when at least one case passes, no case fails and `listed_but_not_served` is empty. A pass
-    /// does not say that every case ran: each of `not_served` did not.
+    /// does not say that every case was served: `not_served` names each that was not.
     pub passed: bool,
     /// The places of the build's answers that this crate's decoding does not keep and the provider passed over, each by its
     /// path in the line, as `results[0].more`: the first of each line, each place once, in the order of its first sighting.
@@ -109,8 +110,8 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
-    /// Each of [`Variation::OutOfBounds`] and [`Variation::Unfit`] whose rule a client that bound version 1 does not keep,
-    /// with what failed. A run under the variation asks it behind its own cases, and it weighs nothing in `passed`.
+    /// Each of [`Variation::OutOfBounds`] and [`Variation::Unfit`] whose rule a client that bound version 1 was seen to lack,
+    /// with what failed. A run under the variation asks it in a case beside its own, and it weighs nothing in `passed`.
     pub advice: Vec<String>,
     /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
     /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
@@ -261,7 +262,7 @@ fn report(
         && !cases
             .iter()
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
-    let advice = run.advice(cases.len());
+    let advice = run.advice();
     Report {
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
@@ -502,25 +503,24 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
 }
 
 impl Run<'_> {
-    /// [`Report::advice`], asked behind the run's own cases, whose count is `cases`.
-    fn advice(&mut self, cases: usize) -> Vec<String> {
-        let own = self.provider.revary(Vec::new());
-        let case = include_str!("../fixtures/round-trip.json");
+    /// [`Report::advice`], asked behind the run's own cases.
+    fn advice(&self) -> Vec<String> {
+        let case = include_str!("../fixtures/denied.json");
         let case: Case = serde_json::from_str(case).expect("a case");
-        let mut advice = Vec::new();
-        for (number, rule) in (cases..).zip([Variation::OutOfBounds, Variation::Unfit]) {
-            if self.bound.contains(&CONTRACT_VERSION) && own.contains(&rule) {
-                self.provider.revary(vec![rule, Variation::Advised]);
-                let result = self.case(number, &case, Ok(Vec::new()));
-                let _ = self.provider.close("g");
-                if let CaseResult::Fail { reason, .. } = result {
-                    let fault = reason.rsplit("discard, for its ").next();
-                    advice.push(format!("{rule:?}: {}", fault.unwrap_or_default()));
-                }
-            }
-        }
-        self.provider.revary(own);
-        advice
+        let asks = |rule: &Variation| {
+            let mut peer = self.provider.advises(*rule)?;
+            let ask = AssertUnwindSafe(|| run(&mut *peer, std::slice::from_ref(&case), ""));
+            let said = match catch_unwind(ask).map(|mut report| report.cases.remove(0).result) {
+                Ok(CaseResult::Fail { reason, .. }) => reason,
+                Ok(_) => return None,
+                Err(_) => "the client panicked".to_owned(),
+            };
+            let fault = said.rsplit("discard, for its ").next();
+            Some(format!("{rule:?}: {}", fault.unwrap_or_default()))
+        };
+        let rules = [Variation::OutOfBounds, Variation::Unfit].iter();
+        let rules = rules.filter(|_| self.bound.contains(&CONTRACT_VERSION));
+        rules.filter_map(asks).collect()
     }
 
     fn case(

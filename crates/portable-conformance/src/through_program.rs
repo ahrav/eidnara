@@ -29,7 +29,8 @@ use crate::provider::{
     FAR_END_FAILED, Opened, PROGRAM_FAILED, Provider, ProviderError, Sent, SentCapture, Statement,
     StoreState, Stored,
 };
-use crate::through_client::{Echoes, Seen, Variation, asked_pair, held, serve};
+use crate::scripted::ScriptedProvider;
+use crate::through_client::{Echoes, Seen, Variation, advised, asked_pair, held, serve};
 
 /// How long the program has to end once its input closes, and its output behind that.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
@@ -206,7 +207,7 @@ impl Drop for Running {
 /// behind it and where the provider has had a Bind, a `reach` or an `end` for nine tenths of its own
 /// [`Provider::bind_wait`] or longer and no answer came. One that the program hands on later than that, or not at all,
 /// fails as the program's. So does one that the wrapped provider answers outside a bound of the contract, since the
-/// program's client discards that answer; the run at the interface names the fault. What the form itself cannot do, such
+/// program's client discards that answer or hands it on undecodable; the run at the interface names the fault. What the form itself cannot do, such
 /// as a pipe it cannot make, is the provider's too. A Bind that the wrapped provider binds at an offered version past 2 is
 /// neither's: it fails with a text that opens "the suite's far end failed: ". A provider that never returns from a call
 /// holds the run, as it does with no program between.
@@ -267,8 +268,6 @@ pub struct ThroughProgram<P> {
     scratch: PathBuf,
     start_wait: Duration,
     vary: Vec<Variation>,
-    /// The failure of a program that the run's last case left open, where a case of the advice came behind it.
-    left: Option<ProviderError>,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -292,7 +291,6 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
             vary: Vec::new(),
-            left: None,
         }
     }
 
@@ -324,7 +322,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     /// When a far end still holds the wrapped provider ten seconds after its program was ended, as a call of the
     /// wrapped provider that runs that long does.
     pub fn into_inner(mut self) -> Result<P, ProviderError> {
-        let left = self.left.take().map_or(self.end_case(), Err);
+        let left = self.end_case();
         let Self { inner, .. } = self;
         let inner = Arc::try_unwrap(inner).unwrap_or_else(|_| panic!("a far end still serves"));
         left.map(|()| inner.into_inner().unwrap_or_else(PoisonError::into_inner))
@@ -615,15 +613,17 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         held(&self.inner).passed_over()
     }
 
-    fn revary(&mut self, vary: Vec<Variation>) -> Vec<Variation> {
-        std::mem::replace(&mut self.vary, vary)
+    fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {
+        let vary = advised(&self.vary, rule)?;
+        let (program, env) = (self.program.clone(), self.env.clone());
+        let peer = ThroughProgram::new(ScriptedProvider::new(), program, env, self.scratch.clone());
+        Some(Box::new(
+            peer.with_start_wait(self.start_wait).varied(&vary),
+        ))
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.left = self.left.take().or(self.end_case().err());
-        if !self.vary.contains(&Variation::Advised) {
-            self.left.take().map_or(Ok(()), Err)?;
-        }
+        self.end_case()?;
         held(&self.inner).open(scan_bound)
     }
 

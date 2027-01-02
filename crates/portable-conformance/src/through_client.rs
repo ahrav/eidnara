@@ -73,6 +73,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -92,6 +93,7 @@ use crate::provider::{
     FAR_END_FAILED, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState,
     Stored,
 };
+use crate::scripted::ScriptedProvider;
 use crate::suite::{CaseReport, Report};
 
 /// The reader a client under the suite reads its answer lines from.
@@ -345,9 +347,8 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// answer holds the fault's text. Under version 2 the last three write no line for a `reach`, an `end`, a `write` or a
 /// `capture`.
 ///
-/// Release 1 fixed version 1 with no rule for `OutOfBounds`, `Unfit` and the last entry of `Entries`, so these stand
-/// under version 2 alone. A client of version 1 is well advised to keep their rules too, since one that does not hands
-/// its host what a faulty provider sends: [`Report::advice`] names those of the first two that it does not keep.
+/// Release 1's document asks the rules of `OutOfBounds`, `Unfit` and the last entry of `Entries` of no client, so these
+/// stand under version 2 alone. [`Report::advice`] names what a client of version 1 lacks, the last under `OutOfBounds`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Variation {
@@ -373,6 +374,8 @@ pub enum Variation {
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
     Discarded,
+    /// No line of its own: a gateway bound at version 1 sends those of version 2 alone too. `ALL` leaves it out.
+    Advised,
     /// Lines that a reader of JSON may take and the contract does not: a member held twice, also in a capability that
     /// is dropped and in a member that the outcome does not carry, the escape of a lone surrogate in a text, and an
     /// integer written `1.0`.
@@ -387,8 +390,6 @@ pub enum Variation {
     /// unknown outcome word is delivered: the suite fails such an answer whoever gives it. The test
     /// `every_other_answer_of_a_find_or_a_read_fits_its_request` of `portable-contract` holds that crate's client to it.
     Unfit,
-    /// No line of its own: a gateway bound at version 1 sends those of version 2 alone too. `ALL` leaves it out.
-    Advised,
 }
 
 impl Variation {
@@ -409,11 +410,9 @@ impl Variation {
 const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
 const AHEAD: &str = r#""varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}]"#;
 const BEHIND: &str = r#""varied_behind":{"request_id":"varied","refusal":"varied"}"#;
-/// The entries of [`Variation::Entries`] under version 1, as release 1 has them, and under version 2.
-const DROPPED: [&str; 2] = [
-    r#""varied_word",7,{"source":"varied"}"#,
-    r#""varied_word",7,{"source":"varied"},{"source":"Varied","operations":["find"]}"#,
-];
+const DROPPED: &str = r#""varied_word",7,{"source":"varied"}"#;
+/// What version 2 alone adds to [`DROPPED`].
+const ILL_NAMED: &str = r#",{"source":"Varied","operations":["find"]}"#;
 const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "label:disputed"];
 
 /// The lines a far end sends for the answer line `line` under `vary`: `line` itself under no variation, and
@@ -423,8 +422,8 @@ fn varied(line: Vec<u8>, vary: &[Variation]) -> Vec<u8> {
         Some(Ok(answer @ Value::Object(_))) => {
             let later = answer["version"].as_u64() >= Some(CONTRACT_VERSION_2.into())
                 || vary.contains(&Variation::Advised);
-            let dropped = DROPPED[usize::from(later)];
-            let body = [written(&answer, "", vary, dropped), b"\n".to_vec()].concat();
+            let more = DROPPED.to_owned() + if later { ILL_NAMED } else { "" };
+            let body = [written(&answer, "", vary, &more), b"\n".to_vec()].concat();
             let body = Some(body).filter(|body| body.len() <= MAX_LINE_BYTES);
             let ahead = DISCARDED.repeat(vary.contains(&Variation::Discarded).into());
             [ahead, body.unwrap_or(line)].concat()
@@ -433,9 +432,8 @@ fn varied(line: Vec<u8>, vary: &[Variation]) -> Vec<u8> {
     }
 }
 
-/// `value` as `vary` writes it, with the entries `dropped` under [`Variation::Entries`]; `name` is its member's name
-/// where it is a member's own value, and else empty.
-fn written(value: &Value, name: &str, vary: &[Variation], dropped: &str) -> Vec<u8> {
+/// `value` as `vary` writes it, with `more` for `Entries`; `name` is a member's name for its own value, and else empty.
+fn written(value: &Value, name: &str, vary: &[Variation], more: &str) -> Vec<u8> {
     let on = |one| vary.contains(&one);
     let space: &[u8] = if on(Variation::Space) { b" \t\r" } else { b"" };
     let token = |token: &str| [space, token.as_bytes(), space].concat();
@@ -445,16 +443,16 @@ fn written(value: &Value, name: &str, vary: &[Variation], dropped: &str) -> Vec<
         Value::Object(members) => {
             parts.extend(unknown(Variation::Members, AHEAD));
             for (name, member) in members {
-                let named = written(&name.as_str().into(), "", vary, dropped);
-                parts.push([named, token(":"), written(member, name, vary, dropped)].concat());
+                let named = written(&name.as_str().into(), "", vary, more);
+                parts.push([named, token(":"), written(member, name, vary, more)].concat());
             }
             parts.extend(unknown(Variation::Members, BEHIND));
             ["{", "}"]
         }
         Value::Array(entries) => {
-            parts.extend((entries.iter()).map(|it| written(it, "", vary, dropped)));
-            let drops = matches!(name, "capabilities" | "operations");
-            parts.extend(unknown(Variation::Entries, dropped).filter(|_| drops));
+            parts.extend((entries.iter()).map(|entry| written(entry, "", vary, more)));
+            let dropped = matches!(name, "capabilities" | "operations");
+            parts.extend(unknown(Variation::Entries, more).filter(|_| dropped));
             ["[", "]"]
         }
         Value::String(text) => {
@@ -494,6 +492,18 @@ pub(crate) struct Decoy {
 /// The fault of a `changed` answer to its own Read's pair. A far end's latest Read need not be the step's, so its line
 /// has no mark of its own.
 const ASKED_PAIR: &str = "key and revision, of `changed` to the pair that was asked";
+
+/// What asks `rule` under version 1 for [`Report::advice`]; `None` where `vary` does not hold it, or holds `Advised`.
+pub(crate) fn advised(vary: &[Variation], rule: Variation) -> Option<Vec<Variation>> {
+    let asked = vary.contains(&rule) && !vary.contains(&Variation::Advised);
+    let named = (rule == Variation::OutOfBounds).then_some(Variation::Entries);
+    asked.then(|| {
+        [rule, Variation::Advised]
+            .into_iter()
+            .chain(named)
+            .collect()
+    })
+}
 
 /// The JSON of the `changed` answer to `read` that [`Variation::Unfit`] writes, behind its request id; `None` under
 /// no such variation.
@@ -700,15 +710,11 @@ pub(crate) fn serve<P: Provider>(
             return;
         }
         let request = decode_request(&line);
-        let asked = request.clone();
+        let asked = (!vary.is_empty()).then(|| request.clone().ok()).flatten();
         let answer = match request {
             Ok(Request::Bind(request)) => forwarded(inner, seen, |provider| {
                 let answer = provider.bind(gateway, &plain(request.clone()))?;
-                let answer = carried(answer, &request, highest)?;
-                if let BindBody::Bound { version, .. } = answer.body {
-                    seen.bound.store(version, Ordering::SeqCst);
-                }
-                encoded(Ok(answer))
+                encoded(carried(answer, &request, highest, seen))
             }),
             Ok(Request::Find(request)) => forwarded(inner, seen, |provider| {
                 encoded(provider.find(gateway, &plain(request)))
@@ -744,8 +750,7 @@ pub(crate) fn serve<P: Provider>(
         };
         // Behind the answer, since that of a Bind names the version whose rules the lines ahead of it break.
         let bound = seen.bound.load(Ordering::SeqCst).max(CONTRACT_VERSION);
-        let ahead_of = |asked| self::decoys(asked, vary, bound);
-        let mut decoys = asked.as_ref().map(ahead_of).unwrap_or_default();
+        let mut decoys = (asked.map(|asked| self::decoys(&asked, vary, bound))).unwrap_or_default();
         let sent = answer.map(|line| {
             let mut ahead: Vec<u8> = decoys.iter().flat_map(|decoy| decoy.line.bytes()).collect();
             if decoys.is_empty() {
@@ -793,11 +798,12 @@ fn forwarded<P: Provider>(
 
 /// `answer`, unless it binds the pending `bind` at a version of its offer past `highest`, whose requests the far end would
 /// refuse: that is the far end's own failure. A version outside the offer, and an answer under another request id, are the
-/// client's to judge.
+/// client's to judge. `seen` keeps the version of a binding that the far end carries.
 fn carried(
     answer: BindAnswer,
     bind: &BindRequest,
     highest: u32,
+    seen: &Seen,
 ) -> Result<BindAnswer, ProviderError> {
     let paired = answer.request_id.as_ref() == Some(&bind.request_id);
     match &answer.body {
@@ -807,6 +813,10 @@ fn carried(
             Err(ProviderError(format!(
                 "{FAR_END_FAILED}it carries the contract up to version {highest}, and the provider bound version {version}"
             )))
+        }
+        BindBody::Bound { version, .. } if paired && bind.versions.contains(version) => {
+            seen.bound.store(*version, Ordering::SeqCst);
+            Ok(answer)
         }
         _ => Ok(answer),
     }
@@ -1006,7 +1016,7 @@ pub struct ThroughClient<P, C = Client> {
     routes: Routes,
     opens: u64,
     vary: Vec<Variation>,
-    make: Box<dyn Fn(Answers, Requests) -> std::io::Result<C>>,
+    make: Rc<dyn Fn(Answers, Requests) -> std::io::Result<C>>,
 }
 
 impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
@@ -1023,7 +1033,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             routes: Routes::default(),
             opens: 0,
             vary: Vec::new(),
-            make: Box::new(make),
+            make: Rc::new(make),
         }
     }
 
@@ -1168,7 +1178,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
     }
 }
 
-impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, C> {
+impl<P: Provider + Send + 'static, C: CaseClient + 'static> Provider for ThroughClient<P, C> {
     fn build_identity(&self) -> String {
         held(&self.inner).build_identity()
     }
@@ -1185,8 +1195,11 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         held(&self.inner).passed_over()
     }
 
-    fn revary(&mut self, vary: Vec<Variation>) -> Vec<Variation> {
-        std::mem::replace(&mut self.vary, vary)
+    fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {
+        let vary = advised(&self.vary, rule)?;
+        let make = Rc::clone(&self.make);
+        let peer = ThroughClient::new(ScriptedProvider::new(), move |from, to| make(from, to));
+        Some(Box::new(peer.varied(&vary)))
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
@@ -1478,8 +1491,12 @@ mod tests {
             );
             let mut answer = decode_answer::<BindAnswer>(line.as_bytes()).expect("an answer");
             answer.request_id = id.map(str::to_owned);
-            let carried = carried(answer.clone(), &bind, highest);
+            let seen = Seen::default();
+            let carried = carried(answer.clone(), &bind, highest, &seen);
             assert_eq!(carried.is_err(), fails, "{id:?} at {version}");
+            let kept = (id, version) == (Some("b-1"), 2) && !fails;
+            let bound = seen.bound.load(Ordering::SeqCst);
+            assert_eq!(bound, if kept { version } else { 0 }, "{id:?} at {version}");
             assert!(fails || carried == Ok(answer), "{id:?} at {version}");
         }
     }
@@ -1621,7 +1638,13 @@ mod tests {
         provider.open(None).expect("the provider opens");
         let (provider, mut answers) = (Mutex::new(provider), Vec::new());
         let (line, seen) = (format!("{request}\n"), Seen::default());
-        seen.bound.store(version, Ordering::SeqCst);
+        // A Bind's own answer names the version.
+        let bound = if request.starts_with("{\"bind") {
+            0
+        } else {
+            version
+        };
+        seen.bound.store(bound, Ordering::SeqCst);
         serve(
             &provider,
             "g",
@@ -1641,8 +1664,8 @@ mod tests {
     /// Finds of one source at a limit of 1 and of 4, of two at 2 and of three at 3, one of them the name that stands
     /// for a source not asked; a Read of `k-1` at revision 4, and one whose id holds the capitals of the rows and whose
     /// key holds them beside a quote, a backslash and a control character; and Binds that offer version 1 behind
-    /// another version, version 2 alone, and neither; a gateway bound at version 1 sends none of the last two
-    /// variations. Rejects a far end that leaves a line out, breaks another rule by it, writes it
+    /// another version, version 2 alone, and neither; a gateway bound at version 1 sends no line of `OutOfBounds` or
+    /// `Unfit`. Rejects a far end that leaves a line out, breaks another rule by it, writes it
     /// under another id or behind the answer, writes it under another variation, reads the request's own text as a
     /// row's, or writes or compares a key in another form than JSON's. An answer read from one line is told by that
     /// line's fault and by no other's, and the true one by none.
@@ -1841,6 +1864,10 @@ mod tests {
         let twice = "varied results[3].key, a record named twice";
         let (ahead, ..) = far_end(&four, Variation::Unfit, 2);
         assert_eq!(ahead[2], line(["varied_4", twice, "varied_3", twice]));
+
+        // A Bind that offers both versions has the lines of the one that it is bound at.
+        let (of_both, ..) = far_end(&bind("[1,2]"), Variation::OutOfBounds, 2);
+        assert_eq!(of_both, far_end(&last, Variation::OutOfBounds, 2).0);
 
         // A Bind that is refused ahead of any binding has the lines of version 1.
         let mut lost = ScriptedProvider::new();

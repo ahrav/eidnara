@@ -354,9 +354,9 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
-        // The advice asks a Bind, a Find and a Read behind the cases for each of its two rules.
+        // The advice asks the 25 steps of `denied.json`, 4 Binds, 7 Finds and 14 Reads, for each of its two rules.
         let advised = [Variation::OutOfBounds, Variation::Unfit].map(|rule| vary.contains(&rule));
-        let more = 3 * advised.into_iter().filter(|asked| *asked).count();
+        let more = 25 * advised.into_iter().filter(|asked| *asked).count();
         let lines = words.lines().count();
         let logged = logs && (counted != [476 + more, 20, 0] || lines != 496 + more);
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
@@ -487,6 +487,28 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
     }
 }
 
+/// A client of version 1 that lacks the rule on a source's name alone, `sed` around the filter that puts the name out of
+/// its form again, passes version 1's case, and the advice names the capability that it keeps. Rejects an advice on
+/// bounds that leaves the name form out.
+#[test]
+fn the_advice_names_a_capability_of_no_source_name() {
+    const KEEPS: &str =
+        r#""$0" sh -c '"$@" | sed -u "s/Varied/varied_/g"' sh "$@" | sed -u 's/varied_/Varied/g'"#;
+    let scratch = scratch("through-program-named-source");
+    let program = ["sh", "-c", KEEPS].map(OsString::from);
+    let program = [&program[..], &[client_filter().into()]].concat();
+    let inner = ScriptedProvider::new();
+    let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+    let mut provider = provider.varied(Variation::ALL);
+    let report = run(&mut provider, &bind_and_find(1000), HOST_REVISION);
+    drop(provider);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let kept =
+        "the program failed: the program's answer holds what its decoding does not keep, first at";
+    let said = format!("OutOfBounds: {kept} `capabilities[4]`");
+    assert_eq!((report.passed, report.advice), (true, vec![said]));
+}
+
 /// A program hands on a line written ahead with 70,000 blanks behind it. Rejects a form that holds an answer line of
 /// any length against the lines ahead; what it reads such a line into first, no test sees.
 #[test]
@@ -516,7 +538,8 @@ fn an_answer_that_holds_the_text_of_a_line_ahead_passes_through_a_program() {
     let scratch = scratch("through-program-text");
     let (inner, program) = (ScriptedProvider::new(), vec![client_filter().into()]);
     let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
-    let report = run(&mut provider.varied(Variation::ALL), &cases, HOST_REVISION);
+    let vary = [Variation::ALL, &[Variation::Advised]].concat();
+    let report = run(&mut provider.varied(&vary), &cases, HOST_REVISION);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     assert_eq!(report.cases[0].result, CaseResult::Pass);
 }
@@ -1146,8 +1169,7 @@ fn the_report_lists_what_the_provider_passed_over_through_each_wrapping_provider
 /// The pinned build has one `program`, the digest of its own `eidnara-host`, behind a program that stands between the suite
 /// and it, and behind a launcher of the test's own that was told the program; `tests/release.rs` holds the run at the
 /// interface to the same one. The `build` of each run stays what its provider was made from. Rejects the digest of the build
-/// file or of the launcher in the program's place, and a case of the advice that the build cannot serve: the filter
-/// keeps both rules.
+/// file or of the launcher in the program's place.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_pinned_build_has_one_program_through_a_program_and_behind_another_launcher() {
@@ -1172,8 +1194,7 @@ fn the_pinned_build_has_one_program_through_a_program_and_behind_another_launche
 
     let released = BuildProvider::from_release(&repository, &one).expect("the pinned build");
     let filter = vec![client_filter().into_os_string()];
-    let provider = ThroughProgram::new(released, filter, Vec::new(), scratch.clone());
-    let mut provider = provider.varied(Variation::ALL);
+    let mut provider = ThroughProgram::new(released, filter, Vec::new(), scratch.clone());
     let between = run(&mut provider, &bind_and_close(), HOST_REVISION);
     let mut released = provider.into_inner().expect("each program ends");
     released.stop().expect("the daemon stops");
@@ -1214,7 +1235,7 @@ fn the_pinned_build_has_one_program_through_a_program_and_behind_another_launche
 
     let pinned = manifest["build"]["sha256"].as_str().expect("a digest");
     for (report, build) in [(between, pinned), (launched, &sha256(text.as_bytes()))] {
-        assert!(report.passed && report.advice.is_empty(), "{report:?}");
+        assert!(report.passed, "{report:?}");
         assert_eq!(report.build, build);
         assert_eq!(report.program.as_deref(), Some(PROGRAM));
     }
@@ -1492,10 +1513,8 @@ fn a_program_that_closed_its_input_takes_no_line() {
 /// A case with no close of its gateway ends its program as a close does, at the next `open` and where the provider
 /// is taken apart. The program writes a line behind its Bind's answer; the first case passes, since the interface
 /// has no call at a case's end, the second fails at its open with that line, and the third, on a program of its
-/// own, passes and leaves the line to `into_inner`, also where the advice of a varied run asks cases behind it. A form
-/// that ended a program its case left open unread passes all three and comes apart with no failure, and one that keeps
-/// no failure across the advice comes apart with none behind the varied run. One that leaves a program of the advice open
-/// comes apart with that program's failure.
+/// own, passes and leaves the line to `into_inner`. A form that ended a program its case left open unread passes
+/// all three and comes apart with no failure.
 #[test]
 fn a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_the_take_apart() {
     let surplus = r#""$0" "$@" | { IFS= read -r line; printf '%s\n' "$line" '{"refusal":"malformed_request"}'; exec cat; }"#;
@@ -1504,20 +1523,9 @@ fn a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_
     let cases = ["one", "two", "three"].map(bind_left_open);
     let scratch = scratch("through-program-left-open");
     let scripted = ScriptedProvider::new();
-    let mut provider = ThroughProgram::new(scripted, program.clone(), Vec::new(), scratch.clone());
+    let mut provider = ThroughProgram::new(scripted, program, Vec::new(), scratch.clone());
     let report = run(&mut provider, &cases, HOST_REVISION);
     let apart = provider.into_inner().err();
-    // Behind three lines only a case of the advice has a line of the second program's that no step asked for.
-    let mut later = program.clone();
-    let two = r#"for at in 1 2; do IFS= read -r line || exit 0; printf '%s\n' "$line"; done; IFS="#;
-    later[2] = surplus.replacen("IFS=", two, 1).into();
-    for (program, apart) in [(program, &apart), (later, &None)] {
-        let inner = ScriptedProvider::new();
-        let varied = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
-        let mut varied = varied.varied(Variation::ALL);
-        assert!(run(&mut varied, &cases[2..], HOST_REVISION).passed);
-        assert_eq!(&varied.into_inner().err(), apart);
-    }
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let results: Vec<CaseResult> = report.cases.into_iter().map(|case| case.result).collect();
     let [

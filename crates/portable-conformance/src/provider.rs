@@ -95,10 +95,10 @@ pub trait Provider {
         Vec::new()
     }
 
-    /// Puts `vary` in the place of the variations under which this provider answers a client between the suite and it, and
-    /// returns those, for [`Report::advice`](crate::Report::advice). A provider with no such client keeps the default.
-    fn revary(&mut self, _vary: Vec<Variation>) -> Vec<Variation> {
-        Vec::new()
+    /// The client between the suite and this provider, over a scripted one that asks it `rule` under version 1 too, where
+    /// the variations hold it. A provider with no client keeps the default, and one that wraps another hands on its.
+    fn advises(&self, _rule: Variation) -> Option<Box<dyn Provider>> {
+        None
     }
 
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
