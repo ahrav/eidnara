@@ -936,7 +936,8 @@ What a fresh install does:
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
   session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls. In OpenCode, what an earlier end left
-  unconfirmed in that folder is queued first, as [Configuration](#configuration) says.
+  unconfirmed in that folder is put into the queue once the daemon serves the session, and is read from there, as
+  [Configuration](#configuration) says.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
   A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
@@ -997,13 +998,15 @@ What a fresh install does:
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. In OpenCode a later session of the folder also offers what an earlier end of OpenCode left unconfirmed in
-  the last 48 hours, which neither that count nor a drop holds. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
+  the last 48 hours. `/eidnara-status` and a drop put that into the queue first, so that the count and the drop hold it. Both
+  say how many such sessions are left that no count holds, as those of other folders. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
   look with `eidnara projects`); where none waits, the status says nothing of
   it. It leaves out a message that a model has read and whose memory is not saved yet; `eidnara projects` counts that one
   too. A later session sends it again where saving that memory meets a conflict, and also one whose reading failed, which
   the count holds: a drop ahead of the change takes both. `/eidnara-memory-mark drop-waiting` drops the messages that wait
   to become memories, also one that a model has read already and one whose reading by a model failed, and with `all` those
-  of every project of this harness under the same `principal`, or none; it
+  of every project of this harness under the same `principal`, or none; with `all` and your yes, OpenCode also offers no more
+  what earlier ends left unconfirmed in other folders; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode with Eidnara's

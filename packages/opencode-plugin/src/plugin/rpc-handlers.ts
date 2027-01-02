@@ -1194,6 +1194,7 @@ export function registerRpcHandlers(
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
             unreadLines,
+            owner?.liveSessionState.notedLeft.get(sessionId) || undefined,
             memoryStatusText(
                 statusOfRoot(inputs.moduleStatus, namedDir === dir),
                 owner?.memoryNotice,

@@ -104,6 +104,8 @@ export interface RustModeModuleClient {
         generationSensitive?: boolean;
         /** The name that the route which carries the call has to go by. Over a route of another name nothing is sent. */
         expectedPerson?: { name: string | undefined };
+        /** Where it answers `false` in the moment ahead of a send, the call is rejected with nothing sent. */
+        mayGo?: () => boolean;
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
     }): Promise<unknown>;

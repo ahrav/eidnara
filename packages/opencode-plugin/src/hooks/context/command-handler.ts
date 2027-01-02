@@ -684,6 +684,10 @@ interface CommandHandlerDeps extends ReplyDeps {
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
     /** How many of the session's typed lines were passed over since no listing names their command. */
     unreadCommandLines?: (sessionId: string) => number | undefined;
+    /** Has the daemon's queue hold what an earlier end of OpenCode left unconfirmed in the session's folder. */
+    queueNoted?: (sessionId: string) => Promise<void>;
+    /** What is left of that, for the status and for the answer to a drop. With `isOver` nothing of it is offered any more. */
+    notedText?: (sessionId: string, isOver: boolean) => string | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -830,6 +834,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     if (!drops.ok) return formatMemoryMarkUsage(drops);
                     const method = "memory.capture.drop";
                     const project = await deps.namedProjectRoot?.(sessionId);
+                    await deps.queueNoted?.(sessionId);
                     const dropped = await dropWaitingMessages({
                         args: drops.args,
                         project,
@@ -844,7 +849,11 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         isCancelled: () =>
                             signal.aborted || deps.isSessionDeleted?.(sessionId) === true,
                     });
-                    return dropped?.text ?? throwSentinel(input.command);
+                    if (!dropped) return throwSentinel(input.command);
+                    const isDone = dropped.kind === "dropped" || dropped.kind === "nothing_waits";
+                    const isOver = isDone && drops.args.all && drops.args.confirmed;
+                    const rest = deps.notedText?.(sessionId, isOver);
+                    return rest ? `${dropped.text}\n\n${rest}` : dropped.text;
                 });
                 reply(deps, target, answer, "text");
             }
@@ -888,6 +897,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 let rustStatus: Record<string, unknown> | undefined;
                 let statusError: string | undefined;
                 const projectRoot = (await deps.resolveProjectRoot?.(sessionId)) ?? process.cwd();
+                await deps.queueNoted?.(sessionId);
                 try {
                     rustStatus = await callRust(
                         "session.status",
@@ -1006,6 +1016,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
+                    deps.notedText?.(sessionId, false),
                     memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

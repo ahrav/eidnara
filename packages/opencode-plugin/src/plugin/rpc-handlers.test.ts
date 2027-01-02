@@ -447,12 +447,17 @@ describe("registerRpcHandlers", () => {
     test("status-detail says what a notice said of the session, ahead of what waits for a model", async () => {
         const liveSessionState = createLiveSessionState();
         liveSessionState.standingNotices.set("ses-stands", "Its requests go out without memory.");
+        liveSessionState.notedLeft.set("ses-left", "One session is left.");
+        liveSessionState.notedLeft.set("ses-other", "");
         const { handlers } = register({}, DAEMON_STATUS, liveSessionState);
         const noticeOf = async (sessionId: string) =>
             ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
                 .memoryNotice;
         expect(await noticeOf("ses-stands")).toBe(
             `Its requests go out without memory. ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
+        );
+        expect(await noticeOf("ses-left")).toBe(
+            `One session is left. ${MEMORY_EXTRACTION_WAITS_NOTICE}`,
         );
         expect(await noticeOf("ses-other")).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
     });

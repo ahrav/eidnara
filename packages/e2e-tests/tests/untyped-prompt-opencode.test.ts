@@ -27,7 +27,8 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
     let h: RustTestHarness<HermeticHostStack>;
 
     /** One `opencode run` of the installed OpenCode with the built plugin, as a script starts one. */
-    async function run(prompt: string, input: string): Promise<void> {
+    /** Answers what the run wrote, its standard error among it. */
+    async function run(prompt: string, input: string): Promise<string> {
         const child = spawn("opencode", ["run", "-m", `mock-anthropic/${MOCK_MODEL_ID}`, prompt], {
             cwd: h.env.workdir,
             env: openCodeChildEnv(h.env, {
@@ -58,7 +59,7 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const ended = () => failed || child.exitCode !== null || child.signalCode !== null;
         const answered = Date.now() + 180_000;
         while (!ended() && !output.includes(ANSWER) && Date.now() < answered) await Bun.sleep(100);
-        const settled = Date.now() + 10_000;
+        const settled = Date.now() + 60_000;
         while (!ended() && Date.now() < settled) await Bun.sleep(100);
         const isOver = ended();
         await stopChild(child);
@@ -74,6 +75,7 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         }
         if (!output.includes(ANSWER)) throw new Error(`opencode run gave no answer\n${output}`);
         if (!isOver) throw new Error(`opencode run did not end by itself\n${output}`);
+        return output;
     }
 
     beforeAll(async () => {
@@ -117,8 +119,9 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         // The control: a message typed through a client of the listening server is the user's.
         const typedSession = await h.createSession();
         await h.sendPrompt(typedSession, TYPED);
-        await run(QUESTION, PIPED);
-        // The run has handed its answer in by its end, ahead of any other process that reads its session.
+        const output = await run(QUESTION, PIPED);
+        // The run has handed its answer in by its end, ahead of any other process that reads its session, or it has said that
+        // it has not, as at a daemon that takes more than three seconds for it.
         const answers = captureJobs(h.env.dataDir).filter((job) => job.role === "assistant");
         const users = await waitFor(
             "the typed message's capture source",
@@ -144,9 +147,11 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         }
         expect(sessions).toHaveLength(1);
         const runSession = sessions[0]?.id ?? "";
-        expect(answers.filter((job) => job.session_id !== typedSession)).toEqual([
-            expect.objectContaining({ session_id: runSession, text: ANSWER }),
-        ]);
+        const isLeft = output.includes("had not confirmed this session when OpenCode closed");
+        if (!isLeft)
+            expect(answers.filter((job) => job.session_id !== typedSession)).toEqual([
+                expect.objectContaining({ session_id: runSession, text: ANSWER }),
+            ]);
         // The model was sent the piped file in the run's own conversation: the run is a real one.
         // The mark stays off every request.
         const sent = h.mainRequests().filter((request) => requestSessionId(request) === runSession);

@@ -77,6 +77,7 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
+import { noteUnconfirmed } from "../../shared/unconfirmed-sessions";
 import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
@@ -6967,13 +6968,13 @@ describe("eidnara hook", () => {
                         : call(request);
                 await hook.event(idleOf(SESSION));
                 isUp = false;
-                __closeWaitForTest.forMs = 300;
+                __closeWaitForTest.forMs = 1_000;
                 const idle = hook.event(idleOf("ses_second"));
                 const began = performance.now();
                 await hook.closeMemoryCapture();
                 const tookMs = performance.now() - began;
-                expect(tookMs).toBeGreaterThan(290);
-                expect(tookMs).toBeLessThan(550);
+                expect(tookMs).toBeGreaterThan(990);
+                expect(tookMs).toBeLessThan(1_950);
                 await idle;
             });
 
@@ -7018,6 +7019,7 @@ describe("eidnara hook", () => {
                     taken,
                 ],
                 ["a session whose rows cannot be read", () => [{ parts: [] }], taken],
+                ["an answer with no parts", () => [{ info: stored().info }], taken],
                 [
                     "an answer that is still being written",
                     () => [
@@ -7087,6 +7089,32 @@ describe("eidnara hook", () => {
                 await closing;
             });
 
+            it("says so where a turn of a run ends behind its notes", async () => {
+                const { hook, fake } = answeredHook(taken);
+                const { call } = fake.client;
+                const read = Promise.withResolvers<unknown>();
+                fake.client.call = (request) =>
+                    request.method === "memory.capture.next"
+                        ? (read.promise as never)
+                        : call(request);
+                await hook.event(idleOf(SESSION));
+                const closing = hook.closeMemoryCapture();
+                await Bun.sleep(5);
+                expect(errors()).toEqual([]);
+                for (const id of ["ses_later", "ses_last"]) await hook.event(idleOf(id));
+                expect(errors()).toEqual([LEFT]);
+                expect(notes()).toHaveLength(2);
+                read.resolve({ state: "ready" });
+                await closing;
+            });
+
+            it("says and notes nothing where a turn ended that brought nothing new", async () => {
+                const { hook } = answeredHook(taken);
+                for (let turn = 0; turn < 2; turn++) await hook.event(idleOf(SESSION));
+                await hook.closeMemoryCapture();
+                expect([errors(), notes()]).toEqual([[], []]);
+            });
+
             it("notes no session in which two persons spoke, and says that nothing offers it again", async () => {
                 const { hook, fake } = answeredHook(silent);
                 let name = "robin";
@@ -7101,8 +7129,8 @@ describe("eidnara hook", () => {
                 expect(errors()).toEqual([LEFT.slice(0, LEFT.indexOf(" OpenCode offers"))]);
             });
 
-            it("ends a terminal's second instance ahead of the end of a quit, where the first one's daemon gave no answer", async () => {
-                const made = [answeredHook(silent, TUI), answeredHook(silent, TUI)];
+            it("ends a terminal's instances ahead of the end of a quit, where their drains alone have no answer", async () => {
+                const made = [answeredHook(taken, TUI), answeredHook(taken, TUI)];
                 let asked = 0;
                 for (const { hook, fake } of made) {
                     const { call } = fake.client;
@@ -7118,13 +7146,12 @@ describe("eidnara hook", () => {
                         },
                     });
                     await Bun.sleep(1);
-                    void hook.event(idleOf(SESSION));
                 }
                 expect(asked).toBe(2);
                 __closeWaitForTest.forMs = 20;
                 const began = performance.now();
                 for (const { hook } of made) await hook.closeMemoryCapture();
-                expect(performance.now() - began).toBeLessThan(1_000);
+                expect(performance.now() - began).toBeLessThan(4_000);
             });
 
             describe("as the next session is opened in the folder", () => {
@@ -7140,6 +7167,14 @@ describe("eidnara hook", () => {
                     },
                     parts: [{ type: "text", text: PROMPT }],
                 });
+
+                /** As it stands in the store of a process that begins behind the note. */
+                const saidBefore = <T extends { info: { time: { created: number } } }>(
+                    message: T,
+                ) => {
+                    message.info.time.created -= 1_000;
+                    return message;
+                };
 
                 /** A process of OpenCode whose store holds the noted session, and the calls that it made for it. */
                 function process(
@@ -7158,9 +7193,13 @@ describe("eidnara hook", () => {
                     const { call } = fake.client;
                     const forgotten: string[] = [];
                     Object.assign(fake.client, {
-                        forgetRoute: async (id: string) => void forgotten.push(id),
+                        closeSession: (id: string) => void forgotten.push(id),
                         store: store ?? place.store,
-                        personOf: () => ({ name: person ?? place.person }),
+                        personOf: () => ({
+                            name: person ?? place.person,
+                            file: "/eidnara.jsonc",
+                            readAtMs: 1,
+                        }),
                         call: (request: Parameters<typeof call>[0]) => {
                             if (request.method === "memory.capture")
                                 expected.push(request.expectedPerson);
@@ -7179,7 +7218,9 @@ describe("eidnara hook", () => {
                     made.client.session.messages = mock(
                         async ({ path }: { path: { id: string } }) => ({
                             data:
-                                path.id === SESSION ? [typed(), stored()] : [stored("native-own")],
+                                path.id === SESSION
+                                    ? [typed(), stored()].map(saidBefore)
+                                    : [stored("native-own")],
                         }),
                     ) as never;
                     const open = async (id = SECOND) => {
@@ -7252,7 +7293,7 @@ describe("eidnara hook", () => {
                     ]);
                     expect(next.forgotten).toEqual([SESSION]);
                     // Another end leaves a note while this process runs, and its next opening finds it.
-                    await leftByATerminal();
+                    noteUnconfirmed(SESSION, { folder: "/project", ...place });
                     await next.open("ses_third");
                     await next.answerRoute();
                     expect(notes()).toEqual([]);
@@ -7289,13 +7330,132 @@ describe("eidnara hook", () => {
                     expect(notes()).toHaveLength(1);
                 });
 
-                it("is not offered behind a session whose folder OpenCode has not named", async () => {
+                it("is offered behind a session once OpenCode has named its folder, and not before", async () => {
                     await leftByATerminal();
                     const lost = process(taken, { folder: "" });
                     lost.hook.drainForOpening(SECOND);
                     await lost.answerRoute();
                     expect(capturedMessages(lost.fake)).toEqual([]);
                     expect(notes()).toHaveLength(1);
+                    const info = hostSession(SECOND);
+                    await lost.hook.event({
+                        event: { type: "session.updated", properties: { info } },
+                    });
+                    await lost.answerRoute();
+                    expect(capturedMessages(lost.fake)).toEqual(both);
+                });
+
+                it("is offered without what another person said in it behind the note", async () => {
+                    await leftByATerminal();
+                    await Bun.sleep(2);
+                    const next = process(taken);
+                    const theirs = stored("native-theirs");
+                    theirs.info.time.created = Date.now();
+                    next.client.session.messages = mock(async () => ({
+                        data: [...[typed(), stored()].map(saidBefore), theirs],
+                    })) as never;
+                    await next.open();
+                    await next.answerRoute();
+                    expect(capturedMessages(next.fake)).toEqual(both);
+                });
+
+                it("is not offered where the folder's link leads to another checkout by then", async () => {
+                    const home = useTempDataHome("capture-moved-link-");
+                    const link = join(home, "link");
+                    for (const name of ["one", "two"]) mkdirSync(join(home, name));
+                    symlinkSync(join(home, "one"), link);
+                    noteUnconfirmed(SESSION, { folder: link, ...place });
+                    noteDeletion(place.store, "ses_gone", new Set([link]));
+                    const next = process(taken, { folder: link, moved: link });
+                    next.fake.client.deleteSession = mock(async () => {
+                        rmSync(link);
+                        symlinkSync(join(home, "two"), link);
+                    });
+                    await next.open();
+                    await next.answerRoute();
+                    expect(next.fake.client.deleteSession).toHaveBeenCalled();
+                    expect(capturedMessages(next.fake)).toEqual([]);
+                    expect(notes()).toHaveLength(1);
+                });
+
+                it("is not offered while a deletion's note cannot be read, nor sent once one is noted ahead of the send", async () => {
+                    await leftByATerminal();
+                    const held = process(taken);
+                    held.fake.client.deleteSession = mock(() => Promise.reject(new Error("away")));
+                    const { call } = held.fake.client;
+                    const asked: unknown[] = [];
+                    held.fake.client.call = async (request) => {
+                        if (request.method !== "memory.capture") return call(request);
+                        asked.push(request.mayGo?.());
+                        noteDeletion(place.store, SESSION, new Set(["/project"]));
+                        asked.push(request.mayGo?.());
+                        throw new Error("withdrawn unsent");
+                    };
+                    await held.open();
+                    await held.answerRoute();
+                    expect(asked).toEqual([true, false]);
+                    const deletions = join(getEidnaraStorageDir(), "deletions");
+                    for (const name of readdirSync(deletions)) chmodSync(join(deletions, name), 0);
+                    await held.open("ses_third");
+                    await held.answerRoute();
+                    expect(asked).toHaveLength(2);
+                    expect(notes()).toHaveLength(1);
+                });
+
+                it("is in the queue ahead of the status's count and of a drop, which leaves out those of other folders with `all`", async () => {
+                    for (const command of ["eidnara-status", "eidnara-memory-mark"]) {
+                        await leftByATerminal();
+                        noteUnconfirmed("ses_elsewhere", { folder: "/elsewhere", ...place });
+                        const next = process(taken);
+                        const { call } = next.fake.client;
+                        const order: string[] = [];
+                        let waits = 2;
+                        next.fake.client.call = (request) => {
+                            order.push(request.method);
+                            return request.method === "memory.capture.drop"
+                                ? Promise.resolve({
+                                      state: (request.body as { preview: boolean }).preview
+                                          ? "waiting"
+                                          : "dropped",
+                                      count: waits,
+                                      elsewhere: 0,
+                                      since: 0,
+                                      through: "1-0000000000000000",
+                                  })
+                                : call(request);
+                        };
+                        const run = (words: string) =>
+                            answerOf(
+                                next.hook["command.execute.before"](
+                                    { command, sessionID: SECOND, arguments: words },
+                                    { parts: [{ type: "text", text: "" }] },
+                                ),
+                            );
+                        const isDrop = command !== "eidnara-status";
+                        const answer = await run(isDrop ? "drop-waiting" : "");
+                        const counts = isDrop ? "memory.capture.drop" : "session.status";
+                        expect(order).toContain("memory.capture");
+                        expect(order.indexOf("memory.capture")).toBeLessThan(order.indexOf(counts));
+                        expect(order).not.toContain("memory.capture.next");
+                        expect(notes().map(({ sessionId }) => sessionId)).toEqual([
+                            "ses_elsewhere",
+                        ]);
+                        expect(answer).toContain(
+                            "The daemon had not confirmed 1 session when OpenCode closed, which no count holds.",
+                        );
+                        expect(answer).toContain("drop-waiting all --yes");
+                        const inTheDialog = next.liveSessionState.notedLeft.get(SECOND);
+                        expect(answer).toContain(inTheDialog || "nothing");
+                        if (!isDrop) continue;
+                        expect(await run("drop-waiting --yes")).toContain("can still be offered");
+                        waits = 0;
+                        expect(await run("drop-waiting all")).toContain("can still be offered");
+                        expect(notes()).toHaveLength(1);
+                        expect(await run("drop-waiting all --yes")).toContain(
+                            "No other session offers what was said there any more.",
+                        );
+                        expect(notes()).toEqual([]);
+                    }
                 });
 
                 it("goes where the daemon takes it for another folder's, of which the run that offers it says nothing", async () => {
@@ -7373,7 +7533,7 @@ describe("eidnara hook", () => {
                 __closeWaitForTest.forMs = 20;
                 const began = performance.now();
                 await hook.closeMemoryCapture();
-                expect(performance.now() - began).toBeLessThan(1_000);
+                expect(performance.now() - began).toBeLessThan(4_000);
             });
         });
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
     existsSync,
     mkdirSync,
@@ -12,9 +12,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEidnaraStorageDir } from "./data-path";
-import { dropUnconfirmed, noteUnconfirmed, unconfirmedSessions } from "./unconfirmed-sessions";
+import {
+    dropUnconfirmed,
+    noteUnconfirmed,
+    type OfferedFrom,
+    unconfirmedAnywhere,
+    unconfirmedSessions,
+} from "./unconfirmed-sessions";
 
 const HERE = { folder: "/project", store: "managed-default", person: undefined };
+const idsFrom = (from: OfferedFrom) => [...unconfirmedSessions(from).keys()];
 
 describe("the notes of sessions that the daemon has not confirmed", () => {
     const before = process.env.XDG_DATA_HOME;
@@ -34,19 +41,19 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
     });
 
     it("gives a session to its own folder, store and person alone, until it is dropped", () => {
-        expect(unconfirmedSessions(HERE)).toEqual([]);
+        expect(idsFrom(HERE)).toEqual([]);
         expect(noteUnconfirmed("ses_a", HERE)).toBe(true);
         expect(noteUnconfirmed("ses_a", HERE)).toBe(true);
-        expect(unconfirmedSessions(HERE)).toEqual(["ses_a"]);
+        expect(idsFrom(HERE)).toEqual(["ses_a"]);
         for (const other of [
             { ...HERE, folder: "/other" },
             { ...HERE, store: "/run/other.json" },
             { ...HERE, person: "robin" },
         ])
-            expect(unconfirmedSessions(other)).toEqual([]);
-        expect(unconfirmedSessions(HERE)).toEqual(["ses_a"]);
+            expect(idsFrom(other)).toEqual([]);
+        expect(idsFrom(HERE)).toEqual(["ses_a"]);
         dropUnconfirmed("ses_a");
-        expect(unconfirmedSessions(HERE)).toEqual([]);
+        expect(idsFrom(HERE)).toEqual([]);
         expect(files()).toEqual([]);
     });
 
@@ -55,28 +62,51 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
         noteUnconfirmed("ses_a", HERE);
         noteUnconfirmed("ses_a", there);
         noteUnconfirmed("ses_b", HERE);
-        dropUnconfirmed("ses_a", { from: HERE, readAt: Date.now() });
-        expect(unconfirmedSessions(HERE)).toEqual(["ses_b"]);
-        expect(unconfirmedSessions(there)).toEqual(["ses_a"]);
-        const readAt = Date.now() - 1;
+        dropUnconfirmed("ses_a", { from: HERE, readAt: Date.now() + 1 });
+        expect(idsFrom(HERE)).toEqual(["ses_b"]);
+        expect(idsFrom(there)).toEqual(["ses_a"]);
+        // Who has read the first of two notes removes that one's file alone, also in the same millisecond.
+        const [before] = files().filter((name) => !name.startsWith(files()[0]?.slice(0, 64) ?? ""));
+        await Bun.sleep(2);
+        const readAt = Date.now();
         noteUnconfirmed("ses_b", HERE);
         dropUnconfirmed("ses_b", { from: HERE, readAt });
-        expect(unconfirmedSessions(HERE)).toEqual(["ses_b"]);
+        expect(idsFrom(HERE)).toEqual(["ses_b"]);
+        expect(files()).toHaveLength(2);
+        expect(files()).not.toContain(before);
+        expect(unconfirmedSessions(HERE).get("ses_b")).toBeGreaterThanOrEqual(readAt);
         noteUnconfirmed("ses_a", HERE);
         dropUnconfirmed("ses_a");
-        expect([unconfirmedSessions(HERE), unconfirmedSessions(there)]).toEqual([["ses_b"], []]);
+        expect([idsFrom(HERE), idsFrom(there)]).toEqual([["ses_b"], []]);
+    });
+
+    it("counts the sessions of a store and a person in every folder, and drops those alone", () => {
+        const there = { ...HERE, folder: "/other" };
+        noteUnconfirmed("ses_a", HERE);
+        noteUnconfirmed("ses_a", there);
+        noteUnconfirmed("ses_b", there);
+        noteUnconfirmed("ses_c", { ...HERE, person: "robin" });
+        noteUnconfirmed("ses_d", { ...HERE, store: "/run/other.json" });
+        expect(unconfirmedAnywhere(HERE)).toBe(2);
+        expect(unconfirmedAnywhere(HERE, true)).toBe(2);
+        expect(unconfirmedAnywhere(HERE)).toBe(0);
+        expect(files()).toHaveLength(2);
     });
 
     it("removes a note behind 48 hours, one of no time and a damaged one, and leaves what is none of its own", () => {
-        const aged = (ms: number) => (note: object) =>
-            JSON.stringify({ ...note, notedAt: Date.now() + ms });
         const hours = 60 * 60 * 1_000;
-        const cases: Record<string, (note: object) => string> = {
-            ses_young: aged(-47 * hours),
+        for (const [id, ms] of [
+            ["ses_young", -47 * hours],
             // The clock was set back since.
-            ses_ahead: aged(5_000),
-            ses_old: aged(-48 * hours - 1_000),
-            ses_far_ahead: aged(49 * hours),
+            ["ses_ahead", 5_000],
+            ["ses_old", -48 * hours - 1_000],
+            ["ses_far_ahead", 49 * hours],
+        ] as const) {
+            setSystemTime(Date.now() + ms);
+            noteUnconfirmed(id, HERE);
+            setSystemTime();
+        }
+        const cases: Record<string, (note: object) => string> = {
             ses_no_time: (note) => JSON.stringify({ ...note, notedAt: "soon" }),
             ses_damaged: () => "{",
             ses_altered: (note) =>
@@ -97,9 +127,9 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
         // A link of a note's name is none.
         const outside = join(home, "outside.json");
         writeFileSync(outside, "{}");
-        const link = `${"a".repeat(64)}.json`;
+        const link = `${"a".repeat(64)}-${"b".repeat(64)}.json`;
         symlinkSync(outside, join(notes(), link));
-        expect(unconfirmedSessions(HERE).sort()).toEqual(["ses_ahead", "ses_young"]);
+        expect(idsFrom(HERE).sort()).toEqual(["ses_ahead", "ses_young"]);
         expect(files()).toHaveLength(2 + others.length + 1);
         expect(files()).toEqual(expect.arrayContaining([...others, link]));
         expect(readFileSync(outside, "utf8")).toBe("{}");
@@ -109,6 +139,6 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
         mkdirSync(getEidnaraStorageDir(), { recursive: true });
         writeFileSync(notes(), "");
         expect(noteUnconfirmed("ses_a", HERE)).toBe(false);
-        expect(unconfirmedSessions(HERE)).toEqual([]);
+        expect(idsFrom(HERE)).toEqual([]);
     });
 });

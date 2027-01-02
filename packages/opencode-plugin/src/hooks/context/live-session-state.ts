@@ -96,6 +96,8 @@ export interface LiveSessionState {
     /** The messages of each session that memory capture passed over since no listing names their command: that command's
      * name by the message's id. */
     unreadCommandLines: BoundedSessionMap<Map<string, string>>;
+    /** What `/eidnara-status` last found of sessions that an end of OpenCode left unconfirmed and that no count holds. */
+    notedLeft: BoundedSessionMap<string>;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */
@@ -209,5 +211,6 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         unlistedReader: undefined,
         standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
         unreadCommandLines: new BoundedSessionMap<Map<string, string>>(MAX_TRACKED_SESSIONS),
+        notedLeft: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
     };
 }

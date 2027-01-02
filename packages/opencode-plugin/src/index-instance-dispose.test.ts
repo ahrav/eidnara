@@ -127,16 +127,17 @@ describe("daemon transport teardown on instance disposal", () => {
                 const server = await freshPluginServer();
                 const hooks = await server({ directory, client: fakeClient() });
                 process.argv = ["bun", "/$bunfs/root/opencode", word];
-                return disposeInstance(hooks, directory);
+                const began = performance.now();
+                await disposeInstance(hooks, directory);
+                return performance.now() - began;
             };
             const served = (async () => disposeOf("serve"))().then(() => {
                 isServerOver = true;
             });
             for (let turn = 0; turn < 100 && closeSpy.mock.calls.length === 0; turn++)
                 await Bun.sleep(5);
-            const began = performance.now();
-            await disposeOf("run");
-            expect(performance.now() - began).toBeWithin(2_500, 4_500);
+            // An end that waits for what does not settle fails by the time of the test.
+            expect(await disposeOf("run")).toBeGreaterThan(2_900);
             expect(closeSpy).toHaveBeenCalledTimes(2);
             expect(isServerOver).toBe(false);
             closed.resolve();

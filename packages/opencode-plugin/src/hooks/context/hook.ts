@@ -104,6 +104,7 @@ import {
     dropUnconfirmed,
     noteUnconfirmed,
     type OfferedFrom,
+    unconfirmedAnywhere,
     unconfirmedSessions,
 } from "../../shared/unconfirmed-sessions";
 import { noWindowNotice } from "../../shared/window-geometry";
@@ -318,6 +319,10 @@ function storedId(message: unknown): unknown {
 
 function storedRole(message: unknown): unknown {
     return (message as { info?: { role?: unknown } } | null)?.info?.role;
+}
+
+function storedAt(message: unknown): unknown {
+    return (message as { info?: { time?: { created?: unknown } } } | null)?.info?.time?.created;
 }
 
 type Declined = Extract<TransformPassOutcome, { kind: "declined" }>;
@@ -1194,7 +1199,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isOfTwo = before === null || (before !== undefined && before.name !== name);
         unconfirmed.set(sessionId, { person: isOfTwo ? null : { name } });
         // The close has written its notes by then.
-        if (captureClosed) noteLeft(sessionId);
+        if (captureClosed) sayUnread(noteLeft(sessionId));
+    };
+    let isUnreadSaid = false;
+    /** No screen of OpenCode's shows a notice of such a run. */
+    const sayUnread = (areNoted: boolean): void => {
+        if (!untypedRun || isUnreadSaid) return;
+        isUnreadSaid = true;
+        console.error(`[eidnara] ${UNREAD_AT_END}${areNoted ? ` ${OFFERED_AGAIN}` : ""}`);
     };
     /** Whether the next opening in the session's folder offers what is not confirmed of it. */
     const noteLeft = (sessionId: string): boolean => {
@@ -1204,9 +1216,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Whether the daemon took a session for another folder's here. */
     let hasForeignSession = false;
-    /** The sessions whose opening here has the notes of earlier ends read, and those of them for which that is to come. */
+    /** The sessions whose opening here has the notes of earlier ends read, and those for which that is to come, each with
+     * whether the queue is read behind it. */
     const openings = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
-    const openers = new Set<string>();
+    const openers = new Map<string, boolean>();
     /** Whether OpenCode has named the session's folder and the session is routed there. A read that failed pins the folder
      * that OpenCode was started in. */
     const isInItsFolder = (sessionId: string): boolean => {
@@ -1214,7 +1227,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return named !== undefined && named === sessionDirectoryBySession.get(sessionId);
     };
     const offeredFrom = (sessionId: string): OfferedFrom => ({
-        folder: namedDirectoryBySession.get(sessionId) ?? deps.directory,
+        folder: physical(namedDirectoryBySession.get(sessionId) ?? deps.directory),
         store: moduleClient.store,
         person: moduleClient.personOf?.(
             sessionId,
@@ -1248,9 +1261,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. One that is `noted` is a
-     * session of an earlier process: it goes to the folder and the person of its note alone, waits for no name, and has
-     * nothing read under its name. */
-    const checkpointMemory = async (sessionId: string, isFurther = false, noted?: OfferedFrom) => {
+     * session of an earlier process: it goes to the folder and the person of its note alone, with nothing that was said
+     * behind the note, waits for no name, and has nothing read under its name. */
+    const checkpointMemory = async (
+        sessionId: string,
+        isFurther = false,
+        noted?: OfferedFrom & { notedAt: number },
+    ) => {
         // A close makes attempts of its own, which are further checkpoints, and waits for those of turns that had ended.
         if (captureClosed || (isCaptureClosing && !isFurther && !turnEnds.has(sessionId))) return;
         // A session with no name yet gets it below, and each batch asks again.
@@ -1272,7 +1289,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // That read can say that this session is a subagent's; such a one never checkpoints or drains.
             if (guard.stop()) return;
             const isElsewhere = () =>
-                !isInItsFolder(sessionId) || physical(directory) !== physical(noted?.folder ?? "");
+                !isInItsFolder(sessionId) || physical(directory) !== noted?.folder;
             if (noted && isElsewhere()) return;
             // A question that a daemon on its way up did not answer fails as its call would, so the session waits.
             isOffering = true;
@@ -1323,15 +1340,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const since = watermark?.since;
             // Taken ahead of the read, which need not hold an answer that is refused during it.
             const again = readAgainFrom.get(sessionId);
-            const stored =
-                since === undefined || (again !== undefined && again.messageId === undefined)
-                    ? await readTranscript()
-                    : (openCodeMessagesSince(
-                          await readTranscript(CAPTURE_TAIL_MESSAGES),
-                          since,
-                          CAPTURE_TAIL_MESSAGES,
-                          again?.messageId,
-                      ) ?? (await readTranscript()));
+            const isTail =
+                since !== undefined && (again === undefined || again.messageId !== undefined);
+            const tail = isTail ? await readTranscript(CAPTURE_TAIL_MESSAGES) : [];
+            const read =
+                (isTail
+                    ? openCodeMessagesSince(tail, since, CAPTURE_TAIL_MESSAGES, again?.messageId)
+                    : undefined) ?? (await readTranscript());
+            // Another person can have gone on in the session behind the note.
+            const stored = noted
+                ? read.filter((message) => !(Number(storedAt(message)) > noted.notedAt))
+                : read;
             // An offer in hand brings the whole text of its message, while the store can hold that
             // without all of its parts, or not yet. So what is in hand and what follows it are left to
             // their own offers and to the next read.
@@ -1352,6 +1371,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The messages whose command no listing has named, in order, each with that name.
             const unknownCommands = new Map<string, string | undefined>();
             isOffering = true;
+            const isHeld = () =>
+                guard.stop() ||
+                captureDisabled(sessionId) ||
+                (noted !== undefined &&
+                    (isElsewhere() ||
+                        isDeletionOpen(moduleClient, projectRoot) ||
+                        openDeletionOf(moduleClient, sessionId) !== undefined));
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
@@ -1365,13 +1391,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         unknownCommands.set(id, name);
                     },
                 }),
-                stop: () =>
-                    guard.stop() ||
-                    captureDisabled(sessionId) ||
-                    (noted !== undefined &&
-                        (isElsewhere() || openDeletionOf(moduleClient, sessionId) !== undefined)),
+                stop: isHeld,
                 signal: captureStop.signal,
-                ...(noted ? { expectedPerson: { name: noted.person } } : {}),
+                ...(noted && {
+                    only: { expectedPerson: { name: noted.person }, mayGo: () => !isHeld() },
+                }),
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
@@ -1387,8 +1411,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // An answer that is still being written is not confirmed, and neither is what was said since the read.
             const answer = stored.filter((one) => storedRole(one) === "assistant").at(-1);
             const isAtRest = !answer || openCodeLastFinalMessageId([answer]) !== undefined;
-            const isRead = stored.every((message) => storedId(message) !== undefined);
-            if (isWhole && isRead && isAtRest && unconfirmed.get(sessionId) === mark) {
+            const isRead = stored.every(
+                (message) =>
+                    storedId(message) !== undefined &&
+                    Array.isArray((message as { parts?: unknown }).parts),
+            );
+            // Nothing came behind what the daemon has.
+            const isOld = since !== undefined && storedId(tail.at(-1)) === since;
+            const isConfirmed = (isWhole && isRead && isAtRest) || (isOld && !again);
+            if (isConfirmed && unconfirmed.get(sessionId) === mark) {
                 unconfirmed.delete(sessionId);
                 dropUnconfirmed(sessionId, offered());
             }
@@ -1509,7 +1540,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return void met.then(() => heldSessions.has(sessionId) || drainForOpening(sessionId));
         // A session with no name yet gets it behind this, where the drain asks again.
         if (captureDisabled(sessionId, deps.directory)) return;
-        if (!openings.has(sessionId)) openers.add(sessionId);
+        if (!openings.has(sessionId)) openers.set(sessionId, true);
         openings.set(sessionId, true);
         const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
         if (waits !== undefined) return;
@@ -1562,34 +1593,62 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * opening. An answered route or an accepted checkpoint begins it, so it starts no daemon. What a close cuts off stays
      * noted. */
     const offerNoted = async (): Promise<void> => {
-        for (const opener of openers) {
+        for (const [opener, isOpened] of openers) {
             if (isCaptureClosing) return;
-            openers.delete(opener);
             await sessionDirectoryFor(opener);
-            if (!isInItsFolder(opener) || excludedFromCapture(opener)) continue;
+            // A folder that OpenCode names later has its turn behind the next answer.
+            if (!isInItsFolder(opener)) continue;
+            openers.delete(opener);
+            if (excludedFromCapture(opener)) continue;
             const from = offeredFrom(opener);
             const isAway = goesByHome(knownSessionRoot(sessionDirectoryDeps, opener));
             if (isAway && !deps.config.allow_home_project) continue;
             // The opened session hands its own words in at the end of its turn.
-            const noted = unconfirmedSessions(from).filter((id) => id !== opener);
-            if (noted.length === 0) continue;
+            const noted = unconfirmedSessions(from);
+            noted.delete(opener);
+            if (noted.size === 0) continue;
             await resendDeletions(moduleClient);
-            for (const id of noted) {
+            for (const [id, notedAt] of noted) {
                 if (isCaptureClosing) return;
                 if (readingSessions.has(id)) continue;
                 const isRouted = moduleClient.hasSessionRoute?.(id);
-                await checkpointMemory(id, true, from);
-                const idRoot = knownSessionRoot(sessionDirectoryDeps, id);
-                if (!isRouted && !openings.has(id)) await moduleClient.forgetRoute?.(id, idRoot);
+                await checkpointMemory(id, true, { ...from, notedAt });
+                // The question of its folder can have opened one more.
+                if (!isRouted && !openings.has(id)) moduleClient.closeSession?.(id);
             }
             const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
-            if (waits === undefined) await scheduleOpeningDrain(opener);
+            if (isOpened && waits === undefined) await scheduleOpeningDrain(opener);
         }
     };
-    const offerNotedSoon = (): Promise<void> =>
-        offerNoted().catch((error) =>
-            log(`memory capture offers no session again: ${failureMessage(error)}`),
+    let offering = Promise.resolve();
+    /** One round at a time, so that who waits for his own has waited for one that is out. */
+    const offerNotedSoon = (): Promise<void> => {
+        offering = offering
+            .then(offerNoted)
+            .catch((error) =>
+                log(`memory capture offers no session again: ${failureMessage(error)}`),
+            );
+        return offering;
+    };
+    /** Ahead of a count or a drop of what waits, so that both hold what is noted in the session's folder. */
+    const queueNoted = async (sessionId: string): Promise<void> => {
+        if (captureDisabled(sessionId, deps.directory)) return;
+        openers.set(sessionId, openers.get(sessionId) ?? false);
+        await withTimeout(offerNotedSoon(), QUIT_MS, "the offer is still out").catch((error) =>
+            log(`memory capture counts without what is noted: ${failureMessage(error)}`),
         );
+        // The terminal's dialog reads the status by itself.
+        deps.liveSessionState?.notedLeft.set(sessionId, notedText(sessionId, false) ?? "");
+    };
+    /** Of the sessions that are still noted behind {@link queueNoted}, as those of other folders. With `isOver` they go. */
+    const notedText = (sessionId: string, isOver: boolean): string | undefined => {
+        const count = unconfirmedAnywhere(offeredFrom(sessionId), isOver);
+        if (count === 0) return undefined;
+        const which = `The daemon had not confirmed ${count} ${count === 1 ? "session" : "sessions"} when OpenCode closed, which no count holds.`;
+        return isOver
+            ? `${which} No other session offers what was said there any more.`
+            : `${which} What was said there can still be offered from another session of the same folder, within 48 hours. To leave it out, run \`/eidnara-memory-mark drop-waiting all --yes\`.`;
+    };
     /** For an instance in which nothing asks the daemon, so that no answer to a route begins a round. A timer that is armed
      * and fires sooner stands. */
     const armFurtherCheckpoints = (): void => {
@@ -1659,16 +1718,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Behind this only another opening hands in what was said last. `opencode run` ends its instance with the turn, so
         // the whole checkpoint of that is still to come then.
         const handedIn = [...pendingUserCaptures.values(), ...turnEnds.values()];
-        let isOverdue = untypedRun || leftMs <= 0;
         if (handedIn.length > 0 && leftMs > 0) {
             const taken = new AbortController();
-            const overdue = delay(leftMs, undefined, { signal: taken.signal }).then(
-                () => {
-                    isOverdue = true;
-                },
-                () => undefined,
-            );
-            await Promise.race([Promise.allSettled(handedIn), overdue]);
+            await Promise.race([
+                Promise.allSettled(handedIn),
+                delay(leftMs, undefined, { signal: taken.signal }).catch(() => undefined),
+            ]);
             taken.abort();
         }
         // The instance ends its transport behind this, and a daemon that it started now would outlive the quit. What the user
@@ -1685,19 +1740,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const areNoted = left.map(([id]) => noteLeft(id)).every(Boolean);
         if (left.length > 0)
             log(`memory capture left ${left.length} sessions unconfirmed at a close`);
-        // No screen of OpenCode's shows a notice of such a run.
-        if (untypedRun && left.some(([, { isOff }]) => !isOff))
-            console.error(`[eidnara] ${UNREAD_AT_END}${areNoted ? ` ${OFFERED_AGAIN}` : ""}`);
+        if (left.some(([, { isOff }]) => !isOff)) sayUnread(areNoted);
         if (untypedRun && hasForeignSession) console.error(`[eidnara] ${foreignSessionNotice()}`);
         flushLogger();
         await Promise.all(
             [...pendingUserCaptures.values()].map((pending) => pending.catch(() => undefined)),
         );
         // A call of the drain that waits for a start of the daemon is over only with that. Behind this the transport ends,
-        // and it is not sent. A terminal whose daemon gave no answer has other instances to end, and `opencode run` has
-        // nothing but this to wait for, so both go on with the end of the wait above.
-        const endsMs = closeWait.began + (isOverdue ? closeWait.forMs : QUIT_MS);
-        const restMs = Math.max(0, endsMs - performance.now());
+        // and it is not sent. A terminal has other instances to end, and `opencode run` has nothing but this to wait for.
+        const restMs = Math.max(0, closeWait.began + closeWait.forMs - performance.now());
         await withTimeout(drained, restMs, "the drain is still out").catch((error) =>
             log(`memory capture close: ${failureMessage(error)}`),
         );
@@ -2400,6 +2451,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         resolveProjectRoot: projectRootForCommand,
         answeredRoot: (sessionId) => answeredSessionRoot(sessionDirectoryDeps, sessionId),
         namedProjectRoot,
+        queueNoted,
+        notedText,
         sessionDirectory: (id) =>
             hasRoot(id) && namedDirectoryBySession.has(id) && sessionDirectoryBySession.get(id),
         isSessionDeleted: isDeleted,
