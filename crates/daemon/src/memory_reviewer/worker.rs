@@ -386,9 +386,10 @@ pub(crate) fn module_projects(
                 record_sentences: config.memory_enabled
                     && config.auto_promote
                     && config.memory_auto_capture
-                    && binding.config.memory_enabled
+                    && binding.config.stores_memory()
                     && binding.config.auto_promote
-                    && binding.config.memory_auto_capture,
+                    && binding.config.memory_auto_capture
+                    && !binding.config.taken_back.capture,
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
                 provider_addresses: binding.provider_addresses.clone(),

@@ -31,7 +31,7 @@ async fn bind_session(handler: &Handler, project: &Path) {
 
 /// A Pi session's route in a project whose own file holds `text`, or that has none, under a user's file that names a model and turns
 /// capture on. The project holds one verified memory.
-async fn session_over(
+pub(super) async fn session_over(
     text: Option<&str>,
 ) -> (
     Handler,
@@ -801,7 +801,7 @@ impl Records {
 }
 
 /// The control of the table below: over the whole file each call reaches what it asks for, and together they read both
-/// stores, also where a route of the same session was opened later with memory off. The answers of the calls that ask
+/// stores, also where a route of the same session was opened meanwhile with memory off. The answers of the calls that ask
 /// nothing of the switch are returned for each set of open stores.
 async fn over_the_whole_file() -> Vec<Value> {
     let records = Records::seeded().await;
@@ -809,6 +809,7 @@ async fn over_the_whole_file() -> Vec<Value> {
     records.bind("pi").await;
     records.write_file(OFF);
     records.bind_route(OTHER, "pi").await;
+    records.write_file(WHOLE);
     assert_eq!(records.queued(OTHER).await["pending"], 0);
     let readers = records.readers();
     records.store.start_statement_work_ledger();
@@ -1339,7 +1340,7 @@ async fn the_users_marks_apply_where_memory_is_off() {
 async fn every_other_commit_is_refused_where_memory_is_off() {
     const REFUSED: &str = r#"{"state":{"kind":"invalid","reason":"admission_policy"}}"#;
     for harness in ["pi", "opencode"] {
-        let records = Records::off_beside_on(harness, Some(OFF)).await;
+        let records = Records::with_memory_off(harness, OFF).await;
         records.approve("mem-b");
         let earlier = records.commit("earlier", vec![insertion("mem-earlier")]);
         let applied = records.ask(OTHER, earlier.clone()).await;
@@ -1604,10 +1605,15 @@ async fn a_pass_on_a_route_whose_memory_is_off_reads_no_store_whatever_it_carrie
 
 /// With automatic injection off the summarizer's firing alone reads the project's memory. The firing of a pass that
 /// carries `memory_enabled` as `false` takes no read, its prompt holds no memory and asks for no fact, and a fact that
-/// its model returns all the same is not judged; the firing of the same pass with no member does each.
+/// its model returns all the same is not judged; the firing of the same pass with no member does each. One that carries
+/// `stores_memory` as `false`, as behind a file that turns memory off in an open session, has such a prompt as well.
 #[tokio::test]
 async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for_no_fact() {
-    for (member, on) in [(None, true), (Some(false), false)] {
+    for (member, reads, on) in [
+        (None, true, true),
+        (Some("memory_enabled"), false, false),
+        (Some("stores_memory"), true, false),
+    ] {
         let producer = Arc::new(ProducerState::default());
         *producer.next_fact.lock().unwrap() = Some("A fact nobody asked for.".to_owned());
         let (handler, store, _dir, project) =
@@ -1624,14 +1630,18 @@ async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for
         read_since_mark(&handler, &memory_project);
         let mut firing = request(big_messages());
         if let Some(member) = member {
-            firing["memory_enabled"] = json!(member);
+            firing[member] = json!(false);
         }
         let answer = call_transform_request(&handler, firing).await;
         let fired = &answer["history_summarizer"]["fired"];
         assert_eq!(fired, true, "{member:?}: {answer}");
         wait_for_count(&producer.starts, 1).await;
         let prompt = producer.prompts.lock().unwrap()[0].clone();
-        assert_eq!(read_since_mark(&handler, &memory_project), on, "{member:?}");
+        assert_eq!(
+            read_since_mark(&handler, &memory_project),
+            reads,
+            "{member:?}"
+        );
         assert_eq!(prompt.contains("Rule a."), on, "{member:?}: {prompt}");
         let asks = !prompt.contains("<fact_extraction>disabled</fact_extraction>");
         assert_eq!(asks, on, "{member:?}: {prompt}");
@@ -2050,7 +2060,8 @@ async fn an_archive_is_refused_for_its_route_ahead_of_its_shape() {
 }
 
 /// The restore puts back what the files say and no more: a route that was opened over a file that turns memory off is
-/// answered so behind it. Rejects a restore that turns memory on.
+/// answered so behind it, and one that was opened ahead of that file stores nothing until the file is taken back. Rejects a
+/// restore that turns memory on, and one that ends what the file took back.
 #[tokio::test]
 async fn a_restore_turns_no_memory_on_that_a_file_turns_off() {
     let records = Records::with_memory_off("pi", OFF).await;
@@ -2063,6 +2074,12 @@ async fn a_restore_turns_no_memory_on_that_a_file_turns_off() {
         let wrong = records.withheld(Open::BothStores).await;
         assert!(wrong.is_empty(), "archived {archived}: {wrong:#?}");
     }
+    let request = records.commit("typed", vec![insertion("mem-typed")]);
+    let refused = records.ask(OTHER, request.clone()).await;
+    assert_eq!(refused["state"]["reason"], "admission_policy", "{refused}");
+    records.write_file(WHOLE);
+    let written = records.ask(OTHER, request).await;
+    assert_eq!(written["state"]["kind"], "available", "{written}");
 }
 
 /// A pass on a route that was bound ahead of the archive composes the session without the project's memory, one on a
@@ -2617,4 +2634,360 @@ async fn an_archive_recalls_no_pass_under_way_and_refuses_its_failed_command() {
     assert!(serve().await.unwrap(), "a pass behind the restore");
     judged().await;
     assert_eq!(rows().await, 2, "the rule and the failed command");
+}
+
+/// The user's file of the table with memory turned off in it, over an `auto_capture` that stays on.
+const USERS_NO: &str = r#"{"history_summarizer": {"model": "test/model"}, "memory": {"enabled": false, "auto_capture": true},
+    "memory_reviewer": {"enabled": true, "classifier": "test/classifier"}}"#;
+
+/// Whether the call of this row of the table stores something for memory or has a memory reviewed.
+fn stores(row: &str) -> bool {
+    ["1 ", "3", "7", "8", "9"]
+        .iter()
+        .any(|stores| row.starts_with(stores))
+        && row != "13"
+}
+
+impl Records {
+    /// Sends each call of the table that `picks` takes once over its route, and lists the answers that are not those of a
+    /// route whose memory is on, or off where `off` says so.
+    async fn unlike(&self, off: bool, picks: impl Fn(&str) -> bool) -> Vec<String> {
+        let mut wrong = Vec::new();
+        for call in answered_without_the_store(self) {
+            if picks(call.row) {
+                let (member, stated) = if off { call.off } else { call.on };
+                let answer = self.ask(call.route, call.request).await;
+                if answer.pointer(member) != Some(&stated) {
+                    wrong.push(format!("{}, off {off}: {answer}", call.row));
+                }
+            }
+        }
+        wrong
+    }
+}
+
+/// A route of Pi or OpenCode that was opened while memory was on refuses, from the first request on behind a file that
+/// turns memory off, the project's or the user's own, or that is emptied, each call that stores something for memory or
+/// has one reviewed, as a route does that was opened behind the file, and nothing is stored. What only reads is answered as
+/// before: the session keeps the project's memory. So is what takes a memory out. Once the file is taken back the same calls are answered as in the
+/// control. Rejects a daemon that keeps the switch of the bind, one that an earlier no keeps off for good, and one that
+/// takes the project's memory from the session.
+#[tokio::test]
+async fn an_open_session_stores_nothing_behind_a_file_that_turns_memory_off() {
+    let mut wrong = Vec::new();
+    for (harness, own, no) in [
+        ("pi", false, OFF),
+        ("pi", false, EMPTIED),
+        ("pi", true, USERS_NO),
+        ("opencode", false, OFF),
+    ] {
+        let records = Records::seeded().await;
+        if harness != "pi" {
+            records.bind(harness).await;
+        }
+        let user = records.dir.path().join("user/.eidnara/eidnara.jsonc");
+        let write = |text: &str| match own {
+            true => std::fs::write(&user, text).unwrap(),
+            false => records.write_file(text),
+        };
+        let typed = json!([{"id": "u2", "role": "user", "text": "Use port 5432 for staging."}]);
+        let typed = records.request("memory.capture", json!({"messages": typed}));
+        let commit = records.commit("typed", vec![insertion("mem-typed")]);
+        write(no);
+        let stored = records.stored();
+        let mut found = records.unlike(true, stores).await;
+        for (request, answer) in [
+            (&typed, json!({"state": "disabled"})),
+            (
+                &commit,
+                json!({"state": {"kind": "invalid", "reason": "admission_policy"}}),
+            ),
+        ] {
+            let answered = records.ask(MAIN, request.clone()).await;
+            if answered != answer {
+                found.push(format!("{}: {answered}", request["method"]));
+            }
+        }
+        if records.stored() != stored {
+            found.push(format!("stored {stored:?}, then {:?}", records.stored()));
+        }
+        // The control runs on routes of Pi, whose uploads and requests the table holds.
+        if harness == "pi" {
+            found.extend(records.unlike(false, |row| !stores(row)).await);
+            write(if own { EVERY_FEATURE } else { WHOLE });
+            found.extend(records.unlike(false, stores).await);
+            for (request, member) in [(typed, "/state"), (commit, "/state/kind")] {
+                let answered = records.ask(MAIN, request).await;
+                let state = answered.pointer(member).cloned().unwrap_or_default();
+                if state != "accepted" && state != "available" {
+                    found.push(format!("taken back: {answered}"));
+                }
+            }
+            // What takes a memory out stores nothing, so the open session goes on with it. Where a file is emptied, the
+            // whole one before it stands in by now.
+            write(if own { USERS_NO } else { OFF });
+            let retire = json!({"op": "retire_decision", "object_id": "mem-typed"});
+            let with = |key, operations| records.commit(key, operations);
+            let beside = with("beside", vec![retire.clone(), insertion("mem-beside")]);
+            for (retire, kind) in [
+                (beside, "invalid"),
+                (with("retired", vec![retire]), "available"),
+            ] {
+                let answered = records.ask(MAIN, retire).await;
+                if answered["state"]["kind"] != kind {
+                    found.push(format!("retired: {answered}"));
+                }
+            }
+        }
+        let run = |row| format!("{no:?}, {harness}: {row}");
+        wrong.extend(found.into_iter().map(run));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// What an open session hands in and is given behind each no of the project's file, and behind the file that is whole
+/// again. The user's file turns capture and source capture on. Each pass has one more exchange in its window. The session
+/// has the project's memory in each pass. A no to memory ends the sources and the queue; one to capture or to promotion ends
+/// the queue alone. Rejects a look that reads one of the three switches and not the others, a pass that goes by the bind,
+/// and one that takes the block away.
+#[tokio::test]
+async fn an_open_sessions_pass_stores_nothing_that_the_projects_file_refuses() {
+    const NO_PROMOTION: &str = r#"{"memory": {"auto_promote": false}}"#;
+    for harness in ["pi", "opencode"] {
+        for (no, keeps_sources) in [(OFF, false), (NO_CAPTURE, true), (NO_PROMOTION, true)] {
+            let (handler, _producer, store, dir, project) = session_over(None).await;
+            let consents = r#"{"history_summarizer": {"model": "test/model"}, "source_capture": {"enabled": true}}"#;
+            std::fs::write(dir.path().join("user/.eidnara/eidnara.jsonc"), consents).unwrap();
+            let identity = kernel_route_fixtures::route_identity(&project, harness, "ses");
+            let bound = handler.bind(test_route(MAIN), identity).await;
+            assert!(matches!(bound, BindOutcome::Accept));
+            let mut turns = vec![("a1b2c3d1", "user", "Run the suite.")];
+            pass(&handler, native_turns(harness, &turns, None)).await;
+            settle(&handler).await;
+            for (text, is_on, more) in [
+                (
+                    no,
+                    false,
+                    [
+                        ("a1b2c3d2", "assistant", "Staging uses port 4321."),
+                        ("a1b2c3d3", "user", "Cut it."),
+                    ],
+                ),
+                (
+                    WHOLE,
+                    true,
+                    [
+                        ("a1b2c3d4", "assistant", "Production uses port 80."),
+                        ("a1b2c3d5", "user", "Tag it."),
+                    ],
+                ),
+            ] {
+                let case = format!("{harness}, {no}, then {text}");
+                std::fs::write(project.join(".eidnara/eidnara.jsonc"), text).unwrap();
+                // The pass comes ahead of each other request, so its own look decides.
+                turns.extend(more);
+                let sources = report(&handler);
+                let answer = pass(&handler, native_turns(harness, &turns, None)).await;
+                settle(&handler).await;
+                assert!(answer.to_string().contains("Rule a."), "{case}: {answer}");
+                let keeps = is_on || keeps_sources;
+                assert_eq!(report(&handler) != sources, keeps, "{case}: source capture");
+                let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [
+                    {"id": more[1].0, "role": "user", "text": more[1].2},
+                ]});
+                let answer = handler.dispatch_value(test_route(MAIN), typed).await;
+                let state = if is_on { "accepted" } else { "disabled" };
+                assert_eq!(tool_body(answer)["state"], state, "{case}");
+                let asked = json!({"method": "session.status", "session_id": "ses", "looks": true});
+                let status = handler.dispatch_value(test_route(MAIN), asked).await;
+                let says = if is_on { "on" } else { "off" };
+                assert_eq!(tool_body(status)["capture"], says, "{case}");
+            }
+            handler.tasks.close();
+            handler.tasks.wait().await;
+            // Pi's pass offers the assistant's texts: behind the file that is whole again each one that the window holds.
+            let queue = store.memory_capture_status(&capture_key(&project)).unwrap();
+            let replies = if harness == "pi" { 2 } else { 0 };
+            assert_eq!(queue.pending, 1 + replies, "{harness}, {no}");
+        }
+    }
+}
+
+/// A pass that carries `stores_memory` as `false` has the project's memory and hands nothing to the queue or to source
+/// capture, over files that turn nothing off, and a later one without the member does. Rejects a member that turns memory
+/// off for the session, and one that outlasts its pass.
+#[tokio::test]
+async fn a_pass_that_stores_no_memory_keeps_the_sessions_block() {
+    let config = DaemonConfig {
+        memory_auto_capture: true,
+        source_capture_enabled: true,
+        ..default_test_config()
+    };
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), config.clone()).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", "ses");
+    bound.config = config;
+    handler.bind_route(test_route(7), bound);
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    let turns = [
+        ("a1b2c3d1", "user", "Run the suite."),
+        ("a1b2c3d2", "assistant", "The suite passes."),
+        ("a1b2c3d3", "user", "Cut the release."),
+    ];
+    for (window, member, queued) in [(2, Some(false), 0), (3, None, 1)] {
+        let sources = report(&handler);
+        let mut request = native_turns("pi", &turns[..window], None);
+        if let Some(member) = member {
+            request["stores_memory"] = json!(member);
+        }
+        let answer = pass(&handler, request).await;
+        settle(&handler).await;
+        for _ in 0..200 {
+            if store
+                .memory_capture_status(&capture_key(&project))
+                .unwrap()
+                .pending
+                == queued
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            answer.to_string().contains("Rule a."),
+            "{member:?}: {answer}"
+        );
+        assert_eq!(report(&handler) != sources, member.is_none(), "{member:?}");
+        let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+        assert_eq!(status.pending, queued, "{member:?}");
+    }
+}
+
+/// A binding of the portable contract keeps the configuration of its Bind, as the contract's section on Bind states: a
+/// file that turns memory off behind it leaves the route of a gateway, whose harness is `cli`, and that of any other
+/// harness than Pi and OpenCode as they were. Rejects a look that reaches such a route.
+#[tokio::test]
+async fn a_gateways_route_keeps_the_switch_of_its_bind() {
+    for harness in ["cli", "another-harness"] {
+        let records = Records::seeded().await;
+        records.bind(harness).await;
+        records.write_file(OFF);
+        let commit = records.commit("typed", vec![insertion("mem-typed")]);
+        let written = records.ask(MAIN, commit).await;
+        assert_eq!(
+            written["state"]["kind"], "available",
+            "{harness}: {written}"
+        );
+        // The queue knows no harness beside the three.
+        if harness == "cli" {
+            let typed = json!([{"id": "u2", "role": "user", "text": "Use port 5432 for staging."}]);
+            let typed = records.request("memory.capture", json!({"messages": typed}));
+            let queued = records.ask(MAIN, typed).await;
+            assert_eq!(queued["state"], "accepted", "{queued}");
+        }
+    }
+}
+
+/// Files that do not answer, as on a disk that hangs, hold a request of an open session for the bound of a look and no
+/// longer, and what it hands in is refused with the cause, since nobody can tell whether one of them says no. A further
+/// request waits for no look of its own while that one hangs, and a session of another project is served meanwhile. Once the
+/// files answer, the same route takes messages again. Rejects a look that takes no answer for a yes, one that waits for
+/// good, one that keeps the route off behind it, and a refusal that reads as the user's own no.
+#[tokio::test]
+async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
+    const BOUND: Duration = Duration::from_millis(300);
+    let (mut handler, _producer, _store, dir, project) = session_over(None).await;
+    let disk = Arc::new(std::sync::RwLock::new(()));
+    let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared");
+    let (read, hangs, slow) = (
+        Arc::clone(&core.tier_reader),
+        Arc::clone(&disk),
+        memory_store::canonical_root(&project),
+    );
+    core.tier_reader = Arc::new(move |root, held| {
+        let _answers = (root == Some(&*slow)).then(|| hangs.read().unwrap());
+        read(root, held)
+    });
+    core.open_load_bound = BOUND;
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let identity = kernel_route_fixtures::route_identity(&elsewhere, "pi", "ses-2");
+    let bound = handler.bind(test_route(OTHER), identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    let hands_in = async |route: u16, id: &str| {
+        let session = if route == OTHER { "ses-2" } else { "ses" };
+        let typed = json!({"method": "memory.capture", "session_id": session, "messages": [
+            {"id": id, "role": "user", "text": "Use port 4321 for staging."},
+        ]});
+        let began = Instant::now();
+        let answer = tool_body(handler.dispatch_value(test_route(route), typed).await);
+        (answer, began.elapsed())
+    };
+    assert_eq!(hands_in(MAIN, "u1").await.0["state"], "accepted");
+    {
+        let _hang = disk.write().unwrap();
+        let unanswered = json!({"state": "disabled", "unanswered": true});
+        let (answer, waited) = hands_in(MAIN, "u2").await;
+        assert_eq!(answer, unanswered);
+        assert!(waited >= BOUND && waited < 5 * BOUND, "{waited:?}");
+        let (answer, waited) = hands_in(MAIN, "u3").await;
+        assert_eq!(answer, unanswered);
+        assert!(waited < BOUND, "{waited:?}");
+        assert_eq!(hands_in(OTHER, "u4").await.0["state"], "accepted");
+    }
+    // The look that hung ends now.
+    while !handler.open_loads.lock().unwrap().is_empty() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert_eq!(hands_in(MAIN, "u5").await.0["state"], "accepted");
+}
+
+/// Two looks at one project's files can end in the other order than they began, and the one that began first has read the
+/// older text: behind the later one it changes nothing. The binding that is kept for the root's reviews goes with the
+/// route. Rejects a route that goes by the look that ended last, and a review that goes by the bind.
+#[test]
+fn an_earlier_look_changes_nothing_behind_a_later_one() {
+    let mut bindings = RouteBindings::default();
+    let mut bound = binding_with_harness("/project", "pi", "ses");
+    bound.config.memory_reviewer.by_user = true;
+    let root = bound.kernel_project.root().to_owned();
+    bindings.insert(test_route(MAIN), bound);
+    let on = DaemonConfig::default();
+    let off = DaemonConfig {
+        memory_enabled: false,
+        ..on.clone()
+    };
+    let mut stores_behind = |began: Instant, files: &DaemonConfig| {
+        bindings.follow(&root, began, Some(files));
+        let kept = bindings.reviewed.values().map(|(_, binding)| binding);
+        let all = bindings.values().chain(kept);
+        all.map(|binding| binding.config.stores_memory())
+            .collect::<Vec<_>>()
+    };
+    let [first, second, third] = [0, 1, 2].map(|n| Instant::now() + Duration::from_secs(n));
+    assert_eq!(stores_behind(second, &off), [false, false]);
+    assert_eq!(stores_behind(first, &on), [false, false]);
+    assert_eq!(stores_behind(third, &on), [true, true]);
+}
+
+/// A session that is held for its keys passes the gate of capture, and the look at the user's file keeps it out for as
+/// long as the models named there are asked under other keys. The project's no to capture closes the gate for it too while
+/// it is open, and the gate is as before once the no is gone. Rejects a route that takes that no for the one of its keys.
+#[test]
+fn a_session_held_for_its_keys_obeys_the_projects_no_to_capture() {
+    let mut bound = binding_with_harness("/project", "pi", "ses");
+    bound.config = DaemonConfig::default();
+    bound.config.keep_text_from_models();
+    let (yes, no) = (
+        DaemonConfig::default(),
+        DaemonConfig {
+            memory_auto_capture: false,
+            ..DaemonConfig::default()
+        },
+    );
+    for (files, passes) in [(&yes, true), (&no, false), (&yes, true)] {
+        bound.config.taken_back = config::TakenBack::by(Some(files));
+        assert_eq!(memory_capture::capture_enabled(&bound), passes);
+    }
 }

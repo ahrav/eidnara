@@ -1906,8 +1906,9 @@ To turn memory off and keep the rest, set `memory.enabled` and not `enabled`. Wr
 { "memory": { "enabled": false } }
 ```
 
-Write the `false`, end each open session, start the harness anew, in OpenCode the server too, and only then type what
-is to stay out.
+Write the `false`, and only then type what is to stay out: an open session of Pi or OpenCode stores nothing more for
+memory from its next request on. It keeps the project's memory until it ends. To end that too, end each open session
+and start the harness anew, in OpenCode the server too.
 
 Where the file holds a `memory` block already, put the key inside it: of two blocks the last one counts alone. Where an
 `eidnara.json` stands alone, edit that file, since a new `eidnara.jsonc` beside it counts in its place.
@@ -1938,21 +1939,25 @@ such a folder memory is also off if the file at the root says `false` for
 tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
 OpenCode's memory tools and its status go by the file at that root, and name no file below it.
 
-A session that is open when you turn memory off can still have the project's memory until it ends. With the `false` in
-your own file, and in the daemon's where that is another one, capture takes nothing from what you type in it from then
-on. With the `false` in a project's file it still can. Three things can go on in such an open session behind either
-`false`, until the harness starts anew. The agent can still store a memory of the project with `eidnara_memory`. Two
-readers go on too: one keeps the session's exact text as a source, and one hands facts from a fold of it to a memory
-review. The next paragraph says where each is on. `eidnara doctor` names each file of its own environment that says
+A session that is open when you turn memory off can still have the project's memory until it ends. In Pi and OpenCode
+nothing more is stored for memory from it, whatever the harness read at its start: ahead of each request of the session
+Eidnara looks at your own file, or at the daemon's where that is another one, and at the project's. From the next
+request on capture takes nothing from what you type in it, and `eidnara_memory`, which the agent is still offered,
+refuses to store a memory and still archives one. Two readers rest too: one keeps the session's exact text as a source,
+and one hands facts from a fold of it to a memory review. The next paragraph says where each is on. Where one of the
+files does not answer within two seconds, as on a disk that hangs, nothing of that request is stored for memory either.
+What you said is offered again once they answer, and a notice says it once in each such time. Once you take the `false`
+out, the session stores again what it stored as it was opened. A session of any other kind, such as a gateway's, goes
+by the files as they stood when it was opened. `eidnara doctor` names each file of its own environment that says
 `false` for `memory.enabled`; where the daemon reads another file, it does not look at that one.
 
 What you type while your own file, and the daemon's where that is another one, says `false` for `enabled`,
 `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` is not learned later either, once the switch is on
 again. Turn it on by changing the file, not by removing it: [Configuration](#configuration) names the cases in which it
 can still be read. What you typed just ahead of the `false` can wait in the queue, and can be read once memory is on
-again. A `false` in a project's file keeps out what you type in a session that starts under it, and only while it
-stands. Once it is taken out and the session goes on, what you typed in the last 48 hours can still be learned. Those
-two readers ask for `memory.enabled` alone, as it stood when the session was opened. So they can also read what you
+again. A `false` in a project's file keeps out what you type, in an open session as in one that starts under it, and
+only while it stands. Once it is taken out and the session goes on, what you typed in the last 48 hours can still be
+learned. Those two readers ask for `memory.enabled` alone. So they can also read what you
 typed under either file's `false` once it is on again. With `source_capture.enabled` or `memory_reviewer.enabled` on,
 its exact text can be kept as a source. A fold can hand facts from it to a memory review, where the owner of a
 deployment [has opened one](docs/memory-reviewer-operations.md).
@@ -1960,7 +1965,8 @@ deployment [has opened one](docs/memory-reviewer-operations.md).
 `memory.enabled` stops what later sessions are given and what is learned for them. It does not stop the folding, which
 keeps each message of a session under the data root. To keep a project's text out of that store, turn Eidnara off as a
 whole with `"enabled": false` in your own file, for all projects, since no setting of a project's file does, and start
-each harness anew: until then an open session goes on storing what is typed in it. From then on nothing more is stored
+each harness anew: until then the folding goes on keeping what is typed in an open session, which stores nothing for
+memory from its next request on. From then on nothing more is stored
 while it is off. Where you go on with such a conversation once Eidnara is on again, or fork it, the folding can store
 what was typed meanwhile: start a new one instead.
 
@@ -2627,7 +2633,8 @@ directory says. The next `.git` on the way up ends it: a submodule or a clone in
 A `true` there turns nothing on below that another file turned off.
 
 A configuration file that is there and gives no JSON object, your own or a project's, turns memory off for every
-session that starts before it reads, since nobody can tell whether it says `"enabled": false`. Your own file does so
+session that starts before it reads, since nobody can tell whether it says `"enabled": false`. An open one of Pi or
+OpenCode stores nothing for memory while no earlier version stands in for it. Your own file does so
 in every project. An earlier version that the running daemon accepted stands in for the file, with its own switches, for
 a gateway and for a directory that an OpenCode server had open before the file broke. It brings back no new memory, no
 new summary and no review where the file is your own: they wait until it is right. A project whose own file is broken has
@@ -2643,8 +2650,10 @@ server anew first, also one that `opencode attach` clients use, since the plugin
 In Pi a new session is enough.
 
 To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
-`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. An
-OpenCode server that opened the session's folder with the line there, and with no other no to capture, reads the file at
+`.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and for the open ones of Pi and OpenCode. A
+project's `false` reaches an open session of those two at the next request: what was on goes off, what was off stays off,
+and the session keeps the project's memory until it ends. Any other route takes the three as they stood when it was bound.
+An OpenCode server that opened the session's folder with the line there, and with no other no to capture, reads the file at
 each message, so there a line that is written again keeps what you say next in an open session out too. What is said
 under it can be read later once the line is out and a session of that time goes on, in Pi once the session is opened
 again, and in OpenCode with a server that is started anew where it had opened the session under the line: the last 48
@@ -2704,8 +2713,9 @@ archived. The review of whole sessions, which is the default, does not.
 
 The review of single memories rests while memory is off. A `false` for `memory.enabled` or `enabled` in your own file
 stops it for every project, and one in a project's file, or in the file at the root of its checkout, for the memories of
-that project. The file is looked at ahead of each memory, so here a project's no needs no new session, other than for
-capture; a review that is under way runs to its end. The memories stay, and their reviews go on once memory is on again.
+that project. The file is looked at ahead of each memory, so here a project's no needs no new session, as for capture in
+Pi and OpenCode; a review that is under way runs to its end. The memories stay, and their reviews go on once memory is
+on again.
 
 `"enabled": false` in your own file reaches an open session too: nothing that you say from then on is taken into memory,
 and no new summary is made, as with `compaction.enabled`. The session keeps the summaries that it has, and the status
@@ -2764,7 +2774,7 @@ next composition of the session-start message: the start of a new session or a s
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
 harness process restarts, at its next composition. Do not list your harness's rule file there: a listed file is given
 as reference material, whatever its name, and an instruction inside it carries no authority from the user.
-A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes stay on the disk for at least 14 days, counted from that end or, where a memory review, a backup under way or ranked search held them, from the end of the last such hold; a later maintenance pass of the daemon can then take them, and takes none while another record has the same text. Where the same text was also a stored message of a session that is deleted meanwhile, the bytes can go the same day. With ranked search the search files keep a copy of the text of their own until the next rebuild. A copy that was kept because a memory cited it stays, also once that memory is erased and the recipe below is run again; [deleting all](#removing-what-eidnara-stored) removes it. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session that names no person, in each project that had a session while it was on, and turn it off once these are answered. Restore an archived project first: it is served its memory again from then on, so archive it again behind the last of these messages. Where a project's folder is gone, make an empty folder at its old path first, with no link on the way to it. A folder with no `.git` of its own below one that holds a `.git`, whether you made it anew or it stood and got a checkout above it since, needs an empty `.git` of its own for these messages. Leave what you made there until an archived project is archived again. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. Sessions that are open when you turn it off go on storing until their harness starts anew. A text that an earlier release left behind stays.
+A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes stay on the disk for at least 14 days, counted from that end or, where a memory review, a backup under way or ranked search held them, from the end of the last such hold; a later maintenance pass of the daemon can then take them, and takes none while another record has the same text. Where the same text was also a stored message of a session that is deleted meanwhile, the bytes can go the same day. With ranked search the search files keep a copy of the text of their own until the next rebuild. A copy that was kept because a memory cited it stays, also once that memory is erased and the recipe below is run again; [deleting all](#removing-what-eidnara-stored) removes it. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session that names no person, in each project that had a session while it was on, and turn it off once these are answered. Restore an archived project first: it is served its memory again from then on, so archive it again behind the last of these messages. Where a project's folder is gone, make an empty folder at its old path first, with no link on the way to it. A folder with no `.git` of its own below one that holds a `.git`, whether you made it anew or it stood and got a checkout above it since, needs an empty `.git` of its own for these messages. Leave what you made there until an archived project is archived again. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. A session of Pi or OpenCode that is open when you turn it off stores no file from its next request on. A text that an earlier release left behind stays.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a

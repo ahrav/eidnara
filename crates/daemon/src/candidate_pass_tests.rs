@@ -1213,7 +1213,7 @@ async fn a_rerun_from_the_retained_bytes_at_one_tip_rebuilds_the_rows_and_the_ke
     );
 }
 
-/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates, its classifier work and its capture of source text, and one that binds behind it has none of them.
+/// The review is the only grant here, so the consents of a route come from it. A route that bound ahead of the project's no keeps its candidates and its classifier work, and its capture of source text rests until the no is taken out. One that binds behind it has none of them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it() {
     let (mut handler, store, dir, project) =
@@ -1253,8 +1253,8 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
     );
     assert!(!transform_on_and_settle(&handler, behind, window(0, "said behind the no")).await);
     assert!(live_messages(&kernel).is_empty());
-    assert!(transform_on_and_settle(&handler, ahead, window(1, "said ahead of it")).await);
-    assert_eq!(live_messages(&kernel).len(), 1);
+    assert!(!transform_on_and_settle(&handler, ahead, window(1, "said under it")).await);
+    assert!(live_messages(&kernel).is_empty());
 
     let next = json!({
         "method": crate::memory_reviewer::classifier_wire::NEXT,
@@ -1278,6 +1278,11 @@ async fn a_projects_no_to_the_review_counts_for_the_routes_that_bind_behind_it()
         route_call_on(&handler, behind, malformed).await,
         Ok(json!({ "state": "disabled" }))
     );
+
+    std::fs::remove_file(project.join(".eidnara/eidnara.jsonc")).unwrap();
+    assert!(!transform_on_and_settle(&handler, behind, window(2, "opened under it")).await);
+    assert!(transform_on_and_settle(&handler, ahead, window(3, "said without it")).await);
+    assert_eq!(live_messages(&kernel).len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

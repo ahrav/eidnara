@@ -2441,7 +2441,7 @@ impl HandlerCore {
             channel,
             request,
             OPERATION,
-            |_| Some(terminal_response(Terminal::Disabled)),
+            |binding| (!binding.memory_on()).then(|| terminal_response(Terminal::Disabled)),
         ) {
             Ok(bound) => bound,
             Err(outcome) => return outcome,

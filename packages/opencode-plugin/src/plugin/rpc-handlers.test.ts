@@ -853,6 +853,38 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    // The daemon reads the root's file for a session held to that root, so its own word is that capture is on. Rejects a
+    // status that takes that word, and one that keeps the no once the folder's file is without it again.
+    test("status-detail says no capture is on once the own file of an open session's folder turns it off", async () => {
+        const tree = checkoutTree();
+        const sessionId = "ses-handler-later-folder-no";
+        try {
+            const live = createLiveSessionState();
+            live.sessionDirectoryBySession.set(sessionId, tree.below);
+            live.namedDirectoryBySession.set(sessionId, tree.below);
+            live.projectRootBySession.set(sessionId, tree.first);
+            const config = { history_summarizer: { model: "provider/summarizer" } };
+            const status = { ...DAEMON_STATUS, capture: "on" };
+            const signal = new AbortController().signal;
+            const { handlers } = register(config, status, live, undefined, signal, tree.first);
+            const own = join(tree.below, ".eidnara", "eidnara.jsonc");
+            mkdirSync(dirname(own));
+            for (const [file, isOn] of [
+                [{}, true],
+                [{ memory: { auto_capture: false } }, false],
+                [{}, true],
+            ] as const) {
+                writeFileSync(own, JSON.stringify(file));
+                const answer = await handlers.get("status-detail")?.({ sessionId });
+                const { captureStatus, memoryNotice } = answer as unknown as StatusDetail;
+                expect(captureStatus?.startsWith("Capture is on: ") === true).toBe(isOn);
+                expect(memoryNotice).toBe(isOn ? undefined : CAPTURE_OFF);
+            }
+        } finally {
+            tree.remove();
+        }
+    });
+
     const CAPTURE_ON =
         "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =

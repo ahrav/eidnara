@@ -1440,6 +1440,12 @@ function unreadConfigurationNotice(config: UserFileConfig): string {
     );
 }
 
+/** What the user is told of files that gave the daemon no answer, which cannot say then whether one of them turns memory off. */
+export const CONFIGURATION_UNANSWERED_NOTICE =
+    "Eidnara takes nothing of what you say into memory for now: your settings file or the one of this project gave no " +
+    "answer within two seconds, as on a disk that hangs, and it may turn memory off. What you say until then is offered " +
+    "to memory again once the files answer.";
+
 /** The daemon's answer names no file. This process looks where its own daemon does, unless the two were started with
  * other bases. */
 export function likelyUserFile(): string {
@@ -1454,7 +1460,8 @@ const FILE_WAS_READ = new Set(["accepted", "ready", "work"]);
 /** `client` for the calls of capture, which gives `show` what the daemon's answers say of the user's switch.
  *
  * - The daemon cannot read the file. It answers `disabled` then as behind the user's own no, and `unread` tells the two
- *   apart. The notice comes once, and once more where the file was read in between.
+ *   apart. So does `unanswered` for files of the session that gave no answer in time. The notice comes once for each of
+ *   the two, and once more where the file was read in between.
  * - Capture came on again behind a no, at `came_on_ms`. The daemon says so to each harness until one of them has told its
  *   user, which this client says then.
  *
@@ -1471,7 +1478,7 @@ export function tellingOfTheSwitch(
         holds: () => boolean,
     ) => boolean | Promise<boolean>,
 ): Pick<RustModeModuleClient, "call"> {
-    let stretch: { isTold: boolean } | undefined;
+    const stretches = new Map<"unread" | "unanswered", { isTold: boolean }>();
     let cameOn: { isTold: boolean; atMs: number } | undefined;
     /** Whether capture is off, by the latest answer that says so or that it came on. The others say nothing of it. */
     let isOff = false;
@@ -1516,14 +1523,23 @@ export function tellingOfTheSwitch(
             if (stateOf(answer) === "disabled") isOff = true;
             else if (typeof cameOnMs === "number") isOff = false;
             if (typeof cameOnMs === "number") void tellCameOn(request, cameOnMs);
-            if (record(answer)?.unread !== true) {
-                if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretch = undefined;
-            } else if (!stretch?.isTold) {
-                const isFirst = stretch === undefined;
-                stretch ??= { isTold: false };
-                const told = stretch;
-                const holds = () => stretch === told;
-                void tell(told, () => unreadConfigurationNotice(config), isFirst, holds);
+            const cause = (["unread", "unanswered"] as const).find(
+                (member) => record(answer)?.[member] === true,
+            );
+            if (cause === undefined) {
+                if (FILE_WAS_READ.has(stateOf(answer) ?? "")) stretches.clear();
+                return answer;
+            }
+            const isFirst = !stretches.has(cause);
+            const told = stretches.get(cause) ?? { isTold: false };
+            stretches.set(cause, told);
+            if (!told.isTold) {
+                const holds = () => stretches.get(cause) === told;
+                const notice = () =>
+                    cause === "unread"
+                        ? unreadConfigurationNotice(config)
+                        : CONFIGURATION_UNANSWERED_NOTICE;
+                void tell(told, notice, isFirst, holds);
             }
             return answer;
         },

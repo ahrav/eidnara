@@ -353,8 +353,7 @@ pub(crate) fn consents(
     profile: SerializerProfile,
     route_harness: &str,
 ) -> bool {
-    config.source_capture_enabled
-        && config.memory_enabled
+    config.stores_sources()
         && !is_subagent
         && profile.serves_native()
         && profile_harness(profile).is_some_and(|harness| harness.as_str() == route_harness)

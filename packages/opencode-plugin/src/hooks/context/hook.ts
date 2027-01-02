@@ -145,10 +145,11 @@ import {
     answeredSessionRoot,
     askRootAgain,
     askRootOnceMore,
-    folderFileSaysNo,
+    folderFileNo,
     folderUse,
     knownSessionDirectory,
     knownSessionRoot,
+    laterFolderNo,
     resolveSessionDirectory,
     type SessionDirectoryResolver,
 } from "./session-directory";
@@ -808,7 +809,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
         if (projectConfigDisabled() || excludedFromCapture(sessionId)) return true;
-        return captureNoStands(deps.config, deps.directory, named, route);
+        if (captureNoStands(deps.config, deps.directory, named, route)) return true;
+        return laterFolderNo(sessionDirectoryDeps, sessionId) !== undefined;
     };
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
@@ -918,7 +920,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         if (!isCaptureClosing || hasRoot(sessionId))
             return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
-        if (folderFileSaysNo(directory)) return undefined;
+        if (folderFileNo(directory)) return undefined;
         return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
     };
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They

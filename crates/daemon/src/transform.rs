@@ -1085,6 +1085,9 @@ pub struct TransformRequest {
     /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
     #[serde(skip_serializing_if = "is_default_memory_enabled")]
     pub memory_enabled: bool,
+    /// `false` where the consumer knows of a file that has turned memory off since the session was opened, and that the daemon does not read for it: the pass keeps the project's memory and stores nothing for it.
+    #[serde(skip_serializing_if = "is_default_memory_enabled")]
+    pub stores_memory: bool,
     /// The module admits an automatic memory hint only when its normalized rank score meets `auto_search_score_threshold`.
     #[serde(
         default = "default_auto_search_score_threshold",
@@ -1297,6 +1300,8 @@ struct TransformRequestWire {
     auto_search_enabled: bool,
     #[serde(default = "default_memory_enabled")]
     memory_enabled: bool,
+    #[serde(default = "default_memory_enabled")]
+    stores_memory: bool,
     #[serde(default = "default_auto_search_score_threshold")]
     auto_search_score_threshold: f64,
     #[serde(default = "default_auto_search_min_prompt_chars")]
@@ -1413,6 +1418,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             effective_execute_threshold: wire.effective_execute_threshold,
             auto_search_enabled: wire.auto_search_enabled,
             memory_enabled: wire.memory_enabled,
+            stores_memory: wire.stores_memory,
             auto_search_score_threshold: wire.auto_search_score_threshold,
             auto_search_min_prompt_chars: wire.auto_search_min_prompt_chars,
             terse_text_compression_enabled: wire.terse_text_compression_enabled,
@@ -16928,6 +16934,7 @@ pub(crate) mod tests {
 
     pub(crate) fn req(session: &str, cfg: &str, messages: Vec<IngressMessage>) -> TransformRequest {
         TransformRequest {
+            stores_memory: true,
             cache_ttl: None,
             effective_execute_threshold: None,
             auto_search_enabled: true,

@@ -199,19 +199,33 @@ async function firstRootOf(
 }
 
 /**
- * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
- * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked.
+ * What the own settings file of a folder below a checkout's root turns off, and memory where it cannot be read: a look on
+ * the disk alone. The daemon reads that file on the folder's route alone, so a folder with such a file counts as in use,
+ * unasked.
  */
-export function folderFileSaysNo(directory: string): boolean {
+export function folderFileNo(directory: string): "memory" | "capture" | undefined {
     const folder = physical(directory);
     try {
-        if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return false;
+        if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return undefined;
         const { memoryOffSources = [], captureOffSources = [] } =
             inspectPluginConfig(folder).config;
-        return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
+        if (memoryOffSources.some((no) => no.tier === "project")) return "memory";
+        return captureOffSources.some((no) => no.tier === "project") ? "capture" : undefined;
     } catch {
-        return true;
+        return "memory";
     }
+}
+
+/**
+ * What that file turns off for a session that is open and held to the checkout's root, since the file said nothing of it as
+ * the session began. The daemon reads the root's file for it and knows nothing of the folder, so the plugin obeys the
+ * folder's file by itself, at each offer and each pass.
+ */
+export function laterFolderNo(deps: SessionDirectoryDeps, sessionId: string) {
+    const root = deps.projectRootBySession?.get(sessionId);
+    const directory = knownSessionDirectory(deps, sessionId);
+    const isHeldAbove = typeof root === "string" && root !== physical(directory);
+    return isHeldAbove ? folderFileNo(directory) : undefined;
 }
 
 /**
@@ -239,7 +253,7 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
             const answer = (await client.call(call)) as Record<string, unknown>;
             return (answer.result ?? answer) as Record<string, unknown>;
         };
-        if (folderFileSaysNo(folder)) return true;
+        if (folderFileNo(folder)) return true;
         do {
             const { until } = open;
             try {

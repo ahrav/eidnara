@@ -950,8 +950,8 @@ impl HandlerCore {
         T: serde::de::DeserializeOwned,
     {
         let (scope, parsed) =
-            match self.kernel_request_behind_switch::<T>(channel, request, operation, |_| {
-                Some(refusal(Refusal::Disabled))
+            match self.kernel_request_behind_switch::<T>(channel, request, operation, |binding| {
+                (!binding.memory_on()).then(|| refusal(Refusal::Disabled))
             }) {
                 Ok(bound) => bound,
                 Err(outcome) => return outcome,

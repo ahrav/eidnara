@@ -11,6 +11,7 @@ import { _resetHarnessForTesting, setHarness } from "./harness";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    CONFIGURATION_UNANSWERED_NOTICE,
     captureCameOnNotice,
     captureFragments,
     captureStatusText,
@@ -114,6 +115,28 @@ describe("a configuration file that the daemon cannot read", () => {
         // The last `disabled` does not say that the file was read.
         expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
         expect(shown[0]).toContain("`eidnara doctor` says");
+    });
+
+    // Rejects a notice at each message of an outage, one that comes once for good, one that is silent behind the notice of
+    // a file that cannot be read, and one that takes the files' silence for such a file.
+    it("is told apart from files that give no answer, each once in its outage", async () => {
+        const unanswered = { state: "disabled", unanswered: true };
+        const { counts, shown, firsts } = await told([
+            unanswered,
+            unanswered,
+            { state: "disabled" },
+            unread,
+            unanswered,
+            { state: "accepted" },
+            unanswered,
+        ]);
+        expect(counts).toEqual([1, 1, 1, 2, 2, 2, 3]);
+        expect(shown.map((notice) => notice === CONFIGURATION_UNANSWERED_NOTICE)).toEqual([
+            true,
+            false,
+            true,
+        ]);
+        expect(firsts).toEqual([true, true, true]);
     });
 
     it("names the key that nobody knows, by the file as it stands", async () => {

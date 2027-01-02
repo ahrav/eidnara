@@ -92,6 +92,7 @@ export function transformPassFields(args: TransformPassInputs): Record<string, u
         prompt_surface_guidance_override: args.passInputs.prompt_surface_guidance_override,
         effective_execute_threshold: args.passInputs.effective_execute_threshold,
         memory_enabled: args.passInputs.memory_enabled !== false,
+        ...(args.passInputs.stores_memory === false ? { stores_memory: false } : {}),
         auto_search_enabled: args.passInputs.auto_search_enabled === true,
         auto_search_score_threshold: args.passInputs.auto_search_score_threshold,
         auto_search_min_prompt_chars: args.passInputs.auto_search_min_prompt_chars,

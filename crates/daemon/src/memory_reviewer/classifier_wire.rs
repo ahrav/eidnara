@@ -37,7 +37,7 @@ impl HandlerCore {
         Ok(binding
             .config
             .memory_reviewer_classifier()
-            .filter(|configured| binding.memory_on() && *configured == named)
+            .filter(|configured| binding.config.stores_memory() && *configured == named)
             .map(|configured| {
                 (
                     binding.kernel_project.digest().to_string(),

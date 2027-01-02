@@ -11823,6 +11823,71 @@ describe("eidnara hook", () => {
         }
     }, 30_000);
 
+    // A session of a folder below a checkout's root is held to that root, whose file alone the daemon reads for it. Once the
+    // folder's own file turns memory or capture off, the next message is not offered, at its typing and at the end of its
+    // turn, and behind a no to memory the next pass says that it stores nothing, and has the project's memory all the same.
+    // With the no taken out both go on as before. Rejects a plugin that reads that file only as the session begins, and one
+    // that takes a no to capture for one to memory.
+    it.each([
+        ["memory", { memory: { enabled: false } }, false],
+        ["capture", { memory: { auto_capture: false } }, undefined],
+        ["nothing readable", undefined, false],
+    ] as const)("obeys a folder's own file that turns off %s in an open session", async (_, no, stores) => {
+        useTempDataHome("hook-later-folder-no-");
+        const tree = checkoutTree();
+        try {
+            const sessionID = "ses-later-folder-no";
+            const fake = createFakeModuleClient(({ method, body }) =>
+                method === "transform" ? recipeResponse(body, []) : { ok: true, state: "accepted" },
+            );
+            const transcript: object[] = [];
+            const client = createClientMock(undefined, tree.below);
+            client.session.messages = mock(async () => ({ data: transcript })) as never;
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const own = join(tree.below, ".eidnara", "eidnara.jsonc");
+            mkdirSync(dirname(own));
+            /** What the turn of a message offers, and the switch that its pass sends. */
+            const turn = async (id: string, text: string) => {
+                fake.calls.length = 0;
+                const info = { id, sessionID, role: "user", time: { created: Date.now() } };
+                const parts = [{ type: "text", text }];
+                transcript.push({ info, parts });
+                await hook["chat.message"]({ sessionID }, { message: info, parts });
+                const messages = installOneRawMessage(sessionID);
+                await hook["experimental.chat.messages.transform"]({}, { messages });
+                await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+                await hook.memoryCaptureDrain.settle();
+                const bodies = (name: string) =>
+                    fake.calls.filter(({ method }) => method === name).map(({ body }) => body);
+                const offers = bodies("memory.capture") as { messages: CaptureMessage[] }[];
+                const offered = offers.flatMap(({ messages }) => messages.map(({ text }) => text));
+                const passes = bodies("transform") as Record<string, unknown>[];
+                const sent = passes.map((pass) => [pass.memory_enabled, pass.stores_memory]);
+                expect(new Set(fake.calls.map(({ projectRoot }) => projectRoot))).toEqual(
+                    new Set([tree.first]),
+                );
+                return { offers: offered.includes(text), sent };
+            };
+            expect(await turn("m-1", "Always run clippy.")).toEqual({
+                offers: true,
+                sent: [[true, undefined]],
+            });
+            writeFileSync(own, no === undefined ? "{" : JSON.stringify(no));
+            expect(await turn("m-2", "Never push on Fridays.")).toEqual({
+                offers: false,
+                sent: [[true, stores]],
+            });
+            writeFileSync(own, "{}");
+            expect(await turn("m-3", "Use port 4321.")).toEqual({
+                offers: true,
+                sent: [[true, undefined]],
+            });
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("keeps the offer of a message typed in a folder open while the daemon comes up, so that a quit waits for it", async () => {
         useTempDataHome("hook-quit-below-root-");
         const tree = checkoutTree();

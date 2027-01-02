@@ -211,8 +211,8 @@ impl HandlerCore {
         operation: &str,
     ) -> Result<(Bound, T), PreparedOutcome> {
         let (scope, parsed) =
-            self.kernel_request_behind_switch::<T>(channel, request, operation, |_| {
-                Some(terminal("disabled"))
+            self.kernel_request_behind_switch::<T>(channel, request, operation, |binding| {
+                (!binding.memory_on()).then(|| terminal("disabled"))
             })?;
         Ok((self.with_ledger(scope)?, parsed))
     }

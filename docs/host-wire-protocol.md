@@ -783,10 +783,11 @@ while the user-only `contradiction_candidates.enabled` (default false) or
 for `memory_reviewer.enabled` it warns only when that file gives `true` and the
 user tier does not. A `false` turns the review off for that project and
 gives the routes whose bind takes it no candidates that the review alone turned
-on; a route that was bound ahead of it keeps those it was bound with. A value
-equal to what the user tier gives, which is `false` where that names none, and
-one that is no boolean set nothing and get no warning. Each plugin strips the
-value from the project tier before merging.
+on; a route that was bound ahead of it keeps those it was bound with, and its
+passes add none while the `false` keeps them from source capture (Section 7.9).
+A value equal to what the user tier gives, which is `false` where that names
+none, and one that is no boolean set nothing and get no warning. Each plugin
+strips the value from the project tier before merging.
 The counters are process-local, start
 at zero when the daemon starts, and stay at zero until the flag is first on;
 turning the flag off pauses the sweep and leaves the held rows and the counts
@@ -872,8 +873,9 @@ Daemon-run summary, sorting and hosted review are counted. The `extraction` row 
 takes nothing of this session and the session gives nothing that waits to a model:
 the daemon's last look at the user's own file found no yes, which a file without a
 JSON object is as well (Section 7.9), or the configuration turned `memory.enabled`,
-`memory.auto_promote` or `memory.auto_capture` off when the route was bound, or the
-route's project is archived (Section 7.20). It is
+`memory.auto_promote` or `memory.auto_capture` off when the route was bound or, on a
+route of `pi` or `opencode`, turns one of them off at this request (Section 7.9), or
+the route's project is archived (Section 7.20). It is
 `"refused"` where the store keeps a capture identity of the session that keeps its
 messages out here (Section 7.9): under another project by the rule on lineage there,
 under a principal the route does not name, or under none where the route names one.
@@ -888,16 +890,18 @@ nothing was handed in yet; a session that Section 7.2 refuses on the route gets 
 status. `"off"` stands ahead of it, and it stands ahead of `"on"`, of `"unanswered"`
 and of an absent member. A consumer that does not know the value says nothing of
 capture. Otherwise it is `"on"` where the file says
-yes now and the configuration of the bind did too. The daemon looks at the file for
-this answer where the request holds `"looks": true`, as a consumer sends it for a user
-who asks, and waits two seconds at the most. Where the file gives none in that
-time, it goes by a no of its last look, and answers `"unanswered"` without one. A
-request without `"looks": true` brings no look at the user's file and no write of its
-word: of the file it reports only the last no, and `"refused"` comes from the store. A
-project that turns memory off behind the bind stops no call of an open session, so
-the member says nothing of it. It is absent for a session whose keys are not the
-daemon's for a model that the file names as the status looks, which has capture off by
-no wish of the user, for one whose capture an address's word withholds (Section
+yes now and the configuration of the route does too. The daemon looks at the file
+for this answer where the request holds `"looks": true`, as a consumer sends it for
+a user who asks, and waits two seconds at the most. Where the file gives none in
+that time, it goes by a no of its last look, and answers `"unanswered"` without one.
+A request without `"looks": true` brings no look of capture at the user's file and
+no write of its word: of the file it reports the last no and what has turned off the
+route's storing, and `"refused"` comes from the store. A project that turns memory
+off behind the bind stops no call of a route of another harness than `pi` and
+`opencode`, so the member says nothing of it there. It is absent for a session whose
+keys are not the daemon's for a model that the file names as the status looks, which
+has capture off by no wish of the user, for one whose capture an address's word
+withholds (Section
 13.7), and where the store does not keep the user's word. It is
 absent too where the store does not answer whether it keeps such an identity, unless
 the member says `"off"`. A consumer that does
@@ -2473,9 +2477,22 @@ as it is, and what this document calls the user's own file is that one wherever 
 tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
-`terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, but `memory.enabled` counts
-as off while the route's project is archived (Section 7.20), and capture asks the user's
-own file once more for them and for `enabled`, the switch of the plugins, which stops no running one: ahead of
+`terse_text_compression.min_chars`. A project's `false` reaches an open session of `pi` and `opencode` at the next
+request: what was on goes off, what was off stays off, and the session keeps the project's memory until it ends. Any
+other route takes the three as they stood when it was bound. So ahead of each request of a route of those two harnesses
+the daemon loads the route's configuration once more, the user tier with it, as a bind would then and with no warning.
+Where `memory.enabled` is off in it, the route stores nothing for memory: it is refused or left out in capture, in
+source capture, in `kernel.commit` but for what Section 7.12 excepts, in the artifact uploads, in
+`memory_classifier.run_task` and in the classifier's work for a review, each as on a route whose memory is off, a
+summary that begins then is sent no stored memory and asked for no fact, and no session of the route is reviewed. Each
+read of the route is served as before. Where `memory.auto_promote` or `memory.auto_capture` is off in it, the same holds
+for capture alone, and where `source_capture.enabled` is, by its own key or with the review that turned it on, for
+source capture alone. A later load that has it on gives back what was on at the bind. Each load is a sample: work that
+an earlier request began goes on. Where the files do not answer within two seconds, the route stores nothing at that
+request, and the `disabled` of `memory.capture`, `next` or `submit` has `"unanswered": true` beside it; a client tells
+the user of it once, and once more where an answer in between shows that the files were read, as for `"unread"` below.
+On every route `memory.enabled` counts as off while the route's project is archived (Section 7.20), and capture asks the
+user's own file once more for them and for `enabled`, the switch of the plugins, which stops no running one: ahead of
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no
@@ -2579,16 +2596,17 @@ else: where that tier turns `memory.enabled` off, or its file gives no JSON obje
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
 route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
 there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
-cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
-`.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
-project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
-each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.
-`source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier value with a warning, and
-each plugin strips it from the project tier before merging.
+cannot be looked up turns the review off as well. The load ahead of a request (above) reads that tier too.
+`memory.statement_reading.enabled`, `.model`, and `.changes` (the statement reading and the change reading, above) are
+user-only; the daemon ignores a project-tier value with a warning, each plugin strips the `memory.statement_reading`
+object from the project tier, and each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference
+unset with a warning. `source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier
+value with a warning, and each plugin strips it from the project tier before merging.
 `memory_reviewer.enabled` (default false), which the user tier alone turns on and a project tier can turn off for its
 project, also turns `source_capture.enabled` on, together with `contradiction_candidates.enabled`, because a memory
 review reads the message blocks a memory cites and the source text recorded after it. A project's `false` takes each
-of the two back for the routes whose bind takes it, unless the user tier turns that one on by its own key.
+of the two back for the routes whose bind takes it, and `source_capture.enabled` for an open route of `pi` or `opencode`
+from its next request on (above), unless the user tier turns that one on by its own key.
 `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
@@ -3888,14 +3906,14 @@ permit, the session is primary, the pass's route names no principal (Section
 `pi`. With the default configuration no failed-command fact is written. The
 consents are read when a pass hands its results off, from the settings saved
 when the pass's route was bound: a route keeps its saved settings until it is
-bound again, so a changed setting governs the passes of routes bound after the
-change. An archive of the project (Section 7.20) changes no saved setting; a
-pass counts memory as off if the daemon knows the project to be archived when
-the pass takes its route's settings. A failed-command fact is a committed memory
-fact of its
-project: `session.delete` leaves it live and it has no retention deadline,
-while the tool span that source capture retains is retired with its session
-and at the end of its retention.
+bound again, so a setting that is turned on governs the passes of routes bound
+after the change, and one that is turned off also each later pass of an open
+route of `pi` (Section 7.9). An archive of the project (Section 7.20) changes no
+saved setting; a pass counts memory as off if the daemon knows the project to be
+archived when the pass takes its route's settings. A failed-command fact is a
+committed memory fact of its project: `session.delete` leaves it live and it has
+no retention deadline, while the tool span that source capture retains is
+retired with its session and at the end of its retention.
 
 A fact names one execution: the session entry that holds the tool result,
 with the id of the call the result answers. Facts are written for a harness
@@ -4420,6 +4438,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `effective_execute_threshold`, `history_budget_tokens` | optional | numbers |
 | `protected_tags` (default 20), `clear_reasoning_age`, `detected_context_limit` | optional | unsigned integers |
 | `memory_enabled` | optional, default `true` | boolean: the consumer's own reading of `memory.enabled`, which `pi` and `opencode-aisdk` send with every pass. For a pass that carries `false` the daemon composes no project memory and reads no record, as for a pass on a route whose memory is off (Section 7.12), and the first such pass rebuilds m0 without its memory (Section 7.9); and the pass hands nothing to capture. `true`, or no member, changes nothing and turns on no memory that the route's configuration turned off. A value that is not a boolean fails the request, and no pass is served. A daemon that predates the member ignores it as an unknown field and serves the pass by the route's configuration alone, and no answer tells the consumer so |
+| `stores_memory` | optional, default `true` | boolean: `false` where the consumer knows of a configuration file that has turned memory off since the session was opened and that the daemon does not read for its route, as `opencode` does of the file of a folder below the root that the session is held to. The pass composes the project's memory as before and stores nothing for memory, as a pass of a route whose files have turned memory off since its bind (Section 7.9). `true`, or no member, changes nothing. A value that is not a boolean fails the request. A daemon that predates the member ignores it |
 | `auto_search_enabled`, `auto_search_score_threshold`, `auto_search_min_prompt_chars`, `terse_text_compression_enabled`, `terse_text_compression_min_chars` | optional | the automatic-hint and compression switches |
 | `prompt_surface_preset`, `prompt_surface_model_key`, `prompt_surface_config_identity`, `prompt_surface_tool_descriptions`, `prompt_surface_guidance_override` | optional | the prompt-surface selection; a blank tool description is `invalid_params` |
 | `channel2_nudge_state`, `channel2_delivered_id`, `emergency_recovery_armed`, `emergency_recovery_no_head_escape`, `detected_context_limit_model_key` | optional | host delivery and recovery state |
@@ -4670,7 +4689,7 @@ A `kernel.read` that carries `user_list` as `true` is the exception: it is serve
 Where
 this document asks that `memory.enabled` hold or permit, a route whose memory is
 off does not meet it.
-A `project_root` the binding does not accept answers `invalid`/`project_mismatch` first. On a route whose memory is off that was opened with another harness than `cli`, `kernel.commit`, for a commit and for its preview, answers `invalid` with `admission_policy` without reading the Kernel's state or its store or writing anything if its body does not parse, if it has no operation, or if any operation is not a `disposition` whose `event` is `mark_stale`, `explicit_reject` or `quarantine` and which names no `approval_object_id`. Otherwise the commit or its preview is served as on a route whose memory is on, including the ordinary receipt checks, and `mark_stale` can take back a mark under the valid approval that the memory's own admission holds. For this check, `approval_object_id` as `null` names no approval, as when the member is absent.
+A `project_root` the binding does not accept answers `invalid`/`project_mismatch` first. On a route whose memory is off that was opened with another harness than `cli`, and on one of `pi` or `opencode` that stores nothing for memory since a file has turned it off (Section 7.9), `kernel.commit`, for a commit and for its preview, answers `invalid` with `admission_policy` without reading the Kernel's state or its store or writing anything if its body does not parse, if it has no operation, or if any operation is not a `disposition` whose `event` is `mark_stale`, `explicit_reject` or `quarantine` and which names no `approval_object_id`. The second kind of route also takes `retire_decision`, `erase_decision`, `erase_project`, `archive_project` and `retire_reference`, which store nothing for memory. Otherwise the commit or its preview is served as on a route whose memory is on, including the ordinary receipt checks, and `mark_stale` can take back a mark under the valid approval that the memory's own admission holds. For this check, `approval_object_id` as `null` names no approval, as when the member is absent.
 The answer does not tell this refusal from
 another refusal of the admission policy.
 The refusal comes ahead of the receipt lookup, so a repeat of a commit outside the exception that was applied earlier is refused there too, and the answer does not tell that it was applied.

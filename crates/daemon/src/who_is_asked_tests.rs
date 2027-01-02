@@ -219,31 +219,27 @@ const TABLE: &[Row] = &[
     row(File::Own(r#"{"memory.auto_capture": false}"#), BOTH, [N, N,  N, N, N, N,  N, N, N,  N]),
     row(File::Own(r#"{"memory_reviewer": {"enable": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
 
-    // A project's file. It holds for the sessions that start from then on, and for what is stored at once.
-    row(File::Project(r#"{"memory": {"enabled": false}}"#), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
-    row(File::Project(r#"{"enabled": false}"#), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
-    row(File::Project(r#"{"memory": {"auto_capture": false}}"#), &[Before], [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
-    row(File::Project(r#"{"memory.auto_capture": false}"#), &[Before], [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
-    row(File::Project(r#"{"memory": {"auto_promote": false}}"#), &[Before], [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
+    // A project's file. It holds for the sessions that start from then on, for an open one from its next request on, and
+    // for what is stored at once.
+    row(File::Project(r#"{"memory": {"enabled": false}}"#), BOTH, [Y, Y,  N, N, N, N,  N, N, N,  N]),
+    row(File::Project(r#"{"enabled": false}"#), BOTH, [Y, Y,  N, N, N, N,  N, N, N,  N]),
+    row(File::Project(r#"{"memory": {"auto_capture": false}}"#), BOTH, [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
+    row(File::Project(r#"{"memory.auto_capture": false}"#), BOTH, [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
+    row(File::Project(r#"{"memory": {"auto_promote": false}}"#), BOTH, [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
     row(File::Project("{"), &[Before], [N, N,  N, N, N, N,  N, N, N,  N]),
-    row(File::Project(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
-    row(File::Project(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // The review asks it again each time, so it holds for open sessions too, and so does a file that can hold it.
     row(File::Project(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
-    row(File::Project("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
+    row(File::Project("{"), &[Meanwhile], [Y, Y,  N, N, N, N,  N, N, N,  N]),
     // Keys that are read from the user's file alone, and models that a repository names for whoever opens it.
     row(File::Project(r#"{"history_summarizer": {"disable": true}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Project(ELSEWHERE), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
 
     // The file at the root of the checkout.
-    row(File::Checkout(r#"{"memory": {"enabled": false}}"#), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
-    row(File::Checkout(r#"{"memory": {"auto_capture": false}}"#), &[Before], [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
-    row(File::Checkout("{"), &[Before], [Y, Y,  N, N, N, N,  N, N, N,  N]),
-    row(File::Checkout(r#"{"memory": {"enabled": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  Y]),
-    row(File::Checkout(r#"{"memory": {"auto_capture": false}}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    row(File::Checkout(r#"{"memory": {"enabled": false}}"#), BOTH, [Y, Y,  N, N, N, N,  N, N, N,  N]),
+    row(File::Checkout(r#"{"memory": {"auto_capture": false}}"#), BOTH, [Y, Y,  N, N, N, N,  Y, Y, Y,  N]),
+    row(File::Checkout("{"), BOTH, [Y, Y,  N, N, N, N,  N, N, N,  N]),
     // The no to the review is taken from there too, and a file that nobody can read can hold it.
     row(File::Checkout(r#"{"memory_reviewer": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
-    row(File::Checkout("{"), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  N, N, N,  N]),
 ];
 
 /// A project's file that names a model for every caller.

@@ -4692,6 +4692,57 @@ async fn a_refused_list_ends_no_document() {
     assert_eq!(evidence_is_live(&store, &guide), [false]);
 }
 
+/// A session that is open when the user turns source capture off stores no source from its next pass on, neither a message
+/// nor the changed text of a listed document, which it is given all the same. With the switch on again it stores both. A
+/// document that the user takes off the list stays the open session's, as the list is read when its route binds. Rejects a
+/// session that goes by the switch of its bind.
+#[tokio::test]
+async fn an_open_session_stores_no_source_once_source_capture_is_off() {
+    let (handler, _producer, _store, dir, project) =
+        super::memory_off_tests::session_over(None).await;
+    let user = dir.path().join("user/.eidnara/eidnara.jsonc");
+    let write = |on: bool, files: &[&str]| {
+        let text = json!({"source_capture": {"enabled": on}, "project_docs": {"files": files}});
+        std::fs::write(&user, text.to_string()).unwrap();
+    };
+    let guide = project.join("GUIDE.md");
+    std::fs::write(&guide, "# the first text\n").unwrap();
+    write(true, &["GUIDE.md"]);
+    let identity = kernel_route_fixtures::route_identity(&project, "opencode", SESSION);
+    let bound = handler.bind(test_route(7), identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    let store = kernel_store(&handler);
+    let mut window = Vec::new();
+    let mut composes = async |n: u64, text: &str| {
+        window.push(opencode_user(
+            &format!("msg_u{n}"),
+            1_700_000_000_000 + n,
+            text,
+        ));
+        let mut request = transform_with(&window, &format!("base-{n}"));
+        request["render_config"] = json!(format!("render-{n}"));
+        let answer = pass(&handler, request).await.to_string();
+        settle(&handler).await;
+        let messages = live(&store, OccurrenceClass::Messages).len();
+        (answer, messages, live_document(&store, "GUIDE.md"))
+    };
+    let (_, messages, document) = composes(1, "hello").await;
+    assert_eq!((messages, document.len()), (1, 1));
+
+    write(false, &["GUIDE.md"]);
+    std::fs::write(&guide, "# the second text\n").unwrap();
+    let (answer, messages, kept) = composes(2, "said while it is off").await;
+    assert!(answer.contains("# the second text"), "{answer}");
+    assert_eq!((messages, &kept), (1, &document));
+
+    write(true, &[]);
+    let (answer, messages, changed) = composes(3, "said once it is on again").await;
+    assert!(answer.contains("# the second text"), "{answer}");
+    // Source capture keeps no mark of the time at which it was off, so the window's second message comes with the third.
+    assert_eq!((messages, changed.len()), (3, 1));
+    assert_ne!(changed, document);
+}
+
 /// Composes a pass of session `ses-{route}` on `route`, anew for each `render`, and returns the answer's after-response work, in which its capture job waits.
 async fn composed(handler: &Handler, route: u16, render: &str) -> crate::dispatch::AfterResponse {
     let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];

@@ -2491,15 +2491,23 @@ impl PendingFragment {
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
     let config = &binding.config;
     let consents = config.memory_auto_capture || config.session_keys.held;
-    binding.memory_on() && config.auto_promote && consents
+    config.stores_memory() && !config.taken_back.capture && config.auto_promote && consents
+}
+
+/// What a call of capture answers on a route that [`capture_enabled`] keeps out. Files that gave no answer say nothing of what
+/// the user wants, so the answer tells it, and a harness can tell the user.
+pub(crate) fn capture_disabled(binding: &SessionBinding) -> PreparedOutcome {
+    respond(match binding.config.taken_back.unanswered {
+        true => json!({"state":"disabled","unanswered":true}),
+        false => json!({"state":"disabled"}),
+    })
 }
 
 /// The source and memory consent a capture citation needs, on a route that
 /// names nobody: one that names a principal publishes no source. With it off,
 /// no submit waits on a source publish and no decision is looked up.
 fn citation_consent(binding: &SessionBinding) -> bool {
-    let config = &binding.config;
-    binding.principal.is_none() && config.source_capture_enabled && config.memory_enabled
+    binding.principal.is_none() && binding.config.stores_sources()
 }
 
 /// Each job session's settlement outcome for one submit; a plan holds at most
@@ -2870,7 +2878,7 @@ impl HandlerCore {
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
-            return respond(json!({"state":"disabled"}));
+            return capture_disabled(&binding);
         }
         if let Some(told) = request.get("told_ms") {
             let (Some(since_ms), None) = (told.as_i64(), request.get("messages")) else {
@@ -3341,7 +3349,7 @@ struct CaptureWork {
 }
 
 /// How long capture waits for the user's configuration file.
-const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
+pub(crate) const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
 
 /// The time that a look at the user's file goes by, and whoever waits for one: the machine's clock, and in a test one that
 /// the test steps where its thread holds one (`stepped_clock`).

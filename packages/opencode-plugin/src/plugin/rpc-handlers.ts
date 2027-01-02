@@ -38,6 +38,7 @@ import {
     askRootAgain,
     FOLDER_ASK_BRIEFLY_MS,
     folderUse,
+    laterFolderNo,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
 } from "../hooks/context/session-directory";
@@ -1189,7 +1190,9 @@ export function registerRpcHandlers(
         const projectOff = offersNothing ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
-        const offers = offersNothing ? undefined : owner?.offersCapture(dir);
+        const offers = offersNothing
+            ? undefined
+            : owner?.offersCapture(dir) && !laterFolderNo(sessionDirectoryDeps, sessionId);
         const memory = [
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,

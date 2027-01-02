@@ -367,6 +367,7 @@ async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
         });
         (second, third)
     });
+    assert!(gate.read.try_recv().is_err(), "two loads read for the root");
     for (outcome, channel) in [(first, 21), (second, 22), (third, 23)] {
         assert!(matches!(outcome, BindOutcome::Accept), "route {channel}");
         assert_memory_is(channel == 21, &daemon, channel).await;
@@ -375,7 +376,6 @@ async fn an_open_beside_a_running_load_binds_with_what_stood_when_it_came() {
         let answer = daemon.call_on(route(channel), read).await;
         assert_eq!(state_kind(&answer), "available", "{session}: {answer}");
     }
-    assert!(gate.read.try_recv().is_err(), "two loads read for the root");
     daemon.handler().shutdown().await.unwrap();
 }
 

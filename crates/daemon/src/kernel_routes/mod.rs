@@ -806,8 +806,10 @@ impl HandlerCore {
         operation: &str,
         refusal: impl FnOnce(&SessionBinding) -> Option<PreparedOutcome>,
     ) -> Result<(RouteScope, T), PreparedOutcome> {
-        let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
-        if !memory_on && let Some(refused) = refusal(&binding) {
+        let binding = self.checked_binding(channel, &request, operation)?;
+        if !binding.config.stores_memory()
+            && let Some(refused) = refusal(&binding)
+        {
             return Err(refused);
         }
         let scope = self.scope_of(channel, binding)?;

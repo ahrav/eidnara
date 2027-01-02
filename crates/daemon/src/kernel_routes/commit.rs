@@ -275,6 +275,12 @@ impl Operation {
         }
     }
 
+    /// Whether the operation stores nothing and takes a record out, or is another order of the operator.
+    fn takes_out(&self) -> bool {
+        self.order().is_some()
+            || matches!(self, Self::RetireDecision { .. } | Self::RetireReference(_))
+    }
+
     fn disposition(&self) -> Option<DispositionArgs<'_>> {
         match self {
             Self::Disposition {
@@ -1898,7 +1904,8 @@ pub(crate) fn reject_capture(
 
 impl HandlerCore {
     /// The store and the parsed body of a commit, or its answer ahead of them. A route whose memory is off takes marks
-    /// alone ([`is_mark_where_off`]). It refuses every other commit in one form, which tells nothing of a body that does
+    /// alone ([`is_mark_where_off`]), and one from which a file has taken it back since its open also what takes something
+    /// out ([`Operation::takes_out`]). It refuses every other commit in one form, which tells nothing of a body that does
     /// not parse nor of the store. A `cli` route commits also there: the gateway's seeding mode binds with it and writes
     /// into a project whose memory may be off. `harness` is a claim and no authority, so this is no boundary. An archived
     /// project's route takes the operator's operations alone, which only the body tells.
@@ -1909,12 +1916,15 @@ impl HandlerCore {
     ) -> Result<(super::RouteScope, CommitRequest), PreparedOutcome> {
         let binding = self.checked_binding(channel, &request, OPERATION)?;
         let parse = |request| super::parse_request_body::<CommitRequest>(request, OPERATION);
-        if binding.memory_on() || binding.is_observational() {
+        if binding.config.stores_memory() || binding.is_observational() {
             return Ok((self.scope_of(channel, binding)?, parse(request)?));
         }
         let refused = || state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
         let parsed = parse(request).map_err(|_| refused())?;
-        if parsed.operations.is_empty() || !parsed.operations.iter().all(is_mark_where_off) {
+        let is_taken = |operation: &Operation| {
+            is_mark_where_off(operation) || (binding.memory_on() && operation.takes_out())
+        };
+        if parsed.operations.is_empty() || !parsed.operations.iter().all(is_taken) {
             return Err(refused());
         }
         Ok((self.scope_of(channel, binding)?, parsed))

@@ -148,11 +148,13 @@ impl Fixture {
     ) -> (bool, [usize; 2]) {
         self.during(act);
         let route = self.daemon.bind_another(channel, harness).await;
+        // The request of a plugin's route looks at the files as well.
+        let lookups = self.lookups();
         let read = read_request(self.daemon.project(), SESSION, "explicit_search", None);
         let answer = self.daemon.call_on(route, read).await;
         let rows = answer["rows"].as_array().unwrap().len();
         assert!(rows < 2, "{answer}");
-        (rows == 1, self.lookups())
+        (rows == 1, lookups)
     }
 
     /// Commits the memory of `index` in the project at `root`, through a route of its own. The route is a `cli` one,

@@ -315,6 +315,11 @@ impl SessionBinding {
         self.config.memory_enabled
     }
 
+    /// Whether an open route obeys what a file turns off behind its open: one of Pi and OpenCode. Any other, a gateway's among them, keeps what its bind read, as the portable contract gives for a binding.
+    fn follows_files(&self) -> bool {
+        [PI_HARNESS, OPENCODE_HARNESS].contains(&self.harness.as_str())
+    }
+
     /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
     pub(crate) fn accepts_project_root(&self, requested: &str) -> bool {
         self.own_roots()
@@ -344,6 +349,8 @@ pub(crate) struct RouteBindings {
 struct BoundRoute {
     seq: u64,
     binding: SessionBinding,
+    /// When the reads began by which the files took back last what the route was opened with ([`RouteBindings::follow`]).
+    followed: Option<Instant>,
     /// The session has other keys than the daemon, or an address that is not stated or not the kept one, so no review runs under its claims.
     other_keys: bool,
     first_pass_settled: bool,
@@ -419,6 +426,27 @@ impl RouteBindings {
             if binding.kernel_project.digest() == digest {
                 binding.config.set_archived(archived);
             }
+        }
+    }
+
+    /// Takes from each open route of Pi and OpenCode on `root`, and from the binding kept for the root's reviews, what `files` turn off, as reads from `reads_from` on found them, unless a later look has done so by now. What they leave on is back as the open gave it.
+    fn follow(&mut self, root: &Path, reads_from: Instant, files: Option<&DaemonConfig>) {
+        let taken_back = config::TakenBack::by(files);
+        let follows = |binding: &SessionBinding| {
+            binding.follows_files() && binding.kernel_project.root() == root
+        };
+        let mut is_latest = false;
+        for route in self.by_route.values_mut() {
+            let is_later = route.followed.is_none_or(|followed| followed < reads_from);
+            if is_later && follows(&route.binding) {
+                route.followed = Some(reads_from);
+                route.binding.config.taken_back = taken_back;
+                is_latest = true;
+            }
+        }
+        let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
+        for binding in kept.filter(|binding| is_latest && follows(binding)) {
+            binding.config.taken_back = taken_back;
         }
     }
 
@@ -501,6 +529,7 @@ impl RouteBindings {
             channel,
             BoundRoute {
                 seq,
+                followed: None,
                 binding,
                 other_keys,
                 first_pass_settled: false,
@@ -3167,7 +3196,14 @@ const OPEN_LOAD_BOUND: Duration = Duration::from_secs(4);
 /// What a route's open reads from the file system: the effective config and the resolved root.
 type OpenLoad = (Arc<DaemonConfig>, kernel_routes::ProjectBinding);
 
-/// A load that runs: when an open asked for it, and where its answer arrives.
+/// Whom a load of a root serves. One for an open writes the configuration's warnings, and one for a request of an open route writes none.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum LoadFor {
+    Open,
+    Request,
+}
+
+/// A load that runs: when it was asked for, and where its answer arrives.
 #[derive(Clone)]
 struct RunningLoad {
     began: Instant,
@@ -3259,7 +3295,7 @@ pub struct HandlerCore {
     config: Arc<Mutex<ConfigCache>>,
     tier_reader: Arc<config::TierReader>,
     /// The running load of each root whose open waits or waited for one; see [`Self::load_for_open`]. The key holds the root's bytes: two paths that compare equal, such as `a/b` and `a/./b`, are two projects where they do not resolve.
-    open_loads: Arc<Mutex<HashMap<std::ffi::OsString, RunningLoad>>>,
+    open_loads: Arc<Mutex<HashMap<(std::ffi::OsString, LoadFor), RunningLoad>>>,
     /// [`OPEN_LOAD_BOUND`], unless a test shortens it.
     open_load_bound: Duration,
     #[cfg(test)]
@@ -6333,64 +6369,111 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// What an open of `project_root` binds with ([`Self::load_behind`]), or `None` and a line of the log where it has not loaded within [`Self::open_load_bound`].
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
-        let (arrived, bound) = (Instant::now(), self.open_load_bound);
+        let bound = self.open_load_bound;
+        let loaded = self.load_behind(project_root, bound, LoadFor::Open).await;
+        // No directory: the log keeps a line past the binding, and the client sent the root.
+        loaded
+            .inspect_err(|began| {
+                reportln!(
+                    "daemon: refused a route's open: the config and the root of its project did not load within {bound:?}; that load began {:?} ago",
+                    began.elapsed()
+                );
+            })
+            .ok()
+            .map(|(_, loaded)| loaded)
+    }
+
+    /// Has the open routes of `channel`'s project obey its files as they stand ahead of a request ([`RouteBindings::follow`]), so that what one of them turns off is refused from that request on, whatever the plugin loaded at its start. Files that do not answer within [`memory_capture::USER_FILE_ANSWERS`] turn off what they could, until a later request has their answer. A route whose memory was off at its open, or whose project is archived, has nothing to take back and asks for no look.
+    async fn follow_files(&self, channel: RouteHandle) {
+        #[cfg(test)]
+        if self.fixed_config.is_some() {
+            return;
+        }
+        let root = {
+            let bindings = self.bindings.lock().expect("bindings mutex");
+            let bound = bindings.get(&channel);
+            let follows = bound.filter(|binding| binding.follows_files() && binding.memory_on());
+            follows.map(|binding| binding.kernel_project.root().to_owned())
+        };
+        let Some(root) = root else {
+            return;
+        };
+        let arrived = Instant::now();
+        let bound = (self.open_load_bound).min(memory_capture::USER_FILE_ANSWERS);
+        let loaded = self.load_behind(&root, bound, LoadFor::Request).await.ok();
+        let reads_from = loaded.as_ref().map_or(arrived, |(from, _)| *from);
+        let files = loaded.as_ref().map(|(_, (config, _))| &**config);
+        let mut bindings = self.bindings.lock().expect("bindings mutex");
+        bindings.follow(&root, reads_from, files);
+    }
+
+    /// Waits for a load of `project_root` that began to read behind this call, for `bound` and no longer, and gives when it began to read. The error is when the last load began, where none has loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    async fn load_behind(
+        &self,
+        project_root: &Path,
+        bound: Duration,
+        serves: LoadFor,
+    ) -> Result<(Instant, OpenLoad), Instant> {
+        let arrived = Instant::now();
         let deadline = arrived + bound;
         // An answer counts where its reads began behind this, which the second look alone moves behind the arrival.
         let mut reads_behind = arrived;
-        let began = loop {
-            let mut load = self.running_load(project_root);
+        loop {
+            let mut load = self.running_load(project_root, serves);
             if arrived.saturating_duration_since(load.began) >= bound {
-                break load.began;
+                return Err(load.began);
             }
             let answer = load.answer.wait_for(Option::is_some);
             let Ok(answer) = tokio::time::timeout_at(deadline.into(), answer).await else {
-                break load.began;
+                return Err(load.began);
             };
             let answer = answer.expect("a load answers").clone().expect("an answer");
             // The answer's own time decides, whenever the runtime polls the open.
             if answer.done > deadline {
-                break load.began;
+                return Err(load.began);
             }
             let loaded = answer.loaded.expect("an open's load does not panic");
             if answer.reads_from >= reads_behind {
                 if !loaded.0.opt_out_missing || reads_behind > arrived {
-                    return Some(loaded);
+                    return Ok((answer.reads_from, loaded));
                 }
                 reads_behind = answer.done + config::REMOVAL_WAIT;
                 // Past the bound this ends at the deadline, where the check below refuses the open.
                 tokio::time::sleep_until(reads_behind.min(deadline).into()).await;
             }
             if Instant::now() >= deadline {
-                break load.began;
+                return Err(load.began);
             }
-        };
-        // No directory: the log keeps a line past the binding, and the client sent the root.
-        reportln!(
-            "daemon: refused a route's open: the config and the root of its project did not load within {bound:?}; that load began {:?} ago",
-            began.elapsed()
-        );
-        None
+        }
     }
 
-    /// The running load of `project_root`, or one started here on a thread of the blocking pool. A root, by the bytes its open names, has one load at a time, so files that do not answer hold one thread for each root. It runs outside `tasks`, whose drain at shutdown has no bound.
-    fn running_load(&self, project_root: &Path) -> RunningLoad {
+    /// The running load of `project_root`, or one started here on a thread of the blocking pool. A root, by the bytes its open names, has one load at a time for its opens and one for the requests, so files that do not answer hold two threads for each root. It runs outside `tasks`, whose drain at shutdown has no bound.
+    fn running_load(&self, project_root: &Path, serves: LoadFor) -> RunningLoad {
+        let key = (project_root.as_os_str().to_owned(), serves);
         let mut loads = self.open_loads.lock().expect("open loads mutex");
-        if let Some(running) = loads.get(project_root.as_os_str()) {
+        if let Some(running) = loads.get(&key) {
             return running.clone();
         }
         let (sender, answer) = watch::channel(None);
         let began = Instant::now();
         let running = RunningLoad { began, answer };
-        loads.insert(project_root.into(), running.clone());
-        let (load_config, root) = (self.config_loader(), project_root.to_owned());
+        loads.insert(key.clone(), running.clone());
+        let load = match serves {
+            LoadFor::Open => ConfigCache::effective_for_project,
+            LoadFor::Request => {
+                |cache: &_, read: &_, root: &_| ConfigCache::load_for_project(cache, read, root).0
+            }
+        };
+        let load_config = self.loader_by(Arc::clone(&self.config), load);
+        let root = project_root.to_owned();
         let open_loads = Arc::clone(&self.open_loads);
         tokio::task::spawn_blocking(move || {
             // The map holds one receiver, and each open that waits another. With none left, nobody asks for these reads.
             let mut loads = open_loads.lock().expect("open loads mutex");
             if sender.receiver_count() == 1 {
-                loads.remove(root.as_os_str());
+                loads.remove(&key);
                 return;
             }
             drop(loads);
@@ -6407,10 +6490,7 @@ impl HandlerCore {
                 host_runtime::redact_panics(load)
             }));
             // Out of the map first, so that no open joins a load that has ended.
-            open_loads
-                .lock()
-                .expect("open loads mutex")
-                .remove(root.as_os_str());
+            open_loads.lock().expect("open loads mutex").remove(&key);
             // A panic inside the bound of an open that waits ends the host, as one in the bind callback does.
             let _ = sender.send(Some(LoadAnswer {
                 reads_from,
@@ -6753,7 +6833,7 @@ impl HandlerCore {
         };
         let mut config = self.effective_config(binding);
         // The load is shared with the config cache, so a pass that carries `false` turns memory off in a copy of it. The request's own member is read here: `binding` also holds the route's reading at its open, which recovery does not go by.
-        if !parsed.memory_enabled {
+        if !parsed.memory_enabled || !parsed.stores_memory {
             Arc::make_mut(&mut config).memory_enabled = false;
         }
         let Ok(loaded) = store.load(&parsed.session_id) else {
@@ -7554,8 +7634,8 @@ impl HandlerCore {
                     cfg.history_summarizer_context_limit_tokens,
                 ),
                 boundary,
-                // `project_memory` was read under `binding.config`; the gate must come from the same config or a reload between bind and fire pairs `memory_enabled: true` with no read.
-                memory_enabled: binding.config.memory_enabled,
+                // `project_memory` was read under `binding.config`; the gate must come from the same config or a reload between bind and fire pairs `memory_enabled: true` with no read. Where a file has taken memory back since, the summarizer is sent none of it and asked for no fact.
+                memory_enabled: binding.config.stores_memory(),
                 project_memory: (project_memory.filter(|_| binding.principal.is_none()))
                     .cloned()
                     .or_else(|| {
@@ -11419,6 +11499,7 @@ impl HandlerCore {
         };
         // The pass's copy alone takes the consumer's reading; the route keeps its own for the passes behind this one.
         binding.config.memory_enabled &= parsed.memory_enabled;
+        binding.config.taken_back.memory |= !parsed.stores_memory;
         // Behind the last decode: the lineage rule's jobs, the pass and its response share the charges from here. The
         // window is bound behind them, so an early return frees it ahead of its charges.
         let (held, mut parsed) = ((Arc::from(entry.meter.take_charges()), page_apply), parsed);
@@ -14023,7 +14104,7 @@ impl HandlerCore {
                 Ok(value) => value,
                 Err(outcome) => return outcome,
             };
-        if !binding.memory_on() {
+        if !binding.config.stores_memory() {
             return PreparedOutcome::Error {
                 code: "authority_not_module".to_string(),
                 message: "memory is off for this route's project, so memory_classifier.run_task classifies nothing"
@@ -17520,6 +17601,7 @@ impl HandlerCore {
             let decode_started_at = Instant::now();
             match direct_typed_decode(body, meter) {
                 Ok(Some(parsed)) => {
+                    self.follow_files(entry.route).await;
                     let outcome = self
                         .handle_transform_direct(entry, parsed, decode_started_at)
                         .await;
@@ -17549,6 +17631,7 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
+        self.follow_files(channel).await;
         let method = request
             .get("method")
             .and_then(Value::as_str)
@@ -34173,6 +34256,7 @@ mod tests {
             memory_auto_capture: false,
             capture_keeps_to_session: false,
             memory_before_archive: None,
+            taken_back: config::TakenBack::default(),
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,
@@ -62992,14 +63076,15 @@ mod tests {
         assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
     }
 
-    /// A pass that carries `memory_enabled` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation, also on a route that was opened with memory off. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
+    /// A pass that carries `memory_enabled` or `stores_memory` as `false` settles the reserved firing as one whose memory is disabled, and the run goes idle; the same pass with no member retains the reservation, also on a route that was opened with memory off. A pass that carries `true` turns on no memory that the recovery's own load reads as off.
     #[tokio::test(flavor = "current_thread")]
     async fn a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers() {
         for (opened, loaded, member, settled) in [
             (true, true, None, false),
             (false, true, None, false),
-            (true, true, Some(false), true),
-            (true, false, Some(true), true),
+            (true, true, Some(("memory_enabled", false)), true),
+            (true, true, Some(("stores_memory", false)), true),
+            (true, false, Some(("memory_enabled", true)), true),
         ] {
             let case = format!("route {opened}, load {loaded}, member {member:?}");
             let reading = |memory_enabled| DaemonConfig {
@@ -63014,8 +63099,8 @@ mod tests {
             seed_history_summarizer_phase(&store, HistorySummarizerPhase::Publishing);
             seed_retained_reservation(&store);
             let mut pass = request(big_messages());
-            if let Some(member) = member {
-                pass["memory_enabled"] = json!(member);
+            if let Some((member, says)) = member {
+                pass[member] = json!(says);
             }
 
             let recovering = call_transform_request(&handler, pass).await;

@@ -966,7 +966,7 @@ Guarantee: With the route's frozen `contradiction_candidates.enabled` false
 (default), no candidate pass is offered after any publication, no row is
 written, and neither read surface opens the table; the flag is enabled only by
 explicit configuration at the `/contradiction_candidates/enabled` path and is
-frozen in the route's consent snapshot like `/source_capture/enabled`
+frozen in the route's consent snapshot
 (`config.rs:194,254,1221`: the field, its default, the key). The sweep is
 daemon-global: it reads the
 daemon-level value again on every cleanup pass
