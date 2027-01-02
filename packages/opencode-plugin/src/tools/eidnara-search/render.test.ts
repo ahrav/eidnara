@@ -538,12 +538,23 @@ describe("a stored text that is longer than its field", () => {
 
     // `get` cuts a row of more than 16 KiB. Rejects one that gives no more of it than the search shows.
     it("names a read that gives more of a memory which passes the bound of a read", async () => {
-        const kernel = new FakeKernel();
-        const summary = `${"staging import ".repeat(5_000)} zebrafish`;
-        kernel.seedDecision({ object_id: ID, decision_kind: "PROJECT_RULES", summary });
-        const { content } = (await namedRead(kernel, searched(kernel, "zebrafish"))) ?? {};
-        expect(content).toStartWith(summary.slice(0, 1_025));
-        expect(content).toEndWith(MARKER);
+        // A control character takes six bytes of the read's answer, and a finding has two such texts here.
+        const escaped = `zebrafish ${"\u0001".repeat(3_000)}`;
+        for (const [decision_kind, summary, rationale] of [
+            ["PROJECT_RULES", `${"staging import ".repeat(5_000)} zebrafish`, ""],
+            ["FINDING", escaped, escaped],
+        ] as const) {
+            const kernel = new FakeKernel();
+            kernel.seedDecision({ object_id: ID, decision_kind, summary, rationale });
+            const read = (await namedRead(kernel, searched(kernel, "zebrafish"))) ?? {};
+            for (const [text, stored] of [
+                [read.content, summary],
+                [read.rationale ?? MARKER, rationale],
+            ] as const) {
+                expect(text).toStartWith(stored.slice(0, 1_025));
+                expect(text).toEndWith(MARKER);
+            }
+        }
     });
 
     // Rejects a mark that goes by the finding's text alone, which fits here.

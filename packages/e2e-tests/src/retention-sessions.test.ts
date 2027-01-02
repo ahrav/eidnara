@@ -139,6 +139,11 @@ describe("what the plugin's search answered", () => {
 
     it.each<[string, string, [isHit: boolean, isMiss: boolean, saysWithheld: boolean]]>([
         ["nothing, in a project of that name", miss, [false, true, false]],
+        [
+            "nothing, in a project that is named as a part of an answer is told",
+            miss.replace("/work/quay", "/work/omitted to fit"),
+            [false, true, false],
+        ],
         ["nothing, and that results are withheld", `${miss}\n${withheld}`, [false, true, true]],
         [
             "nothing, with another trailer",

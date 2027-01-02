@@ -491,15 +491,16 @@ export function readSearch(
     // The heading repeats the words and names the project's path, so what was found is read from the results alone.
     const { results, outside } = readSearchAnswer(text);
     const found = results.flatMap(({ texts }) => texts.map((shown) => shown.text.toLowerCase()));
+    const said = outside.replace(heading[0], "");
     return {
         isHit: words.split(" ").some((word) => found.some((shown) => shown.includes(word))),
         isMiss: heading[1] === "No results" && results.length === 0,
-        saysWithheld: outside.trimEnd().split("\n").at(-1) === WITHHELD_FROM_SEARCH,
+        saysWithheld: said.trimEnd().split("\n").at(-1) === WITHHELD_FROM_SEARCH,
         notes: notes.join(" "),
         isWhole:
             notes.every((note) => WHOLE.test(note) || (!hasIndex && SCANNED.test(note))) &&
-            !outside.includes(UNSEARCHED) &&
-            !/omitted to fit|(?:is|are) not shown|… \[truncated\]/.test(outside),
+            !said.includes(UNSEARCHED) &&
+            !/omitted to fit|(?:is|are) not shown|… \[truncated\]/.test(said),
     };
 }
 

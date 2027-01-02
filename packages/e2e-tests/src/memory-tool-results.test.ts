@@ -119,6 +119,16 @@ describe("the one reader of an answer of eidnara_search", () => {
             [["mem_1", "One."]],
         ],
         [
+            "a bare row of it that opens with the word of a mark",
+            'Found 1 result for "q":\n\n[1] [memory] score=1.00 id=mem_1 category=NAMING match=lexical\n<stored> opens an element.',
+            [["mem_1", "<stored> opens an element."]],
+        ],
+        [
+            "a summary with no title",
+            `${answered("q")}\n\n${summaries(["", "The tide is high."], ["U", "Two."])}`,
+            [[undefined, "The tide is high.", "U", "Two."]],
+        ],
+        [
             "rows that stand two spaces in, of the build behind it",
             'Found 2 results for "q":\n\n[1] [memory] score=1.00 id=mem_1 category=NAMING match=lexical\n  One.\n    in\n\n[2] [memory] score=0.90 id=mem_2 category=NAMING match=lexical\n  Two.',
             [

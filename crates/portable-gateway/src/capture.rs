@@ -6,8 +6,7 @@ use portable_contract::{
     Author, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, LeasedWork, OfferForm, Part,
     Refusal, ResultForm, Retention, WorkForm, WorkOutcome, WorkResult,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Received;
 use crate::find::{Budget, Clock, Met};
@@ -139,14 +138,18 @@ enum Prompt {
         existing_memories: Vec<ShownMemory>,
         messages: Vec<Message>,
     },
+    ChangeReading {
+        delivered: Vec<Delivered>,
+        message: String,
+    },
     Reading {
-        delivered: Option<Vec<Delivered>>,
         message: String,
     },
 }
 
-/// A stored memory as a host is shown it.
+/// A stored memory as a host is shown it: what the daemon's route tells of its place in the store is read and left out.
 #[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct ShownMemory {
     can_replace: bool,
     category: String,
@@ -157,17 +160,30 @@ struct ShownMemory {
     current_work: bool,
     id: String,
     user_statement: bool,
-    /// What the daemon's route tells beside that, as the memory's commit and revision.
-    #[serde(flatten, skip_serializing)]
-    left_out: Map<String, Value>,
+    #[serde(default, deserialize_with = "told", skip_serializing)]
+    created_commit_seq: Option<i64>,
+    #[serde(default, deserialize_with = "told", skip_serializing)]
+    source_revision: Option<i64>,
+}
+
+/// A number that stands in the prompt, where `null` is none.
+fn told<'de, D: Deserializer<'de>>(number: D) -> Result<Option<i64>, D::Error> {
+    i64::deserialize(number).map(Some)
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Message {
     id: String,
-    role: String,
+    role: Role,
     text: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Role {
+    User,
+    Assistant,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -184,7 +200,10 @@ pub fn for_a_host(prompt: String) -> Option<String> {
     match &known {
         Prompt::Extraction {
             existing_memories, ..
-        } if (existing_memories.iter()).any(|memory| !memory.left_out.is_empty()) => {
+        } if (existing_memories.iter()).any(|memory| {
+            memory.created_commit_seq.is_some() || memory.source_revision.is_some()
+        }) =>
+        {
             serde_json::to_string(&known).ok()
         }
         _ => Some(prompt),

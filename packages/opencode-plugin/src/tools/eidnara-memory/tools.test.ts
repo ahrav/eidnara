@@ -1433,7 +1433,7 @@ describe("eidnara_memory response byte budget", () => {
         );
         expect(got.memories).toHaveLength(1);
         expect(got.memories[0].content.endsWith("… [truncated]")).toBeTrue();
-        expect(got.memories[0].content).toBe(`${"x".repeat(8 * 1024)}… [truncated]`);
+        expect(got.memories[0].content).toMatch(/^x{16000,}… \[truncated\]$/);
         expect(got.elidedObjectIds).toBeUndefined();
     });
 });

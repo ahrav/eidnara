@@ -39,6 +39,7 @@ import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { keptFor, shownPersonName } from "../../shared/named-person";
 import {
+    binarySearchLargestFit,
     MAX_RENDER_FIELD_BYTES,
     OBJECT_ID,
     TRUNCATION_MARKER,
@@ -132,16 +133,16 @@ function serializedBytes(view: Record<string, unknown>): number {
     return Buffer.byteLength(JSON.stringify(view), "utf8");
 }
 
-/** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. */
+/** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap is therefore searched for, as the widest whose serialized view fits the response budget. The search takes a view for one that grows with the cap; it shrinks by the truncation marker where a field comes to fit whole, so the cap can lie that much below the widest. `null` means that no cap of a byte or more fits, which only an oversized unbounded field such as the object id or category can cause. */
 function boundedMemoryViewWithinBudget(
     row: ReadRow,
     budgetBytes: number,
 ): Record<string, unknown> | null {
-    for (let fieldBytes = budgetBytes; fieldBytes >= 1; fieldBytes >>= 1) {
-        const view = boundedMemoryView(row, fieldBytes);
-        if (serializedBytes(view) <= budgetBytes) return view;
-    }
-    return null;
+    const fieldBytes = binarySearchLargestFit(
+        budgetBytes,
+        (bytes) => serializedBytes(boundedMemoryView(row, bytes)) <= budgetBytes,
+    );
+    return fieldBytes < 1 ? null : boundedMemoryView(row, fieldBytes);
 }
 
 /** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */

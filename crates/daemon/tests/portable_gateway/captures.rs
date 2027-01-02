@@ -335,9 +335,9 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
 }
 
 /// Of a stored memory that the daemon's prompt shows under the memory's own id, a host gets neither the commit nor the
-/// revision, nor a member that the gateway does not know; all else of the prompt stands. A prompt with none of these, and
-/// one of a reading, is handed on byte for byte. A prompt of any other form is `unavailable`: no document, another member
-/// at its root, one of them twice, and a memory that is no object, lacks a member or has an object in the place of a text.
+/// revision; all else of the prompt stands. A prompt with none of these, and one of a reading, is handed on byte for byte.
+/// A prompt of any other form is `unavailable`: no document, another member at its root or in a memory, one of them twice, a
+/// message of a third role, and a memory that is no object, lacks a member or has an object in the place of a text.
 /// Rejects a gateway that hands each prompt on as it came, one that takes out the two members alone or those of the first
 /// memory alone, one that looks for their names in a text, and one that writes each prompt anew.
 #[tokio::test]
@@ -346,13 +346,8 @@ async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
     let shown = json!({"can_replace": true, "category": "NAMING", "content": "source_revision is 3", "contested": true,
         "current_work": true, "id": "mem_1", "user_statement": false});
     let mut stored = shown.clone();
-    for (name, value) in [
-        ("created_commit_seq", 41),
-        ("source_revision", 3),
-        ("later", 9),
-    ] {
-        stored[name] = json!(value);
-    }
+    stored["created_commit_seq"] = json!(41);
+    stored["source_revision"] = json!(3);
     let plain = json!({"can_replace": false, "category": "NAMING", "content": "a kite", "id": "m1", "user_statement": true});
     let changed = |name: &str, value: Option<Value>| {
         let mut row = stored.clone();
@@ -377,10 +372,16 @@ async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
         "[]".to_owned(),
         r#"{"message": "a text", "commit": 41}"#.to_owned(),
         r#"{"message": "a text", "delivered": [{"id": "s1", "text": "b", "commit": 41}]}"#.to_owned(),
+        r#"{"message": "a text", "delivered": null}"#.to_owned(),
+        json!({"existing_memories": [], "messages": [{"id": "s1", "role": "at 41", "text": "a"}]}).to_string(),
         json!({"existing_memories": {"mem_1": stored}, "messages": []}).to_string(),
         json!({"existing_memories": [], "messages": [], "commit": 41}).to_string(),
         json!({"existing_memories": [], "messages": [{"id": "s1", "role": "user", "text": "a", "commit": 41}]}).to_string(),
         format!(r#"{{"existing_memories": [{stored}], "existing_memories": [], "messages": []}}"#),
+        prompt(&[&stored]).replace("\"source_revision\":3", "\"source_revision\":3,\"source_revision\":4"),
+        prompt(&[&stored]).replace("\"id\":\"mem_1\"", "\"id\":\"mem_1\",\"id\":\"mem_2\""),
+        prompt(&[&shown, &changed("later", Some(json!(9)))]),
+        prompt(&[&shown, &changed("source_revision", Some(json!(null)))]),
         prompt(&[&shown, &json!("mem_2 at 41")]),
         prompt(&[&shown, &with_objects]),
         prompt(&[&shown, &changed("user_statement", None)]),
