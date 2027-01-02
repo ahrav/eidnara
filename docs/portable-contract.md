@@ -2017,7 +2017,8 @@ Release 1 pins one build of this product. That build's gateway serves:
 - Where the user's file or the project's own is a symbolic link whose target is absent, the pinned build takes that
   file for no file, and the binding reaches the memory unless another file, or an earlier version of this one that the
   daemon still holds, turns memory off. A run of the maintainers on 2 January 2027 shows it for each of the two files.
-  The README of the tag `contract-release-1` promised that service.
+  The README of the tag `contract-release-1` says that such a link counts as no file, and that memory is on unless
+  another file turns it off.
 
 ## What the default branch's build serves
 
