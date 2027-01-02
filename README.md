@@ -2453,8 +2453,8 @@ harness runs, the open session goes on under the name it was opened with, and `/
 Where you take the whole file away, neither says so. Statements captured before keep the name, or none, that they were
 captured under. A name that cannot be read turns
 Eidnara off in that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session
-that was captured under one name, or
-under none, is not captured under another while the record of its messages is kept, a dropped message's too;
+that was captured under one name is not captured under another, or under none, and one that was captured under none is
+not captured under a name, while the record of its messages is kept, a dropped message's too;
 `/eidnara-status` says so. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
 type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
