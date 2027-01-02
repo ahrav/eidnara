@@ -733,7 +733,10 @@ fn a_tools_lift_takes_nothing_from_the_users_own() {
         let again = listed(&entries[1..]).replace("later, ", "");
         for (row, told) in [(0, listed(&entries)), (2, again)] {
             for tier in &history[row] {
-                assert!(tier.ends_with(&told), "{row}: {tier}");
+                assert!(
+                    tells_her_lift(tier) && tier.ends_with(&told),
+                    "{row}: {tier}"
+                );
             }
         }
         claims.reverse();
@@ -748,6 +751,7 @@ fn a_tools_lift_takes_nothing_from_the_users_own() {
     let text = output(&[segment], &[tools(&second, "Thanks")], 12);
     fold(&mut stored, &text, &second);
     for tier in &rendered_tiers(&stored)[0] {
+        assert!(tells_her_lift(tier), "{tier}");
         assert!(tier.ends_with(&listed(&entries)), "{tier}");
     }
 }
@@ -795,9 +799,9 @@ fn a_tools_output_is_no_value_of_the_users_rule() {
 /// A claim is stored with up to 120 bytes of what the user typed on each side of the cited words, and
 /// shows where her message goes on. Words that stand twice in the cited part are told at both places.
 /// Her quotes cannot end the words, and nothing that she did not type
-/// stands in them, as what she pasted into a fence behind them. Each expected text is cut by hand. A build that
+/// stands in them, as what she pasted into a fence behind them or ahead of them. Each expected text is cut by hand. A build that
 /// stores the cited words alone, as the daemon did, fails each case, one that takes their first place the third, and
-/// one that reads on past the run of her own text the last.
+/// one that reads past an end of the run of her own text one of the last two.
 #[test]
 fn a_lift_is_stored_with_the_words_around_it() {
     // On each side the bound falls into the two bytes of an `é`, which stays out.
@@ -818,6 +822,10 @@ fn a_lift_is_stored_with_the_words_around_it() {
         (
             format!("Do not yet\n{LIFT}.\n```\nI said: fix all.\n```"),
             format!("Do not yet {LIFT}.…"),
+        ),
+        (
+            format!("```\nI said: fix all.\n```\nDo not yet {LIFT}."),
+            format!("…Do not yet {LIFT}."),
         ),
     ] {
         let mut messages = constraint_session();
@@ -1004,7 +1012,7 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
     let history = rendered_tiers(&stored);
     let listed = format!("\n[corrections: policy.baseline-fixes = {HER_LIFT} @5]");
     for tier in &history[0] {
-        assert!(tier.ends_with(&listed), "{tier}");
+        assert!(tells_her_lift(tier) && tier.ends_with(&listed), "{tier}");
     }
     let unconfirmed = |line: &str| line.replace("Lifted (", "Unconfirmed lift (");
     for row in [2, 3] {
@@ -1065,7 +1073,8 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
         assert_eq!(kept, expected[..offered - 3]);
         assert_eq!(row.p1, Some(p1(unconfirmed)));
         let listed = format!("\n[corrections: policy.baseline-fixes = {HER_LIFT} @5]");
-        assert!(rendered_tiers(&stored)[0][0].ends_with(&listed));
+        let tier = &rendered_tiers(&stored)[0][0];
+        assert!(tells_her_lift(tier) && tier.ends_with(&listed), "{tier}");
     }
 }
 
@@ -1563,6 +1572,7 @@ fn an_answer_and_a_lift_under_other_keys_leave_the_constraint_standing() {
     let history = rendered_tiers(&stored);
     for tier in &history[0] {
         assert!(!tells_her_lift(tier), "{tier}");
+        assert!(!tier.contains("[corrections: "), "{tier}");
     }
     let unconfirmed = lifted.replacen("Lifted (", "Unconfirmed lift (", 1);
     assert!(history[1][0].contains(&format!("{decided}\n{unconfirmed}")));

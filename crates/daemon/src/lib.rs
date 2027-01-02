@@ -23573,9 +23573,9 @@ mod tests {
                 );
                 assert_eq!(firing.prompt.as_bytes(), expected_prompt.as_bytes());
                 let expected_digest = match budget {
-                    1 => "cc8e4171645e669d0e79005cfff6da6e5dfbdf9bf3a45673d0e91200d3759e2a",
-                    128 => "238856ecd31138bf66a94bd240b36555693fc00d29dcf7b6f1738d0f9e99e7ba",
-                    _ => "82c1dd0809af5870c0a4c432e8dd0f92b3005411f377efe736924c1b93d375b9",
+                    1 => "45f44893d6cab2891ee452e0df53374da626646ac4e8be704b5fcfb634496efa",
+                    128 => "06fca77d489e894ac2b7c2933065398076a0200a52587610d4c4fa76597324b8",
+                    _ => "3274b214ece0a6d8f7baec8a36358a8e029445bee023ad15539a73125f5e83a1",
                 };
                 assert_eq!(
                     format!("{:x}", Sha256::digest(firing.prompt.as_bytes())),

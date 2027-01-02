@@ -278,16 +278,16 @@ fn render_memory_updates(segments: &[StoredHistorySegment], baseline: &str) -> S
         .iter()
         .flat_map(|segment| &segment.claims)
         .filter_map(|claim| {
-            let (_, current, value) = live.get(claim.key.as_str())?;
-            let (value, ordinal) = match rules.contains(claim.key.as_str()) {
-                true => (shown_value(claim, &rules)?, claim.ordinal),
-                false => (value.clone(), current.ordinal),
+            let told = match rules.contains(claim.key.as_str()) {
+                true => claim,
+                false => live.get(claim.key.as_str())?.1,
             };
+            let value = shown_value(told, &rules)?;
             Some(correction_marker(
                 MarkerForm::Entry,
                 &claim.key,
                 &value,
-                ordinal,
+                told.ordinal,
             ))
         })
         .collect();
@@ -305,6 +305,7 @@ fn render_memory_updates(segments: &[StoredHistorySegment], baseline: &str) -> S
 ///
 /// Renders up to `row_cap` of the newest history_segments above the folded sequence, oldest
 /// first; [`M1Composition::body`] is `None` when more exist. Store failures return as-is.
+#[allow(clippy::too_many_arguments)] // The baseline travels with the bounds of the rows that are served beside it.
 pub fn compose_m1(
     store: &MemoryStore,
     note_project_path: &str,

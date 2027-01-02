@@ -65,12 +65,14 @@ pub struct DecayRenderHistorySegment {
     pub legacy: Option<i32>,
     /// An archive row renders empty at every tier and carries no decay pressure.
     pub archive: bool,
-    /// The row's superseded claims, from [`corrections_for`]; empty sets no marker.
+    /// The row's superseded claims, from [`corrections_for`], and what the user said behind its
+    /// constraints; empty sets no marker.
     pub corrections: Vec<Correction>,
 }
 
 /// A superseded claim of a rendered row: the `p1` span that states it, its key, and the
-/// value and ordinal of the key's live claim. An empty `live_value` is a retraction.
+/// value and ordinal of the key's live claim. An empty `live_value` is a retraction. Or what the
+/// user said behind a constraint that the row states, with its own ordinal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Correction {
     pub anchor: Option<String>,
@@ -93,12 +95,12 @@ thread_local! {
 }
 
 /// Each key's live claim among `segments`: the claim with the greatest `(sequence, idx)` of those that have a
-/// value under the `rules` (`crate::history_open_items::shown_value`), with that value.
+/// value under the `rules` (`crate::history_open_items::shown_value`).
 pub(crate) fn live_claims<'a>(
     segments: &'a [StoredHistorySegment],
     rules: &BTreeSet<&str>,
-) -> BTreeMap<&'a str, ((i64, usize), &'a Claim, Cow<'a, str>)> {
-    let mut live: BTreeMap<&str, ((i64, usize), &Claim, Cow<str>)> = BTreeMap::new();
+) -> BTreeMap<&'a str, ((i64, usize), &'a Claim)> {
+    let mut live: BTreeMap<&str, ((i64, usize), &Claim)> = BTreeMap::new();
     for segment in segments {
         for (idx, claim) in segment.claims.iter().enumerate() {
             #[cfg(any(test, feature = "test-support"))]
@@ -106,10 +108,10 @@ pub(crate) fn live_claims<'a>(
             let at = (segment.sequence, idx);
             if live
                 .get(claim.key.as_str())
-                .is_none_or(|(latest, ..)| *latest < at)
-                && let Some(value) = crate::history_open_items::shown_value(claim, rules)
+                .is_none_or(|(latest, _)| *latest < at)
+                && crate::history_open_items::shown_value(claim, rules).is_some()
             {
-                live.insert(&claim.key, (at, claim, value));
+                live.insert(&claim.key, (at, claim));
             }
         }
     }
@@ -144,13 +146,14 @@ fn corrections_where(
                 .iter()
                 .enumerate()
                 .filter_map(|(idx, claim)| {
-                    let (at, current, value) = live.get(claim.key.as_str())?;
-                    if *at == (segment.sequence, idx) {
+                    crate::history_open_items::shown_value(claim, &rules)?;
+                    let (at, current) = live[claim.key.as_str()];
+                    if at == (segment.sequence, idx) {
                         return None;
                     }
-                    crate::history_open_items::shown_value(claim, &rules)?;
+                    let value = crate::history_open_items::shown_value(current, &rules)?;
                     let splices = *splices.entry(claim.key.as_str()).or_insert_with(|| {
-                        splice_passes_scanner(&claim.key, value, current.ordinal)
+                        splice_passes_scanner(&claim.key, &value, current.ordinal)
                     });
                     // Two spans can hide different secrets behind one mark, so a span with a mark is no place.
                     let is_place =
@@ -158,7 +161,7 @@ fn corrections_where(
                     Some(Correction {
                         anchor: claim.anchor.clone().filter(is_place),
                         key: claim.key.clone(),
-                        live_value: value.to_string(),
+                        live_value: value.into_owned(),
                         live_ordinal: current.ordinal,
                         is_beside_rule: false,
                     })

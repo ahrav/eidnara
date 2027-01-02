@@ -102,7 +102,8 @@ rows whose status lines all stay, projected borrowed and owned.
 - Missing evidence: none for the narrowed clause.
 - Conclusion: resolved with answer; m1 is identical only when the new rows
   carry no claims, per A7. m0 is identical whenever no loaded claim is
-  superseded and no loaded row retires an open-item line. Since issue #2472 both
+  superseded, no loaded row retires an open-item line, and no words of the user's
+  stand behind a constraint. Since issue #2472 both
   hold for rows with no marker form of their own and no `## ` behind one of the
   six line ends other than the line feed.
 
