@@ -160,7 +160,14 @@ describe("createEidnaraCommandHandler", () => {
             expect(calls).toHaveLength(0);
             expect(output).toEqual({
                 parts: [
-                    { type: "text", text: "", metadata: { "eidnara-typed": `/${command} start` } },
+                    {
+                        type: "text",
+                        text: "",
+                        metadata: {
+                            "eidnara-typed": `/${command} start`,
+                            "eidnara-words-at": command.length + 2,
+                        },
+                    },
                 ],
             });
         });
@@ -2799,11 +2806,10 @@ describe("createEidnaraCommandHandler", () => {
             }));
             const commands = new Set(["eidnara-aug"]);
             const AT = expect.any(Number);
-            // Nothing was typed ahead of the attachment that stands alone but the command.
+            // Nothing was typed ahead of the attachment that stands alone.
             expect([...openCodeCaptureMessages(stored, { commands })]).toEqual([
-                { id: "m0", role: "user", text: "/eidnara-aug Fix this", created_at_ms: AT },
+                { id: "m0", role: "user", text: "Fix this", created_at_ms: AT },
                 { id: "m1", role: "user", text: "Fix that", created_at_ms: AT },
-                { id: "m2", role: "user", text: "/eidnara-aug", created_at_ms: AT },
             ]);
         });
 

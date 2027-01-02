@@ -38,6 +38,8 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const TEMPLATE_SENTENCE = "Cut release branches from main every Tuesday.";
 const TEMPLATE = `Prepare the release notes for $1.\n\n${TEMPLATE_SENTENCE}\n`;
 const TYPED = "/release v2";
+/** The line as its row in the queue holds it: behind the count of the name's bytes. */
+const QUEUED = `\u{1}8\u{1}${TYPED}`;
 /** A message with no expansion: Pi stores what the user typed. */
 const PLAIN = "Please also update the changelog.";
 
@@ -45,6 +47,7 @@ interface CaptureJob {
     message_id: string;
     role: string;
     text: string;
+    created_at_ms: number;
 }
 
 /** The capture sources the daemon queued for `sessionId`, read from its store file. */
@@ -61,7 +64,7 @@ function captureJobs(dataDir: string, sessionId: string): CaptureJob[] {
             if (!table) continue;
             return db
                 .query<CaptureJob, [string]>(
-                    "SELECT message_id, role, text FROM memory_capture_jobs WHERE session_id = ? ORDER BY rowid",
+                    "SELECT message_id, role, text, created_at_ms FROM memory_capture_jobs WHERE session_id = ? ORDER BY rowid",
                 )
                 .all(sessionId);
         } finally {
@@ -111,7 +114,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
                     git_commit_indexing: { enabled: false },
                 },
             },
-            // Each model answer waits, so the queue is read while the first model call is open.
+            // Each model answer waits, so the line is queued while the first model call is open.
             mockDefault: {
                 text: "Release notes drafted.",
                 delayMs: 4_000,
@@ -130,25 +133,24 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
     it("offers the typed line of a prompt template, not its body, before the model call and at the run's end", async () => {
         const sessionId = (await h.getState()).sessionId;
         if (typeof sessionId !== "string") throw new Error("Pi reported no session id");
-        let ended = false;
-        const turn = h.sendPrompt(TYPED, { timeoutMs: 120_000 }).finally(() => {
-            ended = true;
-        });
-        let early: CaptureJob[] = [];
-        let answered = false;
-        const deadline = Date.now() + 60_000;
-        while (!ended && Date.now() < deadline) {
-            // Read before the queue, so a source seen below was queued while the model call was open.
-            answered = h.mock.requests()[0]?.responseCompletedAt !== undefined;
-            early = captureJobs(dataDir, sessionId).filter((job) => job.role === "user");
-            if (early.length > 0) break;
-            await Bun.sleep(100);
-        }
-        expect(ended, "the user's source was queued before the run ended").toBe(false);
-        expect(answered, "the user's source was queued before the first model answer").toBe(false);
-        expect(early.map((job) => job.text)).toEqual([TYPED]);
+        const turn = h.sendPrompt(TYPED, { timeoutMs: 120_000 });
+        const early = await waitFor(
+            "the user's source in the queue",
+            async () => {
+                const jobs = captureJobs(dataDir, sessionId).filter((job) => job.role === "user");
+                return jobs.length > 0 ? jobs : undefined;
+            },
+            60_000,
+            () => JSON.stringify(captureJobs(dataDir, sessionId)),
+        );
+        // The row tells when the source came: the look above can come later than the model's answer.
+        expect(early.map((job) => job.text)).toEqual([QUEUED]);
         const result = await turn;
         expect(result.assistantText).toBe("Release notes drafted.");
+        const answeredAt = h.mock.requests()[0]?.responseCompletedAt;
+        expect(early[0]?.created_at_ms, "queued ahead of the first model answer").toBeLessThan(
+            Number(answeredAt),
+        );
         // The model was sent the template's body, as Pi expands it.
         expect(JSON.stringify(h.mock.requests()[0]?.body)).toContain(TEMPLATE_SENTENCE);
         const jobs = captureJobs(dataDir, sessionId);
@@ -173,7 +175,7 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
             entries
                 .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-typed")
                 .map((entry) => entry.data),
-        ).toEqual([{ entry: expanded?.id, text: TYPED, at: expect.any(Number) }]);
+        ).toEqual([{ entry: expanded?.id, text: TYPED, wordsAt: 9, at: expect.any(Number) }]);
         // The transform's row of the expanded entry carried the plugin's record, so source
         // capture admits the stored body as text nobody vouches for, not as the user's words.
         const admitted = (entryId: string) => {

@@ -1556,6 +1556,27 @@ describe("capture native source adapters", () => {
         expect(new Set(dates)).toEqual(new Set([at]));
     });
 
+    // An earlier build wrote no number, and its record can hold the words alone. One that fits no place in the text is none.
+    it.each([
+        ["/ship Use tabs.", 6, 6],
+        ["/übergabe Use tabs.", 10, 11],
+        ["/ship", 5, 5],
+        ["/ship Use tabs.", undefined, undefined],
+        ["Use tabs.", undefined, undefined],
+        ...[0, -1, 1.5, 16, "6", null].map((at) => ["/ship Use tabs.", at, undefined] as const),
+    ])("reads the line of a Pi record, %j, with the words at %p as offered at byte %p", (text, wordsAt, words_at) => {
+        const message = { role: "user", content: "A body.", timestamp: 1_000 };
+        const data = { entry: "m", text, wordsAt };
+        const entries = [
+            { type: "message", id: "m", message },
+            { type: "custom", customType: "eidnara-typed", data },
+        ];
+        const offer = { id: "m", role: "user", text, created_at_ms: 1_000 };
+        expect([...piCaptureMessages(entries)]).toStrictEqual([
+            words_at === undefined ? offer : { ...offer, words_at },
+        ] as CaptureMessage[]);
+    });
+
     it("dates a message of more parts than a call takes arguments", () => {
         const part = (at: number) => ({
             type: "text",
@@ -1761,12 +1782,12 @@ describe("capture native source adapters", () => {
         expect([
             ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
         ]).toEqual([
-            { id: "command", role: "user", text: "/release v2" },
+            { id: "command", role: "user", text: "/release v2", words_at: 9 },
             { id: "blank-mark", role: "user", text: "The body." },
             { id: "posted-sentence", role: "user", text: "The visible text." },
-            // No listing names this command any more; the line is hers all the same.
-            { id: "unknown-command", role: "user", text: "/unknown v1" },
-            { id: "mixed-marks", role: "user", text: "/release v2" },
+            // No listing names this command any more; the words behind the name are hers all the same.
+            { id: "unknown-command", role: "user", text: "v1" },
+            { id: "mixed-marks", role: "user", text: "/release v2", words_at: 9 },
             { id: "synthetic-mark", role: "user", text: "Typed words." },
             { id: "string-flag", role: "user", text: "Typed again." },
             { id: "ignored-mark", role: "user", text: "More typed words." },
@@ -1849,8 +1870,8 @@ describe("capture native source adapters", () => {
         ];
         markOpenCodeCommandParts("release", "v2", parts);
         expect(parts.map((part) => part.metadata)).toEqual([
-            { kept: 1, "eidnara-typed": "/release v2" },
-            { "eidnara-typed": "/release v2" },
+            { kept: 1, "eidnara-typed": "/release v2", "eidnara-words-at": 9 },
+            { "eidnara-typed": "/release v2", "eidnara-words-at": 9 },
             undefined,
             undefined,
             undefined,
@@ -1879,7 +1900,10 @@ describe("capture native source adapters", () => {
         // U+0085 is no white space to JavaScript's `\s`, so a name it leads keeps its typed line.
         const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
         markOpenCodeCommandParts("\u0085release", "v2", parts);
-        expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
+        expect(parts[0]?.metadata).toEqual({
+            "eidnara-typed": "/\u0085release v2",
+            "eidnara-words-at": 10,
+        });
     });
 
     it("returns no line for a subagent's command whose line fails the reader's shape", () => {
@@ -1890,53 +1914,225 @@ describe("capture native source adapters", () => {
                 undefined,
             );
         // A name the shape admits keeps its line, and so does one led by U+0085.
-        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
-        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
-            "/\u0085release v2",
-        );
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toEqual({
+            text: "/release v2",
+            wordsAt: 9,
+        });
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toEqual({
+            text: "/\u0085release v2",
+            wordsAt: 10,
+        });
     });
 
     describe("the line that was typed for a command", () => {
         const RULE = "Always tag from main.";
-
-        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key. The made-up values
-        // are ones that the daemon's scan masks only where the name stands ahead of them.
-        it.each([
-            ["release", RULE, `/release ${RULE}`],
-            ["release", `  ${RULE}\n/keep this. `, `/release   ${RULE}\n/keep this. `],
-            ["git/commit", RULE, `/git/commit ${RULE}`],
-            ["cut release", RULE, `/cut release ${RULE}`],
-            ["release", "", "/release"],
-            ["release", " \n", "/release"],
-            [
-                "run --password",
-                "made-up-value is for staging.",
-                "/run --password made-up-value is for staging.",
-            ],
-            ["Authorization:Bearer", "qZrkLmTx", "/Authorization:Bearer qZrkLmTx"],
-            [
-                "curl",
-                "-u admin:s3cr3t99 https://x.invalid",
-                "/curl -u admin:s3cr3t99 https://x.invalid",
-            ],
-        ])("is offered with its name for %j with the arguments %j, whatever this process has listed", (name, args, line) => {
-            for (const commands of [
-                new Set([name]),
-                new Set(["cut", "other"]),
-                new Set<string>(),
-                undefined,
-            ]) {
-                const parts = [{ type: "text", text: "The body." }];
-                markOpenCodeCommandParts(name, args, parts);
-                const message = { info: { id: "command", role: "user" }, parts };
-                expect([...openCodeCaptureMessages([message], { commands })]).toEqual([
-                    { id: "command", role: "user", text: line },
-                ]);
-            }
-            // One that runs in a subagent is offered as it is submitted, where anything stands behind the name.
-            expect(markOpenCodeCommandParts(name, args, [{ type: "subtask" }])).toBe(
-                args.trim() ? line : undefined,
+        /** What is offered, with a bar where the words behind the name begin. */
+        const barred = ({ text, words_at }: CaptureMessage) => {
+            const bytes = Buffer.from(text);
+            return words_at === undefined
+                ? text
+                : `${bytes.subarray(0, words_at)}¦${bytes.subarray(words_at)}`;
+        };
+        /** What is offered for a command that ran as `name`, where the reading instance knows `known`. */
+        const read = (name: string, args: string, known: string[], isOfAnEarlierBuild = false) => {
+            const parts = [{ type: "text", text: "The body.", metadata: {} }];
+            expect(markOpenCodeCommandParts(name, args, parts)).toBeUndefined();
+            expect(parts[0]?.metadata).toEqual({
+                "eidnara-typed": args.trim() ? `/${name} ${args}` : `/${name}`,
+                "eidnara-words-at": name.length + (args.trim() ? 2 : 1),
+            });
+            if (isOfAnEarlierBuild)
+                Reflect.deleteProperty(parts[0]?.metadata ?? {}, "eidnara-words-at");
+            const message = { info: { id: "command", role: "user" }, parts };
+            return [...openCodeCaptureMessages([message], { commands: new Set(known) })].map(
+                barred,
             );
+        };
+
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        it.each([
+            ["release", RULE, `/release ¦${RULE}`],
+            ["release", `  ${RULE}\n/keep this. `, `/release ¦  ${RULE}\n/keep this. `],
+            ["git/commit", RULE, `/git/commit ¦${RULE}`],
+            ["cut release", RULE, `/cut release ¦${RULE}`],
+            ["übergabe", RULE, `/übergabe ¦${RULE}`],
+            ["run --password", "green today", "/run --password ¦green today"],
+            ["release", "", "/release¦"],
+            ["release", " \n", "/release¦"],
+            ["cut release", "", "/cut release¦"],
+        ])("is offered whole for the listed %j with the arguments %j, and says where the words begin", (name, args, line) => {
+            for (const isOfAnEarlierBuild of [false, true])
+                expect(read(name, args, ["other", name], isOfAnEarlierBuild)).toEqual([line]);
+            // One that runs in a subagent is offered as it is submitted, where anything stands behind the name.
+            const text = `/${name} ${args}`;
+            expect(markOpenCodeCommandParts(name, args, [{ type: "subtask" }])).toEqual(
+                args.trim() ? { text, wordsAt: name.length + 2 } : undefined,
+            );
+        });
+
+        it.each([
+            ["release", RULE, []],
+            ["git/commit", RULE, ["git"]],
+            ["cut release", RULE, ["cut", "release"]],
+        ])("is offered without the name for %j with the arguments %j, which this instance does not list", (name, args, known) => {
+            expect(read(name, args, known)).toEqual([args]);
+            expect(read(name, "", known)).toEqual([]);
+        });
+
+        // A mark of an earlier build does not say where the name ends.
+        it.each([
+            // Where two known names fit, no word that can have been typed is lost.
+            ["cut", `release ${RULE}`, ["cut release", "cut"], `/cut ¦release ${RULE}`],
+            ["cut", `release ${RULE}`, ["cut", "cut release"], `/cut ¦release ${RULE}`],
+            ["release", RULE, [], RULE],
+            ["release\t", RULE, [], RULE],
+        ])("is read from an earlier build's mark of %j with the arguments %j, where %j are listed", (name, args, known, offer) => {
+            expect(read(name, args, known, true).map((text) => text.trimStart())).toEqual([offer]);
+        });
+
+        it("is the arguments alone for /eidnara-aug, which sends them as a prompt", () => {
+            for (const known of [[], ["eidnara-aug"]])
+                expect(read("eidnara-aug", RULE, known)).toEqual([RULE]);
+        });
+
+        it.each([
+            // The names in which the daemon's scan masks a value only behind the name, of 805 that were tried.
+            ["run --password", true],
+            ["run --token", true],
+            ["run --api-key", true],
+            ["<add key=", true],
+            ["<ADD KEY=", true],
+            ["use <add key=", true],
+            ["use <ADD KEY=", true],
+            ["set token:", true],
+            ["run --verbose", true],
+            ["run\t-", true],
+            ["run\t- ", false],
+            ["run --password now", false],
+            ["git/--password", true],
+            ["skill:--password", true],
+            ["send Authorization: Basic", true],
+            ["set--password", true],
+            ["tools.--password", true],
+            ["(--password", true],
+            ["設定-token", true],
+            ["field=\tmode", true],
+            ["field=mode", false],
+            ["field= mode now", false],
+            ["field= mode ", false],
+            ["set_-token", false],
+            ["-mode", true],
+            ["v7-mode", false],
+            ["v\u0667-mode", true],
+            // No letter outside ASCII counts as a letter ahead of the dash, the long s and the Kelvin sign included.
+            ["\u017f-mode", true],
+            ["\u212a-mode", true],
+            ["skill:set-password", false],
+            ["set-password", false],
+        ])("of an unlisted command are offered with the name %j where its end labels a value: %p", (name, isWhole) => {
+            for (const words of ["made-up-value is for staging.", "green today"]) {
+                const offer = isWhole ? `/${name} ¦${words}` : words;
+                expect(read(name, words, [])).toEqual([offer]);
+            }
+            expect(read(name, "", [])).toEqual([]);
+        });
+
+        // The scan reads `Authorization`, a colon and `Bearer` or `Basic` as a label with or without white space at the
+        // colon. Of these made-up values it masks each behind a name of the rows that are `true`, and none behind a name
+        // of the others or in the words alone. The rows of `green today` hold the edges of the name with no value. The
+        // scan reads a long s (U+017F) as the `s` of `Basic` and folds no other letter outside ASCII onto the label.
+        it.each([
+            ["Authorization:Bearer", "qZrkLmTx", true],
+            ["authorization:basic", "Ym9iOnB3MTIz", true],
+            ["send Authorization :BASIC", "Ym9iOnB3MTIz", true],
+            ["git/Authorization:Bearer", "qZrkLmTx", true],
+            ["Proxy-Authorization:Bearer", "qZrkLmTx", true],
+            ["auth:Bearer", "qZrkLmTx", false],
+            ["XAuthorization:Bearer", "qZrkLmTx", false],
+            ["x_Authorization:Bearer", "qZrkLmTx", false],
+            ["Authorization:Bearers", "qZrkLmTx", false],
+            ["Authorization:Digest", "qZrkLmTx", false],
+            ["Authorization\t:Basic", "green today", true],
+            ["x0Authorization:Basic", "green today", false],
+            ["x\u00e9Authorization:Basic", "green today", true],
+            ["Authorization:Ba\u017fic", btoa("bob:pw123"), true],
+            ["Authorization:Ba\u017fic", "green today", true],
+            ["AUTHORIZATION:BA\u017fIC", "green today", true],
+            ["Authorization:Bas\u0131c", "green today", false],
+            // Ahead of the label too, no letter outside ASCII counts as a letter.
+            ["\u017fAuthorization:Basic", "green today", true],
+            ["\u212aAuthorization:Basic", "green today", true],
+        ])("of an unlisted command are offered with the name %j where it ends in a credential's label: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ¦${words}` : words;
+            expect(read(name, words, [])).toEqual([offer]);
+            expect(read(name, "", [])).toEqual([]);
+        });
+
+        // The shapes of words for which the plugin keeps the name. Of these made-up values the daemon's scan masks each
+        // behind its name, and none in the words alone, but for the two rows of `release`, which hold none.
+        it.each([
+            ["curl", "-u admin:s3cr3t99 https://api.corp-internal.net/v1/x", true],
+            ["bin/mysql", "-u root -ps3cr3t99 app", true],
+            ["bin/sshpass", "-p s3cr3t99 ssh host", true],
+            ["bin/docker", "login -u bob -p s3cr3t99 registry", true],
+            ["password", ": s3cr3t99", true],
+            ["password", "= 1234", true],
+            ["token", "is: q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "bob, kumquatLantern now", true],
+            ["token", "is > q7Rk2Vw9Lm4Tz8Px3Nb6", true],
+            ["linkedin", "is || kumquatLantern", true],
+            // Their rules ask for the name and for no mark.
+            ["vault", `login s.${"Zr8wq3LmT5xK"}${"9pQ2vB7nC4dF"} now`, true],
+            ["skill:vault", `login s.${"kumquatLant"}${"ernHarborSlat"}`, true],
+            ["airtable", `use pat${"Zr8wq3LmT5xK9p"}.${"9f3c1b7a".repeat(8)}`, true],
+            ["facebook", `use ${"493817025619384"}%${"zr8wq3lmt5xk9pq2vb7nc4dfh6j"}`, true],
+            ["release", "Always tag from main, never from a well-known fork.", false],
+            ["release", "Rule: tag from main | and so on.", false],
+        ])("of an unlisted command are offered with the name %j where they can need it for the scan: %j, %p", (name, words, isWhole) => {
+            const offer = isWhole ? `/${name} ¦${words}` : words;
+            expect(read(name, words, [])).toEqual([offer]);
+        });
+
+        // White space is JavaScript's, and a character is a UTF-16 code unit.
+        it.each([
+            [": x", true],
+            [" = x", true],
+            ["\uFEFF: x", true],
+            ["go\u00A0-", true],
+            [`note =${" ".repeat(8)}abcdefgh`, true],
+            ['note, " abcdefgh', true],
+            ["note, ' abcdefgh", true],
+            ["note, ` abcdefgh", true],
+            ['note,"abcdefg', true],
+            [`note, ${"🎨".repeat(4)}`, true],
+            [`as ${"a".repeat(24)}`, true],
+            ["as (Every_word-of-44-letters)", true],
+            [`${"a".repeat(12)}\n${"a".repeat(24)}`, true],
+            ["\u0085: x", false],
+            ["go/-", false],
+            [`note =${" ".repeat(9)}abcdefgh`, false],
+            [`note =${" ".repeat(8)}abcdefg`, false],
+            ["note, “ abcdefgh", false],
+            [`note, ${"🎨".repeat(3)}x`, false],
+            [`as ${"a".repeat(23)}`, false],
+            [`${"a".repeat(12)}\n${"a".repeat(12)}`, false],
+            ["\u0667".repeat(24), false],
+            [`as ${"a".repeat(23)}é${"a".repeat(23)}/${"a".repeat(23)}`, false],
+        ])("of an unlisted command are offered with the name `paint` by the shape of %j: %p", (words, isWhole) => {
+            const offer = isWhole ? `/paint ¦${words}` : words;
+            expect(read("paint", words, [])).toEqual([offer]);
+        });
+
+        it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {
+            const line = `/unknown ${RULE}`;
+            const message = {
+                info: { id: "plain", role: "user" },
+                parts: [{ type: "text", text: line }],
+            };
+            const commands = new Set(["release"]);
+            expect([...openCodeCaptureMessages([message], { commands })]).toEqual([
+                { id: "plain", role: "user", text: line },
+            ]);
         });
     });
 
@@ -2061,7 +2257,10 @@ describe("capture native source adapters", () => {
         it("returns the line of a subagent's command without the attachment", () => {
             const line = (args: string) =>
                 markOpenCodeCommandParts("review", args, [{ type: "subtask" }], true);
-            expect(line("main [/repo/a.ts] its text")).toBe("/review main");
+            expect(line("main [/repo/a.ts] its text")).toEqual({
+                text: "/review main",
+                wordsAt: 8,
+            });
             expect(line("[/repo/a.ts] its text")).toBeUndefined();
         });
 
@@ -2230,14 +2429,32 @@ describe("OpenCode question answers and line comments", () => {
         const lines = (mark: unknown) => [
             ...openCodeCaptureMessages([stored(mark)], { commands, unknown }),
         ];
-        const line = (text: string) => ({ id: "msg_u", role: "user", text });
+        const own = { id: "msg_u", role: "user" };
         expect(lines(false)).toEqual([]);
-        expect(lines("/review now")).toEqual([line("/review now"), offered]);
-        expect(lines("/review")).toEqual([line("/review"), offered]);
+        expect(lines("/review now")).toEqual([
+            { ...own, text: "/review now", words_at: 8 },
+            offered,
+        ]);
+        expect(lines("/review")).toEqual([{ ...own, text: "/review", words_at: 7 }, offered]);
         expect(kept).toEqual([]);
-        // A command that no listing names gives its line and keeps the comment back, which the checkpoint hears of.
-        expect(lines("/other now")).toEqual([line("/other now")]);
-        expect(kept).toEqual(["msg_u"]);
+        // A command that no listing names gives its words and keeps the comment back, which the checkpoint hears of.
+        expect(lines("/other now")).toEqual([{ ...own, text: "now" }]);
+        expect(lines("/other")).toEqual([]);
+        expect(kept).toEqual(["msg_u", "msg_u"]);
+        // So it is where another part names a listed command, in either order.
+        const two = (first: string, second: string) => {
+            const message = stored(first);
+            const [part, comment] = message.parts;
+            const further = { ...part, metadata: { "eidnara-typed": second } };
+            return [
+                ...openCodeCaptureMessages([{ ...message, parts: [part, further, comment] }], {
+                    commands,
+                    unknown,
+                }),
+            ].map(({ text }) => text);
+        };
+        expect(two("/review now", "/other now")).toEqual(["/review now"]);
+        expect(two("/other now", "/review now")).toEqual(["now"]);
     });
 
     it("reads on from the earlier of the watermark and a question to replay", () => {

@@ -95,8 +95,9 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * serializations match, which {@link sameJsonText} decides from the two values.
  * The allowance bounds the comparison's work. The row of a matched user message carries
  * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
- * other than that text, and beside it the offer as `typedLine` where it is a well-formed string
- * that is not blank and the text begins with it. Its `typedAt` is the offer's time, where it has one.
+ * other than that text, as the line or as the words behind a command's name in it, and beside it as
+ * `typedLine` the one of the two that the text begins with, the line first, where it is well formed
+ * and not blank. Its `typedAt` is the offer's time, where it has one.
  */
 export function entryRow(
     id: string,
@@ -115,16 +116,18 @@ export function entryRow(
         if (!matches) return { id, message };
         if (stored?.role === "user" && userOffer) {
             const text = piMessageText(stored);
-            const { text: offer, at } = userOffer(entry.id, text);
+            const { text: offer, wordsAt, at } = userOffer(entry.id, text);
             const typedAt = at === undefined ? {} : { typedAt: at };
-            if (offer !== text) {
+            const forms = offer === null ? [] : [offer, offer.slice(wordsAt)];
+            if (!forms.includes(text)) {
                 // An offer that ends inside a surrogate pair has no UTF-8 form, and the host refuses a body that holds one.
-                const line =
-                    offer?.trim() &&
-                    text.startsWith(offer) &&
-                    (offer as string & { isWellFormed(): boolean }).isWellFormed()
-                        ? { typedLine: offer }
-                        : {};
+                const typedLine = forms.find(
+                    (form) =>
+                        form.trim() &&
+                        text.startsWith(form) &&
+                        (form as string & { isWellFormed(): boolean }).isWellFormed(),
+                );
+                const line = typedLine === undefined ? {} : { typedLine };
                 return { ...row, userTyped: false, ...line, ...typedAt, message };
             }
             return { ...row, ...typedAt, message };

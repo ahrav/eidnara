@@ -35,6 +35,7 @@ import {
     type sessionMemoryOff,
     statusOfRoot,
     TYPED_AT,
+    type TypedLine,
 } from "../../shared/memory-capture";
 import {
     listedMemory,
@@ -699,7 +700,7 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Whether the daemon can make no summary for this instance's sessions. */
     foldsNothing?: (sessionId: string) => boolean;
     /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
-    offerCommandLine?: (sessionId: string, line: string) => void;
+    offerCommandLine?: (sessionId: string, line: TypedLine) => void;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;

@@ -33,6 +33,8 @@ export interface CaptureMessage {
     id: string;
     role: "user" | "assistant";
     text: string;
+    /** How many bytes of `text`, the line of a command, stand ahead of the words behind its name: all of it where there are none. */
+    words_at?: number;
     // What was split once is split no more: it would get another id and lose the text beside it.
     lead?: never;
     tail?: never;
@@ -82,13 +84,17 @@ function isWireId(id: string): boolean {
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
  * piece of it. A message whose id the daemon would refuse goes out as fragments too, since one such
- * id refuses its whole batch. */
+ * id refuses its whole batch. The words behind a command's name are cut as they would be without it, and the first
+ * piece has the name ahead of them. */
 export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
     if (blank(message.text)) return;
-    const bytes = Buffer.from(message.text, "utf8");
+    const { words_at = 0, ...unnamed } = message;
+    const line = Buffer.from(message.text, "utf8");
+    const name = line.subarray(0, words_at).toString("utf8");
+    const bytes = line.subarray(words_at);
     if (bytes.length <= CHUNK_BYTES && isWireId(message.id)) {
         // A lone surrogate leaves as U+FFFD, as it does from the split path.
-        yield { ...message, text: bytes.toString("utf8") };
+        yield { ...message, text: line.toString("utf8") };
         return;
     }
     // Ill-formed ids are read as UTF-16, where two of them differ.
@@ -104,9 +110,10 @@ export function* captureFragments(message: CaptureMessage): Generator<OfferedMes
             const lead = bytes.subarray(from, start).toString("utf8");
             const tail = bytes.subarray(end, to).toString("utf8");
             yield {
-                ...message,
+                ...unnamed,
                 id: `${source}:${start}`,
-                text,
+                text: start === 0 ? name + text : text,
+                ...(start === 0 && words_at > 0 ? { words_at } : {}),
                 ...(lead ? { lead } : {}),
                 ...(tail ? { tail } : {}),
             };
@@ -130,6 +137,9 @@ export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
  */
 export const TYPED_RECORD = "eidnara-typed";
 
+/** The key, beside an OpenCode part's line of a command, of the place in it at which the words behind the name begin. */
+const WORDS_AT = "eidnara-words-at";
+
 /**
  * The key, in the `metadata` of an OpenCode text part, of the time at which the user typed a prompt
  * that the plugin sent as a message later. OpenCode hands a command over once its own preparation and
@@ -151,25 +161,48 @@ function typedText(value: unknown): string | null {
     return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** A line that the user typed. `wordsAt` is where the words behind a command's name begin, its end where there are none. */
+export interface TypedLine {
+    text: string;
+    wordsAt?: number;
+}
+
+/** The same as an offer's members, which count in bytes. A name that with the white space behind it is longer than a
+ * piece of a message leaves no room in a request beside one, and the line goes out as plain text. */
+export function offeredLine({
+    text,
+    wordsAt = 0,
+}: TypedLine): Pick<CaptureMessage, "text" | "words_at"> {
+    const words_at = Buffer.byteLength(text.slice(0, wordsAt));
+    return words_at > 0 && words_at <= CHUNK_BYTES ? { text, words_at } : { text };
+}
+
 /**
- * What the user typed for a Pi entry, `null` for nothing. `at` is when Pi took the input, or the command where
+ * What the user typed for a Pi entry, `null` for nothing, as {@link TypedLine}. `at` is when Pi took the input, or the command where
  * `/eidnara-aug` sent it, in epoch milliseconds. It is absent where the plugin does not know the entry's input, and where
  * the message is offered as stored and its own stamp is at most a second later.
  */
 export interface PiTyped {
     text: string | null;
+    wordsAt?: number;
     at?: number;
 }
 
-/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
-export type PiTypedRecordData = { entry: string; text?: string; at?: number };
+/** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, its `wordsAt` and its `at`. */
+export type PiTypedRecordData = { entry: string; text?: string; wordsAt?: number; at?: number };
 
 export function piTypedRecordData(
     entry: string,
     text: string | null,
     at?: number,
+    wordsAt?: number,
 ): PiTypedRecordData {
-    return { entry, ...(text === null ? {} : { text }), ...(at === undefined ? {} : { at }) };
+    return {
+        entry,
+        ...(text === null ? {} : { text }),
+        ...(at === undefined ? {} : { at }),
+        ...(wordsAt === undefined ? {} : { wordsAt }),
+    };
 }
 
 /** A Pi record's user entry and what was typed for it, `undefined` for an entry that is no record. */
@@ -177,9 +210,10 @@ export function piTypedRecord(value: unknown): (PiTyped & { entry: string }) | u
     const custom = record(value);
     if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
     const data = record(custom.data);
-    return typeof data?.entry === "string"
-        ? { entry: data.entry, text: typedText(data.text), at: wireTime(data.at) }
-        : undefined;
+    if (typeof data?.entry !== "string") return undefined;
+    const text = typedText(data.text);
+    const wordsAt = boundedInteger(data.wordsAt, text?.length ?? 0) ? data.wordsAt : undefined;
+    return { entry: data.entry, text, wordsAt, at: wireTime(data.at) };
 }
 
 /** What the Pi records say was typed, in entry order, by the id of the user entry they belong to. */
@@ -211,8 +245,26 @@ export function piUserOffer(
     recorded: readonly PiTyped[],
 ): PiTyped {
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
-    const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const { text, wordsAt }: PiTyped = paired ?? latest ?? recorded.at(-1) ?? { text: stored };
+    return { text, wordsAt, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+}
+
+/**
+ * Where the words behind the name begin in an input line of Pi's that names a prompt template or a skill of `commands`,
+ * Pi's own list, and `undefined` in any other. It reads the name as Pi 1.10.0 does, a skill's up to the first space and a
+ * template's up to the first white space, so it finds none that Pi does not run.
+ */
+export function piWordsAt(
+    line: string,
+    commands: Iterable<{ name: string; source: string }>,
+): number | undefined {
+    const skill = /^\/([^ ]+)(?: \s*|$)/.exec(line);
+    const template = /^\/(\S+)\s*/.exec(line);
+    for (const { name, source } of commands) {
+        if (source === "skill" && name === skill?.[1]) return skill[0].length;
+        if (source === "prompt" && name === template?.[1]) return template[0].length;
+    }
+    return undefined;
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -816,13 +868,14 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const { text, at }: PiTyped =
+        const { text, wordsAt, at }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        if (text?.trim())
+            yield { id: entry.id, role: message.role, ...offeredLine({ text, wordsAt }), ...said };
     }
 }
 
@@ -901,18 +954,18 @@ function* openCodeOwnMessages(
     const said = saidAt(createdAt, typedAt);
     const marks =
         role === "user"
-            ? parts.map((part) => typedMark(record(part.metadata)?.[TYPED_RECORD]))
+            ? parts.map((part) => typedMark(record(part.metadata), options.commands))
             : [];
     // One part's `false` offers nothing, whatever the other parts hold.
     if (marks.includes(false)) return;
     // The command's line stands for the whole message, so its body is not read.
-    const line = marks.find((mark): mark is string => typeof mark === "string");
+    const lines = marks.filter((mark) => typeof mark === "object");
     const words = () =>
         role === "user"
             ? parts.flatMap((part) => userWords(part, options.editor === true))
             : parts.map((part) => part.text);
-    const text = line ?? words().join("\n");
-    if (text.trim()) yield { id, role, text, ...said };
+    const typed = lines[0] ?? { text: words().join("\n") };
+    if (typed.text.trim()) yield { id, role, ...offeredLine(typed), ...said };
     if (role !== "user") return;
     for (const value of stored) {
         const part = record(value);
@@ -920,7 +973,7 @@ function* openCodeOwnMessages(
         if (!part || comment === undefined || blank(comment) || hasPluginMarker(part)) continue;
         const partId = part.id;
         if (typeof partId !== "string") continue;
-        if (line !== undefined && !namesOneOf(line, options.commands)) {
+        if (lines.some((line) => !line.isListed)) {
             options.unknown?.(id);
             return;
         }
@@ -1090,24 +1143,60 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
  */
 const COMMAND_LINE = /^\/\S/;
 
+/** The command whose prompt the plugin sends as a message of its own. */
+const AUGMENT = "eidnara-aug";
+
+/** The line of the command `name`, whose words begin behind one space. */
+function commandLine(name: string, text: string): TypedLine {
+    return { text, wordsAt: Math.min(name.length + 2, text.length) };
+}
+
+/**
+ * A command's name whose end can label the value behind it for the daemon's scan for secrets (`crates/secret-scanner`):
+ * `=` or `:` at its end, a word behind one of them, as in `Authorization: Basic`, in its last word an option, which
+ * the scan begins at any `-` with no ASCII letter, digit or `_` ahead of it, or the label `Authorization:Bearer` or
+ * `Authorization:Basic` in letters of either case, which two rules of the scan read with no white space at the colon.
+ * The scan folds case by Unicode, which adds one form to the label: a long s (U+017F) for the `s` of `Basic`.
+ */
+const LABELS_A_VALUE =
+    /(?:^|\W)-\S*$|[=:]$|[=:]\s+\S+$|\bauthorization\s*:\s*(?:bearer|ba[s\u017f]ic)$/i;
+
+/**
+ * Words that the scan can read otherwise with a command's name ahead of them: they hold an option, as those of `curl` and
+ * `mysql` do, open with `=` or `:`, or hold a mark that sets a value apart ahead of eight characters or more, since a rule
+ * takes a service's name some words ahead of such a mark. Three rules take the name of Vault, Airtable or Facebook with no
+ * mark, and each of their tokens holds 24 letters, digits, `_` or `-` in a row.
+ */
+const CAN_NEED_THE_NAME = /(?:^|\s)-|^\s*[=:]|[=:>|,][\s"'`=:>|]{0,8}\S{8}|[\w-]{24}/;
+
 /**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message and offers nothing for it, or
- * the line of a command, `/<name>` and, after a space, its arguments, which is the typed text whether or
- * not this instance knows the command. Any other value is `undefined`, which leaves the part's stored
- * text offered.
+ * the line of a command, `/<name>` and, after a space, its arguments. The name ends where {@link WORDS_AT}
+ * says. A mark of an earlier build has no number: there the name is the shortest known one that fits,
+ * which leaves every word that can have been typed, else it ends at the first white space, as a typed one does.
+ * The name of a command that is not in `commands`, and `/eidnara-aug`, which sends the arguments as a prompt
+ * of its own, are left out, except where the scan that masks secrets can need the name.
  */
-function typedMark(value: unknown): string | false | undefined {
+function typedMark(
+    metadata: Record<string, unknown> | undefined,
+    commands: ReadonlySet<string> = new Set(),
+): (TypedLine & { isListed: boolean }) | false | undefined {
+    const value = metadata?.[TYPED_RECORD];
     if (value === false) return false;
-    return typeof value === "string" && COMMAND_LINE.test(value) ? value : undefined;
-}
-
-/** Whether `line` is that of one of `commands`. OpenCode names a command in a subdirectory with a slash, so the name is
- * matched whole. */
-function namesOneOf(line: string, commands: Iterable<string> = []): boolean {
-    for (const name of commands)
-        if (line === `/${name}` || line.startsWith(`/${name} `)) return true;
-    return false;
+    if (typeof value !== "string" || !COMMAND_LINE.test(value)) return undefined;
+    const fits = (name: string) => value === `/${name}` || value.startsWith(`/${name} `);
+    const [known] = [...commands].filter(fits).sort((a, b) => a.length - b.length);
+    const at = metadata?.[WORDS_AT];
+    const name = boundedInteger(at, value.length)
+        ? value.slice(1, at < value.length ? at - 1 : at)
+        : (known ?? value.slice(1).split(/\s/, 1)[0] ?? "");
+    const line = commandLine(name, value);
+    const words = value.slice(line.wordsAt);
+    const isListed = commands.has(name);
+    const isNeeded = LABELS_A_VALUE.test(name) || CAN_NEED_THE_NAME.test(words);
+    const isNamed = (isListed && name !== AUGMENT) || (isNeeded && words.trim() !== "");
+    return { ...(isNamed ? line : { text: words }), isListed };
 }
 
 /**
@@ -1130,13 +1219,14 @@ export function markOpenCodeCommandParts(
     args: string | undefined,
     parts: readonly unknown[],
     editor = false,
-): string | undefined {
+): TypedLine | undefined {
     const words = editor ? withoutAttachments(args ?? "") : args;
     const typed = words?.trim() ? ` ${words}` : "";
     const line = `/${command}${typed}`;
-    const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
+    const typedLine = COMMAND_LINE.test(line) ? commandLine(command, line) : undefined;
+    const marked = markOpenCodeParts(typedLine, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
-    return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
+    return subtask && typed && !marked ? typedLine : undefined;
 }
 
 /**
@@ -1153,16 +1243,17 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
  * and ignored parts stay unmarked.
  */
 export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
-    markOpenCodeParts(false, parts);
+    markOpenCodeParts(undefined, parts);
 }
 
-/** Whether a part took the mark. */
-function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
+/** Marks each text part with `line`, or as not typed where there is none, and says whether a part took the mark. */
+function markOpenCodeParts(line: TypedLine | undefined, parts: Iterable<unknown>): boolean {
+    const mark = { [TYPED_RECORD]: line?.text ?? false, [WORDS_AT]: line?.wordsAt };
     let marked = false;
     for (const value of parts) {
         const part = sourceTextPart(value);
         if (!part) continue;
-        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        part.metadata = { ...record(part.metadata), ...mark };
         marked = true;
     }
     return marked;
@@ -2097,12 +2188,14 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         }
         for (const message of input.messages) {
             for (const fragment of captureFragments(message)) {
-                const { text, lead = "", tail = "" } = fragment;
+                const { text, words_at = 0, lead = "", tail = "" } = fragment;
                 const key = `${prefix}${fragment.id}`;
+                // The daemon knows a message by its words, so one offered again with its command's name is a replay.
+                const words = Buffer.from(text, "utf8").subarray(words_at).toString("utf8");
                 const digest = createHash("sha256")
                     .update(fragment.role)
                     .update("\0")
-                    .update(JSON.stringify([text, lead, tail]))
+                    .update(JSON.stringify([words, lead, tail]))
                     .digest("hex");
                 if (acknowledged.get(key) === digest) continue;
                 const size = Buffer.byteLength(text) + Buffer.byteLength(lead + tail);

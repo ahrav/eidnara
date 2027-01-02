@@ -58,6 +58,7 @@ import {
     noteLossTold,
     noticeFailedExtraction,
     noticeUnreadText,
+    offeredLine,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
@@ -66,6 +67,7 @@ import {
     refusesForeignSession,
     rejectedRepeatNotice,
     sessionMemoryOff,
+    type TypedLine,
     tellingOfTheSwitch,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
@@ -504,8 +506,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     );
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
-    // The names of this instance's commands, so that capture takes a line comment beside a command only
-    // for one: those it ran, and those the server lists, read once a transcript is to be offered.
+    // The names of this instance's commands, so that capture offers a part's mark with the name, and a line comment beside
+    // it, only for one: those it ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
     // The directories whose listing answered; another directory's listing is asked on its own.
     const listedDirectories = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
@@ -1005,7 +1007,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * It is offered once, with no copy for a second try. The log says when that offer ends without
      * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
-    const offerCommandLine = (sessionId: string, line: string): void => {
+    const offerCommandLine = (sessionId: string, line: TypedLine): void => {
         if (untypedRun) return;
         void tellNewName(sessionId).catch(() => undefined);
         // Nothing else holds the line. So where the session has no name yet this folder stands for it, and the offer asks
@@ -1041,7 +1043,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const onItsWay = { isNamed: false };
         linesOnTheirWay.add(onItsWay);
         const id = `opencode-command-${randomUUID()}`;
-        const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
+        const said = { id, role: "user", ...offeredLine(line), created_at_ms: Date.now() } as const;
         void offerUserMessages(sessionId, [said], { offer })
             .then(
                 (outcome) => {

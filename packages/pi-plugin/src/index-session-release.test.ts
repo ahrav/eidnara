@@ -109,7 +109,12 @@ const originalEnv = {
 /** What the body of a `memory.capture` request offers, without the messages' times. */
 function offeredIn(body: unknown): CaptureMessage[] {
     const { messages } = JSON.parse(JSON.stringify(body)) as { messages: CaptureMessage[] };
-    return messages.map(({ id, role, text }) => ({ id, role, text }));
+    return messages.map(({ id, role, text, words_at }) => ({
+        id,
+        role,
+        text,
+        ...(words_at === undefined ? {} : { words_at }),
+    }));
 }
 
 /** Makes each read of `file` give one byte fewer than the file holds, as one that shrank behind its size does. */
@@ -2964,7 +2969,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     }
 
     function captureCalls() {
-        const offered: Array<{ id: string; role: string; text: string }> = [];
+        const offered: CaptureMessage[] = [];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method === "memory.capture") offered.push(...offeredIn(input.body));
@@ -2974,57 +2979,88 @@ describe("Pi daemon transport across runtime teardown", () => {
         return { offered, call };
     }
 
-    /** What Pi lists, which changes nothing of what is offered. */
+    /** What Pi 1.10.0 lists, with a command of an extension, which no `input` event ever names. */
     const LISTED = [
+        { name: "plan", source: "extension" },
         { name: "release", source: "prompt" },
         { name: "git/release", source: "prompt" },
-        { name: "run--password", source: "prompt" },
+        { name: "cut release", source: "prompt" },
         { name: "skill:review", source: "skill" },
+        { name: "ship now", source: "prompt" },
+        { name: "ship", source: "prompt" },
+        { name: "tag", source: "prompt" },
+        { name: "tag all", source: "prompt" },
+        { name: "übergabe", source: "prompt" },
     ];
     const SENTENCE = "Always tag from main.";
+    // The third is where the words behind the name begin, and none where Pi runs no name.
     it.each([
-        ["a prompt template", `/release ${SENTENCE}`],
-        ["white space of any kind", `/release\n\n ${SENTENCE}\n/keep this. `],
-        ["a name with a slash", `/git/release ${SENTENCE}`],
-        ["a skill, with the blanks at its ends", `/skill:review  ${SENTENCE} \n`],
-        ["a bare template", "/release"],
-        ["a bare skill and a blank", "/skill:review "],
-        ["a name that labels a made-up value", "/run--password made-up-value"],
-        ["a command that is neither", `/plan ${SENTENCE}`],
-    ])("offers the line of %s as it was typed, also where a later process reads its record", async (_, line) => {
-        const { offered, call } = captureCalls();
-        try {
-            const branch: unknown[] = [];
-            const { registrations } = await typingExtension(branch);
-            Object.assign(registrations.pi, { getCommands: () => LISTED });
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            const event = { type: "input", text: line, source: "interactive" };
-            await handlerOf(registrations, "input")(event, ctx);
-            branch.push(userEntry("expanded", "What the name stands for."));
-            await handlerOf(registrations, "agent_end")({}, ctx);
-            await __test.settleMemoryCapture();
-            const expected = [{ id: "expanded", role: "user", text: line }];
-            expect(offered).toEqual(expected);
-            const later = [...piCaptureMessages(branch)];
-            expect(later.map(({ id, role, text }) => ({ id, role, text }))).toEqual(expected);
-        } finally {
-            call.mockRestore();
+        ["a prompt template", `/release ${SENTENCE}`, 9],
+        ["white space of any kind", `/release\n\n ${SENTENCE}\n/keep this. `, 11],
+        ["a name with a slash", `/git/release ${SENTENCE}`, 13],
+        ["a template's name with a space", `/cut release ${SENTENCE}`, undefined],
+        ["a line feed behind a skill's name", `/skill:review\n${SENTENCE}`, undefined],
+        ["a tab behind a skill's name", `/skill:review\t${SENTENCE}`, undefined],
+        ["a skill", `/skill:review  ${SENTENCE} \n`, 15],
+        ["a bare template", "/release", 8],
+        ["a bare skill and a blank", "/skill:review ", 14],
+        ["a command that is neither", `/plan ${SENTENCE}`, undefined],
+        ["a longer name than a listed one", `/releases ${SENTENCE}`, undefined],
+        ["a skill's name without its kind", `/review ${SENTENCE}`, undefined],
+        ["a listed name of two words, behind the shorter one", `/ship now ${SENTENCE}`, 6],
+        ["a listed name of two words, ahead of the shorter one", `/tag all ${SENTENCE}`, 5],
+        ["no slash at the start", `See /release ${SENTENCE}`, undefined],
+        ["a path", `/src/gen - ${SENTENCE}`, undefined],
+        ["a name whose characters take two bytes", `/übergabe ${SENTENCE}`, 11],
+        ["a byte order mark behind the name", `/release\uFEFF${SENTENCE}`, 11],
+    ])("offers the line as it was typed, and says where the words begin behind a name that Pi lists: %s", async (_, line, wordsAt) => {
+        for (const [getCommands, words_at] of [
+            [() => LISTED, wordsAt],
+            [undefined, undefined],
+        ] as const) {
+            const { offered, call } = captureCalls();
+            try {
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                Object.assign(registrations.pi, { getCommands });
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                const event = { type: "input", text: line, source: "interactive" };
+                await handlerOf(registrations, "input")(event, ctx);
+                branch.push(userEntry("expanded", "What the name stands for."));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                const expected = [
+                    {
+                        id: "expanded",
+                        role: "user",
+                        text: line,
+                        ...(words_at === undefined ? {} : { words_at }),
+                    },
+                ];
+                expect(offered).toEqual(expected);
+                // A later process reads the same from the record.
+                const later = [...piCaptureMessages(branch)];
+                expect(later.map(({ created_at_ms: _, ...message }) => message)).toEqual(expected);
+            } finally {
+                call.mockRestore();
+            }
         }
     });
 
     it.each([
         16_385, 65_537, 70_000,
-    ])("cuts %d bytes of a template's line by its own offsets", async (length) => {
+    ])("cuts %d bytes of words behind a listed name by their own offsets", async (length) => {
         const { offered, call } = captureCalls();
         try {
             const branch: unknown[] = [];
             const { registrations } = await typingExtension(branch);
             Object.assign(registrations.pi, { getCommands: () => LISTED });
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            const line = `/release ${"Always tag. ".repeat(6_000)}`
+            const words = "Always tag. "
+                .repeat(6_000)
                 .slice(0, length - 1)
                 .concat("!");
-            const event = { type: "input", text: line, source: "interactive" };
+            const event = { type: "input", text: `/release ${words}`, source: "interactive" };
             await handlerOf(registrations, "input")(event, ctx);
             branch.push(userEntry("expanded", "What the name stands for."));
             await handlerOf(registrations, "agent_end")({}, ctx);
@@ -3038,7 +3074,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                 starts.map((start) => ({
                     id: `${source}:${start}`,
                     role: "user",
-                    text: line.slice(start, start + 16_384),
+                    text: `${start === 0 ? "/release " : ""}${words.slice(start, start + 16_384)}`,
+                    ...(start === 0 ? { words_at: 9 } : {}),
                 })),
             );
         } finally {
@@ -3046,7 +3083,31 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("pairs an entry by the line as Pi gave it, and says on its row that a template's body is not the line", async () => {
+    it.each([
+        ["interactive", [{ id: "expanded", role: "user", text: `/release ${SENTENCE}` }]],
+        ["extension", []],
+    ])("keeps an input of the source %s where Pi fails to list its commands", async (source, expected) => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const getCommands = () => {
+                throw new Error("the commands are being read");
+            };
+            Object.assign(registrations.pi, { getCommands });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const event = { type: "input", text: `/release ${SENTENCE}`, source };
+            await handlerOf(registrations, "input")(event, ctx);
+            branch.push(userEntry("expanded", "What the name stands for."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual(expected);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("pairs an entry by the line as Pi gave it, and says on its row which words of a body the user typed", async () => {
         const { offered, call } = captureCalls();
         const rows: Array<Record<string, unknown>> = [];
         const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
@@ -3097,23 +3158,24 @@ describe("Pi daemon transport across runtime teardown", () => {
                 rows.map(({ id, userTyped, typedLine }) => ({ id, userTyped, typedLine })),
             ).toEqual([
                 ...lines.map(({ id }) => ({ id, userTyped: undefined, typedLine: undefined })),
-                { id: "opens", userTyped: false, typedLine: undefined },
+                { id: "opens", userTyped: false, typedLine: SENTENCE },
             ]);
             expect(offered).toEqual([
                 ...lines.map((line) => ({ ...line, role: "user" })),
-                { id: "opens", role: "user", text: `/release ${SENTENCE}` },
-                { id: "unread", role: "user", text: line },
+                { id: "opens", role: "user", text: `/release ${SENTENCE}`, words_at: 9 },
+                { id: "unread", role: "user", text: line, words_at: 14 },
             ]);
         } finally {
             call.mockRestore();
         }
     });
 
-    it("offers the prompt given to /eidnara-aug whole, also where it opens with a template's name", async () => {
+    it("offers the prompt given to /eidnara-aug whole, also where it opens with a listed name", async () => {
         const { offered, call } = captureCalls();
         const result = { ok: true, assistantText: "Memory context.", durationMs: 1 } as const;
         const { registrations, branch, ctx, runner, aug } = await augExtension(result, true);
         try {
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
             // Pi expands nothing that an extension sends.
             branch.push(userEntry("sent", await aug(`/release ${SENTENCE}`)));
             await handlerOf(registrations, "agent_end")({}, ctx);
@@ -8559,6 +8621,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             const firstRecord = parent.appendCustomEntry("eidnara-typed", {
                 entry: first,
                 text: "/review crates/upload",
+                wordsAt: 8,
             });
             const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
             parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
@@ -8645,7 +8708,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                 };
             }
 
-            const bothOfFirst = [{ entry: first, text: "/review crates/upload" }, { entry: first }];
+            const ofFirst = { entry: first, text: "/review crates/upload", wordsAt: 8 };
+            const bothOfFirst = [ofFirst, { entry: first }];
             const atEntry = await forkAt(first);
             expect(atEntry.records).toEqual(bothOfFirst);
             expect(atEntry.row?.userTyped).toBe(false);
@@ -8658,7 +8722,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(offered.map(({ id }) => id)).toEqual([typed]);
             const behindRecord = await forkAt(firstRecord);
-            expect(behindRecord.records).toEqual([{ entry: first, text: "/review crates/upload" }]);
+            expect(behindRecord.records).toEqual([ofFirst]);
             expect(behindRecord.row?.userTyped).toBe(false);
             // A parent file that cannot be read stops the carry with a warning: the fork starts,
             // holds no record and keeps its checkpoint, so its run's end offers nothing inherited.
@@ -8706,7 +8770,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             // A start that is no fork carries nothing.
             expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
             const throughLate = [
-                { entry: first, text: "/review crates/upload" },
+                ofFirst,
                 { entry: second, text: "/release v2" },
                 { entry: first },
                 { entry: plain },

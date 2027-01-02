@@ -60,6 +60,8 @@ const active = rustPrereqs.ok && sources.ok;
 /** The project's command; OpenCode stores its body as the text of the user's message. */
 const COMMAND_SENTENCE = "Cut release branches from main every Tuesday.";
 const COMMAND_TYPED = "/release v2";
+/** What this file's command case types beside the command. */
+const TYPED_BESIDE = "Please keep the changelog short as well.";
 
 const DAEMON_CONFIG = {
     history_summarizer: { module_model: MODEL_REF },
@@ -318,6 +320,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     }, 180_000);
 
     it("stores a command's typed line on its text part and offers capture that line, not the body", async () => {
+        await prompt(TYPED_BESIDE);
         await command("release", "v2");
         const messages = (await client.session.messages({ path: { id: sessionId } })).data ?? [];
         const userMessage = (sentence: string) =>
@@ -332,8 +335,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(
             (expanded.parts ?? [])
                 .filter((part) => part.text?.includes(COMMAND_SENTENCE))
-                .map((part) => part.metadata?.["eidnara-typed"]),
-        ).toEqual([COMMAND_TYPED]);
+                .map((part) => part.metadata),
+        ).toMatchObject([{ "eidnara-typed": COMMAND_TYPED, "eidnara-words-at": 9 }]);
         const offeredSources = () =>
             peers.live.requests
                 .filter((request) => request.caller === "memory_capture")
@@ -343,12 +346,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                         .messages;
                 });
         // The extraction prompt names each source by an alias of its own, so the typed line is
-        // found by its role and text.
+        // found by its role and its text, which has the command's name beside it.
         await waitFor(
             "the command's typed line offered for capture",
             async () =>
                 offeredSources().find(
-                    (source) => source.role === "user" && source.text === COMMAND_TYPED,
+                    ({ role, command, text }) =>
+                        role === "user" && `${command} ${text}` === COMMAND_TYPED,
                 ),
             120_000,
             () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,
@@ -370,16 +374,9 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             offeredSources().filter((source) => String(source.text).includes(COMMAND_SENTENCE)),
         ).toEqual([]);
         // The transform window handed the daemon the part's record too: source capture admits
-        // the command's stored body as text nobody vouches for, and the prompt the user typed in
-        // the first case as the user's.
+        // the command's stored body as text nobody vouches for, and the prompt beside it as the user's.
         const commandId = expanded.info?.id;
-        const typed = userMessage(CAPTURED_FACT);
-        if (!typed) {
-            throw new Error(
-                `this case reads the prompt the file's first case typed, and the session holds none: run it with that case\n${diagnostics()}`,
-            );
-        }
-        const typedId = typed.info?.id;
+        const typedId = userMessage(TYPED_BESIDE)?.info?.id;
         if (!commandId || !typedId) throw new Error(`a stored message has no id\n${diagnostics()}`);
         const classesOf = (descriptors: LiveSourceDescriptor[], id: string) =>
             descriptors

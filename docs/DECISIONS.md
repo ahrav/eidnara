@@ -407,14 +407,21 @@ repository.
   2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
-  holds behind a lead as well. Since the line of a command is offered as it was typed (D34), two texts are also the same
-  where one is such a line, a slash and a word and more behind white space, and the other is what stands behind that
-  word (`is_same_text`); the lines of two commands are two statements. The queue has no place for a name, so it is read
-  by the line's form: OpenCode 1.19.6 and Pi 1.10.0 end a typed name at the first white space. A name that holds white
-  space, which a script alone can run, is not told, and such a line and its words are two statements. The paragraphs of
-  such a line are those of its words: read as a part of the first sentence, the name kept every fifth statement of 372
-  from approval, and seven of ten where it stood on a line of its own. A statement that opens the words is stored with
-  the name ahead of it, and the name alone is stored as nothing.
+  holds behind a lead as well. Since the line of a command is offered as it was typed (D34), a text is its
+  words and the name of the command that it was typed behind (`Said`). The words are compared, and of two names each makes
+  a statement of its own; a text with no name is the same as one with a name whose words or whose whole line it holds
+  (`Said::holds_the_words_of`). The adapter says where the words begin (`words_at`), and the daemon guesses no command from
+  a slash: a first build that did took a path for a name, and two lines for one. Each check of a quotation reads the words
+  alone, in their own places: read as a part of the first sentence, the name kept every fifth statement of 372 from
+  approval, and seven of ten where it stood on a line of its own. The name stands ahead of the statement that opens the
+  words only where the row's text is written, and the rationale says where the words begin.
+- The name waits with the words in the `text` of the queue's row, behind a mark and the count of its bytes (`row_text`,
+  `named_text` of `memory-store`). The table has no column for it, and a new one would refuse each store there is. Held
+  in memory alone, as a message's time is, it would be lost by a start, and a rule that was rejected behind a name could
+  come back. One place writes the mark and one reads it; a message that opens with it gets a count of 0. Read by the
+  release `eidnara-2026.12.29`, such a row is the mark, the count and the line: a quotation of the line or of its words is
+  stored for the search alone, one that takes the mark in is approved with it, and the line that the plugin of that
+  release offers again within 48 hours is a message of its own.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
   (those of D31 (d)), with case and inner whitespace kept. The delivery-class rule (`native::matches_delivery_class`)
@@ -648,9 +655,13 @@ repository.
   citation waits for a message of that id. Whoever can post to the user's OpenCode server speaks as the user, for a
   command as for a prompt; README says so.
 - From #2402 to the pull request that adds this line, the words behind the command's name were offered and not the line,
-  so that a rule typed behind a name and the same rule typed alone were one statement. That took the name from every
-  line, and a line of a command that the instance did not know was offered as nothing. The line is offered again, as
-  Pi's is, whether or not the instance knows the command, and the daemon finds the two forms to be one (D25).
+  but where the scan for secrets can need the name, so that a rule typed behind a name and the same rule typed alone were
+  one statement; what stood behind the name of a command that the instance did not know was offered as nothing, and the
+  session was told once. The line is offered again, as Pi's is, with the place at which the words begin, and the daemon
+  finds the two forms to be one (D25). An instance that does not know the command offers the words, and the name only
+  where the scan can need it: nothing tells it that what stands there was a name that the user could run. The words have
+  the identity of the line, so the message is read once whichever instance offers it first. No words are passed over any
+  more, and the notice and the count of them went.
 - Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
   not captured, so a rule typed there reached no memory. The hook holds the arguments apart from the command's text
   ahead of the message; OpenCode gives it no message id, also where the caller has named one. OpenCode's

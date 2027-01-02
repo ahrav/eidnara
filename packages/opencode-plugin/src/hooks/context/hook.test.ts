@@ -221,7 +221,7 @@ const NAME_WAIT = { ...__nameWaitForTest };
 // Each test begins a quit of its own: the files of a run share this state, and closes within five seconds are one quit.
 const CLOSE_WAIT = { ...__closeWaitForTest, began: Number.NEGATIVE_INFINITY };
 /** An offered message without the time that it carries. */
-const withoutTime = ({ id, role, text }: CaptureMessage) => ({ id, role, text });
+const withoutTime = ({ created_at_ms: _, ...message }: CaptureMessage) => message;
 beforeEach(() => {
     __nameWaitForTest.forMs = 0;
     Object.assign(__closeWaitForTest, CLOSE_WAIT, { forMs: 0 });
@@ -513,6 +513,7 @@ describe("eidnara hook", () => {
             id: "native-user",
             role: "user",
             text: "/test crates/upload/src/lib.rs",
+            words_at: 6,
         });
     });
 
@@ -690,6 +691,7 @@ describe("eidnara hook", () => {
                 id: "native-fix",
                 role: "user",
                 text: "/fix the bug here",
+                words_at: 5,
             });
         } finally {
             if (original === undefined) delete process.env.OPENCODE_CLIENT;
@@ -812,7 +814,7 @@ describe("eidnara hook", () => {
                 {
                     type: "text",
                     text: "Run the tests and fix what fails.",
-                    metadata: { "eidnara-typed": "/test crates/upload" },
+                    metadata: { "eidnara-typed": "/test crates/upload", "eidnara-words-at": 6 },
                 },
             ]);
             await post(hook, parts);
@@ -1011,7 +1013,7 @@ describe("eidnara hook", () => {
             await submit("native-one", ARGUMENTS, parts());
             await idle();
             expect(offered().map(withoutTime)).toEqual([
-                { id: "native-one", role: "user", text: LINE },
+                { id: "native-one", role: "user", text: LINE, words_at: 8 },
             ]);
         });
 
@@ -1046,24 +1048,30 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual([]);
         });
 
-        it("offers a line of 16 KiB whole and a longer one in fragments, which the name counts into", async () => {
+        it("offers words of 16 KiB whole and longer ones in fragments, the command's name ahead of the first", async () => {
+            const name = `/review-${"of-the-release-".repeat(20)}now `;
             for (const [length, texts] of [
                 [16_384, [16_384]],
                 [16_385, [16_384, 1]],
             ] as const) {
                 useTempDataHome("capture-subtask-long-");
                 const { hook, idle, offered } = subtaskHook();
-                const line = `/review ${"Always tag. ".repeat(2_000)}`
+                const words = "Always tag. "
+                    .repeat(2_000)
                     .slice(0, length - 1)
                     .concat("!");
                 await hook["command.execute.before"](
-                    { command: "review", sessionID: SESSION, arguments: line.slice(8) },
+                    { command: name.slice(1, -1), sessionID: SESSION, arguments: words },
                     { parts: [subtask()] },
                 );
                 await idle();
                 const sent = offered();
-                expect(sent.map(({ text }) => text.length)).toEqual([...texts]);
-                expect(sent.map(({ text }) => text).join("")).toBe(line);
+                const ahead = sent.map((_, index) => (index === 0 ? name.length : 0));
+                expect(sent.map(({ text }, at) => text.length - (ahead[at] ?? 0))).toEqual([
+                    ...texts,
+                ]);
+                expect(sent.map(({ text }) => text).join("")).toBe(name + words);
+                expect(sent.map(({ words_at }) => words_at ?? 0)).toEqual(ahead);
                 const ids = sent.map(({ id }) => id);
                 if (texts.length === 1) {
                     expect(ids[0]).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
@@ -1073,14 +1081,15 @@ describe("eidnara hook", () => {
                 const [source] = (ids[0] ?? "").split(":");
                 expect(source).toMatch(/^[0-9a-f]{64}$/);
                 expect(ids).toEqual([`${source}:0`, `${source}:16384`]);
-                expect(sent).toMatchObject([{ tail: "!" }, { lead: line.slice(0, 16_384) }]);
+                expect(sent).toMatchObject([{ tail: "!" }, { lead: words.slice(0, 16_384) }]);
             }
         });
 
         it.each([
-            [32_768, ["queue_full"], [2], `${LOST}queue_full`],
-            [32_769, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],
-        ])("says what became of a line of %d bytes where the daemon refuses one request whole", async (length, states, fragments, said) => {
+            // The name's 8 bytes and the two pieces, each beside the other, fill the 64 KiB of one request.
+            [32_764, ["queue_full"], [2], `${LOST}queue_full`],
+            [32_765, ["accepted", "queue_full"], [1, 1], `${UNCONFIRMED}queue_full`],
+        ])("says what became of %d bytes of words where the daemon refuses one request whole", async (length, states, fragments, said) => {
             useTempDataHome("capture-subtask-halved-");
             const logSpy = spyOn(logger, "log");
             const requests: number[] = [];
@@ -1090,13 +1099,16 @@ describe("eidnara hook", () => {
                 requests.push(messages.length);
                 return { state: states[requests.length - 1], accepted: [] };
             });
-            const line = `/review ${"Always tag. ".repeat(3_000)}`.slice(0, length - 1).concat("!");
-            await run(line.slice(8), [subtask()]);
+            const words = "Always tag. "
+                .repeat(3_000)
+                .slice(0, length - 1)
+                .concat("!");
+            await run(words, [subtask()]);
             await idle();
             await idle();
             expect(requests).toEqual(fragments);
             const texts = offered().map(({ text }) => text);
-            expect(texts.join("")).toBe(line.slice(0, 32_768));
+            expect(texts.join("")).toBe(`/review ${words}`);
             expect(aboutLines(logSpy)).toEqual([said]);
         });
 
@@ -3261,7 +3273,7 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             expect(list).toHaveBeenCalledTimes(2);
             expect(capturedMessages(fake)).toEqual([
-                { id: "native-command", role: "user", text: "/git/release v2" },
+                { id: "native-command", role: "user", text: "/git/release v2", words_at: 13 },
                 { id: "native-plain", role: "user", text: body },
             ]);
         });
@@ -3269,7 +3281,7 @@ describe("eidnara hook", () => {
         it.each([
             ["omits the command", 1, async () => ({ data: [{ name: "other" }] })],
             ["fails", 2, () => Promise.reject(new Error("the server is starting"))],
-        ])("offers the line, and no body, for a stored mark where the listing %s", async (_, asked, first) => {
+        ])("offers the words behind the name, and no body, for a stored mark where the listing %s", async (_, asked, first) => {
             useTempDataHome("capture-command-unknown-");
             const body = "Cut the release branch from main on Tuesday.";
             const info = { role: "user", sessionID: SESSION, time: { created: Date.now() } };
@@ -3301,7 +3313,7 @@ describe("eidnara hook", () => {
             expect(list).toHaveBeenCalledTimes(asked);
             const offered = capturedMessages(fake);
             expect(offered).toEqual([
-                { id: "native-command", role: "user", text: "/release v2" },
+                { id: "native-command", role: "user", text: "v2" },
                 { id: "native-plain", role: "user", text: "Plain." },
             ]);
         });
@@ -3408,7 +3420,7 @@ describe("eidnara hook", () => {
                 2,
                 ["native-command", "native-plain", "elsewhere-m", commentOf("native-command")],
             ],
-        ])("offers each stored command's line at once and its comment where the listing answers at the next checkpoint, each once, and %s", async (name, transcript, whole, offered) => {
+        ])("offers each stored command's words at once and its comment where the listing answers at the next checkpoint, each once, and %s", async (name, transcript, whole, offered) => {
             useTempDataHome("capture-command-late-listing-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
@@ -3480,15 +3492,16 @@ describe("eidnara hook", () => {
 
         it.each([
             16_385, 65_537, 70_000,
-        ])("cuts a stored command's line of %d bytes by its own offsets", async (length) => {
+        ])("cuts a stored command's %d bytes of words by their own offsets", async (length) => {
             useTempDataHome("capture-command-long-words-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
             }));
-            const line = `/release ${"Always tag. ".repeat(6_000)}`
+            const words = "Always tag. "
+                .repeat(6_000)
                 .slice(0, length - 1)
                 .concat("!");
-            const transcript = [commandMessage("native-command", line)];
+            const transcript = [commandMessage("native-command", `/release ${words}`)];
             const { hook, client } = createCaptureHook(fake, transcript);
             listing(client, 0);
             await hook.event(idleOf(SESSION));
@@ -3498,30 +3511,31 @@ describe("eidnara hook", () => {
                 { length: Math.ceil(length / 16_384) },
                 (_, at) => at * 16_384,
             );
-            expect(capturedMessages(fake)).toEqual(
+            const offered = capturedMessages(fake).map(({ lead: _, tail: __, ...part }) => part);
+            expect(offered).toEqual(
                 starts.map((start) => ({
                     id: `${source}:${start}`,
                     role: "user",
-                    text: line.slice(start, start + 16_384),
+                    text: `${start === 0 ? "/release " : ""}${words.slice(start, start + 16_384)}`,
+                    ...(start === 0 ? { words_at: 9 } : {}),
                 })),
             );
         });
 
-        it("offers the line of a command that no listing names any more, once, with no notice", async () => {
+        it("offers the words behind a command that no listing names any more, once, with no notice", async () => {
             useTempDataHome("capture-command-unlisted-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
             }));
-            const line = "/ship Never push on a Friday.";
+            const RULE = "Never push on a Friday.";
             const bare = commandMessage("native-bare", "/ship");
-            const transcript = [commandMessage("native-command", line), bare];
+            const transcript = [commandMessage("native-command", `/ship ${RULE}`), bare];
             const { hook, client } = createCaptureHook(fake, transcript);
             listing(client, 0, ["other"]);
             for (const _checkpoint of [1, 2]) await hook.event(idleOf(SESSION));
             await hook.memoryCaptureDrain.settle();
             expect(capturedMessages(fake)).toEqual([
-                { id: "native-command", role: "user", text: line },
-                { id: "native-bare", role: "user", text: "/ship" },
+                { id: "native-command", role: "user", text: RULE },
             ]);
             expect(client.tui.showToast).not.toHaveBeenCalled();
         });
@@ -7169,7 +7183,7 @@ describe("eidnara hook", () => {
                 offers();
                 serve();
                 await hook.checkpointWaitingSessions();
-                expect(offers()).toEqual([[RULES[0], "/release v2"]] as string[][]);
+                expect(offers()).toEqual([[RULES[0], "v2"]] as string[][]);
                 Object.assign(client, {
                     command: { list: async () => ({ data: [{ name: "release" }] }) },
                 });
