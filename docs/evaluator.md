@@ -5280,9 +5280,13 @@ It scores each run by itself with the scoring step above and writes two tables. 
 gives each bound the word of each run and the one that the runs prove together: `met`,
 `not_met` or `cannot_tell` only where each says so, and `not_measured` else. The second
 gives each arm's figures in each run and how far they lie apart, its right answers among
-them, and in how many tasks the two answers differ in their words. It repeats no answer. It
-refuses runs whose `build`, `fixed`, harnesses, workflows or cells differ. The verdicts in
-a run's own report are of that run alone.
+them, and in how many tasks the two answers differ in their words, since an arm that is
+right on another task in each run has as many right. A figure that a run knows as a range
+or as a least alone, as a bound on it is judged, stands so, and an arm with no record in a
+run is named. It repeats no answer. It refuses runs whose `build`, `binaries`, `fixed`,
+harnesses, workflows or cells differ, one run given twice, and runs of which none was lived
+in one of the two orders. It prints how each run ended and leaves it to its reader what an
+end that is not `whole` takes from it. The verdicts in a run's own report are of that run alone.
 
 ### A harness as a file
 

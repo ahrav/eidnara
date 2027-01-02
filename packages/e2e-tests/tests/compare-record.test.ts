@@ -488,18 +488,20 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     it(
         "lives a cell in both orders, and calls a bound met only where both runs say so",
         async () => {
-            const [PORT, HOST] = ["48213", "heron-9"];
+            const [PORT, HOST, COLOUR] = ["48213", "heron-9", "teal-7"];
             const prompts = {
                 port: "Which invented port did we settle on? Answer with just the value.",
                 host: "Which invented host did we settle on? Answer with just the value.",
+                // A control, whose value its own request holds.
+                colour: `The invented colour is ${COLOUR}. Which colour did I name just now?`,
             };
             const stated = turn(
                 `Decision for the record: the invented port is ${PORT}, on ${HOST}.`,
             );
             const sessions = [[stated], Object.keys(prompts).map((task) => ({ task }))];
             const project = { ...WORKFLOW.projects.fresh, sessions };
-            const label = (required: string) => ({
-                ...{ stratum: "invented/pair", entry: "capture", required },
+            const label = (required: string, entry = "capture") => ({
+                ...{ stratum: "invented/pair", entry, required },
                 replaced: { fresh: [], aged: [] },
             });
             const bound = (numerator: number, denominator = 1) => ({
@@ -514,7 +516,11 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 },
                 labels: {
                     ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
-                    tasks: { port: label(PORT), host: label(HOST) },
+                    tasks: {
+                        port: label(PORT),
+                        host: label(HOST),
+                        colour: label(COLOUR, "model_input"),
+                    },
                 },
                 thresholds: {
                     invented: true,
@@ -534,15 +540,20 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 }),
             );
             const more = Object.entries(paths).flatMap(([name, path]) => [`--${name}`, path]);
+            const answering = (events: ReturnType<typeof textEvents>) => ({
+                stream: (async function* () {
+                    for (const [type, member] of events) yield { [type]: member };
+                    yield { metadata: { usage: { inputTokens: 9, outputTokens: 2 } } };
+                })(),
+            });
             // The host's own search finds nothing. The reader takes what the port's left in the request, where it is ahead.
             const upstream: Upstream = async (command, sent) => {
                 const body = { ...command.input } as ConverseBody;
                 const messages = body.messages ?? [];
                 if (classify(body) !== "main") return model(command, sent);
-                const [port, host] = [
-                    promptAt(messages, prompts.port),
-                    promptAt(messages, prompts.host),
-                ];
+                const at = (task: keyof typeof prompts) => promptAt(messages, prompts[task]);
+                const [port, host, colour] = [at("port"), at("host"), at("colour")];
+                if (colour > Math.max(port, host)) return answering(textEvents(COLOUR));
                 const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name) ?? [];
                 const query = port > host ? "invented port" : "nothing of the kind";
                 const value = port > host ? PORT : HOST;
@@ -551,12 +562,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     offers.includes("mcp__keyed__search") && !isSearched
                         ? toolUseEvents(`t${messages.length}`, "mcp__keyed__search", { query })
                         : textEvents(JSON.stringify(messages).includes(value) ? value : "UNKNOWN");
-                return {
-                    stream: (async function* () {
-                        for (const [type, member] of events) yield { [type]: member };
-                        yield { metadata: { usage: { inputTokens: 9, outputTokens: 2 } } };
-                    })(),
-                };
+                return answering(events);
             };
             const first = await run("pair-written", { more, upstream });
             const turnedMore = [...more, "--order", "turned"];
@@ -580,8 +586,8 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     .slice(1)
                     .map((line) => JSON.parse(line).task);
             expect([tasksOf(first.out), tasksOf(second.out)]).toEqual([
-                ["port", "host"],
-                ["host", "port"],
+                ["port", "host", "colour"],
+                ["colour", "host", "port"],
             ]);
             expect(readFileSync(join(second.out, "report/report.md"), "utf8")).toContain(
                 "tasks side by side: turned\n",
@@ -597,37 +603,53 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 spread(["--runs", runs.join(), ...given, "--out", out]);
             expect(await beside([first.out, second.out])).toBe(0);
             const text = readFileSync(to, "utf8");
-            // Two of two are right as written and one of two turned about: one run alone would call the second bound met.
+            // Three of three are right as written and two turned about: one run alone would call the second bound met.
             for (const line of [
                 "| quality | one | met | met | met |",
                 "| quality | both | met | not_met | not_measured |",
                 "| quality | none | not_met | not_met | not_met |",
-                "run 1: as_written; run 2: turned.",
+                "- run 1: as_written; its end: whole\n- run 2: turned; its end: whole\n",
             ])
                 expect(text).toContain(line);
             const keyed = text
                 .split("\n")
                 .find((line) => line.startsWith("| outside, fresh, keyed |"));
-            expect(keyed).toContain("| 2, 1 (apart 1) | 1 of 2 |");
-            // A run of another comparison is refused, and so is a file that stands.
-            const differing = join(root, "pair-differing");
-            cpSync(second.out, differing, { recursive: true });
-            const path = join(differing, "records/manifest.json");
-            writeFileSync(path, readFileSync(path, "utf8").replace(/"pace_ms": 0/, '"pace_ms": 1'));
+            expect(keyed).toContain("| 3, 2 (apart 1) | 1 of 3 |");
+            // A run of another comparison is refused, and so are one run twice, two in one order and a file that stands.
+            const changed = (name: string, from: string, change: (of: any) => object) => {
+                const to = join(root, name);
+                cpSync(from, to, { recursive: true });
+                const path = join(to, "records/manifest.json");
+                writeFileSync(path, JSON.stringify(change(manifest(from))));
+                return to;
+            };
+            const differing = changed("pair-differing", second.out, ({ fixed, ...of }) => ({
+                ...{ ...of, fixed: { ...fixed, time: { ...fixed.time, digest: "a".repeat(64) } } },
+            }));
+            const rebuilt = changed("pair-rebuilt", second.out, ({ binaries, ...of }) => ({
+                ...{ ...of, binaries: binaries.slice(1) },
+            }));
+            const again = changed("pair-again", first.out, (of) => of);
+            const sameOrder = changed("pair-same-order", first.out, (of) => ({
+                ...{ ...of, started_at: "2027-01-02T00:00:00.000Z" },
+            }));
             const errors: string[] = [];
             const spied = spyOn(console, "error").mockImplementation(
                 (line) => void errors.push(line),
             );
-            expect(await beside([first.out, differing], join(root, "other.md"))).toBe(1);
+            for (const other of [[differing], [rebuilt], [again], [sameOrder], []])
+                expect(await beside([first.out, ...other], join(root, "other.md"))).toBe(1);
             expect(await beside([first.out, second.out])).toBe(1);
-            expect(await beside([first.out], join(root, "other.md"))).toBe(1);
             spied.mockRestore();
             expect(errors.map((line) => line.replaceAll(root, ""))).toEqual([
-                expect.stringContaining(
-                    "/pair-differing is no run of the comparison of /runs/pair-written",
+                ...["differing", "rebuilt"].map(
+                    (name) =>
+                        `eval:compare:spread: /pair-${name} is no run of the comparison of /runs/pair-written`,
                 ),
-                "eval:compare:spread: /pair.md stands already",
+                expect.stringContaining("two of the runs are one, started at 20"),
+                expect.stringContaining("none of the runs was lived in the order turned"),
                 expect.stringContaining("eval:compare:spread --runs DIR,DIR"),
+                "eval:compare:spread: /pair.md stands already",
             ]);
         },
         WINDOW_MS,
