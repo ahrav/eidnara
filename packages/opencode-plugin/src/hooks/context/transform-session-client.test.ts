@@ -4321,6 +4321,31 @@ describe("a request that the daemon does not answer", () => {
         });
     });
 
+    // Rejects a wait that told of no answer and hides the start that its last call met, though a route stands.
+    it("says that the daemon is starting where the wait ends at that", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+            const { send, looks } = lone(longHost(11), wait, true);
+            looks.push(lost, (body) => {
+                advance(40);
+                return starts(body);
+            });
+            const said = { kind: "declined", servedLastApplied: false, isNotUp: true } as const;
+            expect(await send()).toEqual(said);
+        });
+    });
+
+    // Rejects a wait for a daemon that answers, and refuses this one call.
+    it("lets a request that is too long go out at once where the daemon refuses it", async () => {
+        const { send, told, looks, passes, asked } = lone(longHost(11), NOW, true);
+        looks.push(page);
+        passes.push(() => {
+            throw new HostCallError("terminal", "no", "internal_error");
+        });
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect([asked(), told]).toEqual([["transform.boundary", "transform"], []]);
+    });
+
     // Rejects a wait that the failed look at what was served last takes away from a request that is too long.
     it("waits for a daemon on its way up also where what was served last cannot be looked at", async () => {
         const host = longHost(11);

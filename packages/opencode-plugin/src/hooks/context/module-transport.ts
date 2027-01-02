@@ -740,6 +740,9 @@ export function answersLater(error: unknown): Later | undefined {
 /**
  * What a pass can have met of the daemon. Of all that it saw the first one here is the reason that it ended for. The word to
  * the user, whether the last output keeps the project's memory and whether the request waits are read from that alone.
+ *
+ * What stays until somebody acts comes first, since no wait mends it and nothing seen beside it takes it back. What became
+ * of the call comes ahead of what a moment can change, since it says more than that nobody took one.
  */
 const MET = [
     // What stays until somebody acts: the start was refused for good, or there is no place.
