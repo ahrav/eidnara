@@ -108,6 +108,37 @@ describe("daemon transport teardown on instance disposal", () => {
         }
     });
 
+    test("`opencode run` ends three seconds behind the start of its end though a connection does not close, and a server waits for that", async () => {
+        const closed = Promise.withResolvers<void>();
+        const closeSpy = spyOn(owner, "closeProcessHostClients").mockReturnValue(closed.promise);
+        const { argv } = process;
+        try {
+            let isServerOver = false;
+            const disposeOf = async (word: string) => {
+                const server = await freshPluginServer();
+                const hooks = await server({ directory, client: fakeClient() });
+                process.argv = ["bun", "/$bunfs/root/opencode", word];
+                return disposeInstance(hooks, directory);
+            };
+            const served = (async () => disposeOf("serve"))().then(() => {
+                isServerOver = true;
+            });
+            for (let turn = 0; turn < 100 && closeSpy.mock.calls.length === 0; turn++)
+                await Bun.sleep(5);
+            const began = performance.now();
+            await disposeOf("run");
+            expect(performance.now() - began).toBeWithin(2_500, 4_500);
+            expect(closeSpy).toHaveBeenCalledTimes(2);
+            expect(isServerOver).toBe(false);
+            closed.resolve();
+            await served;
+        } finally {
+            closed.resolve();
+            process.argv = argv;
+            closeSpy.mockRestore();
+        }
+    }, 10_000);
+
     test("an answered route brings what a checkpoint could not hand to a late daemon", async () => {
         const offered: unknown[] = [];
         let isUp = false;

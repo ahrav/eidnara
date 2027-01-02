@@ -1,8 +1,8 @@
 /**
  * The sessions of OpenCode whose last words the daemon had not confirmed when OpenCode ended. Each is noted in a small file
- * under Eidnara's data directory: its id, the root of its project, the store and the person that its route names, and the
- * time. The file holds none of the session's text, which OpenCode's own database has. The next opening of the project
- * offers the session to memory capture again, and the note goes once the daemon has taken that.
+ * under Eidnara's data directory: its id, its folder, the store and the person that it was offered to, and the time. The
+ * file holds none of the session's text, which OpenCode's own database has. The next session that is opened in that folder
+ * has memory capture offer it again, as going on in it would. The note goes once the daemon has taken the session.
  */
 
 import { createHash } from "node:crypto";
@@ -17,30 +17,41 @@ import { readRegularFileSync } from "./regular-file";
 import { physical } from "./session-deletions";
 
 const MAX_NOTE_BYTES = 64 * 1024;
+/** Another file in the directory is none of these: it can be a note that another process is writing. */
+const NOTE_NAME = /^[0-9a-f]{64}\.json$/;
 
-/** Where a session is offered: to another project, another store or under another name it never goes by a note. */
-export interface OfferedTo {
-    projectRoot: string;
+/** From where a session is offered. By a note it goes to no other store and to no other person. */
+export interface OfferedFrom {
+    folder: string;
     store: string | undefined;
     person: string | undefined;
 }
 
 const notesDirectory = () => join(getEidnaraStorageDir(), "unconfirmed");
-const noteOf = (sessionId: string) =>
-    join(notesDirectory(), `${createHash("sha256").update(sessionId).digest("hex")}.json`);
-const placeOf = ({ projectRoot, store, person }: OfferedTo) =>
-    JSON.stringify([physical(projectRoot), store ?? null, person ?? null]);
+const nameOf = (sessionId: string) =>
+    `${createHash("sha256").update(sessionId).digest("hex")}.json`;
+const placeOf = ({ folder, store, person }: OfferedFrom) =>
+    JSON.stringify([physical(folder), store ?? null, person ?? null]);
 
 /** Whether the session is noted now. */
-export function noteUnconfirmed(sessionId: string, to: OfferedTo): boolean {
+export function noteUnconfirmed(sessionId: string, from: OfferedFrom): boolean {
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
-        const note = { sessionId, place: placeOf(to), notedAt: Date.now() };
-        writeFileAtomicSync(noteOf(sessionId), JSON.stringify(note));
+        const note = { sessionId, place: placeOf(from), notedAt: Date.now() };
+        writeFileAtomicSync(join(notesDirectory(), nameOf(sessionId)), JSON.stringify(note));
         return true;
     } catch (error) {
         log.warn("a session that the daemon has not confirmed cannot be noted:", error);
         return false;
+    }
+}
+
+/** For a session that needs no offer by a note any more. */
+export function dropUnconfirmed(sessionId: string): void {
+    try {
+        rmSync(join(notesDirectory(), nameOf(sessionId)), { force: true });
+    } catch (error) {
+        log.warn("the note of an unconfirmed session cannot be removed:", error);
     }
 }
 
@@ -53,38 +64,27 @@ function readNote(text: string): Record<string, unknown> {
     }
 }
 
-export function dropUnconfirmed(sessionId: string): void {
-    try {
-        rmSync(noteOf(sessionId), { force: true });
-    } catch (error) {
-        log.warn("the note of a session that the daemon has confirmed cannot be removed:", error);
-    }
-}
-
-/** The sessions noted for that place. A note that is older than what capture takes goes unread, and so does a damaged one. */
-export function unconfirmedSessions(to: OfferedTo): string[] {
+/** The sessions noted from there. This removes each note behind the age that capture takes, and each damaged one. */
+export function unconfirmedSessions(from: OfferedFrom): string[] {
     let names: string[];
     try {
-        names = readdirSync(notesDirectory());
+        names = readdirSync(notesDirectory()).filter((name) => NOTE_NAME.test(name));
     } catch {
         return [];
     }
-    const place = placeOf(to);
-    // Another name is that of a note which another process is writing.
-    return names
-        .filter((name) => name.endsWith(".json"))
-        .flatMap((name) => {
-            const file = join(notesDirectory(), name);
-            try {
-                const text = readRegularFileSync(file, MAX_NOTE_BYTES);
-                const { sessionId, place: noted, notedAt } = readNote(text);
-                const isNote = typeof sessionId === "string" && noteOf(sessionId) === file;
-                if (isNote && Date.now() - Number(notedAt) <= CAPTURE_MAX_AGE_MS)
-                    return noted === place ? [sessionId] : [];
-                rmSync(file, { force: true });
-            } catch {
-                // A file that cannot be read or removed now is passed over.
-            }
-            return [];
-        });
+    const place = placeOf(from);
+    return names.flatMap((name) => {
+        const file = join(notesDirectory(), name);
+        try {
+            const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
+            const { sessionId, place: noted, notedAt } = readNote(text);
+            const isNote = typeof sessionId === "string" && nameOf(sessionId) === name;
+            const ageMs = typeof notedAt === "number" ? Math.abs(Date.now() - notedAt) : Infinity;
+            if (isNote && ageMs <= CAPTURE_MAX_AGE_MS) return noted === place ? [sessionId] : [];
+            rmSync(file, { force: true });
+        } catch {
+            // A file that cannot be read or removed now is passed over.
+        }
+        return [];
+    });
 }

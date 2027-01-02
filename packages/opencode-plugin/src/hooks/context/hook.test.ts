@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "
 import { createHash } from "node:crypto";
 import {
     chmodSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -6820,7 +6821,12 @@ describe("eidnara hook", () => {
             const TUI = ["bun", "/$bunfs/root/src/cli/tui/worker.js"];
             const ANSWER = "The export fails on rows with a null owner.";
             const LEFT =
-                "[eidnara] Eidnara's daemon had not confirmed this session when OpenCode closed, so the agent's last answer may not be read for memory. It is offered again when OpenCode is next opened in this project within 48 hours.";
+                "[eidnara] Eidnara's daemon had not confirmed this session when OpenCode closed, so the agent's last answer may not be read for memory. OpenCode offers it again once it is used in this folder within 48 hours.";
+            const THE_ANSWER = { id: "native-answer", role: "assistant", text: ANSWER } as const;
+            const stored = (id = "native-answer") =>
+                assistantMessage(id, [{ type: "text", text: ANSWER }]) as { info: object };
+            const taken = () => ({ state: "accepted" });
+            const off = () => ({ state: "disabled" });
             /** A written request that the daemon leaves unanswered: the transport rejects it once its signal aborts. */
             const silent = ({ signal }: RecordedCall) => {
                 const { promise, reject } = Promise.withResolvers<unknown>();
@@ -6836,144 +6842,319 @@ describe("eidnara hook", () => {
                 });
             };
 
+            let error: ReturnType<typeof spyOn>;
+            const errors = () => error.mock.calls.flat();
+            beforeEach(() => {
+                error = spyOn(console, "error").mockImplementation(() => undefined);
+            });
+            afterEach(() => error.mockRestore());
+
+            /** What the notes of unconfirmed sessions hold, whole. */
+            function notes(): Array<Record<string, unknown>> {
+                const directory = join(getEidnaraStorageDir(), "unconfirmed");
+                if (!existsSync(directory)) return [];
+                return readdirSync(directory).map((name) =>
+                    JSON.parse(readFileSync(join(directory, name), "utf8")),
+                );
+            }
+
             /** A hook whose store holds the answer of the turn; the daemon gives each checkpoint `answer`. */
-            function answeredHook(answer: (call: RecordedCall) => unknown, processArgv = RUN) {
+            function answeredHook(
+                answer: (call: RecordedCall) => unknown,
+                processArgv = RUN,
+                more: Parameters<typeof createCaptureHook>[2] = {},
+            ) {
                 useTempDataHome("capture-close-turn-");
                 Object.assign(__nameWaitForTest, NAME_WAIT);
                 __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
                 const fake = createFakeModuleClient((call) =>
                     call.method === "memory.capture" ? answer(call) : { state: "ready" },
                 );
-                const stored = [
-                    assistantMessage("native-answer", [{ type: "text", text: ANSWER }]),
-                ];
-                return { fake, ...createCaptureHook(fake, stored, { processArgv }) };
+                return { fake, ...createCaptureHook(fake, [stored()], { processArgv, ...more }) };
             }
 
-            it("hands in the answer, though its checkpoint has not read the session yet", async () => {
-                const { fake, hook, client } = answeredHook(() => ({ state: "accepted" }));
+            it("hands in the answer ahead of its end, though its checkpoint has not read the session yet", async () => {
+                const { fake, hook, client } = answeredHook(taken);
                 const read = Promise.withResolvers<void>();
                 const { messages } = client.session;
                 client.session.messages = mock(async (...asked: never[]) => {
                     await read.promise;
                     return (messages as (...asked: never[]) => unknown)(...asked);
                 }) as never;
-                // OpenCode ends the instance beside the event, and does not wait for what that begins.
-                const idle = hook.event(idleOf(SESSION));
-                const closing = hook.closeMemoryCapture();
+                // OpenCode ends the instance beside the event, and does not wait for what that begins. Some hosts name the
+                // session in the event's `info` alone.
+                const { event } = idleOf(SESSION);
+                const idle = hook.event({
+                    event: { ...event, properties: { info: { id: SESSION } } },
+                });
+                let atTheEnd: CaptureMessage[] | undefined;
+                const closing = hook.closeMemoryCapture().then(() => {
+                    atTheEnd = capturedMessages(fake);
+                });
                 await Bun.sleep(5);
-                expect(fake.calls).toEqual([]);
+                expect(atTheEnd).toBeUndefined();
+                // A turn of another session that ends behind the start of the close is left to the next opening.
+                await hook.event(idleOf("ses_late"));
                 read.resolve();
-                await Promise.all([idle, closing]);
-                expect(capturedMessages(fake)).toEqual([
-                    { id: "native-answer", role: "assistant", text: ANSWER },
-                ]);
-                // A turn that ends behind the close hands nothing in.
-                await hook.event(idleOf(SESSION));
+                await closing;
+                expect(atTheEnd).toEqual([THE_ANSWER]);
+                await idle;
                 expect(capturedMessages(fake)).toHaveLength(1);
+                expect(notes().map(({ sessionId }) => sessionId)).toEqual(["ses_late"]);
             });
 
-            it.each<[string, (call: RecordedCall) => unknown, string[], string[]]>([
-                ["a run whose daemon gives no answer says so", silent, RUN, [LEFT]],
-                ["a run whose daemon still starts says so", starting, RUN, [LEFT]],
-                ["a run whose daemon took it says nothing", () => ({ state: "accepted" }), RUN, []],
-                [
-                    "a run whose user has capture off says nothing",
-                    () => ({ state: "disabled" }),
-                    RUN,
-                    [],
-                ],
+            it.each<[string, (call: RecordedCall) => unknown, string[], string[], number]>([
+                ["a run whose daemon gives no answer says so", silent, RUN, [LEFT], 1],
+                ["a run whose daemon still starts says so", starting, RUN, [LEFT], 1],
+                ["a run whose daemon took it says nothing", taken, RUN, [], 0],
+                // The user's own no and a file that was read too late have one answer.
+                ["a run whose daemon has capture off says nothing and notes it", off, RUN, [], 1],
                 [
                     "a run whose session is another folder's says that alone",
                     foreign,
                     RUN,
                     [`[eidnara] ${foreignSessionNotice()}`],
+                    0,
                 ],
-                ["a terminal's end says nothing over the screen", silent, TUI, []],
-            ])("%s", async (_, answer, processArgv, said) => {
-                const error = spyOn(console, "error").mockImplementation(() => undefined);
-                try {
-                    const { hook } = answeredHook(answer, processArgv);
+                ["a terminal's end says nothing over the screen and notes it", silent, TUI, [], 1],
+            ])("%s", async (_, answer, processArgv, said, noted) => {
+                const { hook } = answeredHook(answer, processArgv);
+                __closeWaitForTest.forMs = 20;
+                const idle = hook.event(idleOf(SESSION));
+                await Bun.sleep(1);
+                await hook.closeMemoryCapture();
+                await idle;
+                expect(errors()).toEqual(said);
+                expect(notes()).toHaveLength(noted);
+            });
+
+            it("notes nothing and says nothing of a subagent's session and of one with capture off", async () => {
+                const memory = { ...createDeps().config.memory, auto_capture: false };
+                for (const [info, more] of [
+                    [hostSession("ses_child", "/project", { parentID: SESSION }), {}],
+                    [hostSession("ses_child"), { memory }],
+                ] as const) {
+                    const { hook } = answeredHook(silent, RUN, more as never);
                     __closeWaitForTest.forMs = 20;
-                    const idle = hook.event(idleOf(SESSION));
-                    await Bun.sleep(1);
+                    await hook.event({
+                        event: { type: "session.created", properties: { info } },
+                    });
+                    await hook["chat.message"]({ sessionID: "ses_child" } as never, {} as never);
+                    await hook.event(idleOf("ses_child"));
                     await hook.closeMemoryCapture();
-                    await idle;
-                    expect(error.mock.calls.flat()).toEqual(said);
-                } finally {
-                    error.mockRestore();
+                    expect([errors(), notes()]).toEqual([[], []]);
                 }
             });
 
-            it("has the next opening of the project offer the session that a run left, until the daemon has taken it", async () => {
-                const error = spyOn(console, "error").mockImplementation(() => undefined);
-                const run = answeredHook(silent);
+            it.each<[string, () => unknown[], (answer: number) => unknown]>([
+                [
+                    "what was said since the read of an accepted checkpoint",
+                    () => [stored()],
+                    // The first turn's checkpoint is accepted behind the end of the second turn, whose own gets no answer.
+                    (asked) => (asked === 1 ? Bun.sleep(5).then(taken) : undefined),
+                ],
+                [
+                    "an answer that is still being written",
+                    () => [
+                        { ...stored(), info: { ...stored().info, time: { created: Date.now() } } },
+                    ],
+                    taken,
+                ],
+            ])("leaves to the next opening %s", async (_, transcript, answer) => {
+                let asked = 0;
+                const { hook, client } = answeredHook((call) => {
+                    asked += 1;
+                    return answer(asked) ?? silent(call);
+                });
+                client.session.messages = mock(async () => ({ data: transcript() })) as never;
+                const first = hook.event(idleOf(SESSION));
+                await Bun.sleep(1);
+                client.session.messages = mock(async () => ({
+                    data: [...transcript(), ...(asked === 1 ? [stored("native-newer")] : [])],
+                })) as never;
+                const second = asked === 1 ? hook.event(idleOf(SESSION)) : undefined;
+                await first;
                 __closeWaitForTest.forMs = 20;
-                const idle = run.hook.event(idleOf(SESSION));
-                await run.hook.closeMemoryCapture();
-                await idle;
-                /** Opens another session in a new process of OpenCode, and gives what capture offers as a route is answered. */
-                const nextOpening = async (answer: (call: RecordedCall) => unknown) => {
+                await hook.closeMemoryCapture();
+                await second;
+                expect(notes()).toHaveLength(1);
+            });
+
+            describe("as the next session is opened in the folder", () => {
+                const SECOND = "ses_second";
+                const PROMPT = "Keep the export's retries at three.";
+                const place = { store: "managed-default", person: "robin" };
+                const typed = () => ({
+                    info: {
+                        id: "native-user",
+                        role: "user",
+                        sessionID: SESSION,
+                        time: { created: Date.now() },
+                    },
+                    parts: [{ type: "text", text: PROMPT }],
+                });
+
+                /** A process of OpenCode whose store holds the noted session, and the calls that it made for it. */
+                function process(
+                    answer: (call: RecordedCall) => unknown,
+                    { store, person, folder = "/project" }: Record<string, string | undefined> = {},
+                ) {
                     const fake = createFakeModuleClient((call) =>
                         call.method === "memory.capture" ? answer(call) : { state: "ready" },
                     );
-                    const { hook, client } = createCaptureHook(fake, [], { processArgv: RUN });
-                    const stored = assistantMessage("native-answer", [
-                        { type: "text", text: ANSWER },
-                    ]);
-                    client.session.messages = mock(async ({ path }: { path: { id: string } }) => ({
-                        data: path.id === SESSION ? [stored] : [],
-                    })) as never;
-                    await hook.event({
-                        event: {
-                            type: "session.created",
-                            properties: { info: hostSession("ses_second") },
+                    const expected: unknown[] = [];
+                    const { call } = fake.client;
+                    Object.assign(fake.client, {
+                        store: store ?? place.store,
+                        personOf: () => ({ name: person ?? place.person }),
+                        call: (request: Parameters<typeof call>[0]) => {
+                            if (request.method === "memory.capture")
+                                expected.push(request.expectedPerson);
+                            return call(request);
                         },
                     });
-                    for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
-                    // The opening alone hands nothing in: a route that is answered shows a daemon that serves.
-                    expect(capturedMessages(fake)).toEqual([]);
-                    await hook.checkpointWaitingSessions();
-                    await hook.closeMemoryCapture();
-                    return capturedMessages(fake);
-                };
-                const answer = { id: "native-answer", role: "assistant", text: ANSWER } as const;
-                try {
-                    expect(
-                        await nextOpening(() => ({ state: "queue_full", accepted: [] })),
-                    ).toEqual([answer]);
-                    expect(await nextOpening(() => ({ state: "accepted" }))).toEqual([answer]);
-                    expect(await nextOpening(() => ({ state: "accepted" }))).toEqual([]);
-                    // A session of an earlier end is no session of this run.
-                    expect(error).toHaveBeenCalledTimes(1);
-                } finally {
-                    error.mockRestore();
+                    const made = createCaptureHook(fake, [], { processArgv: RUN });
+                    made.client.session.get = mock(
+                        async ({ path: { id } }: { path: { id: string } }) => ({
+                            data: hostSession(id, id === SESSION ? "/project" : folder),
+                        }),
+                    ) as never;
+                    made.client.session.messages = mock(
+                        async ({ path }: { path: { id: string } }) => ({
+                            data: path.id === SESSION ? [typed(), stored()] : [],
+                        }),
+                    ) as never;
+                    const open = async (id = SECOND) => {
+                        await made.hook.event({
+                            event: {
+                                type: "session.created",
+                                properties: { info: hostSession(id, folder) },
+                            },
+                        });
+                        await Bun.sleep(1);
+                    };
+                    const answerRoute = async () => {
+                        await made.hook.checkpointWaitingSessions();
+                        await Bun.sleep(5);
+                    };
+                    return { ...made, fake, expected, open, answerRoute };
                 }
+
+                /** A terminal in which the user typed, and the daemon gave no answer until it was closed. */
+                async function leftByATerminal() {
+                    const { hook, fake } = answeredHook(silent, TUI);
+                    Object.assign(fake.client, {
+                        store: place.store,
+                        personOf: () => ({ name: place.person }),
+                    });
+                    __closeWaitForTest.forMs = 20;
+                    await hook["chat.message"](
+                        { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                        {
+                            message: { id: "native-user", role: "user", sessionID: SESSION },
+                            parts: [{ type: "text", text: PROMPT }],
+                        },
+                    );
+                    await hook.closeMemoryCapture();
+                    Object.assign(__closeWaitForTest, CLOSE_WAIT);
+                }
+                const both = [{ id: "native-user", role: "user", text: PROMPT }, THE_ANSWER];
+
+                it("is offered behind an answered route, once for each opening, until the daemon has it", async () => {
+                    await leftByATerminal();
+                    expect(notes()).toEqual([
+                        {
+                            sessionId: SESSION,
+                            place: JSON.stringify(["/project", place.store, place.person]),
+                            notedAt: expect.any(Number),
+                        },
+                    ]);
+                    const full = process(() => ({ state: "queue_full", accepted: [] }));
+                    await full.open();
+                    expect(capturedMessages(full.fake)).toEqual([]);
+                    for (let n = 0; n < 3; n++) await full.answerRoute();
+                    await full.hook.closeMemoryCapture();
+                    expect(capturedMessages(full.fake)).toEqual(both);
+                    expect(full.expected).toEqual([{ name: place.person }]);
+
+                    const next = process(taken);
+                    await next.open();
+                    await next.answerRoute();
+                    expect(capturedMessages(next.fake)).toEqual(both);
+                    expect(notes()).toEqual([]);
+                    // What the queue holds is read under the name of the session that is open.
+                    const readBy = next.fake.calls
+                        .filter(({ method }) => method === "memory.capture.next")
+                        .map(({ sessionId }) => sessionId);
+                    expect(new Set(readBy)).toEqual(new Set([SECOND]));
+                    // Another end leaves a note while this process runs, and its next opening finds it.
+                    await leftByATerminal();
+                    await next.open("ses_third");
+                    await next.answerRoute();
+                    expect(notes()).toEqual([]);
+                    // A session of an earlier end is no session of this run.
+                    expect(errors()).toEqual([]);
+                });
+
+                it.each([
+                    ["in another folder", { folder: "/elsewhere" }],
+                    ["at another store", { store: "/run/other.json" }],
+                    ["under another name", { person: "sasha" }],
+                ])("is not offered %s, and stays noted", async (_, elsewhere) => {
+                    await leftByATerminal();
+                    const other = process(taken, elsewhere);
+                    await other.open();
+                    await other.answerRoute();
+                    expect(capturedMessages(other.fake)).toEqual([]);
+                    expect(notes()).toHaveLength(1);
+                });
+
+                it("goes where the daemon takes it for another folder's, of which the run that offers it says nothing", async () => {
+                    await leftByATerminal();
+                    const refused = process(foreign);
+                    await refused.open();
+                    await refused.answerRoute();
+                    await refused.hook.closeMemoryCapture();
+                    expect(refused.expected).toHaveLength(1);
+                    expect([errors(), notes()]).toEqual([[], []]);
+                });
+
+                it("is not offered while its deletion is not confirmed, and goes with a deletion that OpenCode tells", async () => {
+                    await leftByATerminal();
+                    const held = process(taken);
+                    held.fake.client.deleteSession = mock(() => Promise.reject(new Error("away")));
+                    noteDeletion(place.store, SESSION, new Set(["/project"]));
+                    await held.open();
+                    await held.answerRoute();
+                    expect(capturedMessages(held.fake)).toEqual([]);
+                    expect(notes()).toHaveLength(1);
+                    await held.hook.event({
+                        event: {
+                            type: "session.deleted",
+                            properties: { info: hostSession(SESSION) },
+                        },
+                    });
+                    expect(notes()).toEqual([]);
+                });
             });
 
             it("waits for no drain whose call stands in the start of a daemon that gives no answer", async () => {
-                let isUp = true;
-                const { fake, hook } = answeredHook((call) =>
-                    isUp ? { state: "accepted" } : silent(call),
-                );
+                const { fake, hook } = answeredHook(taken);
                 const { call } = fake.client;
+                let isAsked = false;
                 // The transport sends a call of the drain in its turn, and takes no signal for it.
-                fake.client.call = (request) =>
-                    request.method === "memory.capture.next"
-                        ? new Promise(() => {})
-                        : call(request);
+                fake.client.call = (request) => {
+                    if (request.method !== "memory.capture.next") return call(request);
+                    isAsked = true;
+                    return new Promise(() => {});
+                };
                 await hook.event(idleOf(SESSION));
-                isUp = false;
+                expect(isAsked).toBe(true);
                 __closeWaitForTest.forMs = 20;
-                const error = spyOn(console, "error").mockImplementation(() => undefined);
-                try {
-                    const idle = hook.event(idleOf("ses_second"));
-                    await hook.closeMemoryCapture();
-                    await idle;
-                } finally {
-                    error.mockRestore();
-                }
-            }, 2_000);
+                const began = performance.now();
+                await hook.closeMemoryCapture();
+                expect(performance.now() - began).toBeLessThan(1_000);
+            });
         });
 
         describe("with a prompt on its way to the daemon", () => {

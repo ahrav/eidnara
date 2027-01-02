@@ -78,12 +78,14 @@ import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
+import { openCodeCommandWord } from "./shared/opencode-command-word";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
+import { CLOSE_WAIT_MS } from "./shared/with-timeout";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
 /**
@@ -583,6 +585,9 @@ const server: Plugin = async (ctx) => {
      */
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
+            // Nothing comes behind `opencode run`, so its end waits for no connection past the time that capture has.
+            const isRun = openCodeCommandWord(process.argv.slice(2)) === "run";
+            const overdue = new Promise((resolve) => setTimeout(resolve, CLOSE_WAIT_MS).unref());
             // OpenCode deletes a session at a shell and ends at once, so this end waits for the daemon's answer. The wait
             // runs beside the capture's close, which takes most of the time that a quit has.
             const deletionsSettled = settleDeletions(moduleClient);
@@ -635,7 +640,7 @@ const server: Plugin = async (ctx) => {
             // The next instance can need the place that this process has at the daemon, so it begins behind the close,
             // which has bounds of its own and does not fail. A daemon that left a deletion unanswered can use these up
             // as well, so that close goes on by itself.
-            if (areDeletionsOver) await closed;
+            if (areDeletionsOver) await (isRun ? Promise.race([closed, overdue]) : closed);
             // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
             flushLogger();
         })();

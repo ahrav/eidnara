@@ -117,6 +117,9 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const typedSession = await h.createSession();
         await h.sendPrompt(typedSession, TYPED);
         await run(QUESTION, PIPED);
+        // The run has handed its answer in by its end, ahead of any other process that reads its session.
+        const answers = captureJobs(h.env.dataDir).filter((job) => job.role === "assistant");
+        expect(answers.filter((job) => job.session_id !== typedSession)).toHaveLength(1);
         const users = await waitFor(
             "the typed message's capture source",
             () => {

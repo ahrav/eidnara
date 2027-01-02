@@ -678,15 +678,21 @@ repository.
   that the end of a turn began, so the agent's last answer has it too. `opencode run` ends its instance with the turn,
   and nobody types in it, so its close had waited for nothing: on a new data root the first answer was lost where the
   daemon's start outlasted the turn, and the process still stood until that start was over, since a call of the queue's
-  reader stood in it.
-  Where the daemon gave no answer in the three seconds, the close now leaves that call behind, and `opencode run` ends
-  then. A session that is not confirmed by then is noted by its id, project, store and person, with none of its text, and
-  the next session that opens in the project offers it behind the first route that the daemon answers. The note goes once
-  the daemon has taken the session, or behind 48 hours. `opencode run` says so on standard error, and for a terminal the log
-  alone does. The prompt of such a run is still offered by nobody, since a script gives one as a person does. Not taken:
-  a reading by the daemon behind the last exit, which would be optional model work outside the host's own accounting,
-  deadline and cancel. So where every run of a project is shorter than a reading, what the agent said is read in the
-  first longer session, and each run pays for a call that is cut. The rest behind such a call doubles up to 128 seconds.
+  reader stood in it. Now such a run waits for nothing of the daemon's past the three seconds. A session with something
+  that is not confirmed by then is noted: its id, its folder, the store and the person, with none of its text. The note
+  is offered as if the user went on in the session, and to nobody else: in the same folder, to the same store and
+  person, behind the first route that the daemon answers to another session opened there, once for each opening, and
+  not while a deletion of it is open. What is read then is read under the name of the session that is open. The note
+  goes once the daemon has the session, and a later opening removes one that is older than 48 hours. `opencode run`
+  says so on standard error, and for a terminal the log alone does. The prompt of such a run is still offered by
+  nobody, since a script gives one as a person does. Not taken: a note with the text, which would be a new place where
+  typed text lies; and a reading by the daemon behind the last exit, which would be optional model work outside the
+  host's own accounting, deadline and cancel. So where every run of a folder is shorter than a reading, what the agent
+  said is read in a later longer one, and a run can pay for a call that its end cuts. The rest behind such a call
+  doubles up to 128 seconds. Evidence: the tests under "behind a turn that has just ended, as at the end of
+  `opencode run`" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and runs of `opencode run` 1.19.6 on 2
+  January 2027 with the launcher or the daemon held: 3.05 to 3.08 seconds from the answer to the end, in the place of
+  up to 21.7.
 - Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
   and in the source of 1.19.6; a run of `opencode serve` 1.19.6 on 23 December 2026, in which a plugin heard its
   `dispose` hook at a reload, no hook at a SIGTERM, and the disposal event at neither; the tests under
@@ -1707,7 +1713,8 @@ repository.
   nothing holds its process, and a start of the daemon held it for up to its minute. So at a quit the plugin takes that
   hold off, and a launcher that never comes back ends itself (D105). It cuts the connections to the daemon that have not
   closed by then. What can still hold the process is the plugin's own work on the launcher: its first copy, which it
-  writes to the disk itself, and the check of the copy ahead of the first start of each process. No client hands the rest in by itself later: by the README it is read only if the session is opened again. The
+  writes to the disk itself, and the check of the copy ahead of the first start of each process. No other session of
+  Pi's hands the rest in later: by the README it is read only if the session is opened again. The
   other ends of a session, as `/reload` and `/new`, have the three seconds more in such a start.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request

@@ -1,5 +1,7 @@
 /** Limits OpenCode SDK reads so a slow host cannot hold a hook open indefinitely. */
 export const HOST_SDK_READ_TIMEOUT_MS = 2_000;
+/** How long the end of an OpenCode instance gives the daemon to take what was said last. */
+export const CLOSE_WAIT_MS = 3_000;
 
 /** The wrapped promise did not settle within the deadline; its underlying operation may still complete. */
 export class TimeoutError extends Error {

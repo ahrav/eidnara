@@ -2091,6 +2091,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         /** Ends a call that waits in the client, and the wait for the answer of one that was sent. */
         signal?: AbortSignal;
         offer?: CaptureOffer;
+        /** The one person over whose route the messages may go. */
+        expectedPerson?: { name: string | undefined };
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
@@ -2124,6 +2126,7 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                         messages: batch,
                     },
                     ...(signal ? { signal } : {}),
+                    ...(input.expectedPerson ? { expectedPerson: input.expectedPerson } : {}),
                 });
             } catch (error) {
                 // The client throws the signal's own reason only for a call it has not sent.

@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEidnaraStorageDir } from "./data-path";
 import { dropUnconfirmed, noteUnconfirmed, unconfirmedSessions } from "./unconfirmed-sessions";
 
-const HERE = { projectRoot: "/project", store: "managed-default", person: undefined };
+const HERE = { folder: "/project", store: "managed-default", person: undefined };
 
 describe("the notes of sessions that the daemon has not confirmed", () => {
     const before = process.env.XDG_DATA_HOME;
@@ -24,13 +33,13 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
         rmSync(home, { recursive: true, force: true });
     });
 
-    it("gives a session to its own project, store and person alone, until it is dropped", () => {
+    it("gives a session to its own folder, store and person alone, until it is dropped", () => {
         expect(unconfirmedSessions(HERE)).toEqual([]);
         expect(noteUnconfirmed("ses_a", HERE)).toBe(true);
         expect(noteUnconfirmed("ses_a", HERE)).toBe(true);
         expect(unconfirmedSessions(HERE)).toEqual(["ses_a"]);
         for (const other of [
-            { ...HERE, projectRoot: "/other" },
+            { ...HERE, folder: "/other" },
             { ...HERE, store: "/run/other.json" },
             { ...HERE, person: "robin" },
         ])
@@ -41,18 +50,43 @@ describe("the notes of sessions that the daemon has not confirmed", () => {
         expect(files()).toEqual([]);
     });
 
-    it("removes a note behind 48 hours and a damaged one, and leaves one that is being written", () => {
-        for (const id of ["ses_old", "ses_young", "ses_bad"]) noteUnconfirmed(id, HERE);
+    it("removes a note behind 48 hours, one of no time and a damaged one, and leaves what is none of its own", () => {
+        const aged = (ms: number) => (note: object) =>
+            JSON.stringify({ ...note, notedAt: Date.now() + ms });
         const hours = 60 * 60 * 1_000;
-        for (const name of files()) {
-            const file = join(notes(), name);
-            const note = JSON.parse(readFileSync(file, "utf8")) as { sessionId: string };
-            const age = note.sessionId === "ses_old" ? 48 * hours + 1_000 : 47 * hours;
-            const aged = JSON.stringify({ ...note, notedAt: Date.now() - age });
-            writeFileSync(file, note.sessionId === "ses_bad" ? "{" : aged);
+        const cases: Record<string, (note: object) => string> = {
+            ses_young: aged(-47 * hours),
+            // The clock was set back since.
+            ses_ahead: aged(5_000),
+            ses_old: aged(-48 * hours - 1_000),
+            ses_far_ahead: aged(49 * hours),
+            ses_no_time: (note) => JSON.stringify({ ...note, notedAt: "soon" }),
+            ses_damaged: () => "{",
+        };
+        for (const [id, written] of Object.entries(cases)) {
+            const before = new Set(existsSync(notes()) ? files() : []);
+            noteUnconfirmed(id, HERE);
+            const name = files().find((one) => !before.has(one)) as string;
+            const note = JSON.parse(readFileSync(join(notes(), name), "utf8"));
+            writeFileSync(join(notes(), name), written(note));
         }
-        writeFileSync(join(notes(), "being-written.json.1.tmp"), "{");
-        expect(unconfirmedSessions(HERE)).toEqual(["ses_young"]);
-        expect(files()).toHaveLength(2);
+        const others = ["being-written.json.1.tmp", "settings.json"];
+        for (const name of others) writeFileSync(join(notes(), name), "{");
+        // A link of a note's name is none.
+        const outside = join(home, "outside.json");
+        writeFileSync(outside, "{}");
+        const link = `${"a".repeat(64)}.json`;
+        symlinkSync(outside, join(notes(), link));
+        expect(unconfirmedSessions(HERE).sort()).toEqual(["ses_ahead", "ses_young"]);
+        expect(files()).toHaveLength(2 + others.length + 1);
+        expect(files()).toEqual(expect.arrayContaining([...others, link]));
+        expect(readFileSync(outside, "utf8")).toBe("{}");
+    });
+
+    it("says that a session could not be noted", () => {
+        mkdirSync(getEidnaraStorageDir(), { recursive: true });
+        writeFileSync(notes(), "");
+        expect(noteUnconfirmed("ses_a", HERE)).toBe(false);
+        expect(unconfirmedSessions(HERE)).toEqual([]);
     });
 });
