@@ -3413,30 +3413,35 @@ for a memory or note write that a call of the answer makes and that Section 7.21
 is shown `[answer withheld; bytes=N]` in the place of the answer's texts where it holds any, `TC: <tool>` for each of
 its calls, and nothing of its reasoning or its media, and source capture publishes no unit of it. A later message that
 is not itself withheld is kept as any message is, but for a line of a transient result that it repeats. Such a line is
-taken without the white space at its ends and counts where it then has 24 bytes or more. Where a text or the reasoning of
-the model, a string value or the name of a member in the arguments of a call, the name of a file that the model sends, or
-the result of a tool that is not transient contains it byte for byte, also within a longer line, and the transient result
-stands ahead of that block in the window, the daemon writes `[line withheld]` in the place of the line in the session's
-stored history and in what the History Summarizer is shown, and keeps the words around it. A member of a
-JSON value with such a name is left out. Of the block the daemon stores a digest of what is left there, and of each line
-where it stood: in which text, how many bytes stand ahead of it and how many it has, with the block id of the newest result
-that holds it and the names of the tools of all. It stores no digest of the line or of the block as it came. This
-holds for the stored history and the History Summarizer alone: a captured source, the queue of memory capture and the
-record of a failed command hold such a line as it came. The line is kept in a text under the role `user` with what is
-attached to it, in a command that the user ran and its output, and in the result of a tool named `question` that is not
-itself withheld. A repeat in any other form is kept as any text is, such as
-one in other words, in part or broken over two lines, and so is one that first reaches the daemon in a window that no
-longer holds the result. The messages of the window that the daemon answers a pass with hold the line as it came. A
-block that a pass has stored as one that repeats a line does not get the line back at a later pass, whatever the list names
-then and whether or not the window still holds the result: the daemon takes out what stands at the stored places, and the
-words around the line stay. If the block was changed since, it finds the line again as long as the result is in the window.
-If the result has left or was cleared by then, nobody can tell where the line stands in the new text, and the daemon
-withholds each text of the block of 24 bytes or more as a whole. It stores up to 64 places of one block. Of a block with
-more it finds the lines again as long as the results are in the window, and withholds each such text as a whole behind a
-restart once they have left. A line that was cut only because the list could not be read comes back at the first pass under
-a readable list that names none of the tools of the results that hold it. What was written of it until then is not
-rewritten. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
-withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call
+taken without the white space at its ends and counts where it then has 16 bytes or more. `[line withheld]` replaces that
+line alone: words around it stay behind a restart, and so does the rest of the block, including every further place, a
+member's value and every other to-do item. Where a text or the reasoning of the model, a string value or the name of a
+member in the arguments of a call, the name of a file that the model sends, or the result of a tool that is not
+transient contains it byte for byte, also within a longer line, and the transient result stands ahead of that block in
+the window, the daemon writes `[line withheld]` in the place of the line in the session's stored history and in what the
+History Summarizer is shown. Where two members of a JSON value would have one name then, the later one has a number
+behind it. Of the block the daemon stores a digest of what is left there, and of each line where it stood: in which
+text, how many bytes stand ahead of it and how many it has, with the block id and the size of the newest result that
+holds it and the names of the tools of all. It stores no digest of the line or of the block as it came. This holds for
+the stored history and the History Summarizer alone. In three places such a line is not kept out yet: a captured source,
+the queue of memory capture and the record of a failed command hold it as it came. The line is kept in a text under the
+role `user` with what is attached to it, in a command that the user ran and its output, and in the result of a tool
+named `question` that is not itself withheld. A repeat in any other form is kept as any text is, such as one in other
+words, in part or broken over two lines, and so is one that first reaches the daemon in a window that no longer holds
+the result. The messages of the window that the daemon answers a pass with hold the line as it came. A block that a pass
+has stored as one that repeats a line does not get the line back at a later pass, whatever the list names then and
+whether or not the window still holds the result: the daemon takes out what stands at the stored places, and the words
+around the line stay. Where the result still stands there as it did, the daemon looks for its lines again instead, so
+what the harness wrote in the place of one is kept. Each place is stored, however many a block has. They count as part
+of what the identities of one run of the History Summarizer can have, 256 KiB: such a run can take fewer messages, and a
+message whose own identities pass that bound is not summarized. If the harness changed the block after the result had
+left, or had been cleared or changed, nobody can tell where the line stands in the new text. Then the daemon withholds
+each text of the block that is at least as long as the shortest line that was cut from it, also one that came beside it
+in the same gap. A shorter text cannot hold the line and stays. A line that was cut only because the list could not be
+read comes back at the first pass under a readable list that names none of the tools of the results that hold it. What
+was written of it until then is not rewritten. A block that is withheld for such a line, in part or whole, makes no
+answer behind it a transient answer and withholds no other block of its message. A memory or a note that the model
+writes by a later call is stored as the call
 gave it. An answer that first reaches the
 daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
@@ -5204,8 +5209,8 @@ list is nonempty, invalid or unreadable, or a pass of this build has withheld so
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
 the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
-newest to-do call that stands behind the last rendered segment and in no transient answer, and takes no list from a call
-that repeats a line of a transient result (section 7.9).
+newest to-do call that stands behind the last rendered segment and in no transient answer. A line
+of a transient result that an item of it repeats stands there as `[line withheld]` (section 7.9).
 
 ### 7.24 `host.projects`
 

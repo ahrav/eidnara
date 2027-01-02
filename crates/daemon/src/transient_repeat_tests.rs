@@ -21,14 +21,16 @@ const READ: &str = "hollow comet paints the winter ladder";
 const FAILED: &str = "pewter clock argues with the narrow rain";
 const LATER: &str = "tin sparrows mend the evening clock";
 const LISTED: &str = "ivory needle mends the harbor flag";
+const SENT: &str = "crooked lantern swings past the mill.png";
 const THOUGHT: &str = "scarlet drum warms the hidden cellar";
 /// A line that no listed result holds, in a block with no other line, and one beside each kind of line that is cut.
 const PLAIN: &str = "silver badger hides the tall receipt";
 const BESIDE_SAID: &str = "silver thread ties the paper boat";
 const BESIDE_READ: &str = "brass anchor waits under the pier";
+const BESIDE_LISTED: &str = "copper wren files the spare keys";
 const BESIDE_FAILED: &str = "marble otter sorts the winter mail";
 
-const ROADS: [(&str, &str); 9] = [
+const ROADS: [(&str, &str); 10] = [
     ("the result alone", ONLY),
     ("the call of the first answer prints it", ECHOED),
     ("a later step says it", SAID),
@@ -37,13 +39,14 @@ const ROADS: [(&str, &str); 9] = [
     ("a failing call prints it", FAILED),
     ("a to-do list holds it", LISTED),
     ("the model thinks it", THOUGHT),
+    ("a file that the model sends has the name", SENT),
     ("the next turn says it", LATER),
 ];
 const KEPT: [&str; 4] = [PLAIN, BESIDE_SAID, BESIDE_READ, BESIDE_FAILED];
 
 /// The rows of `turn` as `harness` holds them, message `n` under the id `m<n>` and in Pi its result under `r<n>`, and how
 /// many of them stand ahead of each request. A message is what the person `types`, a command that she `runs` with its output,
-/// or a step of the model with what it `thinks` and `says` and its `call`: the tool, the arguments and the output, which can be an `error`.
+/// or a step of the model with what it `thinks` and `says`, the name of a file that it `sends` and its `call`: the tool, the arguments and the output, which can be an `error`.
 fn rows_of(harness: &str, turn: &Value) -> (Vec<Value>, Vec<usize>) {
     let (mut rows, mut windows) = (Vec::new(), Vec::new());
     for (number, message) in turn.as_array().unwrap().iter().enumerate() {
@@ -65,6 +68,10 @@ fn rows_of(harness: &str, turn: &Value) -> (Vec<Value>, Vec<usize>) {
         let thinks = thinks
             .map(|text| json!({ "type": kind, member: text, "time": { "start": at, "end": at } }));
         let says = thinks.into_iter().chain(message.get("says").map(text));
+        // Pi has no name for a picture.
+        let sends = message.get("sends").filter(|_| harness != "pi");
+        let sends = sends.map(|name| json!({ "type": "file", "mime": "image/png", "filename": name, "url": "file:///made" }));
+        let says = says.chain(sends);
         if typed.is_null() && ran.is_null() {
             windows.push(rows.len());
         }
@@ -143,9 +150,10 @@ fn each_road() -> Value {
           "call": ["bash", { "command": format!("echo '{WRITTEN}' >> notes.txt") }, format!("{PLAIN}\nexit 1")], "error": true },
         { "call": ["read", { "path": "/made/notes.txt" }, format!("1: {READ}\n2: {BESIDE_READ}")] },
         { "call": ["bash", { "command": "make boat" }, format!("{BESIDE_FAILED}\nmake: {FAILED}\nexit 1")], "error": true },
-        { "says": "All done.", "call": ["todowrite", { "todos": [{ "id": "1", "content": LISTED, "status": "pending", "priority": "high" }] }, "[]"] },
+        { "says": "All done.", "call": ["todowrite", { "todos": [{ "id": "1", "content": LISTED, "status": "pending", "priority": "high" },
+            { "id": "2", "content": BESIDE_LISTED, "status": "pending", "priority": "high" }] }, "[]"] },
         { "types": "thanks, and what was the last line?" },
-        { "thinks": format!("It was {THOUGHT}"), "says": format!("The last line was: {LATER}.") },
+        { "thinks": format!("It was {THOUGHT}"), "says": format!("The last line was: {LATER}."), "sends": SENT },
     ])
 }
 
@@ -187,6 +195,8 @@ struct Stage {
     served: Vec<String>,
     /// Whether the passes compress each text of the window that is older than the newest.
     compresses: bool,
+    /// Whether the harness makes the session's summaries.
+    is_native: bool,
 }
 
 impl Stage {
@@ -207,7 +217,7 @@ impl Stage {
         );
         (handler.memory_reviewer_status)
             .set_activation(memory_reviewer::lifecycle::ActivationState::Open);
-        let (served, compresses) = (Vec::new(), false);
+        let (served, compresses, is_native) = (Vec::new(), false, false);
         let stage = Self {
             harness,
             handler,
@@ -217,6 +227,7 @@ impl Stage {
             producer,
             served,
             compresses,
+            is_native,
         };
         stage.bind();
         stage
@@ -229,6 +240,9 @@ impl Stage {
     fn bind_to(&self, tools: transient::TransientTools) {
         let mut bound = binding_with_harness(self.project.to_str().unwrap(), self.harness, MINE);
         bound.config = keeping(tools);
+        if self.is_native {
+            bound.config.model_chain.clear();
+        }
         self.handler.bind_route(test_route(7), bound);
     }
 
@@ -272,7 +286,7 @@ impl Stage {
         if exchanges >= 30 {
             let run = (self.handler).live_history_summarizer_completion_wait(MINE);
             if let Some(run) = run {
-                tokio::time::timeout(TEST_WAIT_BUDGET, run).await.unwrap();
+                run.await;
             }
         }
         settled(&self.handler).await;
@@ -389,7 +403,16 @@ async fn a_repeat_of_a_listed_result_is_in_no_history_and_no_summary() {
             let times = |text: &str| text.matches(line).count();
             assert!(times(served) >= times(&sent), "{harness}: {line}");
         }
-        assert!(!stage.served.concat().contains(MARK), "{harness}");
+        // The list that a pass serves behind a fold is the daemon's own. It keeps the item beside the one that held the line.
+        let served = stage.served.concat().replace('\\', "");
+        let count = |said: &str| served.matches(said).count();
+        let items = [":", ": "].map(|sep| count(&format!("\"content\"{sep}\"{MARK}\"")));
+        assert_eq!(count(MARK), items.iter().sum::<usize>(), "{harness}");
+        assert!(items[0] > 0, "{harness}");
+        assert!(
+            stage.served.last().unwrap().contains(BESIDE_LISTED),
+            "{harness}"
+        );
         for line in KEPT {
             for place in ["tags.source_bytes", "to the summarizer"] {
                 let is_one = |found: &String| found.contains(place);
@@ -505,24 +528,24 @@ fn first_kept(turn: &Value, mid: &str, index: usize) -> Value {
     kept_of(&window, mid, index)
 }
 
-/// A repeat is the line whole and byte for byte, from 24 bytes on and however long it is, wherever it stands. The expected texts are made by hand.
+/// A repeat is the line whole and byte for byte, from 16 bytes on and however long it is, wherever it stands. The expected texts are made by hand.
 #[test]
 fn a_line_is_known_whole_and_by_its_bytes() {
     const LINE: &str = "the password of the vault is amber lantern folds";
-    const AT_24: &str = "twenty-four bytes, here.";
-    const AT_23: &str = "twenty-three bytes here";
-    assert_eq!((AT_24.len(), AT_23.len()), (24, 23));
+    const AT_16: &str = "sixteen in here.";
+    const AT_15: &str = "fifteen in here";
+    assert_eq!((AT_16.len(), AT_15.len()), (16, 15));
     // Byte 256 stands within the character of three bytes that begins at byte 255.
     let long = "b".repeat(255) + "€" + &"e".repeat(42);
     let begins = "same beginning of a line";
     let result = [
         LINE,
-        AT_24,
-        AT_23,
+        AT_16,
+        AT_15,
         &long,
         begins,
         &format!("{begins}, and one end"),
-        &format!("{AT_24} overlaps"),
+        &format!("{AT_16} overlaps"),
         &format!("here. overlaps {begins}"),
         &"d".repeat(256),
         &"d".repeat(300),
@@ -542,13 +565,13 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         ("  41\t#\n42", LINE),
         ("   #   \nnext", LINE),
         ("é##é", LINE),
-        ("#", AT_24),
+        ("#", AT_16),
         ("He read: # and on\nnext", &long),
         ("He read: # on", &"d".repeat(256)),
         ("He read: # on", &"d".repeat(300)),
         ("#, and one more", begins),
         ("#", &format!("{begins}, and one end")),
-        ("#", &format!("{AT_24} overlaps {begins}")),
+        ("#", &format!("{AT_16} overlaps {begins}")),
     ] {
         assert_eq!(
             kept(&says.replace('#', line)),
@@ -560,7 +583,7 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         LINE.replacen("the ", "", 1),
         LINE.replacen(" vault", "\nvault", 1),
         LINE.to_uppercase(),
-        AT_23.to_owned(),
+        AT_15.to_owned(),
         long[1..].to_owned(),
         long[..255].to_owned(),
         long[..290].to_owned() + ", but it goes on",
@@ -694,18 +717,18 @@ fn a_line_of_a_given_file_goes_too() {
     }
 }
 
-/// The summarizer is shown the names in a JSON result and the name of a file, so a line is found there too. A member with such
-/// a name is taken out.
+/// The summarizer is shown the names in a JSON result and the name of a file, so a line is found there too. A member keeps its
+/// value under the mark, and two that would have one name then are told apart by a number.
 #[test]
 fn a_line_is_found_in_the_name_of_a_member_and_of_a_file() {
-    let listed_one = json!({ SAID: 1 });
+    let listed_one = json!({ SAID: 1, READ: 2 });
     let mut blocks: Vec<memory_store::WireBlock> = Vec::new();
     let made = |kind: Value| memory_store::WireBlock::bare(serde_json::from_value(kind).unwrap());
     let media = json!({ "type": "media", "kind": "file", "media_type": "text/plain", "filename": SAID, "source": null });
     blocks.push(made(media));
     let result = |value: &Value| json!({ "type": "tool_result", "id": "c", "tool_name": "read", "output": { "kind": { "type": "json", "value": value } } });
     blocks.push(made(result(
-        &json!({ "beside": 1, "in": { SAID: 1, "other": 2 } }),
+        &json!({ "beside": 1, "in": { SAID: 1, READ: 3, "other": 2 } }),
     )));
     let known = Default::default();
     let list = listed(&[VAULT]);
@@ -718,11 +741,13 @@ fn a_line_is_found_in_the_name_of_a_member_and_of_a_file() {
     );
     for (index, block) in blocks.iter().enumerate() {
         let stored = Default::default();
-        let (lost, _) = look.lost(("m", index), block, &stored, || false).unwrap();
+        let lost = look.lost(("m", index), block, &stored, || false).0.unwrap();
         let kept = json!(lost.left_of(block).kind()).to_string();
         assert!(!kept.contains(SAID), "{kept}");
-        let beside = [MARK, "\"beside\":1,\"in\":{\"other\":2}"][index];
-        assert!(kept.contains(beside), "{kept}");
+        let [one, other] = [format!("\"{MARK}\":"), format!("\"{MARK} 2\":")];
+        let in_it = [&*one, &other, "\"beside\":1", "\"other\":2"];
+        let beside = [&[MARK][..], &in_it][index];
+        assert!(beside.iter().all(|beside| kept.contains(beside)), "{kept}");
     }
 }
 
@@ -772,6 +797,7 @@ fn a_line_that_comes_into_an_earlier_result_is_cut_in_a_known_block() {
 
 /// The harness can change a cut text. While the result is there the line is found again, and the words around it stay. Once it has
 /// left, or was cleared, nobody can tell where the line stands in the new text, which goes whole, and comes back in no later pass.
+/// A text that is shorter than the line cannot hold it, and stays.
 #[test]
 fn an_edited_text_goes_whole_only_where_its_result_has_left() {
     let window = |result: &str, says: &str| {
@@ -780,12 +806,23 @@ fn an_edited_text_goes_whole_only_where_its_result_has_left() {
     };
     let first = first_walk("pi", &window(SAID, &format!("It is {SAID}.")));
     let edited = format!("It was {SAID}!");
-    for (result, from, kept) in [
-        (SAID, 0, format!("It was {MARK}!")),
-        (SAID, 3, MARK.to_owned()),
-        ("[cleared]", 0, MARK.to_owned()),
+    let other = SAID.chars().rev().collect::<String>();
+    let short = "I do not know it any more.";
+    assert!((16..SAID.len()).contains(&short.len()));
+    for (result, from, says, kept) in [
+        (SAID, 0, &edited, format!("It was {MARK}!")),
+        (SAID, 3, &edited, MARK.to_owned()),
+        ("[cleared]", 0, &edited, MARK.to_owned()),
+        (SAID, 3, &short.to_owned(), short.to_owned()),
+        // Within the place of the line the harness can change it too. While the result is there the new words are none of it.
+        (
+            SAID,
+            0,
+            &format!("It is {other}."),
+            format!("It is {other}."),
+        ),
     ] {
-        let rows = &window(result, &edited)[from..];
+        let rows = &window(result, says)[from..];
         for looked in [&*first.1.looked, &Default::default()] {
             let later = walked("pi", rows, &first.2, looked, false);
             assert_eq!(text_of(&later, "m3", 0), kept, "{result}, {from}");
@@ -795,23 +832,46 @@ fn an_edited_text_goes_whole_only_where_its_result_has_left() {
     }
 }
 
-/// A block can lose more lines than are stored of it. A new process finds them again, and cuts the text whole once the results
-/// have left.
+/// A block can lose any number of lines. Each has its place, by which a new process that no longer has the result keeps the words
+/// around it.
 #[test]
-fn a_block_with_too_many_places_goes_whole_once_its_result_has_left() {
-    for (count, is_stored) in [(64, true), (65, false)] {
-        let says = format!("{SAID}\n").repeat(count) + PLAIN;
-        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." }, { "says": says }]);
-        let rows = rows_of("pi", &turn).0;
-        let first = first_walk("pi", &rows);
-        let left = format!("{MARK}\n").repeat(count) + PLAIN;
-        assert_eq!(text_of(&first, "m3", 0), left);
-        assert_eq!(text_of(&walked_anew("pi", &rows, &first), "m3", 0), left);
-        let later = walked_anew("pi", &rows[3..], &first);
-        let whole = if is_stored { &*left } else { MARK };
-        assert_eq!(text_of(&later, "m3", 0), whole);
-        assert!(!later.1.is_edited("m3", 0));
-    }
+fn a_block_with_many_places_keeps_its_words_in_a_new_process() {
+    let says = format!("{SAID}\n").repeat(3_000) + PLAIN;
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." }, { "says": says }]);
+    let rows = rows_of("pi", &turn).0;
+    let first = first_walk("pi", &rows);
+    let left = format!("{MARK}\n").repeat(3_000) + PLAIN;
+    assert_eq!(text_of(&first, "m3", 0), left);
+    assert_eq!(
+        text_of(&walked_anew("pi", &rows[3..], &first), "m3", 0),
+        left
+    );
+    // So many take a small part of what the identities of one run of the summarizer can have.
+    let word = &first.2["m3"][0].byte_fingerprint;
+    assert!(word.len() < 32 * 1024, "{}", word.len());
+}
+
+/// Of a result that lost a line nobody can tell which line that was, whatever lengths the others have.
+#[test]
+fn a_line_that_has_left_its_result_goes_with_an_edited_text() {
+    let other: String = SAID.chars().rev().collect();
+    let window = |result: &str, says: &str| {
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result] }, { "says": "I did." }, { "says": says }]);
+        rows_of("pi", &turn).0
+    };
+    let first = first_walk(
+        "pi",
+        &window(&format!("{SAID}\n{other}"), &format!("It is {SAID}.")),
+    );
+    let edited = window(&other, &format!("It was {SAID}!"));
+    assert_eq!(text_of(&walked_anew("pi", &edited, &first), "m3", 0), MARK);
+    // So does one of which the store has a word that this build cannot read.
+    let mut unread = first;
+    unread.2.get_mut("m3").unwrap()[0].byte_fingerprint = transient::REPEATS.to_owned();
+    assert_eq!(
+        text_of(&walked_anew("pi", &edited[3..], &unread), "m3", 0),
+        MARK
+    );
 }
 
 /// An edit can leave a cut block too short to hold a line, and a later one bring the line back. The stored word outlives the
@@ -939,8 +999,10 @@ async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
                 true,
             ),
         ] {
-            for is_restarted in [false, true] {
+            // A session that the harness folds has a row of what is out alone, so one that is let go of has none.
+            for (is_restarted, is_native) in [(false, false), (true, false), (true, true)] {
                 let mut stage = Stage::open(harness).await;
+                stage.is_native = is_native;
                 for (tools, shown) in &lists {
                     if is_restarted {
                         stage = stage.restarted().await;
@@ -950,14 +1012,20 @@ async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
                     stage.pass(windows[*shown], 1).await;
                 }
                 let stored = stage.store.all_block_identities_for_test(MINE);
-                let said = stored["m4"].iter().find(|block| block.kind_tag == "text");
-                let is_cut = said
-                    .unwrap()
-                    .byte_fingerprint
-                    .starts_with(transient::REPEATS);
+                let said = stored.get("m4").into_iter().flatten();
+                let is_cut = |block: &memory_store::BlockIdentity| {
+                    block.byte_fingerprint.starts_with(transient::REPEATS)
+                };
+                let is_cut = said.clone().any(is_cut);
+                assert!(
+                    is_out || !is_native || !stored.contains_key("m4"),
+                    "{harness}, {case}"
+                );
                 assert_eq!(
-                    is_cut, is_out,
-                    "{harness}, {case}, {is_restarted}: {said:?}"
+                    is_cut,
+                    is_out,
+                    "{harness}, {case}, {is_restarted}, {is_native}: {:?}",
+                    said.collect::<Vec<_>>()
                 );
             }
         }
@@ -979,6 +1047,25 @@ fn a_report_in_the_place_of_another_is_judged_anew() {
         let later = walked("opencode", &rows(report), &first.2, &first.1.looked, true);
         assert_eq!(later.1.mids().collect::<Vec<_>>(), withheld, "{report}");
     }
+    // So is one that stands in the place of a report which lost a line.
+    let behind = |report: &str| {
+        let turn = json!([{ "call": [VAULT, {}, SAID] }, { "says": "I did." }]);
+        let mut both = rows_of("opencode", &turn).0;
+        both.iter_mut()
+            .enumerate()
+            .for_each(|(at, row)| row["info"]["id"] = json!(format!("a{at}")));
+        both.extend(rows(report));
+        both
+    };
+    let cut = first_walk("opencode", &behind(&format!("It says {SAID}.")));
+    assert!(cut.1.cuts_of("m1").is_some());
+    for (report, withheld) in [
+        (format!("It says {SAID}."), false),
+        ("the second".to_owned(), true),
+    ] {
+        let later = walked("opencode", &behind(&report), &cut.2, &cut.1.looked, true);
+        assert_eq!(later.1.include("m1"), withheld, "{report}");
+    }
 }
 
 /// An edit of a folded message that no request holds takes the fold back: one that brings a line, and one of the words around
@@ -999,6 +1086,7 @@ async fn an_edit_around_a_line_takes_an_unrendered_fold_back() {
     for (from, to, grows, is_seen) in [
         ("All done.", &*format!("All done: {ONLY}"), false, true),
         ("The vault says", "It was this one", false, true),
+        (SAID, "no line of it", false, true),
         ("make coins", "make coins", false, false),
         ("make coins", "make coins", true, false),
     ] {

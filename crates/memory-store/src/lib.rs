@@ -1440,8 +1440,14 @@ impl HistorySummarizerDurableState {
         }
         for selected in &mut shown.selected_range_identities {
             let blocks = selected.block_identities.iter_mut();
-            for block in blocks.filter(|block| block.unread_list) {
-                (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+            for block in blocks {
+                if block.unread_list {
+                    (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+                }
+                // Where the lines stood that a block lost, and of which tools they are, stays too.
+                if block.byte_fingerprint.starts_with("transient-line:") {
+                    block.byte_fingerprint.truncate("transient-line".len());
+                }
             }
         }
         shown
@@ -31246,6 +31252,20 @@ mod tests {
         for word in ["words of hers", "unread_list", &digest] {
             assert!(!told.contains(word), "{told}");
         }
+    }
+
+    /// A client is told that a block lost a line, and neither where nor of which tool's result.
+    #[test]
+    fn an_answer_to_a_client_keeps_the_place_of_a_cut_line_back() {
+        let mut state = publishing_meta().history_summarizer;
+        let block = &mut state.selected_range_identities[0].block_identities[0];
+        block.byte_fingerprint =
+            r#"transient-line:["00ff",[{"id":"r1#0","tools":["vault"]}],[],false]"#.to_owned();
+        let shown = state.without_refused_answers().selected_range_identities;
+        assert_eq!(
+            shown[0].block_identities[0].byte_fingerprint,
+            "transient-line"
+        );
     }
 
     /// So is one whose row gained the mark of an unreadable list alone, beside the digest that the firing read.

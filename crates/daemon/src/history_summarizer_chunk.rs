@@ -1491,7 +1491,10 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                 let typed = is_typed.then_some((native, typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
-            BlockKind::Media(media) => Some((media_placeholder(media), None)),
+            BlockKind::Media(_) => match block.kept_wire().kind() {
+                BlockKind::Media(media) => Some((media_placeholder(media), None)),
+                _ => None,
+            },
             _ => None,
         })
         .collect()

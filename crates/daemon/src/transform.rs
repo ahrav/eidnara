@@ -7834,7 +7834,7 @@ fn new_answer_identities(
             }
         } else if stored.is_some_and(|stored| {
             !stored.iter().any(crate::transient::is_held)
-                && stored.iter().any(|block| block.unread_list)
+                && stored.iter().any(tells_of_a_withheld_one)
         }) {
             rows.deletes.insert(mid.clone());
         }
@@ -9331,8 +9331,12 @@ fn sel_item_from_flat<'a>(
     let kind = match block.wire.kind() {
         wire::BlockKind::ToolCall { name, input, .. } => SelKind::ToolCall {
             name: name.clone(),
-            // What is made of it is stored and served, so a cut input is none: the model would read the mark of the cut.
-            input: Cow::Borrowed(if is_cut { &Value::Null } else { input }),
+            // A list keeps its items. Of another call a cut input is none: two that differ in the line alone would be one here.
+            input: Cow::Borrowed(match is_cut {
+                true if is_injected_todo_tool(name) => block.kept_input(),
+                true => &Value::Null,
+                false => input,
+            }),
         },
         wire::BlockKind::ToolResult { tool_name, .. } => SelKind::ToolResult {
             tool_name: tool_name.clone(),
@@ -9627,14 +9631,14 @@ fn anchor_folded_by_coverage(
         })
 }
 
-/// Whether the newest to-do call of the tail stands in a transient answer or repeats a line of a transient result. The daemon does not know its list, only that each
+/// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
 /// older one is superseded, so no pass shows the model one of those behind it.
 fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
     let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));
     let newest = tail.find(|block| {
         matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, .. } if is_injected_todo_tool(name))
     });
-    newest.is_some_and(|block| block.is_kept_in_part())
+    newest.is_some_and(|block| block.transient)
 }
 
 fn advance_synthetic_todo(

@@ -448,13 +448,11 @@ impl TransientAnswers {
                 let is_kept = |kept: &BlockIdentity| kept.byte_fingerprint == digest();
                 let was_kept = || stored.get(index).is_some_and(is_kept);
                 let mut look_at = |look: &mut Look<'w>| {
-                    if let Some((lost, is_edited)) =
-                        look.lost((&message.mid, index), block, &was_cut, was_kept)
-                    {
-                        cuts.insert(index, lost);
-                        if is_edited {
-                            edited.insert((message.mid.clone(), index));
-                        }
+                    let (lost, is_edited) =
+                        look.lost((&message.mid, index), block, &was_cut, was_kept);
+                    cuts.extend(lost.map(|lost| (index, lost)));
+                    if is_edited {
+                        edited.insert((message.mid.clone(), index));
                     }
                 };
                 // What came into the place of a marked one tells nothing of that one's answer. The word tells of no change.
@@ -500,9 +498,9 @@ impl TransientAnswers {
                     // So is one that stands in the place of another.
                     let is_as_new = || {
                         is_new
-                            || !stored
-                                .get(index)
-                                .is_some_and(|at| is_a_word(at) || is_kept(at))
+                            || !stored.get(index).is_some_and(|at| {
+                                is_the_word(at) || was_cut.has(index) || is_kept(at)
+                            })
                     };
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
                     let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
@@ -517,7 +515,7 @@ impl TransientAnswers {
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let was_held = has_held && was_withheld(content, stored, index);
-                    let awaits_one = report.is_some_and(waits) && is_as_new();
+                    let awaits_one = report.is_some() && is_as_new() && report.is_some_and(waits);
                     let brings_one = names_one || (is_known && was_held) || awaits_one;
                     let is_unread = is_unread && !(names_one || was_held || awaits_one);
                     // A call that names the file of its own result has read no earlier one.

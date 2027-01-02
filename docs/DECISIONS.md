@@ -3209,7 +3209,7 @@ serve versions 1 and 2 already.
 ### D139. A line of a listed tool's result that comes back word for word is left out of the history and the summary, by a look that each pass takes of its own window
 
 - State: in force from the day it lands (#2627).
-- Choice: a line of 24 bytes or more of a result that the user lists is cut out of each later block of the model or of a
+- Choice: a line of 16 bytes or more of a result that the user lists is cut out of each later block of the model or of a
   tool in the stored history and in what the summarizer is shown, and `[line withheld]` stands in its place. The cut is
   made at each reader that keeps text, and what the harness is served stays whole. A source, the queue of memory capture
   and the record of a failed command keep the line.
@@ -3217,15 +3217,17 @@ serve versions 1 and 2 already.
   agent repeats it. The line cannot be looked for at a later time, since no row may hold it or a digest of it.
   So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
   a block lost one. Beside it stand a digest of what is left of the block, and for each line its place, its length, the
-  newest result that holds it and the tools of all. So any process takes the line out again, with the result or without it,
+  newest result that holds it with its size, and the tools of all. So any process takes the line out again, with the result or without it,
   and the digest shows an edit of the words around it. The length is stored by the maintainers' choice: without the place a
   new process could only withhold the whole text once the result had left.
-- Why the line, and from 24 bytes on: a gate by blocks withheld 919 of 4,350 printed source files whole for a line that they
-  shared with a listed one. The cut by lines takes 13 of 10,000 bytes of such files, and a shorter line is shared too often.
+- Why the line, and from 16 bytes on: a gate by blocks withheld 919 of 4,350 printed source files whole for a line that they
+  shared with a listed one. The cut by lines takes 16 of 10,000 bytes of such files. What a person keeps out is often short,
+  as an address, a name or a number, so the bound is the least of 12, 16 and 24 bytes at which the cut takes 20 or fewer: 12
+  bytes take 25, and 24 take 11.
 - What it costs: a shorter line, other words, a line that is broken over two and a repeat that first comes when the result
   has left the window are kept. So is a memory or a note that the model writes by a later call, as the call gave it. A line that the user types as a message or into `question` stays hers. What she types into
   another tool that asks counts as that tool's result, since the daemon knows an asking tool by its name alone. A text that the
-  harness changes once the result has left goes whole, and so does one with more than 64 lines behind a restart then.
+  harness changes once the result has left goes whole, where it is long enough to hold the line.
 - Tried and not taken: an automaton over all lines (`aho-corasick`), which took longer to build than a map by the first 24
   bytes of each line took to build and to search, and a look at the whole window in each pass. A digest alone, by which a
   new process had to find each line again, kept no word around a line once the result had left.
