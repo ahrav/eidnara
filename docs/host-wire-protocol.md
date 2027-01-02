@@ -3169,9 +3169,9 @@ as its `author` and its `applies_to`. On a route that names none, the daemon kee
 decision holds neither member. The rationale then holds `named` as `false` where the message was typed with no name set:
 where the message was typed since the session is typed in with no name (Section 7.2) and made no later than the pass, as
 for source capture (above). A message of any other time can be a named person's, as in a fork, which copies her
-messages, or in a session of an earlier build. So once the stores hold a sign of a person in the project, or a route
-of the session that named one has closed since the daemon started, a pass on a route that names none records a use only
-with that member, and in a session that holds a sign itself it records none. The signs are the mark of a principal on a
+messages, or in a session of an earlier build. So once the stores hold a sign of a person in the project, a pass on a
+route that names none records a use only with that member, and it records none in a session that holds a sign itself, or of
+which the daemon has seen a route that named a person since it started. The signs are the mark of a principal on a
 session (above), a source in the queue of a principal, and the record of a message that a queue refused for its principal
 (Section 7.9). For the project the mark of a deletion in the queue of a principal and a scope of a principal (Section 7.2)
 are signs as well, under each name of its directory. Each pass on a route that names a principal has the daemon keep the

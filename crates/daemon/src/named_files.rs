@@ -955,15 +955,16 @@ impl HandlerCore {
     /// transform has succeeded; a daemon that is shutting down drops the
     /// record.
     /// In a session that the route of another person has served, or for
-    /// which one is open, nobody can say whose a message of the window is, so
+    /// which one is open or, on a route that names nobody, has closed in the
+    /// life of this process, nobody can say whose a message of the window is, so
     /// nothing is written there. A fork, and a session of an earlier build, hold
     /// a named person's messages and no mark of hers. So once the stores hold
     /// a sign of any person in the project ([`crate::has_people`]), a route
     /// that names nobody has a file recorded only where its message was made
     /// since the session has been typed in under no name
-    /// (`RouteBindings::nobodys_since`), and no later than the pass. So it is
-    /// in a session that this process has seen under a name. The record then
-    /// says that no name was set, and so does one of a project without a sign.
+    /// (`RouteBindings::nobodys_since`), and no later than the pass. The
+    /// record then says that no name was set, and so does one of a project
+    /// without a sign.
     pub(crate) fn keep_named_files(
         &self,
         binding: &SessionBinding,
@@ -977,8 +978,12 @@ impl HandlerCore {
         });
         let since = bindings.nobodys_since(binding);
         let was_named = bindings.named_until.of(&binding.session).is_some();
+        let was_hers = bindings
+            .named_until
+            .by_session
+            .contains_key(&binding.session);
         drop(bindings);
-        if is_open_for_another {
+        if is_open_for_another || (was_hers && binding.principal.is_none()) {
             return;
         }
         let is_nobodys = binding.principal.is_none()
