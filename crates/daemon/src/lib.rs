@@ -577,7 +577,7 @@ impl RouteBindings {
     /// Empties the hold of each route of `session` that a deletion for the queues `deleted_for` is for. By each queue of
     /// the route, as the gate is asked: one bound through a link behind its directory's removal is of the directory's own
     /// name too. What a route of another person holds stays, as what waits in her queue does.
-    fn empty_holds_of(&self, session: &str, deleted_for: &BTreeSet<String>) {
+    fn empty_holds_of(&self, session: &str, deleted_for: &[String]) {
         for route in self.by_route.values() {
             let queues = memory_capture::capture_queues(&route.binding);
             if route.binding.session == session

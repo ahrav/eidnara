@@ -14,7 +14,8 @@ use sha2::{Digest, Sha256};
 const MAX_DELETED_SESSIONS: usize = 4096;
 /// The projects that one entry names. A session whose deletions were for more of them counts as deleted for every one.
 const MAX_DELETED_PROJECTS: usize = 4;
-/// The queues that one entry names. Of more of them the last ones stand, and in each other one the marks alone judge.
+/// The queues that one entry names. Of more of them the last ones stand, a deletion's own route among them. In each other one
+/// the mark judges what has a time, and what has none stays out by the project, also behind a word that was let go of.
 const MAX_DELETED_QUEUES: usize = 16;
 /// The bytes of a project's name, a SHA-256 in hex behind its pointer.
 const PROJECT_BYTES: usize = size_of::<Box<str>>() + 64;
@@ -158,7 +159,7 @@ impl DeletedSessions {
     }
 
     /// Closes `queues`, which the last deletion of `session` is for, by their keys. It ends the user's word there.
-    pub(crate) fn close(&mut self, session: &str, queues: &BTreeSet<String>) {
+    pub(crate) fn close(&mut self, session: &str, queues: &[String]) {
         if let Some(deletion) = self.deletion_of(session) {
             deletion.set(queues, true);
         }
@@ -331,7 +332,8 @@ mod tests {
         let closes =
             |deleted: &mut DeletedSessions, number, projects: &[&str], queues: &[&String]| {
                 deleted.insert("s", number, of(projects));
-                deleted.close("s", &queues.iter().map(|key| (*key).clone()).collect());
+                let queues: Vec<String> = queues.iter().map(|key| (*key).clone()).collect();
+                deleted.close("s", &queues);
             };
         // What bears no time, and what was said long behind each deletion.
         let held = |deleted: &DeletedSessions, queues: &[String]| {
@@ -380,7 +382,7 @@ mod tests {
         let mut deleted = DeletedSessions::default();
         let projects: Vec<String> = (0..20).map(|index| format!("p{index:02}")).collect();
         deleted.insert("s", 1, projects.iter().cloned().collect());
-        deleted.close("s", &projects.iter().cloned().collect());
+        deleted.close("s", &projects);
         let closed = |key: &str| {
             let kept_out = deleted.kept_out(&store, "s", &[key.to_owned()]).unwrap();
             assert!(kept_out.keeps_out(None), "{key}");
@@ -397,7 +399,7 @@ mod tests {
     fn a_full_set_of_the_longest_ids_stays_within_its_declared_bytes() {
         let mut deleted = DeletedSessions::default();
         let projects = ["a", "b", "c", "d"].map(|digit| digit.repeat(64));
-        let queues: BTreeSet<String> = (0..20).map(|index| index.to_string()).collect();
+        let queues: Vec<String> = (0..20).map(|index| index.to_string()).collect();
         for index in 0..5000 {
             let session = format!("{index:0>MAX_ROUTE_SESSION_BYTES$}");
             deleted.insert(&session, index, projects.clone().into());

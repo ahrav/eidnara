@@ -587,9 +587,10 @@ pub struct DeletedSession {
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
     /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
     pub projects: BTreeSet<String>,
-    /// The queues that it was for, by their keys: in each of `projects` the one of the route's name and the one of nobody.
+    /// The queues that it was for, by their keys: in each of `projects` the one of the route's name and the one of nobody,
+    /// the route's own last.
     /// It left its mark in each, but for a session whose id the scan reads as a secret.
-    pub queues: BTreeSet<String>,
+    pub queues: Vec<String>,
 }
 
 /// What opening the store did to `transform_session_roots`, the lineage that authenticates a transform session's project root after a restart.

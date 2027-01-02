@@ -44,9 +44,10 @@ export interface ReturnedAnswer {
     text: string;
 }
 
-/** The sessions whose last line got no answer that says what became of it, each with its folder. The daemon can have taken
- * such a session back, and then says at the next line that no deletion holds it. */
-const unanswered = new BoundedSessionMap<string>(64);
+/** The sessions, each in a folder, whose last line there ended with no offer that was owed: the daemon can have taken such a
+ * session back behind a lost answer, and then says at the next line that no deletion holds it, or this process let go of
+ * its own hold ahead of a line that failed. */
+const owed = new BoundedSessionMap<true>(64);
 
 function countText(named: number | undefined): string {
     if (named === undefined)
@@ -71,10 +72,11 @@ export async function takeSessionBack(input: ReturnedInput): Promise<ReturnedAns
         isUnsent = isHostCallError(error) && caughtField(error, "kind") === "not_sent";
         why = error instanceof Error ? `\n\n${error.message}` : "";
     }
-    const isOwed = input.wasHeldHere === true || unanswered.peek(sessionId) === projectRoot;
+    const key = `${projectRoot}\0${sessionId}`;
+    const isOwed = owed.delete(key) || input.wasHeldHere === true;
     const isAnswered = ["returned", "not_deleted"].includes(state as string);
-    if (isAnswered) unanswered.delete(sessionId);
-    else if (state !== "store_failed" && !isUnsent) unanswered.set(sessionId, projectRoot);
+    const isLost = !isAnswered && state !== "store_failed" && !isUnsent;
+    if (isLost || (isOwed && !isAnswered)) owed.set(key, true);
     if (input.isCancelled()) return undefined;
     if (!isAnswered)
         return {

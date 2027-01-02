@@ -109,6 +109,14 @@ describe("returned", () => {
         await answered("returned");
         expect(await owes()).toBe(false);
         expect(await owes({ wasHeldHere: true })).toBe(true);
+        // Another folder's answer pays nothing of this one's, nor does a line that failed.
+        await answered(undefined, { call: lost });
+        expect(await owes({ projectRoot: "/b" })).toBe(false);
+        await answered("store_failed");
+        expect(await owes()).toBe(true);
+        await answered(undefined, { call: unsent, wasHeldHere: true });
+        expect(await owes()).toBe(true);
+        expect(await owes()).toBe(false);
     });
 
     it("claims nothing where no answer says so, and names the line to type again", async () => {

@@ -740,7 +740,7 @@ const FRAGMENT_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-fragment-v1";
 const EARLIER_JOB_ID_DOMAIN: &[u8] = b"eidnara-memory-capture-source-v1";
 
 /// Each domain that the job of a stored text can have, for a look that takes one message for the same one whether its text
-/// came with the text beside it or not, and whichever build queued it.
+/// came with the text beside it or not, and whichever build queued it, where what is stored of it is the same.
 const ANY_JOB_ID_DOMAIN: [&[u8]; 3] =
     [JOB_ID_DOMAIN, FRAGMENT_JOB_ID_DOMAIN, EARLIER_JOB_ID_DOMAIN];
 
@@ -1204,17 +1204,17 @@ fn mark_job_id(key: &str, session_id: &str) -> String {
     format!("{:x}", Sha256::digest(named))
 }
 
-/// The queues that a deletion for `projects` on a route whose queues are `own` is for, by their keys: in each project the one
-/// under the name of that route, and the one under none. Another person's queue is none of them, also where the deletion
-/// takes rows of it.
-pub(crate) fn queues_of_deletion(own: &[String], projects: &BTreeSet<String>) -> BTreeSet<String> {
-    let names = own.iter().map(|key| queue_name(key)).chain([""]);
-    let of_name = |name| {
-        projects
-            .iter()
-            .map(move |project| format!("{project}{name}"))
-    };
-    names.flat_map(of_name).collect()
+/// The queues that a deletion for `projects` on a route whose queues are `own` is for, by their keys, with `own` last: in
+/// each project the one under the name of that route, and the one under none. Another person's queue is none of them, also
+/// where the deletion takes rows of it.
+pub(crate) fn queues_of_deletion(own: &[String], projects: &BTreeSet<String>) -> Vec<String> {
+    let names: BTreeSet<&str> = own.iter().map(|key| queue_name(key)).chain([""]).collect();
+    let mut queues = Vec::new();
+    for project in projects {
+        queues.extend(names.iter().map(|name| format!("{project}{name}")));
+    }
+    queues.sort_by_key(|key| own.contains(key));
+    queues
 }
 
 /// Leaves the marks of the `deletion` of `session_id` at `now_ms`: one in each of
@@ -1225,14 +1225,21 @@ pub(crate) fn queues_of_deletion(own: &[String], projects: &BTreeSet<String>) ->
 pub(crate) fn lay_marks(
     tx: &GuardedConn<'_>,
     session_id: &str,
-    queues: &BTreeSet<String>,
+    queues: &[String],
     deletion: i64,
     now_ms: i64,
 ) -> rusqlite::Result<()> {
     if !redact_durable_text(session_id).detections.is_empty() {
         return Ok(());
     }
-    let records = "UPDATE memory_capture_jobs AS record SET abandoned_at_ms=max(record.abandoned_at_ms,mark.abandoned_at_ms) FROM memory_capture_jobs AS mark WHERE mark.job_id=?3 AND record.session_id=?1 AND record.harness=?2 AND record.attempts&mark.attempts<>0";
+    const EARLIER: &str = "FROM memory_capture_jobs AS mark WHERE mark.job_id=?3 AND record.session_id=?1 AND record.harness=?2 AND record.attempts&mark.attempts<>0 AND record.abandoned_at_ms<mark.abandoned_at_ms";
+    let records = format!(
+        "UPDATE memory_capture_jobs AS record SET abandoned_at_ms=mark.abandoned_at_ms {EARLIER}"
+    );
+    let stand = format!(
+        "SELECT EXISTS(SELECT 1 {})",
+        EARLIER.replacen("FROM", "FROM memory_capture_jobs AS record,", 1)
+    );
     for key in queues {
         let id = mark_job_id(key, session_id);
         let laid = tx.execute_cached(
@@ -1244,7 +1251,10 @@ pub(crate) fn lay_marks(
             return Err(rusqlite::Error::StatementChangedRows(laid));
         }
         let by = format!("{TAKEN}{}", queue_name(key));
-        tx.execute_cached(records, params![session_id, by, id])?;
+        let moved = tx.execute_cached(&records, params![session_id, by, id])?;
+        if tx.query_row_cached(&stand, params![session_id, by, id], |row| row.get(0))? {
+            return Err(rusqlite::Error::StatementChangedRows(moved));
+        }
     }
     Ok(())
 }
@@ -9512,8 +9522,16 @@ mod tests {
             project: ACME,
             ..source("Use port 4321 for staging.")
         };
-        accepted(store.enqueue_memory_capture(said, DAY_MS).unwrap());
+        let queued = store.enqueue_memory_capture(CaptureSource { ..said }, DAY_MS);
+        accepted(queued.unwrap());
         deletes(&store, &own, false, DAY_MS).unwrap();
+        // A record that its later deletion cannot move fails that one.
+        let skips = "CREATE TRIGGER skips BEFORE UPDATE ON memory_capture_jobs WHEN OLD.harness='taken' BEGIN SELECT RAISE(IGNORE); END;";
+        store.execute_tag_sql_for_test(skips).unwrap();
+        assert!(deletes(&store, std::slice::from_ref(&second), false, 21 * DAY_MS).is_err());
+        store
+            .execute_tag_sql_for_test("DROP TRIGGER skips;")
+            .unwrap();
         deletes(&store, &[second], false, 21 * DAY_MS).unwrap();
         for (day, records) in [(35, 1), (36, 1), (50, 1), (52, 0)] {
             store.sweep_memory_captures(day * DAY_MS).unwrap();
@@ -9521,6 +9539,13 @@ mod tests {
                 .sweep_memory_captures(day * DAY_MS + 2 * HOUR_MS)
                 .unwrap();
             assert_eq!(records_of(&store).len(), records, "day {day}");
+            let elsewhere = CaptureSource {
+                project: GLOBEX,
+                ..said
+            };
+            let at = day * DAY_MS + 3 * HOUR_MS;
+            let offered = store.enqueue_memory_capture(elsewhere, at).unwrap();
+            assert_eq!(offered == CaptureEnqueue::Taken, records == 1, "day {day}");
             let stands = store.session_deleted_at("session", &own).unwrap().is_some();
             assert_eq!(stands, records == 1, "day {day}");
         }
