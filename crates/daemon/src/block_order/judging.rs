@@ -667,7 +667,9 @@ impl Run {
             judging.note_asked(marks.clone());
         }
         let prompt = super::prompt(&statements);
-        let pending = usage.prepare_project(self.project.digest(), ProjectKind::Sorting);
+        let sent = super::SYSTEM_PROMPT.len().saturating_add(prompt.len()) as u64;
+        let pending =
+            usage.prepare_project_sized(self.project.digest(), ProjectKind::Sorting, sent);
         let mut attached = None;
         let call = self.call(
             producer.as_mut(),

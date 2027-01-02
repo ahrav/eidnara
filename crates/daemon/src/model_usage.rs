@@ -340,7 +340,7 @@ impl ModelUsage {
         {
             return None;
         }
-        self.prepare(Kind::Summary, || Scope::Session {
+        self.prepare(Kind::Summary, 0, || Scope::Session {
             project: project.to_owned(),
             harness: harness.to_owned(),
             session: session.to_owned(),
@@ -349,6 +349,17 @@ impl ModelUsage {
 
     /// Registers a run owned by the given bound project digest, not by its disposable child session.
     pub(crate) fn prepare_project(&self, project: &str, kind: ProjectKind) -> Option<PendingCall> {
+        self.prepare_project_sized(project, kind, 0)
+    }
+
+    /// Registers a project's run whose request the daemon wrote: `sent` is the bytes of that request, which the
+    /// project's row adds up where the run ends without a report. A harness's own reading gives zero.
+    pub(crate) fn prepare_project_sized(
+        &self,
+        project: &str,
+        kind: ProjectKind,
+        sent: u64,
+    ) -> Option<PendingCall> {
         if project.len() > SCOPE_BYTES {
             return None;
         }
@@ -357,10 +368,10 @@ impl ModelUsage {
             ProjectKind::Review => Kind::Review,
             ProjectKind::Extraction => Kind::Extraction,
         };
-        self.prepare(kind, || Scope::Project(project.to_owned()))
+        self.prepare(kind, sent, || Scope::Project(project.to_owned()))
     }
 
-    fn prepare(&self, kind: Kind, scope: impl FnOnce() -> Scope) -> Option<PendingCall> {
+    fn prepare(&self, kind: Kind, sent: u64, scope: impl FnOnce() -> Scope) -> Option<PendingCall> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if !state.registration_room() {
             return None;
@@ -374,7 +385,7 @@ impl ModelUsage {
             return None;
         }
         Some(PendingCall {
-            identity: state.register(scope, kind, None, 0),
+            identity: state.register(scope, kind, None, sent),
             state: Arc::downgrade(&self.state),
         })
     }
@@ -884,5 +895,12 @@ mod tests {
         unreached.observe(None).unwrap();
         assert_eq!(rows()[0]["unreported_sent_bytes"], json!(1_700));
         assert_eq!(rows()[0]["unreported"], json!(3));
+        // A project's run says its bytes as a session's does: a sorting of 7,000 bytes without a report.
+        let sorting = usage.prepare_project_sized("root", ProjectKind::Sorting, 7_000);
+        sorting.unwrap().observe(None).unwrap();
+        assert_eq!(
+            json!(usage.read("root", "pi", "s").unwrap())["project"],
+            json!([{ "kind": "sorting", "calls": 1, "unreported": 1, "refused": 0, "unreported_sent_bytes": 7_000 }])
+        );
     }
 }

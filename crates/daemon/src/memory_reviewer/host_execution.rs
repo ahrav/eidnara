@@ -367,10 +367,10 @@ impl HostExecution {
             sends.fetch_add(1, Ordering::Relaxed);
             true
         };
-        let pending = self
-            .model_usage
-            .as_ref()
-            .and_then(|(usage, project)| usage.prepare_project(project, ProjectKind::Review));
+        let pending = self.model_usage.as_ref().and_then(|(usage, project)| {
+            let sent = system.len().saturating_add(prompt.len()) as u64;
+            usage.prepare_project_sized(project, ProjectKind::Review, sent)
+        });
         let started = tokio::time::timeout(
             remaining(),
             child.producer().start_with_generation_gated(
