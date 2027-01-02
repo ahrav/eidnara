@@ -1430,7 +1430,7 @@ fn a_config_observation_authorizes_only_a_config_event() {
     );
     // The log alone tells of the observation that gave nothing, and the row alone of the one that counted.
     let told = "SELECT json_group_array(json_array(d.outcome,d.trigger_object_id,
-                    CAST(e.payload AS TEXT) ->> '$.audit.trigger_object_id'))
+                    CAST(e.payload AS TEXT) ->> '$.audit.trigger_object_id') ORDER BY e.commit_seq)
                 FROM admission_decisions d JOIN change_event e ON e.object_id=d.admission_decision_id";
     assert_eq!(
         inspect_text(directory.path(), told),
@@ -2673,7 +2673,8 @@ fn an_unused_valid_citation_does_not_replace_the_supporting_approval() {
     );
     // The log keeps the payload of the second alone: the first one's row names the approval that it cited.
     let told = "SELECT json_group_array(json_array(CAST(o.payload AS TEXT) ->> '$.audit.cited_approval_object_id',
-                    CAST(o.payload AS TEXT) ->> '$.audit.approval_object_id',e.payload IS NULL,e.payload IS o.payload))
+                    CAST(o.payload AS TEXT) ->> '$.audit.approval_object_id',e.payload IS NULL,e.payload IS o.payload)
+                    ORDER BY commit_seq)
                 FROM outbox o JOIN change_event e USING(commit_seq,ordinal) WHERE o.object_kind='admission_decision'";
     assert_eq!(
         inspect_text(directory.path(), told),

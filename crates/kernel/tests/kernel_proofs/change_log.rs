@@ -85,8 +85,8 @@ fn the_log_keeps_an_earlier_builds_payloads_and_that_of_each_act() {
     assert_eq!(live, [DOMAIN_OBJECT]);
 
     let log = format!(
-        "SELECT json_group_array(json_array(commit_seq,ordinal,hex(payload))) FROM change_event
-         WHERE commit_seq<={tip}"
+        "SELECT json_group_array(json_array(commit_seq,ordinal,hex(payload)) ORDER BY commit_seq,ordinal)
+         FROM change_event WHERE commit_seq<={tip}"
     );
     let log = |proof: &Proof| {
         proof

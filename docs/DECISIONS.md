@@ -3349,10 +3349,11 @@ serve versions 1 and 2 already.
 
 - State: in force (#1324). Written on 2027-01-02.
 - Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
-  bytes of its outbox row, but for an admission whose cited and supporting approval are one, or both absent, and which
-  cited no observation that gave nothing. Rows that stand keep what they hold.
-- Reason: no code reads the copy of an ordinary event, and each start reads it and each backup copies it. Behind the
-  outbox's prune, the log alone tells who erased a memory's text, and which cited approval or observation gave nothing.
-  What a source's or a classification's admission names as its trigger, that source's own rows name too. The loss: an
-  operator who reads an ordinary event with `sqlite3` finds its kind and its object and no longer the object's row at
-  that time. Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.
