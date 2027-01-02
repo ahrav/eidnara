@@ -26,7 +26,7 @@ import {
     changesSession,
     deletesSession,
     inOpenCode,
-    makeOpenCodeDatabase,
+    makesDatabase,
 } from "../testing/opencode-database";
 import { isolateEnv } from "../testing/plugin-server";
 import { getEidnaraStorageDir } from "./data-path";
@@ -35,6 +35,7 @@ import { log } from "./logger";
 import * as regularFile from "./regular-file";
 import { deleteDaemonSession, resendDeletions } from "./session-deletions";
 import { noteHeldSessions, noteSession } from "./session-notes";
+import { Database } from "./sqlite";
 
 const isRoot = process.getuid?.() === 0;
 let home = "";
@@ -43,9 +44,8 @@ const at = (...path: string[]) => join(home, ...path);
 const database = () => at("data", "opencode", "opencode.db");
 
 /** Runs `sql` on OpenCode's database, or on another file. */
-const openCode = (sql: string, file = database()) => inOpenCode(file, sql);
+const openCode = (sql: string, file = database()) => inOpenCode(new Database(file), sql);
 const adds = (id: string, directory = at("code")) => addsSession(id, directory);
-const makeDatabase = (born?: number) => makeOpenCodeDatabase(database(), born);
 
 /** The client of one process of the plugin, and the deletions that its daemon was asked for. */
 function aProcess(its: { store?: string; person?: string; isOff?: boolean } = {}) {
@@ -87,7 +87,8 @@ beforeEach(() => {
     home = realpathSync(mkdtempSync(join(tmpdir(), "session-notes-")));
     restoreEnv = isolateEnv(["XDG_DATA_HOME", "OPENCODE_DB"]);
     process.env.XDG_DATA_HOME = at("data");
-    makeDatabase();
+    mkdirSync(at("data", "opencode"), { recursive: true });
+    openCode(makesDatabase());
 });
 
 afterEach(() => {
@@ -255,7 +256,7 @@ describe("a session that was not deleted", () => {
         ],
         [
             "in a new database at the old path, as where the volume of OpenCode's own data is away",
-            () => away(() => makeDatabase(BORN + 1)),
+            () => away(() => openCode(makesDatabase(BORN + 1))),
         ],
         [
             "in a new database that has the old one's place on the disk",

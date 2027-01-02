@@ -1998,12 +1998,12 @@ session goes on.
    A session that you delete in OpenCode while the entry is out is deleted in Eidnara's store too once the entry is back,
    a message that waited included, as step 2 of [Turning Eidnara off](#turning-eidnara-off) says. That step names the
    sessions whose deletion is not found: what Eidnara stored of one stays, and a later install reads it. Where you have
-   deleted such a session, write `"memory": { "auto_capture": false }` into your user file before you open OpenCode with the entry
-   back, type `/eidnara-memory-mark drop-waiting` in a session of that project and then the line that it names, which ends
-   in `--yes`. Once the reply says `Dropped` or `Nothing Waits`, take the setting out again. No message of the project that
-   waited in OpenCode under the name in force there is then read for memory, those of its other sessions included. A review,
-   if you turned one on, can still read what was stored of the session, which stays until you
-   remove what Eidnara stored.
+   deleted such a session, write `"memory": { "auto_capture": false }` into your user file before you open OpenCode with
+   the entry back, type `/eidnara-memory-mark drop-waiting` in a session of that project and then the line that it names,
+   which ends in `--yes`. Once the reply says `Dropped` or `Nothing Waits`, take the setting out again. No message of
+   the project that waited in OpenCode under the name in force there is then read for memory, those of its other
+   sessions included. A review, if you turned one on, can still read what was stored of the session, which stays until
+   you remove what Eidnara stored.
 4. If you mean to delete what Eidnara stored as well, do the next section first: its two commands lie in this directory.
    Delete the directory that you installed into. Take the `export PATH` line of the [Install](#install) out of your
    shell's profile. What Eidnara stored stays until you delete it, as the next section says. A later install finds what

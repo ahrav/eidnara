@@ -14,11 +14,12 @@ import { getDataDir } from "./shared/data-path";
 import { defaultConnectionFilePath } from "./shared/host-lifecycle/paths";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
+import { Database } from "./shared/sqlite";
 import {
     addsSession,
     deletesSession,
     inOpenCode,
-    makeOpenCodeDatabase,
+    makesDatabase,
 } from "./testing/opencode-database";
 import * as plugin from "./testing/plugin-server";
 
@@ -223,16 +224,18 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         ["it refuses her configuration file", "refused"],
         ["it is off and the volume of its store is away", "unmounted"],
     ])("is found by the next start with Eidnara on where %s", async (_, way) => {
-        const database = at("data", "opencode", "opencode.db");
-        makeOpenCodeDatabase(database);
-        inOpenCode(database, addsSession("ses_old", folder()) + addsSession("ses_kept", folder()));
+        lay("data/opencode");
+        const openCode = (sql: string) =>
+            inOpenCode(new Database(at("data", "opencode", "opencode.db")), sql);
+        openCode(makesDatabase());
+        openCode(addsSession("ses_old", folder()) + addsSession("ses_kept", folder()));
         configure({});
         const load = async () =>
             (await plugin.freshPluginServer())({ directory: at("checkout"), client });
         const first = await load();
         expect(noted()).toEqual(["ses_kept", "ses_old"]);
         // A session of this process, which is noted by the time of its first call.
-        inOpenCode(database, addsSession("ses_gone", folder()));
+        openCode(addsSession("ses_gone", folder()));
         const atCalls: [string, boolean][] = [];
         spies[1]?.mockImplementation(async ({ sessionId }: { sessionId: string }) => {
             atCalls.push([sessionId, noted().includes(sessionId)]);
@@ -260,7 +263,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
             configure({ enabled: false });
             fs.renameSync(at("data/eidnara"), at("volume"));
         }
-        for (const id of ["ses_old", "ses_gone"]) inOpenCode(database, deletesSession(id));
+        for (const id of ["ses_old", "ses_gone"]) openCode(deletesSession(id));
         if (way === "unmounted") {
             // The plugin hears of two deletions, and no store stands.
             await hear();
