@@ -325,7 +325,9 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 cost: { upkeep: "met" },
             });
             const report = read("report/report.md");
-            expect(report).toContain("| correctness | 1/2, cannot_tell 1, unsettled_answered 0/0 | 0/2, cannot_tell 0, unsettled_answered 0/0 |");
+            expect(report).toContain(
+                "| correctness | 1/2, cannot_tell 1, unsettled_answered 0/0 | 0/2, cannot_tell 0, unsettled_answered 0/0 |",
+            );
             expect(report).toContain("| repeated_actions | 0 | 1 |");
         },
         WINDOW_MS,
