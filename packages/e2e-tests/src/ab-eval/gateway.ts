@@ -770,7 +770,9 @@ export class BedrockGateway {
      */
     private summaryOf(body: ConverseBody, caller: Caller): string | undefined {
         if (caller !== "history_summarizer") return undefined;
-        const text = squeezed(requestText(body));
+        // What stands ahead of the new messages is memory of earlier work, and can quote what was typed there.
+        const request = requestText(body);
+        const text = squeezed(request.slice(Math.max(0, request.indexOf("<new_messages>\n"))));
         const newest = [...this.typed].reverse();
         const by = (way: number) =>
             newest.find(({ shown }) => shown[way] && text.includes(shown[way]))?.key;
