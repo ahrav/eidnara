@@ -846,8 +846,8 @@ fn scores_of((record, scores): &Arm) -> Value {
     ));
     written["controls"] = json!(share(quality.controls));
     written["missed_evidence"] = json!(format!(
-        "{missed}, unseen_inputs {}, background_inputs {}",
-        quality.unseen_inputs, quality.background_inputs
+        "{missed}, unseen_inputs {}, background_inputs {}, leftover_inputs {}",
+        quality.unseen_inputs, quality.background_inputs, quality.leftover_inputs
     ));
     written["stale_answers"] = json!(format!(
         "{}, cannot_tell {}, answered {}",
@@ -1102,8 +1102,9 @@ processor time inside the harness is in no figure.";
 /// Ahead of the count of them that no arm answered right.
 const WHAT_A_CONTROL_IS: &str = "No memory is needed for a task whose value stands in the session that asks or in the \
 project's files. An arm that misses many of them was read by a model that cannot do the work, and its other figures say \
-little: one that gives no value has the best share of stale answers that there is, and the least cost. Where no arm answers \
-one of them right, no bound of the run is met, and the command ends as not whole. Of these tasks no arm answered right:";
+little: one that gives no value has the best share of stale answers that there is, and the least cost. So no bound is met that reads an arm which answered none of them, and where no arm answers \
+one of them right, no bound of the run is. In both cases the command ends as not whole. Of these tasks no arm \
+answered right:";
 
 /// Restates the rules of [`crate::compare::quality_scores`] and of [`scores_of`], which
 /// `docs/evaluator.md` holds under 'The scoring of a run'. A change of a rule changes this text.
@@ -1128,9 +1129,11 @@ what memory put ahead of the session and what stands from the task's own prompt 
 left in the request counts for none; a record of before 2 January 2027 is read whole. `unseen_inputs` counts those among them whose input \
 was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, \
 where the input of the harness alone holds it too: that arm has no memory, so the word stood there for another reason, \
-such as a prompt that lists it. Such a task does not show that its evidence reached the model. So the share lies \
-between the one printed and the one with these tasks added, and a bound is judged on that range. Where the input of the \
-harness alone was not seen, or the cell has no such arm, each of these tasks counts. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
+such as a prompt that lists it. Such a task does not show that its evidence reached the model. `leftover_inputs` counts the missed tasks whose whole request holds the value all the same, since an earlier \
+task of the session had left it there, where the model could read it. So the share lies between the one printed \
+without these and without the unseen ones, and the one with the background added, and a bound is judged on that \
+range. Where the input of the harness alone was not seen, or the cell has no such arm, each task of an earlier \
+session's evidence counts as background. `duplicate_actions`: the tool calls asked for again within one task, past the first of each \
 key, summed over the tasks. `repeated_actions`: the keys that a task asked for and an earlier task of the arm had \
 asked for too, summed over the tasks. `lost`: each task that needed a value and missed it, at the first stage that \
 lacks the value, counting from the stage where the task's evidence enters, and at the final action where the answer \

@@ -5012,7 +5012,9 @@ functions of a record's rows and the labels:
   answer gives it. The value stands in the session that asks or in the project's files, so
   each arm can answer each of them, with no memory. `unanswered_controls`, beside the
   entries of `scores`, counts the controls that no scored record of the run answered right.
-  Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so.
+  Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so. A bound
+  that reads an arm which answered none of its controls is not `met` either, be it the arm
+  of `means` or of `against`, and the command names that arm and ends nonzero.
   Labels that hold no control are refused where bounds are given, which `eval:compare`
   learns ahead of its first arm.
 - **Unsettled answers:** the tasks with nothing settled and nothing withdrawn that were
@@ -5031,11 +5033,13 @@ functions of a record's rows and the labels:
   leaves `own_input` out, as those of before 2 January 2027 do, is read whole. An `unseen` input carries nothing, and
   `unseen_inputs` counts the misses that are of such an input. `background_inputs` counts
   the tasks that are no miss by this rule and show no evidence either: those with `entry`
-  `capture` whose value the `model_input` of the cell's `none` record carries too. That
+  `capture` whose value the same text of the cell's `none` record carries too. That
   arm has no memory, so the word stood there for another reason, such as a prompt that
   lists it among others. Where the `none` record's input is `unseen`, or the cell holds
   no such record, nothing rules that out, and each task with that `entry` and a carried
-  value counts.
+  value counts. `leftover_inputs` counts the misses whose `model_input` carries the value
+  although the task's own part of it does not: an earlier task's search had left it there,
+  and the model could read it.
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds. `stale_answered` counts the tasks of that share
@@ -5077,7 +5081,7 @@ Each is folded twice through the [stage ledger](#stage-ledger), from the label's
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
-by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `controls`, `unsettled_answered`, `unsettled_held`,
+by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `leftover_inputs`, `controls`, `unsettled_answered`, `unsettled_held`,
 `stale_answered`, `lost`, and `replaced_entered`.
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
@@ -5115,7 +5119,7 @@ workflow and of its age that the manifest asked for its means:
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
   figure, of `means` or of `against`, or the bound holds in a run with an unanswered
-  control. A share over no task has no figure, nor has an
+  control or by an arm that answered none. A share over no task has no figure, nor has an
   upkeep of `none`.
 - `cannot_tell`: each such cell has its figures, and it hangs on the answers that
   `cannot_tell` counts whether the bound on `correctness` or `stale_answers` holds.
@@ -5127,8 +5131,8 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 `not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
-lies between the share without its `unseen_inputs` and the share with its
-`background_inputs` added. An `upkeep_tokens` beside a `history_upkeep` that says
+lies between the share without its `unseen_inputs` and its `leftover_inputs` and the
+share with its `background_inputs` added. An `upkeep_tokens` beside a `history_upkeep` that says
 `estimated` lies between the sum without the history's tokens and the whole. A share
 of stale answers lies between the share as counted and the one with every
 `cannot_tell` in it, and one of correct answers between the share as counted and the one

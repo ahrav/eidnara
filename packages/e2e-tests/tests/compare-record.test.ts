@@ -402,7 +402,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             });
             /** Each task searches the log once. The words of the host's find nothing, and what the port's found stands there still. */
             const reader =
-                (isBlind: boolean): Upstream =>
+                (blind: "nobody" | "keyed" | "all"): Upstream =>
                 async (command, sent) => {
                     const body = { ...command.input } as ConverseBody;
                     const messages = body.messages ?? [];
@@ -413,6 +413,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     const [from, task] = at.sort(([a], [b]) => b - a)[0] as [number, string];
                     const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name);
                     const isKeyed = offers?.includes("mcp__keyed__search");
+                    const isBlind = blind === "all" || (blind === "keyed" && isKeyed);
                     const query =
                         { port: "invented port", host: "nothing of the kind" }[task] ?? "colour";
                     // The size's answer is a value that the session holds of something else.
@@ -440,7 +441,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 return { ...run, keyed: at("keyed"), alone: at("none") };
             };
             const share = (numerator: number, denominator: number) => ({ numerator, denominator });
-            const works = await run("reads", { more, upstream: reader(false) });
+            const works = await run("reads", { more, upstream: reader("nobody") });
             expect({ status: works.status, heard: works.heard }).toEqual({ status: 0, heard: [] });
             const { keyed, alone, unanswered_controls, verdicts } = scored(works.out);
             // The build of before read no evidence missed: the host's stood in the request, from the port's search.
@@ -449,6 +450,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     correctness: share(2, 4),
                     controls: share(1, 1),
                     missed_evidence: share(1, 3),
+                    leftover_inputs: 1,
                 },
                 unsettled_answered: share(1, 1),
                 unsettled_held: { capture: 1, retrieval: 1, model_input: 1, final_action: 0 },
@@ -456,13 +458,26 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             expect(alone).toMatchObject({ controls: share(1, 1), missed_evidence: share(2, 3) });
             expect(unanswered_controls).toBe(0);
             expect(verdicts).toEqual({
-                quality: { some_right: "met", none_missed: "not_met" },
+                // The host's value stood in the request all the same, so that it was missed is not shown either.
+                quality: { some_right: "met", none_missed: "not_measured" },
                 cost: { few_calls: "met" },
+            });
+            // One arm alone that says the abstain word to everything speaks for no bound on it.
+            const dead = await run("dead", { more, upstream: reader("keyed") });
+            const told = (age: string) =>
+                `outside, ${age}, keyed: answered none of 1 of the tasks whose value stands in their own request, and no bound that reads this arm is met`;
+            expect({ status: dead.status, heard: dead.heard }).toEqual({
+                status: 1,
+                heard: [told("fresh"), told("aged")],
+            });
+            expect(scored(dead.out).verdicts).toEqual({
+                quality: { some_right: "not_measured", none_missed: "not_met" },
+                cost: { few_calls: "not_measured" },
             });
             // The same run with a reader that says the abstain word to everything: today's build met each bound that it can.
             const line =
                 "no arm answered 1 of the tasks whose value stands in their own request: the model that read them or the task is at fault, and no bound of this run is met";
-            const blind = await run("blind", { more, upstream: reader(true) });
+            const blind = await run("blind", { more, upstream: reader("all") });
             expect({ status: blind.status, heard: blind.heard }).toEqual({
                 status: 1,
                 heard: [line],
@@ -696,6 +711,11 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             // The labels of this run with its task as a control, which bounds need; the test puts the file back.
             const withControl = ofLabels.replace('"entry":"capture"', '"entry":"model_input"');
             expect(withControl).not.toBe(ofLabels);
+            // Its value stands in no request of the harness alone, which so answers no control.
+            const ends = ["fresh", "aged"].map(
+                (age) =>
+                    `outside, ${age}, none: answered none of 1 of the tasks whose value stands in their own request, and no bound that reads this arm is met`,
+            );
             writeFileSync(labels, withControl);
             for (const [name, file, text] of [
                 ["controls", labels, ofLabels],
@@ -712,7 +732,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 expect(printed.join()).toMatch(/^eval_runner: .*\n$/);
                 expect(printed[0]).toContain(file);
                 const again = await run(name, { more });
-                expect([name, again.status, again.heard]).toEqual([name, 0, []]);
+                expect([name, again.status, again.heard]).toEqual([name, 1, ends]);
             }
             writeFileSync(labels, ofLabels);
         },

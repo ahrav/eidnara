@@ -173,13 +173,34 @@ export interface ArmEnd {
     stored: boolean | null;
 }
 
-/** A line where no arm of a run answered `count` of the tasks that need no memory. */
-export const controlLines = (count: number): string[] =>
-    count > 0
-        ? [
-              `no arm answered ${count} of the tasks whose value stands in their own request: the model that read them or the task is at fault, and no bound of this run is met`,
-          ]
-        : [];
+/** What a file of scores says of the tasks that need no memory. */
+interface Controls {
+    /** How many of them no arm answered. */
+    unanswered_controls?: number;
+    scores?: {
+        harness: string;
+        age: string;
+        means: string;
+        controls: { numerator: number; denominator: number };
+    }[];
+}
+
+/** A line where no arm of a run answered some of those tasks, and one for each arm that answered none where others did. */
+export function controlLines({ unanswered_controls: open = 0, scores = [] }: Controls): string[] {
+    const own = "the tasks whose value stands in their own request";
+    const dead = scores.filter(({ controls: of }) => of.denominator > open && of.numerator === 0);
+    return [
+        ...(open > 0
+            ? [
+                  `no arm answered ${open} of ${own}: the model that read them or the task is at fault, and no bound of this run is met`,
+              ]
+            : []),
+        ...dead.map(
+            ({ harness, age, means, controls }) =>
+                `${harness}, ${age}, ${means}: answered none of ${controls.denominator} of ${own}, and no bound that reads this arm is met`,
+        ),
+    ];
+}
 
 /** A line for each thing that keeps one of `ends` from being whole. */
 export function endLines(ends: readonly ArmEnd[]): string[] {

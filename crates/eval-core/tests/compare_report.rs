@@ -697,7 +697,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let stale =
         "| stale_answers | 0/2, cannot_tell 0, answered 2 | 1/2, cannot_tell 0, answered 2 |";
     assert_eq!(row("stale_answers"), stale);
-    let missed = "| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1 | 2/3, unseen_inputs 0, background_inputs 0 |";
+    let missed = "| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1, leftover_inputs 0 | 2/3, \
+                  unseen_inputs 0, background_inputs 0, leftover_inputs 0 |";
     assert_eq!(row("missed_evidence"), missed);
     assert_eq!(row("duplicate_actions"), "| duplicate_actions | 1 | 0 |");
     let tokens = "| tokens | lower_bound false, tokens_in 1100, tokens_out 28 \
@@ -768,7 +769,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(scores.len(), 2 + 16);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
-    let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
+    let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers not_measured, \
                     stale_when_aged met)";
     assert_eq!(under(&text, "### Verdicts"), [verdicts]);
     let faults = under(&text, "### Fault cases");

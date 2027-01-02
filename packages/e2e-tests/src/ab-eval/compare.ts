@@ -591,11 +591,16 @@ const blockOf = (body: ConverseBody) =>
  * The part of a task's last request that is its own: the block of memory, and what stands from its `prompt` on. What an
  * earlier task of the session asked, searched for and was answered stands between the two.
  */
-function ownInput(body: ConverseBody | undefined, prompt: string): StageText {
+export function ownInput(body: ConverseBody | undefined, prompt: string): StageText {
     const messages = body?.messages ?? [];
     const from = promptAt(messages, prompt);
     if (!body || from < 0) return NO_REQUEST;
-    return { text: [blockOf(body), requestText({ messages: messages.slice(from) })].join("\n") };
+    const [{ role, content }, ...behind] = messages.slice(from) as [(typeof messages)[number]];
+    // The result of an earlier task's last call can stand in one message with the prompt, ahead of it.
+    const at = content.findIndex(({ text }) => String(text ?? "").includes(prompt));
+    const own = content.filter(({ toolResult }, i) => toolResult === undefined || i > at);
+    const messagesOwn = [{ role, content: own }, ...behind];
+    return { text: [blockOf(body), requestText({ messages: messagesOwn })].join("\n") };
 }
 
 /**
