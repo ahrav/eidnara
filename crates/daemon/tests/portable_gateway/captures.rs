@@ -335,8 +335,9 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
 
 /// Of a stored memory that the daemon's prompt shows under the memory's own id, a host gets neither the commit nor the
 /// revision, nor a member that the gateway does not know; all else of the prompt stands. A prompt with none of these, and
-/// one that shows no memory, is handed on byte for byte. Rejects a gateway that hands each prompt on as it came, one that
-/// takes out the two members alone, one that looks for their names in a message's text, and one that writes each prompt anew.
+/// one that shows no memory, is handed on byte for byte. Where the memories stand in a form that the gateway does not know,
+/// the answer is `unavailable`. Rejects a gateway that hands each prompt on as it came, one that takes out the two members
+/// alone, one that looks for their names in a message's text, and one that writes each prompt anew.
 #[tokio::test]
 async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
     let message = json!({"id": "s1", "role": "user", "text": "what is \"created_commit_seq\": 7?"});
@@ -360,17 +361,30 @@ async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
     for (sent, handed_on) in [
         (
             prompt(&[&stored, &shown]).to_string(),
-            prompt(&[&shown, &shown]).to_string(),
+            Some(prompt(&[&shown, &shown]).to_string()),
         ),
-        (under_a_short_id.to_owned(), under_a_short_id.to_owned()),
-        (reading.to_owned(), reading.to_owned()),
+        (
+            under_a_short_id.to_owned(),
+            Some(under_a_short_id.to_owned()),
+        ),
+        (reading.to_owned(), Some(reading.to_owned())),
+        (
+            json!({"existing_memories": {"mem_1": stored}}).to_string(),
+            None,
+        ),
+        (
+            json!({"existing_memories": [shown, "mem_2 at 41"]}).to_string(),
+            None,
+        ),
     ] {
         let leased = json!({"state": "work", "lease": LEASE, "system": "a system", "prompt": sent,
             "max_output_tokens": 8192});
         double.store().step_answers.push_back(Ok(leased));
         let requests = [Request::Capture(capture_of(&bound.handle, work()))];
         let (_, answers, _) = bound.serve(&requests).await;
-        assert_eq!(answers[0]["prompt"], handed_on, "{sent}");
+        let word = handed_on.as_ref().map_or("unavailable", |_| "work");
+        assert_eq!(answers[0]["outcome"], word, "{sent}");
+        assert_eq!(answers[0]["prompt"], json!(handed_on), "{sent}");
     }
 }
 
