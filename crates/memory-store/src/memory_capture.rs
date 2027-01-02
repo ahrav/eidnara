@@ -2383,10 +2383,9 @@ impl MemoryStore {
         let (dropped, mut times, ended) = write.execute_bounded(&self.inner, deadline, |tx| {
             let tx = tx.tx();
             let mut dropped = DroppedCaptures { count: 0, since: 0, elsewhere: 0, left: 0 };
-            let released = self.released_plans();
-            let is_later = |rowid: i64| {
-                through.is_some_and(|(row, known)| rowid > row || released.iter().skip(known).any(|later| *later == rowid))
-            };
+            let known = through.map_or(usize::MAX, |(_, known)| known);
+            let released: HashSet<i64> = self.released_plans().iter().skip(known).copied().collect();
+            let is_later = |rowid: i64| through.is_some_and(|(row, _)| rowid > row || released.contains(&rowid));
             let mut taken = Vec::new();
             for (owner, rowid, is_prepared) in waiting_of_harness(tx, project, harness)? {
                 let is_covered = every_project || owner == project;
@@ -7287,12 +7286,11 @@ mod tests {
                     archived_at_ms: 10,
                     waited_through: Some(waited_through),
                 };
-                (store.abandon_captures_of_project("/project", act, 12, deadline, &|| false))
-                    .unwrap();
+                let any =
+                    store.abandon_captures_of_project("/project", act, 12, deadline, &|| false);
                 let waiting = store.pending_memory_captures("/project", "pi", 12).unwrap();
-                (waiting.iter())
-                    .map(|job| job.message_id.clone())
-                    .collect::<Vec<_>>()
+                let waiting: Vec<_> = waiting.iter().map(|job| job.message_id.clone()).collect();
+                (any.unwrap(), waiting)
             };
             let stay: &[&str] = if is_gone {
                 &["native-0"]
@@ -7300,9 +7298,11 @@ mod tests {
                 &["native-0", "native-1"]
             };
             let place = (last.0, is_opened_since.then_some(last.1));
-            assert_eq!(restore(place), stay, "{case}");
+            let expected =
+                |any: bool, stay: &[&str]| (any, stay.iter().map(|id| (*id).to_owned()).collect());
+            assert_eq!(restore(place), expected(true, stay), "{case}");
             let stay = &stay[usize::from(tells)..];
-            assert_eq!(restore((0, Some(0))), stay, "{case}");
+            assert_eq!(restore((0, Some(0))), expected(tells, stay), "{case}");
         }
     }
 

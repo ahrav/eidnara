@@ -3140,18 +3140,8 @@ impl HandlerCore {
             .map(str::to_owned);
         let outdated = || respond(json!({"state":"outdated"}));
         let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        // What a bound of read messages answers is known once their rows are read.
-        let released = match &through {
-            Some(bound) if !prepared => {
-                let released = store.released_capture_plans();
-                match bound.released_at_the_count(&harness, scope.as_deref(), released) {
-                    Some(then) => then,
-                    None => return outdated(),
-                }
-            }
-            _ => 0,
+            // No count of this process has an answer ahead of the store's open.
+            return through.map_or_else(store_unavailable_error, |_| outdated());
         };
         let review_reads = self.review_reads.clone();
         let commit_gate = Arc::clone(&self.capture_commit_gate);
@@ -3207,6 +3197,17 @@ impl HandlerCore {
                         Err(error) => Err(error),
                     }
                 } else {
+                    let released = match &through {
+                        None => 0,
+                        Some(bound) => {
+                            let released = store.released_capture_plans();
+                            match bound.released_at_the_count(&harness, scope.as_deref(), released)
+                            {
+                                Some(then) => then,
+                                None => return outdated(),
+                            }
+                        }
+                    };
                     let bound = bound.map(|row| (row, released));
                     store.drop_unprepared_captures(&project, &harness, all, bound, now_ms())
                 };
