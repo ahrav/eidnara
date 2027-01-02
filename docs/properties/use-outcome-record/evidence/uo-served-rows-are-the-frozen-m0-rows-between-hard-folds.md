@@ -39,7 +39,7 @@ revision.
   well. Its answer holds an m0 composed from its own read, and `project_memory`
   names that read
   (`crates/daemon/src/transform/deferred_notes.rs#a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves`).
-  No use-outcome serve is written for those rows, and no later fold writes one for them. For another principal than the
+  A use-outcome serve is written for those rows, also where the pass commits nothing. For another principal than the
   frozen unit was composed for, a commit takes the block out of it and clears the stored record
   (`crates/daemon/src/transform.rs#disown_foreign_memory`), and no such answer holds memory until a pass rebuilds m0.
 - Each pass still reads the Kernel (`project_memory_read`

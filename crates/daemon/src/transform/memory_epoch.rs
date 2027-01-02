@@ -2115,12 +2115,19 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
             let units = s.store.load("epoch").unwrap().core.frozen_units;
             units.into_iter().map(|unit| unit.key).collect()
         };
-        // With the switch as the build sets it, no inventory stands beside m0.
+        // An earlier build stored none. The first pass makes m0 anew with one, whatever the switch says.
         let mut s = Session::new(profile, true);
-        assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
+        let as_stored = |s: &Session| {
+            s.rewrite_core(|core| (core.frozen_units).retain(|unit| unit.key != M0_INVENTORY_KEY));
+            assert_eq!(keys(s), ["m0", "m1"], "{profile}");
+        };
+        as_stored(&s);
+        let anew = s.pass(1_000);
+        assert_eq!(outcome(&anew), HARD_EPOCH, "{profile}");
+        assert_steady(&s, &anew);
 
+        as_stored(&s);
         s.ctx.folding_epoch_hold = true;
-        assert_steady(&s, &s.first);
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
         let rebuilt = s.pass(1_000);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
@@ -2131,12 +2138,11 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
         assert_eq!(outcome(&held), HELD, "{profile}");
         assert_eq!(served(&held), served(&rebuilt), "{profile}");
 
-        // With the switch off again a stored inventory holds nothing, and the HARD leaves none.
+        // With the switch off again a stored inventory holds nothing.
         s.ctx.folding_epoch_hold = false;
         assert_steady(&s, &held);
         s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
-        assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
     }
 }
 
@@ -2316,7 +2322,6 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
     }) {
         let case = format!("{profile}, {cause}");
         let mut s = Session::folded(profile);
-        s.rewrite_core(|core| core.frozen_units.push(m0_inventory_unit(&s.ctx, false)));
         let old_project = s.ctx.memory_project;
         s.ctx.project_directory = root;
         s.ctx.note_project_path = "git:other";
@@ -2446,18 +2451,15 @@ fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_r
         assert_eq!(outcome(&withdrawn), HARD_EPOCH, "{profile}");
         assert!(!served(&withdrawn).contains("src/lib.rs"), "{profile}");
 
-        // With the switch off a refold leaves no inventory, but for one through a turned path.
-        for root_moved in [false, true] {
-            let mut s = holding_behind_a_fold(profile);
-            s.ctx.folding_epoch_hold = false;
-            s.ctx.root_moved = root_moved;
-            s.ctx.project_memory = canonical_read(5, &[FIRST]);
-            s.ctx.history_budget_tokens = 1.0;
-            add_ready_note(&s);
-            let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
-            assert_eq!(outcome(&refolded), expected, "{profile}");
-            assert_eq!(s.inventory().is_some(), root_moved, "{profile}");
-        }
+        // With the switch off a refold leaves one as well.
+        let mut s = holding_behind_a_fold(profile);
+        s.ctx.folding_epoch_hold = false;
+        s.ctx.project_memory = canonical_read(5, &[FIRST]);
+        s.ctx.history_budget_tokens = 1.0;
+        add_ready_note(&s);
+        let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+        assert_eq!(outcome(&refolded), expected, "{profile}");
+        assert_eq!(s.inventory().unwrap().project, s.ctx.memory_project);
     }
 }
 

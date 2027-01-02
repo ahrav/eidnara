@@ -141,8 +141,8 @@ composed from the pass's own read, and the response's `project_memory` names
 that read; with memory off that m0 holds no memory and the member is absent, as
 for a changed principal until a pass rebuilds m0. On both, the composed m0 is not
 stored, and neither is the composition it names.
-No use-outcome serve is written for the rows of the second: the record names what a
-fold froze alone.
+The rows of the second get a use-outcome serve of their own, also where the pass
+commits nothing (`crates/daemon/src/use_outcome_writer_tests.rs#an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set`).
 Creating or rebuilding a folding subagent's block is not a replay
 or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
@@ -1373,7 +1373,8 @@ and of the `CHANGED_SINCE_STATED` element add no id
 Guarantee: The stored decision set equals, as a set, the object ids of the
 snapshot rows that deliver a stored object, which are the rendered rows
 outside the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED` element, of the
-composition the same fold persisted.
+composition the same fold persisted, or of the m0 that the same pass composed for its answer alone
+(`crates/daemon/src/transform.rs#m0_may_be_of_another_root`).
 Check: `always` - for every committed serve, the stored ids equal the ids
 of the stored objects the frozen snapshot of that attempt renders.
 Fault/timing angle: A CAS retry; a composition change between passes.
@@ -1755,10 +1756,6 @@ Open questions:
   counts twice; the name follows the ticket.
 - The counts cover the bound project only; another project's serves of the same
   decision are not counted.
-- A decision that a session received only in an m0 composed for one answer
-  (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`) has no serving
-  record and is not counted: a count of 0 does not show that nobody received it.
-  Whether such an answer should write a record is open for the owner.
 - A failed read after the Kernel is Ready answers the kernel state its failure
   maps to. The read runs under a 5 s budget; a held reader pool stops the
   Kernel read with `Deadline` (`a_held_reader_pool_bounds_the_count_read`),

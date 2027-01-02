@@ -101,8 +101,9 @@ but for the memory block that a changed principal takes out of it
 pass composes again, and with memory injected it also walks the decisions of the
 project under its own 250 ms budget where a summary stands; a SOFT that extends
 coverage has made that walk once already. This lasts until a fold makes an m0 that
-is proved, and nothing asks for that fold; with two roots recorded, a turned path or
-a root whose name is not UTF-8 no fold ends it. The
+is proved. An m0 with no inventory that can be read asks for that fold at the next pass,
+and one whose root row was lost waits for a fold of another cause; with two roots
+recorded, a turned path or a root whose name is not UTF-8 no fold ends it. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
 [daemon/Cargo.toml:21-32][tokenizer-dependency] declares a normal dependency.

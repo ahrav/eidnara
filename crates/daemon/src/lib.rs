@@ -12176,6 +12176,7 @@ impl HandlerCore {
             note_project_path,
             project_directory: directory.to_str().unwrap_or(route_project_root),
             root_moved,
+            lossy_root: (directory.to_str().is_none()).then(|| directory.to_string_lossy().into()),
             history_budget_tokens: parsed
                 .history_budget_tokens
                 .filter(|budget| budget.is_finite() && *budget >= 0.0)
@@ -12256,6 +12257,9 @@ impl HandlerCore {
                 self.block_lines.lock().unwrap().push(line);
             }
             *env.composed.lock().expect("composed set mutex") = composed.map(|(served, _)| served);
+        }
+        if let Some(served) = pass.composed_serve.take() {
+            *env.composed.lock().expect("composed set mutex") = Some(served);
         }
         // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it as it ends.
         if pass.boundary_read_error.is_some() {
@@ -62522,6 +62526,7 @@ mod tests {
                 note_project_path: &baseline_project_path,
                 project_directory: &baseline_project_path,
                 root_moved: false,
+                lossy_root: None,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
                 memory_enabled: true,
                 memory_auto_inject: true,

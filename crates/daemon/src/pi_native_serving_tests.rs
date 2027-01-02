@@ -2860,20 +2860,23 @@ async fn a_turned_link_neither_files_an_m0_under_another_root_nor_proves_one() {
     assert_eq!(action, "SOFT+");
     assert!(m0.contains("alpha-only document, edited"), "{m0}");
 
-    // The name of this directory cannot be handed on, so its fold names the project of its memory beside m0.
+    // The name of this directory cannot be handed on, so its fold proves nothing for any root.
     let lossy: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"lossy-\xFF");
     let lossy = dir.path().join(lossy);
     std::fs::create_dir(&lossy).unwrap();
+    std::fs::write(lossy.join("ARCHITECTURE.md"), "lossy document").unwrap();
     turn(&link, &lossy);
-    let has_inventory = |session: &str| {
-        let units = store.load(session).unwrap().core.frozen_units;
-        units.iter().any(|unit| unit.key == "m0-inventory")
-    };
     handler.bind_route(test_route(9), binding(link.to_str().unwrap(), "ses"));
     let rows = pi_rows(&[ck("m1", 1, "hello")]);
     let fold = serve_on(&handler, 9, &rows, (1_000, 200_000)).await;
     assert_eq!(fold["action"], "HARD");
-    assert!(has_inventory("ses") && !has_inventory(TURNED));
+    std::fs::write(lossy.join("ARCHITECTURE.md"), "lossy document, edited").unwrap();
+    let kept = serve_on(&handler, 9, &rows, (1_000, 200_000)).await;
+    assert_eq!(kept["action"], "SOFT+");
+    assert!(synthetic_texts(&kept["native_messages"])[0].contains("lossy document, edited"));
+    // The row is of the directory, and not of the link, which can lead to another one by the time that a route asks for its session.
+    let root = canonical_root(&lossy).to_string_lossy().into_owned();
+    assert_eq!(rows_of(&store, "ses").2, [root]);
 }
 
 /// A session under Eidnara's own folds that begins with no message.

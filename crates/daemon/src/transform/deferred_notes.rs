@@ -917,14 +917,10 @@ fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_documen
 
 /// With no root recorded, nothing shows whose the stored m0 is, and the row that a pass records then proves nothing of it
 /// until a fold: whether that pass defers, composes m1, serves the window raw, or has nothing of its own to commit on a route
-/// that names a person, also where its descent cannot be taken, and whatever mark or inventory is left.
+/// that names a person, also where its descent cannot be taken, and whether a mark is left.
 #[test]
 fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
-    let own = format!(
-        "{{\"project\":\"{}\",\"lines\":[]}}",
-        super::tests::PROJECT_DIGEST
-    );
-    let left = ["nothing", "a mark", "{}", &own];
+    let left = ["nothing", "a mark"];
     let descents = ["a malformed edge", "a parent of a newer build"];
     let firsts = [
         "SOFT+",
@@ -955,22 +951,13 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
         // The mark that is left stands on the root of the pass, so that it leaves the m0 in doubt by itself.
         let b = canonical_root(&s.b).display().to_string();
         let mark = format!(
-            "UPDATE OR REPLACE transform_session_roots SET project_root = '{b}' || char(0) || 'x'"
+            "UPDATE OR REPLACE transform_session_roots SET project_root = '{}' || char(0) || 'x'",
+            b.replace('\'', "''")
         );
         s.sql(match left {
             "a mark" => &mark,
             _ => "DELETE FROM transform_session_roots",
         });
-        if left.starts_with('{') {
-            let loaded = s.store.load(SESSION).unwrap();
-            let mut core = loaded.core.clone();
-            let mut unit = inventory_unit(&MemoryInventory::default());
-            unit.frozen_payload = left.to_owned();
-            core.frozen_units.push(unit);
-            s.store
-                .commit(SESSION, loaded.row_version, &core, &loaded.meta)
-                .unwrap();
-        }
         let holds_b_alone = |answer: &TransformResponse, plan: &str| {
             assert_eq!(answer.action, plan, "{case}");
             assert!(!served_bytes(answer).contains("alpha-only"), "{case}");
@@ -1032,13 +1019,77 @@ fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
     }
 }
 
+/// An m0 of a build that froze no inventory beside it can be of a root whose row is gone, while the row of a later route stands
+/// alone. The first pass behind the update makes it anew for its own root, and the next one commits nothing. A pass that must
+/// defer that composes an m0 for its answer, without the summaries and the profile of the stored m1. An inventory that cannot
+/// be read is as none.
+#[test]
+fn an_m0_without_an_inventory_is_served_to_no_root_and_made_anew_once() {
+    for (profile, left) in PROFILES
+        .into_iter()
+        .flat_map(|p| [(p, None), (p, Some("{}"))])
+    {
+        let case = format!("{profile:?}, left {left:?}");
+        let s = Roots::new(profile, true);
+        s.pass(&s.a, DEFER);
+        s.defer_grown(&s.ctx(&s.b), 1);
+        let a = canonical_root(&s.a).display().to_string();
+        let pruned = format!(
+            "DELETE FROM transform_session_roots WHERE project_root = '{}'",
+            a.replace('\'', "''")
+        );
+        s.sql(&pruned);
+        let loaded = s.store.load(SESSION).unwrap();
+        let mut core = loaded.core.clone();
+        core.frozen_units.retain_mut(|unit| match unit.key.as_str() {
+            M0_INVENTORY_KEY => {
+                unit.frozen_payload = left.unwrap_or_default().to_owned();
+                left.is_some()
+            }
+            "m1" => {
+                unit.frozen_payload = "<session-history-since>\n<new-user-profile>\n- Speaks Danish.\n</new-user-profile>\n</session-history-since>".to_owned();
+                true
+            }
+            _ => true,
+        });
+        (s.store
+            .commit(SESSION, loaded.row_version, &core, &loaded.meta))
+        .unwrap();
+
+        let mut request = switched(s.request(DEFER));
+        request.messages.truncate(1);
+        let deferred = s.deferred(&request, &s.ctx(&s.b));
+        let holds_b_alone = |answer: &TransformResponse| {
+            let bytes = served_bytes(answer);
+            assert!(bytes.contains("beta-only document"), "{case}");
+            for text in ["alpha-only", "Speaks Danish"] {
+                assert!(!bytes.contains(text), "{case}: {text}");
+            }
+        };
+        holds_b_alone(&deferred);
+
+        let anew = s.pass(&s.b, DEFER);
+        let reason = anew.materialize_reason.as_deref();
+        assert_eq!(
+            (&*anew.action, reason),
+            ("HARD", Some("project_memory_epoch")),
+            "{case}"
+        );
+        holds_b_alone(&anew);
+        let document = std::path::Path::new(&s.b).join("ARCHITECTURE.md");
+        std::fs::write(document, "beta-only document, edited").unwrap();
+        let next = s.deferred(&s.request(DEFER), &s.ctx(&s.b));
+        assert!(!next.committed, "{case}");
+        assert_eq!(m0_bytes(&next), m0_bytes(&anew), "{case}");
+    }
+}
+
 /// A fold of a route whose path was turned to B's root since its bind stores the memory of the pinned root beside B's row
-/// alone. A pass of a route that is bound to B is served none of that memory, also where the inventory that names its project
-/// cannot be read.
+/// alone. A pass of a route that is bound to B is served none of that memory.
 #[test]
 fn an_m0_that_was_folded_through_a_turned_path_proves_nothing_for_the_root_it_was_turned_to() {
-    for (profile, is_readable) in PROFILES.into_iter().flat_map(|p| [(p, true), (p, false)]) {
-        let case = format!("{profile:?}, readable {is_readable}");
+    for profile in PROFILES {
+        let case = format!("{profile:?}");
         let s = Roots::new(profile, true);
         let read = |rule| canonical_read(5, &[("mem", "PROJECT_RULES", rule)]);
         let mut turned = s.ctx(&s.b);
@@ -1048,16 +1099,6 @@ fn an_m0_that_was_folded_through_a_turned_path_proves_nothing_for_the_root_it_wa
         let fold = transform(&s.store, &s.request(DEFER), &turned).unwrap();
         assert_eq!((&*fold.action, s.root_rows()), ("HARD", 1), "{case}");
         assert!(m0_bytes(&fold).contains("alpha-only rule"), "{case}");
-        if !is_readable {
-            let loaded = s.store.load(SESSION).unwrap();
-            let mut core = loaded.core.clone();
-            let mut units = core.frozen_units.iter_mut();
-            let stood = units.find(|unit| unit.key == M0_INVENTORY_KEY);
-            stood.unwrap().frozen_payload = "{}".to_owned();
-            s.store
-                .commit(SESSION, loaded.row_version, &core, &loaded.meta)
-                .unwrap();
-        }
 
         let mut ctx = s.ctx(&s.b);
         ctx.memory_project = "the-digest-of-beta";

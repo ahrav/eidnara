@@ -1462,3 +1462,50 @@ async fn a_block_that_gains_the_also_in_memory_element_replays_its_serve() {
     );
     assert_eq!(counts(&handler), [("written", 1), ("replayed", 1)]);
 }
+
+/// An answer whose m0 is composed for a second root records what that block serves for the root's project, also where the pass
+/// commits nothing, and once for a set. The stored m0 and the record of the first root stay as they are.
+#[tokio::test(flavor = "current_thread")]
+async fn an_m0_composed_for_the_answer_of_a_second_root_records_its_served_set() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(producer, default_test_config()).await;
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    seed_memories(
+        &kernel,
+        &other,
+        &[("mem-b", "Rule b."), ("mem-c", "Rule c.")],
+    );
+    let segments = [("a", 1), ("t2", 2)];
+    let segments = segments.map(|(mid, at)| transform::tests::comp(at - 1, at, at, mid, "S"));
+    store.replace_history_segments("ses", &segments).unwrap();
+    let full = vec![ck("a", 1, "raw"), ck("t2", 2, "two"), ck("t3", 3, "tail")];
+    let first = call_transform(&handler, full).await;
+    assert_eq!(first["action"], "HARD", "{first}");
+    fold_authority_handler_tests::bind_with(&handler, &other, 8, default_test_config());
+    for (fails, commits) in [(true, true), (false, false), (false, false)] {
+        *handler.use_outcome_fault.lock().unwrap() = fails.then_some(None);
+        // A revert of a switched session defers the rebuild that the other root's rules ask for.
+        let reverted = vec![ck("a", 1, "raw"), ck("t4", 2, "new turn")];
+        let asked = transform::tests::switched(transform_request(reverted, 0, 200_000));
+        let asked = serde_json::to_value(asked).unwrap();
+        let answer = call_transform_request_on_channel(&handler, 8, asked).await;
+        handler.use_outcome_writes.settled().await;
+        assert_eq!(answer["action"], "SOFT+", "{answer}");
+        assert_eq!(answer["committed"], json!(commits), "{answer}");
+        let shown = answer.to_string();
+        let held = ["Rule a.", "Rule b.", "Rule c."].map(|rule| shown.contains(rule));
+        assert_eq!(held, [false, true, true], "{answer}");
+        let ids: Vec<Vec<String>> = (served(&handler, &other).into_iter())
+            .map(|record| record.decision_object_ids)
+            .collect();
+        let expected: &[&[&str]] = if fails { &[] } else { &[&["mem-b", "mem-c"]] };
+        assert_eq!(ids, expected);
+    }
+    assert_eq!(served(&handler, &project).len(), 1);
+    let stored = format!("{:?}", store.load("ses").unwrap().core);
+    assert!(!stored.contains("Rule b."), "{stored}");
+}
