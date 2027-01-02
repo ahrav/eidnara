@@ -1123,6 +1123,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * of `/eidnara-aug` that fell out of `own`.
          */
         typed: string[];
+        /** Whether an event went with no entry of its own, so that a later entry can be that one's, whatever text it stores. */
+        hasGone: boolean;
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -1151,6 +1153,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 silenced: 0,
                 spent: [],
                 typed: [],
+                hasGone: false,
                 nextSeq: 0,
                 readLeaf: reader.getLeafId() ?? undefined,
             };
@@ -1689,6 +1692,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // read, and where one waits, what that event offers: the stated limit of #1477, since
         // a mark at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
+        typing.hasGone ||=
+            typing.lost !== undefined || typing.waiting.some((input) => input.seq < started);
         dropWaiting(typing, (input) => input.seq < started);
         typing.spent = typing.spent.filter((input) => input.seq >= started);
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
@@ -2072,7 +2077,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
         // The text of an extension's can be a template's too, so while a typed line waits, or where the bound has dropped one,
         // the entry can be either's. So can one whose text was typed as well: the two can have taken each other's event.
+        // And so can each behind an event that went with no entry: a template's has another text than its event.
         const isNobodys = (text: string) =>
+            !typing.hasGone &&
             lost === undefined &&
             typing.waiting.every((input) => input.givenBy) &&
             !typing.typed.includes(text);
