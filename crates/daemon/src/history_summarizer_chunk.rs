@@ -19,6 +19,7 @@ use tokenizer::estimate_tokens;
 
 use crate::boundary::BoundaryResolution;
 use crate::canonical_memory::CanonicalMemoryRead;
+use crate::harness_sources::line_of_a_command_that_ran;
 use crate::history_summarizer::{
     ChunkSnapshotItem, HistorySummarizerFireRequest, HistorySummarizerProducerDriver,
     compute_chunk_fingerprint, retry_key,
@@ -1448,14 +1449,14 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-/// The text that a part's user ranges are read from, and the count of typed bytes at its start.
-type Typed<'a> = (Cow<'a, str>, usize);
+/// The text that a part's user ranges are read from, and where in it the typed bytes stand.
+type Typed<'a> = (Cow<'a, str>, std::ops::Range<usize>);
 
 /// The text of each part of `message` and, for a typed one, the native text that the user's ranges are read from. With `marks`, what nobody typed stands in a mark ([`with_a_mark`]); whether a message says anything is asked without.
 fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option<Typed<'a>>)> {
     let holds = |is_one: fn(&FlatBlock) -> bool| message.blocks.iter().any(|block| is_one(block));
     let has_a_prompt = marks && holds(is_attached) && holds(is_a_prompt);
-    message
+    let mut parts: Vec<_> = message
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
@@ -1488,24 +1489,45 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                 };
                 let is_typed = (native.get(..typed_bytes))
                     .is_some_and(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
-                let typed = is_typed.then_some((native, typed_bytes));
+                // Ahead of them stands a file, which has a mark in it or its size.
+                let typed_from = given_in_pi(block).map_or(0, |place| {
+                    native.len() + "</file>".len() - (text.len() - place.end)
+                });
+                let typed = is_typed.then_some((native, typed_from..typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), None)),
             _ => None,
         })
-        .collect()
+        .collect();
+    // The line of a command whose text ran a shell line is the user's own, and typed: it stands once, ahead of the message's texts.
+    let mut lines = (message.blocks.iter()).filter_map(|it| line_of_a_command_that_ran(&it.wire));
+    if let Some(line) = lines.find(|line| message.role == "user" && !line.is_empty()) {
+        let typed = Some((Cow::Borrowed(line), 0..line.len()));
+        parts.insert(0, (normalize_text(&clean_user_text(line)), typed));
+    }
+    parts
 }
 
-/// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
+/// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words, but for a file given in Pi, which keeps no record of one.
 /// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
-/// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
-/// one too, so that record counts where `has_a_prompt` says that the message holds another.
+/// what a person asked for, and have no such range, but for a command whose text ran a shell line, which is not typed whole. A prompt that a person types in the form of an attachment has the plugin's record of
+/// one too, so that record counts where `has_a_prompt` says that the message holds another. What was read of the files that the user
+/// gave with a message of Pi stands at the place that the codec marks, ahead of what was typed.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
-    if let Some(output) = block.wire.shell_output.as_deref() {
+    let given = given_in_pi(block).filter(|place| !place.is_empty());
+    if let Some(output) = block.wire.shell_output.as_deref().or(given) {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+    let ran = line_of_a_command_that_ran(&block.wire).is_some();
+    (ran || is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+}
+
+/// The place of what was read of files that the user gave with a message of Pi. A part of OpenCode goes by its own record.
+fn given_in_pi(block: &FlatBlock) -> Option<&std::ops::Range<usize>> {
+    let place = block.wire.given_file.as_deref()?;
+    let is_pis = opencode_metadata(&block.wire).is_none() && !block.wire.is_added;
+    (is_pis && block.text().get(place.clone()).is_some()).then_some(place)
 }
 
 /// Whether the harness, an extension or another plugin added the text of `block`. The codec says the first two. The plugin's marker stands

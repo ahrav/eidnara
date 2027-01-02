@@ -33,8 +33,10 @@
 //! with the memories equal to the last of them, and then one for
 //! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
-//! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
-//! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
+//! `kernel.chain` of the key, which alone asks for `head_hidden`, and, where it names a live head that it does not
+//! report as hidden, the read of that head by id, and where a head's read returns a complete page with
+//! no row a further `kernel.chain` and, by the same rule, the read of a head that moved, then a last `kernel.chain`:
+//! at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
 //! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A Find of
@@ -58,15 +60,16 @@
 //! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
 //! binding whose Bind listed it and allows Find, which has no route, and, on version 2, for a Find of `host_references`
-//! that Bind allows, which reads rows of the principal's own on Bind's route. The tool mode serves neither source. No member of
-//! a Find or a Read changes the
+//! that Bind allows, which reads rows of the principal's own on Bind's route. The tool mode serves no `host_references`. No
+//! member of a Find or a Read changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
 //! its source `unavailable`, and the gateway serves on; the end of the connection, and of Bind's own route, marks the
 //! daemon lost, and so does the end of the connection that a `reach`, or the close behind an `end`, meets or causes.
 //!
 //! # What Read serves
 //!
-//! Read reads the head of the key's chain before it compares keys or revisions, so a key that the lookup resolves to
+//! Read reads the head of the key's chain, or has the lookup's word that it is hidden, before it compares keys or
+//! revisions, so a key that the lookup resolves to
 //! a head the binding may not see answers `missing` as an unwritten key does, whatever revision it holds, except on a
 //! damaged store: where a scope or record that the lookup or the head's read goes through does not load (the head's
 //! read goes through the project terms of every scope of the store), that call can fail, and Read then answers
@@ -97,14 +100,17 @@
 //!
 //! Four residuals stand:
 //!
-//! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
-//!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
-//!   only a head the lookup reports as live, under a current key of a key's length and at a revision of the
-//!   contract, is read.
+//! - A head the lookup reports as not live, as hidden, at a revision outside the contract's range, or live under a
+//!   current key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
+//!   only a head the lookup reports as live and not as hidden, under a current key of a key's length and at a revision
+//!   of the contract, is read.
 //! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
-//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
-//!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
-//!   second lookup), and five where its head moves once during the Read. That difference in calls concerns records of
+//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, each from one
+//!   call, the lookup. A hidden head that the lookup does not report as hidden still takes three (the lookup, the read,
+//!   a second lookup): one whose id the daemon's scanner takes for a secret, and one hidden only by the time of its
+//!   read. Where the second lookup names another live head that it does not report as hidden, that head is read too,
+//!   and a last lookup follows a complete page with no row of it: five calls at most. The lookup of a hidden head walks
+//!   its chain and reads the surface, so its time can differ from that of a key never written. That concerns records of
 //!   the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
 //!   timing.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
@@ -251,7 +257,7 @@ use portable_contract::{
     HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
     ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
     Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -430,7 +436,7 @@ pub struct Binding<D: Daemon = Wire> {
     version: u32,
     scope: BindingScope,
     host_session: String,
-    /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, less each that an `end` named.
+    /// The names Bind's `sources` listed, less [`HOST_REFERENCES_SOURCE`] in the tool mode and each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves on this binding: Find and Read on every source it reaches, and
     /// Capture, which a binding of version 2 with `infer` alone has, on [`MEMORY_SOURCE`].
@@ -594,13 +600,13 @@ impl<D: Daemon> Binding<D> {
     }
 
     /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
-    /// each alias, none of which begins `host_`, and no `reach` has mapped it.
+    /// each alias, none of which is [`HOST_REFERENCES_SOURCE`], and no `reach` has mapped it.
     fn takes(&self, request: &ReachRequest) -> bool {
         self.version == CONTRACT_VERSION_2
             && self.lists_reach
             && self.reached.is_none()
             && (request.sources.iter())
-                .all(|entry| self.lists(&entry.source) && !has_host_prefix(&entry.source))
+                .all(|entry| self.lists(&entry.source) && entry.source != HOST_REFERENCES_SOURCE)
     }
 
     /// Whether `handle` names the binding, compared in a time that tells nothing of where the two differ.
@@ -675,9 +681,9 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
-    /// Whether the next Bind keeps no source but [`MEMORY_SOURCE`], whatever sources it lists, and lists that capability
-    /// alone: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
-    binds_memory_alone: bool,
+    /// Whether the next Bind's binding does not hold [`HOST_REFERENCES_SOURCE`] though the Bind lists it: [`serve_tools`]
+    /// sets it for its launch's Bind, and each Bind takes it, a refused one too.
+    omits_references: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -724,7 +730,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             is_over: false,
-            binds_memory_alone: false,
+            omits_references: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -790,7 +796,7 @@ impl<D: Daemon> Gateway<D> {
         cause: &mut Option<Cause>,
     ) -> BindAnswer {
         *cause = None;
-        let binds_memory_alone = std::mem::take(&mut self.binds_memory_alone);
+        let omits_references = std::mem::take(&mut self.omits_references);
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -846,11 +852,8 @@ impl<D: Daemon> Gateway<D> {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
         };
-        let (mut sources, mut capabilities) = (request.sources.clone(), capabilities(version));
-        if binds_memory_alone {
-            sources.retain(|source| source == MEMORY_SOURCE);
-            capabilities.retain(|capability| capability.source == MEMORY_SOURCE);
-        }
+        let mut sources = request.sources.clone();
+        sources.retain(|source| !(omits_references && source == HOST_REFERENCES_SOURCE));
         self.binding = Some(Binding {
             handle: handle.clone(),
             version,
@@ -871,7 +874,7 @@ impl<D: Daemon> Gateway<D> {
             body: BindBody::Bound {
                 version,
                 handle,
-                capabilities,
+                capabilities: capabilities(version),
                 unsupported: Vec::from_iter(unsupported),
                 scope,
             },
@@ -882,7 +885,7 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// It is checked in the contract's order, with no call to the daemon: `malformed_request` for a request the
     /// contract's decoder would refuse; `denied` for an unknown handle, a `reach` before Bind, and where the binding is
-    /// of version 1, its Bind listed no `reach` or not each alias, an entry names a source that begins `host_`, an `end` has
+    /// of version 1, its Bind listed no `reach` or not each alias, an entry names [`HOST_REFERENCES_SOURCE`], an `end` has
     /// ended one of them, or a `reach` has mapped it; then each entry's
     /// workspace under Bind's rules, with Bind's refusal for the first one that fails, or `malformed_request` for one
     /// that resolves to the root of an entry ahead of it or of Bind's own workspace. A route then opens for each entry on
@@ -1023,7 +1026,8 @@ impl<D: Daemon> Gateway<D> {
     /// members, or whose text was
     /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
-    /// record that capture wrote, and a
+    /// record that capture wrote, a `correct` of a record that has had 65,000 corrections or more on the way from its first
+    /// version in the store, and a
     /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
     /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
@@ -1202,9 +1206,8 @@ impl<D: Daemon> Gateway<D> {
     /// neither a source of memory nor [`HOST_REFERENCES_SOURCE`].
     ///
     /// The candidates are ranked first, from the request alone and against the terms the memory is searched with, and
-    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Under version 2 a
-    /// Find that carries no `candidates` member offers none to search, and their source reports `unavailable` whatever the
-    /// query holds; an empty list is the host's word that it has none. Their results
+    /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. A Find that carries no
+    /// `candidates` member has none, as one with an empty list. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
     /// in the request's `sources`, or on version 2, of two of one source, the one of the lesser key. A memory within the cut
@@ -1277,10 +1280,8 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let asks_host_records = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
-        // Under version 2 a Find with no `candidates` member offers no record to search.
-        let has_candidates =
-            asks_host_records && (version == CONTRACT_VERSION || request.candidates.is_some());
-        let candidates = has_candidates.then(|| request.candidates.as_deref().unwrap_or_default());
+        let candidates =
+            asks_host_records.then(|| request.candidates.as_deref().unwrap_or_default());
         let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
         let references =
@@ -1323,14 +1324,17 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
     /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, or to a head
-    /// that is not live, whose current key lies outside a key's 1 to 512 bytes or whose revision lies outside the
-    /// contract's range, answers `missing` from the lookup alone, and a head that no read serves or that is no
+    /// that is not live, that the lookup reports as hidden, whose current key lies outside a key's 1 to 512 bytes or
+    /// whose revision lies outside the contract's range, answers `missing` from the lookup alone, and a head that no
+    /// read serves or that is no
     /// memory the contract serves answers `missing` too, whatever revision the request holds. Where the
     /// read returns a complete page with no row, the key is looked up once
     /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
-    /// live head answers `unavailable`. The second and the third lookup hold the head they name to the first's
-    /// checks, so one that is not live, whose current key lies outside a key's bytes or whose revision lies outside
+    /// live head that the lookup does not report as hidden answers `unavailable`. The second and the third lookup hold
+    /// the head they name to the first's
+    /// checks, so one that is not live, that the lookup reports as hidden, whose current key lies outside a key's
+    /// bytes or whose revision lies outside
     /// the contract's range answers `missing` there too. Then a key that is not the head's current key, or another
     /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers

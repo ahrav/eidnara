@@ -23,14 +23,15 @@
 //! key or revision than the ranking. What is gone is left out, and so is a memory that has expired by then, which a Read
 //! still answers. A list of 32 results can lack a match behind its cut, and so can one beside another report than
 //! `complete`. What is gone of such a list can have held that match's place, and so can what is `changed`, whose new text
-//! the Find did not rank: the example asks for `records` and sends the Find again without what is gone, at most twice.
+//! the Find did not rank: the example asks `access` and `records` anew and sends the Find again with what they give and
+//! without what is gone, at most twice. Her access can still end ahead of that Find.
 //! Where one is gone or changed behind the last Find too, each `complete` reads `partial` with the `gap`
 //! `second_reading`, a word of this example and no gap of the contract, since the lost place can be a memory's or a
 //! record's. Any other list held every match, so it stays `complete` without what is gone.
 //!
 //! Each report is else the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
-//! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
+//! `fetched_at_ms`, the Unix time when the records were last asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
 //! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
 //! key, that `record` gave as gone at that revision, or whose key, revision or text is out of the contract's
@@ -150,8 +151,7 @@ impl<'a> Question<'a> {
     }
 
     fn run(&self) -> Result<(), Fault> {
-        let access = self.ask::<()>("access", None);
-        let given = access.and_then(|()| self.records(&HashSet::new()));
+        let given = self.records(&HashSet::new());
         let (mut client, handle) = self.bound(given.is_ok())?;
         let line = self.answered(&mut client, &handle, given, ASKS_AGAIN, HashSet::new());
         let unwritten = |_| "the result was not written";
@@ -160,8 +160,10 @@ impl<'a> Question<'a> {
         printed
     }
 
-    /// Her records as the service gives them now, less those that are no candidates and the pairs that it said are `gone`.
+    /// What the service gives her now, less the records that are no candidates and the pairs that it said are `gone`. Her
+    /// access is asked ahead of each fetch, since it can have ended behind the last one.
     fn records(&self, gone: &Gone) -> Given<Records> {
+        self.ask::<()>("access", None)?;
         let fetched_at_ms = now_ms();
         let mut given: Records = self.ask("records", None)?;
         let count = given.records.len();
