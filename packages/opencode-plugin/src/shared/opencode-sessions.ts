@@ -24,6 +24,9 @@ interface HeldSessions {
     hasMessage: (sessionId: string) => boolean;
 }
 
+/** The failure that the log was told of last: each call to the daemon reads the database, and can meet it again. */
+let toldFailure: string | undefined;
+
 /** What `read` makes of OpenCode's database, and `undefined` where there is none, or it cannot be read or has another form:
  * that says nothing of any session. */
 export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefined {
@@ -47,7 +50,13 @@ export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefi
             });
         });
     } catch (error) {
-        log.warn("whether a session was deleted while Eidnara was away cannot be told:", error);
+        const failure = String(error);
+        if (failure !== toldFailure)
+            log.warn(
+                "whether a session was deleted while Eidnara was away cannot be told:",
+                failure,
+            );
+        toldFailure = failure;
         return undefined;
     }
 }

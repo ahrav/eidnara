@@ -358,4 +358,12 @@ describe("a session that was not deleted", () => {
     test("counts as deleted where an older copy lacks it and each session in the copy is unchanged", async () => {
         expect(await anOlderCopy(false)).toEqual([["ses_new", at("code")]]);
     });
+
+    // Rejects a line for each call to the daemon while OpenCode's database has a form that the look does not know.
+    test("is told of once in the log where the database cannot say it", () => {
+        openCode("ALTER TABLE message RENAME TO messages; DROP TABLE migration;");
+        const warned = spyOn(log, "warn").mockImplementation(() => {});
+        for (const id of ["ses_gone", "ses_kept"]) noteSession(aProcess(), id);
+        expect(warned).toHaveBeenCalledTimes(1);
+    });
 });
