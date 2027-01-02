@@ -364,6 +364,8 @@ interface Run {
     left: string[];
     /** The time of each commit of an arm's project and then each file of its last one: its path and its content. */
     project(means: Means, age: Age): string[];
+    /** The configuration file of an arm's daemon. */
+    daemonsFile(means: Means, age: Age): string;
     record(means: Means, age: Age): { head: RecordHead; rows: RecordRow[] };
     scores(means: Means, age: Age): any;
     text(name: string): string;
@@ -491,6 +493,13 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 return [arm, [...lines("log", "--format=%ct"), ...files]];
             }),
         );
+        const daemonsFiles = new Map(
+            readdirSync(join(dir, "arms")).map((arm) => {
+                const config = join(dir, "arms", arm, "host-data", "fixture-config");
+                const file = join(config, "eidnara", "eidnara.jsonc");
+                return [arm, existsSync(file) ? readFileSync(file, "utf8") : ""];
+            }),
+        );
         const records = join(dir, "records");
         const scores = await scoresOf(dir, labels);
         // An arm with a daemon leaves its copies of both harnesses, some 360 MB.
@@ -502,6 +511,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             alive,
             left,
             project: (means, age) => projects.get(placeOf(means, age)) ?? [],
+            daemonsFile: (means, age) => daemonsFiles.get(placeOf(means, age)) ?? "",
             record(means, age) {
                 const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
@@ -649,6 +659,16 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 expect(place).toBe(placeOf(means, age));
                 expect(paths).toContain(`/arms/${place}/work`);
             }
+        }
+    });
+
+    // Rejects an arm that names the time markers in the plugin's file alone, which the daemon does not read.
+    it("turns the time markers on in the file that the arm's daemon reads", () => {
+        for (const age of AGES) {
+            const time = { temporal_awareness: true };
+            expect(JSON.parse(main.daemonsFile("eidnara", age))).toMatchObject(time);
+            const memory = { enabled: false };
+            expect(JSON.parse(off.daemonsFile("eidnara_off", age))).toMatchObject({ ...time, memory });
         }
     });
 

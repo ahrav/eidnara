@@ -176,7 +176,7 @@ export interface ArmContext {
     upstream?: Upstream;
 }
 
-/** The file of an arm with Eidnara. It names what the first two runs had by default, so that a later run stands beside them (D142 in `docs/DECISIONS.md`). */
+/** The plugin's file in an arm with Eidnara. With the time markers in the daemon's file it names what the first two runs had by default, so that a later run stands beside them (D142 in `docs/DECISIONS.md`). */
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
     return {
         enabled: true,
@@ -193,7 +193,6 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
             auto_search: { enabled: true },
             git_commit_indexing: { enabled: false },
         },
-        temporal_awareness: true,
         todowrite: { enabled: true, overlay: true },
     };
 }
@@ -298,6 +297,7 @@ export abstract class Arm {
             credentialSource: DUMMY_AWS,
             daemonConfig: {
                 history_summarizer: { module_model: this.modelRef },
+                temporal_awareness: true,
                 ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
             },
         });

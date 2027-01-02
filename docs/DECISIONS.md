@@ -3381,8 +3381,8 @@ serve versions 1 and 2 already.
   costs and not that it is useless. In both comparisons all of them were on together in each arm with Eidnara, so
   neither says what one of them does, and neither measured the product with them off.
 - What would bring one back: a run of the comparison with that feature alone taken away, which loses a right answer or
-  costs more. The comparison's arms with Eidnara name the three as on in their own file, so that a later run stands
-  beside these two.
+  costs more. The comparison's arms with Eidnara name the three as on in the files of the plugin and of the
+  daemon, so that a later run stands beside these two.
 - What an open session meets at the update: a time marker that a message already carried is gone from the next request,
   so the provider's cache is read up to the first of them and written anew behind it, once. The dates on the headings
   go when the summary is next built anew. A hint that a message already carries stays while the session has
