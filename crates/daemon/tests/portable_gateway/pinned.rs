@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use portable_contract::{BindRequest, Refusal};
 use portable_gateway::{
-    CallFailed, Commit, Daemon as Seam, Gateway, Route, Rows, Unreachable, Wire,
+    CallFailed, Commit, Daemon as Seam, Gateway, RecordErase, Route, Rows, Unreachable, Wire,
 };
 use serde_json::{Value, json};
 
@@ -119,7 +119,7 @@ async fn a_root_that_the_daemon_resolved_elsewhere_is_refused_ahead_of_any_write
 
 /// What the gateway makes of each answer to the read behind the open, on a host of the test's own. `project_mismatch`
 /// refuses a mapped Bind with the word of a directory that moved and an unmapped one with the word of the reserved
-/// path, and ends the route; the read names the root that the route was opened with. A daemon whose store is not open
+/// path, and the operator's erase of one record ahead of its commit, and ends the route; the read names the root that the route was opened with. A daemon whose store is not open
 /// answers `unavailable` ahead of the comparison, and the contract says that Bind binds it. Any other answer, as one of
 /// no state and one of a state that this read does not give, and a read that the host refuses, end the route, and the
 /// Bind is refused as one whose route did not open.
@@ -149,12 +149,28 @@ async fn the_daemons_word_of_the_root_it_resolved_decides_the_route() {
         assert_eq!(sent["method"], "kernel.project.show", "{sent}");
         assert_eq!(sent["project_root"], json!(opened.project_root), "{sent}");
     }
+    // An erase is taken under the spelling that its route was opened with, so this read alone holds the operator's command
+    // to the project that it resolved.
+    let erase = RecordErase {
+        workspace: "ws-alpha".to_owned(),
+        directory: Some(project.to_str().unwrap().to_owned()),
+        key: "mem_1".to_owned(),
+        operator: "operator-1".to_owned(),
+        principal: None,
+    };
+    let refused = erase.send(&host.config()).await;
+    let line = "erase refused with directory_unresolved; nothing was written";
+    assert_eq!(refused, Err(line.to_owned()));
+    host.await_ended(3).await;
+    let sent = std::mem::take(&mut *host.script.requests.lock().unwrap());
+    let methods: Vec<_> = sent.iter().map(|request| &request["method"]).collect();
+    assert_eq!(methods, ["kernel.project.show"]);
     let closed = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
     shown(closed.to_string());
     let mut gateway = Gateway::new(host.config());
     handle_of(&gateway.bind(&unmapped).await);
     gateway.close().await;
-    host.await_ended(3).await;
+    host.await_ended(4).await;
     let internal = json!({"state": {"kind": "invalid", "reason": "internal"}});
     // The comparison's reason under another kind is no answer of the comparison, and a text or a list holds no state.
     let of_no_kind = json!({"state": {"kind": "conflict", "reason": "project_mismatch"}});
@@ -165,7 +181,7 @@ async fn the_daemons_word_of_the_root_it_resolved_decides_the_route() {
         json!("a text").to_string(),
         json!([{"state": {"kind": "available"}}]).to_string(),
     ];
-    for (ended, answer) in (4..).zip(unshaped) {
+    for (ended, answer) in (5..).zip(unshaped) {
         shown(answer);
         let mut gateway = Gateway::new(host.config());
         let refused = gateway.bind(&unmapped).await;

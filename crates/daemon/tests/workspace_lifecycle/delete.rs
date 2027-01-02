@@ -1132,14 +1132,13 @@ async fn a_delete_names_the_root_that_its_route_is_pinned_to() {
     assert_eq!(erased(&asked(daemon.project()).await), &done());
 }
 
-/// An erase of one record names the root that its route is pinned to, as a delete does. A link leads to one project
-/// when its caller looks and is turned to another ahead of the bind, so the route is pinned to the second. An erase
-/// that names the link, the spelling that the route was opened with, is refused with the second project's record as
-/// it stood; one that names the pinned root is taken.
-///
-/// Rejects an erase that is applied in the project that its route came to serve, under a name that led to another.
+/// An erase of one record is taken under either spelling of its route's root: the one that the route was opened with, here
+/// a link, and its resolved form. It reaches the project that the route is pinned to and no other: a link leads to one
+/// project when its caller looks and to another at the bind, and turning it back behind the bind moves nothing. A record of
+/// the first project is not found there and stands, a root of neither spelling is refused, and nothing is written for
+/// either. Rejects an erase that is held to the resolved form alone, and one that follows the link at the erase.
 #[tokio::test]
-async fn an_erase_names_the_root_that_its_route_is_pinned_to() {
+async fn an_erase_is_taken_under_each_spelling_of_the_root_that_its_route_is_pinned_to() {
     let daemon = KernelDaemon::start().await;
     let roots = tempfile::tempdir().unwrap();
     let roots = std::fs::canonicalize(roots.path()).unwrap();
@@ -1147,26 +1146,43 @@ async fn an_erase_names_the_root_that_its_route_is_pinned_to() {
     for root in [&first, &second] {
         std::fs::create_dir(root).unwrap();
     }
-    std::os::unix::fs::symlink(&first, &link).unwrap();
-    std::fs::remove_file(&link).unwrap();
-    std::os::unix::fs::symlink(&second, &link).unwrap();
+    let turn = |to: &Path| {
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(to, &link).unwrap();
+    };
+    let theirs = daemon.bind_root(8, &first).await;
+    turn(&second);
     let route = daemon.bind_root(9, &link).await;
-    let asked = async |root: &Path, key: &str, operation: Value| {
+    turn(&first);
+    let asked = async |route, root: &Path, key: &str, operation: Value| {
         let request = commit_request(root, key, key, vec![operation]);
         daemon.call_on(route, request).await
     };
-    let written = asked(&second, "note", insert("note", "note")).await;
-    assert_eq!(state_kind(&written), "available", "{written}");
-    let tip = daemon.tip();
-    let refused = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
-    assert_eq!(asked(&link, "erase", erase("note")).await, refused);
-    assert_eq!((daemon.tip(), left(daemon.data_home())), (tip, 1));
-    let taken = asked(&second, "erase", erase("note")).await;
-    assert_eq!(
-        (state_kind(&taken), left(daemon.data_home())),
-        ("available", 0),
-        "{taken}"
-    );
+    for (route, root, id) in [
+        (theirs, &first, "theirs"),
+        (route, &second, "by-the-link"),
+        (route, &link, "by-the-root"),
+    ] {
+        let written = asked(route, root, id, insert(id, id)).await;
+        assert_eq!(state_kind(&written), "available", "{written}");
+    }
+    let (tip, data) = (daemon.tip(), daemon.data_home());
+    for (root, id, reason) in [
+        (&link, "theirs", "not_found"),
+        (&second, "theirs", "not_found"),
+        (&first, "by-the-link", "project_mismatch"),
+    ] {
+        let refused = json!({"state": {"kind": "invalid", "reason": reason}});
+        assert_eq!(asked(route, root, "erase", erase(id)).await, refused);
+    }
+    assert_eq!((daemon.tip(), left(data)), (tip, 3));
+    for (root, id, left_behind) in [(&link, "by-the-link", 2), (&second, "by-the-root", 1)] {
+        let taken = asked(route, root, &format!("erase-{id}"), erase(id)).await;
+        assert_eq!(state_kind(&taken), "available", "{root:?}: {taken}");
+        assert_eq!(left(data), left_behind);
+        assert_eq!(payload(data, id), marker());
+    }
+    assert_ne!(payload(data, "theirs"), marker());
 }
 
 /// A decision admitted as explicit user text, which a `retire_decision` of the same route may not retire, goes with the

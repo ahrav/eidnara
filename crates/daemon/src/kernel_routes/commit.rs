@@ -1720,8 +1720,13 @@ impl HandlerCore {
         let order = parsed.operations.first().and_then(Operation::order);
         let is_order = order.is_some();
         // The spelling that the route was opened with can lead to another project than the caller resolved it to. A delete
-        // and an erase have no way back, and an archive takes the memory it reaches out of use.
-        if is_order && scope.project.root().as_os_str() != named_root.as_str() {
+        // has no way back, and an archive takes the memory it reaches out of use. An erase names its one record by an id,
+        // which no other project holds.
+        let is_of_project = matches!(
+            order,
+            Some((Order::EraseProject | Order::SetArchived(_), _))
+        );
+        if is_of_project && scope.project.root().as_os_str() != named_root.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         let classes = match resolve_classes(
