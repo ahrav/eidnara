@@ -2376,7 +2376,7 @@ stored under a name it stops, with the lines ahead of it stored. A correction of
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
 author though the file gives it one, and no later import gives an author back, whatever it names. The import reads
-what its target holds as one state, and stores line by line behind it. Given the list of a set as `--from`, it stores
+what its target holds ahead of its first write, and stores line by line behind it. Given the list of a set as `--from`, it stores
 the lines of all its files in the list's order, or names the file that is missing or changed and writes nothing; a
 refusal's line number counts on through the files. Between two memories of different files a search can then give
 another order than in the old place, since the files are stored one behind the other. A live memory that

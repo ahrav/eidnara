@@ -3,6 +3,7 @@
 //! and read of such a workspace. The fixture daemon answers the pages, but for the run of changes between two pages,
 //! which a handler in the test's process answers, and for the conflicts in a row, which a host of the test's own gives.
 
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use daemon::dispatch::PreparedOutcome;
@@ -132,8 +133,8 @@ async fn hand_over(roots: &Roots, daemon: &FixtureProcess, counts: [usize; 2]) {
 /// empty. With a row more the first page names its last row and the second holds the one row behind it, with the counts,
 /// the archive and the `snapshot` of the first. Those 8,193 memories of one revision each are exported as two files of
 /// whole memories and a list that names the state, the count and each file's digest; the second file is stored by
-/// itself as a file of today is, a list whose file is missing or changed, or that names one file twice, is refused with
-/// nothing written, and the files are handed over. A
+/// itself as a file of today is, a list whose file is missing or changed, or is a FIFO with no writer, or that names
+/// one file twice, is refused with nothing written, and the files are handed over. A
 /// record whose correction stands behind the cut has a row on each page, and one whose correction there is marked stale
 /// has a row on neither and is counted on both. An import into that workspace, which holds a correction's two rows on
 /// two pages, finds each line of its own export there.
@@ -199,6 +200,23 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
     std::fs::write(&second, &parts[0]).unwrap();
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
+    // A FIFO in its place has no writer: the import does not wait for one.
+    std::fs::remove_file(&second).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&second).status();
+    assert!(made.unwrap().success());
+    let (sent, ended) = std::sync::mpsc::channel();
+    let (to, from) = (roots.to.clone(), roots.file.clone());
+    std::thread::spawn(move || sent.send(import_in(&to, &from, &[])));
+    let ended = ended.recv_timeout(std::time::Duration::from_secs(60));
+    // Where the import waits, a writer lets it go before the test fails.
+    drop(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&second),
+    );
+    assert_eq!(ended.ok(), Some(lacks.clone()));
+    std::fs::remove_file(&second).unwrap();
     // A list that names the first file twice, by its digest, is no list of an export. Neither is one that names an
     // empty file twice, which holds no line that a second time would show.
     let twice = roots.state.path().join("twice");
@@ -463,7 +481,9 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 /// give one second id twice or a correction ahead of the row that it replaces. A workspace that is open at
 /// the second reading is told to be archived, an archived target ends the import at its first page, a file that stands
 /// at the place ends the export ahead of its first, the list of a set that was read behind a refusal names the state
-/// of that reading, a set whose list cannot be taken back keeps its files, and the answers of today's method, of a
+/// of that reading, a set whose list cannot be taken back keeps its files, one file behind the pages whose line
+/// cannot be printed is taken back, two pages of one state that count apart or stand under two archives and an
+/// answer of today's method with one second id twice give no file, and the answers of today's method, of a
 /// first page and of the page behind it that the host gives
 /// behind the 30 seconds of a request's default are waited for.
 ///
@@ -517,7 +537,7 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
             .collect::<Vec<_>>()
     };
     let over = json!({"state": {"kind": "available"}, "over": "rows", "archive": archived});
-    (host.answers.lock().unwrap()).insert("kernel.project.export", over);
+    (host.answers.lock().unwrap()).insert("kernel.project.export", over.clone());
     let places: Vec<(Value, Value)> = (1..=4)
         .flat_map(|reading| {
             let second = (json!(id(reading)), json!(format!("{reading:064x}")));
@@ -620,7 +640,15 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     early["rows"] = json!([row(line("newer", 2, "older", "retired", ALICE))]);
     early["next"] = json!("newer");
     let late = page(&["older".to_owned()], &archived, 1);
-    for pages in [vec![first(1, &archived), shared], vec![early, late]] {
+    // Nor do two pages of one state count what is left out apart, or stand under two archives.
+    let [mut counted, mut aged] = [last(1, &archived), last(1, &archived)];
+    (counted["left_out"]["stale"], aged["archive"]["at_ms"]) = (json!(1), json!(2));
+    for pages in [
+        vec![first(1, &archived), shared],
+        vec![early, late],
+        vec![first(1, &archived), counted],
+        vec![first(1, &archived), aged],
+    ] {
         queue(pages);
         let ended = refused("export refused with unrecognized_answer");
         assert_eq!(export_in(&root, &other), ended);
@@ -641,6 +669,16 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         (export_in(&root, &to), asked().len()),
         (refused("the file exists"), 0)
     );
+    // The answer of today's method is held to the reader's rule as the pages are: one second id under two rows.
+    let mut doubled = last(1, &archived);
+    let rows = [id(1), "second".to_owned()].map(|id| row(line(&id, 1, "", "retired", ALICE)));
+    doubled["rows"] = json!(rows);
+    doubled["rows"][1]["decision_id"] = json!(format!("dec-{}", id(1)));
+    doubled.as_object_mut().unwrap().remove("snapshot");
+    (host.answers.lock().unwrap()).insert("kernel.project.export", doubled);
+    let formless = refused("export refused with unrecognized_answer");
+    assert_eq!((export_in(&root, &other), asked().len()), (formless, 0));
+    (host.answers.lock().unwrap()).insert("kernel.project.export", over);
     queue(vec![first(1, &archived), conflict.clone(), first(2, &open)]);
     assert_eq!(
         export_in(&root, &other),
@@ -687,6 +725,16 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     assert_eq!(said.await, Err(remains.to_owned()));
     let stay = ["file", "kept", "kept.1", "kept.2", "memories"];
     assert_eq!(names(scratch.path())[..5], stay);
+    // The line of one file behind the pages cannot be printed either: that file is taken back.
+    queue(vec![first(1, &archived), last(1, &archived)]);
+    let one = portable_gateway::WorkspaceExport {
+        to: scratch.path().join("one"),
+        ..kept
+    };
+    let unprinted = one.send(&config, |_| Err(std::io::Error::other("no reader")));
+    let taken_back = "export refused with line_not_printed; nothing was written";
+    assert_eq!(unprinted.await, Err(taken_back.to_owned()));
+    assert!(!one.to.exists(), "the file stands");
     taken();
     // The host answers the method of today, the first page and the one behind it, each behind the 30 seconds that a
     // request has by default.
@@ -703,10 +751,13 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
 /// on three pages of one `snapshot`: the memory's rows stand on the first two. That memory has no file of the form, so
 /// the export ends with its line and leaves no name. Marked as stale it is left out and stays where it is, and the other
 /// memories go as two files: a memory whose correction is the last revision of all stands whole in the first, and the
-/// files are handed over. Retired, the long memory takes no further mark, and an erase leaves it out as well.
+/// files are handed over. An erase of the long memory overwrites each of its revisions, and the export counts it as
+/// erased. A long memory that is retired with no mark on it keeps the export of its workspace refused, takes no mark,
+/// and is left out once it is erased.
 ///
 /// Rejects an export that stops at its first page, a file that holds a part of a memory, a line that counts the last
-/// file alone, and a memory that is cut where a file ends.
+/// file alone, a memory that is cut where a file ends, an erase that leaves a revision of a long memory with its
+/// text, a mark that a retired memory takes, and an export that carries or refuses an erased memory.
 #[tokio::test]
 async fn a_workspace_of_three_pages_is_handed_over_whole() {
     let roots = roots();
@@ -777,24 +828,49 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
         "the two files differ"
     );
     hand_over(&roots, &daemons[1], [11_700, 11_701]).await;
-    // Retired, the long memory takes no mark, and an erase leaves it out: the others go as before.
-    let retired = vec![retire_decision(&long[8_299])];
-    put(&daemons[0], &project, "retire", retired).await;
-    let again = commit(
-        &project,
-        "again stale",
-        vec![mark(&long[8_299], "mark_stale")],
-    );
-    let unmarked = send_as(&daemons[0], &project, None, again).await;
-    assert_eq!(
-        unmarked["state"],
-        json!({"kind": "invalid", "reason": "not_found"})
-    );
+    // An erase overwrites each of the long memory's revisions, and the export counts it as erased then.
+    let with_text = |ids: &str| {
+        let erased = r#"{"summary":"[redacted:operator]","rationale":""}"#;
+        let texts = format!(
+            "SELECT count(*) FROM decisions WHERE object_id GLOB '{ids}*' AND CAST(decision_payload AS TEXT)<>'{erased}'"
+        );
+        count(&roots.from, &texts)
+    };
+    assert_eq!(with_text("long"), 8_300);
     assert_eq!(erase_in(&roots.from, &NAMED, &long[0]).0, 0);
+    assert_eq!(with_text("long"), 0);
     set(&roots.from, "archive", &NAMED);
     let erased = export_of(&roots.from, &NAMED, &roots.state.path().join("erased"));
     let told = told.replace("\"stale\":1,\"erased\":0", "\"stale\":0,\"erased\":1");
     assert_eq!((erased.0, erased.1), (0, format!("{told}\n")));
+    // In a workspace of its own, a memory of 19 wide revisions passes 8 MiB and is retired, with no mark on it: the
+    // export is refused, a mark finds no live memory, and the erase alone leaves it out.
+    let (heavy, named) = (unmapped_root("heavy"), ["--workspace", "heavy"]);
+    let (wide, to) = ("\" ".repeat(150_000), roots.state.path().join("heavy"));
+    let ids: Vec<String> = (0..19).map(|at| format!("heavy{at:02}")).collect();
+    let first = json!({"op": "insert_decision", "spec": spec(&ids[0], 1, &wide, "")});
+    put(&daemons[0], &heavy, &ids[0], vec![first]).await;
+    for (pair, revision) in ids.windows(2).zip(2..) {
+        let corrected = supersede(&pair[0], &pair[1], revision, &wide);
+        put(&daemons[0], &heavy, &pair[1], vec![corrected]).await;
+    }
+    let retired = vec![retire_decision(&ids[18])];
+    put(&daemons[0], &heavy, "retire", retired).await;
+    set(&roots.from, "archive", &named);
+    assert_eq!(export_of(&roots.from, &named, &to), refused(long_memory));
+    set(&roots.from, "restore", &named);
+    let stale = commit(&heavy, "stale", vec![mark(&ids[18], "mark_stale")]);
+    let unmarked = send_as(&daemons[0], &heavy, None, stale).await;
+    assert_eq!(
+        unmarked["state"],
+        json!({"kind": "invalid", "reason": "not_found"})
+    );
+    assert_eq!(erase_in(&roots.from, &named, &ids[0]).0, 0);
+    assert_eq!(with_text("heavy"), 0);
+    set(&roots.from, "archive", &named);
+    let (status, stdout, _) = export_of(&roots.from, &named, &to);
+    let none = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":1,"joined":0,"daemon_written":0},"state":"written"}"#;
+    assert_eq!((status, stdout), (0, format!("{none}\n")));
     for daemon in daemons {
         daemon.shutdown();
     }

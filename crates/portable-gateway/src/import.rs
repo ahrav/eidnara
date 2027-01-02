@@ -4,8 +4,9 @@
 //! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.25.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use portable_contract::Refusal;
@@ -100,13 +101,22 @@ fn because(reason: &str) -> String {
     format!("import refused: {reason}; nothing was written")
 }
 
-/// The bytes at `from`, cut behind the first one that no export writes.
-fn bounded(from: &Path) -> io::Result<Vec<u8>> {
+/// The bytes of `from`, cut behind the first one that no export writes.
+fn bounded(from: File) -> io::Result<Vec<u8>> {
     let mut file = Vec::new();
-    File::open(from)?
-        .take(MOST_BYTES + 1)
-        .read_to_end(&mut file)?;
+    from.take(MOST_BYTES + 1).read_to_end(&mut file)?;
     Ok(file)
+}
+
+/// The file of a set at `from`, where it is a regular file: the open waits for no writer of a FIFO, and what it opened
+/// is asked for its kind.
+fn part(from: &Path) -> io::Result<File> {
+    let mut open = OpenOptions::new();
+    let file = open.read(true).custom_flags(libc::O_NONBLOCK).open(from)?;
+    let is_file = file.metadata()?.is_file();
+    is_file
+        .then_some(file)
+        .ok_or_else(|| io::ErrorKind::InvalidInput.into())
 }
 
 impl WorkspaceImport {
@@ -127,14 +137,14 @@ impl WorkspaceImport {
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
         let unread = |_| refused_with(ACT, "file_not_read");
-        let mut files = vec![bounded(&self.from).map_err(unread)?];
+        let mut files = vec![File::open(&self.from).and_then(bounded).map_err(unread)?];
         let is_list = |list: &Vec<String>| (1..=MOST_FILES).contains(&list.len());
         // No list of an export names one file twice: its files hold no line alike.
         let is_set = |list: &Vec<String>| HashSet::<&String>::from_iter(list).len() == list.len();
         if let Some(digests) = list_of(&files[0]).filter(is_list).filter(is_set) {
             files.clear();
             for (nth, digest) in (1..).zip(&digests) {
-                let file = bounded(&numbered(&self.from, nth)).ok();
+                let file = part(&numbered(&self.from, nth)).and_then(bounded).ok();
                 let named = file.filter(|file| format!("{:x}", Sha256::digest(file)) == *digest);
                 files.push(named.ok_or_else(|| {
                     let count = digests.len();
@@ -176,7 +186,7 @@ impl WorkspaceImport {
         // The file's first line is its head. A line kept for a person whom nobody names is left behind.
         let lines: Vec<(usize, &Revision)> = (2..).zip(&rows).collect();
         let carried: Vec<(usize, &Revision)> = (lines.iter().copied())
-            .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
+            .filter(|(_, row)| !is_left(&people, row))
             .collect();
         let sent = self.send_on(config, &route, &lines, &people).await;
         route.close().await;
@@ -356,6 +366,11 @@ fn named<'a>(people: &People<'a>, term: &Option<String>) -> Option<&'a str> {
     people.get(term.as_ref()?).copied()
 }
 
+/// Whether `row` is kept for a person whom nobody names, and so is left behind.
+fn is_left(people: &People<'_>, row: &Revision) -> bool {
+    row.own.is_some() && named(people, &row.own).is_none()
+}
+
 /// The person on whose route a line, or behind it the retirement of its record, is written; the daemon stores that person
 /// as the author. On such a route it takes no change of a record that the whole workspace reads, unless the record is of
 /// the memory tool's lineage, so another record's changes are written in nobody's name.
@@ -414,7 +429,7 @@ fn compared<'a>(
         let is_authored =
             |held: &Revision| held.state == RevisionState::Live && held.author.is_some();
         let is_changed = row.state != RevisionState::Live && stands.is_some_and(is_authored);
-        if row.own.is_some() && named(people, &row.own).is_none() {
+        if is_left(people, row) {
             if is_changed && named(people, &row.author).is_none() {
                 return Err(unnamed(number, row));
             }
