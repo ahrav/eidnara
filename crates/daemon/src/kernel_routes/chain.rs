@@ -162,6 +162,10 @@ pub(crate) enum ChainEntry {
         head_first_id: String,
         /// The head's `source_revision`.
         head_revision: i64,
+        /// The hops of the head's own backward walk, from the head to
+        /// `head_first_id`: the corrections on the way from the record's first
+        /// version to its head.
+        head_hops: usize,
         /// Whether the head has no invalidating commit. Whether a read surface
         /// serves it is `kernel.read`'s.
         head_live: bool,
@@ -614,6 +618,7 @@ impl Walks<'_, '_> {
             );
         }
         Ok(ChainEntry::Resolved {
+            head_hops: head_back.as_ref().map_or(own.hops, |back| back.hops),
             head_first_id: head_back.map_or_else(|| own.first_id.clone(), |back| back.first_id),
             first_id: own.first_id,
             head_id: head.id,
