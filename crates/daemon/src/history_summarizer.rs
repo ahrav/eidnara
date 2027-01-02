@@ -3005,23 +3005,7 @@ where
         let pending_usage = request
             .usage_scope
             .and_then(|scope| crate::model_usage::PendingCall::fork(scope, model));
-        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the first send of the run.
-        let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
-        let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
-        let at_host = |run_id, sent| {
-            let run = HostRun {
-                producer_session_id: producer_session_id.clone(),
-                run_id,
-                model: model.clone(),
-                limit,
-                sent,
-            };
-            if let Some(host_runs) = request.host_runs {
-                (host_runs.held()).insert(request.session_id.to_owned(), run);
-            }
-        };
         let mut starting = live_run.lock().await;
-        at_host(None, tokio::time::Instant::now());
         let is_ended = || {
             let cancelled = request.cancelled;
             cancelled.is_some_and(CancellationToken::is_cancelled)
@@ -3039,6 +3023,19 @@ where
         let is_retired = || request.retired.is_some_and(CancellationToken::is_cancelled);
         let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
         let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
+        let at_host = |run_id, sent| {
+            let run = HostRun {
+                producer_session_id: producer_session_id.clone(),
+                run_id,
+                model: model.clone(),
+                limit,
+                sent,
+            };
+            if let Some(host_runs) = request.host_runs {
+                (host_runs.held()).insert(request.session_id.to_owned(), run);
+            }
+        };
+        at_host(None, tokio::time::Instant::now());
         let gate = || {
             let sent: Option<&tokio::time::Instant> = sent_at.get();
             let is_over = sent
