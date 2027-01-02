@@ -8793,6 +8793,17 @@ impl Daemon {
         response_bytes(&output)
     }
 
+    /// [`Self::chain_bytes`] of a request that carries the member `head_hidden` as `says`.
+    async fn chain_saying_hidden(&self, ids: &[&str], says: Value) -> Vec<u8> {
+        let mut request = chain_request(&self.project, SESSION, ids);
+        request["head_hidden"] = says;
+        let outcome = self.handler.dispatch_value_for_test(self.route, request);
+        let PreparedOutcome::Response(output) = outcome.await else {
+            panic!("kernel.chain did not respond");
+        };
+        response_bytes(&output)
+    }
+
     /// The scope id of the second project, read back off its first row.
     async fn scope_id_on(&self, route: RouteHandle, project: &Path) -> String {
         let read = self
@@ -9857,8 +9868,8 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A request with no ids, with 65, without the field or with an unknown field
-/// is refused as invalid parameters.
+/// A request with no ids, with 65, without the field, with an unknown field or
+/// with a `head_hidden` that is no boolean is refused as invalid parameters.
 #[tokio::test]
 async fn a_chain_request_outside_its_shape_is_refused() {
     let daemon = Daemon::start().await;
@@ -9869,11 +9880,14 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     missing.as_object_mut().unwrap().remove("ids");
     let mut unknown = chain_request(&daemon.project, SESSION, &["never-written"]);
     unknown["idz"] = json!([]);
+    let mut no_boolean = chain_request(&daemon.project, SESSION, &["never-written"]);
+    no_boolean["head_hidden"] = json!("true");
     for request in [
         chain_request(&daemon.project, SESSION, &[]),
         chain_request(&daemon.project, SESSION, &too_many),
         missing,
         unknown,
+        no_boolean,
     ] {
         let outcome = daemon
             .handler
@@ -10439,6 +10453,10 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
             ),
         ])
     );
+    // The surface serves both, so a request that asks for `head_hidden` is told it of neither.
+    let ids = ["decision-object-1", "decision-object-2"];
+    let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+    assert_eq!(serde_json::from_slice::<Value>(&told).unwrap(), chains);
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -10447,6 +10465,8 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
 /// admission of every served head, or of every head, would answer `disputed` for one of them. Nor do the entries
 /// change once those own rows hold text that is not UTF-8, a store error for the loader: a route that read the own
 /// admission ahead of the surface's verdict and handed on every error but the policy's would fail the lookup.
+/// A request that asks for `head_hidden` is told it of the hidden head alone, in each of these states, and a request
+/// that leaves the member out or sends `false` is answered in the bytes of a daemon that knows no such member.
 #[tokio::test]
 async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     let daemon = Daemon::start().await;
@@ -10507,6 +10527,16 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
         ),
     ]);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let untold = HIDDEN_THEN_SERVED.replace(r#""head_hidden":true,"#, "");
+    let asked = async || {
+        let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+        assert_eq!(String::from_utf8(told).unwrap(), HIDDEN_THEN_SERVED);
+        let unasked = daemon.chain_bytes(&ids).await;
+        assert_eq!(String::from_utf8(unasked).unwrap(), untold);
+        let with_false = daemon.chain_saying_hidden(&ids, json!(false)).await;
+        assert_eq!(String::from_utf8(with_false).unwrap(), untold);
+    };
+    asked().await;
     let refused = core_connection(&daemon)
         .execute(
             "UPDATE admission_decisions SET policy_revision=0
@@ -10517,6 +10547,7 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     assert!(refused >= 2, "{refused} own admission rows");
     unlabeled(&daemon.read("explicit_search", None).await);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    asked().await;
     let unreadable = core_connection(&daemon)
         .execute(
             "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
@@ -10527,8 +10558,15 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     assert!(unreadable >= 2, "{unreadable} own admission rows");
     unlabeled(&daemon.read("explicit_search", None).await);
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    asked().await;
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// The answer to a request that asks for `head_hidden`, in its bytes: for a head that the surface hides and one that
+/// it serves with no label, and for a head whose id the redactor flags, a labeled one and a retired one. The hidden
+/// head alone carries the member.
+const HIDDEN_THEN_SERVED: &str = r#"{"chains":[{"first_id":"decision-object-1","head_first_id":"decision-object-1","head_hidden":true,"head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"store-decision-object-1","head_first_id":"store-decision-object-1","head_id":"store-decision-object-1","head_live":true,"head_revision":1,"state":"resolved"}],"state":{"kind":"available"}}"#;
+const FLAGGED_LABELED_RETIRED: &str = r#"{"chains":[{"caution":"disputed","first_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_live":true,"head_revision":1,"state":"resolved"},{"caution":"inferred","first_id":"decision-object-1","head_first_id":"decision-object-1","head_id":"decision-object-1","head_live":true,"head_revision":1,"state":"resolved"},{"first_id":"decision-object-2","head_first_id":"decision-object-2","head_id":"decision-object-2","head_live":false,"head_revision":2,"state":"resolved"}],"state":{"kind":"available"}}"#;
 
 #[tokio::test]
 async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
@@ -10578,6 +10616,22 @@ async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
             ),
         ])
     );
+    // Asked for `head_hidden`, the lookup says it of neither, nor of a head that was rejected and then retired.
+    let gone = "decision-object-2";
+    let retire = json!({"op": "retire_decision", "object_id": gone});
+    let steps = [
+        insert_decision(2),
+        disposition(gone, "explicit_reject"),
+        retire,
+    ];
+    for (step, operation) in steps.into_iter().enumerate() {
+        let key = format!("gone-{step}");
+        let committed = daemon.commit(&key, vec![operation], vec![]).await;
+        assert_state(&committed, "available", None);
+    }
+    let ids = [flagged, "decision-object-1", gone];
+    let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+    assert_eq!(String::from_utf8(told).unwrap(), FLAGGED_LABELED_RETIRED);
     daemon.handler.shutdown().await.unwrap();
 }
 
