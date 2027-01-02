@@ -56,9 +56,10 @@ impl ToolLaunch {
 /// ([`Binding::allows`](crate::Binding::allows)). Under any other binding that one is not listed, and a call of it is
 /// one of an unknown tool. `None` where the Bind is refused: no message is then answered and nothing is written to
 /// `output`.
-/// The launch's Bind is answered as a plain gateway answers it, but that it is as one that does not list
-/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`. Each other
-/// source is served where the launch lists it, with the operations that the launch allows. No call carries a record of
+/// The launch's Bind is checked and answered as a plain gateway does it, and its binding then does not hold
+/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`.
+/// `memory` and `host_records` are served where the launch lists them, with the operations that the launch allows, and an
+/// alias never, since no tool maps one. No call carries a record of
 /// `host_records`, so a Find of it has none to rank, and its result says so.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
@@ -489,9 +490,14 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
         let word = of_memory.unwrap_or(&answered.outcome);
         next_step(word, !of_results.is_empty()).to_owned()
     };
-    let mut reports = answer["sources"].as_array().into_iter().flatten();
-    if reports.any(|it| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] == "complete") {
-        next.push_str(NONE_SENT);
+    let reports = answer["sources"].as_array().map_or(&[][..], Vec::as_slice);
+    if (reports.iter()).any(|it| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] != "denied") {
+        let asks_memory = reports.iter().any(|it| it["source"] == MEMORY_SOURCE);
+        next = if asks_memory {
+            format!("{next} {NONE_SENT}")
+        } else {
+            NONE_SENT.to_owned()
+        };
     }
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -525,10 +531,10 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
 
-/// What stands behind a Find's sentence where the answer reports `host_records` `complete`, which speaks of the records that
-/// the Find carried: a call carries none.
-const NONE_SENT: &str = " `host_records` names records that a host sends with a Find, and no call of this server sends \
-    one: none was searched, and `complete` for it says nothing of the host's own records.";
+/// What a Find is told where the binding allows `host_records`, behind the sentence of `memory` where it asks that source
+/// too. The report speaks of the records that the Find carried: a call carries none, and so does a further one.
+const NONE_SENT: &str = "`host_records` names records that a host sends with a Find, and no call of this server sends \
+    one: none was searched, its report says nothing of the host's own records, and a further call searches none either.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
@@ -719,8 +725,8 @@ fn tools(writes: bool) -> Vec<Value> {
                     )},
                     "sources": {"type": "array", "items": {"type": "string"}, "description": format!(
                         "The sources to search: 1 to {MAX_LIST_ENTRIES} distinct source names, each {fewest_word} to \
-                         {most_word} bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass \
-                         `[\"memory\"]`."
+                         {most_word} bytes of lower-case ASCII letters, digits and `_`. Pass `[\"memory\"]`: no \
+                         call of this server finds a record of another source."
                     )},
                     "limit": {"type": "integer", "description": format!(
                         "The most results to return, {fewest_results} to {most_results}. A number outside that range \

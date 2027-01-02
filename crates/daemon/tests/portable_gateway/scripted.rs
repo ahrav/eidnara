@@ -6255,10 +6255,39 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     assert!(block == answer, "the first block differs");
 }
 
+/// A Find of `host_records` alone that came too late for its deadline reads `unavailable` and makes no call, and is told, as
+/// one in time is, that no call carries a record of the source and that a further call searches none, and nothing of a
+/// denied one. Rejects a mode that says so beside `complete` alone.
+#[tokio::test]
+async fn a_late_call_for_the_hosts_records_is_told_that_no_call_sends_one() {
+    let mut fixture = Fixture::new();
+    let bind = BindRequest {
+        sources: vec!["host_records".to_owned()],
+        ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+    };
+    let now = fixture.double.clock.now();
+    let arguments = json!({"query": "alpha", "sources": ["host_records"], "limit": 2});
+    let call = |id, at| tool_call(id, "memory_find", arguments.clone(), at);
+    let arrivals = [call(1, now), call(2, now - Duration::from_secs(9))];
+    let (_, replies, _) = tool_replies_to(&mut fixture, bind, arrivals).await;
+    assert_eq!(fixture.calls(), [Call::Open]);
+    for (reply, report) in replies.iter().zip([complete(), outcome("unavailable")]) {
+        let result = &reply["result"];
+        let report = host_records_scripted::of_host(report);
+        assert_eq!(result["structuredContent"]["sources"], json!([report]));
+        let said = result["content"][1]["text"].as_str().expect("a text");
+        assert!(said.starts_with("`host_records` names"), "{said}");
+        assert!(
+            said.ends_with("a further call searches none either."),
+            "{said}"
+        );
+    }
+}
+
 /// What the tool mode leaves out of its launch's sources it leaves out of no later Bind's: behind a launch refused for its
 /// version, one whose text is no Bind and one that its caller dropped while the route opened, a plain Bind of the same
-/// gateway serves `host_references`. A tool server that does not clear the limit fails behind the text, and a Bind that
-/// does not take it fails behind the dropped launch.
+/// gateway serves `host_references` and ranks a candidate of `host_records`. A tool server that does not clear the limit
+/// fails behind the text, and a Bind that does not take it fails behind the dropped launch.
 #[tokio::test]
 async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
     let text = |version| {
@@ -6287,7 +6316,9 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
         assert_eq!(ended, (!is_dropped).then_some(None), "{text}");
         pends.store(false, Ordering::SeqCst);
         let plain = BindRequest {
-            sources: ["memory", "host_references"].map(str::to_owned).to_vec(),
+            sources: ["memory", "host_records", "host_references"]
+                .map(str::to_owned)
+                .to_vec(),
             ..bind_request("b-1", &[3], "ws-alpha", "p-1")
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
@@ -6297,6 +6328,13 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
         for source in ["memory", "host_references"] {
             assert!(binding.allows(source, Operation::Find), "{text}: {source}");
         }
+        let asked = [("a", "alpha")];
+        let request =
+            host_records_scripted::carrying(handle, &["host_records"], "alpha", 5, &asked);
+        let report = host_records_scripted::of_host(complete());
+        let ranked = vec![host_records_scripted::hosted("a")];
+        let expected = host_records_scripted::answers(ranked, &[report]);
+        assert_eq!(fixture.find(&request).await, expected, "{text}");
     }
 }
 

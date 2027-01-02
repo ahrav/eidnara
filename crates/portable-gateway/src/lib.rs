@@ -678,8 +678,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
-    /// Whether the next Bind is as one that does not list [`HOST_REFERENCES_SOURCE`]: [`serve_tools`] sets it for its
-    /// launch's Bind, and each Bind takes it, a refused one too.
+    /// Whether the next Bind's binding does not hold [`HOST_REFERENCES_SOURCE`] though the Bind lists it: [`serve_tools`]
+    /// sets it for its launch's Bind, and each Bind takes it, a refused one too.
     omits_references: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
