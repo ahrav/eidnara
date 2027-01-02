@@ -958,7 +958,7 @@ export class HostModuleTransport {
     private promptPauseUntil = 0;
     /** The one prompt that asks over a silent connection. */
     private asker: Deadline | undefined;
-    /** What the last prompt that left early had left of its own time, until the daemon is heard. A quit waits so much
+    /** The most that a prompt which left early had left of its own time, until the daemon is heard. A quit waits so much
      * longer, and no more than this, since OpenCode ends its process five seconds behind its start. */
     unusedMs = 0;
     /** Of each prompt's deadline: when it ends while the daemon is silent, and whether it came outside the pause. */
@@ -1178,6 +1178,7 @@ export class HostModuleTransport {
             waiter.unwatch = this.watch(deadline, () =>
                 removeAndReject(this.endOf(deadline, this.laneTimeoutError())),
             );
+            if (waiter.settled) return;
             signal?.addEventListener("abort", waiter.onAbort, { once: true });
             lane.waiters.push(waiter);
             this.queuedLaneWaiters += 1;
@@ -2360,7 +2361,7 @@ export class HostModuleTransport {
     }
 
     private pausePrompts(unusedMs: number): void {
-        this.unusedMs = Math.min(unusedMs, 1_500);
+        this.unusedMs = Math.min(Math.max(this.unusedMs, unusedMs), 1_500);
         this.promptPauseUntil = performance.now() + this.backoffMs;
     }
 

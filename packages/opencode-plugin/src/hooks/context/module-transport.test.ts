@@ -3096,6 +3096,7 @@ describe("the connection of one process", () => {
                     timeoutMs?: number;
                     expectedGeneration?: number;
                     isWaitedFor?: boolean;
+                    expectedPerson?: { name: string | undefined };
                     mayGo?: () => boolean;
                     over?: TransportInternals;
                 },
@@ -4480,15 +4481,27 @@ describe("the connection of one process", () => {
         });
 
         // Rejects a local refusal that counts as the daemon's word, for a request whose own start check stands still.
-        test("goes out behind the short wait where another call's start is refused meanwhile", async () => {
-            await stoodStill(async ({ checks, apart, pass, ask }) => {
+        test.each([
+            "a caller's time that ended",
+            "a start check that said so",
+        ])("goes out behind the short wait where another call's start is refused meanwhile, in the silence of %s", async (silence) => {
+            await stoodStill(async (still) => {
+                const { checks, apart, pass, ask } = still;
+                const isSaid = silence === "a start check that said so";
+                if (isSaid) await behindAnAttempt(still);
                 apart();
                 const other = ask("session.status", "t");
-                ask("transform", "u", { timeoutMs: 300 });
-                await pass(300);
+                if (!isSaid) {
+                    ask("transform", "u", { timeoutMs: 300 });
+                    await pass(300);
+                }
                 const request = ask();
                 await pass(100);
-                checks[0]?.resolve({ ok: false, reason: "insufficient_storage", storage: null });
+                checks[isSaid ? 1 : 0]?.resolve({
+                    ok: false,
+                    reason: "insufficient_storage",
+                    storage: null,
+                });
                 await pass(REQUEST_WAIT_MS - 100);
                 expect([request.outcome, other.outcome]).toEqual([PAUSED, "insufficient_storage"]);
             });
@@ -4525,16 +4538,19 @@ describe("the connection of one process", () => {
         // Rejects a place that is free again though the daemon was asked and has not answered.
         test("asks once a pause also where the user stops the request that asked", async () => {
             await stoodStill(async (still) => {
-                const { pass, ask } = still;
+                const { shared, pass, ask } = still;
                 const { it } = await behindACall(still);
                 const turn = new AbortController();
                 ask("transform", "t", { signal: turn.signal });
                 await pass(100);
+                shared.unusedMs = 1_200;
                 turn.abort();
                 await pass();
                 const next = ask("transform", "u");
                 await pass();
                 expect([next.outcome, it.sent]).toEqual([PAUSED, 2]);
+                // What an earlier request left for a quit stays.
+                expect(shared.unusedMs).toBe(1_200);
             });
         });
 
@@ -4593,7 +4609,7 @@ describe("the connection of one process", () => {
         test("goes out also where its time is over as it takes its place in the lane", async () => {
             await stoodStill(async (still) => {
                 const { advance, pass, ask } = still;
-                await behindACall(still);
+                const { it } = await behindACall(still);
                 const first = ask();
                 await pass(REQUEST_WAIT_MS);
                 expect(first.outcome).toBe(PAUSED);
@@ -4604,9 +4620,19 @@ describe("the connection of one process", () => {
                         return undefined;
                     },
                 };
-                const late = ask("transform", "s", { expectedPerson });
+                // More than the lane has places for, and none of them keeps one.
+                const late = Array.from({ length: 10 }, () =>
+                    ask("transform", "s", { expectedPerson }),
+                );
                 await pass();
-                expect(late.outcome).toBe(PAUSED);
+                for (const { outcome } of late) expect(outcome).toBe(PAUSED);
+                const read = ask("session.status", "s");
+                await pass();
+                expect(read.outcome).toBe("waits");
+                it.answers = true;
+                it.cancel.resolve();
+                await pass();
+                expect(read.outcome).toBe("served");
             });
         });
 
