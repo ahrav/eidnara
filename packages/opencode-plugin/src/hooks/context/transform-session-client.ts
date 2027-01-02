@@ -1233,11 +1233,16 @@ export function refusedNotice(
 }
 
 /**
- * SQLite's own sentences where the daemon's store could not be written. The words that the daemon puts ahead of one stand
- * ahead of other failures as well.
+ * Reads one of `sentences` as SQLite's own: behind the words of the storage crate, for the failure or for that of the cleanup
+ * behind it. Those words stand ahead of other failures as well, and another message can quote a sentence, as in an id or in
+ * the name of a table.
  */
-const STORE_UNWRITTEN =
-    /database or disk is full|disk I\/O error|attempt to write a readonly database/;
+const saidByStore = (sentences: string): RegExp =>
+    new RegExp(`^(?:\\w+: )*storage backend: (?:[^]*; storage backend: )?(?:${sentences})(?:;|$)`);
+/** Where the daemon's store could not be written. */
+const STORE_UNWRITTEN = saidByStore(
+    "database or disk is full|disk I/O error|attempt to write a readonly database",
+);
 
 /** An answer of the daemon to this one call, which says nothing of a daemon that is not up. */
 const isRefusal = (error: unknown): boolean =>
@@ -3529,13 +3534,18 @@ export function createTransformSessionClient(
                 if (again > 1) deliveries.outcome = { ...deliveries.outcome, isLessAgain: true };
             }
             // Only an answer of the daemon ends the row of refusals. A turn that is over, a summary call of the harness and a
-            // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was.
+            // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was: no last form
+            // has the memory, so the notice of a store that could not be written is true of each request of the row.
             const isOfSession = !isOver && !source.summarizes;
             const { isNotUp: isAway, noAnswer } = deliveries.outcome;
             const counted = ended && !isCut ? refusal : caught;
             const cause = isOfSession && !isAway && !noAnswer ? refusalCause(counted) : undefined;
             if (cause) {
-                const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
+                // The store's own words name the cause, whatever has become of the messages since they were sent.
+                const half =
+                    cause === "unwritten"
+                        ? undefined
+                        : sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
                 const row = refusedOnceMore(last, half ? "half" : cause, host);
                 state.refused = row;

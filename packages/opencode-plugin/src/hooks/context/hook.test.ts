@@ -14169,36 +14169,29 @@ describe("eidnara hook", () => {
     const LAST_FORM =
         "Eidnara sent the last two requests in the form that it prepared last, without the project's memory. A later request can have it again once Eidnara's daemon answers. Eidnara's log has the reason.";
 
-    it("says behind a failed pass that the store could not be written by the engine's words alone, and sends no rule of before", async () => {
-        useTempDataHome("hook-unwritten-");
+    describe("a session of the last form that the daemon refuses", () => {
         const UNWRITTEN =
             "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
-        const FAILED =
-            "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.";
-        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
-        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>`;
+        const failed = (sent: string) =>
+            `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
+        const CUT = "without its new summaries and memory";
+        const [SUMMARY, RULE, LINE] = ["Tags ship.", "Deploy from main.", "a made-up line"];
+        const HISTORY = `<session-history>\n${SUMMARY}\n</session-history>`;
+        const whole = `${HISTORY}\n\n<project-memory>\nmem_1: ${RULE}\n</project-memory>`;
         const engine = "store: store: storage backend:";
-        for (const [failure, notice, code = "transform_failed"] of [
-            [`${engine} database or disk is full`, UNWRITTEN],
-            [`${engine} disk I/O error`, UNWRITTEN],
-            [`${engine} attempt to write a readonly database`, UNWRITTEN],
-            ["store: cas conflict: expected Some(3), found 4", FAILED],
-            // Another refusal can quote the engine.
-            [`${engine} disk I/O error`, FAILED, "internal_error"],
-            // A damaged file has every word that stands ahead of the engine's.
-            [`${engine} database disk image is malformed`, FAILED],
-        ] as const) {
-            const sessionID = `ses-${failure}`;
-            const client = createClientMock();
-            client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const FULL = `${engine} database or disk is full`;
+        const LOST = "store: cas conflict: expected Some(3), found 4";
+        const ahead = (text: string) => ({
+            info: { role: "user" },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        /** A session with its hook. `say` sends one more request, which `fails` refuses or answers in the daemon's place. */
+        const sessionOf = (sessionID: string, client: EidnaraDeps["client"]) => {
+            useTempDataHome("hook-last-form-");
             const liveSessionState = createLiveSessionState();
-            let isFailing = false;
-            const ahead = (text: string) => ({
-                info: { role: "user", sessionID },
-                parts: [{ type: "text", text, synthetic: true }],
-            });
+            let fails: (() => unknown) | undefined;
             const fake = createFakeModuleClient(({ body }) => {
-                if (isFailing) throw new HostCallError("terminal", failure, code);
+                if (fails) return fails();
                 const { native_messages } = body as { native_messages: unknown[] };
                 return recipeResponse(body, [ahead(whole), ...native_messages]);
             });
@@ -14208,43 +14201,174 @@ describe("eidnara hook", () => {
                 ),
             );
             const messages = installOneRawMessage(sessionID);
-            const say = async () => {
+            const say = async (failure?: () => unknown) => {
+                fails = failure;
                 const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
-                messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+                messages.push({ info, parts: [{ type: "text", text: LINE }] });
                 const output = { messages: [...messages] as unknown[] };
                 await hook["experimental.chat.messages.transform"]({}, output as never);
-                await Bun.sleep(0);
-                const toasts = client.tui.showToast.mock.calls as unknown as [
-                    { body: { message: string } },
-                ][];
-                return {
-                    sent: output.messages,
-                    told: toasts.map(([{ body }]) => body.message),
-                    stands: liveSessionState.standingNotices.get(sessionID),
-                };
+                const stands = liveSessionState.standingNotices.get(sessionID);
+                return { sent: output.messages, stands };
             };
-            expect(await say()).toEqual({
-                sent: [ahead(whole), ...messages],
-                told: [],
-                stands: undefined,
-            });
-            isFailing = true;
-            // The second request in a row on the last form is told of that, and the third of the refusal.
-            for (const told of [[], [LAST_FORM], [LAST_FORM, notice], [LAST_FORM, notice]])
+            const passes = () => fake.calls.filter(({ method }) => method === "transform").length;
+            return { messages, say, passes };
+        };
+        const refuses =
+            (message: string, code = "transform_failed") =>
+            () => {
+                throw new HostCallError("terminal", message, code);
+            };
+
+        it("says behind a failed pass that the store could not be written by the engine's words alone, and sends no rule of before", async () => {
+            for (const [at, [failure, notice, form, code]] of (
+                [
+                    [FULL, UNWRITTEN, HISTORY],
+                    [`${engine} disk I/O error`, UNWRITTEN, HISTORY],
+                    [`${engine} attempt to write a readonly database`, UNWRITTEN, HISTORY],
+                    // The daemon says it with fewer words ahead of it too, and with the failure of a cleanup.
+                    ["store: storage backend: disk I/O error", UNWRITTEN, HISTORY],
+                    [`${FULL}; storage backend: interrupted`, UNWRITTEN, HISTORY],
+                    [`${engine} interrupted; storage backend: disk I/O error`, UNWRITTEN, HISTORY],
+                    [LOST, failed(CUT), HISTORY],
+                    // Every word that stands ahead of the engine's, and another sentence of it.
+                    [`${engine} no such table: cache_state`, failed(CUT), HISTORY],
+                    // Another failure can quote the engine, and so can another refusal.
+                    ["duplicate flattened block id: disk I/O error", failed(CUT), HISTORY],
+                    [
+                        "duplicate flattened block id: storage backend: disk I/O error",
+                        failed(CUT),
+                        HISTORY,
+                    ],
+                    [`${engine} no such table: disk I/O error`, failed(CUT), HISTORY],
+                    [`${engine} disk I/O error`, failed(CUT), HISTORY, "internal_error"],
+                    [`${engine} database disk image is malformed`, failed(CUT), HISTORY],
+                    [
+                        `${engine} malformed database schema (disk I/O error; storage backend: disk I/O error)`,
+                        failed(CUT),
+                        HISTORY,
+                    ],
+                    [`${engine} file is not a database`, failed(CUT), HISTORY],
+                ] as [string, string, string, string?][]
+            ).entries()) {
+                const client = createClientMock();
+                const showToast = mock(async (_toast: { body: TuiToast }) => ({ data: true }));
+                client.tui.showToast = showToast as never;
+                const { messages, say, passes } = sessionOf(`ses-last-form-${at}`, client);
+                const told = async () => {
+                    await Bun.sleep(0);
+                    return showToast.mock.calls.map(([{ body }]) => body.message);
+                };
                 expect(await say()).toEqual({
-                    sent: [ahead(HISTORY), ...messages],
-                    told,
-                    stands: told.at(-1),
+                    sent: [ahead(whole), ...messages],
+                    stands: undefined,
                 });
-            // A failed pass is sent once.
-            expect(fake.calls.filter(({ method }) => method === "transform")).toHaveLength(5);
-            isFailing = false;
-            expect(await say()).toEqual({
-                sent: [ahead(whole), ...messages],
-                told: [LAST_FORM, notice],
-                stands: undefined,
-            });
-        }
+                const warn = spyOn(logger.sessionLog, "warn");
+                const others = (["debug", "info", "error"] as const).map((level) =>
+                    spyOn(logger.sessionLog, level),
+                );
+                const logs = [warn, ...others];
+                try {
+                    // The second request in a row on the last form is told of that, and the third of the refusal.
+                    for (const notices of [
+                        [],
+                        [LAST_FORM],
+                        [LAST_FORM, notice],
+                        [LAST_FORM, notice],
+                    ]) {
+                        expect(await say(refuses(failure, code))).toEqual({
+                            sent: [ahead(form), ...messages],
+                            stands: notices.at(-1),
+                        });
+                        expect(await told()).toEqual(notices);
+                    }
+                    // The notice sends its reader to the log: the daemon's words, and the form that went out.
+                    const warned = warn.mock.calls.map(([, line, error]) => [
+                        line,
+                        (error as Error | undefined)?.message,
+                    ]);
+                    const served = "the last applied output without the project's memory";
+                    const failures = warned.filter(([line]) =>
+                        /^rust transform/.test(String(line)),
+                    );
+                    expect(failures).toEqual(
+                        Array(4).fill([`rust transform failed; serving ${served}:`, failure]),
+                    );
+                    expect(warned).toContainEqual([
+                        `each request of the session is refused: ${failure}`,
+                        undefined,
+                    ]);
+                    const written = logs
+                        .flatMap((log) => log.mock.calls)
+                        .map((call) =>
+                            JSON.stringify(call, (_, value) =>
+                                value instanceof Error ? [value.message, value.stack] : value,
+                            ),
+                        );
+                    expect(written.some((line) => line.includes("rust pass: "))).toBe(true);
+                    for (const text of [SUMMARY, RULE, LINE])
+                        expect(written.filter((line) => line.includes(text))).toEqual([]);
+                } finally {
+                    for (const log of logs) log.mockRestore();
+                }
+                // A failed pass is sent once.
+                expect(passes()).toBe(5);
+                expect(await say()).toEqual({
+                    sent: [ahead(whole), ...messages],
+                    stands: undefined,
+                });
+                expect(await told()).toEqual([LAST_FORM, notice]);
+            }
+        });
+
+        // Rejects one record of every cause, a count that a request in between sets back, and a second notice. No last
+        // form has the memory, so only a request that the daemon serves, or another cause, ends the row of the store.
+        it("is told of the store once behind another refusal, at its third request whatever went out in between", async () => {
+            const client = createClientMock();
+            const held = screenHeld(client);
+            const { messages, say } = sessionOf("ses-two-causes", client);
+            const busy = () => ({ status: "session_busy", action: "SESSION_BUSY" });
+            const closed = () => {
+                throw Object.assign(new Error("refused"), { code: "storage_unavailable" });
+            };
+            const GENERIC = failed(CUT);
+            await say();
+            for (const [failure, stands, told] of [
+                [refuses(LOST), undefined, []],
+                [refuses(LOST), LAST_FORM, [LAST_FORM]],
+                [refuses(LOST), GENERIC, [LAST_FORM, GENERIC]],
+                // Another cause begins a row of its own, and the status says meanwhile what the requests lack.
+                [refuses(FULL), LAST_FORM, [LAST_FORM, GENERIC]],
+                // Neither of these two refuses the session, and both go out without the memory, as those of the row do.
+                [busy, LAST_FORM, [LAST_FORM, GENERIC]],
+                [refuses(FULL), LAST_FORM, [LAST_FORM, GENERIC]],
+                [closed, LAST_FORM, [LAST_FORM, GENERIC]],
+                [refuses(FULL), UNWRITTEN, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(FULL), UNWRITTEN, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [busy, LAST_FORM, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(FULL), UNWRITTEN, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(FULL), UNWRITTEN, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(FULL), UNWRITTEN, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(LOST), LAST_FORM, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(LOST), LAST_FORM, [LAST_FORM, GENERIC, UNWRITTEN]],
+                [refuses(LOST), GENERIC, [LAST_FORM, GENERIC, UNWRITTEN]],
+            ] as const) {
+                expect(await say(failure)).toEqual({ sent: [ahead(HISTORY), ...messages], stands });
+                await held.move(20_000);
+                expect(held.said()).toEqual([...told]);
+            }
+        });
+
+        it("is not told of a cause that has given way to another while its notice waited", async () => {
+            const client = createClientMock();
+            const held = screenHeld(client);
+            const { say } = sessionOf("ses-waiting-cause", client);
+            await say();
+            for (const failure of [LOST, LOST, LOST, FULL, FULL, FULL]) await say(refuses(failure));
+            expect(held.said()).toEqual([]);
+            await held.leave();
+            await held.move(20_000);
+            expect(held.said()).toEqual([LAST_FORM, UNWRITTEN]);
+        });
     });
 
     // Rejects silence where the daemon answers and the last form goes out without its memory, a notice at the first such

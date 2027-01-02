@@ -1657,6 +1657,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
+    const unwrittenNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unlistedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unresolvedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -2110,13 +2112,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ) => {
             if (!outcome[reason]) return;
             standingNotices.set(sessionId, message);
-            const holds = () =>
-                !ended.has(sessionId) && Boolean(declined.peek(sessionId)?.[reason]);
+            const holds = () => {
+                const now = declined.peek(sessionId)?.[reason];
+                const isSame = reason === "refusedFor" ? now === outcome.refusedFor : Boolean(now);
+                return !ended.has(sessionId) && isSame;
+            };
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         if (outcome.overLimit)
             tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
-        if (refused) tell("refusedFor", refusedNoticed, refused);
+        const isUnwritten = outcome.refusedFor === "unwritten";
+        if (refused) tell("refusedFor", isUnwritten ? unwrittenNoticed : refusedNoticed, refused);
         else if (outcome.isLessAgain) tell("isLessAgain", bareNoticed, LAST_FORM_NOTICE);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         // A last form is none of the requests as they are, of which the two notices below tell.
@@ -2169,6 +2175,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
             refusedNoticed.delete(sessionId);
+            unwrittenNoticed.delete(sessionId);
             unlistedNoticed.delete(sessionId);
             unreadCommandLines.delete(sessionId);
             memoryNoticed.delete(sessionId);
