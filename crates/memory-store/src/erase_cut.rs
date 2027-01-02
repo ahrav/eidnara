@@ -941,9 +941,11 @@ mod tests {
             record: "one".to_owned(),
             ..one
         };
-        store.owe_cuts(&[one.clone()], later()).unwrap();
+        store.owe_cuts(std::slice::from_ref(&one), later()).unwrap();
         std::thread::sleep(Duration::from_millis(5));
-        store.owe_cuts(&[other.clone()], later()).unwrap();
+        store
+            .owe_cuts(std::slice::from_ref(&other), later())
+            .unwrap();
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         assert_eq!(
@@ -954,7 +956,10 @@ mod tests {
         assert!(store.owes_cut_to("project:person").unwrap());
         assert!(!store.owes_cut_to("projects").unwrap());
         store.settle_cuts(&[one], true, later()).unwrap();
-        assert_eq!(store.owed_cuts(later()).unwrap(), [other.clone()]);
+        assert_eq!(
+            store.owed_cuts(later()).unwrap(),
+            std::slice::from_ref(&other)
+        );
         let never_cut = |records: &[&str]| store.was_never_cut(records, later()).unwrap();
         assert!(!never_cut(&["one", &other.record]));
         assert!(never_cut(&["one", "another"]) && never_cut(&["another", "one"]));
