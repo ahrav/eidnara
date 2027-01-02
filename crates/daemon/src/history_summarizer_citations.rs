@@ -240,9 +240,9 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
 /// claim whose value is the user's words in the span it cites
 /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
 /// dropped, and so is the claim of a refused lift, which stores no value for
-/// its key: a claim whose anchor reads as a `Lifted` status line and is not
-/// kept, and a claim under the key of a `Lifted` line of its segment's `p1`
-/// that does not keep that key's `Lifted` line as its anchor. Of two lifts of
+/// its key: a claim that offers a `Lifted` status line as its anchor, and one
+/// under the key of a `Lifted` line of its segment's `p1`, unless it keeps
+/// the `Lifted` line of its own key as its anchor. Of two lifts of
 /// one key in a segment, the one that cites the later message is kept, and of
 /// two that cite one message the one on the earlier `Lifted` line. Each
 /// segment then keeps the last claim per key and the first
@@ -306,18 +306,17 @@ pub fn check_claim_set(
                     && user_words()
                     && crate::history_open_items::lifted_line_of(p1, anchor).is_some())
         });
-        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line and does
-        // not keep it, and one under the key of a `Lifted` line of `p1` that is not that lift's
-        // evidence. Stored, it would list the words it cites, a tool's output among them, as the
-        // current value of the constraint's key.
+        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line, of another
+        // key too, and one under the key of a `Lifted` line of `p1`, unless it keeps its own key's
+        // line. Stored, it would list the words it cites, a tool's output among them, as the
+        // current value of the constraint's key. A right value on another key's line goes with it.
         let lifts_key = |line: &str| {
             let lifted = crate::history_open_items::Status::Lifted;
             crate::history_open_items::status_line(line) == Some((lifted, candidate.key.as_str()))
         };
         let offered = candidate.anchor.as_deref();
-        if (anchor.is_none() && offered.is_some_and(crate::history_open_items::is_lifted_line))
-            || (p1.lines().any(lifts_key) && !anchor.as_deref().is_some_and(lifts_key))
-        {
+        let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
+        if (offers_lift || p1.lines().any(lifts_key)) && !anchor.as_deref().is_some_and(lifts_key) {
             continue;
         }
         // Of two lifts of one key in a segment, the one that cites the later message stays, and of
