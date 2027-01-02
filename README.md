@@ -1144,9 +1144,9 @@ What a fresh install does:
   `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
   again. AWS keys that the daemon had from its environment (`AWS_ACCESS_KEY_ID` and the variables beside it) are not
   compared, since they are renewed: a restart from a shell without them, or with no `AWS_REGION` beside them, is made
-  where nothing else differs, unless the daemon has an address for Bedrock that it does not show, and the command says so
-  where the daemon's status told it of these keys. Close every harness then, stop that daemon with `eidnara daemon stop`,
-  and start it from a terminal or a harness that has the keys.
+  where nothing else differs, unless the daemon says that it has an address for Bedrock which it does not show, and the
+  command says so where the daemon's status told it of these keys. Close every harness then, stop that daemon with
+  `eidnara daemon stop`, and start it from a terminal or a harness that has the keys and the region.
   Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
   from an earlier baseline: all projects' stored messages, summaries, prompts, notes and queued capture move aside;
   Kernel statements stay.
