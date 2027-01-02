@@ -68,8 +68,9 @@ export class Gateway {
     constructor(
         private scene: Scene,
         public who: string,
+        args: string[] = [],
     ) {
-        this.child = spawn(HOST, ["gateway"], { env: envOf(scene.root), stdio: ["pipe", "pipe", "pipe"] });
+        this.child = spawn(HOST, ["gateway", ...args], { env: envOf(scene.root), stdio: ["pipe", "pipe", "pipe"] });
         this.child.stdout.on("data", (chunk: Buffer) => {
             this.rest += chunk.toString();
             let at = this.rest.indexOf("\n");
