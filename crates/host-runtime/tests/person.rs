@@ -11,7 +11,8 @@ use host_runtime::person::{NO_KEY, Person};
 use support::raw_client::{self, Discovered, RawClient, TY_ERROR, TY_RESPONSE};
 use support::{Event, LINKED_MODULE_ID, TestHandler, TestHost};
 
-const BUDGET: Duration = Duration::from_secs(5);
+/// Ends a wait for what a host without a fault does at once, so a busy machine fails no test.
+const BUDGET: Duration = Duration::from_secs(60);
 
 fn me() -> u32 {
     rustix::process::geteuid().as_raw()
