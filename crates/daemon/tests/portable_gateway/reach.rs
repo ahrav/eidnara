@@ -991,6 +991,26 @@ async fn an_equal_record_of_the_next_source_parts_no_tie() {
     assert_eq!(answer, found(&[("a", "in-a")], reports));
 }
 
+/// A page that tells of a record which lost its text beneath the Find interrupts the source that it is a page of, the
+/// first or the last, and no other. Each record at hand is a result. Rejects one mark for all sources.
+#[tokio::test]
+async fn a_record_lost_beneath_one_source_is_told_of_that_source_alone() {
+    for (workspace, reports) in [
+        ("w-a", vec![interrupted("a"), complete("b")]),
+        ("w-b", vec![complete("a"), interrupted("b")]),
+    ] {
+        let double = Workspaces::default();
+        double.write("w-a", 7, "in-a", "alpha");
+        double.write("w-b", 6, "in-b", "alpha");
+        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        let lost = json!({"overtaken": 1});
+        double.store().alters = Some((unmapped_root(workspace), "page", lost));
+        let answer = bound.find(&["a", "b"], "alpha", 2).await;
+        let results = [("a", "in-a"), ("b", "in-b")];
+        assert_eq!(answer, found(&results, reports), "{workspace}");
+    }
+}
+
 /// SC2 over drawn stores: a Find of sources in a drawn order, the host's candidates among them, answers what one sort
 /// of all their records gives, by the
 /// count of terms, the commit, the source's place and the key. A candidate has no commit and stands behind each memory
