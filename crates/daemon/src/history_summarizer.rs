@@ -2798,7 +2798,7 @@ where
         );
         let pending_usage = request
             .usage_scope
-            .and_then(crate::model_usage::PendingCall::fork);
+            .and_then(|scope| crate::model_usage::PendingCall::fork(scope, model));
         let mut starting = live_run.lock().await;
         let is_ended = || {
             let cancelled = request.cancelled;
@@ -4444,6 +4444,7 @@ mod tests {
                 block_identities: vec![memory_store::BlockIdentity {
                     kind_tag: "text".to_string(),
                     byte_fingerprint: format!("{mid}-content-a"),
+                    ..Default::default()
                 }],
             })
             .collect()
@@ -5476,6 +5477,7 @@ mod tests {
                         vec![memory_store::BlockIdentity {
                             kind_tag: "text".to_string(),
                             byte_fingerprint: "m2-content-b".to_string(),
+                            ..Default::default()
                         }],
                     )],
                 );
@@ -6620,6 +6622,7 @@ mod tests {
                         vec![memory_store::BlockIdentity {
                             kind_tag: "text".to_string(),
                             byte_fingerprint: "later-content".to_string(),
+                            ..Default::default()
                         }],
                     )],
                 );
@@ -7599,6 +7602,7 @@ mod tests {
                             vec![memory_store::BlockIdentity {
                                 kind_tag: "text".to_string(),
                                 byte_fingerprint: "m2-content-b".to_string(),
+                                ..Default::default()
                             }],
                         )],
                     );
@@ -9165,6 +9169,7 @@ mod tests {
                 vec![memory_store::BlockIdentity {
                     kind_tag: "text".to_string(),
                     byte_fingerprint: "m2-content-b".to_string(),
+                    ..Default::default()
                 }],
             )],
         );

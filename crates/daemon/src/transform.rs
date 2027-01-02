@@ -247,7 +247,8 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line or a harness's own summary that is withheld.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line or a
+    /// harness's own summary that is withheld, or holds a transient given file, whose mark an edit of the text takes away.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
     withheld_results: Box<[String]>,
@@ -1725,7 +1726,7 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
 /// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
 /// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
@@ -3498,7 +3499,7 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-/// A transient result, one that brings what such a one held, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+/// A transient result, one that brings what such a one held, and each block of a message that holds a transient answer but the results of its other calls, or of a user's that holds a transient given file, what was typed beside it too, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
     tools: &TransientTools,
@@ -3737,7 +3738,9 @@ pub(crate) fn window_shows_session(
     drop(messages);
     shown.retain(|_, blocks| !blocks.is_empty());
     let mids: Vec<&str> = shown.keys().map(String::as_str).collect();
-    let stored = store.load_block_identities(session_id, &mids)?;
+    let mut stored = store.load_block_identities(session_id, &mids)?;
+    // The mark beside a digest says nothing of the content.
+    (stored.values_mut().flatten()).for_each(|block| block.unread_list = false);
     if stored
         .iter()
         .any(|(mid, blocks)| shown.get(mid) == Some(blocks))
@@ -3809,7 +3812,8 @@ fn continuation_summary_anchor(
     let flat = projection
         .blocks
         .iter()
-        .find(|block| block.mid == first.mid && block.block_index == matching_index)?;
+        .find(|block| block.mid == first.mid && block.block_index == matching_index)
+        .filter(|block| !block.transient)?;
     let mut content_hash = String::with_capacity(flat.content_hash.len() * 2);
     for byte in flat.content_hash {
         write!(&mut content_hash, "{byte:02x}").expect("writing to String cannot fail");
@@ -4501,7 +4505,7 @@ fn apply_additive_only(
     // Native adoption clears the identity rows a legacy compaction-off row
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
-    let identities = new_answer_identities(store, req, &projection, clear_identities)?;
+    let identities = new_answer_identities(store, req, &meta, &projection)?;
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -5814,7 +5818,7 @@ fn apply_once(
     if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
         && !req.transient_answers.is_a_summary(mid)
         && let Some(vector) = projection.identity_by_mid.get(mid)
-        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        && vector.iter().any(tells_of_a_withheld_one)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -6982,10 +6986,13 @@ fn apply_once(
             .synthetic_todo = Some(stored);
     }
     // The user can have gone over to a model whose window the carried message alone is over. This answer leaves it out
-    // then, and the note of it stays.
+    // then, and the note of it stays. Behind the summary its rows are served, also while the window holds it.
     if let Some(carried) = &meta.carried_message {
+        let coverage = revert_output_coverage(meta.coverage_ordinal, req);
         let mut live = req.projection.live_messages();
-        let held = live.find(|message| message.mid == carried.message_id);
+        let held = live
+            .find(|message| message.mid == carried.message_id)
+            .filter(|_| coverage.is_none_or(|coverage| carried.ordinal >= coverage));
         let stored = || stored_texts(&tag_rows, &carried.message_id).into_values();
         let text = held.map_or_else(|| stored().collect(), user_hint_message_text);
         if estimate_tokens.count(&text) as f64 > context_limit_tokens {
@@ -7432,12 +7439,13 @@ fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
 }
 
-/// `stored` with this pass's entry for each block that the user's list took up or let go since, or `None` where there is none.
+/// `stored` with this pass's entry for each block that the user's list took up or let go since, or whose mark of an unreadable
+/// list came or went, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if is_withheld(stored) != is_withheld(block) {
+        if is_withheld(stored) != is_withheld(block) || stored.unread_list != block.unread_list {
             stored.clone_from(block);
         }
     }
@@ -7755,10 +7763,15 @@ fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
     })
 }
 
+/// Whether `block` is of what a pass has withheld: it holds the word, or the digest that stood when the list could not be read.
+fn tells_of_a_withheld_one(block: &BlockIdentity) -> bool {
+    block.byte_fingerprint == TRANSIENT_DIGEST || block.unread_list
+}
+
 /// Where `vector` or the `other` one that the log names beside it holds a transient block, no digest goes into the prefix.
 fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity]) -> String {
     let mut vector = vector.to_vec();
-    if (vector.iter().chain(other)).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+    if (vector.iter().chain(other)).any(tells_of_a_withheld_one) {
         for block in &mut vector {
             TRANSIENT_DIGEST.clone_into(&mut block.byte_fingerprint);
         }
@@ -7782,6 +7795,8 @@ fn apply_ingress_scalars(
     }
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
+    meta.has_withheld |=
+        !req.transient_answers.is_empty() || projection.blocks.iter().any(|block| block.transient);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -7824,34 +7839,39 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
     }
 }
 
-/// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
-/// transient shell lines and of the harness's own summaries, by which none is told. A pass of a session that the harness
-/// folds writes no other.
+/// The identity rows by which a later pass knows again what this one withholds: a transient result once the user's list names
+/// its tool no more, an answer once the harness's own compaction has taken the result, and a result that brought what a
+/// transient one held once it has taken what told of that. The rows of a transient shell line and of the harness's own
+/// summaries tell of none. A pass of a
+/// session that the harness folds writes no other, and deletes the row of a message that it takes up again behind the repair
+/// of the list: the row would withhold the answer once more when a compaction has taken the result.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
+    meta: &ModuleMeta,
     projection: &FlatProjection,
-    clears: bool,
 ) -> Result<BlockIdentityDelta, MemoryStoreError> {
     let mut rows = BlockIdentityDelta::default();
-    if req.transient_answers.is_empty() {
+    if !meta.has_withheld {
         return Ok(rows);
     }
-    let mids = req.transient_answers.mids();
-    let mids: Vec<&str> = mids
-        .filter(|mid| projection.identity_by_mid.contains_key(*mid))
-        .collect();
-    let stored = match clears {
-        true => BTreeMap::new(),
-        false => store.load_block_identities(&req.session_id, &mids)?,
-    };
-    let own = mids
-        .iter()
-        .filter_map(|mid| projection.identity_by_mid.get_key_value(*mid));
-    let new = own.filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
-    rows.upserts
-        .extend(new.map(|(mid, vector)| (mid.clone(), vector.clone())));
+    let own = &projection.identity_by_mid;
+    let mids: Vec<&str> = own.keys().map(String::as_str).collect();
+    let stored = store.load_block_identities(&req.session_id, &mids)?;
+    for (mid, vector) in own {
+        let stored = stored.get(mid);
+        if vector.iter().any(tells_of_a_withheld_one) {
+            rows.shown.insert(mid.clone());
+            if stored != Some(vector) {
+                rows.upserts.insert(mid.clone(), vector.clone());
+            }
+        } else if stored.is_some_and(|stored| {
+            !stored.iter().any(crate::transient::is_held)
+                && stored.iter().any(|block| block.unread_list)
+        }) {
+            rows.deletes.insert(mid.clone());
+        }
+    }
     Ok(rows)
 }
 
@@ -7920,7 +7940,7 @@ fn apply_ingress_identities(
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
     for (mid, vector) in &projection.identity_by_mid {
-        if (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+        if vector.iter().any(tells_of_a_withheld_one) {
             identities.delta.shown.insert(mid.clone());
         }
         if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
@@ -8716,14 +8736,22 @@ fn protected_tail_floor_ordinal(
 /// injected text and a tool's result, and `Some(false)` where nobody typed what stands in it: a command or a template made
 /// the text, or it holds none beside a file or a command for a subagent. A tool's result beside a typed text is left with
 /// its call, so such a message is none that can be kept alone.
-fn is_typed_message(message: &IngressMessage) -> Option<bool> {
+fn is_typed_message(message: &IngressMessage, tools: &TransientTools) -> Option<bool> {
     if message.ck.role != "user" || crate::codec::pi::is_reserved_id(&message.mid) {
         return None;
     }
+    // What was read of a given file says nothing of the message where `tools` take it for a result.
+    let is_told = |block: &WireBlock, text: &str| {
+        let place = (block.given_file.as_deref()).filter(|_| tools.marks(block));
+        let mut own = place
+            .map_or([text, ""], |place| wire::around(text, place))
+            .into_iter();
+        own.any(|own| own.contains(crate::chunk_text::OMO_INTERNAL_INITIATOR_MARKER))
+    };
     let typed = |block: &WireBlock| match block.kind() {
         wire::BlockKind::Text { text } => (!text.trim().is_empty()
             && crate::chunk_text::is_typed_text(block, text)
-            && !text.contains(crate::chunk_text::OMO_INTERNAL_INITIATOR_MARKER))
+            && !is_told(block, text))
         .then(|| !block.not_typed || crate::harness_sources::is_prompt_of_a_run(block)),
         wire::BlockKind::Opaque(opaque) if opaque.kind == "subtask" => Some(false),
         wire::BlockKind::Media(_) => Some(false),
@@ -8752,21 +8780,32 @@ fn message_to_carry(
         tokens.sum::<usize>() as f64 <= most_tokens
     };
     let mut newest_first = req.projection.live_messages().rev();
-    let newest = newest_first.find_map(|message| Some((message, is_typed_message(message)?)));
+    let is_typed = |message| is_typed_message(message, &req.transient_tools);
+    let newest = newest_first.find_map(|message| Some((message, is_typed(message)?)));
     let Some((message, is_typed)) = newest else {
         let head = req.projection.live_messages().next()?.ordinal;
         let earlier = (meta.carried_message.as_ref()).filter(|earlier| earlier.ordinal < head)?;
         return fits(&stored_texts(tag_rows, &earlier.message_id)).then(|| earlier.clone());
     };
+    let stored = stored_texts(tag_rows, &message.mid);
+    let kept = |text: &&str| Some(served_text::served_or_none(text)?.into_owned());
     let content = message.ck.content().iter().enumerate();
     let texts = content.filter_map(|(index, block)| match block.kind() {
-        wire::BlockKind::Text { text } if !text.trim().is_empty() => Some((index, text.as_str())),
+        wire::BlockKind::Text { text } => {
+            // Behind the summary the row is served, which can hold the size of a given file in the file's place.
+            let place = (block.given_file.as_ref()).filter(|_| message.ordinal < coverage);
+            let cut = place.zip(stored.get(&index)).and_then(|(place, row)| {
+                let cut = wire::with_its_size(text, place)?;
+                (kept(row) == kept(&&*cut)).then_some(Cow::Owned(cut))
+            });
+            let text = cut.unwrap_or(Cow::Borrowed(text.as_str()));
+            (!text.trim().is_empty()).then_some((index, text))
+        }
         _ => None,
     });
-    let texts: BTreeMap<_, _> = texts.collect();
+    let texts = Vec::from_iter(texts);
+    let texts: BTreeMap<_, _> = (texts.iter()).map(|(at, text)| (*at, &**text)).collect();
     let is_stored = || {
-        let stored = stored_texts(tag_rows, &message.mid);
-        let kept = |text: &&str| Some(served_text::served_or_none(text)?.into_owned());
         let has_room = |text: &&str| crate::m0_compose::has_room_in_the_store(text);
         texts.values().all(|t| has_room(t) && kept(t).is_some())
             && texts.keys().eq(stored.keys())
@@ -10868,7 +10907,7 @@ fn maybe_decide_live_user_hint(
     let Some(block) = projection.blocks.iter().find(|block| {
         block.mid == message.mid
             && block.role == "user"
-            && !block.transient
+            && (!block.transient || block.wire.given_file.is_some())
             && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
     }) else {
         return Ok(Err(UserHintSkip::NoTextBlock));
@@ -10882,7 +10921,8 @@ fn maybe_decide_live_user_hint(
 
     // Suppression must inspect raw user text before sanitization removes markers identifying an existing augmentation.
     // Search and length admission use the full sanitized prompt so ranking sees terms late in a long authored request.
-    let message_text = user_hint_message_text(message);
+    let mut own = projection.blocks.rsplit(|block| block.mid != message.mid);
+    let message_text = user_hint_text(own.next().unwrap_or_default());
     let raw_prompt = sanitize_user_hint_query(&message_text);
     let mut trace = UserHintTrace {
         suppression: !has_stacked_user_hint_augmentation(&message_text),
@@ -11727,12 +11767,23 @@ impl<'q> HintQuery<'q> {
 
 #[cfg(test)]
 fn user_hint_query(message: &IngressMessage) -> String {
-    user_hint_raw_prompt(message)
+    let message = [Arc::new(message.clone())];
+    let projection = wire::MessageProjection::new(&message).project(TransientTools::none());
+    sanitize_user_hint_query(&user_hint_text(&projection.unwrap().blocks))
 }
 
-#[cfg(test)]
-fn user_hint_raw_prompt(message: &IngressMessage) -> String {
-    sanitize_user_hint_query(&user_hint_message_text(message))
+/// The text of `blocks`, those of one message, that chooses its hint. A hint is stored, so what was read of a transient given
+/// file chooses none, and neither does another block that is withheld.
+fn user_hint_text(blocks: &[wire::FlatBlock]) -> String {
+    let texts = blocks.iter().flat_map(|block| {
+        let text = block.text();
+        match block.wire.given_file.as_deref() {
+            _ if !block.transient => ["", text],
+            Some(place) => wire::around(text, place),
+            None => [""; 2],
+        }
+    });
+    texts.collect::<Vec<_>>().join("\n")
 }
 
 fn user_hint_message_text(message: &IngressMessage) -> String {
@@ -13089,10 +13140,11 @@ fn new_frozen_strip_units(
                     let target = format!("{}#{block_index}", message.mid);
                     let key = format!("strip:system_injected_block:{target}");
                     // What an editor attached is the user's own file.
-                    // The cut of a transient answer would store what is left of it.
+                    // The cut of a transient answer, or of a given file, would store what is left of it.
                     if existing_keys.contains(key.as_str())
                         || crate::chunk_text::is_attached_by_an_editor(block)
                         || req.transient_answers.hold(&message.mid, block_index)
+                        || req.transient_tools.marks(block)
                     {
                         continue;
                     }
@@ -14427,7 +14479,7 @@ fn build_output_with_tags(
         (meta.carried_message.as_ref()).is_some_and(|carried| {
             carried.message_id == message.mid
                 && Some(message.ordinal) == output_coverage
-                && is_typed_message(message) == Some(true)
+                && is_typed_message(message, &req.transient_tools) == Some(true)
         })
     };
     let output_mids = req
@@ -19999,6 +20051,7 @@ pub(crate) mod tests {
         let replay_identity = vec![BlockIdentity {
             kind_tag: "tool_call".to_string(),
             byte_fingerprint: wire::fingerprint(REPLAY_BASIS_COVERED_BYTES),
+            ..Default::default()
         }];
         assert_eq!(typed_identity.len(), 1);
         assert_eq!(typed_identity[0].kind_tag, "tool_call");
@@ -25876,6 +25929,7 @@ pub(crate) mod tests {
             let block = |&(kind, bytes): &(&str, &str)| BlockIdentity {
                 kind_tag: kind.to_string(),
                 byte_fingerprint: bytes.to_string(),
+                ..Default::default()
             };
             kinds.iter().map(block).collect()
         };
@@ -25921,6 +25975,17 @@ pub(crate) mod tests {
             let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
             assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
         }
+        // The number that the daemon puts into a text with a given file takes the codec's mark away.
+        let row = json!({ "id": "a", "message": { "role": "user", "content": "<file name=\"/a\">\none\n</file>\n" } });
+        let given = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]).unwrap();
+        let (request, tools) = (req("ses", "cfg", given.messages), listed("read"));
+        let projection = window_projection(&request).project(&tools).unwrap();
+        let mut numbered = request.messages[0].ck.clone();
+        numbered.content_mut()[0].kind_mut();
+        let blocks = Vec::from_iter(&projection.blocks);
+        let served = ServedMessage::from_message_reusing(numbered, Some(&blocks));
+        let served = served_output_fingerprints(&[served], &tools);
+        assert_eq!(served[0].content_hash, TRANSIENT_DIGEST);
     }
 
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off
@@ -26119,6 +26184,22 @@ pub(crate) mod tests {
                 "{step}"
             );
         }
+        // A list that names the tool again behind one that could not be read takes the mark away beside a late blank too.
+        let named = &s.all_block_identities_for_test("ses")["a1"];
+        let mut unread = named.clone();
+        unread[2].unread_list = true;
+        assert_eq!(relisted(&unread, named).as_ref(), Some(named));
+        assert_eq!(relisted(named, named), None);
+        // The log names the change by no digest that stands beside the mark.
+        let prefixes = ["one", "two"].map(|digest| {
+            let mut kept = named.clone();
+            kept[2].byte_fingerprint = digest.to_owned();
+            let mut marked = kept.clone();
+            marked[2].unread_list = true;
+            [(&kept, &marked), (&marked, &kept)]
+                .map(|(one, other)| block_identity_hash_prefix(one, other))
+        });
+        assert_eq!(prefixes[0], prefixes[1]);
     }
 
     /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of
@@ -26223,7 +26304,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn listed(name: &str) -> TransientTools {
+    pub(crate) fn listed(name: &str) -> TransientTools {
         let user = json!({ "retention": { "transient_tools": [name] } });
         TransientTools::read(Some(&user)).unwrap()
     }
@@ -31093,31 +31174,66 @@ pub(crate) mod tests {
         assert_ne!(shape("amber maps", &vault), shape("quiet lanterns", &vault));
     }
 
-    /// A place that does not fit the text is a codec's fault. Of such a line no text is kept, and the pass goes on.
+    /// A place that does not fit the text is a codec's fault. Of such a line, or of a text with such a given file, no text is
+    /// kept or asks for a hint, and the pass goes on.
     #[test]
-    fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
+    fn a_result_whose_place_does_not_fit_is_withheld_whole() {
         // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.
         let reversed = std::ops::Range { start: 20, end: 13 };
         for place in [40..99, 13..99, 16..20, reversed] {
-            let mut line = shell_line("line", 1, "ls", "größe");
-            line.ck.content_mut()[0].shell_output = Some(place);
-            let messages = [Arc::new(line)];
-            let projection = wire::MessageProjection::new(&messages)
-                .project(&listed("bash"))
-                .unwrap();
-            let work = tag_mint_inputs(&projection, &CoreState::empty(), None, &HashSet::new());
-            assert_eq!(work.inputs[0].source_bytes, b"");
-            let shown = projection.blocks[0].shown_text(&projection.blocks);
-            assert_eq!(shown, "[answer withheld; bytes=24]");
+            for name in ["bash", "read"] {
+                let mut line = shell_line("line", 1, "ls", "größe");
+                let block = &mut line.ck.content_mut()[0];
+                let place = Some(Box::new(place.clone()));
+                match name {
+                    "bash" => block.shell_output = place,
+                    _ => (block.shell_output, block.given_file) = (None, place),
+                }
+                let messages = [Arc::new(line)];
+                let projection = wire::MessageProjection::new(&messages)
+                    .project(&listed(name))
+                    .unwrap();
+                let work = tag_mint_inputs(&projection, &CoreState::empty(), None, &HashSet::new());
+                assert_eq!(work.inputs[0].source_bytes, b"");
+                let shown = projection.blocks[0].shown_text(&projection.blocks);
+                assert_eq!(shown, "[answer withheld; bytes=24]");
+                let asks = user_hint_text(&projection.blocks);
+                assert!(asks.trim().is_empty(), "{asks}");
+            }
         }
     }
 
-    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none.
+    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none,
+    /// and neither do those of a file that they gave, while the words typed beside it do.
     #[test]
     fn a_transient_shell_line_at_the_end_of_the_window_asks_for_no_hint() {
-        for (tools, hints) in [(listed("vault"), 1), (listed("bash"), 0)] {
+        let given = |lines: &str, typed: &str| {
+            let text = format!("<file name=\"/w/notes.md\">\n{lines}\n</file>\n{typed}");
+            let row = json!({ "id": "line", "message": { "role": "user", "content": text, "timestamp": 4 } });
+            let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]);
+            decoded.unwrap().messages.remove(0)
+        };
+        let named = |lines: &str, typed: &str| {
+            let text = |text: &str, is_own: bool| json!({ "type": "text", "text": text, "synthetic": is_own });
+            let line = "Called the Read tool with the following input: {\"filePath\":\"/w/a\"}";
+            let parts = [text(typed, false), text(line, true), text(lines, true)];
+            let row = json!({ "info": { "id": "line", "role": "user" }, "parts": parts });
+            crate::codec::decode_opencode(&[row]).messages.remove(0)
+        };
+        let words = "granite whistle umbrella";
+        for (message, tools, hints) in [
+            (shell_line("line", 4, "ls", words), listed("vault"), 1),
+            (shell_line("line", 4, "ls", words), listed("bash"), 0),
+            (given(words, "count all coins"), listed("vault"), 1),
+            (given(words, "count all coins"), listed("read"), 0),
+            (given("ten", words), listed("read"), 1),
+            (named(words, "count all coins"), listed("vault"), 1),
+            (named(words, "count all coins"), listed("read"), 0),
+            (named("ten", words), listed("read"), 1),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
+            let message_is_a_line = message.ck.content()[0].shell_output.is_some();
             // Words that more than half of the folds hold choose none.
             let folds = [
                 comp(1, 1, 1, "a", "granite whistle umbrella"),
@@ -31130,15 +31246,27 @@ pub(crate) mod tests {
                 item("b", 2, "two"),
                 item("c", 3, "three"),
             ];
-            messages.push(shell_line("line", 4, "ls", "granite whistle umbrella"));
-            let request = active_opencode_req("ses", "cfg0", messages);
+            messages.push(IngressMessage {
+                ordinal: 4,
+                ..message
+            });
+            let mut request = active_opencode_req("ses", "cfg0", messages);
+            // The words typed beside a file count in the score too, so a match by the others alone is a weaker one.
+            if !message_is_a_line {
+                request.auto_search_score_threshold = 0.1;
+            }
             let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
             ctx.transient_tools = &tools;
             transform(&s, &request, &ctx).unwrap();
             let served = transform(&s, &request, &ctx).unwrap();
             let stored = s.load_user_hints("ses").unwrap();
-            assert_eq!(stored.len(), hints, "{stored:?}");
-            assert!(stored.iter().all(|hint| hint.hint_text.contains("granite")));
+            // A withheld line leaves no decision, and words that find nothing leave an empty one.
+            let is_withheld_line = message_is_a_line && tools.matches("bash");
+            assert_eq!(stored.len(), usize::from(!is_withheld_line), "{stored:?}");
+            let told = stored
+                .iter()
+                .filter(|hint| hint.hint_text.contains("granite"));
+            assert_eq!(told.count(), hints, "{stored:?}");
             let served =
                 first_block_text(&served.messages()[message_index(&served, "line")].content()[0]);
             assert_eq!(served.unwrap().contains("eidnara-search-hint"), hints > 0);
@@ -38931,6 +39059,25 @@ pub(crate) mod tests {
         let deferred = run(&store, &request, &spine());
         assert_eq!(deferred.action, "SOFT+");
         assert_eq!(m1_bytes(&deferred), m1_bytes(&rendered));
+    }
+
+    /// A file that the list withholds proves no continuation, whatever it begins with: the anchor that a descent stores is a
+    /// digest of its text.
+    #[test]
+    fn a_withheld_file_that_begins_as_a_continuation_is_no_anchor() {
+        for (name, is_one) in [("vault", true), ("read", false)] {
+            let (dir, summary) = (tempfile::tempdir().unwrap(), continuation_summary("alpha"));
+            let store = store(dir.path());
+            seed_fake_compaction_prior(&store, "A");
+            let mut messages = fake_compaction_messages("2026-08-06", &summary);
+            messages[0].ck.content_mut()[1].given_file = Some(Box::new(0..summary.len()));
+            let request = fake_compaction_request("B", "A", 2, 101, true, messages);
+            let (tools, mut ctx) = (listed(name), pctx("git:proj", "/nonexistent-docs", 1));
+            ctx.transient_tools = &tools;
+            transform(&store, &request, &ctx).unwrap();
+            let stored = store.load("B").unwrap().meta;
+            assert_eq!(stored.anchor_content_hash.is_some(), is_one, "{name}");
+        }
     }
 
     #[test]

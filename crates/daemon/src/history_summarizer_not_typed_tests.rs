@@ -333,8 +333,8 @@ fn a_kept_shell_line_whose_place_does_not_fit_has_no_mark() {
     for (start, end) in [(90, 91), (16, 90), (17, 18), (18, 16)] {
         let mut messages = pi(vec![("a", json!({}), shell("cat a", "é", 0))]);
         let block = &mut messages[0].ck.content_mut()[0];
-        assert_eq!(block.shell_output, Some(16..18));
-        block.shell_output = Some(std::ops::Range { start, end });
+        assert_eq!(block.shell_output.as_deref(), Some(&(16..18)));
+        block.shell_output = Some(Box::new(std::ops::Range { start, end }));
         assert_eq!(
             chunk(messages, &[]).text,
             "[1] U: «s1»Ran `cat a` ``` é ```"
