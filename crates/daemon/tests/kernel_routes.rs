@@ -9756,18 +9756,26 @@ async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
 /// than 20 records, outside the promise, and `chain-l-1024`, one below the
 /// head, asked alone answers `unresolved`: one row forward, 2,048 back to
 /// `chain-l-0` and 260,094 there leave one row for the head's backward walk.
+/// One link more takes the head past the total, asked alone: where it is a memory
+/// that `kernel.since` would name, the answer holds no list, since one without it
+/// could read as the last.
 #[tokio::test]
 async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     let daemon = Daemon::start().await;
     let store = daemon.store();
     seed_domain(&store);
     daemon
-        .commit("create", vec![insert_decision(1)], vec![])
+        .commit("create", vec![insert_memory(1)], vec![])
         .await;
     let scope_a = daemon.project_scope_id().await;
     let merged = 130_047;
-    let source = |index: i64| {
+    let memory = |index: i64| {
         let mut spec = chain_spec("l", index, &scope_a);
+        spec.domain_id = "memory".to_owned();
+        spec
+    };
+    let source = |index: i64| {
+        let mut spec = memory(index);
         spec.decision_id = format!("chain-l-merged-decision-{index}");
         spec.object_id = format!("chain-l-merged-{index}");
         spec.source_revision = 0;
@@ -9784,13 +9792,19 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     store
         .commit(intent("chain-l-merge"), |envelope| {
             for index in 0..merged {
-                let first = chain_spec("l", 0, &scope_a);
-                envelope.correct_decision(&format!("chain-l-merged-{index}"), first)?;
+                envelope.correct_decision(&format!("chain-l-merged-{index}"), memory(0))?;
             }
             Ok(String::new())
         })
         .unwrap();
-    extend_chain(&store, "l", &scope_a, 1..=1025);
+    let extend = |index: i64| {
+        let links = store.commit(intent(&format!("chain-l-{index}")), |envelope| {
+            envelope.correct_decision(&format!("chain-l-{}", index - 1), memory(index))?;
+            Ok(String::new())
+        });
+        links.unwrap();
+    };
+    (1..=1025).for_each(extend);
     let entry = past(
         resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1026, true),
         1025,
@@ -9819,6 +9833,28 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
         daemon.chain(&["chain-l-1024"]).await["chains"],
         json!([unresolved])
     );
+
+    let request = || since_request(&daemon.project, SESSION, "decision-object-1", 1);
+    let told = daemon.call(daemon.route, request()).await;
+    assert_eq!(told["since"], json!([]), "{told}");
+    extend(1026);
+    let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+    store
+        .commit(intent("chain-l-served"), |envelope| {
+            envelope.record_admission(admission(
+                "chain-l-1026",
+                EventKind::Other,
+                None,
+                classes,
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    let served = object_ids(&read);
+    assert!(served.iter().any(|served| served == "chain-l-1026"));
+    let told = daemon.call(daemon.route, request()).await;
+    assert_eq!(told, json!({"state": {"kind": "available"}}));
     daemon.handler.shutdown().await.unwrap();
 }
 
