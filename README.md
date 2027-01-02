@@ -303,7 +303,7 @@ sessions, and a long session keeps working inside its context window where the h
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
   another, though it has met a summary of the session since the harness was started, a notice says so once. While the
-  daemon is not up, the notice about the project's memory stands in its place.
+  daemon is not up or gives no answer, the notice about the project's memory stands in its place.
   Another plugin of OpenCode's can put its own instructions into your first prompt ahead of each request, as Superpowers
   does. The model has them in each request, also once a summary of Eidnara's stands for the prompt, and neither that
   summary nor the memory takes them for your words. A summary that OpenCode makes by itself, as for `/compact`, still
@@ -411,8 +411,12 @@ sessions, and a long session keeps working inside its context window where the h
   `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. In either harness a notice says once that a request went out without the project's memory because the daemon
-  was not up yet, and once more when a request carries it again.
+  serves. In either harness a notice says once for each cause in an outage that a request went out without the
+  project's memory, or in OpenCode on the form sent last, because the daemon was not up yet or gave no answer. Where
+  the memory goes behind that form in the same outage, OpenCode says that too, but not where the daemon's start is
+  refused for a reason that stays: of that a notice of its own tells. Another notice says when the daemon is back:
+  behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
+  request that carries the memory again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
