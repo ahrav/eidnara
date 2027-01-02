@@ -8660,6 +8660,9 @@ pub struct MemoryStore {
     /// connection and a synced truncation takes it there, so one that takes it stands behind the write that set it. A
     /// write that is rolled back leaves it set, which costs one truncation.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
+    /// The row of each frozen plan that a conflict released since the store was opened, in that order: at most nine for
+    /// each source. A source that held its plan at a count of the unread ones, and waits without one since, was not counted.
+    pub(crate) memory_capture_released_plans: std::sync::Mutex<Vec<i64>>,
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
     first_marks: AtomicU64,
@@ -9142,6 +9145,7 @@ impl MemoryStore {
             memory_capture_said_at: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
+            memory_capture_released_plans: std::sync::Mutex::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             first_marks: AtomicU64::new(0),
             #[cfg(any(test, feature = "test-support"))]
@@ -10245,7 +10249,7 @@ impl MemoryStore {
         let Some((deleted, taken, mut times)) = deletion else {
             return Ok(None);
         };
-        for (_, job, _) in &taken.rows {
+        for (_, job, ..) in &taken.rows {
             times.remove(job);
         }
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();

@@ -88,7 +88,7 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 3 messages of this project in Pi ("/work/a") that wait to be read for memory? A long one counts as several. One that a model gives back unread before you answer is dropped as well, and one that it has read by then stays. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting up-to-812-9f3c5a7e1b2d4068 --yes',
         });
         const everywhere = await answerTo("drop-waiting all", { call });
         expect(everywhere?.text).toContain("Drop 8 messages of all your projects in Pi that wait");
@@ -110,7 +110,7 @@ describe("drop-waiting", () => {
         const dropped = await answerTo("drop-waiting", { call, confirm });
         expect(questions).toEqual([
             "Drop 1 message",
-            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. A memory that was saved before the drop stays. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again. The drop keeps a model from reading it for memory, unless it is at a model already. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
+            'Drop 1 message of this project in Pi ("/work/a") that waits to be read for memory? It can be a part of a longer one. One that a model gives back unread before you answer is dropped as well, and one that it has read by then stays. A memory that was saved before the drop stays. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again. The drop keeps a model from reading it for memory, unless it is at a model already. Where Eidnara manages a session\'s context window, its words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
         ]);
         expect(dropped).toEqual({
             kind: "dropped",
@@ -278,12 +278,12 @@ describe("drop-waiting", () => {
             [
                 1,
                 false,
-                "1 message that a model has read already stays, and its memory is still to be saved. To drop it too, run:",
+                "1 message that a model has read already stays, and a memory of it can still be saved. To drop it too, run:",
             ],
             [
                 2,
                 true,
-                "2 messages that a model has read already stay, and their memories are still to be saved. To drop them too, type this line in a session of the project:",
+                "2 messages that a model has read already stay, and a memory of them can still be saved. To drop them too, type this line in a session of the project:",
             ],
         ] as const) {
             const line = all ? "drop-waiting all" : "drop-waiting";
@@ -316,7 +316,7 @@ describe("drop-waiting", () => {
         const asked = await answerTo("drop-waiting read", { call });
         expect(asked).toEqual({
             kind: "needs_confirmation",
-            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 2 messages of this project in Pi ("/work/a") that a model has read and whose memories are still to be saved? A long one counts as several. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The model that read them has had their words. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting read up-to-812-9f3c5a7e1b2d4068 --yes',
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 2 messages of this project in Pi ("/work/a") that a model has read and that can still become memories? A long one counts as several. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The model that read them has had their words. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting read up-to-812-9f3c5a7e1b2d4068 --yes',
         });
         const yes = `drop-waiting read up-to-${THROUGH} --yes`;
         const dropped = await answerTo(yes, { call });

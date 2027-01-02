@@ -9570,6 +9570,38 @@ async fn a_drop_leaves_a_message_whose_memory_is_written_and_says_so() {
     assert_eq!(saved, [(stated(THURSDAY), "visible".to_string())]);
 }
 
+/// A question counts one unread message and leaves one that a model has read. The plan of the second meets a conflict ahead of
+/// the yes, so it waits to be read again, and it stands ahead of the one that was counted. The yes takes the counted one alone
+/// and says that one came since, and the next question counts that. Rejects a yes that covers what stands ahead of its bound.
+#[tokio::test]
+async fn a_yes_covers_no_message_whose_plan_met_a_conflict_since_the_question() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let job = enqueue_with_a_plan(&handler, &store, &project).await;
+    enqueue(&handler, FIRST, "s1", &[("m2", "user", PNPM)]).await;
+    let counted = drop_waiting(&handler, None).await;
+    assert_eq!(
+        (&counted["count"], &counted["prepared"]),
+        (&json!(1), &json!(1))
+    );
+    let key = capture_key(&project);
+    let row = store.capture_row_for_test(&key, &job);
+    let (plan, attempts) = store.frozen_memory_capture(row).unwrap().unwrap();
+    let met = store.retry_memory_capture_reconciliation(row, (&plan, attempts), 0, now_ms());
+    assert_eq!(
+        met.unwrap(),
+        memory_store::memory_capture::CaptureRefusal::Retried
+    );
+    assert_eq!(
+        drop_waiting(&handler, Some(&counted)).await,
+        json!({"state": "dropped", "count": 1, "since": 1, "elsewhere": 0, "prepared": 0})
+    );
+    assert_eq!(queue_row(&store, &job).4, THURSDAY);
+    let counted = drop_waiting(&handler, None).await;
+    assert_eq!(counted["count"], 1);
+    assert_eq!(drop_waiting(&handler, Some(&counted)).await["count"], 1);
+    assert_eq!(queue_row(&store, &job).4, "");
+}
+
 /// The drop of what a model has read takes the message whose memory is written, with its text and its plan, and no later
 /// claim saves that memory. The one that no model has read still waits. A yes that answers the other question, or its own a
 /// second time, drops nothing. It rejects a drop that passes over the plan, one that clears the text alone, one that takes
@@ -9628,7 +9660,7 @@ async fn a_held_capture_gate_holds_up_the_drop_of_what_was_read_alone() {
         let unread = drop_waiting(&handler, None).await;
         drop_waiting(&handler, Some(&unread)).await
     };
-    let beside = tokio::time::timeout(memory_capture::COMMIT_WAIT, beside).await;
+    let beside = tokio::time::timeout(Duration::from_secs(60), beside).await;
     assert_eq!(beside.expect("it waits for no gate")["count"], 1);
     let mut busy = std::pin::pin!(drop_read(&handler, Some(&counted)));
     let at_once = tokio::time::timeout(Duration::from_millis(100), &mut busy).await;
@@ -9762,11 +9794,20 @@ async fn a_drop_that_the_store_refuses_fails_and_leaves_the_message_whole() {
     }
 }
 
+/// How the correction of [`rule_said_again_behind_an_ended_correction`] ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum CorrectionEnds {
+    /// With its session while its publication waits for the capture gate, which goes free behind that.
+    AheadOfTheGate,
+    /// The same, and the gate stays held until the later message is judged too.
+    UnderAHeldGate,
+    /// With its session right behind a commit that stands and that the Kernel answered with an error.
+    BehindItsCommit,
+}
+
 /// A contested rule, and one batch of a correction of it and of a later message of another session that says the rule again.
-/// Returns how the block of the next session shows the rule. The correction ends with its session while its publication
-/// waits for the capture gate, which goes free behind that or, where `is_held`, stays held until the later message is
-/// judged too.
-async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
+/// Returns the plan of the later message, and how the block of the next session shows the rule.
+async fn rule_said_again_behind_an_ended_correction(ends: CorrectionEnds) -> (String, String) {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     // Long enough for the end of the session to come into the publication's wait.
     waits(&handler, Duration::from_secs(20), Duration::from_secs(3));
@@ -9792,6 +9833,19 @@ async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
     let messages = [("m2", "user", TUESDAY), ("m3", "user", again.as_str())];
     let mut jobs = enqueue(&handler, FIRST, "s1", &messages[..1]).await;
     jobs.extend(enqueue(&handler, SECOND, "s2", &messages[1..]).await);
+    let is_behind = ends == CorrectionEnds::BehindItsCommit;
+    if is_behind {
+        let kernel = handler.kernel.kernel_store().unwrap();
+        kernel.fail_commit_record_writes_for_test(true);
+        let ended = format!(
+            "CREATE TRIGGER ends AFTER UPDATE OF last_error ON memory_capture_jobs
+             WHEN NEW.job_id='{}' AND NEW.last_error='kernel_write_failed'
+             BEGIN UPDATE memory_capture_jobs SET abandoned_at_ms=1,text='',prepared_json=NULL,last_error='dropped_by_user'
+                   WHERE rowid=NEW.rowid; END",
+            jobs[0]
+        );
+        plant_trigger(&store, &ended);
+    }
     let read = |message: &str| {
         if message == again {
             vec![THURSDAY]
@@ -9801,8 +9855,10 @@ async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
     };
     let gate = std::cell::RefCell::new(None);
     let drains = drain_read(&handler, SECOND, "s2", &messages, read, |text, existing| {
-        gate.borrow_mut()
-            .get_or_insert_with(|| hold_capture_gate(&handler));
+        if !is_behind {
+            gate.borrow_mut()
+                .get_or_insert_with(|| hold_capture_gate(&handler));
+        }
         if text == TUESDAY {
             return vec![replacing(
                 TUESDAY,
@@ -9811,7 +9867,11 @@ async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
         }
         vec![fact(PNPM)]
     });
+    let plan_of_the_later = || queue_row(&store, &jobs[1]).5;
     let ends = async {
+        if is_behind {
+            return;
+        }
         let is_planned = async |job: &str| {
             while queue_row(&store, job).5.is_none() {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -9822,17 +9882,28 @@ async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
         let ended = store.abandon_captures_of_session("s1", &own, false, now_ms());
         ended.unwrap();
         assert_eq!(queue_row(&store, &jobs[0]).5, None);
-        if is_held {
+        if ends == CorrectionEnds::UnderAHeldGate {
             is_planned(&jobs[1]).await;
         }
         gate.borrow_mut().take().unwrap().release();
     };
     tokio::join!(drains, ends);
+    let plan = plan_of_the_later().unwrap_or_default();
+    if is_behind {
+        assert_eq!(
+            queue_row(&store, &jobs[0]).2.as_deref(),
+            Some("dropped_by_user")
+        );
+        let kernel = handler.kernel.kernel_store().unwrap();
+        kernel.fail_commit_record_writes_for_test(false);
+        end_backoffs(&store);
+    }
     assert_eq!(next_of_s2(&handler).await["state"], "ready");
     assert!(job_outcome(&store, &jobs[1]).0, "the later message is kept");
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    assert!(!block.contains(&stated(TUESDAY)), "{block}");
-    line_of(&block, &stated(THURSDAY)).to_owned()
+    assert_eq!(block.contains(&stated(TUESDAY)), is_behind, "{block}");
+    let rule = if is_behind { TUESDAY } else { THURSDAY };
+    (plan, line_of(&block, &stated(rule)).to_owned())
 }
 
 /// A plan whose source has left the queue ahead of its publication changes no rule, so a later message of its batch that
@@ -9840,10 +9911,27 @@ async fn rule_said_again_behind_an_ended_correction(is_held: bool) -> String {
 /// for one that is still to replace the rule: the words are left out as a repeat of a row that goes, and the contest stands.
 #[tokio::test]
 async fn a_correction_that_ended_withholds_no_later_statement_of_its_batch() {
-    for is_held in [false, true] {
-        let line = rule_said_again_behind_an_ended_correction(is_held).await;
-        assert!(!line.contains("; contested "), "held {is_held}: {line}");
+    for ends in [
+        CorrectionEnds::AheadOfTheGate,
+        CorrectionEnds::UnderAHeldGate,
+    ] {
+        let (_, line) = rule_said_again_behind_an_ended_correction(ends).await;
+        assert!(!line.contains("; contested "), "{ends:?}: {line}");
     }
+}
+
+/// A correction that stands in the Kernel has replaced the rule, also where the Kernel answered its commit with an error and
+/// the session of the correction ended right behind that. The later message of its batch adds no memory of the replaced rule.
+/// It rejects a batch that takes a plan which is gone for one that did not commit.
+#[tokio::test]
+async fn a_correction_that_ended_behind_its_commit_still_replaced_the_rule() {
+    let ends = CorrectionEnds::BehindItsCommit;
+    let (plan, _) = rule_said_again_behind_an_ended_correction(ends).await;
+    let plan: Value = serde_json::from_str(&plan).unwrap();
+    let quotes: Vec<_> = (plan["memories"].as_array().unwrap().iter())
+        .map(|memory| memory["quote"].as_str().unwrap())
+        .collect();
+    assert_eq!(quotes, [PNPM]);
 }
 
 /// One submission answers three sources while another writer holds the

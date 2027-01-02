@@ -2938,8 +2938,8 @@ impl CaptureWork {
         // stay as it is, so a later statement still names it, and
         // publication judges that link as it judges an extractor's.
         let mut changed: Vec<(usize, String)> = Vec::new();
-        // The sources among these whose plan has not committed. One can be taken out of the queue meanwhile, as by the
-        // deletion of its session, or its plan released.
+        // The sources among these whose plans have certainly not committed. One can be taken out of the queue meanwhile, as by
+        // the deletion of its session, or its plan released, and then it changes no row.
         let mut uncommitted: Vec<(usize, CaptureJob)> = Vec::new();
         // A source that gave way on a target freezes after the sources that
         // claim it ([`next_source`]). Where a plan committed in the pass or
@@ -3315,10 +3315,16 @@ impl CaptureWork {
                             super::Published::Held
                         })
                 };
-                if !matches!(published, super::Published::Completed(_)) {
+                let rows = held.iter().flat_map(links);
+                // A failed store can hide how the publication ended.
+                let has_no_commit = failed.is_none()
+                    && matches!(
+                        published,
+                        super::Published::Held | super::Published::Recovered
+                    );
+                if has_no_commit && rows.clone().next().is_some() {
                     uncommitted.push((at, job));
                 }
-                let rows = held.iter().flat_map(links);
                 match published {
                     super::Published::Completed(seq) => {
                         contested.extend(held.iter().flat_map(|memory| memory.contests.clone()));
@@ -3359,7 +3365,7 @@ impl CaptureWork {
                         committed.extend(rows.chain(gone));
                     }
                     super::Published::Held => kept.extend(rows),
-                    super::Published::Recovered => {}
+                    super::Published::Recovered | super::Published::Retained => {}
                 }
             }
         }

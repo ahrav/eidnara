@@ -106,24 +106,33 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
-/// was counted for, and of each row where these hold a frozen plan. Within one process a later message always stands above it.
+/// was counted for. Within one process a later message always stands above it.
 struct CountedThrough {
     row: i64,
     signs: u64,
 }
 
+/// What a count held beside its highest row. The bound alone does not say it: a message that stands ahead of that row can lose
+/// its frozen plan or get one behind the question.
+#[derive(Clone, Copy, Hash)]
+enum Counted<'rows> {
+    /// Those with no frozen plan, at a moment at which the store had released so many plans.
+    Unread { released: usize },
+    /// Those with a frozen plan, which stand in these rows.
+    Read { rows: &'rows [i64] },
+}
+
 impl CountedThrough {
     /// The count of what waits from `harness` in the queue `project`, or for `all` in those of the principal given, or of none.
-    /// `planned` holds the rows of a count of those with a frozen plan: one can get its plan behind the question and stand
-    /// ahead of `row`, so the bound alone does not say what was counted. The signs differ from one
+    /// The signs differ from one
     /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
     /// another: a yes covers what its own question counted, also where the user takes its line into another project, takes another
     /// name, or changes it.
-    fn new(row: i64, harness: &str, project: Option<&str>, planned: Option<&[i64]>) -> Self {
+    fn new(row: i64, harness: &str, project: Option<&str>, counted: Counted<'_>) -> Self {
         static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
         Self {
             row,
-            signs: KEYED.hash_one((harness, project, planned, row)),
+            signs: KEYED.hash_one((harness, project, counted, row)),
         }
     }
 
@@ -137,8 +146,22 @@ impl CountedThrough {
         (read.row > 0 && read.to_string() == text).then_some(read)
     }
 
-    fn answers(&self, harness: &str, project: Option<&str>, planned: Option<&[i64]>) -> bool {
-        self.signs == Self::new(self.row, harness, project, planned).signs
+    fn answers(&self, harness: &str, project: Option<&str>, counted: Counted<'_>) -> bool {
+        self.signs == Self::new(self.row, harness, project, counted).signs
+    }
+
+    /// How many plans were released at the count of unread ones that this is the answer to, where there was such a count. The
+    /// text does not say it, so each number up to `released`, that of today, is tried. Each release follows a model's answer, so
+    /// these are few.
+    fn released_at_the_count(
+        &self,
+        harness: &str,
+        project: Option<&str>,
+        released: usize,
+    ) -> Option<usize> {
+        (0..=released)
+            .rev()
+            .find(|then| self.answers(harness, project, Counted::Unread { released: *then }))
     }
 }
 
@@ -3116,14 +3139,19 @@ impl HandlerCore {
             .or(project.split_once(':').unzip().1)
             .map(str::to_owned);
         let outdated = || respond(json!({"state":"outdated"}));
-        // What a bound of prepared messages answers is known once their rows are read.
-        let is_unread_of_another =
-            |bound: &CountedThrough| !prepared && !bound.answers(&harness, scope.as_deref(), None);
-        if through.as_ref().is_some_and(is_unread_of_another) {
-            return outdated();
-        }
         let Some(store) = self.store() else {
             return store_unavailable_error();
+        };
+        // What a bound of read messages answers is known once their rows are read.
+        let released = match &through {
+            Some(bound) if !prepared => {
+                let released = store.released_capture_plans();
+                match bound.released_at_the_count(&harness, scope.as_deref(), released) {
+                    Some(then) => then,
+                    None => return outdated(),
+                }
+            }
+            _ => 0,
         };
         let review_reads = self.review_reads.clone();
         let commit_gate = Arc::clone(&self.capture_commit_gate);
@@ -3136,9 +3164,17 @@ impl HandlerCore {
                     let mut answer = json!({"state":"waiting","count":waiting.rows.len(),
                         "elsewhere":waiting.elsewhere});
                     if let Some(row) = waiting.rows.last() {
-                        let (scope, planned) =
-                            (scope.as_deref(), prepared.then_some(&*waiting.rows));
-                        let through = CountedThrough::new(*row, &harness, scope, planned);
+                        let counted = if prepared {
+                            Counted::Read {
+                                rows: &waiting.rows,
+                            }
+                        } else {
+                            Counted::Unread {
+                                released: waiting.released,
+                            }
+                        };
+                        let through =
+                            CountedThrough::new(*row, &harness, scope.as_deref(), counted);
                         answer["through"] = json!(through.to_string());
                     }
                     (answer, waiting.left)
@@ -3148,7 +3184,7 @@ impl HandlerCore {
                 let dropped = if prepared {
                     let is_counted = |rows: &[i64]| {
                         (through.as_ref()).is_none_or(|bound| {
-                            bound.answers(&harness, scope.as_deref(), Some(rows))
+                            bound.answers(&harness, scope.as_deref(), Counted::Read { rows })
                         })
                     };
                     // A publication reads a plan under this gate and then saves its memory. A drop beside it would tell the
@@ -3171,6 +3207,7 @@ impl HandlerCore {
                         Err(error) => Err(error),
                     }
                 } else {
+                    let bound = bound.map(|row| (row, released));
                     store.drop_unprepared_captures(&project, &harness, all, bound, now_ms())
                 };
                 dropped.map(|dropped| {
@@ -3932,6 +3969,7 @@ impl CaptureWork {
         }
         Ok(match recovery {
             Unpublished::Committed(seq) => Published::Completed(seq),
+            Unpublished::Retained => Published::Retained,
             _ => Published::Recovered,
         })
     }
@@ -3963,9 +4001,11 @@ pub(super) enum Published {
     /// window: the capture gate stayed held to the deadline, or the
     /// publication was not tried.
     Held,
-    /// Nothing committed: the plan was released, refused or kept on a
-    /// backoff, the queue held none, or the Kernel had the source already.
+    /// Nothing committed: the plan was released or refused, the queue held none, or the Kernel had the source already.
     Recovered,
+    /// The plan stays frozen on a backoff, and nobody can say that nothing committed: the Kernel answers an error also
+    /// where it could not record a commit that stands.
+    Retained,
 }
 
 /// One freeze of a plan: the bytes a publication read from the queue and the
