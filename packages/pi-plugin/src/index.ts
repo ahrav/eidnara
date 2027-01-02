@@ -2311,8 +2311,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const told = foreignSessions.get(scope.sessionId)?.told ?? false;
         const refused = { projectRoot: scope.projectRoot, told };
         foreignSessions.set(scope.sessionId, refused);
+        if (!ctx.hasUI || told) return;
         try {
-            if (!ctx.hasUI || told) return;
             ctx.ui.notify(foreignSessionNotice(), "warning");
             refused.told = true;
         } catch {
