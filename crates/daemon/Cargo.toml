@@ -111,6 +111,9 @@ tokio-rustls = { workspace = true }
 webpki-roots = { workspace = true }
 zeroize = { workspace = true }
 
+[build-dependencies]
+platform-table = { workspace = true }
+
 [features]
 direct-host-fixture = []
 # The evaluator's campaign driver; an example, so it reaches the eval-core

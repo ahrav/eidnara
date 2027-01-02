@@ -2615,19 +2615,9 @@ fn start_phase(
     }
 }
 
-/// `build_target` returns the target in the release contract's platform spelling.
-///
-/// Staging writes and selection compares `platforms.supported[].target`; sharing this definition prevents spelling drift.
-const fn build_target() -> Option<&'static str> {
-    if cfg!(all(
-        target_os = "linux",
-        target_arch = "x86_64",
-        target_env = "gnu"
-    )) {
-        Some("linux-x64-gnu")
-    } else {
-        None
-    }
+/// The target of this build in the release contract's spelling, which staging writes and selection compares.
+fn build_target() -> Option<&'static str> {
+    release_contract::BUILD_PLATFORM.map(|platform| platform.target)
 }
 
 /// `PlatformFloor` stores the runtime floor declared by one `platforms.supported` contract row.
@@ -3213,13 +3203,7 @@ fn trusted_payload_sources(
     let invalid = "this build does not read it as a manifest of its product and platform";
     let manifest: TrustedPayloadManifest =
         serde_json::from_slice(canonical).map_err(|_| invalid)?;
-    let Some(target) = build_target() else {
-        return Err(invalid);
-    };
-    let expected_package = match target {
-        "linux-x64-gnu" => "@eidnara/host-linux-x64-gnu",
-        _ => return Err(invalid),
-    };
+    let platform = release_contract::BUILD_PLATFORM.ok_or(invalid)?;
     // The enforced floor is the contract row `supported_target` reads; the manifest's copies are release-tooling output already bound by `release_contract_sha256` and carry no separate authority.
     let _ = (&manifest.platform_floor, &manifest.local_embeddings);
     if manifest.release.version != release_contract::RELEASE_VERSION
@@ -3238,9 +3222,9 @@ fn trusted_payload_sources(
     }
     if manifest.schema != PAYLOAD_MANIFEST_SCHEMA
         || manifest.release.id != "eidnara-host-release"
-        || manifest.package.name != expected_package
+        || manifest.package.name != platform.package
         || manifest.package.version != release_contract::RELEASE_VERSION
-        || manifest.package.target != target
+        || manifest.package.target != platform.target
         || manifest.launcher != "payload/bin/eidnara-host"
     {
         return Err(invalid);
@@ -5420,12 +5404,8 @@ mod tests {
         std::fs::write(&launcher_path, b"launcher").expect("launcher");
         std::fs::write(&model_path, b"model-v1").expect("model");
         let hash = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
-        let Some(target) = build_target() else {
+        let Some(platform) = release_contract::BUILD_PLATFORM else {
             return;
-        };
-        let package_name = match target {
-            "linux-x64-gnu" => "@eidnara/host-linux-x64-gnu",
-            _ => return,
         };
         let manifest = serde_json::json!({
             "schema": PAYLOAD_MANIFEST_SCHEMA,
@@ -5435,9 +5415,9 @@ mod tests {
                 daemon::production_inputs::production_inputs_lock_sha256(),
             "mode": "production",
             "package": {
-                "name": package_name,
+                "name": platform.package,
                 "version": release_contract::RELEASE_VERSION,
-                "target": target
+                "target": platform.target
             },
             "platform_floor": {"kernel_min": "4.18", "glibc_min": "2.28"},
             "local_embeddings": "certified_cpu",
@@ -5608,7 +5588,7 @@ mod tests {
 
     #[test]
     fn a_development_manifest_is_trusted_only_by_a_debug_build() {
-        let Some("linux-x64-gnu") = build_target() else {
+        let Some(platform) = release_contract::BUILD_PLATFORM else {
             return;
         };
         let payload = tempfile::tempdir().expect("payload");
@@ -5629,9 +5609,9 @@ mod tests {
                     daemon::production_inputs::production_inputs_lock_sha256(),
                 "mode": mode,
                 "package": {
-                    "name": "@eidnara/host-linux-x64-gnu",
+                    "name": platform.package,
                     "version": release_contract::RELEASE_VERSION,
-                    "target": "linux-x64-gnu"
+                    "target": platform.target
                 },
                 "platform_floor": {"kernel_min": "4.18", "glibc_min": "2.28"},
                 "local_embeddings": "certified_cpu",
@@ -6004,7 +5984,7 @@ mod tests {
         ));
     }
 
-    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    #[cfg(supported_platform)]
     #[test]
     fn the_test_host_meets_the_declared_floor() {
         let observed = observe_host_platform();
@@ -6017,7 +5997,8 @@ mod tests {
             "glibc version is readable"
         );
         assert!(observed.procfs_self_fd, "procfs self links resolve");
-        assert_eq!(supported_target(), Ok("linux-x64-gnu"));
+        let target = build_target().expect("a supported platform has a row");
+        assert_eq!(supported_target(), Ok(target));
     }
 
     /// Each storage state is read beside each kernel block and with no block, and each block with no `storage_state`: a

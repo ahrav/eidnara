@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { markAsUntransferable } from "node:worker_threads";
+import { PLATFORM_PACKAGES } from "./platforms.js";
 
 export const QUALIFIED_TEST_PROFILE = "host-payload-pool";
 
@@ -230,14 +231,6 @@ interface NativeAddon {
 let loaded: NativeAddon | null | undefined;
 let loadError: Error | undefined;
 let constructorCapability: NativeCapabilities | undefined;
-
-const PLATFORM_PACKAGES = {
-    "linux-x64": {
-        package: "@eidnara/host-linux-x64-gnu",
-        target: "linux-x64-gnu",
-        nativeTarget: "linux-x86_64",
-    },
-} as const;
 
 const ADDON_PAYLOAD_PATH = "payload/native/shm_native.node";
 

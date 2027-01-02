@@ -65585,11 +65585,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "237efe2a543330c8160a2c6b79bca4b9b17e949c6350adf20c7e24a2f53e91ea"
+            "0a8fb00b80a91ee0e2a7a98816d04c456bde1f7ee52657fd85fac15262d8d83c"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "13c30c5b8d147b85f625bd4bf4ba3f5a2a95100b279b76949827cfc0d5acd70d"
+            "52f77943cbd34876f033a00aa6ba52a3465f1f5a124d07433827a3c3bb93a636"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

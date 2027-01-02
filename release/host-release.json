@@ -375,9 +375,6 @@
   "model_lane": {
     "execution_provider": "cpu",
     "id": "gte-modernbert-base-f32",
-    "platforms": [
-      "linux-x64-gnu"
-    ],
     "unsupported": {}
   },
   "packages": {
@@ -388,9 +385,6 @@
       "@eidnara/cli",
       "@eidnara/opencode",
       "@eidnara/pi"
-    ],
-    "payloads": [
-      "@eidnara/host-linux-x64-gnu"
     ],
     "version": "0.1.0"
   },
@@ -408,9 +402,16 @@
           ],
           "procfs_self_fd_exec": true
         },
+        "cpu": "x64",
         "glibc_min": "2.28",
         "kernel_min": "4.18",
+        "libc": "glibc",
         "local_embeddings": "certified_cpu",
+        "named_by_packages": true,
+        "native_target": "linux-x86_64",
+        "os": "linux",
+        "package": "@eidnara/host-linux-x64-gnu",
+        "rust_target": "x86_64-unknown-linux-gnu",
         "target": "linux-x64-gnu"
       }
     ],

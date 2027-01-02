@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
+import { lockedHarnessClosures, unfitPi, unfitPiPath } from "@eidnara/opencode/shared/runner-offer";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { mountNotTold, mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
 import npmPackage from "../../../../release/pi-runner/package.json";
@@ -513,7 +513,8 @@ describe.if(process.platform === "linux" && process.arch === "x64")("whether a P
     });
 
     it("takes the daemon's own copy of the newest release where each file of it is whole", () => {
-        const copy = `eidnara/harness-closures/${newest.closure.sha256}/files`;
+        const pinned = lockedHarnessClosures("pi").find(({ version }) => version === NEWEST);
+        const copy = `eidnara/harness-closures/${pinned?.manifest_sha256}/files`;
         for (const [path, text] of [
             [source_path, `#!${node}\n`],
             ["node", program(PINNED_NODE)],
