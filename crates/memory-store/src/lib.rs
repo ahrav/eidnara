@@ -6175,7 +6175,7 @@ fn prepare_history_segment(
 /// fails its segment's write; drops an anchor the redacted trimmed `p1` no longer
 /// contains, so a stored anchor always lies inside the stored `p1`; drops a
 /// claim whose key the scanner rewrites or whose `key = value` pair it flags;
-/// and drops the user's words where it flags them behind the key.
+/// and scans the user's words behind the key too.
 fn prepare_claims(
     claims: &[Claim],
     p1: &str,
@@ -6203,15 +6203,15 @@ fn prepare_claims(
         if scan("claim_pair", &pair)? != pair {
             continue;
         }
-        let mut said = (claim.said.as_deref())
-            .map(|said| scan("claim_said", said))
-            .transpose()?;
-        if let Some(words) = &said {
-            let pair = format!("{key} = {words}");
-            if scan("claim_pair", &pair)? != pair {
-                said = None;
+        let said = match claim.said.as_deref() {
+            Some(said) => {
+                let named = format!("{key} = ");
+                let pair = format!("{named}{}", scan("claim_said", said)?);
+                let pair = scan("claim_pair", &pair)?;
+                pair.strip_prefix(&named).map(str::to_owned)
             }
-        }
+            None => None,
+        };
         prepared.push(Claim {
             key,
             value,

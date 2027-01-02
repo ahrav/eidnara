@@ -2028,8 +2028,22 @@ fn history_segment_content_redacts_and_new_message_identities_reject() {
             said: None,
         })
         // A key that makes its `key = value` pair a secret assignment is dropped, and so is a
-        // key the scanner rewrites.
+        // key the scanner rewrites. The words of the user's are scanned by themselves and behind the key.
         .chain([
+            Claim {
+                key: "db.port".to_string(),
+                value: "5432".to_string(),
+                ordinal: 1,
+                anchor: None,
+                said: Some(format!("take 5432, {}", secret("said-secret"))),
+            },
+            Claim {
+                key: "api.key".to_string(),
+                value: String::new(),
+                ordinal: 1,
+                anchor: None,
+                said: Some("abc".to_string()),
+            },
             Claim {
                 key: "api.key".to_string(),
                 value: "abc".to_string(),
@@ -2062,7 +2076,11 @@ fn history_segment_content_redacts_and_new_message_identities_reject() {
     );
     // Each value and anchor is scanned as its own field, and every stored
     // anchor lies inside the stored trimmed p1.
-    assert_eq!(stored[0].claims.len(), 4);
+    assert_eq!(stored[0].claims.len(), 6);
+    let said = |at: usize| stored[0].claims[at].said.as_deref();
+    assert_eq!(said(0), None);
+    assert_eq!(said(4), Some("take 5432, password=<REDACTED:password>"));
+    assert!(said(5).is_some_and(|said| !said.contains("abc")));
     assert_eq!(stored[0].claims[0].value, "password=<REDACTED:password>");
     assert_eq!(stored[0].claims[0].anchor.as_deref(), Some("port 5432"));
     for claim in &stored[0].claims {
