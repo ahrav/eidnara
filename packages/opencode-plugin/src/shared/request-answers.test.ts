@@ -69,6 +69,14 @@ describe("what a write says of the results that its step answers", () => {
         const told = (...names: string[]) =>
             said([step(), ...names.map((name, at) => result(name, { id: `m${at}` }))])?.results;
         expect(told("read", "question", "TodoWrite", "bash")).toEqual(["m0#0", "m3#0"]);
+        // One of OpenCode's messages can hold several, over its steps, and a call that still runs has none.
+        const parts = ["vault", "bash", "runs:ledger", "read"].flatMap(
+            (name) => open([name]).parts,
+        );
+        const many = { info: { id: "m1", role: "assistant", time: {} }, parts };
+        expect(said([many])?.results).toEqual(["m1#0", "m1#1", "m1#2"]);
+        parts.splice(4, 0, { type: "step-finish" });
+        expect(said([many])?.results).toEqual(["m1#1", "m1#2"]);
         expect(said([...rows, step()])).toEqual({ results: [], tools: [], sessions: [] });
         // A step that broke off answers nothing, and neither does a summary of the host's.
         for (const stopReason of ["error", "aborted"])
@@ -205,6 +213,8 @@ describe("what a write says of the results that its step answers", () => {
         expect(reads(lines(4_096), "/made/4095")).toEqual(["read", "ledger"]);
         expect(reads(lines(9_000, 256), "/a")).toEqual(["read"]);
         expect(reads(lines(4_097), "/a")).toEqual(["read", "tool"]);
+        expect(reads(lines(9_000), "/made/4000")).toEqual(["read", "tool", "ledger"]);
+        expect(reads(`${lines(4_097)}\n[Full output: /far/1]`, "/far/1")).toEqual(["read", "tool"]);
         const many = result("ledger", { content: [{ text: lines(4_097) }] });
         expect(said([many, step()])?.tools).toEqual([]);
         expect(reads(lines(200_000), "/a")).toEqual(["read", "tool"]);
@@ -365,9 +375,10 @@ describe("what a write says", () => {
     });
 
     test("a request whose array is refused or cannot be read, or whose session nobody knows, leaves none of what was kept", async () => {
-        const unread = [undefined, new Proxy([asked], {}), [new Proxy(asked, {})]];
+        const unread = [new Proxy([asked], {}), [new Proxy(asked, {})]];
         for (const end of [
             ...unread.map((sent) => () => noteRequest("ses")(sent)),
+            () => noteRequest("ses"),
             () => noteRequest(undefined),
         ]) {
             noteRequest("ses")([given]);

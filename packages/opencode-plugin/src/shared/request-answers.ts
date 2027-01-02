@@ -260,16 +260,16 @@ function union(...all: Answers[]): Answers {
 }
 
 /**
- * A request of `sessionId` begins. What this answers takes its array as it goes out, or nothing where that is refused. The
+ * A request of `sessionId` begins. What this answers takes its array as it goes out, and until then it tells nothing. The
  * array can hold what the harness's own messages lack: what another plugin put into this request alone. It counts for the
  * writes of this request and of no other. Of a request without a session nobody knows whose it is, so nothing stays kept.
  */
-export function noteRequest(sessionId: string | undefined): (sent: unknown) => void {
+export function noteRequest(sessionId: string | undefined): (sent: readonly unknown[]) => void {
     const request: { answers?: Answers | undefined } = {};
     if (sessionId === undefined) noted.clear();
     else noted.set(sessionId, request);
     return (sent) => {
-        request.answers = Array.isArray(sent) ? waitingIn(sent) : undefined;
+        request.answers = waitingIn(sent);
     };
 }
 

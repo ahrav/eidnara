@@ -70,11 +70,11 @@ export function createMessagesTransformHandler(args: {
         }
         const result = readOwnDataProperty(output, "messages") as MessageWithParts[];
         const returnRejection = rootArrayRejection(result);
-        if (args.withholdsResults) goesOut(returnRejection ? undefined : result);
         if (returnRejection) {
             logRootDecline(returnRejection, "return");
             return;
         }
+        if (args.withholdsResults) goesOut(result);
         return result;
     };
 }
