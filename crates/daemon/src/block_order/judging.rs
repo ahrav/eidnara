@@ -59,9 +59,10 @@ const _: () = {
 /// word, under 400 tokens; the rest is room for a model that reasons before
 /// it answers, since a reply that reaches the bound is discarded whole.
 const MAX_OUTPUT_TOKENS: u32 = 4096;
-/// How long a run waits for one call, from its connect to its reply: the
-/// time [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82 seconds,
-/// rounded up. No session waits on the call.
+/// How long a run waits for one call at the most, from its connect to its
+/// reply: the time [`MAX_OUTPUT_TOKENS`] take at 50 tokens a second, 82
+/// seconds, rounded up. A smaller [`Run::limit`] ends the wait earlier. No
+/// session waits on the call.
 const CALL_WAIT: Duration = Duration::from_secs(90);
 /// Mark ids the asked set holds: the row bound of the facts one project
 /// read returns ([`crate::kernel_routes::read::MAX_READ_ROWS`]), from which
@@ -211,6 +212,8 @@ pub(crate) struct Run {
     pub(crate) rooms: Vec<Room>,
     /// Whether capture is on by the user's own file at the moment, and which models that file names.
     pub(crate) consent: UserConsent<CaptureWord>,
+    /// What the harness gives a whole request to the model's provider, as the `memory.capture.next` brought it that starts the run; a call's wait is no longer.
+    pub(crate) limit: Option<Duration>,
 }
 
 impl HandlerCore {
@@ -593,7 +596,8 @@ impl Run {
     /// opens and the request is sent after the read, so a row withdrawn
     /// after the read can still be in the prompt. The wait for the
     /// connection, the start, and the reply ends [`CALL_WAIT`] after the
-    /// call began; the read between them runs to its end, as every read of
+    /// call began, or [`Run::limit`] after it where that is smaller; the
+    /// read between them runs to its end, as every read of
     /// the project's memories does.
     ///
     /// The deletion runs under the producer's request budget, and the run
@@ -625,7 +629,8 @@ impl Run {
         let Some(session) = session_id(&self.project, batch) else {
             return Err(Failed::class("session_id_unavailable"));
         };
-        let deadline = tokio::time::Instant::now() + CALL_WAIT;
+        let wait = self.limit.map_or(CALL_WAIT, |limit| limit.min(CALL_WAIT));
+        let deadline = tokio::time::Instant::now() + wait;
         let remaining = || deadline.saturating_duration_since(tokio::time::Instant::now());
         let connect = factory.connect(
             &self.project_root,
