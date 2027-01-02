@@ -57714,6 +57714,84 @@ mod tests {
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 
+    /// One message of OpenCode's holds three tool calls, and the agent drops the first. A daemon that takes its two blocks out
+    /// ahead of the tags shows the second output's number on the third output, and the next drop by a shown number then takes
+    /// another output than the one that the number stood on.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_dropped_call_leaves_each_later_output_of_its_message_under_its_own_tag() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let tool = |call: &str| {
+            json!({ "type": "tool", "callID": call, "tool": "read", "state": {
+            "status": "completed", "title": "", "metadata": {}, "input": { "path": call },
+            "output": format!("output of {call}"), "time": { "start": 2, "end": 3 } } })
+        };
+        let row = |id: &str, role: &str, parts: Value| {
+            json!({ "parts": parts, "info": {
+            "id": id, "sessionID": "ses", "role": role, "time": { "created": 1, "completed": 4 } } })
+        };
+        let calls = json!([tool("first"), tool("second"), tool("third")]);
+        let mut rows = vec![row("old", "assistant", calls)];
+        rows.extend((1..=22).map(|n| {
+            let text = json!([{ "type": "text", "text": format!("text {n}") }]);
+            row(&format!("m{n}"), "user", text)
+        }));
+        let mut body = request(Vec::new());
+        body["serializer_profile"] = json!("opencode-aisdk");
+        body["tool_present"] = json!(true);
+        body["native_messages"] = json!(rows);
+        // The outputs that the old message is served with, each by the block that the store has for the number shown on it.
+        let shown = async |config: &str| -> Vec<(i64, String, String)> {
+            let mut body = body.clone();
+            body["render_config"] = json!(config);
+            let served = call_transform_request(&handler, body).await;
+            let tags = store.load_tags_for_session("ses").unwrap();
+            let served = served["native_messages"].as_array().unwrap();
+            let old = served.iter().find(|row| row["info"]["id"] == "old");
+            let parts = old.map_or(&[][..], |row| row["parts"].as_array().unwrap());
+            let outputs = parts
+                .iter()
+                .filter_map(|part| part["state"]["output"].as_str());
+            let tagged = outputs.map(|output| {
+                let number = output.strip_prefix('§');
+                let (number, text) = number
+                    .and_then(|rest| rest.split_once("§ "))
+                    .unwrap_or(("0", output));
+                let number = number.parse().unwrap();
+                let of_number = tags.iter().find(|tag| tag.tag_number == number);
+                let id = of_number.map(|tag| tag.block_id.clone());
+                (number, id.unwrap_or_default(), text.to_string())
+            });
+            tagged.collect()
+        };
+        let drop_shown = async |number: i64| {
+            let drop = json!({ "method": "agent_drops.append", "session_id": "ses", "drop": number.to_string(),
+                "command_id": format!("drop-{number}") });
+            let queued = tool_body(handler.handle_agent_drops_value(test_route(7), drop).await);
+            assert_eq!(
+                queued,
+                json!({ "ok": true, "queued": 1, "accepted": [number] })
+            );
+        };
+        let block = |number: i64, id: &str, text: &str| (number, id.to_string(), text.to_string());
+        let [first, second, third] = [
+            block(1, "old#1", "output of first"),
+            block(2, "old#3", "output of second"),
+            block(3, "old#5", "output of third"),
+        ];
+
+        shown("cfg0").await;
+        assert_eq!(shown("cfg0").await, [first, second.clone(), third.clone()]);
+        drop_shown(1).await;
+        let behind_the_first = shown("cfg1").await;
+        drop_shown(2).await;
+        let behind_the_second = shown("cfg2").await;
+        assert_eq!(
+            [behind_the_first, behind_the_second],
+            [vec![second, third.clone()], vec![third]]
+        );
+    }
+
     /// A refusal that held for a tag named alone, and not for one inside a range, fails here.
     #[tokio::test(flavor = "current_thread")]
     async fn an_agent_drop_of_a_range_leaves_out_the_answer_to_the_question_tool() {
