@@ -58,7 +58,7 @@ pub use expiry::{REJECTED_APPROACH, expired};
 pub use held::HeldContent;
 pub use rank::{
     AUTOMATON_TERMS, Counted, RankEntry, ScannedRow, TermMatcher, ascii_lowering_suffices,
-    matched_terms, query_terms, rank, rank_counted,
+    is_unspaced_letter, matched_terms, query_terms, rank, rank_counted,
 };
 pub use request::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,

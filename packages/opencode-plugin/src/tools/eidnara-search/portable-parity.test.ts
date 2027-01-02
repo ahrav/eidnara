@@ -5,7 +5,11 @@ import { antiMemoryExpired } from "../../shared/kernel-client/anti-memory";
 import type { ReadRow } from "../../shared/kernel-client/wire";
 import fixture from "./__fixtures__/plugin-parity.json";
 import { splitQueryOperands } from "./bounds";
-import { antiMemoryPayloadOfRow, searchKernelMemoryRows } from "./kernel-memory-search";
+import {
+    antiMemoryPayloadOfRow,
+    searchKernelMemoryRows,
+    snapshotTerms,
+} from "./kernel-memory-search";
 
 /**
  * The plugin's side of the vectors that the contract crate runs in `crates/portable-contract/tests/plugin_parity.rs`.
@@ -92,19 +96,12 @@ describe("the contract crate's vectors", () => {
         });
     }
 
-    // The search's own term function is private; this is the exported splitter it calls, with its two filters.
+    // The search's own terms, before its cap on their count.
     for (const vector of fixture.terms as Array<
         { name: string; query: string; terms?: string[] } & Difference
     >) {
         test(`terms: ${vector.name}`, () => {
-            const got = [
-                ...new Set(
-                    splitQueryOperands(vector.query.toLowerCase()).filter(
-                        (term) => term.length >= 2,
-                    ),
-                ),
-            ];
-            expect(got).toEqual(expected(vector, vector.terms));
+            expect(snapshotTerms(vector.query)).toEqual(expected(vector, vector.terms));
         });
     }
 

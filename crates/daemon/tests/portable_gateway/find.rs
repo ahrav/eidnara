@@ -965,3 +965,46 @@ async fn two_terms_most_rows_hold_outrank_one_term_a_single_row_holds() {
         found(newest_first[..1].to_vec(), complete())
     );
 }
+
+/// A question in Japanese or Chinese is one run of letters, since such text puts no space between two words, and no
+/// memory holds a whole question. The scan counts the pairs of the question's neighbouring letters, less those of two
+/// hiragana, so the memory that the question is about holds most of them. The expected results are read off the
+/// texts: of the eleven pairs of the first question the first memory holds ten, all but `のサ`, and the last one two,
+/// `テス` and `スト`, so the older stands ahead of the newer; of the twelve pairs of the second question the fourth
+/// memory holds six; and no memory holds one of `ログ`, `グは`, `は何`, `何日`, `日残` and `残し`. A scan that keeps a
+/// question whole answers all three with no result.
+#[tokio::test]
+async fn a_question_without_spaces_finds_the_memory_it_asks_about() {
+    let daemon = Daemon::start().await;
+    let texts = [
+        "テストは必ず桜サーバーで実行してください。",
+        "配布は毎週木曜日に行う。",
+        "鍵を必ず金庫に戻す。",
+        "测试必须在樱花服务器上运行。",
+        "Never deploy on Fridays.",
+        "テストも書く。",
+    ];
+    let mut written = Vec::new();
+    for (index, text) in texts.into_iter().enumerate() {
+        written.push(seeded(&daemon, "ws-alpha", &put(&format!("row-{index}"), text)).await);
+    }
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let results = |rows: &[usize]| {
+        rows.iter()
+            .map(|&row| result(&written[row].object_id, 1))
+            .collect()
+    };
+    for (question, rows) in [
+        ("テストはどのサーバーで実行しますか", &[0, 5][..]),
+        ("测试应该在哪台服务器上运行", &[3]),
+        ("ログは何日残しますか", &[]),
+    ] {
+        let answer = find(&gateway, &find_request(&handle, question, 5)).await;
+        assert_eq!(
+            decoded(&answer),
+            found(results(rows), complete()),
+            "{question}"
+        );
+    }
+}

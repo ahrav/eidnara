@@ -58,6 +58,11 @@
     {"name": "one letter beyond the BMP is two units, and lowers", "query": "\ud801\udc00", "terms": ["\ud801\udc28"]},
     {"name": "one ideograph is one unit", "query": "\u6f22", "terms": []},
     {"name": "two ideographs are a term", "query": "\u6f22\u5b57", "terms": ["\u6f22\u5b57"]},
+    {"name": "a stretch of Japanese letters gives its pairs, less those of two hiragana", "query": "\u30c6\u30b9\u30c8\u3092\u5b9f\u884c\u3057\u3066\u304f\u3060\u3055\u3044", "terms": ["\u30c6\u30b9", "\u30b9\u30c8", "\u30c8\u3092", "\u3092\u5b9f", "\u5b9f\u884c", "\u884c\u3057"]},
+    {"name": "a stretch of Chinese letters gives its pairs", "query": "\u6d4b\u8bd5\u5fc5\u987b\u8fd0\u884c", "terms": ["\u6d4b\u8bd5", "\u8bd5\u5fc5", "\u5fc5\u987b", "\u987b\u8fd0", "\u8fd0\u884c"]},
+    {"name": "such a stretch ends the run of other letters beside it", "query": "main\u306bpush\u3057\u3066\u3082\u3088\u3044\u3067\u3059\u304b", "terms": ["main", "push"]},
+    {"name": "a piece whose letters give no term stays whole", "query": "3\u6708 \u3042\u308a\u304c\u3068\u3046", "terms": ["3\u6708", "\u3042\u308a\u304c\u3068\u3046"]},
+    {"name": "Korean is read as other text is", "query": "\ud14c\uc2a4\ud2b8\ub97c \uc2e4\ud589", "terms": ["\ud14c\uc2a4\ud2b8\ub97c", "\uc2e4\ud589"]},
     {"name": "a final sigma lowers to its final form", "query": "\u038c\u03a3\u039f\u03a3", "terms": ["\u03cc\u03c3\u03bf\u03c2"]},
     {"name": "the dotted capital I lowers to an i and a combining dot, which splits", "query": "\u0130stanbul", "terms": ["stanbul"]},
     {"name": "the capital sharp s lowers to the small one", "query": "STRA\u1e9eE", "terms": ["stra\u00dfe"]},
@@ -167,6 +172,11 @@
       {"id": "mem_00000000000000000000000000000001", "seq": 9, "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: force push\nRejection reason: loses history\nExpires at: 2000", "rationale": ""},
       {"id": "mem_00000000000000000000000000000002", "seq": 1, "category": "REJECTED_APPROACH", "summary": "Trigger: deploy\nRejected strategy: rebase\nRejection reason: rewrites history\nExpires at: 2001", "rationale": ""}],
       "ids": ["mem_00000000000000000000000000000002"]},
+    {"name": "a question in Japanese finds the row that holds most of its pairs", "query": "\u30c6\u30b9\u30c8\u306f\u3069\u306e\u30b5\u30fc\u30d0\u30fc\u3067\u5b9f\u884c\u3057\u307e\u3059\u304b", "limit": 32, "now_ms": 2000, "rows": [
+      {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "\u30c6\u30b9\u30c8\u306f\u5fc5\u305a\u685c\u30b5\u30fc\u30d0\u30fc\u3067\u5b9f\u884c\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "rationale": ""},
+      {"id": "mem_00000000000000000000000000000002", "seq": 5, "category": "DECISION", "summary": "\u914d\u5e03\u306f\u6bce\u9031\u6728\u66dc\u65e5\u306b\u884c\u3046\u3002", "rationale": ""},
+      {"id": "mem_00000000000000000000000000000003", "seq": 7, "category": "DECISION", "summary": "\u30c6\u30b9\u30c8\u3082\u66f8\u304f\u3002", "rationale": ""}],
+      "ids": ["mem_00000000000000000000000000000001", "mem_00000000000000000000000000000003"]},
     {"name": "a query that is an object id", "query": "mem_00000000000000000000000000000001", "limit": 32, "now_ms": 2000, "rows": [
       {"id": "mem_00000000000000000000000000000001", "seq": 1, "category": "DECISION", "summary": "queue", "rationale": ""}],
       "plugin": ["mem_00000000000000000000000000000001"], "crate": [],

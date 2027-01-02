@@ -196,11 +196,59 @@ export interface SnapshotWords {
     readonly whole: string;
 }
 
+/**
+ * A letter of Japanese or Chinese text, which puts no space between two words: kana, bopomofo, an ideograph, or a mark
+ * that repeats one. A copy of `is_unspaced_letter` of the contract crate's `rank.rs`, which changes with it.
+ */
+const UNSPACED_LETTER =
+    /[\u3005-\u3007\u3040-\u30ff\u3100-\u312f\u31a0-\u31bf\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\u{20000}-\u{3ffff}]/u;
+
+/** Hiragana, the script of Japanese particles and endings. */
+const HIRAGANA = /[\u3040-\u309f]/u;
+
+/**
+ * The terms of one piece of a lowered query, as `query_terms` of the contract crate reads them. A piece that holds no
+ * unspaced letter is one term. In any other, each stretch of such letters ends the run beside it and gives each pair
+ * of its neighbouring letters, less the pairs of two hiragana, which unrelated sentences share; a piece that gives no
+ * term of two UTF-16 units this way stays whole. Each term stands inside the piece, so a text that holds the piece
+ * holds each of them.
+ */
+function termsOfPiece(piece: string): string[] {
+    if (!UNSPACED_LETTER.test(piece)) return [piece];
+    const terms: string[] = [];
+    let run = "";
+    let before: string | undefined;
+    for (const letter of piece) {
+        if (!UNSPACED_LETTER.test(letter)) {
+            run += letter;
+            before = undefined;
+            continue;
+        }
+        if (run.length >= 2) terms.push(run);
+        run = "";
+        if (before !== undefined && !(HIRAGANA.test(before) && HIRAGANA.test(letter))) {
+            terms.push(before + letter);
+        }
+        before = letter;
+    }
+    if (run.length >= 2) terms.push(run);
+    return terms.length > 0 ? terms : [piece];
+}
+
+/** The distinct terms of a query in first-seen order, each of two UTF-16 units or more. */
+export function snapshotTerms(query: string): string[] {
+    return [
+        ...new Set(
+            splitQueryOperands(query.toLowerCase())
+                .flatMap(termsOfPiece)
+                .filter((term) => term.length >= 2),
+        ),
+    ];
+}
+
 /** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
 export function prepareSnapshotWords(query: string): SnapshotWords {
-    const all = [
-        ...new Set(splitQueryOperands(query.toLowerCase()).filter((term) => term.length >= 2)),
-    ];
+    const all = snapshotTerms(query);
     return { terms: all.slice(0, MAX_QUERY_ATOMS), total: all.length, whole: query.trim() };
 }
 

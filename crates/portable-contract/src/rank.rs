@@ -24,8 +24,20 @@ pub struct RankEntry<'a> {
 /// The terms of a query, in first-seen order.
 ///
 /// The query is lowered, then split on every run of characters that are neither alphanumeric
-/// ([`char::is_alphanumeric`]) nor `_`; a piece shorter than two UTF-16 units is dropped, and so is a repeat. A
-/// query with no term matches nothing, so a provider answers it without reading a row.
+/// ([`char::is_alphanumeric`]) nor `_`. A piece that holds no letter of Japanese or Chinese text
+/// ([`is_unspaced_letter`]) is one term. Such text puts no space between two words, so a question in it is one
+/// piece, and no row holds a whole question. In a piece that holds such letters, each stretch of them therefore
+/// ends the run beside it and gives each pair of its neighbouring letters as a term, as a full-text index reads
+/// text without spaces and as the daemon's memory capture reads the words two statements share; a pair of two
+/// hiragana, the script of Japanese particles and endings, is left out, since unrelated sentences share it. So
+/// `mainにpushしてもよいですか` gives `main` and `push`, `テストを実行` gives `テス`, `スト`, `トを`, `を実` and
+/// `実行`, and one such letter alone gives nothing. A piece that gives no term this way, such as `3月` or a word of
+/// hiragana alone, stays whole. A term shorter than two UTF-16 units is dropped, and so is a repeat. A query with
+/// no term matches nothing, so a provider answers it without reading a row.
+///
+/// Every term of a piece stands inside the piece, so a text that holds the whole piece holds each of them: a text
+/// that was a result of a query while each piece was one term is a result of it now. A query has no term now
+/// exactly where it had none then.
 ///
 /// The plugins' fallback search splits on characters that are neither a Unicode letter, a Unicode number nor `_`.
 /// The two classes differ on the code points that carry the Alphabetic property and are neither a letter nor a
@@ -41,16 +53,71 @@ pub struct RankEntry<'a> {
 /// message.
 #[must_use]
 pub fn query_terms(query: &str) -> Vec<String> {
+    fn take(terms: &mut Vec<String>, term: &str) -> bool {
+        let is_term = term.encode_utf16().count() >= 2;
+        if is_term && !terms.iter().any(|taken| taken == term) {
+            terms.push(term.to_owned());
+        }
+        is_term
+    }
+
+    let hiragana = |letter: char| matches!(letter, '\u{3040}'..='\u{309f}');
     let mut terms: Vec<String> = Vec::new();
     for piece in query
         .to_lowercase()
         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
     {
-        if piece.encode_utf16().count() >= 2 && !terms.iter().any(|term| term == piece) {
-            terms.push(piece.to_owned());
+        if !piece.contains(is_unspaced_letter) {
+            take(&mut terms, piece);
+            continue;
+        }
+        // The run of other characters that stands open, by its start, and the unspaced letter before this one.
+        let (mut run, mut before) = (None, None);
+        let mut gave = false;
+        for (at, letter) in piece.char_indices() {
+            if !is_unspaced_letter(letter) {
+                run.get_or_insert(at);
+                before = None;
+                continue;
+            }
+            if let Some(start) = run.take() {
+                gave |= take(&mut terms, &piece[start..at]);
+            }
+            if let Some((start, first)) = before
+                && !(hiragana(first) && hiragana(letter))
+            {
+                gave |= take(&mut terms, &piece[start..at + letter.len_utf8()]);
+            }
+            before = Some((at, letter));
+        }
+        if let Some(start) = run {
+            gave |= take(&mut terms, &piece[start..]);
+        }
+        if !gave {
+            take(&mut terms, piece);
         }
     }
     terms
+}
+
+/// Whether `letter` is a letter of Japanese or Chinese text, which puts no space between two words: kana,
+/// bopomofo, an ideograph, or a mark that repeats one. Korean writes spaces and is read as other text is, and so
+/// is every other script, also one that writes none, such as Thai.
+#[must_use]
+pub fn is_unspaced_letter(letter: char) -> bool {
+    matches!(
+        letter,
+        '\u{3005}'..='\u{3007}'
+            | '\u{3040}'..='\u{30ff}'
+            | '\u{3100}'..='\u{312f}'
+            | '\u{31a0}'..='\u{31bf}'
+            | '\u{31f0}'..='\u{31ff}'
+            | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{ff66}'..='\u{ff9f}'
+            | '\u{20000}'..='\u{3ffff}'
+    )
 }
 
 /// The positions in `entries` of at most `limit` results, best first.

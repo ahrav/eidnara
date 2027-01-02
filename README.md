@@ -216,8 +216,12 @@ sessions, and a long session keeps working inside its context window where the h
   memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
-  and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
-  text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
+  and 512 tokens. The search by words takes a run of letters with no space in it as one word. Japanese and Chinese
+  put no space between two words, so in the memories a run of their letters is searched by each pair of letters that
+  stand side by side in it, apart from a pair of two hiragana, and each pair counts as one of the 16 words: a question
+  in such text finds the memories that share a pair with it, and the one that shares the most stands first. In the
+  summaries such a run is still one word, and so is one in Thai or in another script without spaces, in the memories
+  too: there the search finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
   same project as `eidnara_search`. What it writes there is kept for search or, in a session that names you, for you
   alone, and its answer says which. It refuses a text
   that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
