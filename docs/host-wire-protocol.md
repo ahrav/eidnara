@@ -1381,7 +1381,7 @@ and 8,192 overall. The overall limit is shared by every project of the data root
 A session id does not say by itself that two conversations are one. So `memory.capture` takes an optional `began`, 64 lowercase
 hexadecimal digits that say when and as what the conversation began: the same in each request of one conversation, in whatever
 project it goes on, and others for another conversation of the id. Any other value, `null` included, is refused with
-`invalid_params`. A conversation that another project captured is another one than the request's where the request has
+`invalid_params`, as a daemon that did not know the member would refuse the whole request. A conversation that another project captured is another one than the request's where the request has
 `began`, each capture identity that the other project holds of the session was queued with one, and none of these is the
 request's. What that project holds then refuses no source here, and neither does the session's transform lineage where each
 root that it names is of such a project. A `session.delete` on either of the two takes none of the other's sources and leaves
