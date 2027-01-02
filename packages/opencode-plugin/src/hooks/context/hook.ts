@@ -160,6 +160,7 @@ import {
     ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
     LAST_FORM_NOTICE,
+    lessSince,
     NO_ANSWER_LAST_FORM_NOTICE,
     NO_ANSWER_NOTICE,
     NOT_UP_LAST_FORM_NOTICE,
@@ -332,7 +333,9 @@ const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 /** The notice of a changed name, once in the process. Each directory has an instance of its own there. */
 export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
-const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE];
+const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE].flatMap(
+    (notice) => [notice, lessSince(notice)],
+);
 /** An outage that is pushed out is told anew. An entry of a session that nobody goes on with has no other end. */
 const MAX_OPEN_OUTAGES = 10 * MAX_TRACKED_SESSIONS;
 
@@ -1664,6 +1667,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const unreadNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const lessNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
     const unwrittenNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -2084,9 +2088,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const hasMemory = enabled !== false && auto_inject?.enabled !== false;
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
         // A last form that holds no memory leaves the request without it.
-        const isLast = without?.memory === "kept";
-        const noAnswerNotice = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
-        const notUpNotice = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
+        const isLess = without?.memory === "less";
+        const isLast = isLess || without?.memory === "kept";
+        const last = (notice: string) => (isLess ? lessSince(notice) : notice);
+        const noAnswerNotice = isLast ? last(NO_ANSWER_LAST_FORM_NOTICE) : NO_ANSWER_NOTICE;
+        const notUpNotice = isLast ? last(NOT_UP_LAST_FORM_NOTICE) : NOT_UP_NOTICE;
         const isTold = without?.noAnswer
             ? noticeOwn(answerNoticed, sessionId, noAnswerNotice)
             : without?.isNotUp && noticeOwn(memoryNoticed, sessionId, notUpNotice);
@@ -2143,7 +2149,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
         const isUnwritten = outcome.refusedFor === "unwritten";
         if (refused) tell("refusedFor", isUnwritten ? unwrittenNoticed : refusedNoticed, refused);
-        else if (outcome.isLessAgain) tell("isLessAgain", bareNoticed, LAST_FORM_NOTICE);
+        else if (outcome.isLessAgain) tell("isLessAgain", lessNoticed, LAST_FORM_NOTICE);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         // A last form is none of the requests as they are, of which the two notices below tell.
         if (outcome.servedLastApplied) return;
@@ -2195,6 +2201,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
             unreadNoticed.delete(sessionId);
+            lessNoticed.delete(sessionId);
             refusedNoticed.delete(sessionId);
             unwrittenNoticed.delete(sessionId);
             unlistedNoticed.delete(sessionId);
@@ -2253,7 +2260,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);
-            return last?.refusedFor !== undefined && last.memory === "kept";
+            return (
+                last?.refusedFor !== undefined && (last.memory === "kept" || last.memory === "less")
+            );
         },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,

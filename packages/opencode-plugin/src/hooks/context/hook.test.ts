@@ -259,6 +259,9 @@ afterEach(() => {
     tempDirs.length = 0;
 });
 
+/** As a daemon of this build names the project and its list beside a block. No list of these tests holds the entry. */
+const PROJECT_NAMED = { taken_back_project: "0".repeat(32), taken_back_list: "1".repeat(32) };
+
 /** A daemon answer that inserts `output` whole, bound to the transform body's base revision. */
 function recipeResponse(
     body: unknown,
@@ -267,6 +270,7 @@ function recipeResponse(
 ): Record<string, unknown> {
     const request = body as Record<string, unknown>;
     return {
+        ...PROJECT_NAMED,
         ...extra,
         base_revision: request.base_revision,
         output_revision: `out-${crypto.randomUUID()}`,
@@ -9609,6 +9613,126 @@ describe("eidnara hook", () => {
         }
     });
 
+    // Rejects a notice of two last forms without their memory that the notice of two requests without a summary keeps
+    // away, since both were told once under one name; and a status that ends where the list cannot be read behind two
+    // requests whose project it named, though no request was prepared since.
+    it("tells of two last forms without their memory also behind the notice of two bare requests, and keeps that status while no request is prepared", async () => {
+        useTempDataHome("hook-two-notices-");
+        // The first 16 bytes of the SHA-256 of `project:p`, by `printf '%s' project:p | sha256sum`.
+        const PROJECT = "003384bd1da12103c3c537c6d3e61343";
+        const named = { made: NOTHING_TAKEN_BACK.made, length: 32, since: [PROJECT] };
+        const UNREAD =
+            "This request went out on the form that Eidnara prepared last, without the project's memory: Eidnara cannot read whether a memory of it was taken back.";
+        const TWICE =
+            "Eidnara sent the last two requests in the form that it prepared last, without the project's memory. A later request can have it again once Eidnara's daemon answers. Eidnara's log has the reason.";
+        const sessionId = "ses-two-notices";
+        const client = createClientMock(undefined, "/project");
+        const liveSessionState = createLiveSessionState();
+        let goes: "folds" | "locked" | "block" | "busy" = "folds";
+        let listed: typeof named | undefined = named;
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: MessageLike[] };
+            if (goes === "locked") throw new Error("the store is locked");
+            if (goes === "busy") return { status: "session_busy" };
+            if (goes === "block")
+                return recipeResponse(body, [memoryBlock(sessionId), ...window], {
+                    taken_back_project: PROJECT,
+                });
+            const first = { info: { id: "m0", role: "user", sessionID: sessionId }, parts: [] };
+            const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
+            return recipeResponse(body, [first, ...window.slice(1)], { boundary });
+        });
+        fake.client.takenBack = (from) => (from === undefined ? NOTHING_TAKEN_BACK : listed);
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        const messages = installOneRawMessage(sessionId);
+        const told = async (how: typeof goes) => {
+            goes = how;
+            client.tui.showToast.mockClear();
+            const info = { id: `m-${messages.length + 1}`, role: "user", sessionID: sessionId };
+            messages.push({ info, parts: [{ type: "text", text: "go on" }] });
+            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
+            await Bun.sleep(0);
+            return client.tui.showToast.mock.calls.map(
+                ([toast]) => (toast as { body: { message: string } }).body.message,
+            );
+        };
+        const stands = () => liveSessionState.standingNotices.get(sessionId);
+        await told("folds");
+        await told("locked");
+        expect(await told("locked")).toEqual([BARE_NOTICE]);
+        expect(await told("block")).toEqual([]);
+        expect(await told("busy")).toEqual([]);
+        expect(await told("busy")).toEqual([TWICE]);
+        expect(stands()).toBe(TWICE);
+        listed = undefined;
+        expect(await told("busy")).toEqual([UNREAD]);
+        expect(stands()).toBe(TWICE);
+        expect(await told("block")).toEqual([]);
+        expect(stands()).toBeUndefined();
+    });
+
+    // Rejects a notice that says "as it was then" of a form that went out without a rule of then, by which a person who
+    // erased the rule would read that it was sent; and the same words where nothing was taken back.
+    it("says of a last form whose block lost a row that it went out less what was taken back or changed since", async () => {
+        useTempDataHome("hook-less-");
+        // The first 16 bytes of the SHA-256 of `mem_0`, by `printf '%s' mem_0 | sha256sum`.
+        const MEM_0 = "425e47682203a530ab29cfd6de9854cf";
+        const KEPT =
+            "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
+        const LESS =
+            "This request went out on the form that Eidnara prepared last, with the project's memory as it was then, less what was taken back or changed since: Eidnara's daemon gave no answer.";
+        const text =
+            "<session-history>\n## 1-1 · A title\nIt began.\n</session-history>\n\n<project-memory>\n<PROJECT_RULES>\nmem_0: Deploy from main.\nmem_1: Sign each tag.\n</PROJECT_RULES>\n</project-memory>";
+        for (const [index, [since, notice, rules]] of (
+            [
+                [[], KEPT, [true, true]],
+                [[MEM_0], LESS, [false, true]],
+            ] as const
+        ).entries()) {
+            const sessionId = `ses-less-${index}`;
+            const client = createClientMock(undefined, "/project");
+            let isSilent = false;
+            const fake = createFakeModuleClient(({ body }) => {
+                if (isSilent)
+                    throw new HostCallError("outcome_unknown", "late", "request_deadline");
+                const { native_messages: window } = body as { native_messages: unknown[] };
+                const first = memoryBlock(sessionId);
+                for (const part of first.parts) part.text = text;
+                return recipeResponse(body, [first, ...window]);
+            });
+            fake.client.takenBack = (from) =>
+                from === undefined
+                    ? NOTHING_TAKEN_BACK
+                    : { ...NOTHING_TAKEN_BACK, length: 16 + 16 * since.length, since };
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const messages = installOneRawMessage(sessionId);
+            const sent: string[] = [];
+            for (const silent of [false, true]) {
+                isSilent = silent;
+                client.tui.showToast.mockClear();
+                const info = { id: `m-${messages.length + 1}`, role: "user", sessionID: sessionId };
+                messages.push({ info, parts: [{ type: "text", text: "go on" }] });
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output);
+                await Bun.sleep(0);
+                sent.push(JSON.stringify(output.messages));
+            }
+            const held = ["mem_0: Deploy from main.", "mem_1: Sign each tag."].map((rule) =>
+                (sent[1] ?? "").includes(rule),
+            );
+            const toasts = client.tui.showToast.mock.calls.map(
+                ([toast]) => (toast as { body: { message: string } }).body.message,
+            );
+            expect([index, held, toasts]).toEqual([index, [...rules], [notice]]);
+        }
+    });
+
     // Rejects a word that the daemon is not up yet, or gave no answer, where its start is refused for a reason that stays.
     it("tells of a start that is refused for good alone where the memory goes behind the last form", async () => {
         useTempDataHome("hook-start-refused-");
@@ -14377,7 +14501,7 @@ describe("eidnara hook", () => {
             `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
         const CUT = "without its new summaries and memory";
         const KEPT =
-            "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out with the summary and without the project's memory";
+            "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out without that memory";
         const [SUMMARY, RULE, LINE] = ["Tags ship.", "Deploy from main.", "a made-up line"];
         const HISTORY = `<session-history>\n${SUMMARY}\n</session-history>`;
         const whole = `${HISTORY}\n\n<project-memory>\nmem_1: ${RULE}\n</project-memory>`;
@@ -14718,10 +14842,10 @@ describe("eidnara hook", () => {
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
         expect(said("large", true)).toContain(
-            "It keeps the summary and the memory that it has and gets nothing new. Where a memory was taken back or changed since, it goes on with the summary and without the project's memory. ",
+            "It keeps the summary and the memory that it has and gets nothing new. Where a memory was taken back or changed since, it goes on without that memory. ",
         );
         expect(said("failed", true)).toContain(
-            "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out with the summary and without the project's memory. ",
+            "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out without that memory. ",
         );
         expect(said("failed", false)).toContain("without its new summaries and memory");
         expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();

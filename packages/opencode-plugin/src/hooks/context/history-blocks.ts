@@ -36,18 +36,29 @@ export function withoutMemoryBlock(m0: string): string | undefined {
 }
 
 /**
- * The entry that the Kernel's list of taken-back objects holds for each stored row of the memory block of an m0 text:
- * 16 bytes of the SHA-256 of the row's id, which is what stands ahead of its first `: ` and is escaped as the daemon
- * escapes it. A line of another kind gives an entry that no object has.
+ * The memory block `block` less each row that holds an id of `taken`, which has the entries of the Kernel's list of
+ * taken-back objects: 16 bytes of the SHA-256 of an id. A row is a line with the lines behind it that two spaces open.
+ * The ids that it holds are what it opens with ahead of its first `: `, escaped as the daemon escapes it, the same ahead of
+ * a mark of the daemon's, which a space and a bracket open, and each word of it that an id of the daemon's can be: a mark
+ * and the line of a changed rule quote another memory under its id. An element that keeps no row goes with its tags, and
+ * a block that keeps none gives "".
  */
-export function memoryEntries(m0: string): Set<string> {
+export function withoutMemoryRows(block: string, taken: ReadonlySet<string>): string {
     const unescaped = { "&lt;": "<", "&gt;": ">", "&amp;": "&" } as Record<string, string>;
-    const ids = m0
-        .slice(withoutMemoryBlock(m0)?.length ?? 0)
-        .split("\n")
-        .map((line) => line.slice(0, Math.max(0, line.indexOf(": "))))
-        .map((id) => id.replace(/&(?:lt|gt|amp);/g, (escaped) => unescaped[escaped] ?? escaped));
-    return new Set(ids.map((id) => createHash("sha256").update(id).digest("hex").slice(0, 32)));
+    const isTaken = (id: string) =>
+        taken.has(createHash("sha256").update(id).digest("hex").slice(0, 32));
+    const isOpening = (row = "") => row.startsWith("<") && !row.startsWith("</");
+    const kept: string[] = [];
+    for (const row of block.split(/\n(?! {2})/)) {
+        const opening = row.slice(0, Math.max(0, row.indexOf(": ")));
+        const ids = [opening, opening.split(/ [[(]/, 1)[0] ?? ""].map((id) =>
+            id.replace(/&(?:lt|gt|amp);/g, (escaped) => unescaped[escaped] ?? escaped),
+        );
+        if (row.startsWith("</") && isOpening(kept.at(-1))) kept.pop();
+        else if (row.startsWith("<") || ![...ids, ...row.split(/:?[^\w.:-]+/)].some(isTaken))
+            kept.push(row);
+    }
+    return kept.some((row) => /^<\/(?!project-memory>)/.test(row)) ? kept.join("\n") : "";
 }
 
 /**

@@ -29,9 +29,9 @@ import {
     endsInMemory,
     isPlaceholder,
     lacksHistory,
-    memoryEntries,
     summariesSince,
     withoutMemoryBlock,
+    withoutMemoryRows,
 } from "./history-blocks";
 import {
     BYTE_BUDGET_BYTES_PER_TOKEN,
@@ -193,14 +193,14 @@ export interface TakenBack {
 }
 
 /**
- * What a last output that goes out once more holds of the project's memory: the block of then (`kept`), or none of it,
- * as the failure ruled (`ruled`), as the Kernel's list named a memory of it (`named`), or since that list told nothing
- * (`unread`).
+ * What a last output that goes out once more holds of the project's memory: the block of then (`kept`), that block
+ * without the rows of the memories that the Kernel's list named (`less`), or none of it: as the failure ruled (`ruled`),
+ * as the list named its project or each of its rows (`named`), or since that list told nothing (`unread`).
  */
-export type LastMemory = "kept" | "ruled" | "named" | "unread";
+export type LastMemory = "kept" | "less" | "ruled" | "named" | "unread";
 /** Whether a last output went out without the project's memory that it had, or with none by the failure's rule. */
 export const isLost = (memory: LastMemory | undefined): boolean =>
-    memory !== undefined && memory !== "kept";
+    memory === "ruled" || memory === "named" || memory === "unread";
 
 /** One successfully applied output, eligible as the `previous` source of the next recipe. */
 interface AppliedOutput {
@@ -671,26 +671,34 @@ function measureInputLengths(
 }
 
 /**
- * Takes the project's memory out of `values`, which begin with an applied output. The first message of the daemon's holds
+ * Takes the project's memory out of `values`, which begin with an applied output, but for `rows`: what stays of its block
+ * where the Kernel's list names only rows of it. The first message of the daemon's holds
  * a history, with the memory right behind it, so what is left ends with the history. What goes has escaped rows, so no
  * history opens in it and no other memory ends. `false` where the tags that are left say otherwise: a mask has taken the
  * end of the history or a tag of the memory along. A subagent's message, in a session that Eidnara folds, is the memory
  * alone and goes as a whole: nothing of a subagent is folded, so its own messages stand behind it. Of the first values,
  * only the applied output's count, as many as `lengths` has; where `textAhead` reads none there, none is the daemon's.
  */
-function cutMemory(source: TransformPassSource, values: unknown[], lengths: number[]): boolean {
-    const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
-    const at = texts.slice(0, lengths.length).findIndex((text) => text !== undefined);
+function cutMemory(
+    source: TransformPassSource,
+    values: unknown[],
+    lengths: number[],
+    rows = "",
+): boolean {
+    const own = values.slice(0, Math.min(MESSAGES_AHEAD, lengths.length));
+    const texts = own.map((value) => source.textAhead?.(value));
+    const at = texts.findIndex((text) => text !== undefined);
     const m0 = texts[at];
     if (m0 === undefined) return source.textAhead !== undefined;
     if (isPlaceholder(m0)) return true;
-    const text = withoutMemoryBlock(m0);
+    const front = withoutMemoryBlock(m0);
     const isWhole =
-        text !== undefined &&
-        (text === "" || endsInHistory(text)) &&
-        !/<session-history>|<\/project-memory>/.test(m0.slice(text.length, -1));
-    const cut = isWhole && text ? source.withTextAhead?.(values[at], text) : undefined;
-    if (!isWhole || (text !== "" && cut === undefined)) return false;
+        front !== undefined &&
+        (front === "" || endsInHistory(front)) &&
+        !/<session-history>|<\/project-memory>/.test(m0.slice(front.length, -1));
+    const text = isWhole ? front + rows : undefined;
+    const cut = text ? source.withTextAhead?.(values[at], text) : undefined;
+    if (text === undefined || (text !== "" && cut === undefined)) return false;
     values.splice(at, 1, ...(text === "" ? [] : [cut]));
     lengths.splice(at, 1, ...(text === "" ? [] : [canonicalJsonLength(cut)]));
     return true;
@@ -1254,12 +1262,12 @@ export function refusedNotice(
     if (refusedFor === "failed") {
         const sent =
             servedLastApplied && !isLost(outcome.memory)
-                ? "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out with the summary and without the project's memory"
+                ? "with the summary and the memory that it had and nothing new. Where a memory was taken back or changed since, they went out without that memory"
                 : "without its new summaries and memory";
         return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
     }
     const left = servedLastApplied
-        ? "It keeps the summary and the memory that it has and gets nothing new. Where a memory was taken back or changed since, it goes on with the summary and without the project's memory."
+        ? "It keeps the summary and the memory that it has and gets nothing new. Where a memory was taken back or changed since, it goes on without that memory."
         : "It gets no new summary and no memory from here on; the conversation itself stays as it was.";
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
     const whole = `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left}`;
@@ -1356,6 +1364,13 @@ export const ANSWERS_AGAIN_NOTICE =
 /** {@link NOT_UP_NOTICE} where the last output went out once more. */
 export const NOT_UP_LAST_FORM_NOTICE =
     "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
+
+/** Either notice of a last output that went out once more, where the Kernel's list named rows of its block and they went. */
+export const lessSince = (notice: string): string =>
+    notice.replace(
+        " as it was then: ",
+        " as it was then, less what was taken back or changed since: ",
+    );
 
 /** Shown once in a session whose last output went out without the project's memory, since nothing told whether a memory of it holds. */
 export const UNREAD_LAST_FORM_NOTICE =
@@ -2293,8 +2308,9 @@ export function createTransformSessionClient(
          * pass declared at the retained basis republishes the applied output followed by the window
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
-         * The project's memory of that time stays out of it with `isWithoutMemory`, and where the Kernel's list names a row
-         * of it or its project since the output was prepared, or cannot tell. Without that memory it is judged as it
+         * The project's memory of that time stays out of it with `isWithoutMemory`, and where the Kernel's list names its
+         * project since the output was prepared, or cannot tell. A memory that the list names goes alone, with each row
+         * that holds its id. Without that memory it is judged as it
          * goes out, so the growth that the session keeps is the request's.
          */
         const serveLastApplied = (isWithoutMemory = false): boolean => {
@@ -2313,16 +2329,26 @@ export function createTransformSessionClient(
                 const list = applied.takenBack;
                 const since = list && options.moduleClient.takenBack?.(list.length);
                 // No list, another list than the one of that time, and rows or a project that cannot be read tell nothing.
+                let rows = "";
                 const taken = (): LastMemory | undefined => {
                     if (!since || since.made !== list.made) return "unread";
-                    if (since.since.length === 0) return undefined;
                     const [m0] = textsAhead(served.slice(0, prefix));
-                    if (m0 === undefined || list.project === undefined) return "unread";
-                    const entries = memoryEntries(m0).add(list.project);
-                    return since.since.some((id) => entries.has(id)) ? "named" : undefined;
+                    const { project } = list;
+                    // A block whose answer named no project has no list: a daemon of an earlier build keeps none.
+                    const isListed = project !== undefined || !(m0 && endsInMemory(m0));
+                    if (since.since.length === 0 && isListed) return undefined;
+                    if (m0 === undefined || project === undefined) return "unread";
+                    if (since.since.includes(project)) return "named";
+                    const block = m0.slice(withoutMemoryBlock(m0)?.length ?? 0);
+                    rows = withoutMemoryRows(block, new Set(since.since));
+                    return rows === block ? undefined : rows ? "less" : "named";
                 };
-                const cut = isWithoutMemory ? "ruled" : taken();
-                const isCut = cut !== undefined;
+                // The list is judged by the output's text, which is read only behind the look at what was captured.
+                let cut: LastMemory | undefined;
+                const isCutNow = (): boolean => {
+                    cut = isWithoutMemory ? "ruled" : taken();
+                    return cut === undefined || cutMemory(source, served, lengths, rows);
+                };
                 const gated = failOpen.contextLimit !== undefined;
                 if (
                     !lease.reserve(
@@ -2338,7 +2364,7 @@ export function createTransformSessionClient(
                     failOpen.recheck("fail-open-count");
                     if (!capturedMessagesUnchanged(applied.values, applied.capture, prefix))
                         return false;
-                    if (isCut && !cutMemory(source, served, lengths)) return false;
+                    if (!isCutNow()) return false;
                     const incoming =
                         failOpen.inputLengths ??
                         measureInputLengths(
@@ -2375,7 +2401,7 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (isCut && !gated && !cutMemory(source, served, lengths)) return false;
+                if (!gated && !isCutNow()) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
@@ -3325,7 +3351,11 @@ export function createTransformSessionClient(
                     boundary: nextBoundary,
                     takenBack: takenBackAhead && {
                         ...takenBackAhead,
-                        project: /^[0-9a-f]{32}$/.exec(String(response.taken_back_project))?.[0],
+                        // A list under another name than the answer's is that of another store, and names no project.
+                        project:
+                            response.taken_back_list === takenBackAhead.made
+                                ? /^[0-9a-f]{32}$/.exec(String(response.taken_back_project))?.[0]
+                                : undefined,
                     },
                 };
                 // Final synchronous guards, after the last read of host values: ownership, source
@@ -3627,7 +3657,8 @@ export function createTransformSessionClient(
                         deliveries.outcome = { ...deliveries.outcome, isBareAgain: true };
                 }
                 // The same row for the last form, where it went out without a memory that the list named.
-                const isLess = servedFrom === "last_applied" && lastMemory === "named";
+                const isNamed = lastMemory === "named" || (lastMemory === "unread" && state.less);
+                const isLess = servedFrom === "last_applied" && Boolean(isNamed);
                 const newest = isLess && host.length > 0 ? host.idAt(host.length - 1) : undefined;
                 const more = !state.less || state.less.newestId !== newest ? 1 : 0;
                 const again = isLess ? (state.less?.count ?? 0) + more : 0;

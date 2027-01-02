@@ -1557,7 +1557,10 @@ export class HostModuleTransport {
             file = openSync(list, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
             const { size } = fstatSync(file);
             const start = from ?? size;
-            if (size < 16 || size % 16 !== 0 || start > size) return undefined;
+            // A list that grew by more than the Kernel lets one stand at its open is not read: it tells nothing.
+            const isRead =
+                size >= 16 && size % 16 === 0 && start <= size && size - start <= 1 << 20;
+            if (!isRead) return undefined;
             const bytes = Buffer.alloc(16 + size - start);
             const read =
                 readSync(file, bytes, 0, 16, 0) + readSync(file, bytes, 16, size - start, start);

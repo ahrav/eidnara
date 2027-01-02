@@ -134,6 +134,9 @@ const LEFT_TO_OPENCODE = { history_summarizer: { no_fire: "native_authority" } }
  * A daemon answer that inserts `output` whole, bound to the request's base revision. Tests that
  * exercise `previous` keeps build their operations by hand.
  */
+/** As a daemon of this build names the project and its list beside a block. No list of these tests holds the entry. */
+const PROJECT_NAMED = { taken_back_project: "0".repeat(32), taken_back_list: "1".repeat(32) };
+
 function recipeResponse(
     request: Record<string, unknown>,
     output: readonly unknown[],
@@ -142,6 +145,7 @@ function recipeResponse(
     recipeOutputCounter += 1;
     return {
         boundary: null,
+        ...PROJECT_NAMED,
         ...extra,
         base_revision: request.base_revision,
         output_revision: `out-${recipeOutputCounter}`,
@@ -5329,12 +5333,26 @@ describe("fail-open after an applied pass", () => {
         }
     });
 
-    // Rejects a last form that keeps its block where the list names a row of it or its project, or tells nothing; one
-    // that loses the block for another memory or for none, which the page promises to keep; one that loses its
-    // summaries; a cut that is written into what the plugin keeps; and a block of before at the return.
+    // Rejects a last form that keeps a row which the list names, or its block where the list names its project or tells
+    // nothing; one that loses a rule that stands, for another row of the block, for a memory of another block or for
+    // none, which the page promises to keep; one that loses its summaries; a cut that is written into what the plugin
+    // keeps; and a block of before at the return.
     it.each([
         ["has stopped", () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" })],
         ["is silent", () => new HostCallError("outcome_unknown", "late", "request_deadline")],
+        [
+            "is lost behind the request",
+            () => new HostCallError("outcome_unknown", "lost", "write_failed"),
+        ],
+        ["is starting", () => Object.assign(new Error("starting"), { code: "starting" })],
+        [
+            "does not start in time",
+            () => Object.assign(new Error("startup_timeout"), { code: "startup_timeout" }),
+        ],
+        [
+            "has no connection free",
+            () => Object.assign(new Error("connections_full"), { code: "connections_full" }),
+        ],
         ["answers that it is busy", () => undefined],
     ])("keeps the block of the last form while the daemon %s, but for a memory of it that was taken back, its project, and a list that tells nothing", async (outage, failure) => {
         const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
@@ -5342,34 +5360,58 @@ describe("fail-open after an applied pass", () => {
         const [RULE, STAYS, NEW] = ["Deploy from main.", "Sign each tag.", "Deploy from release."];
         const block = (...rules: string[]) =>
             `\n\n<project-memory>\n<PROJECT_RULES>\n${rules.map((rule, at) => `mem_${at}: ${rule}`).join("\n")}\n</PROJECT_RULES>\n</project-memory>`;
-        // The first 16 bytes of the SHA-256 of `mem_0`, `mem_2` and `project:p`, by `printf '%s' <id> | sha256sum`.
-        const [MEM_0, MEM_2, PROJECT] = [
+        // The first 16 bytes of the SHA-256 of `mem_0`, `mem_1`, `mem_2` and `project:p`, by `printf '%s' <id> | sha256sum`.
+        const [MEM_0, MEM_1, MEM_2, PROJECT] = [
             "425e47682203a530ab29cfd6de9854cf",
+            "22132404d6ef307bd60429c0ba7289c5",
             "ba4e82bd10abb902b12bbe6f442152da",
             "003384bd1da12103c3c537c6d3e61343",
         ];
+        // The block of the first answer less its first row, written out.
+        const LEFT =
+            "\n\n<project-memory>\n<PROJECT_RULES>\nmem_1: Sign each tag.\n</PROJECT_RULES>\n</project-memory>";
         const MADE = "1".repeat(32);
         const ahead = (text: string) => ({
             info: { role: "user", sessionID: "ses" },
             parts: [{ type: "text", text, synthetic: true }],
         });
-        for (const [taken, behind, list, cut, names = true] of [
+        for (const [taken, behind, list, cut, named = {}] of [
             ["nothing", undefined, { made: MADE, since: [] }, undefined],
             ["a memory of another block", undefined, { made: MADE, since: [MEM_2] }, undefined],
             [
-                "a rule of it, erased or marked",
+                "a rule of it, erased, rejected or marked",
                 block(STAYS),
                 { made: MADE, since: [MEM_2, MEM_0] },
+                "less",
+            ],
+            ["a rule of it, corrected", block(NEW, STAYS), { made: MADE, since: [MEM_0] }, "less"],
+            [
+                "each rule of it, as where the project's memory was deleted",
+                "",
+                { made: MADE, since: [MEM_1, MEM_0] },
                 "named",
             ],
-            ["a rule of it, corrected", block(NEW, STAYS), { made: MADE, since: [MEM_0] }, "named"],
             ["its project, archived", "", { made: MADE, since: [PROJECT] }, "named"],
             [
                 "a memory, where no answer named the project",
                 undefined,
                 { made: MADE, since: [MEM_2] },
                 "unread",
-                false,
+                { taken_back_project: null },
+            ],
+            [
+                "nothing, where no answer named the project, as that of an earlier build",
+                undefined,
+                { made: MADE, since: [] },
+                "unread",
+                { taken_back_project: null },
+            ],
+            [
+                "nothing, where the answer named the list of another store",
+                undefined,
+                { made: MADE, since: [] },
+                "unread",
+                { taken_back_list: "3".repeat(32) },
             ],
             [
                 "whatever a list that was made anew held",
@@ -5383,7 +5425,7 @@ describe("fail-open after an applied pass", () => {
             const rows = rawRows(7);
             let held: string | undefined = block(RULE, STAYS);
             let isOut = false;
-            const project = names ? { taken_back_project: PROJECT } : {};
+            const project = { taken_back_project: PROJECT, ...named };
             const { client } = recordingClient(
                 (request) => {
                     const fault = isOut && failure();
@@ -5429,7 +5471,8 @@ describe("fail-open after an applied pass", () => {
             isOut = true;
             for (const count of [5, 6]) {
                 const { since, sent, outcome } = await send(count);
-                const front = cut ? ahead(HISTORY) : first;
+                const lost = cut === "less" ? LEFT : "";
+                const front = cut ? ahead(`${HISTORY}${lost}`) : first;
                 expect([taken, sent]).toEqual([taken, [front, ahead(SINCE), ...since]]);
                 expect([taken, outcome]).toEqual([
                     taken,
@@ -5438,7 +5481,8 @@ describe("fail-open after an applied pass", () => {
                         servedLastApplied: true,
                         memory: cut ?? "kept",
                         ...(cut === "named" && count === 6 ? { isLessAgain: true } : {}),
-                        ...(outage === "is silent" ? { noAnswer: true } : {}),
+                        // A daemon that gave no answer, or was lost behind the request.
+                        ...(/^is (silent|lost)/.test(outage) ? { noAnswer: true } : {}),
                     },
                 ]);
             }

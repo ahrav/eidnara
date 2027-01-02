@@ -117,6 +117,9 @@ function foldReply(boundary: { mid: string; sequence: number } | null, text = "s
             status: "ok",
             action: "HARD",
             boundary,
+            // As a daemon of this build names the project and its list beside a block. No list of these tests holds the entry.
+            taken_back_project: "0".repeat(32),
+            taken_back_list: "1".repeat(32),
             base_revision: body.base_revision,
             output_revision: `out-${outputCounter}`,
             operations: [
