@@ -354,13 +354,10 @@ fn cut_session(
     // The harness holds the message and sends it again, and the mark tells which one it was: [`MemoryStore::erased_blocks`].
     let tags = "UPDATE tags SET source_bytes = ?3 WHERE session_id = ?1 AND erased_cut(?2, source_bytes) IS NOT NULL";
     tx.execute_cached(tags, params![session, texts, ERASED.as_bytes()])?;
-    for take in [
-        // The normalized question is made of the other, and the two are compared.
-        "DELETE FROM primer_candidates WHERE session_id = ?1
-            AND (erased_cut(?2, question) IS NOT NULL OR erased_cut(?2, normalized_question) IS NOT NULL)",
-    ] {
-        tx.execute_cached(take, params![session, texts])?;
-    }
+    // The normalized question is made of the other, and the two are compared.
+    let questions = "DELETE FROM primer_candidates WHERE session_id = ?1
+        AND (erased_cut(?2, question) IS NOT NULL OR erased_cut(?2, normalized_question) IS NOT NULL)";
+    tx.execute_cached(questions, params![session, texts])?;
     Ok(())
 }
 
