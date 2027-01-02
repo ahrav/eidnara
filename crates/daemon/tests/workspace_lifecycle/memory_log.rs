@@ -369,20 +369,19 @@ async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
     }
 }
 
-/// A memory is retired, and the stored state of an open session still holds it. The session's next turn lets go of the
+/// The person rejects a rule, and the stored state of an open session still holds it. The session's next turn lets go of the
 /// words, and the maintenance behind it leaves them in no file of the Memory Store. A turn that stores the same state
 /// again owes nothing. Rejects a turn that leaves the replaced state to the log, and a mark at each turn.
 #[tokio::test]
 async fn a_pass_leaves_no_word_that_an_open_session_let_go() {
     let daemon = start().await;
     let root = daemon.data_home();
-    let mut note = insert("note", "note");
-    note["spec"]["payload"] = json!({"summary": CAPTURED, "rationale": ""});
-    write(&daemon, "note", vec![note]).await;
-    let route = bind_as(&daemon, 8, daemon.project(), "pi", "served", None).await;
-    assert!(served(&daemon, route, "first").await.contains(CAPTURED));
-    let retire = json!({"op": "retire_decision", "object_id": "note"});
-    write(&daemon, "retire", vec![retire]).await;
+    let (route, rule) = served_rule(&daemon).await;
+    let reject = json!({"op": "disposition", "object_id": rule, "event": "explicit_reject"});
+    let mut reject = commit_request(daemon.project(), SESSION, "reject", vec![reject]);
+    reject["source_kind"] = json!("user");
+    let rejected = daemon.call(reject).await;
+    assert_eq!(rejected["dispositions"][0]["disposition"], "rejected");
     let in_memory_store = || {
         let places = scan(root, NEEDLE, &[]).into_iter();
         places
