@@ -246,6 +246,7 @@ pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
         .saturating_add(called_tools)
+        .saturating_add(block.result_place().map_or(0, size_of_val))
 }
 
 /// Estimates total bytes retained by one wire message.
@@ -343,6 +344,12 @@ mod tests {
         let bare = wire_block_retained_bytes(&bare);
         let headers = 2 * size_of::<String>();
         assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
+        block.given_file = Some(Box::new(0..1));
+        let place = size_of::<std::ops::Range<usize>>();
+        assert_eq!(
+            wire_block_retained_bytes(&block),
+            bare + headers + names + place
+        );
     }
 
     #[test]

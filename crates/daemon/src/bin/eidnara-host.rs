@@ -583,7 +583,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]...".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -609,14 +609,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         operator: required(operator, "--operator")?,
         principal,
     };
-    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
-        return Err("--workspace requires 1 to 256 bytes".to_owned());
-    }
-    if (erase.directory.as_deref()).is_some_and(|directory| {
-        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
-    }) {
-        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
-    }
+    check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
     if (erase.principal.as_deref())
         .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
@@ -650,10 +643,17 @@ fn workspace_values<const N: usize>(
     Ok(values)
 }
 
-/// Holds a workspace and a directory to a Bind's bounds.
+/// Holds a workspace and a directory to a Bind's bounds, and refuses a workspace with no directory that is spelled as
+/// `eidnara projects` names a project whose path the store does not keep: alone it is read as the id of a host's
+/// workspace of that spelling, and an act would answer for that one and not for the listed project. A workspace that a
+/// host keeps under an id of that spelling is refused with it. Beside a directory the gateway holds such a name to the
+/// directory's project, but for a read.
 fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), String> {
     if workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    if directory.is_none() && portable_gateway::is_listed_name(workspace) {
+        return Err("--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; an id of this spelling that is your host's own is refused alone by every `workspace` command, and beside a folder `show` takes it and prints the folder's project, not that workspace".to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
@@ -702,9 +702,17 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
 }
 
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
-/// person's name where the file was written, up to its first `=`, and the name that the person has here. The operator is
-/// asked for as by [`parse_export`], and is sent nowhere.
+/// person's name where the file was written, up to its first `=`, and the name that the person has here, and
+/// `--drop-unnamed-authors`, which takes no value and stands where a name can. Behind a name it is that name's value left
+/// out, as each name is. The operator is asked for as by [`parse_export`], and is sent nowhere.
 fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
+    let names = ["--workspace", "--directory", "--operator", "--from"];
+    let drop = "--drop-unnamed-authors";
+    let is_name = |name: &&str| names.contains(name) || *name == "--principal";
+    if let Some(pair) = (args.windows(2)).find(|pair| is_name(&pair[0]) && pair[1] == drop) {
+        return Err(format!("{} requires a value", pair[0]));
+    }
+    let (drops, args): (Vec<&str>, Vec<&str>) = args.iter().partition(|arg| **arg == drop);
     let (persons, rest): (Vec<&[&str]>, Vec<_>) =
         args.chunks(2).partition(|pair| pair[0] == "--principal");
     let mut principals: Vec<(String, String)> = Vec::new();
@@ -719,7 +727,6 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
         }
         principals.push((old.to_owned(), new.to_owned()));
     }
-    let names = ["--workspace", "--directory", "--operator", "--from"];
     let [workspace, directory, operator, from] = workspace_values(&rest.concat(), names)?;
     let required = |value: Option<String>, argument| {
         value.ok_or_else(|| format!("workspace import requires {argument}"))
@@ -733,6 +740,7 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
         directory,
         from: PathBuf::from(required(from, "--from")?),
         principals,
+        drops_unnamed_authors: !drops.is_empty(),
     })
 }
 
@@ -1247,8 +1255,8 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
-const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
-const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
@@ -1445,10 +1453,15 @@ usage: eidnara-host <command>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
-      [--principal <old>=<new>]...
+      [--principal <old>=<new>]... [--drop-unnamed-authors]
       (stores the memories of an exported file with their revisions, under their keys where the workspace is
        the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
+      (is refused where a line of a memory of the workspace that the workspace does not show has an author
+       whom no --principal names; --drop-unnamed-authors stores such a line with no author, and stops at one
+       that an earlier import stored under a name; a correction of such a memory whose lineage is not
+       eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
+       author though the file gives it one)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1458,7 +1471,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 18] = [
+const OPTIONS: [&str; 19] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1472,6 +1485,7 @@ const OPTIONS: [&str; 18] = [
     "--directory",
     "--key",
     "--principal",
+    "--drop-unnamed-authors",
     "--to",
     "--from",
     "--version",
@@ -2349,6 +2363,17 @@ fn no_daemon_in_time(child: spawn::SpawnedChild) -> StartOutcome {
     }
 }
 
+/// The reason of a start whose daemon did not come to run. An `exec` refused with `EACCES` or `EPERM` is read as one of a
+/// data root on a file system that lets no program run. A call ahead of it has nothing to do with the data root.
+fn spawn_failure(error: &spawn::SpawnError) -> &'static str {
+    match &error.child_error {
+        Some(child) if error.at_exec && child.kind() == std::io::ErrorKind::PermissionDenied => {
+            "unsupported_filesystem"
+        }
+        _ => "internal_error",
+    }
+}
+
 fn start_phase(
     runtime: &Runtime,
     generation: SuccessorGeneration<'_>,
@@ -2440,11 +2465,11 @@ fn start_phase(
         Ok(child) => child,
         Err(error) => {
             // The result reason vocabulary is closed, so the cause goes to stderr.
-            match error.child_error {
+            match &error.child_error {
                 Some(child) => errln!("eidnara-host: {} ({child})", error.message),
                 None => errln!("eidnara-host: {}", error.message),
             }
-            return resolved_but_failed("stopped", "internal_error");
+            return resolved_but_failed("stopped", spawn_failure(&error));
         }
     };
 
@@ -4767,6 +4792,31 @@ mod tests {
             serve::LauncherEnvelopeError::TimedOut.message(),
             "launcher envelope read timed out"
         );
+    }
+
+    /// Rejects one of the two errnos read as a fault of Eidnara's own, any other failure read as the file system's, and a
+    /// refused call ahead of the `exec` read as a refused `exec`.
+    #[test]
+    fn an_exec_refused_for_permission_is_the_file_systems_fault_and_no_other_spawn_failure_is() {
+        let failed = |errno: Option<i32>, at_exec: bool| {
+            let reason = spawn_failure(&spawn::SpawnError {
+                message: "no daemon",
+                child_error: errno.map(std::io::Error::from_raw_os_error),
+                at_exec,
+            });
+            (reason, remediation_for(reason))
+        };
+        let file_system = ("unsupported_filesystem", Some("set_data_directory"));
+        let other = ("internal_error", Some("report_bug"));
+        for errno in [libc::EACCES, libc::EPERM] {
+            assert_eq!(failed(Some(errno), true), file_system);
+            assert_eq!(failed(Some(errno), false), other);
+        }
+        for errno in [libc::ENOENT, libc::ENOEXEC, libc::ENOMEM, libc::EROFS] {
+            assert_eq!(failed(Some(errno), true), other);
+        }
+        // The launcher's own side of the spawn has no errno of a child.
+        assert_eq!(failed(None, false), other);
     }
 
     #[test]

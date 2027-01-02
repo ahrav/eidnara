@@ -231,7 +231,7 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
  *
  * An earlier build's ids hold no root, and no stored id is derived again. Where
  * such a build delivered a call first and this build delivers it again:
- * - a create of `content` that the record still holds is answered with it, where
+ * - a create that the record still holds, in plain words or as a rejected approach, is answered with it, where
  *   `findEqualMemory` finds it; any other create derives another id under the same
  *   operation key, so the daemon answers `operation_key_reused` and writes nothing;
  * - an archive has no derived id in its operation, so it replays and reports
@@ -838,8 +838,10 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
 
 /**
  * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
- * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category and the text of
- * `spec`, whatever its reason, that the route is served, that reaches everyone whom the new memory would reach, that no
+ * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category of `spec` whose
+ * text `held` says holds the create's words, whatever its reason, that the route is served, that is no
+ * rejected approach past its expiry at the read and again when it is chosen, that reaches everyone whom the new
+ * memory would reach, that no
  * mark holds stale or disputed, and that is still the live head of its chain when the marks are asked. `keptForPerson`
  * says whether the new memory is kept for the route's person, and is asked behind the read, which can open the route.
  * The answer is "not_compared" where the daemon did not serve every row or every mark that it
@@ -848,7 +850,8 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
  */
 async function findEqualMemory(
     client: KernelClient,
-    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind" | "payload">,
+    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind">,
+    held: (row: ReadRow) => boolean,
     keptForPerson: () => boolean,
     signal?: AbortSignal,
 ): Promise<ReadRow | "not_compared" | undefined> {
@@ -862,15 +865,16 @@ async function findEqualMemory(
     if (!isAvailable(read)) return "not_compared";
     if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
     if (read.truncated) return "not_compared";
-    const text = foldedText(spec.payload.summary);
     const isOwn = keptForPerson();
+    const nowMs = Date.now();
     const equal = read.rows.filter(
         (row) =>
             isMemoryDecisionRow(row) &&
             row.object.source_id === spec.source_id &&
             row.decision.decision_kind === spec.decision_kind &&
-            foldedText(row.decision.payload.summary) === text &&
-            reachesReadersOf(isOwn, row),
+            reachesReadersOf(isOwn, row) &&
+            held(row) &&
+            isServedMemoryDecisionRow(row, nowMs),
     );
     // Only a labeled row can be marked.
     const unlabeled = equal.find((row) => !row.labeled);
@@ -883,35 +887,62 @@ async function findEqualMemory(
     const marks = await client.contestMarks({ objectIds, ...(signal ? { signal } : {}) });
     if (!isAvailable(marks) || client.connectionIdentity() !== connection) return "not_compared";
     const { marked, unread } = marks;
+    // The marks can take their time, and a rejected approach can pass its expiry meanwhile: one that has is not the one that stands.
+    const chosenAt = Date.now();
     const stands = asked.find(
-        ({ object: { object_id: id } }) => !marked.includes(id) && !unread.includes(id),
+        (row) =>
+            !marked.includes(row.object.object_id) &&
+            !unread.includes(row.object.object_id) &&
+            isServedMemoryDecisionRow(row, chosenAt),
     );
     const isWhole = unread.length === 0 && asked.length === equal.length;
     return stands ?? (isWhole ? undefined : "not_compared");
 }
 
-/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone. */
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone, and `wouldExpire` when a rejected approach of this call that stated no expiry would have expired. */
 function renderStoredOutcome(
     client: KernelClient,
     action: EidnaraMemoryAction,
     row: ReadRow,
     isOwn: boolean,
+    wouldExpire?: number | null,
 ): string {
     const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
     const id = contestMemoryId(objectId);
     const written = writtenMemory(client, { object_id: objectId, principal_only: isOwnRow(row) });
-    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name.
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name, and so would the later expiry.
     const isFinding = rowCategory(row) === FINDING_CATEGORY;
     const needsWord = client.person() !== undefined && !isOwnRow(row);
     const needed = [
         ...(isFinding ? ["evidence"] : []),
         ...(needsWord ? ["forProject: true"] : []),
     ].join(" and ");
-    const asks =
-        isOwn && !isOwnRow(row)
-            ? " That gives the reason to every session of the project, so ask the user first."
+    // The advice names the memory as `revise` takes it: by its id where the note shows that whole, and by this answer's `objectId` where the note quotes it. An id that `revise` would trim names no memory to it, so no revise is advised.
+    const target =
+        id === objectId
+            ? id
+            : objectId === objectId.trim() && "the memory that `objectId` of this answer names";
+    const revise = (to: string, given: string) =>
+        target ? `; to give it ${to}, revise ${target}${given && ` with ${given}`}` : "";
+    const asks = (what: string) =>
+        target && isOwn && !isOwnRow(row)
+            ? ` That gives ${what} to every session of the project, so ask the user first.`
             : "";
-    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.${asks}`;
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives${revise("another", needed)}.${asks("the reason")}`;
+    // The memory that stands keeps its own expiry, so the answer tells where that is another than the call would have got, and how to give it that one: a revise of a rejected approach that a tool takes names its category.
+    const expiry =
+        wouldExpire == null
+            ? null
+            : parseAntiMemoryContent(row.decision?.payload.summary ?? "").expiresAt;
+    const fields = [
+        `category ${ANTI_MEMORY_CATEGORY}`,
+        "this antiMemory",
+        ...(needed ? [needed] : []),
+    ];
+    const kept =
+        expiry == null || expiry === wouldExpire
+            ? ""
+            : ` It keeps its expiry, ${new Date(expiry).toISOString()}, and not the later one that this call would give${revise("that one", fields.join(" and "))}.${asks("the later expiry")}`;
     return JSON.stringify({
         action,
         outcome: "already stored",
@@ -919,7 +950,7 @@ function renderStoredOutcome(
         knownAsOf: row.token.known_as_of,
         ...written,
         rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
-        note: `${written.note} These words are stored already as ${id}; nothing was written. ${reason}`,
+        note: `${written.note} These words are stored already as ${id}; nothing was written.${kept} ${reason}`,
         objects: [objectId],
     });
 }
@@ -1132,13 +1163,28 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: 1,
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        // An anti-memory is stored with no look for an equal one: the look compares the text of a memory in plain words, and an anti-memory's text is rendered from its fields and its expiry.
-        const equal = args.antiMemory
-            ? undefined
-            : await findEqualMemory(client, spec, keptForPerson, signal);
+        // A memory in plain words is compared with its white space folded, and a stored text that holds a mask is the same memory only where the call states that mask itself, since what the mask stands for is not served. A rejected approach is compared field by field: the stored one is read and rendered anew, under this call's expiry where the call states none and the stored one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states has to be the stored one, and a stored text that does not read as a rejected approach is none.
+        const text = args.antiMemory ? spec.payload.summary : foldedText(spec.payload.summary);
+        const held = (row: ReadRow): boolean => {
+            const stored = row.decision?.payload.summary ?? "";
+            if (!args.antiMemory) return foldedText(stored) === text;
+            try {
+                const { expiresAt, ...fields } = parseAntiMemoryContent(stored);
+                const wanted = args.antiMemory.expiresAt;
+                if (!generatedExpiry && expiresAt !== wanted) return false;
+                if (generatedExpiry && !plausiblyGeneratedExpiry(expiresAt, wanted)) return false;
+                return renderAntiMemoryContent({ ...fields, expiresAt: wanted }) === text;
+            } catch {
+                return false;
+            }
+        };
+        const equal = await findEqualMemory(client, spec, held, keptForPerson, signal);
         const isOwn = keptForPerson();
         if (isMoved) return MOVED_ROUTE;
-        if (typeof equal === "object") return renderStoredOutcome(client, action, equal, isOwn);
+        if (typeof equal === "object") {
+            const wouldExpire = generatedExpiry ? args.antiMemory?.expiresAt : undefined;
+            return renderStoredOutcome(client, action, equal, isOwn, wouldExpire);
+        }
         if (isOwn) spec.principal_only = true;
         // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.
         const expectedPerson = args.forProject === true ? undefined : { name: owner };

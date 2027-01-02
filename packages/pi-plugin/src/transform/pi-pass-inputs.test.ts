@@ -231,6 +231,7 @@ describe("Pi pass cache lifetime", () => {
         expect(fields([], undefined, more).cache_ttl).toBe(sent);
     });
 
+    // Rejects a reader that takes what Eidnara adds to Pi's totals for a refresh, or stops its walk at such an entry.
     it("takes the newest refresh behind the latest answer", () => {
         const manager = SessionManager.inMemory("/project");
         const append = (message: Json) => manager.appendMessage(message as never);
@@ -238,11 +239,12 @@ describe("Pi pass cache lifetime", () => {
         expect(cacheWarmedAt(manager)).toBeUndefined();
         append({ role: "user", content: "run the tests", timestamp: 1 });
         append(assistant("toolUse", usage, 2));
-        spend("other");
+        for (const kind of ["other", "eidnara_extraction", "eidnara_summary"]) spend(kind);
         expect(cacheWarmedAt(manager)).toBeUndefined();
         spend("cache_warm");
         const newest = spend("cache_warm");
         newest.timestamp = "2026-12-22T19:00:00.000Z";
+        for (const kind of ["eidnara_summary", "eidnara_extraction"]) spend(kind);
         append({ role: "toolResult", toolCallId: "c", toolName: "t", content: [], timestamp: 3 });
         manager.appendCustomEntry("note", {});
         expect(cacheWarmedAt(manager)).toBe(Date.parse("2026-12-22T19:00:00.000Z"));

@@ -1725,12 +1725,8 @@ impl HandlerCore {
         let order = parsed.operations.first().and_then(Operation::order);
         let is_order = order.is_some();
         // The spelling that the route was opened with can lead to another project than the caller resolved it to. A delete
-        // has no way back, and an archive takes the memory it reaches out of use.
-        if matches!(
-            order,
-            Some((Order::EraseProject | Order::SetArchived(_), _))
-        ) && scope.project.root().as_os_str() != named_root.as_str()
-        {
+        // and an erase have no way back, and an archive takes the memory it reaches out of use.
+        if is_order && scope.project.root().as_os_str() != named_root.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         let classes = match resolve_classes(

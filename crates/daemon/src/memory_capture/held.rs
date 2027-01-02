@@ -1,4 +1,5 @@
-//! What `memory.capture` offers on a route with transient tools ([`crate::transient`]), until a pass has shown whose
+//! What `memory.capture` offers on a route with transient tools ([`crate::transient`]), in a session that has withheld
+//! something, or where the session has lineage on another root or for another person alone, until a pass has shown whose
 //! words it holds.
 //!
 //! The model's first answer to a transient result is kept nowhere, and a plugin offers it as any other message. So an
@@ -13,8 +14,10 @@
 use host_runtime::wire::ByteBudget;
 
 use super::*;
+use crate::codec::pi::given_files_place;
 use crate::harness_sources::QUESTION_ANSWER_ID;
 use crate::tool_vocabulary::QUESTION_TOOL;
+use crate::transient::{FILE_TOOL, TransientTools};
 
 /// The most that one route holds, in fragments and in the bytes of their texts and of what stands beside them.
 const MAX_FRAGMENTS: usize = 64;
@@ -61,6 +64,34 @@ impl Offered {
             self.beside.said_at_ms,
             now_ms(),
         )
+    }
+
+    /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
+    /// result, and answers whether words are left. A part has its own share taken out, where its lead begins with the message,
+    /// as the files do: that is so for about the first 80 KiB, and a file that no closing in sight ends goes on behind them. A
+    /// later part shows no opening, and what it holds is kept.
+    pub(super) fn cut_given_files(&mut self, tools: &TransientTools) -> bool {
+        let is_a_persons = self.queue.harness == "pi" && self.message.role == CaptureRole::User;
+        if !is_a_persons || !tools.matches(FILE_TOOL) {
+            return true;
+        }
+        let (lead, text, tail) = (&self.beside.lead, &mut self.message.text, &self.beside.tail);
+        let (id, begins) = (&self.message.id, format!(":{}", lead.len()));
+        if cite::is_hashed_source_id(id) && !id.ends_with(&begins) {
+            return true;
+        }
+        // The plugin cuts the tail at the beginning of a character, so a full one can lack up to three bytes.
+        let goes_on = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
+        let Some(place) = given_files_place(&[lead, &**text, tail].concat(), goes_on) else {
+            return true;
+        };
+        let share = |at: usize| at.saturating_sub(lead.len()).min(text.len());
+        let share = share(place.start)..share(place.end);
+        let is_left = share.len() < text.len();
+        if let Some(cut) = crate::wire::with_its_size(text, &share) {
+            *text = cut;
+        }
+        is_left
     }
 
     fn bytes(&self) -> usize {
@@ -260,7 +291,16 @@ impl Queue {
 }
 
 impl HandlerCore {
-    /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
+    /// Whether something waits for a pass on a route of the session of `binding` that has the same list and person.
+    pub(crate) fn holds_a_fragment(&self, binding: &SessionBinding) -> bool {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let holds = bindings.holds_of(binding);
+        holds
+            .iter()
+            .any(|hold| !lock_hold(hold).fragments.is_empty())
+    }
+
+    /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list and person. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
         let session = binding.session.clone();
@@ -269,7 +309,7 @@ impl HandlerCore {
         {
             // A route that binds meanwhile waits here, and then begins with what is shown now.
             let bindings = self.bindings.lock().expect("bindings mutex");
-            for hold in bindings.holds_of(&session, &binding.config.transient_tools) {
+            for hold in bindings.holds_of(binding) {
                 let mut held = lock_hold(&hold);
                 let shown = shown.clone().unwrap_or_else(|| held.shown());
                 let shown = held.show(&shown);

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import {
     loadSessionAdmission,
     loadUserTierConfigDetailed,
@@ -38,6 +38,7 @@ import {
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     matchesPluginEntry,
+    otherPluginInstalls,
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
@@ -66,6 +67,7 @@ import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "..
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
+import { escapeControls } from "../lib/terminal-text";
 import {
     assertUserConfigUnchanged,
     editedText,
@@ -939,8 +941,14 @@ export async function runSetup(
                 betweenWrites?.();
                 writeEidnara();
             }
-            files.record(addPluginToTuiConfig(paths.tuiConfig, paths.tuiConfigFormat));
-            log.success(`TUI sidebar plugin added to ${basename(paths.tuiConfig)}`);
+            const sidebar = addPluginToTuiConfig(paths.tuiConfig, paths.tuiConfigFormat);
+            files.record(sidebar);
+            const tuiName = basename(paths.tuiConfig);
+            log.success(
+                sidebar === undefined
+                    ? `TUI sidebar plugin is registered in ${tuiName} already`
+                    : `TUI sidebar plugin added to ${tuiName}`,
+            );
 
             if (disableOmoHooks) {
                 const actions = files.run(() =>
@@ -980,6 +988,14 @@ export async function runSetup(
             );
             return 1;
         }
+        const layers = [...openCodeConfigLayerPaths(process.cwd()), paths.tuiConfig];
+        for (const file of new Set(layers.map((path) => resolve(path)))) {
+            const { plugin } = readJsoncLenient(file).value;
+            for (const other of otherPluginInstalls(plugin, dirname(file)))
+                log.warn(
+                    `OpenCode keeps the plugin entry that names ${other.registered}, which is another install than this one (${other.own}). To use this one, take the entry out of ${escapeControls(file)} and run setup again.`,
+                );
+        }
         // The editor refuses some parseable files (duplicate keys, for one), so an accepted repair
         // can write nothing; re-detection reports what the files still hold.
         if (
@@ -1017,22 +1033,20 @@ export async function runSetup(
     io.note(summary, dryRun ? "Configuration (dry run — not written)" : "Configuration");
     // A list without the models of other plugins says nothing of a model that is not on it.
     const listed = { harness: "OpenCode", models: namesPackage ? [] : allModels } as const;
+    const end = (line: string) => endSetup(io, user.document, line, listed, proposed);
 
     if (dryRun) {
-        endSetup(io, user.document, "Dry run complete — nothing was written.", listed);
+        end("Dry run complete — nothing was written.");
         return 0;
     }
 
     if (repairIncomplete) {
-        endSetup(
-            io,
-            user.document,
+        end(
             "Setup finished with warnings — resolve the remaining conflicts, then restart OpenCode.",
-            listed,
         );
         return 1;
     }
-    endSetup(io, user.document, "Written; restart OpenCode to apply the changes.", listed);
+    end("Written; restart OpenCode to apply the changes.");
 
     return 0;
 }
