@@ -1915,6 +1915,15 @@ fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
     run.records[1].rows[3].answer = answer;
     assert_eq!(against_keyed(&run), Met);
     assert_eq!(against(&run, AtLeast), NotMet);
+    // Each arm answers that one, and none a second: what no arm can do voids the run all the same.
+    let mut second = run.clone();
+    let task = second.records[0].rows[0].task.clone();
+    second.labels.tasks.get_mut(&task).unwrap().entry = ComparisonStage::ModelInput;
+    for record in &mut second.records {
+        record.rows[0].answer = Some("unknown".to_string());
+    }
+    assert_eq!(controls(&second), [of(1, 2); 2]);
+    assert_eq!(judged(&second, AtMost), (1, NotMeasured));
     // With no such task in the labels nothing holds the reader to an answer, so no bound is judged.
     for label in run.labels.tasks.values_mut() {
         label.entry = ComparisonStage::Capture;
