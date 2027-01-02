@@ -134,30 +134,54 @@ fn a_pass_of_a_secret_session_writes_its_id_to_no_cell_and_no_log_line() {
     assert!(named.is_empty(), "{named:#?}");
 }
 
-/// A descent names its session and the ones ahead of it by their keys too, and is as well formed as it was sent.
-#[test]
-fn a_descent_from_a_secret_session_names_each_hop_by_its_key() {
-    let (key, later) = (session_key(SECRET), "ses-later");
-    let mut body = request(vec![ck("m1", 1, "hello")]);
-    body["lineage_switched"] = json!(true);
-    body["descent_edge_id"] = json!(1);
-    body["prior_conversation_key"] = json!(SECRET);
-    let hops = |body: &Value| {
-        let mut parsed: TransformRequest = serde_json::from_value(body.clone()).unwrap();
-        parsed.key_sessions();
-        parsed
-            .descent_sources()
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
-    body["session_id"] = json!(later);
-    body["constituents"] = json!([[SECRET, later, 1]]);
-    assert_eq!(hops(&body), [&*key]);
-    body["session_id"] = json!(SECRET);
-    body["prior_conversation_key"] = json!("ses-earlier");
-    body["constituents"] = json!([["ses-earlier", SECRET, 1]]);
-    assert_eq!(hops(&body), ["ses-earlier"]);
+/// A session goes on from one of such an id, and one of such an id from another: the copy is made from the key and to it,
+/// the stored state names both ends by their keys, and a repeat of the pass finds its descent done.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_from_or_to_a_secret_session_copies_by_the_keys() {
+    for (source, target) in [(SECRET, "ses-later"), ("ses-earlier", SECRET)] {
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::default(), default_test_config());
+        for (channel, session) in [(7, target), (8, source)] {
+            let bound = binding(project.to_str().unwrap(), session);
+            handler.bind_route(test_route(channel), bound);
+        }
+        let turns = (1..=10).map(|n| ck(&format!("prior-{n}"), n, &format!("turn {n}")));
+        let ahead = native_cache_request(source, turns.collect(), Vec::new());
+        let ahead = serde_json::to_value(ahead).unwrap();
+        let answer = call_transform_request_on_channel(&handler, 8, ahead).await;
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let (from, to) = (session_key(source), session_key(target));
+        let folded = stored_comp(1, 1, 6, "prior-6", "history one through six");
+        store.append_history_segments(&from, &[folded]).unwrap();
+        let epoch = store.load(&from).unwrap().meta.revert_epoch;
+
+        let window = vec![
+            lineage_summary_user(),
+            wire_with_role("lineage-tail", 2, "assistant", "continued answer"),
+        ];
+        let mut descent = native_cache_request(target, window, Vec::new());
+        descent.lineage_switched = true;
+        descent.descent_edge_id = 101;
+        descent.prior_conversation_key = source.to_owned();
+        descent.prior_epoch = epoch;
+        descent.new_epoch = epoch + 1;
+        descent.constituents = vec![(source.to_owned(), target.to_owned(), epoch + 1)];
+        descent.compaction_observed = true;
+        let descent = serde_json::to_value(descent).unwrap();
+        for disposition in ["descended", "replay"] {
+            let answer = call_transform_request(&handler, descent.clone()).await;
+            assert_eq!(
+                answer["lineage_descent_disposition"], disposition,
+                "{answer}"
+            );
+        }
+        let meta = store.load(&to).unwrap().meta;
+        assert_eq!(meta.lineage_descent_source_key.as_deref(), Some(&*from));
+        assert_eq!(meta.lineage_descent_target_key, to);
+        let copied = store.load_history_segments(&to).unwrap();
+        assert_eq!(copied[0].end_message_id, "prior-6#0");
+        assert_eq!(store.cells_holding_for_test(SECRET), []);
+    }
 }
 
 /// A message that Eidnara adds to an OpenCode answer names the harness's own session, whatever the daemon knows it by. One
