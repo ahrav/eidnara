@@ -709,6 +709,12 @@ describe("collectDiagnostics relative plugin entries", () => {
             expect(await found()).toEqual([at === 0, at === 1, at === 2]);
             rmSync(join(directory, name), { recursive: true });
         }
+        lay(join(userDir, "sidebar"));
+        const nested = { tui: { plugin: ["./sidebar"] } };
+        for (const file of ["opencode.json", "tui.json"])
+            writeFileSync(join(userDir, file), JSON.stringify(nested));
+        expect(await found()).toEqual([false, true, false]);
+        rmSync(join(userDir, "sidebar"), { recursive: true });
         lay(join(userDir, "install"));
         mkdirSync(join(userDir, "linked"));
         writeFileSync(join(userDir, "linked", "package.json"), '{ "main": "server.js" }');
@@ -750,6 +756,7 @@ describe("collectDiagnostics relative plugin entries", () => {
             JSON.stringify({ name: "@eidnara/opencode" }),
         );
         const relative = "./vendor/opencode-plugin";
+        process.env.EIDNARA_TEST_PLUGIN = checkout;
         symlinkSync(checkout, join(cwd, ".vendor"));
         writeFileSync(join(checkout, "index.js"), "");
         const unbuilt = join(cwd, "unbuilt");
@@ -777,12 +784,14 @@ describe("collectDiagnostics relative plugin entries", () => {
             [[unbuilt, checkout], checkout],
             [[vague, checkout], checkout],
             [[vague], vague],
+            [["{env:EIDNARA_TEST_PLUGIN}"], undefined],
             [[[checkout, { toString: 1 }]], checkout],
         ] as const) {
             writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin }));
             expect(registeredPluginRoot(cwd)).toBe(root);
             expect(pluginRegisteredInLoadedLayers(cwd)).toBe(true);
         }
+        delete process.env.EIDNARA_TEST_PLUGIN;
         const refused = [{ toString: 1 }, [{ toString: 1 }, {}], checkout];
         writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin: refused }));
         expect(registeredPluginRoot(cwd)).toBeUndefined();

@@ -41,6 +41,7 @@ import {
     openCodePlugin,
     otherPluginInstall,
     type PluginKind,
+    sidebarOf,
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
@@ -222,7 +223,9 @@ export function addPluginToTuiConfig(
     pluginEntry: () => string = installedPluginEntry,
     isElsewhere = false,
 ): FileWrite | undefined {
-    const { text, value: existing } = readJsoncTextForUpdate(configPath);
+    const { text, value } = readJsoncTextForUpdate(configPath);
+    const existing = sidebarOf(value);
+    const path = existing === value ? ["plugin"] : ["tui", "plugin"];
     assertPluginListValue(configPath, existing.plugin);
     if (isElsewhere && !Array.isArray(existing.plugin)) return undefined;
     if (text === null) {
@@ -246,7 +249,7 @@ export function addPluginToTuiConfig(
 
     const isHere = rawPlugins.some((it) => isDevPathPluginEntry(it, dirname(configPath), "tui"));
     const next = Array.isArray(existing.plugin)
-        ? replacePackageNameEntries(text, isElsewhere || isHere, pluginEntry)
+        ? replacePackageNameEntries(text, isElsewhere || isHere, pluginEntry, path)
         : setJsoncValue(text, ["plugin"], [pluginEntry()]);
     return next !== text ? writeOverRead(configPath, text, next) : undefined;
 }
@@ -261,12 +264,13 @@ function replacePackageNameEntries(
     text: string,
     isRegistered: boolean,
     pluginEntry: () => string,
+    path = ["plugin"],
 ): string {
-    let next = removeJsoncArrayEntries(text, ["plugin"], (plugin) =>
+    let next = removeJsoncArrayEntries(text, path, (plugin) =>
         matchesPluginEntry(plugin, PLUGIN_NAME),
     ).text;
     if (!isRegistered) {
-        next = appendJsoncArrayValues(next, ["plugin"], [pluginEntry()]);
+        next = appendJsoncArrayValues(next, path, [pluginEntry()]);
     }
     return next;
 }
@@ -553,7 +557,7 @@ function assertPluginListValue(configPath: string, plugin: unknown): void {
 /** OpenCode loads nothing of a configuration that it refuses, so setup edits no file beside one. */
 function assertListsTaken(): void {
     const why = {
-        text: "it does not parse",
+        text: "it does not parse, or a file that it names by {file:...} cannot be read",
         value: 'its "plugin" value is no list, which OpenCode refuses',
         entry: 'its "plugin" list has an entry of a form that OpenCode refuses. An entry is a text, or an array of a text and an object of options',
     };

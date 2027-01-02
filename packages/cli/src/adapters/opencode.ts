@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
@@ -10,6 +11,7 @@ import { installedPackageDir, otherInstall, packageName } from "../lib/installed
 import { readJsoncConfig, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/paths";
+import { escapeControls } from "../lib/terminal-text";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
 export const PLUGIN_NAME = "@eidnara/opencode";
@@ -168,6 +170,44 @@ function expandHomePrefix(path: string): string {
     return /^~[\\/]/.test(path) ? join(envFirstHomeDir(), path.slice(2)) : path;
 }
 
+/**
+ * `text` as OpenCode 1.19.6 replaces its `{env:NAME}` and then its `{file:path}`, whose path stands beside the
+ * configuration file. Behind `//` at the start of a line it reads no file. A file that cannot be read makes OpenCode
+ * refuse a server's configuration, so this throws then; in a sidebar's it stands for nothing. What this gives is for a
+ * look at the disk alone, since a line prints no value of a variable and no content of a file: see `shownRoot`.
+ */
+export function expandTokens(text: string, baseDir: string, kind: PluginKind): string {
+    const read = (path: string) => {
+        try {
+            const file = resolve(baseDir, expandHomePrefix(path));
+            return readRegularFileSync(file, MAX_CONFIG_TIER_BYTES).trim();
+        } catch {
+            if (kind === "server") throw new Error("A file that a token names cannot be read.");
+            return "";
+        }
+    };
+    const given = text.replace(/\{env:([^}]+)\}/g, (_, name: string) => process.env[name] ?? "");
+    return given.replace(/\{file:([^}]+)\}/g, (token, path: string, at: number) => {
+        const line = given.slice(given.lastIndexOf("\n", at) + 1, at);
+        return line.trimStart().startsWith("//") ? token : read(path);
+    });
+}
+
+export function hasToken(spec: string): boolean {
+    return /\{(env|file):[^}]+\}/.test(spec);
+}
+
+/** `root` for a line to print, or the entry as it is written where a variable or a file gave the path. */
+export function shownRoot(spec: string, root: string): string {
+    return escapeControls(hasToken(spec) ? spec : root);
+}
+
+/** The object whose `plugin` list OpenCode goes by in a sidebar's file: a list on top, an empty one too, goes ahead of `tui`'s. */
+export function sidebarOf<T>(config: T): T | Record<string, unknown> {
+    const { plugin, tui }: Record<string, unknown> = isRecord(config) ? config : {};
+    return plugin === undefined && isRecord(tui) ? tui : config;
+}
+
 export type PluginKind = "server" | "tui";
 
 /** What a directory without a package.json loads, the first that is there. */
@@ -222,9 +262,10 @@ function entryPath(spec: string, baseDir: string): string {
  * file is of the package that holds the real file, and where there is none, of the one that holds the written path.
  */
 export function devPathPluginRoot(entry: unknown, baseDir: string, kind: PluginKind = "server") {
-    if (!isLocalPathPluginEntry(entry)) return undefined;
     try {
-        const localPath = entryPath(pluginSpec(entry) ?? "", baseDir);
+        const spec = expandTokens(pluginSpec(entry) ?? "", baseDir, kind);
+        if (!isLocalPathPluginEntry(spec)) return undefined;
+        const localPath = entryPath(spec, baseDir);
         if (statSync(localPath, { throwIfNoEntry: false })?.isDirectory())
             return packageName(localPath) === PLUGIN_NAME ? localPath : undefined;
         const beside = readManifest(dirname(localPath));
@@ -257,7 +298,7 @@ export type PluginState = "loads" | "unbuilt" | "unknown";
 export function openCodePlugin(entry: unknown, baseDir: string, kind: PluginKind) {
     const root = devPathPluginRoot(entry, baseDir, kind);
     if (root === undefined) return undefined;
-    const path = entryPath(pluginSpec(entry) ?? "", baseDir);
+    const path = entryPath(expandTokens(pluginSpec(entry) ?? "", baseDir, kind), baseDir);
     const manifest = readManifest(root);
     if (manifest.name !== PLUGIN_NAME) return { root, state: "unknown" } as const;
     const named = manifestModule(manifest, kind);
@@ -277,8 +318,9 @@ export function openCodePlugin(entry: unknown, baseDir: string, kind: PluginKind
     return { root, state };
 }
 
-export function otherPluginInstall({ root }: { root?: string }) {
-    return root && otherInstall(root, () => fileURLToPath(installedPluginEntry()));
+export function otherPluginInstall({ root, spec }: { root?: string; spec: string }) {
+    const other = root && otherInstall(root, () => fileURLToPath(installedPluginEntry()));
+    return other ? { ...other, registered: shownRoot(spec, other.registered) } : undefined;
 }
 
 /**

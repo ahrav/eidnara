@@ -5,16 +5,18 @@ import { parseConfigJsonc, readJsoncBytes } from "@eidnara/opencode/shared/jsonc
 import { openCodeConfigDirs } from "@eidnara/opencode/shared/opencode-config-dir";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import {
+    expandTokens,
     matchesPluginEntry,
     openCodePlugin,
     PLUGIN_NAME,
     type PluginKind,
     type PluginState,
     pluginSpec,
+    sidebarOf,
 } from "../adapters/opencode";
 import { absoluteHomeDir } from "./paths";
 
-/** An entry that names Eidnara's plugin. One by the package name has no `root`, and OpenCode would fetch it. */
+/** An entry that names Eidnara's plugin, as it is written. One by the package name has no `root`, and OpenCode would fetch it. */
 export interface OurEntry {
     readonly spec: string;
     readonly root?: string;
@@ -60,8 +62,10 @@ function pluginListOf(
     try {
         const text = read();
         if (text === "") return [];
+        if (list.kind === "server") expandTokens(text, baseDir, "server");
         const config = parseConfigJsonc<unknown>(text);
-        plugin = isRecord(config) ? config.plugin : null;
+        const held = list.kind === "tui" ? sidebarOf(config) : config;
+        plugin = isRecord(held) ? held.plugin : null;
     } catch (error) {
         if (NO_FILE.has((error as NodeJS.ErrnoException).code ?? "")) return [];
         return [{ ...list, fault: "text", entries: [] }];
@@ -71,7 +75,9 @@ function pluginListOf(
     const fault = plugin.every(isPluginEntry) ? undefined : "entry";
     const entries = plugin.flatMap((entry: unknown): OurEntry[] => {
         const spec = pluginSpec(entry) ?? "";
-        if (matchesPluginEntry(entry, PLUGIN_NAME)) return [{ spec, state: "unknown" }];
+        // Of a server the whole text was read above, so a file that is gone by now stands for nothing, as in a sidebar's.
+        const given = expandTokens(spec, baseDir, "tui");
+        if (matchesPluginEntry(given, PLUGIN_NAME)) return [{ spec, state: "unknown" }];
         const found = openCodePlugin(entry, baseDir, list.kind);
         return found ? [{ spec, ...found }] : [];
     });

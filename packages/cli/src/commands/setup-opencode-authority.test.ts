@@ -1868,7 +1868,10 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
                     'its "plugin" list has an entry of a form that OpenCode refuses. An entry is a text, or an array of a text and an object of options.',
                 ],
                 ['{ "plugin": 7 }', 'its "plugin" value is no list, which OpenCode refuses.'],
-                ['{ "plugin": [', "it does not parse."],
+                [
+                    '{ "plugin": [',
+                    "it does not parse, or a file that it names by {file:...} cannot be read.",
+                ],
             ] as const) {
                 if (kind === "tui" && text.endsWith("[")) {
                     if (name.endsWith("OPENCODE_CONFIG_DIR") || name.endsWith("person's .json"))
@@ -1985,6 +1988,72 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         } finally {
             unbuilt.mockRestore();
         }
+    });
+
+    // Rejects a second entry beside one that a variable gives, a list on top that hides the one under `tui`, and a value of
+    // the variable in any line.
+    it("setup_reads_and_edits_the_list_that_OpenCode_goes_by", async () => {
+        const tuiConfig = join(dirname(opencodeConfig), "tui.jsonc");
+        const hidden = join(realpathSync(root), "hidden-value");
+        mkdirSync(hidden);
+        layPlugin(hidden);
+        const installed = opencodeAdapter.installedPluginEntry();
+        const run = async (server: object, sidebar: object) => {
+            writeFileSync(opencodeConfig, JSON.stringify(server));
+            writeFileSync(tuiConfig, JSON.stringify(sidebar));
+            const prompts = new EnterPrompts();
+            const code = await runSetup(false, { io: prompts });
+            expect(prompts.transcript()).not.toContain(hidden);
+            const { compaction: _, ...rest } = readJson(opencodeConfig);
+            return {
+                code,
+                files: [rest, readJson(tuiConfig)] as unknown[],
+                lines: prompts.messages.filter((line) => /TUI sidebar|OpenCode keeps/.test(line)),
+                wrote: prompts.messages.some((line) =>
+                    line.includes("OpenCode config is in place"),
+                ),
+            };
+        };
+        const kept = (text: string) =>
+            expect.stringContaining(`OpenCode keeps the plugin entry that names ${text}, `);
+        const stood = "success:TUI sidebar plugin is registered in tui.jsonc already";
+        process.env.EIDNARA_TEST_PLUGIN = hidden;
+        try {
+            const entry = "file://{env:EIDNARA_TEST_PLUGIN}";
+            const list = { plugin: [entry] };
+            expect(await run(list, { tui: list })).toEqual({
+                code: 0,
+                files: [list, { tui: list }],
+                lines: [stood, kept(entry), kept(entry)],
+                wrote: true,
+            });
+        } finally {
+            delete process.env.EIDNARA_TEST_PLUGIN;
+        }
+
+        const own = { plugin: [installed] };
+        const others = { tui: { theme: "mine", plugin: ["theirs", "@eidnara/opencode"] } };
+        expect(await run(own, others)).toEqual({
+            code: 0,
+            files: [own, { tui: { theme: "mine", plugin: ["theirs", installed] } }],
+            lines: ["success:TUI sidebar plugin added to tui.jsonc"],
+            wrote: true,
+        });
+        expect((await run(own, { ...others, plugin: [] })).files[1]).toEqual({
+            ...others,
+            plugin: [installed],
+        });
+        expect((await run(own, { tui: { theme: "mine" } })).files[1]).toEqual({
+            tui: { theme: "mine" },
+            plugin: [installed],
+        });
+        const refused = { tui: { plugin: [[installed]] } };
+        expect(await run(own, refused)).toEqual({
+            code: 1,
+            files: [own, refused],
+            lines: [],
+            wrote: false,
+        });
     });
 
     // Rejects a second entry beside one of another file, and a word that the file without one holds it.

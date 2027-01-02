@@ -178,6 +178,76 @@ describe("openCodePluginLists", () => {
         expect(loaded({ "config.json": ours })).toBe("config.json");
     });
 
+    it("reads_a_token_as_OpenCode_replaces_it_and_keeps_the_entry_as_written", () => {
+        const plugin = layPlugin(join(home, "plugin"));
+        const { cwd } = openCodeLayers(home);
+        writeFileSync(join(cwd, "where"), `${plugin}\n`);
+        writeFileSync(join(cwd, "again"), "{env:EIDNARA_TEST_PLUGIN}");
+        writeFileSync(join(home, "where"), plugin);
+        mkdirSync(join(cwd, "a-directory"));
+        process.env.EIDNARA_TEST_PLUGIN = plugin;
+        process.env.EIDNARA_TEST_NAME = "@eidnara/opencode";
+        const read = (kind: "server" | "tui", text: string) => {
+            const file = join(cwd, kind === "tui" ? "tui.jsonc" : "opencode.jsonc");
+            writeFileSync(file, text);
+            const lists = openCodePluginLists(cwd);
+            rmSync(file);
+            return lists.map(({ fault, entries }) => ({ fault, entries }));
+        };
+        const taken = (...entries: object[]) => [{ fault: undefined, entries }];
+        try {
+            for (const kind of ["server", "tui"] as const) {
+                for (const spec of [
+                    "{env:EIDNARA_TEST_PLUGIN}",
+                    "file://{env:EIDNARA_TEST_PLUGIN}",
+                    "{file:./where}",
+                    "{file:where}",
+                    "{file:~/where}",
+                    "{env:EIDNARA_TEST_UNSET}{file:./where}",
+                ])
+                    expect(read(kind, JSON.stringify({ plugin: [spec] }))).toEqual(
+                        taken({ spec, root: plugin, state: "loads" }),
+                    );
+                for (const spec of ["{env: EIDNARA_TEST_PLUGIN}", "{file:./again}"])
+                    expect(read(kind, JSON.stringify({ plugin: [spec] }))).toEqual(taken());
+                expect(read(kind, '{ "plugin": ["{env:EIDNARA_TEST_NAME}"] }')).toEqual(
+                    taken({ spec: "{env:EIDNARA_TEST_NAME}", state: "unknown" }),
+                );
+                const ours = JSON.stringify(plugin);
+                const entry = { spec: plugin, root: plugin, state: "loads" };
+                expect(read(kind, `{\n  // {file:./gone}\n"plugin": [${ours}] }`)).toEqual(
+                    taken(entry),
+                );
+                for (const token of ["{file:./gone}", "{file:./a-directory}"])
+                    expect(read(kind, `{ "plugin": [${ours}], "theme": "${token}" }`)).toEqual(
+                        kind === "tui" ? taken(entry) : [{ fault: "text", entries: [] }],
+                    );
+            }
+            expect(
+                read(
+                    "server",
+                    String.raw`{ "plugin": ["\u007bfile:./gone}", ${JSON.stringify(plugin)}] }`,
+                ),
+            ).toEqual(taken({ spec: plugin, root: plugin, state: "loads" }));
+            process.env.OPENCODE_CONFIG_CONTENT = '{ "plugin": ["{file:./where}"] }';
+            expect(openCodePluginLists(cwd)[0]?.entries[0]?.state).toBe("loads");
+            expect(openCodePluginLists(home)).toMatchObject([{ entries: [{ state: "loads" }] }]);
+
+            delete process.env.OPENCODE_CONFIG_CONTENT;
+            const nested = { tui: { plugin: [plugin] } };
+            const entry = { spec: plugin, root: plugin, state: "loads" };
+            expect(read("tui", JSON.stringify(nested))).toEqual(taken(entry));
+            expect(read("tui", JSON.stringify({ ...nested, plugin: [] }))).toEqual(taken());
+            expect(read("tui", '{ "tui": { "plugin": 7 } }')).toEqual([
+                { fault: "value", entries: [] },
+            ]);
+            expect(read("server", JSON.stringify(nested))).toEqual([]);
+        } finally {
+            delete process.env.EIDNARA_TEST_PLUGIN;
+            delete process.env.EIDNARA_TEST_NAME;
+        }
+    });
+
     it("says_loads_only_where_the_module_of_the_kind_is_shown_to_be_there", () => {
         const { cwd } = openCodeLayers(home);
         const built = layPlugin(join(home, "built"));

@@ -45,11 +45,14 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
 import {
+    hasToken,
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
     otherPluginInstall,
     type PluginKind,
     pluginSpec,
+    shownRoot,
+    sidebarOf,
 } from "../adapters/opencode";
 import {
     collectDiagnostics,
@@ -431,9 +434,12 @@ export async function runDoctor(
         const list = lists.find((it) => it.kind === kind && it.source === resolve(configPath));
         if (list === undefined) return undefined;
         if (list.fault === "text")
-            fail(`Could not parse ${configName} to verify the ${what} entry`);
+            fail(
+                `Could not parse ${configName} to verify the ${what} entry, or read a file that it names by {file:...}`,
+            );
         if (list.fault !== undefined) return false;
-        const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
+        const { plugin } = kind === "tui" ? sidebarOf(config) : config;
+        const rawPlugins: unknown[] = Array.isArray(plugin) ? plugin : [];
         const baseDir = dirname(configPath);
         if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir, kind))) {
             warn(
@@ -450,7 +456,8 @@ export async function runDoctor(
             );
             log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
             // Setup replaces the entry in the files that it writes, and in no other.
-            if (configPath !== paths.opencodeConfig && configPath !== paths.tuiConfig)
+            const isOfSetup = [paths.opencodeConfig, paths.tuiConfig].includes(configPath);
+            if (!isOfSetup || hasToken(byName.spec))
                 log.info(`  Take the package name out of ${configName} by hand`);
             return local.length > 0 || registeredInAnotherLayer;
         }
@@ -708,7 +715,9 @@ export async function runDoctor(
                 `${what} list in ${name} ${form} that OpenCode refuses, so OpenCode loads nothing of the ${kind === "server" ? "file" : "list"}. An entry is a text, or an array of a text and an object of options.`,
             );
         } else if (!told.concat(isNamed).includes(source))
-            fail(`Could not parse ${name} to verify the ${what} entry`);
+            fail(
+                `Could not parse ${name} to verify the ${what} entry, or read a file that it names by {file:...}`,
+            );
     }
     const ofServer = faulty.filter(({ kind }) => kind === "server");
     const refused = [...ofServer, ...faulty].find(({ fault }) => fault !== "text");
@@ -716,12 +725,14 @@ export async function runDoctor(
     if (held !== undefined) {
         const name = shownFilePath(held.source);
         openCodeSupported = false;
-        unsupportedReason = refused ? `OpenCode refuses ${name}` : `${name} could not be parsed`;
+        unsupportedReason = refused
+            ? `OpenCode refuses ${name}`
+            : `${name} could not be parsed, or a file that it names by {file:...} could not be read`;
     }
     const unbuilt = lists.flatMap(({ kind, entries }) =>
-        entries.flatMap(({ root, state }) =>
+        entries.flatMap(({ root, spec, state }) =>
             root && state === "unbuilt"
-                ? `${escapeControls(root)} names \`${PLUGIN_NAME}\`, and no built ${kind === "server" ? "plugin" : "sidebar"} stands there: OpenCode loads nothing of it. Build it, or take the entry out.`
+                ? `${shownRoot(spec, root)} names \`${PLUGIN_NAME}\`, and no built ${kind === "server" ? "plugin" : "sidebar"} stands there: OpenCode loads nothing of it. Build it, or take the entry out.`
                 : [],
         ),
     );

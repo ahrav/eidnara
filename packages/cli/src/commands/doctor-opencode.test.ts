@@ -2461,6 +2461,8 @@ describe("doctor OpenCode --issue", () => {
 });
 
 /** What the doctor tells of a run in `cwd`. */
+const OR_FILE = "or read a file that it names by {file:...}";
+
 async function toldBy(
     cwd: string,
     force = false,
@@ -2618,14 +2620,14 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             Buffer.from(`{ "plugin": [${JSON.stringify(built)}] } // \xe9\n`, "latin1"),
         );
         expect((await toldBy(cwd)).errors).toContain(
-            "Could not parse opencode.jsonc to verify the Plugin entry",
+            `Could not parse opencode.jsonc to verify the Plugin entry, ${OR_FILE}`,
         );
 
         const project = join(cwd, "opencode.json");
         writeFileSync(project, readFileSync(opencodeConfigPath));
         writeFileSync(opencodeConfigPath, entry);
         expect((await toldBy(cwd)).errors).toContain(
-            `Could not parse ${shownFilePath(project)} to verify the Plugin entry`,
+            `Could not parse ${shownFilePath(project)} to verify the Plugin entry, ${OR_FILE}`,
         );
         rmSync(project);
 
@@ -2746,7 +2748,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
                 kind === "tui"
                     ? []
                     : [
-                          `Leaving conflicts in place: ${shown} could not be parsed, so Eidnara may not run to replace native compaction.`,
+                          `Leaving conflicts in place: ${shown} could not be parsed, or a file that it names by {file:...} could not be read, so Eidnara may not run to replace native compaction.`,
                       ],
             );
             expect(held.errors.some((line) => line.startsWith("Could not parse "))).toBe(true);
@@ -2757,6 +2759,83 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         expect(await run(true, withDcp)).toMatchObject({ code: 1, isWritten: false });
     }, 60_000);
 
+    // Rejects an entry read as it is written, a value of a variable or a file in any line, a token beside the working
+    // directory, a list under `tui` that goes unseen or ahead of one on top, and one that counts in opencode.json.
+    it("the_doctor_reads_an_entry_as_OpenCode_replaces_it_and_prints_it_as_written", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const hidden = realpathSync(makeTempDir("eidnara-doctor-value-"));
+        layPlugin(join(hidden, "older"));
+        layPlugin(join(configDir, "beside"));
+        writeFileSync(join(configDir, "where"), `${hidden}/older\n`);
+        writeFileSync(join(configDir, "name"), "./beside");
+        process.env.EIDNARA_TEST_PLUGIN = join(hidden, "older");
+        process.env.EIDNARA_TEST_FILE = "where";
+        const run = async (entry: unknown, sidebar: object = { plugin: [entry] }) => {
+            writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: [entry] });
+            writeJsonc(join(configDir, "tui.jsonc"), sidebar);
+            const warnings: string[] = [];
+            const spy = spyOn(log, "warn").mockImplementation((line) => void warnings.push(line));
+            try {
+                const { code, errors, told } = await toldBy(cwd);
+                expect([...warnings, ...errors, ...told].join("\n")).not.toContain(hidden);
+                return {
+                    code,
+                    named: warnings.filter((line) => line.includes(`${[entry].flat()[0]}`)),
+                };
+            } finally {
+                spy.mockRestore();
+            }
+        };
+        try {
+            for (const entry of [
+                "{env:EIDNARA_TEST_PLUGIN}",
+                "file://{env:EIDNARA_TEST_PLUGIN}",
+                ["{env:EIDNARA_TEST_PLUGIN}", {}],
+                "{file:./where}",
+                "{file:./{env:EIDNARA_TEST_FILE}}",
+                "{file:name}",
+                "./{env:EIDNARA_TEST_UNSET}beside",
+            ]) {
+                const { code, named } = await run(entry);
+                expect({ entry, code, lines: named.length }).toEqual({ entry, code: 0, lines: 2 });
+            }
+            for (const entry of ["{env:EIDNARA_TEST_UNSET}", "{file:./nowhere}"])
+                expect(await run(entry)).toEqual({ code: 1, named: [] });
+
+            rmSync(join(hidden, "older", "dist"), { recursive: true });
+            const unbuilt = (what: string) =>
+                `WARN {env:EIDNARA_TEST_PLUGIN} names \`@eidnara/opencode\`, and no built ${what} stands there: OpenCode loads nothing of it. Build it, or take the entry out.`;
+            expect((await run("{env:EIDNARA_TEST_PLUGIN}")).named).toEqual([
+                unbuilt("plugin"),
+                unbuilt("sidebar"),
+            ]);
+
+            const nested = { tui: { plugin: [PLUGIN_ENTRY] } };
+            layPlugin(join(configDir, "other-context"), [], "another-plugin");
+            const unnamed = { tui: { plugin: [PLUGIN_ENTRY, "./other-context"] } };
+            writeJsonc(join(configDir, "tui.jsonc"), unnamed);
+            const warned: string[] = [];
+            const spy = spyOn(log, "warn").mockImplementation((line) => void warned.push(line));
+            await toldBy(cwd).finally(() => spy.mockRestore());
+            expect(warned.join()).toContain("An unverifiable local TUI sidebar plugin path");
+            expect((await run(PLUGIN_ENTRY, nested)).code).toBe(0);
+            expect((await run(PLUGIN_ENTRY, { ...nested, plugin: [] })).code).toBe(1);
+            expect((await run(PLUGIN_ENTRY, { tui: { plugin: [[PLUGIN_ENTRY]] } })).code).toBe(1);
+            writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+            writeJsonc(opencodeConfigPath, { ...nested, compaction: REGISTERED_PLUGIN.compaction });
+            expect((await toldBy(cwd)).code).toBe(1);
+            process.env.EIDNARA_TEST_PLUGIN = "@eidnara/opencode";
+            const byToken = { plugin: ["{env:EIDNARA_TEST_PLUGIN}", PLUGIN_ENTRY] };
+            writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, ...byToken });
+            expect((await toldBy(cwd)).told).toContain(
+                "  Take the package name out of opencode.jsonc by hand",
+            );
+        } finally {
+            delete process.env.EIDNARA_TEST_PLUGIN;
+            delete process.env.EIDNARA_TEST_FILE;
+        }
+    });
     // Rejects a look in the working directory, a path that is no entry for its first sign, and a package named for the
     // place of a link or for a manifest above it. OpenCode 1.19.6 loads the plugin from each entry that is to be found.
     it("the_doctor_finds_each_entry_by_which_OpenCode_loads_the_plugin", async () => {
@@ -3235,7 +3314,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             `Plugin registered in ${opencodeConfigPath} (${PLUGIN_ENTRY})`,
         );
         expect(withheld.errors.at(-1)).toBe(
-            `Leaving conflicts in place: ${variables} could not be parsed, so Eidnara may not run to replace native compaction.`,
+            `Leaving conflicts in place: ${variables} could not be parsed, or a file that it names by {file:...} could not be read, so Eidnara may not run to replace native compaction.`,
         );
         writeJsonc(variables, {});
         await toldBy(cwd, true);

@@ -36,7 +36,7 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { isDevPathPluginEntry } from "../adapters/opencode";
+import { hasToken, isDevPathPluginEntry, sidebarOf } from "../adapters/opencode";
 import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
@@ -250,7 +250,13 @@ function registeredPlugins(cwd: string) {
     return takenEntries(openCodePluginLists(cwd), "server").flatMap(({ root, spec, state }) =>
         root === undefined
             ? []
-            : [{ root: realpathSync(root), relative: spec.startsWith("."), state }],
+            : [
+                  {
+                      root: realpathSync(root),
+                      relative: spec.startsWith(".") || hasToken(spec),
+                      state,
+                  },
+              ],
     );
 }
 
@@ -320,7 +326,8 @@ function configHasPluginEntry(
     baseDir: string,
     kind?: "tui",
 ): boolean {
-    const plugins = Array.isArray(config?.plugin) ? config.plugin : [];
+    const held = kind === "tui" ? sidebarOf(config) : config;
+    const plugins = Array.isArray(held?.plugin) ? held.plugin : [];
     // Setup registers a local entry for this package; a package-name entry loads nothing.
     return (
         plugins.every(isPluginEntry) &&
