@@ -173,7 +173,8 @@ async fn place(route: &Route, to: &Path, most: u64) -> Result<Option<(File, Expo
     let unwritten = |taken| ended("file_not_written", taken);
     let beside = to.parent().filter(|path| !path.as_os_str().is_empty());
     let beside = beside.unwrap_or(Path::new("."));
-    let part = beside.join(format!(".eidnara-export-{}", new_handle()));
+    let name = format!(".eidnara-export-{}", new_handle());
+    let part = beside.join(&name);
     let mut opened = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -221,6 +222,9 @@ async fn place(route: &Route, to: &Path, most: u64) -> Result<Option<(File, Expo
     let taken = cleared.is_ok();
     let told = linked.map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists if taken => "the file exists; nothing was written".to_owned(),
+        io::ErrorKind::AlreadyExists => format!(
+            "the file exists: it was there before and this export did not touch it; delete the hidden file that this export left beside it, {name}"
+        ),
         _ => unwritten(taken),
     })?;
     let long = "the workspace's memory is longer than the 4 GiB that one import takes; nothing was written";

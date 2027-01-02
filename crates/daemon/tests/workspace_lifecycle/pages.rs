@@ -3,6 +3,7 @@
 //! and read of such a workspace. The fixture daemon answers the pages, but for the run of changes between two pages,
 //! which a handler in the test's process answers, and for the conflicts in a row, which a host of the test's own gives.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use daemon::kernel_route_fixtures::{route_identity, route_request};
@@ -377,11 +378,13 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 /// `snapshot`, a `next` that is no string or not the page's last row, and a row with a `null` in a person's place each
 /// end the command with nothing written. A workspace that is open at the second reading is told to be archived, an
 /// archived target and a file that stands at the place end the command at the first page, and a page that the host
-/// answers behind the 30 seconds of a request's default is waited for.
+/// answers behind the 30 seconds of a request's default is waited for. Where a file comes to stand at the place behind
+/// the first page and the export's own name cannot be taken away, the line names that name as the one to delete, and
+/// the file at the place keeps its bytes.
 ///
 /// Rejects a command that reads on without end, one that keeps the rows of a reading that was refused, one that gives up
-/// at the first refusal, a second page that names no state, a part of the pages taken as the whole, and a page's request
-/// under the default limit.
+/// at the first refusal, a second page that names no state, a part of the pages taken as the whole, a page's request
+/// under the default limit, and a line that tells the operator to delete the file that was hers.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     let state = super::support::gateway_process::private_dir();
@@ -526,6 +529,37 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         refused("archive the workspace first")
     );
     assert_eq!(asked().len(), 3);
+    // A file that comes to stand at the place behind the first page, in a directory that gives no name back.
+    if !rustix::process::geteuid().is_root() {
+        let theirs = scratch.path().join("theirs");
+        let mode = |bits| {
+            let mode = std::fs::Permissions::from_mode(bits);
+            std::fs::set_permissions(scratch.path(), mode).unwrap();
+        };
+        queue(vec![first(1, &archived), last(1, &archived)]);
+        *host.wait.lock().unwrap() = std::time::Duration::from_secs(1);
+        let ended = std::thread::scope(|scope| {
+            let export = scope.spawn(|| export_in(&root, &theirs));
+            while host.requests.lock().unwrap().len() < 2 {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            std::fs::write(&theirs, "theirs").unwrap();
+            mode(0o500);
+            export.join().unwrap()
+        });
+        mode(0o700);
+        let left = names(scratch.path());
+        let left = left
+            .iter()
+            .find(|name| name.starts_with(".eidnara-export-"));
+        let line = format!(
+            "the file exists: it was there before and this export did not touch it; delete the hidden file that this export left beside it, {}",
+            left.expect("the export's own name stands")
+        );
+        assert_eq!(ended, said(&line));
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+        assert_eq!(asked().len(), 2);
+    }
     // The host answers the one page behind the 30 seconds that a request has by default.
     *host.wait.lock().unwrap() = std::time::Duration::from_secs(31);
     *host.answer.lock().unwrap() = Ok(last(1, &archived));
