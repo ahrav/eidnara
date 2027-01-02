@@ -7507,8 +7507,6 @@ fn prepare_state_sync(
     Ok(prepared)
 }
 
-/// The capped values as the metadata stores them. Redaction can lengthen a value that met
-/// its bound on input, since a placeholder can be longer than the secret it replaces.
 /// The `lines` that are to be the profile of `person`, as they are stored. They outlive the session that brings them, and so
 /// do their receipts.
 fn prepare_user_profile(
@@ -7530,6 +7528,8 @@ fn prepare_user_profile(
     Ok(lines)
 }
 
+/// The capped values as the metadata stores them. Redaction can lengthen a value that met
+/// its bound on input, since a placeholder can be longer than the secret it replaces.
 fn check_prepared_state_sync_bounds(
     prepared: &PreparedStateSync,
 ) -> Result<(), ModuleStateSyncError> {
