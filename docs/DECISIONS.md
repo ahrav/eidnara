@@ -1864,8 +1864,7 @@ repository.
   says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
   seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
   as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
-  look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise;
-  behind a daemon that gave no answer it has those once the daemon has answered (D144), and each try
+  look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise, and each try
   asks for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
   summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
@@ -1916,9 +1915,9 @@ repository.
   turn at more than 30 seconds apart.
 - Not taken: the attempt alone off the request's path, behind which a request after a call that ran out waits that
   call's limit again. The wait at every turn.
-- Evidence: the tests "goes out ahead of the end of a held %s, whose connection serves the next one", "does not wait for
-  the lane that a %s without an answer holds" and "is served without the short wait behind %s" under "a request of a
-  session behind a daemon that gave no answer" in
+- Evidence: the tests "goes out ahead of the end of a held start check, whose connection serves the next one", "does not
+  wait for the lane that a %s without an answer holds" and "is served without the short wait behind %s" under "a request
+  of a session behind a daemon that gave no answer" in
   `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`.
 
 ### D85. A history that cannot be read is no answer, unless the conversation is too long to go out whole

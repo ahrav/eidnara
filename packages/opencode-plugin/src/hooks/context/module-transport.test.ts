@@ -74,6 +74,7 @@ import {
     HostModuleTransport,
     harnessForParentPackage,
     isModuleCallBodyValid,
+    type ManagedDemandResult,
     type ManagedDemandStart,
     managedCredentialSourceVersion,
     withheldRunner,
@@ -107,7 +108,8 @@ type TransportInternals = {
     generation: number;
     nextProbeMs: number;
     promptPauseUntil: number;
-    captureQueue: HostModuleTransport["captureQueue"];
+    awaitsFirstStart: () => boolean;
+    sessionLanes: Map<string, unknown>;
     closes: () => Promise<unknown> | undefined;
     clientOptions(): HostClientOptions;
     canonicalRoot(root: string): string;
@@ -260,6 +262,8 @@ describe("the connection of one process", () => {
                 refuse: dialed.reject,
             });
         } finally {
+            // A dial that is out still would keep every later close of the process's clients waiting.
+            dialed.reject(new Error("the test has ended"));
             connect.mockRestore();
             closeProcessHostClients();
         }
@@ -3076,7 +3080,9 @@ describe("the connection of one process", () => {
             one: OneFile;
             shared: TransportInternals;
             /** The start checks so far. Each is held until the test answers it. */
-            checks: PromiseWithResolvers<ManagedDemandResult>[];
+            checks: ReturnType<typeof Promise.withResolvers<ManagedDemandResult>>[];
+            /** Gives each call a start check of its own, as calls of two environments have. */
+            apart: () => void;
             /** Moves the clock and lets everything that was due then run. */
             pass: (ms?: number) => Promise<void>;
             /** Makes a call. `outcome` is "waits" until it has ended, and then its answer or the code of its error. */
@@ -3087,6 +3093,8 @@ describe("the connection of one process", () => {
                     signal?: AbortSignal;
                     timeoutMs?: number;
                     expectedGeneration?: number;
+                    isWaitedFor?: boolean;
+                    mayGo?: () => boolean;
                     over?: TransportInternals;
                 },
             ) => { outcome: unknown; error?: unknown };
@@ -3097,9 +3105,18 @@ describe("the connection of one process", () => {
             onStoppedClock({ jest, spyOn }, (advance) =>
                 overOneFile(async (one) => {
                     const checks: StoodStill["checks"] = [];
+                    // As the start policy, which has one start under way for all who ask.
+                    let underWay: Promise<unknown> | undefined;
+                    let isApart = false;
                     const shared = one.transport(() => {
+                        const last = checks.at(-1);
+                        if (last && underWay === last.promise && !isApart) return last.promise;
                         const check = Promise.withResolvers<ManagedDemandResult>();
                         checks.push(check);
+                        underWay = check.promise;
+                        check.promise.finally(() => {
+                            if (underWay === check.promise) underWay = undefined;
+                        });
                         return check.promise;
                     });
                     const settle = async (): Promise<void> => {
@@ -3133,7 +3150,11 @@ describe("the connection of one process", () => {
                         );
                         return call;
                     };
-                    await body({ one, shared, checks, pass, ask });
+                    shared.awaitsFirstStart = () => false;
+                    const apart = (): void => {
+                        isApart = true;
+                    };
+                    await body({ one, shared, checks, apart, pass, ask });
                 }),
             );
 
@@ -3216,16 +3237,11 @@ describe("the connection of one process", () => {
         }
 
         // Rejects a request that waits out each attempt behind the pause, and an attempt that ends with the request that began it.
-        test.each([
-            "start check",
-            "dial",
-        ] as const)("goes out ahead of the end of a held %s, whose connection serves the next one", async (held) => {
+        test("goes out ahead of the end of a held start check, whose connection serves the next one", async () => {
             await stoodStill(async (still) => {
                 const { one, checks, pass, ask } = still;
                 await behindAnAttempt(still);
                 const second = ask();
-                await pass();
-                if (held === "dial") checks[1]?.resolve(running);
                 await pass(REQUEST_WAIT_MS - 1);
                 expect(second.outcome).toBe("waits");
                 await pass(1);
@@ -3264,6 +3280,8 @@ describe("the connection of one process", () => {
                 const next = ask();
                 await pass();
                 expect([next.outcome, checks.length]).toEqual(["served", 2]);
+                // Nothing of the two stays but the route.
+                expect(still.shared.sessionLanes.size).toBe(0);
             });
         });
 
@@ -3438,6 +3456,7 @@ describe("the connection of one process", () => {
                 const turn = new AbortController();
                 const ended = ask("transform", "s", { signal: turn.signal });
                 await pass();
+                await pass(REQUEST_WAIT_MS * 2);
                 if (end === "aborted") turn.abort();
                 else it.late.reject(new HostCallError("outcome_unknown", "gone", end));
                 await pass();
@@ -3551,6 +3570,7 @@ describe("the connection of one process", () => {
                 const { one, shared, checks, pass, ask } = still;
                 const { it, client } = daemon();
                 if (beside === "a start check that failed") {
+                    still.apart();
                     const [first, conflicting] = [ask(), ask("transform", "t")];
                     await pass();
                     checks[0]?.resolve(running);
@@ -3802,28 +3822,11 @@ describe("the connection of one process", () => {
             });
         });
 
-        // Rejects a call that joins the start check of another one, whose own short time ends it.
-        test("joins the start check that has the time of an attempt", async () => {
-            await stoodStill(async (still) => {
-                const { one, checks, pass, ask } = still;
-                await behindAnAttempt(still);
-                ask();
-                ask("session.status", "t", { timeoutMs: 500 });
-                await pass(REQUEST_WAIT_MS);
-                const joins = ask("session.status", "u");
-                await pass();
-                expect(checks).toHaveLength(3);
-                one.bring(asClient(daemon().client));
-                checks[1]?.resolve(running);
-                await pass();
-                expect(joins.outcome).toBe("served");
-            });
-        });
-
         // Rejects a start check that begins a pause beside the connection which another call made meanwhile.
         test("begins no pause by a start check that fails behind a connection", async () => {
             await stoodStill(async (still) => {
                 const { one, shared, checks, pass, ask } = still;
+                still.apart();
                 one.bring(asClient(daemon().client));
                 const calls = [ask(), ask("session.status", "t")];
                 await pass();
@@ -3993,9 +3996,11 @@ describe("the connection of one process", () => {
             "pi",
             "opencode",
         ] as const)("has its whole time behind the daemon's answer to a status read of %s", async (harness) => {
+            const ignores = process.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS;
             if (harness === "pi") {
                 setHarness("pi");
                 process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "https://made-up.example";
+                delete process.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS;
             }
             try {
                 await stoodStill(async (still) => {
@@ -4008,6 +4013,8 @@ describe("the connection of one process", () => {
                 });
             } finally {
                 delete process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME;
+                if (ignores !== undefined)
+                    process.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = ignores;
                 _resetHarnessForTesting();
             }
         });
@@ -4118,7 +4125,8 @@ describe("the connection of one process", () => {
 
         // Rejects a later verdict that is lost since an earlier one began the pause.
         test("is told of the refusal that stays where two start checks end one behind the other", async () => {
-            await stoodStill(async ({ checks, pass, ask }) => {
+            await stoodStill(async ({ checks, apart, pass, ask }) => {
+                apart();
                 const calls = [ask(), ask("transform", "t")];
                 await pass();
                 checks[0]?.resolve(unanswered);
@@ -4140,15 +4148,26 @@ describe("the connection of one process", () => {
             "connections_full",
             "incompatible_daemon",
             "a connection file that is not there",
-        ] as const)("is served by its own attempt behind %s", async (refusal) => {
+        ] as const)("is served by its own attempt behind %s, also where the daemon was silent ahead of it", async (refusal) => {
             await stoodStill(async ({ one, shared, checks, pass, ask }) => {
+                // The silence comes of a first attempt, which each of these follows.
+                const silent = refusal !== "a connection file that is not there";
+                if (silent) {
+                    ask();
+                    await pass();
+                    checks.shift()?.resolve(unanswered);
+                    await pass(PAUSE_OVER_MS);
+                }
                 const isNamed = refusal === "a connection file that is not there";
                 const over = isNamed ? one.transport() : shared;
                 if (isNamed)
                     (
                         HostClient.connect as unknown as ReturnType<typeof mock>
                     ).mockImplementationOnce(async () => {
-                        throw Object.assign(new Error("absent"), { code: "not_found" });
+                        // As the reader of the file throws it, whose cause alone reads as a daemon that is gone.
+                        const cause = Object.assign(new Error("no file"), { code: "ENOENT" });
+                        const absent = { name: "ConnectionFileError", code: "not_found" };
+                        throw Object.assign(new Error("absent", { cause }), absent);
                     });
                 const refused = ask("transform", "s", { over });
                 await pass();
@@ -4168,35 +4187,286 @@ describe("the connection of one process", () => {
 
         // Rejects a start check alone as what a request can be behind.
         test("goes out ahead of the end of a second dial behind a first one that failed", async () => {
-            await stoodStill(async ({ one, checks, pass, ask }) => {
+            await stoodStill(async ({ one, pass, ask }) => {
+                const over = one.transport();
                 (HostClient.connect as unknown as ReturnType<typeof mock>).mockImplementationOnce(
                     async () => {
                         throw new Error("shared-memory setup failed");
                     },
                 );
-                const first = ask();
-                await pass();
-                checks[0]?.resolve(running);
+                const first = ask("transform", "s", { over });
                 await pass(PAUSE_OVER_MS);
                 expect(answersLater(first.error)).toBe("absent");
-                const second = ask();
-                await pass();
-                checks[1]?.resolve(running);
+                const second = ask("transform", "s", { over });
                 await pass(REQUEST_WAIT_MS - 1);
                 expect([second.outcome, one.dials().length]).toEqual(["waits", 2]);
                 await pass(1);
                 expect(second.outcome).toBe(PAUSED);
                 // Inside the pause one has its moment, in which the dial can end.
-                const third = ask();
+                const third = ask("transform", "s", { over });
                 await pass(PAUSED_REQUEST_WAIT_MS - 1);
                 expect(third.outcome).toBe("waits");
                 one.answer(asClient(daemon().client));
                 await pass();
-                expect([third.outcome, one.dials().length, checks.length]).toEqual([
-                    "served",
-                    2,
-                    2,
-                ]);
+                expect([third.outcome, one.dials().length]).toEqual(["served", 2]);
+            });
+        });
+
+        // Rejects a daemon that is silent still though it has passed the start check inside the quarter.
+        test("has its whole time once its start check has reached the daemon, whose dial takes longer", async () => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                await behindAnAttempt(still);
+                const request = ask();
+                await pass(100);
+                checks[1]?.resolve(running);
+                await pass(REQUEST_WAIT_MS);
+                expect(request.outcome).toBe("waits");
+                one.answer(asClient(daemon().client));
+                await pass();
+                expect(request.outcome).toBe("served");
+            });
+        });
+
+        // Rejects a silence that only a failed attempt or a sent call begins: the time of the first caller can be the shorter.
+        test.each([
+            ["a start check", 3_000],
+            ["a dial", 350],
+        ] as const)("is behind %s that outlasts the time of the first caller", async (held, timeoutMs) => {
+            await stoodStill(async ({ one, shared, pass, ask }) => {
+                const over = held === "a dial" ? one.transport() : shared;
+                const first = ask("transform.boundary", "s", { over, timeoutMs });
+                await pass(timeoutMs - 1);
+                expect(first.outcome).toBe("waits");
+                await pass(1);
+                expect(first.outcome).toBe("ETIMEDOUT");
+                const next = ask("transform", "s", { over });
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe(PAUSED);
+            });
+        });
+
+        // Rejects a first start, which copies the daemon's files, that counts as a daemon without an answer.
+        test("waits for a first start as long as the one ahead of it did", async () => {
+            await stoodStill(async ({ shared, pass, ask }) => {
+                shared.awaitsFirstStart = () => true;
+                ask("transform", "s", { timeoutMs: 3_000 });
+                await pass(3_000);
+                const next = ask();
+                await pass(REQUEST_WAIT_MS * 8);
+                expect(next.outcome).toBe("waits");
+            });
+        });
+
+        // Rejects a dial that is no question once the start check has passed, and one whose answer is no word.
+        test.each([
+            ["is out still", PAUSED],
+            ["has answered", "waits"],
+        ] as const)("goes by a dial that %s", async (dial, outcome) => {
+            await stoodStill(async ({ one, shared, checks, pass, ask }) => {
+                const { client } = daemon();
+                if (dial === "is out still") {
+                    const first = ask("transform", "s", { timeoutMs: 1_000 });
+                    await pass();
+                    checks[0]?.resolve(running);
+                    await pass(1_000);
+                    expect([first.outcome, shared.client]).toEqual(["ETIMEDOUT", null]);
+                    const next = ask();
+                    await pass(REQUEST_WAIT_MS);
+                    expect(next.outcome).toBe(outcome);
+                    return;
+                }
+                const over = one.transport();
+                ask("transform", "s", { over, timeoutMs: 350 });
+                await pass(350);
+                const next = ask("transform", "s", { over });
+                await pass(100);
+                client.hostStatus = () => new Promise(() => {});
+                one.answer(asClient(client));
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe(outcome);
+            });
+        });
+
+        // Rejects a daemon that counts as heard since another transport of the process holds its checked client.
+        test("is behind a call still beside a neighbour that holds the connection", async () => {
+            await stoodStill(async (still) => {
+                const { one, shared, pass, ask } = still;
+                const { client } = await behindACall(still);
+                await one.transport(async () => running).ensureConnected(soon());
+                await shared.letGo();
+                Object.assign(client, { routeOpen: () => new Promise(() => {}) });
+                const next = ask("transform", "t");
+                await pass(REQUEST_WAIT_MS);
+                expect([next.outcome, shared.client]).toEqual([PAUSED, asClient(client)]);
+            });
+        });
+
+        // Rejects a time that is set as a stage begins: one that waits as the silence begins keeps its whole limit then.
+        test("is shortened in its lane by a silence that begins behind it", async () => {
+            await stoodStill(async (still) => {
+                const { one, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                const served = ask();
+                await pass();
+                checks[0]?.resolve(running);
+                await pass();
+                expect(served.outcome).toBe("served");
+                it.answers = false;
+                const unheard = ask();
+                await pass(4_900);
+                const queued = ask();
+                await pass(100);
+                expect([unheard.outcome, queued.outcome]).toEqual(["request_deadline", "waits"]);
+                await pass(REQUEST_WAIT_MS - 100);
+                expect(queued.outcome).toBe(PAUSED);
+            });
+        });
+
+        // Rejects a second quarter for the answer behind one that went for the lane.
+        test("has one quarter of a second for its lane and its answer", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it, client } = await behindACall(still);
+                const { request } = client as unknown as { request: (...of: unknown[]) => unknown };
+                // The holder's body is not sent, and not at its replay.
+                const unsent = Promise.withResolvers<never>();
+                let held = 2;
+                Object.assign(client, {
+                    request: (...of: unknown[]) => (held-- > 0 ? unsent.promise : request(...of)),
+                });
+                const holder = ask("session.status", "t");
+                await pass();
+                const next = ask("transform", "t");
+                await pass(200);
+                unsent.reject(new HostCallError("not_sent", "too large", "frame_body_too_large"));
+                await pass();
+                expect(holder.outcome).toBe("frame_body_too_large");
+                expect(next.outcome).toBe("waits");
+                await pass(50);
+                expect([next.outcome, it.sent]).toEqual(["request_deadline", 2]);
+            });
+        });
+
+        // Rejects an answer's end that is fixed as the request is sent.
+        test("has its whole time for the answer where the daemon speaks meanwhile", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                const next = ask("transform", "t");
+                await pass(100);
+                it.cancel.resolve();
+                await pass(REQUEST_WAIT_MS * 2);
+                expect([next.outcome, it.sent]).toEqual(["waits", 2]);
+                it.late.resolve("served late");
+                await pass();
+                expect(next.outcome).toBe("served late");
+            });
+        });
+
+        // Rejects a place that a request keeps though it asked nothing.
+        test("leaves the silent connection to another session where it is not sent", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                ask("transform", "t", { mayGo: () => false });
+                await pass();
+                ask("transform", "u");
+                await pass();
+                expect(it.sent).toBe(2);
+            });
+        });
+
+        // Rejects a status read that says nothing of the daemon where it gets no answer, or a refusal.
+        test("goes by a status read that got no answer, and by one that was refused", async () => {
+            await stoodStill(async (still) => {
+                const { one, shared, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                const served = ask();
+                await pass();
+                checks[0]?.resolve(running);
+                await pass();
+                expect(served.outcome).toBe("served");
+                it.answers = false;
+                const status = Promise.withResolvers<never>();
+                client.hostStatus = () => status.promise;
+                const read = shared.captureQueue();
+                await pass(500);
+                status.reject(new HostCallError("outcome_unknown", "late", "deadline_expired"));
+                expect(await read).toBeUndefined();
+                const behind = ask();
+                await pass(REQUEST_WAIT_MS);
+                expect(behind.outcome).toBe("request_deadline");
+                client.hostStatus = async () => {
+                    throw new HostCallError("terminal", "busy", "server_busy");
+                };
+                await shared.captureQueue();
+                const heard = ask("session.status", "s");
+                const next = ask("transform", "s");
+                await pass(REQUEST_WAIT_MS * 2);
+                expect([heard.outcome, next.outcome]).toEqual(["waits", "waits"]);
+            });
+        });
+
+        // Rejects a local refusal that counts as the daemon's word, for a request whose own start check stands still.
+        test("goes out behind the short wait where another call's start is refused meanwhile", async () => {
+            await stoodStill(async (still) => {
+                const { checks, apart, pass, ask } = still;
+                await behindAnAttempt(still);
+                apart();
+                const [request, other] = [ask(), ask("session.status", "t")];
+                await pass(100);
+                checks[2]?.resolve({ ok: false, reason: "insufficient_storage", storage: null });
+                await pass(REQUEST_WAIT_MS - 100);
+                expect([request.outcome, other.outcome]).toEqual([PAUSED, "insufficient_storage"]);
+            });
+        });
+
+        // Rejects a late refusal that is lost inside a pause, or that lengthens it.
+        test("is told of a start's late refusal inside the pause, which stays as long", async () => {
+            await stoodStill(async ({ one, pass, ask }) => {
+                let refuse: ((refused: { reason: string }) => void) | undefined;
+                const over = one.transport(async ({ onLateRefusal }) => {
+                    refuse = onLateRefusal;
+                    return unanswered;
+                });
+                over.awaitsFirstStart = () => true;
+                ask("transform", "s", { over });
+                await pass();
+                const pause = over.nextProbeMs;
+                refuse?.({ reason: "insufficient_storage" });
+                const inside = ask("transform", "s", { over });
+                await pass();
+                expect([answersLater(inside.error), over.nextProbeMs]).toEqual(["failed", pause]);
+            });
+        });
+
+        // Rejects a boundary look that is cut short for the request that waits for the daemon.
+        test("gives the look of a request that waits for the daemon its five seconds", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                const look = ask("transform.boundary", "t", { isWaitedFor: true });
+                await pass(4_900);
+                expect(look.outcome).toBe("waits");
+                it.late.resolve("served late");
+                await pass();
+                expect(look.outcome).toBe("served late");
+            });
+        });
+
+        // Rejects a count of the wrong pause.
+        test("says how long the pause that refused it lasts", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                await behindACall(still);
+                ask("transform", "t");
+                await pass(REQUEST_WAIT_MS);
+                const refused = ask("transform", "u");
+                await pass();
+                expect(String(refused.error)).toContain("another 1000 ms");
             });
         });
 
@@ -4221,7 +4491,7 @@ describe("the connection of one process", () => {
                         checks[0]?.resolve(running);
                         await pass();
                         expect(served.outcome).toBe("served");
-                        process.env[name] = "made-up-second";
+                        process.env[name] = `made-up-${crypto.randomUUID()}`;
                         Object.assign(client, { closeRoute: () => new Promise(() => {}) });
                     }
                     Object.assign(client, {
@@ -4807,15 +5077,15 @@ grep -q '"ok":true' answer.json`,
         );
     });
 
-    test("alone is heard behind a pass: a later one under the root is told to nobody and asked for again", async () => {
+    test("alone is heard behind the first pass: a later one under the root is asked for again, and told once the attempt goes on", async () => {
         await withLauncher(REFUSED, async ({ pass, answers, starts, told, root }) => {
             mkdirSync(join(root, FINISHED), { recursive: true });
             for (const start of [1, 2]) {
                 await pass(false, 3_000);
                 await answers();
                 expect(starts()).toBe(start);
+                expect(told).toHaveLength(start - 1);
             }
-            expect(told).toEqual([]);
         });
     });
 
