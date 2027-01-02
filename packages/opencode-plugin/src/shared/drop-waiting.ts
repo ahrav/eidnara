@@ -221,11 +221,11 @@ export async function dropWaitingMessages(
     // Who is about to change a key must not take the queue for empty.
     const later = ({ since }: Waiting): string[] => {
         if (since === 0) return [];
-        const [came, it] =
-            since === 1
-                ? ["came since the question and waits", "it"]
-                : ["came since the question and wait", "them"];
-        return [`${messages(since)} ${came}. To be asked about ${it}, run:\n${again}`];
+        // One of these can have been there at the question: a conflict took back what a model had read of it.
+        const [wait, it] = since === 1 ? ["waits", "it"] : ["wait", "them"];
+        return [
+            `${messages(since)} ${wait} that this yes does not cover. To be asked about ${it}, run:\n${again}`,
+        ];
     };
     const nothingWaits = (waiting: Waiting, behindADrop = ""): DropWaitingAnswer => ({
         kind: "nothing_waits",
@@ -233,7 +233,7 @@ export async function dropWaitingMessages(
             "## Eidnara Memory: Nothing Waits",
             (waiting.since === 0
                 ? `No message of ${ofWhich} waits to be read for memory.`
-                : "None of the messages that the question counted waits any more.") + behindADrop,
+                : "None of the messages that this yes covers waits any more.") + behindADrop,
             ...stay(waiting),
             ...later(waiting),
             ...others(waiting),
@@ -255,7 +255,7 @@ export async function dropWaitingMessages(
         const [wait, them] = waiting.count === 1 ? ["waits", "it"] : ["wait", "them"];
         const title = `Drop ${messages(waiting.count)}`;
         const question = [
-            `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back unread before you answer is dropped as well, and one that it has read by then stays. ${SAVED_STAYS} ${promise(waiting, input.harness)}`,
+            `${title} of ${ofWhich} that ${wait} to be read for memory?${countsParts(waiting.count)} One that a model gives back before you answer is dropped as well, but for one whose memory waits to be saved by then. ${SAVED_STAYS} ${promise(waiting, input.harness)}`,
             ...stay(waiting),
         ].join("\n\n");
         if (input.confirm === undefined) {

@@ -3110,19 +3110,10 @@ impl HandlerCore {
         let scope = queue
             .or(project.split_once(':').unzip().1)
             .map(str::to_owned);
+        let outdated = || respond(json!({"state":"outdated"}));
         let Some(store) = self.store() else {
-            return store_unavailable_error();
-        };
-        let through = match through {
-            None => None,
-            Some(bound) => {
-                let released = store.released_capture_plans();
-                let then = bound.released_at_the_count(&harness, scope.as_deref(), released);
-                let Some(then) = then else {
-                    return respond(json!({"state":"outdated"}));
-                };
-                Some((bound.row, then))
-            }
+            // No count of this process has an answer ahead of the store's open.
+            return through.map_or_else(store_unavailable_error, |_| outdated());
         };
         let review_reads = self.review_reads.clone();
         kernel_routes::blocking(move || {
@@ -3141,6 +3132,18 @@ impl HandlerCore {
                     answer
                 })
             } else {
+                let through = match through {
+                    None => None,
+                    Some(bound) => {
+                        let released = store.released_capture_plans();
+                        let then =
+                            bound.released_at_the_count(&harness, scope.as_deref(), released);
+                        let Some(then) = then else {
+                            return outdated();
+                        };
+                        Some((bound.row, then))
+                    }
+                };
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
                 dropped.map(|dropped| {
