@@ -1264,8 +1264,7 @@ pub struct HistorySummarizerDurableState {
     pub producer_session_id: Option<String>,
     #[serde(default)]
     pub producer_run_id: Option<String>,
-    /// The harness the producer run was started under. ModelExecution scopes a run's
-    /// identity by `(project_root, harness, session)`, so recovery must
+    /// The harness the producer run was started under. It is part of the run's identity, so recovery must
     /// reattach with THIS harness rather than whatever the resuming route is
     /// bound to: after a cross-harness handoff the current binding would
     /// resolve to `missing` and abandon-then-refire a run the original
@@ -1852,8 +1851,6 @@ pub struct HistorySummarizerAssemblySnapshot {
     pub revert_epoch: u64,
     pub history_segment_set_generation: HistorySegmentSetGeneration,
     pub chunk_retry: Option<HistorySummarizerChunkRetry>,
-    /// The blocks whose text an operator's erase took, since it held words of an erased memory.
-    pub erased_blocks: BTreeSet<String>,
 }
 
 /// Result of a deterministic revert re-cut. The caller must use the returned
@@ -4544,12 +4541,13 @@ fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
     format!("{session_id}\0{caller_project}")
 }
 
-/// Takes the rows of one scope of the ledger, and the scans that their commands alone own.
+/// Takes the rows of one scope of the ledger, and the scans that their commands alone own. What an erase owes stands under a
+/// root, which a session's id can spell, and is no command's.
 fn drop_facade_rows(tx: &GuardedConn<'_>, scope: &str) -> rusqlite::Result<usize> {
     retire_active_scan_scope(tx, "facade", scope)?;
     tx.execute(
-        "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1",
-        [scope],
+        "DELETE FROM facade_mutation_ledger WHERE identity_scope = ?1 AND tool <> ?2",
+        [scope, erase_cut::OWED_TOOL],
     )
 }
 
@@ -8622,6 +8620,10 @@ impl<'a> FacadeMutationTxn<'a> {
 
 pub struct MemoryStore {
     inner: SqliteStore,
+    /// The path of the store's write-ahead log.
+    log: std::path::PathBuf,
+    /// The file that stood there behind the open, which the connection holds from then on.
+    log_file: Option<storage::FileIdentity>,
     connection_profile: ConnectionProfile,
     // Distinguishes independent stores in the process-local tail hygiene memo. Production
     // opens one store for the module lifetime; tests and embedded callers may open several.
@@ -8656,11 +8658,10 @@ pub struct MemoryStore {
     pub(crate) memory_capture_said_at: Mutex<memory_capture::SaidTimes>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
-    /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
+    /// Whether the store's files can hold a text that a write or an erase cleared: one did since the write-ahead log
     /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
-    /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
-    /// write that is rolled back leaves it set, which costs one truncation. `MemoryStore::delete_session` does
-    /// not set it: its caller hears of a truncation that failed and sends the delete again.
+    /// connection and a synced truncation takes it there, so one that takes it stands behind the write that set it. A
+    /// write that is rolled back leaves it set, which costs one truncation.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     /// The passes that an erase waits for: see [`MemoryStore::begin_pass`].
     passes: Mutex<erase_cut::Passes>,
@@ -9033,8 +9034,11 @@ impl MemoryStore {
     /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
     /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it. The read of a plan count is no such statement: a source whose dispatches it cannot read gets none.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
-        let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
-            if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
+        let log = match &descriptor.backend {
+            storage::StorageBackend::Sqlite { path } => format!("{path}-wal"),
+            storage::StorageBackend::Postgres { .. } => String::new(), // The open refuses it.
+        };
+        let inherits_a_log = std::fs::metadata(&log).is_ok_and(|log| log.len() > 0);
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
@@ -9120,17 +9124,21 @@ impl MemoryStore {
                     Ok(input)
                 },
             )?;
-            conn.create_scalar_function(
-                "erased_cut",
-                2,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                erase_cut::erased_cut(),
-            )?;
+            for (name, cell) in [
+                ("erased_cut", erase_cut::Cell::Plain),
+                ("erased_cut_json", erase_cut::Cell::Json),
+                ("erased_cut_packed", erase_cut::Cell::Packed),
+            ] {
+                let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+                conn.create_scalar_function(name, 2, flags, erase_cut::erased_cut(cell))?;
+            }
             conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
             ConnectionProfile::apply(conn)
         })?;
         let mut store = MemoryStore {
             inner,
+            log_file: storage::FileIdentity::of_path(log.as_ref()).ok(),
+            log: log.into(),
             connection_profile,
             tag_cache_namespace: NEXT_TAG_CACHE_NAMESPACE.fetch_add(1, Ordering::Relaxed),
             note_caller_project,
@@ -10245,6 +10253,7 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
+            self.mark_text_cleared();
             Ok(Some((deleted, taken, self.said_times())))
         })?;
         let Some((deleted, taken, mut times)) = deletion else {
@@ -10304,9 +10313,9 @@ impl MemoryStore {
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
-    /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
+    /// truncation, so the call does, and a power cut behind it brings no frame back. The call drops the connection's cached
     /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
-    /// capture queue is one, and a pass runs it only where the mark of one stands
+    /// capture queue is one, as a deleted session's is, and a pass runs it only where the mark of one stands
     /// ([`Self::truncate_cleared_captures`]).
     ///
     /// # Errors
@@ -10314,7 +10323,9 @@ impl MemoryStore {
     /// Fails when another connection's open read or write holds the truncation off past the
     /// store's busy timeout, during which every other call of this store waits, when another
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
-    /// keeps its frames until a later call that nothing holds off.
+    /// keeps its frames until a later call that nothing holds off. It fails too where the log's file
+    /// could not be opened or synced behind the truncation, is not empty then, or is not the one that the store opened:
+    /// the mark stays.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
         self.truncate_log(None)
     }
@@ -10323,25 +10334,31 @@ impl MemoryStore {
     /// `deadline` where there is one, the first with [`StoreError::Deadline`]. It bounds no copying of pages.
     pub fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
         let truncate = |conn: &storage::MaintenanceConn<'_>| {
-            let held_off: bool =
-                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
-            if !held_off {
-                self.memory_capture_text_cleared
-                    .store(false, Ordering::Relaxed);
+            let failed = |said: String| rusqlite::Error::UserFunctionError(said.into());
+            if conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))? {
+                let held_off = "another connection held off the write-ahead log's truncation";
+                return Err(failed(held_off.to_owned()));
             }
-            Ok(held_off)
+            // SQLite does not sync the truncation, and a power cut could bring the frames back. A file that took the
+            // log's name since the open is not the one that was truncated.
+            let left = storage::open_no_follow(&self.log).and_then(|log| {
+                log.sync_all()?;
+                let is_held = Some(storage::FileIdentity::of_file(&log)?) == self.log_file;
+                Ok((is_held, log.metadata()?.len()))
+            });
+            if !matches!(left, Ok((true, 0))) {
+                let unproven = "the truncated write-ahead log is not synced and empty";
+                return Err(failed(format!("{unproven}: {left:?}")));
+            }
+            self.memory_capture_text_cleared
+                .store(false, Ordering::Relaxed);
+            Ok(())
         };
-        let held_off = match deadline {
+        match deadline {
             Some(deadline) => self.inner.with_conn_unfenced_within(deadline, truncate),
             None => self.inner.with_conn_unfenced(truncate),
-        }?;
-        if held_off {
-            return Err(StoreError::Backend(
-                "another connection held off the write-ahead log's truncation".to_owned(),
-            )
-            .into());
         }
-        Ok(())
+        .map_err(Into::into)
     }
 
     /// Returns an empty core and default metadata when the session has never been
@@ -13201,6 +13218,11 @@ impl MemoryStore {
                     CACHE_STATE_PASS_OWNER_KEY,
                 )?;
             }
+            // The state that this one replaces can hold words that it lets go, as of a memory that was erased meanwhile.
+            let another = "SELECT 1 FROM cache_state WHERE session_id = ?1 AND core_state <> ?2";
+            if (tx.prepare_cached(another)?).exists(params![session_id, core_json])? {
+                self.mark_text_cleared();
+            }
             // INSERT-or-UPDATE in the same fenced txn (bootstrap has no row to UPDATE).
             tx.prepare_cached(
                 "INSERT INTO cache_state (session_id, row_version, core_state, meta, last_activity_at)
@@ -14561,9 +14583,8 @@ impl MemoryStore {
         session_id: &str,
         reference_rows: usize,
     ) -> Result<HistorySummarizerAssemblySnapshot, MemoryStoreError> {
-        let (meta_json, mut newest_history_segments, max_end_message, max_sequence, erased_blocks) =
+        let (meta_json, mut newest_history_segments, max_end_message, max_sequence) =
             self.inner.with_conn(|conn| {
-                let erased_blocks = erase_cut::erased_blocks(conn, session_id)?;
                 let meta_json = conn
                     .query_row(
                         "SELECT meta FROM cache_state WHERE session_id = ?1",
@@ -14586,13 +14607,7 @@ impl MemoryStore {
                     params![session_id],
                     |row| row.get::<_, i64>(0),
                 )?;
-                Ok((
-                    meta_json,
-                    newest,
-                    max_end_message,
-                    max_sequence,
-                    erased_blocks,
-                ))
+                Ok((meta_json, newest, max_end_message, max_sequence))
             })?;
         newest_history_segments.reverse();
         let (revert_epoch, chunk_retry) = match meta_json {
@@ -14609,7 +14624,6 @@ impl MemoryStore {
             revert_epoch,
             history_segment_set_generation: HistorySegmentSetGeneration::new(max_sequence),
             chunk_retry,
-            erased_blocks,
         })
     }
 
@@ -17346,6 +17360,11 @@ impl MemoryStore {
                       WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
                     params![OLD_TEXTS_AT_A_TIME],
                 )
+                .inspect(|deleted| {
+                    if *deleted > 0 {
+                        self.mark_text_cleared();
+                    }
+                })
             })
             .map_err(Into::into)
     }

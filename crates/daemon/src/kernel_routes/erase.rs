@@ -8,21 +8,23 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
+use context_core::redaction::redact_durable_text;
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::identity_digest;
 use kernel::{
     CommitIntent, CommitReadIncarnation, ConsumerTipSnapshot, Envelope, KernelError, KernelStore,
-    OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, RemediationTarget,
+    OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, RemediationTarget, StoredDecision,
     SupersessionPredecessor, SupersessionPredecessors, is_forgotten_address,
 };
 use memory_store::erase_cut::{OwedCut, Until};
 use memory_store::erased_words::ErasedWords;
 use memory_store::memory_capture::OperatorAct;
-use memory_store::{MemoryStore, marked_root};
+use memory_store::{MemoryStore, MemoryStoreError, marked_root};
 use serde_json::{Value, json};
+use storage::StoreError;
 
 use super::commit::{DEFAULT_DEADLINE, caller_target, names_bound_project, scoped_object_state};
-use super::project::{ProjectBinding, SCOPE_ID_PREFIX, ScopeFilter};
+use super::project::{ProjectBinding, ScopeFilter};
 use super::wait_write_gate;
 use crate::attestation_verifier::attest::Identity;
 use crate::claim_sources::{CLAIM_CONSUMER, PUBLISHED_OBJECTS, published_ids};
@@ -49,8 +51,6 @@ const WRITER_TURN: Duration = Duration::from_millis(3);
 const COMMIT_OBJECTS: usize = 256;
 /// The decisions of a project whose claims one commit retires.
 const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
-/// Longer than any request works: [`super::commit`] bounds each by a deadline.
-const NO_REQUEST_LASTS_MS: i64 = 10 * 60 * 1_000;
 
 /// The decisions whose chain starts at one first id, as `kernel.chain` walks it.
 #[derive(Default)]
@@ -63,8 +63,6 @@ struct Record {
     copies: Vec<ObjectRow>,
     /// The first ids of the records merged or folded into this one, and of the one it was merged or folded into.
     joined: BTreeSet<String>,
-    /// The scope of its revisions.
-    scope_id: Option<String>,
 }
 
 /// The decision a caller may name in an erase. A statement record is refused as a row of the daemon's own domains is:
@@ -101,36 +99,56 @@ pub(super) fn refuse_target(
     }
 }
 
-/// The texts of the stored decision `object_id`, `None` behind an erase: its summary and its rationale, which for a captured
-/// memory is a record that holds what the user said in two members.
+/// The texts of the stored decision `object_id`, `None` behind an erase: its summary and its rationale. Of a captured message
+/// the rationale is a record, of which the user's words count, and the line ahead of them only together with them, since
+/// other messages have it too. Where the scanner of today masks a part of a text, so was the line that a session was shown.
 fn stored_texts(
     envelope: &Envelope<'_>,
     object_id: &str,
 ) -> Result<Option<Vec<String>>, KernelError> {
     let stored = envelope.decision_content(object_id)?.stored_payload;
-    let stored: Value = serde_json::from_slice(&stored).map_err(|_| KernelError::Fault)?;
-    if stored["summary"] == OPERATOR_REDACTION_PLACEHOLDER {
+    let stored = StoredDecision::decode(&stored).map_err(|_| KernelError::Fault)?;
+    if stored.summary == OPERATOR_REDACTION_PLACEHOLDER && stored.rationale.is_empty() {
         return Ok(None);
     }
-    let rationale = stored["rationale"].as_str().unwrap_or_default();
-    let record: Value = serde_json::from_str(rationale).unwrap_or_default();
-    let whole = (!record.is_object()).then_some(rationale);
-    let said = ["quote", "lead"].map(|member| record[member].as_str());
-    let texts = [stored["summary"].as_str(), whole].into_iter().chain(said);
-    Ok(Some(texts.flatten().map(str::to_owned).collect()))
+    let record: Value = serde_json::from_str(&stored.rationale).unwrap_or_default();
+    let of = |member: &Value| member.as_str().map(str::to_owned);
+    let mut texts = match portable_gateway::said(&stored.rationale) {
+        Some(said) => vec![said, of(&record["quote"]).unwrap_or_default()],
+        None => {
+            let members = record
+                .as_object()
+                .into_iter()
+                .flat_map(|record| record.values());
+            let whole = stored.rationale.into_owned();
+            members.filter_map(of).chain([whole]).collect()
+        }
+    };
+    texts.extend((stored.summary != OPERATOR_REDACTION_PLACEHOLDER).then(|| stored.summary.into()));
+    let masked = texts.iter().map(|text| redact_durable_text(text).text);
+    let masked: Vec<_> = masked.filter(|masked| !texts.contains(masked)).collect();
+    Ok(Some([texts, masked].concat()))
 }
 
-/// Whom the rows under the scope `scope_id` of the project are served to: the root of the sessions, as the Memory Store keeps
-/// it, and their capture queues. They are the project's, or those of the one person that the rows are kept for.
-fn readers(project: &ProjectBinding, scope_id: Option<&str>) -> (String, String) {
-    let queue = scope_id.and_then(|id| id.strip_prefix(SCOPE_ID_PREFIX));
-    let queue = queue.unwrap_or(project.digest());
-    let person = queue.strip_prefix(project.digest());
-    let root = match person.and_then(|behind| behind.strip_prefix(':')) {
-        Some(person) => marked_root(project.root(), person),
-        None => project.root().to_owned(),
+/// Whom the rows under the scope `scope_id` of the project are served to, by the terms of the scope: the root of the sessions,
+/// as the Memory Store keeps it, and their capture queues. They are the project's, or those of the one person that the rows
+/// are kept for.
+fn readers(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    scope_id: Option<&str>,
+) -> Result<(String, String), KernelError> {
+    let terms = scope_id.map(|id| envelope.scope_terms(id)).transpose()?;
+    let terms = terms.flatten().unwrap_or_default();
+    let person = terms.iter().find(|term| term.dimension == "entity");
+    // Of a scope for several persons no one reader can be named.
+    let person = person.map(|term| term.exact_value.as_deref().ok_or(KernelError::InvalidInput));
+    let (root, digest) = (project.root(), project.digest());
+    let (root, queue) = match person.transpose()? {
+        Some(person) => (marked_root(root, person), format!("{digest}:{person}")),
+        None => (root.to_owned(), digest.to_owned()),
     };
-    (root.to_string_lossy().into_owned(), queue.to_owned())
+    Ok((root.to_string_lossy().into_owned(), queue))
 }
 
 /// What the erase of the decisions `ids` will owe, without those whose text was overwritten.
@@ -139,91 +157,139 @@ fn owed_of(
     project: &ProjectBinding,
     ids: &BTreeSet<&str>,
 ) -> Result<Vec<OwedCut>, KernelError> {
-    let (mut owed, since_ms) = (Vec::new(), crate::now_ms());
+    let mut owed = Vec::new();
     for object_id in ids {
         let Some(texts) = stored_texts(envelope, object_id)? else {
             continue;
         };
         let scope_id = (envelope.object_state(object_id)?).and_then(|state| state.scope_id);
-        let (root, queue) = readers(project, scope_id.as_deref());
+        let (root, queue) = readers(envelope, project, scope_id.as_deref())?;
         owed.push(OwedCut {
             root,
             queue,
             record: (*object_id).to_owned(),
             texts: json!(texts).to_string(),
-            since_ms,
         });
     }
     Ok(owed)
 }
 
-/// Stores ahead of the commit that erases `object_id` what it will owe the sessions that were served the record: the texts
-/// of its revisions cut out of what is stored of them. Where an earlier run overwrote a text, what that run still owes
-/// stands. Answers what it stored.
-pub(super) fn owe_cuts(
-    store: &KernelStore,
-    waiting: &WaitingMessages,
-    project: &ProjectBinding,
-    object_id: &str,
-    deadline: Instant,
-) -> Result<Vec<OwedCut>, KernelError> {
-    let Some(memory) = &waiting.store else {
-        return Ok(Vec::new());
-    };
-    let read = store.preview(deadline, |preview| {
-        let record = Record::read(preview, &mut ScopeFilter::new(project), object_id)?;
-        let rows = [record.revisions, record.copies].concat();
-        owed_of(preview, project, &memories(&rows))
-    });
-    let owed = match read {
-        // The commit answers it.
-        Err(KernelError::NotFound) => return Ok(Vec::new()),
-        read => read?.1,
-    };
-    store_owed(memory, &owed, deadline)?;
-    Ok(owed)
-}
-
-fn store_owed(
-    memory: &MemoryStore,
-    owed: &[OwedCut],
-    deadline: Instant,
-) -> Result<(), KernelError> {
-    memory.owe_cuts(owed, deadline).map_err(|error| {
-        reportln!("daemon: an erase could not be begun in the Memory Store: {error}");
-        KernelError::Busy
-    })
-}
-
-/// The ids of those of `rows` that hold a memory's words. A row of the daemon's own domains, as a list of files, holds none.
+/// The ids of those of `rows` that hold a memory's words.
 fn memories(rows: &[ObjectRow]) -> BTreeSet<&str> {
-    let of_memories = rows
-        .iter()
-        .filter(|row| !super::is_daemon_record_domain(&row.domain_id));
-    of_memories.map(|row| &*row.object_id).collect()
-}
-
-/// [`owe_cuts`] for the decisions that the next batch of the project's delete takes. Answers the ids of them all.
-fn owe_batch(
-    store: &KernelStore,
-    waiting: &WaitingMessages,
-    project: &ProjectBinding,
-    deadline: Instant,
-) -> Result<Vec<String>, KernelError> {
-    let (_, (ids, owed)) = store.preview(deadline, |preview| {
-        let next = preview.next_remediated(project.scope())?;
-        let owed = owed_of(preview, project, &memories(&next))?;
-        Ok((ids_of(next), owed))
-    })?;
-    if let Some(memory) = &waiting.store {
-        // The request's commit stands, and the batch is left to a repeat.
-        store_owed(memory, &owed, deadline).map_err(|_| KernelError::Deadline)?;
-    }
-    Ok(ids)
+    let of_memories = |row: &&ObjectRow| !super::is_daemon_record_domain(&row.domain_id);
+    let rows = rows.iter().filter(of_memories);
+    rows.map(|row| &*row.object_id).collect()
 }
 
 fn ids_of(rows: Vec<ObjectRow>) -> Vec<String> {
     rows.into_iter().map(|row| row.object_id).collect()
+}
+
+/// What the erases of a daemon wait for each other by.
+#[derive(Default)]
+pub(crate) struct EraseGates {
+    /// From ahead of the read of what an erase will owe until its commit has ended. So nobody takes what another one stored
+    /// for a commit that is still to come, and nobody stores again what was paid.
+    begun: Mutex<()>,
+    /// While what is owed is paid.
+    paid: Mutex<()>,
+}
+
+/// An erase from ahead of its commit until that has ended, with what it will owe. No message of the queues is published
+/// meanwhile: one that holds the record's words would bring them back behind the commit.
+pub(super) struct Begun<'a> {
+    owed: Vec<OwedCut>,
+    gate: MutexGuard<'a, DeletedSessions>,
+    _begun: MutexGuard<'a, ()>,
+}
+
+impl<'a> Begun<'a> {
+    /// Stores ahead of the commit that erases `object_id` what it will owe the sessions that were served the record: the
+    /// texts of its revisions cut out of what is stored of them. Where an earlier run overwrote a text, what that run still
+    /// owes stands.
+    pub(super) fn new(
+        store: &KernelStore,
+        waiting: &'a WaitingMessages,
+        project: &ProjectBinding,
+        object_id: &str,
+        budget: &SharedBudget,
+    ) -> Result<Self, KernelError> {
+        let rows = |preview: &Envelope<'_>| {
+            match Record::read(preview, &mut ScopeFilter::new(project), object_id) {
+                // The commit answers it.
+                Err(KernelError::NotFound) => Ok(Vec::new()),
+                record => record.map(|it| [it.revisions, it.copies].concat()),
+            }
+        };
+        Self::of(store, waiting, project, budget, rows).map(|(begun, _)| begun)
+    }
+
+    /// The same for the `rows` that a commit will overwrite, with the ids of them all. A row of the daemon's own domains, as
+    /// a list of files, holds no memory's words.
+    fn of(
+        store: &KernelStore,
+        waiting: &'a WaitingMessages,
+        project: &ProjectBinding,
+        budget: &SharedBudget,
+        rows: impl FnOnce(&Envelope<'_>) -> Result<Vec<ObjectRow>, KernelError>,
+    ) -> Result<(Self, Vec<String>), KernelError> {
+        let memory = waiting.store.as_ref().ok_or(KernelError::Busy)?;
+        let is_over = || budget.is_exhausted();
+        let begun = hold(&waiting.erases.begun, &is_over).ok_or(KernelError::Deadline)?;
+        let (_, (owed, ids)) = store.preview(budget.deadline(), |preview| {
+            let rows = rows(preview)?;
+            Ok((owed_of(preview, project, &memories(&rows))?, ids_of(rows)))
+        })?;
+        memory.owe_cuts(&owed, budget.deadline()).map_err(|error| {
+            reportln!("daemon: an erase could not be begun in the Memory Store: {error}");
+            KernelError::Busy
+        })?;
+        let gate = waiting.hold_gate(&is_over).ok_or(KernelError::Deadline)?;
+        let begun = Self {
+            owed,
+            gate,
+            _begun: begun,
+        };
+        Ok((begun, ids))
+    }
+
+    /// The decisions whose texts are stored.
+    pub(super) fn ids(&self) -> BTreeSet<String> {
+        self.owed.iter().map(|owed| owed.record.clone()).collect()
+    }
+
+    /// Abandons the waiting messages that would bring the record back, behind the commit that `is_applied`, or takes back what
+    /// was stored ahead of one that failed.
+    pub(super) fn end(self, store: &KernelStore, waiting: &WaitingMessages, is_applied: bool) {
+        let Some(memory) = &waiting.store else {
+            return;
+        };
+        if is_applied {
+            for owed in &self.owed {
+                let until: Until = (Instant::now() + LOG_TRY, &|| false);
+                // What fails here is paid with the rest.
+                let _ =
+                    waiting.abandon_holders(memory, &self.gate, (&owed.queue, &owed.texts), until);
+            }
+            return;
+        }
+        let deadline = Instant::now() + READ_WAIT;
+        let stands = erased_of(store, self.owed).map(|(_, stands)| stands);
+        if stands.is_ok_and(|owed| {
+            !owed.is_empty() && memory.settle_cuts(&owed, false, deadline).is_ok()
+        }) {
+            let _ = memory.truncate_log(Some(Instant::now() + LOG_TRY));
+        }
+    }
+}
+
+/// Waits for `gate`, until `is_over` ends the wait.
+fn hold<'a, T>(gate: &'a Mutex<T>, is_over: &dyn Fn() -> bool) -> Option<MutexGuard<'a, T>> {
+    wait_write_gate(is_over, || match gate.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    })
 }
 
 /// Those of `owed` whose decision was overwritten, and the others.
@@ -235,7 +301,7 @@ fn erased_of(
         let (mut erased, mut others) = (Vec::new(), Vec::new());
         for owed in owed {
             let stands = preview.object_state(&owed.record)?.is_some();
-            let is_erased = stands && stored_texts(preview, &owed.record)?.is_none();
+            let is_erased = stands && stored_texts(preview, &owed.record) == Ok(None);
             if is_erased { &mut erased } else { &mut others }.push(owed);
         }
         Ok((erased, others))
@@ -293,7 +359,6 @@ impl Record {
         while let Some(id) = next.take() {
             let state = target(envelope, filter, &id)?;
             let revision = state.object;
-            record.scope_id.clone_from(&state.scope_id);
             // Every decision linked with this one but the revision before it.
             let mut linked = superseded_into(envelope, &id, None)?;
             let before = record.revisions.last().map(|row| &row.object_id);
@@ -344,15 +409,23 @@ impl Record {
 }
 
 /// Overwrites the text of the record `object_id` names in each revision and in each copy the daemon wrote of
-/// one, retires what is live of them, and returns the revision it retired. Each text goes ahead of its row's
+/// one, retires what is live of them, and returns the revision it retired. One that holds a text and is not among the
+/// decisions `owed` was written since [`Begun`] read them: nobody could look for its words, so nothing is changed. Each text goes ahead of its row's
 /// retirement, one row a statement, so that no statement's journal of old pages leaves memory.
 pub(super) fn erase(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     object_id: &str,
     operator_id: &str,
+    owed: &BTreeSet<String>,
 ) -> Result<Option<String>, KernelError> {
     let record = Record::read(envelope, filter, object_id)?;
+    for row in record.revisions.iter().chain(&record.copies) {
+        let is_owed = owed.contains(&row.object_id);
+        if !is_owed && stored_texts(envelope, &row.object_id)?.is_some() {
+            return Err(KernelError::Busy);
+        }
+    }
     let erased_at = crate::now_ms();
     for row in record.revisions.iter().chain(&record.copies) {
         let target = RemediationTarget::DecisionPayload {
@@ -388,7 +461,6 @@ pub(super) fn settle(
     });
     // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
     let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
-    let (root, _) = readers(project, record.scope_id.as_deref());
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
@@ -398,7 +470,7 @@ pub(super) fn settle(
     let behind = consumer_behind(store, commit_seq, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
-    let is_unsearched = waiting.cut_out(store, &root, &memories(&decisions), commit_seq, until);
+    let is_unsearched = waiting.cut_out(store, &memories(&decisions), until);
     let emptied = |within| waiting.empties_log(until.0.min(Instant::now() + within));
     let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
     Ok(erase_member(cause, is_unsearched, &record.joined))
@@ -524,14 +596,15 @@ fn await_consumer(
     Some(if is_first(&last) { last } else { first })
 }
 
-/// What is owed by the root and the queue that it is owed to, and what is owed of decisions that were not overwritten.
-type DueCuts = (BTreeMap<(String, String), Vec<OwedCut>>, Vec<OwedCut>);
+/// What is owed by the root and the queue that it is owed to.
+type DueCuts = BTreeMap<(String, String), Vec<OwedCut>>;
 
 /// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
 /// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
 #[derive(Clone, Default)]
 pub(crate) struct WaitingMessages {
     pub(crate) store: Option<Arc<MemoryStore>>,
+    pub(super) erases: Arc<EraseGates>,
     pub(super) gate: Arc<CommitGate>,
     pub(super) held: Arc<Mutex<crate::memory_capture::NativeCaptureState>>,
     pub(super) routes: Arc<Mutex<crate::RouteBindings>>,
@@ -550,11 +623,7 @@ impl WaitingMessages {
         &self,
         is_over: &dyn Fn() -> bool,
     ) -> Option<MutexGuard<'_, DeletedSessions>> {
-        wait_write_gate(is_over, || match self.gate.try_lock() {
-            Ok(guard) => Some(guard),
-            Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
-            Err(TryLockError::WouldBlock) => None,
-        })
+        hold(&self.gate, is_over)
     }
 
     /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds. Answers whether it
@@ -577,30 +646,26 @@ impl WaitingMessages {
     }
 
     /// Pays what erases owe the stored sessions: those of the decisions `ids`, or at a maintenance pass each that answered
-    /// `pending` or whose daemon ended behind its commit. Answers whether nothing is left of them.
+    /// `pending` or whose daemon ended behind its commit. Answers whether nothing is left of them. Of the texts that it reads
+    /// no log tells.
     pub(crate) fn pay_cuts(
         &self,
         kernel: &KernelStore,
         ids: Option<&BTreeSet<&str>>,
         until: Until,
     ) -> bool {
-        let Some(memory) = &self.store else {
-            return true;
+        let is_over = || until.1() || Instant::now() >= until.0;
+        let (Some(memory), Some(_paid)) = (&self.store, hold(&self.erases.paid, &is_over)) else {
+            return false;
         };
-        let unpaid = |error: Box<dyn std::error::Error>| {
+        let unpaid = |error: MemoryStoreError| {
             reportln!("daemon: an erase still owes the stored sessions its cut: {error}");
             false
         };
-        let (due, mut others) = match self.due_cuts(memory, kernel, ids, until) {
-            Ok(owed) => owed,
+        let (due, mut are_paid) = match self.due_cuts(memory, kernel, ids, until) {
+            Ok(due) => due,
             Err(error) => return unpaid(error),
         };
-        let mut are_paid = others.is_empty();
-        // Their erase was never committed, or a request is still at work on it.
-        others.retain(|owed| crate::now_ms() - owed.since_ms > NO_REQUEST_LASTS_MS);
-        if let Err(error) = memory.settle_cuts(&others, false, until.0) {
-            unpaid(error.into());
-        }
         for ((root, queue), owed) in due {
             let paid = self.pay_cut(memory, (&root, &queue), &owed, until);
             are_paid &= paid.unwrap_or_else(unpaid);
@@ -608,105 +673,96 @@ impl WaitingMessages {
         are_paid
     }
 
-    /// What is owed of the decisions `ids`, or of all: that of the overwritten ones by whom it was served to, since one search
-    /// of their sessions finds the texts of them all, and that of the others.
+    /// What is owed of the overwritten ones of the decisions `ids`, or of all, by whom it was served to, since one search of
+    /// their sessions finds the texts of them all. Forgets what was stored ahead of a commit that never came, where no erase
+    /// is between the two. Answers too whether nothing is owed of the others.
     fn due_cuts(
         &self,
         memory: &MemoryStore,
         kernel: &KernelStore,
         ids: Option<&BTreeSet<&str>>,
         until: Until,
-    ) -> Result<DueCuts, Box<dyn std::error::Error>> {
+    ) -> Result<(DueCuts, bool), MemoryStoreError> {
+        let begun = self.erases.begun.try_lock();
         let mut owed = memory.owed_cuts(until.0)?;
         owed.retain(|owed| ids.is_none_or(|ids| ids.contains(&*owed.record)));
-        let (erased, others) = erased_of(kernel, owed)?;
-        let mut due = BTreeMap::<_, Vec<_>>::new();
+        let (erased, others) = erased_of(kernel, owed).map_err(|_| StoreError::Deadline)?;
+        if !matches!(begun, Err(TryLockError::WouldBlock)) {
+            memory.settle_cuts(&others, false, until.0)?;
+        }
+        let mut due = DueCuts::new();
         for owed in erased {
             let readers = (owed.root.clone(), owed.queue.clone());
             due.entry(readers).or_default().push(owed);
         }
-        Ok((due, others))
+        Ok((due, others.is_empty()))
     }
 
-    /// Takes back what was stored ahead of a commit that failed, where the decisions' texts stand.
-    pub(super) fn take_back(&self, kernel: &KernelStore, owed: &[OwedCut]) {
-        let (Some(memory), false) = (&self.store, owed.is_empty()) else {
-            return;
-        };
-        let deadline = Instant::now() + LOG_TRY;
-        let others = erased_of(kernel, owed.to_vec()).map(|(_, others)| others);
-        if others.is_ok_and(|others| memory.settle_cuts(&others, false, deadline).is_ok()) {
-            let _ = memory.truncate_log(Some(deadline));
-        }
-    }
-
-    /// Pays what the erase of the decisions `ids` owes, and answers whether an earlier release erased one of them, of whose text
-    /// no session of `root` was searched. `None` where the cut is not made, and where nobody can tell.
-    fn cut_out(
-        &self,
-        kernel: &KernelStore,
-        root: &str,
-        ids: &BTreeSet<&str>,
-        commit_seq: i64,
-        until: Until,
-    ) -> Option<bool> {
+    /// Pays what the erase of the decisions `ids` owes, and answers whether an earlier release erased one of them, which
+    /// searched no session. `None` where the cut is not made, and where that cannot be told.
+    fn cut_out(&self, kernel: &KernelStore, ids: &BTreeSet<&str>, until: Until) -> Option<bool> {
         let is_cut = self.pay_cuts(kernel, Some(ids), until);
-        is_cut
-            .then(|| self.was_never_cut(kernel, root, ids, commit_seq))
-            .flatten()
+        is_cut.then(|| self.was_never_cut(ids)).flatten()
     }
 
     fn empties_log(&self, deadline: Instant) -> bool {
-        (self.store.as_ref()).is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
+        let memory = self.store.as_ref();
+        memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
     }
 
-    /// Whether a session of `root` can still keep a text of the decisions `ids`, of which an erase of an earlier release
-    /// overwrote one by the commit `commit_seq`. `None` where that cannot be read.
-    fn was_never_cut(
-        &self,
-        kernel: &KernelStore,
-        root: &str,
-        ids: &BTreeSet<&str>,
-        commit_seq: i64,
-    ) -> Option<bool> {
-        self.store.as_ref().map_or(Some(false), |memory| {
-            let erased_at = kernel.commit_recorded_at(commit_seq).ok().flatten();
-            let erased_at = erased_at.unwrap_or(i64::MAX);
-            let ids: Vec<_> = ids.iter().copied().collect();
-            let read = memory.was_never_cut(root, &ids, erased_at, Instant::now() + READ_WAIT);
-            read.ok()
-        })
+    /// Whether an earlier release erased one of the decisions `ids`, which searched no session. `None` where that cannot be
+    /// read.
+    fn was_never_cut(&self, ids: &BTreeSet<&str>) -> Option<bool> {
+        let (memory, ids) = (self.store.as_ref()?, Vec::from_iter(ids.iter().copied()));
+        memory.was_never_cut(&ids, Instant::now() + READ_WAIT).ok()
     }
 
     /// Cuts the texts of `owed` out of the stored state of the sessions of `root`, and abandons each message that waits in
-    /// `queue` and would bring a memory back.
+    /// `queue` and would bring a memory back, behind the last pass that can still write one.
     fn pay_cut(
         &self,
         memory: &MemoryStore,
         (root, queue): (&str, &str),
         owed: &[OwedCut],
         until: Until,
-    ) -> Result<bool, Box<dyn std::error::Error>> {
+    ) -> Result<bool, MemoryStoreError> {
         let texts = owed.iter().map(|owed| serde_json::from_str(&owed.texts));
-        let texts: Vec<Vec<String>> = texts.collect::<Result<_, _>>()?;
+        let texts = texts.collect::<Result<Vec<Vec<String>>, _>>();
+        let texts = texts.map_err(|_| MemoryStoreError::Serde("its texts".to_owned()))?;
         let texts = json!(texts.concat()).to_string();
-        // Under the gate no publication of such a message stands half done.
         let is_over = || until.1() || Instant::now() >= until.0;
+        if !memory.await_passes(root, until) {
+            return Ok(false);
+        }
         let Some(gate) = self.hold_gate(&is_over) else {
             return Ok(false);
         };
-        let erased = ErasedWords::new(&texts)?;
-        let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
-        routes.drop_held_of(queue, |text| erased.cut(text).is_some());
-        drop(routes);
-        let (act, now_ms) = (OperatorAct::Erase { texts: &texts }, crate::now_ms());
-        memory.abandon_captures_of_project(queue, act, now_ms, until.0, until.1)?;
+        self.abandon_holders(memory, &gate, (queue, &texts), until)?;
         drop(gate);
         let is_cut = memory.cut_sessions(root, &texts, until)?;
         if is_cut {
             memory.settle_cuts(owed, true, until.0)?;
         }
         Ok(is_cut)
+    }
+
+    /// Abandons each message that waits in `queue`, or is held for it, and holds one of the `texts`. Under the gate no
+    /// publication of such a message stands half done.
+    fn abandon_holders(
+        &self,
+        memory: &MemoryStore,
+        _gate: &MutexGuard<'_, DeletedSessions>,
+        (queue, texts): (&str, &str),
+        until: Until,
+    ) -> Result<(), MemoryStoreError> {
+        let erased = ErasedWords::new(texts);
+        let erased = erased.map_err(|_| MemoryStoreError::Serde("its texts".to_owned()))?;
+        let routes = self.routes.lock().unwrap_or_else(PoisonError::into_inner);
+        routes.drop_held_of(queue, |text| erased.cut(text).is_some());
+        drop(routes);
+        let (act, now_ms) = (OperatorAct::Erase { texts }, crate::now_ms());
+        memory.abandon_captures_of_project(queue, act, now_ms, until.0, until.1)?;
+        Ok(())
     }
 
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it
@@ -731,9 +787,9 @@ fn batch_key(project: &ProjectBinding, batch: &str) -> String {
     format!("{}:erase_batch:{batch}", project.digest())
 }
 
-/// Takes one batch of the project's decisions in a commit of its own, behind what it will owe the sessions. Answers `false`
-/// where none was left to take; that commit is rolled back, since a later one would be what the claim consumer has to pass.
-/// So is one that finds other decisions than those whose texts are owed: the next batch takes them.
+/// Takes one batch of the project's decisions in a commit of its own, behind what it will owe the sessions ([`Begun`]).
+/// Answers `false` where none was left to take; that commit is rolled back, since a later one would be what the claim
+/// consumer has to pass. So is one that finds other decisions than those whose texts are owed: the next batch takes them.
 fn take_batch(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -742,7 +798,10 @@ fn take_batch(
     budget: &SharedBudget,
 ) -> Result<bool, KernelError> {
     let tip = store.snapshot_tip_within_budget(budget.eval())?;
-    let next = owe_batch(store, waiting, project, budget.deadline())?;
+    let next = |preview: &Envelope<'_>| preview.next_remediated(project.scope());
+    // The request's commit stands, and the batch is left to a repeat.
+    let begun = Begun::of(store, waiting, project, budget, next);
+    let (begun, next) = begun.map_err(|_| KernelError::Deadline)?;
     let operation_key = batch_key(project, &format!("{commit_seq}@{tip}"));
     let intent = CommitIntent {
         producer: PRODUCER.to_owned(),
@@ -755,7 +814,8 @@ fn take_batch(
     let stopped = || budget.is_exhausted();
     let taken =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
-            moved = ids_of(envelope.next_remediated(project.scope())?) != next;
+            let found = ids_of(envelope.next_remediated(project.scope())?);
+            moved = next != found;
             if moved {
                 return Err(KernelError::NotFound);
             }
@@ -767,6 +827,7 @@ fn take_batch(
             overwrote = true;
             Ok(String::new())
         });
+    begun.end(store, waiting, taken.is_ok());
     if none_left || moved {
         return Ok(moved);
     }
@@ -830,8 +891,7 @@ pub(super) fn erase_project(
     };
     let behind = consumer_behind(store, ended, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
-    let (root, _) = readers(project, None);
-    let is_unsearched = waiting.cut_out(store, &root, &memories(&decisions), ended, until);
+    let is_unsearched = waiting.cut_out(store, &memories(&decisions), until);
     // The cut writes into the log again.
     let emptied =
         |within| log_is_truncated && waiting.empties_log(until.0.min(Instant::now() + within));
@@ -1363,8 +1423,7 @@ mod tests {
             let waiting = WaitingMessages {
                 store: store.cloned(),
                 gate: Arc::clone(&gate),
-                held: Arc::default(),
-                routes: Arc::default(),
+                ..WaitingMessages::default()
             };
             let by = ("operator", 2);
             let home = Some(dir.path());
@@ -1560,12 +1619,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
         let project = ProjectBinding::new(dir.path());
-        let waiting = WaitingMessages {
-            store: None,
-            gate: Arc::default(),
-            held: Arc::default(),
-            routes: Arc::default(),
-        };
+        let waiting = WaitingMessages::default();
         let other = ProjectBinding::new(&dir.path().join("kernel"));
         std::thread::scope(|scope| {
             let holder = scope.spawn(|| {
@@ -1590,8 +1644,9 @@ mod tests {
             ["own", "person's", "elsewhere"]
         );
     }
-    /// Where no Memory Store is open, nothing is asked of its log, and an erase whose other checks hold is `done`. It rejects
-    /// a store that is absent read as a log that was not emptied.
+    /// Where no Memory Store is open, nothing is asked of its log, and nobody can search its sessions: an erase is refused ahead
+    /// of its commit, and one that stands is `pending` for the cut. It rejects a store that is absent read as a log that was not
+    /// emptied, and as sessions that hold nothing.
     #[test]
     fn an_erase_with_no_memory_store_open_asks_nothing_of_its_log() {
         let dir = tempfile::tempdir().unwrap();
@@ -1605,25 +1660,23 @@ mod tests {
         });
         noted.unwrap();
         let erased = kernel.commit(intent("erase"), |envelope| {
-            erase(
-                envelope,
-                &mut ScopeFilter::new(&project),
-                "note",
-                "operator",
-            )?;
+            let owed = BTreeSet::from(["note".to_owned()]);
+            let filter = &mut ScopeFilter::new(&project);
+            erase(envelope, filter, "note", "operator", &owed)?;
             Ok(String::new())
         });
-        let waiting = WaitingMessages {
-            store: None,
-            gate: Arc::default(),
-            held: Arc::default(),
-            routes: Arc::default(),
-        };
+        let waiting = WaitingMessages::default();
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
         let (record, home) = (("note", erased.unwrap().commit_seq), Some(dir.path()));
         let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
-        assert_eq!(settled, Ok(json!({"state": "done", "joined": []})));
+        let pending = json!({"state": "pending", "cause": "session_history", "joined": []});
+        assert_eq!(settled, Ok(pending));
+        // A new one is refused ahead of its commit.
+        let idle = CancelSignal::observing(CancellationToken::new());
+        let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
+        let begun = Begun::new(&kernel, &waiting, &project, "note", budget.shared());
+        assert_eq!(begun.err(), Some(KernelError::Busy));
     }
 
     /// A batch that stands can answer an error, here as the record of the answered commits refuses its write. The delete
@@ -1643,12 +1696,7 @@ mod tests {
         let soon = Instant::now() + Duration::from_secs(20);
         assert_eq!(kernel.checkpoint_truncate(soon), Ok(true));
         assert!(!kernel.owes_log_truncation());
-        let waiting = WaitingMessages {
-            store: None,
-            gate: Arc::default(),
-            held: Arc::default(),
-            routes: Arc::default(),
-        };
+        let waiting = WaitingMessages::default();
         let idle = CancelSignal::observing(CancellationToken::new());
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
         kernel.fail_commit_record_writes_for_test(true);
@@ -1659,29 +1707,39 @@ mod tests {
         assert!(kernel.owes_log_truncation());
     }
 
-    /// The maintenance pays what an erase left owed, and nothing for an erase whose commit never came: what was stored ahead of
-    /// it is kept while a request can be at work on it and forgotten behind that, and the session keeps its words. Rejects a
-    /// cut for a memory that stands, and one that is owed for ever.
-    #[test]
-    fn the_maintenance_pays_for_what_was_erased_alone() {
-        let dir = tempfile::tempdir().unwrap();
-        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
-        let memory = Arc::new(MemoryStore::open_for_test(dir.path(), "erase"));
-        let project = ProjectBinding::new(dir.path());
-        let said = "The staging deploy port is 4321.";
+    /// A Kernel store with the memory `note`, which says `said`, and a Memory Store with a session `open` of the project whose
+    /// stored block says it too.
+    fn noted_and_served(
+        dir: &Path,
+        said: &str,
+    ) -> (
+        KernelStore,
+        Arc<MemoryStore>,
+        ProjectBinding,
+        WaitingMessages,
+    ) {
+        let kernel = KernelStore::open(dir.join("kernel")).unwrap();
+        let memory = Arc::new(MemoryStore::open_for_test(dir, "erase"));
+        let project = ProjectBinding::new(dir);
         let noted = kernel.commit(intent("note"), |envelope| {
             ensure_domain(envelope, "memory")?;
-            let scope = ensure_route_scope(envelope, dir.path())?.1;
+            let scope = ensure_route_scope(envelope, dir)?.1;
             envelope.insert_decision(memory_decision_spec("note", &scope, "DECISION", said))?;
             Ok(String::new())
         });
         noted.unwrap();
         let mut core = cache_stability::CoreState::empty();
-        core.boundary_id = said.to_owned();
+        core.frozen_units.push(cache_stability::FrozenUnit {
+            key: "m0".to_owned(),
+            kind: "m0".to_owned(),
+            frozen_payload: format!("They say: {said}"),
+            durability_class: cache_stability::DurabilityClass::Lineage,
+            reset_rule: String::new(),
+        });
         memory
             .commit("open", None, &core, &Default::default())
             .unwrap();
-        let root = project.root().display();
+        let root = project.root().display().to_string().replace('\'', "''");
         let root = format!(
             "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('open','{root}',1)"
         );
@@ -1690,115 +1748,142 @@ mod tests {
             store: Some(Arc::clone(&memory)),
             ..WaitingMessages::default()
         };
+        (kernel, memory, project, waiting)
+    }
+
+    fn budget() -> RequestBudget {
+        let idle = CancelSignal::observing(CancellationToken::new());
+        RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap()
+    }
+
+    fn erase_note(
+        kernel: &KernelStore,
+        project: &ProjectBinding,
+        key: &str,
+        owed: &BTreeSet<String>,
+    ) -> Result<i64, KernelError> {
+        let erased = kernel.commit(intent(key), |envelope| {
+            let filter = &mut ScopeFilter::new(project);
+            erase(envelope, filter, "note", "operator", owed)?;
+            Ok(String::new())
+        });
+        erased.map(|receipt| receipt.commit_seq)
+    }
+
+    /// The maintenance pays what an erase left owed, and nothing for an erase whose commit never came: what was stored ahead of
+    /// it is left while an erase is between the two and forgotten behind that, and the session keeps its words. Rejects a cut
+    /// for a memory that stands, one that is owed for ever, and a maintenance that takes what a commit still needs.
+    #[test]
+    fn the_maintenance_pays_for_what_was_erased_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let said = "The staging deploy port is 4321.";
+        let (kernel, memory, project, waiting) = noted_and_served(dir.path(), said);
         let until = || Instant::now() + READ_WAIT;
-        let owe = || owe_cuts(&kernel, &waiting, &project, "note", until()).unwrap();
+        let budget = budget();
+        let begin = || Begun::new(&kernel, &waiting, &project, "note", budget.shared()).unwrap();
         let pay = || waiting.pay_cuts(&kernel, None, (until(), &|| false));
         let owed = || memory.owed_cuts(until()).unwrap();
         let says = || {
-            memory
-                .load("open")
-                .unwrap()
-                .core
-                .boundary_id
-                .contains("4321")
+            let core = memory.load("open").unwrap().core;
+            core.frozen_units[0].frozen_payload.contains("4321")
         };
-        let stored = owe();
+        let begun = begin();
+        let stored = begun.owed.clone();
         assert_eq!((pay(), says(), owed()), (false, true, stored.clone()));
-        let since_ms = crate::now_ms() - NO_REQUEST_LASTS_MS - 1_000;
-        let long_ago = stored.into_iter().map(|owed| OwedCut { since_ms, ..owed });
-        let long_ago: Vec<_> = long_ago.collect();
-        memory.owe_cuts(&long_ago, until()).unwrap();
-        pay();
+        // A commit that failed takes it back at once, and one whose daemon ended leaves it to the maintenance.
+        begun.end(&kernel, &waiting, false);
         assert_eq!((says(), owed()), (true, vec![]));
-        // A commit that failed takes it back at once.
-        waiting.take_back(&kernel, &owe());
-        assert_eq!((says(), owed()), (true, vec![]));
+        memory.owe_cuts(&stored, until()).unwrap();
+        assert_eq!((pay(), says(), owed()), (false, true, vec![]));
 
-        let stored = owe();
-        let erased = kernel.commit(intent("erase"), |envelope| {
-            let filter = &mut ScopeFilter::new(&project);
-            erase(envelope, filter, "note", "operator")?;
-            Ok(String::new())
-        });
+        let begun = begin();
+        let erased = erase_note(&kernel, &project, "erase", &begun.ids());
         erased.unwrap();
         // One that stands behind an error takes nothing back.
-        waiting.take_back(&kernel, &stored);
+        begun.end(&kernel, &waiting, false);
         assert_eq!(owed(), stored);
         assert_eq!((pay(), says(), owed()), (true, false, vec![]));
     }
 
+    /// A revision whose texts are not stored is overwritten by no erase: the commit changes nothing of the record. Rejects an
+    /// erase that goes by what it read ahead of its commit.
+    #[test]
+    fn an_erase_overwrites_no_text_that_it_will_not_look_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let (kernel, _memory, project, _waiting) = noted_and_served(dir.path(), "noted");
+        let refused = erase_note(&kernel, &project, "erase", &BTreeSet::new());
+        assert_eq!(refused, Err(KernelError::Busy));
+        let (_, texts) = kernel
+            .preview(Instant::now() + READ_WAIT, |preview| {
+                stored_texts(preview, "note")
+            })
+            .unwrap();
+        assert!(texts.unwrap().contains(&"noted".to_owned()));
+    }
+
     /// Of an erase that an earlier release made nothing was owed and no session was searched. The repeat is `done` as it was
-    /// there, and says so while a session stands that began by then, and no more once that is deleted. Where the sessions cannot
-    /// be read it is `pending`. Rejects an answer that says nothing of the earlier session, one that says it for ever, one that
-    /// is `pending` beside it, and a `done` over sessions that nobody could ask for.
+    /// there, and says so. Where that cannot be read it is `pending`. Rejects an answer that says nothing of it, and a `done`
+    /// where nobody could ask.
     #[test]
     fn a_repeat_behind_an_earlier_releases_erase_says_that_no_session_was_searched() {
         let dir = tempfile::tempdir().unwrap();
-        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
-        let memory = Arc::new(MemoryStore::open_for_test(dir.path(), "erase"));
-        let project = ProjectBinding::new(dir.path());
-        let noted = kernel.commit(intent("note"), |envelope| {
-            ensure_domain(envelope, "memory")?;
-            let scope = ensure_route_scope(envelope, dir.path())?.1;
-            envelope.insert_decision(memory_decision_spec("note", &scope, "DECISION", "noted"))?;
-            Ok(String::new())
-        });
-        noted.unwrap();
-        let erased = kernel.commit(intent("erase"), |envelope| {
-            let filter = &mut ScopeFilter::new(&project);
-            erase(envelope, filter, "note", "operator")?;
-            Ok(String::new())
-        });
-        let erased = erased.unwrap().commit_seq;
-        let erased_at = kernel.commit_recorded_at(erased).unwrap().unwrap();
-        let begin = |session: &str, at: i64| {
-            let core = cache_stability::CoreState::empty();
-            memory
-                .commit(session, None, &core, &Default::default())
-                .unwrap();
-            let root = project.root().display();
-            for row in [
-                format!(
-                    "transform_session_roots(session_id,project_root,observed_at) VALUES ('{session}','{root}',1)"
-                ),
-                format!(
-                    "tags(session_id,tag_number,block_id,kind,created_at_ms) VALUES ('{session}',1,'m1#0','message',{at})"
-                ),
-            ] {
-                memory
-                    .execute_tag_sql_for_test(&format!("INSERT INTO {row}"))
-                    .unwrap();
-            }
-        };
-        let waiting = WaitingMessages {
-            store: Some(Arc::clone(&memory)),
-            ..WaitingMessages::default()
-        };
+        let (kernel, memory, project, waiting) = noted_and_served(dir.path(), "noted");
+        let owed = BTreeSet::from(["note".to_owned()]);
+        let erased = erase_note(&kernel, &project, "erase", &owed).unwrap();
+        let budget = budget();
         let asked = || {
-            let idle = CancelSignal::observing(CancellationToken::new());
-            let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
-            owe_cuts(
-                &kernel,
-                &waiting,
-                &project,
-                "note",
-                Instant::now() + READ_WAIT,
-            )
-            .unwrap();
             let (record, home) = (("note", erased), Some(dir.path()));
-            let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
-            settled.unwrap()
+            settle(&kernel, &project, record, &waiting, home, budget.shared()).unwrap()
         };
-        let done = json!({"state": "done", "joined": []});
         let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
-        begin("later", erased_at + 1);
-        assert_eq!(asked(), done);
-        begin("earlier", erased_at);
         assert_eq!(asked(), unsearched);
-        memory.delete_session("earlier", "/project").unwrap();
-        assert_eq!(asked(), done);
-        let unreadable = "ALTER TABLE transform_session_roots RENAME TO gone";
+        let unreadable = "ALTER TABLE facade_mutation_ledger RENAME TO gone";
         memory.execute_tag_sql_for_test(unreadable).unwrap();
         assert_eq!(asked()["cause"], "session_history");
+    }
+
+    /// What is looked for of a decision: the words of a captured message and the line ahead of them, that line never alone;
+    /// each text of another rationale that is a JSON object, and the whole; beside a literal marker the rationale; and a text
+    /// that the scanner of today masks as a session was shown it, too. Rejects a rationale that is read as a captured
+    /// message's because it is an object, and a live decision that is taken for an erased one.
+    #[test]
+    fn each_text_of_a_decision_is_looked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let (kernel, ..) = noted_and_served(dir.path(), "noted");
+        let texts = |summary: &str, rationale: &str| {
+            let db = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+            let payload = json!({"summary": summary, "rationale": rationale}).to_string();
+            db.execute(
+                "UPDATE decisions SET decision_payload=?1",
+                [payload.as_bytes()],
+            )
+            .unwrap();
+            let read = kernel.preview(Instant::now() + READ_WAIT, |preview| {
+                stored_texts(preview, "note")
+            });
+            read.unwrap().1
+        };
+        let captured =
+            json!({"source": "memory_capture", "lead": "House rules:", "quote": "Use tabs."});
+        let captured = captured.to_string();
+        assert_eq!(
+            texts("Tabs it is.", &captured).unwrap(),
+            ["House rules: […] Use tabs.", "Use tabs.", "Tabs it is."]
+        );
+        let other = r#"{"instruction":"Keep the relay offline"}"#;
+        assert_eq!(
+            texts("Deployment", other).unwrap(),
+            ["Keep the relay offline", other, "Deployment"]
+        );
+        let marker = OPERATOR_REDACTION_PLACEHOLDER;
+        assert_eq!(texts(marker, "Use tabs.").unwrap(), ["Use tabs."]);
+        assert_eq!(texts(marker, ""), None);
+        let secret = "password=hunter2-correct-horse";
+        let of_secret = texts(secret, "").unwrap();
+        assert!(of_secret.contains(&secret.to_owned()));
+        assert!(
+            of_secret.iter().any(|text| text.contains("<REDACTED:")),
+            "{of_secret:?}"
+        );
     }
 }

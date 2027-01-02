@@ -19,6 +19,7 @@ thiserror = { workspace = true }
 sha2 = { workspace = true }
 getrandom = { workspace = true }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+unicode-normalization = "0.1.25"
 
 [features]
 # Public seed helpers for sibling crates' tests (the daemon composes over this

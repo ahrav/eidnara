@@ -2619,6 +2619,54 @@ async fn an_archive_recalls_no_pass_under_way_and_refuses_its_failed_command() {
     assert_eq!(rows().await, 2, "the rule and the failed command");
 }
 
+/// The daemon keeps the window of a session's last pass for a wrap-up. Behind an erase that window is read no more, since it
+/// holds the words, and the summarizer is sent none of them. The control is the same with no erase. Rejects a fold of what
+/// came ahead of the erase.
+#[tokio::test]
+async fn a_wrapup_behind_an_erase_reads_no_window_of_before() {
+    const RULE: &str = "The staging deploy port is 4321zq.";
+    for erased in [false, true] {
+        let (handler, producer, store, _dir, project) = session_over(Some(WHOLE)).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        seed_memories(&kernel, &project, &[("mem-b", RULE)]);
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.eidnara_folds = Some(true);
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let root = memory_store::canonical_root(&project).display().to_string();
+        let served = format!(
+            "INSERT OR IGNORE INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses','{root}',1)"
+        );
+        store.execute_tag_sql_for_test(&served).unwrap();
+        let mut messages = wrapup_messages(80, 800);
+        messages[2] = wire_with_role("m3", 3, "user", &format!("Remember: {RULE} Go on."));
+        cache_wrapup_messages(&handler, messages);
+        if erased {
+            let erase = json!({"op": "erase_decision", "object_id": "mem-b", "operator_id": "me"});
+            let erase = kernel_route_fixtures::commit_request(
+                &project,
+                "ses",
+                "erase",
+                vec![erase],
+                vec![],
+            );
+            let answer = tool_body(handler.dispatch_value(test_route(7), erase).await);
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        let wrapup = json!({"method": "session.wrapup", "session_id": "ses"});
+        let answer = tool_body(handler.dispatch_value(test_route(7), wrapup).await);
+        let prompts = producer.prompts.lock().unwrap().concat();
+        assert_eq!(
+            prompts.contains("Remember: The staging"),
+            !erased,
+            "{answer}"
+        );
+        assert!(!erased || !prompts.contains("4321zq"), "{answer}");
+    }
+}
+
 /// A harness holds a message that said what an operator erased, and sends it again at each turn. The fold behind the erase
 /// takes it: the summarizer is given the marker in its place and in that of a tool's result that said it too, and the other
 /// messages whole. The control is the same fold with no erase, which is given the words of both. Rejects a fold that reads

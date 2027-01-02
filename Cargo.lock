@@ -2849,6 +2849,7 @@ dependencies = [
  "storage",
  "tempfile",
  "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]

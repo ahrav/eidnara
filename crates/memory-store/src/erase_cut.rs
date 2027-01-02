@@ -1,67 +1,80 @@
 //! The cut of an erased memory's texts out of what the store keeps of its project's sessions, open or ended.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use rusqlite::{OptionalExtension, functions::Context, params, types::ValueRef};
+use serde_json::{Value, json};
 use storage::GuardedConn;
 
 use crate::erased_words::{ERASED, ErasedWords};
 use crate::memory_reviewer_jobs::close_reserved_jobs_of_identity_tx;
-use crate::{MemoryStore, MemoryStoreError, ModuleMeta, current_time_ms, refuse_serde};
+use crate::{
+    Claim, HistorySummarizerDurableState, MemoryStore, MemoryStoreError, current_time_ms,
+    decompress_bytes, next_row_version, refuse_serde,
+};
 
-/// The columns of a session's rows that can hold words of what was said, by their table. A text of `tags` goes whole
-/// instead, for [`ERASED`], and so do the rows of [`PACKED_TEXTS`]. A note and the answer that told of it are the user's own and stay.
-pub(crate) const SESSION_TEXTS: [(&str, &[&str]); 12] = [
-    ("cache_state", &["core_state", "meta"]),
+/// The columns of a session's rows that can hold words of what was said, by their table: those of a text, and those of a
+/// JSON text. [`cut_session`] treats `cache_state`, `tags`, `primer_candidates`, the claims and the packed rows by rules of
+/// their own. A note and the answer that told of it are the user's own and stay.
+pub(crate) const SESSION_TEXTS: [(&str, &[&str], &[&str]); 9] = [
     (
         "history_segments",
-        &["title", "content", "p1", "p2", "p3", "p4", "claims"],
+        &[
+            "title",
+            "content",
+            "p2",
+            "p3",
+            "p4",
+            "start_date",
+            "end_date",
+            "episode_type",
+        ],
+        &[],
     ),
-    ("history_segment_events", &["fields_json"]),
-    ("covered_system_messages", &["content"]),
-    ("primer_candidates", &["question", "normalized_question"]),
-    ("user_memory_candidates", &["content"]),
+    ("history_segment_events", &["kind"], &["fields_json"]),
+    ("covered_system_messages", &["content"], &[]),
+    ("user_memory_candidates", &["content"], &[]),
     (
         "history_summarizer_side_channel_outbox",
-        &["payload_json", "last_error"],
+        &["last_error"],
+        &["payload_json"],
     ),
-    ("user_hints", &["hint_text"]),
-    ("channel1_appends", &["reminder_text"]),
-    ("temporal_marks", &["marker_text"]),
-    ("wrapup_commands", &["summary"]),
-    (
-        "pass_trace",
-        &[
-            "last_reject_error",
-            "first_divergence",
-            "last_divergence",
-            "scheduler_history",
-            "scheduler_interesting_history",
-        ],
-    ),
+    ("user_hints", &["hint_text"], &[]),
+    ("channel1_appends", &["reminder_text"], &[]),
+    ("temporal_marks", &["marker_text"], &[]),
+    ("wrapup_commands", &["summary"], &[]),
 ];
 
-/// The tables whose rows hold such words packed: a summary that waits for its session, which the next firing makes anew,
-/// and what an earlier release kept beside its summaries, which nothing reads.
-pub(crate) const PACKED_TEXTS: [&str; 2] = [
-    "history_summarizer_pending_publications",
-    "chunk_transcripts",
-];
+/// The columns of `pass_trace`, as [`SESSION_TEXTS`] has them.
+const TRACE: (&str, &[&str], &[&str]) = (
+    "pass_trace",
+    &["last_reject_error"],
+    &[
+        "first_divergence",
+        "last_divergence",
+        "scheduler_history",
+        "scheduler_interesting_history",
+    ],
+);
 
-/// The tool under which the ledger of answered commands keeps what an erase still owes. No tool of the daemon has this name.
-const OWED_TOOL: &str = "erase_cut";
+/// The tool under which the ledger of answered commands keeps what an erase still owes. No tool of the daemon has this name,
+/// and what ends the rows of a session's commands leaves these.
+pub(crate) const OWED_TOOL: &str = "erase_cut";
 
 /// The deadline of the waits behind an erase's commit, and whether to end between two of their steps.
 pub type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 
 /// Longer than any pass works: a plugin waits five seconds for one.
 const PASSES_END_WITHIN: Duration = Duration::from_secs(10);
+/// Between two sessions, for a caller that waits for the store's one connection.
+const TURN: Duration = Duration::from_millis(3);
 
 /// What the erase of one decision owes, stored from ahead of its commit until it is done: the commit overwrites the one
 /// other copy of the texts, and a daemon that ends behind it finds here what to look for. Its row stays behind that without a
-/// text.
+/// text, and tells it from an erase of a release that searched no session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwedCut {
     /// The root of the sessions that were served the memory, or its [`crate::marked_root`] for the one person it is kept for.
@@ -72,55 +85,60 @@ pub struct OwedCut {
     pub record: String,
     /// Its texts as a JSON array.
     pub texts: String,
-    pub since_ms: i64,
 }
 
-/// The passes that can still write what they read of the memories: those that began behind the last cut, and ahead of it.
+/// The work that can still write what it read of the memories of its project: a pass, and what a pass left for behind it.
 #[derive(Debug, Default)]
-pub(crate) struct Passes {
-    newest: Arc<()>,
-    older: Vec<Weak<()>>,
-}
+pub(crate) struct Passes(Vec<Weak<str>>);
 
 impl MemoryStore {
-    /// Called ahead of a pass's read of the memories. The pass holds the answer until its last write.
-    pub fn begin_pass(&self) -> Arc<()> {
-        Arc::clone(&self.passes().newest)
+    /// Called ahead of a pass's read of the memories of the project at `root`. The pass holds the answer until its last write.
+    pub fn begin_pass(&self, root: &Path) -> Arc<str> {
+        let pass: Arc<str> = root.to_string_lossy().into();
+        let mut passes = self.passes();
+        passes.0.retain(|pass| pass.strong_count() > 0);
+        passes.0.push(Arc::downgrade(&pass));
+        pass
     }
 
     fn passes(&self) -> MutexGuard<'_, Passes> {
         self.passes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Waits until each pass that began ahead of this call has ended. Answers `false` where `until` ends the wait.
-    fn await_passes(&self, (deadline, stopped): Until<'_>) -> bool {
+    /// Waits until each pass over the project of `root` that began ahead of this call has ended. Answers `false` where `until`
+    /// ends the wait.
+    pub fn await_passes(&self, root: &str, (deadline, stopped): Until<'_>) -> bool {
         let deadline = deadline.min(Instant::now() + PASSES_END_WITHIN);
-        let mut passes = self.passes();
-        let newest = std::mem::take(&mut passes.newest);
-        passes.older.push(Arc::downgrade(&newest));
-        drop((newest, passes));
+        let root = of_person(root).0;
+        let is_of_project = |pass: &&Weak<str>| pass.upgrade().is_some_and(|at| *at == *root);
+        let mut ahead: Vec<_> = self
+            .passes()
+            .0
+            .iter()
+            .filter(is_of_project)
+            .cloned()
+            .collect();
         loop {
-            let mut passes = self.passes();
-            passes.older.retain(|pass| pass.strong_count() > 0);
-            let have_ended = passes.older.is_empty();
-            drop(passes);
-            if have_ended || stopped() || Instant::now() >= deadline {
-                return have_ended;
+            ahead.retain(|pass| pass.strong_count() > 0);
+            if ahead.is_empty() || stopped() || Instant::now() >= deadline {
+                return ahead.is_empty();
             }
             std::thread::sleep(Duration::from_millis(5));
         }
     }
 
+    /// Stores what the erase of some decisions will owe, in one write ahead of its commit.
     pub fn owe_cuts(&self, owed: &[OwedCut], deadline: Instant) -> Result<(), MemoryStoreError> {
         let owe = "INSERT OR REPLACE INTO facade_mutation_ledger VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+        let now_ms = current_time_ms();
         self.write_owed(owed, deadline, |tx, owed| {
             let (root, queue, record) = (&owed.root, &owed.queue, &owed.record);
-            let row = params![root, OWED_TOOL, queue, record, owed.texts, owed.since_ms];
+            let row = params![root, OWED_TOOL, queue, record, owed.texts, now_ms];
             tx.execute_cached(owe, row)
         })
     }
 
-    /// One write for the rows of them all, and none for no row.
+    /// One write for the rows of them all, and none for no row. A row that a write leaves as it was fails it.
     fn write_owed(
         &self,
         owed: &[OwedCut],
@@ -131,32 +149,39 @@ impl MemoryStore {
             return Ok(());
         }
         let written = self.inner.with_conn_fenced_within(deadline, |tx| {
-            owed.iter().try_for_each(|owed| write(tx, owed).map(drop))
+            owed.iter().try_for_each(|owed| one_row(write(tx, owed)?))
         });
         Ok(written?)
     }
 
     /// What is owed, the oldest first.
     pub fn owed_cuts(&self, deadline: Instant) -> Result<Vec<OwedCut>, MemoryStoreError> {
-        let owed = "SELECT identity_scope, action, command_id, response_json, created_at_ms
+        let owed = "SELECT identity_scope, action, command_id, response_json
                       FROM facade_mutation_ledger WHERE tool = ?1 AND response_json <> '[]'
                      ORDER BY created_at_ms, command_id";
         let owed = self.inner.with_conn_within(deadline, |conn| {
             let mut owed = conn.prepare_cached(owed)?;
             let owed = owed.query_map([OWED_TOOL], |row| {
-                let (root, queue, record) = (row.get(0)?, row.get(1)?, row.get(2)?);
-                let (texts, since_ms) = (row.get(3)?, row.get(4)?);
                 Ok(OwedCut {
-                    root,
-                    queue,
-                    record,
-                    texts,
-                    since_ms,
+                    root: row.get(0)?,
+                    queue: row.get(1)?,
+                    record: row.get(2)?,
+                    texts: row.get(3)?,
                 })
             })?;
             owed.collect()
         })?;
         Ok(owed)
+    }
+
+    /// Whether an erase still owes the capture queue `queue` a search.
+    pub fn owes_cut_to(&self, queue: &str) -> Result<bool, MemoryStoreError> {
+        let owes = "SELECT EXISTS(SELECT 1 FROM facade_mutation_ledger WHERE tool = ?1 AND response_json <> '[]'
+                       AND (action = ?2 OR substr(?2, 1, length(action) + 1) = action || ':'))";
+        let owes = self
+            .inner
+            .with_conn(|conn| conn.query_row_cached(owes, [OWED_TOOL, queue], |row| row.get(0)))?;
+        Ok(owes)
     }
 
     /// Takes the texts of `owed` from the store: once they are `cut`, or with the whole row where its erase was never committed.
@@ -173,142 +198,257 @@ impl MemoryStore {
         let settle = format!(
             "{settle} WHERE identity_scope = ?1 AND tool = ?2 AND action = ?3 AND command_id = ?4"
         );
-        let settled = self.write_owed(owed, deadline, |tx, owed| {
+        self.write_owed(owed, deadline, |tx, owed| {
             let row = params![owed.root, OWED_TOOL, owed.queue, owed.record];
+            self.mark_text_cleared();
             tx.execute_cached(&settle, row)
-        });
-        self.mark_text_cleared();
-        settled
+        })
     }
 
-    /// Whether an earlier release erased one of the decisions `records`, which owed nothing, and a session of `root` stands that
-    /// began by then. What it keeps of them cannot be looked for: the text is gone. A session without a dated message counts as
-    /// one.
+    /// Whether the erase of one of the decisions `records` owed nothing: an earlier release made it, and searched no session.
     pub fn was_never_cut(
         &self,
-        root: &str,
         records: &[&str],
-        erased_at_ms: i64,
         deadline: Instant,
     ) -> Result<bool, MemoryStoreError> {
         let never = "SELECT EXISTS(SELECT 1 FROM json_each(?2) AS erased WHERE NOT EXISTS(
-                       SELECT 1 FROM facade_mutation_ledger WHERE tool = ?1 AND command_id = erased.value))
-               AND EXISTS(SELECT 1 FROM transform_session_roots AS served WHERE project_root = ?3 AND ?4 >= COALESCE(
-                       (SELECT MIN(created_at_ms) FROM tags WHERE tags.session_id = served.session_id), 0))";
-        let records = serde_json::json!(records).to_string();
-        let row = params![OWED_TOOL, records, root, erased_at_ms];
+                       SELECT 1 FROM facade_mutation_ledger WHERE tool = ?1 AND command_id = erased.value))";
+        let row = params![OWED_TOOL, serde_json::json!(records).to_string()];
         let never = (self.inner).with_conn_within(deadline, |conn| {
             conn.query_row(never, row, |row| row.get(0))
         })?;
         Ok(never)
     }
 
-    /// Cuts the `texts`, a JSON array, out of what is stored of each session of `root`. A pass that began ahead of this call can hold
-    /// a text that it read ahead of the erase, so the cut waits for those. It ends each session's run of the summarizer, whose
-    /// prompt can hold one. Answers `false` where a pass works on, or `until` ended the wait or the cut between two sessions.
+    /// The reader that `root` stands for. An earlier release stored the root as a route spelled it, so each name that leads
+    /// there by now is one of the project's. They are resolved without the store's connection, since a file system can wait.
+    fn reader_of(&self, root: &str, deadline: Instant) -> Result<Reader, MemoryStoreError> {
+        let (root, person) = of_person(root);
+        let names = "SELECT DISTINCT project_root FROM transform_session_roots WHERE instr(project_root, char(0)) = 0";
+        let names = self.inner.with_conn_within(deadline, |conn| {
+            let mut names = conn.prepare_cached(names)?;
+            let names = names.query_map([], |row| row.get(0))?;
+            names.collect::<rusqlite::Result<Vec<String>>>()
+        })?;
+        let leads_there =
+            |name: &String| name == root || *crate::canonical_root(name) == *Path::new(root);
+        let names = Vec::from_iter(names.into_iter().filter(leads_there));
+        Ok([serde_json::json!(names).to_string(), person.to_owned()])
+    }
+
+    /// Cuts the `texts`, a JSON array, out of what is stored of each session of `root`, and ends what was begun of it with an
+    /// older state: a run of the summarizer, and a window that the daemon holds. Answers `false` where `until` ended the work
+    /// between two sessions. A session that fails keeps the others from nothing, and the call from its end.
     pub fn cut_sessions(
         &self,
         root: &str,
         texts: &str,
         until: Until<'_>,
     ) -> Result<bool, MemoryStoreError> {
-        if !self.await_passes(until) {
-            return Ok(false);
-        }
-        let sessions = || {
-            let sessions = "SELECT session_id FROM transform_session_roots WHERE project_root = ?1";
-            self.inner.with_conn_within(until.0, |conn| {
-                let mut sessions = conn.prepare_cached(sessions)?;
-                let sessions = sessions.query_map([root], |row| row.get::<_, String>(0))?;
-                sessions.collect::<Result<BTreeSet<_>, _>>()
-            })
-        };
-        let (mut cut, mut left) = (BTreeSet::new(), sessions()?);
-        while let Some(session) = left.pop_first() {
-            if until.1() {
-                return Ok(false);
+        let erased = ErasedWords::new(texts).map_err(|_| unreadable("an erase's texts"))?;
+        loop {
+            // A session that begins meanwhile, or is handed the history of another, can have it from one that was not cut yet.
+            let marks = self.first_marks();
+            let reader = self.reader_of(root, until.0)?;
+            let sessions = self.inner.with_conn_within(until.0, |conn| {
+                let mut sessions = conn.prepare_cached(&format!("SELECT session_id {SESSIONS}"))?;
+                let sessions = sessions.query_map([&reader[0], &reader[1]], |row| row.get(0))?;
+                sessions.collect::<rusqlite::Result<Vec<String>>>()
+            })?;
+            let mut failed = None;
+            for session in sessions {
+                if until.1() || Instant::now() >= until.0 {
+                    return Ok(false);
+                }
+                let cut = (self.inner).with_conn_fenced_within(until.0, |tx| {
+                    self.mark_text_cleared();
+                    cut_session(tx, &session, &reader, texts, &erased)
+                });
+                failed = cut.err().or(failed);
+                std::thread::sleep(TURN);
             }
-            let was_cut = (self.inner)
-                .with_conn_fenced_within(until.0, |tx| cut_session(tx, &session, texts));
-            self.mark_text_cleared();
-            was_cut?;
-            cut.insert(session);
-            // A session that began meanwhile can have its history from one that was not cut yet.
-            if left.is_empty() {
-                left = &sessions()? - &cut;
+            match failed {
+                Some(failed) => return Err(failed.into()),
+                None if self.first_marks() == marks => return Ok(true),
+                None => {}
             }
         }
-        Ok(true)
     }
 }
 
-/// Cuts the `texts` out of what is stored of one session, in one write. The state's next version has a write refused that
-/// was made of the one before.
-fn cut_session(tx: &GuardedConn<'_>, session: &str, texts: &str) -> rusqlite::Result<()> {
-    let mut cut = end_run(tx, session)?;
-    for (table, columns) in SESSION_TEXTS {
-        for column in columns {
-            let found = format!("erased_cut(?2, {column})");
+impl MemoryStore {
+    /// Those of a session's `blocks` whose stored text an erase took. What is made of a later request that sends them again is
+    /// not to have their words.
+    pub fn erased_blocks(
+        &self,
+        session: &str,
+        blocks: &[&str],
+    ) -> Result<BTreeSet<String>, MemoryStoreError> {
+        let blocks = json!(blocks).to_string();
+        Ok(self.inner.with_conn(|conn| {
+            // The length spares the read of each other text.
+            let erased = "SELECT block_id FROM tags WHERE session_id = ?1 AND block_id IN (SELECT value FROM json_each(?2))
+                             AND length(source_bytes) = length(?3) AND source_bytes = ?3";
+            let mut erased = conn.prepare_cached(erased)?;
+            let of = params![session, blocks, ERASED.as_bytes()];
+            let erased = erased.query_map(of, |row| row.get(0))?;
+            erased.collect()
+        })?)
+    }
+}
+
+/// Whose sessions are cut: a JSON array of the names that the store has for the project's root, and the person or nothing.
+type Reader = [String; 2];
+
+/// The root of a project and, for a [`crate::marked_root`], the person. Of a root alone the person is empty.
+fn of_person(root: &str) -> (&str, &str) {
+    root.split_once(crate::MARK).unwrap_or((root, ""))
+}
+
+/// The sessions of a [`Reader`]: each one of the project `?1` or, for the person `?2`, those that hold that person's mark, and
+/// those without a mark whose first block was made for that person, as an earlier release and a handed-on history leave them.
+const SESSIONS: &str = "FROM (SELECT DISTINCT session_id FROM transform_session_roots AS named
+      WHERE project_root IN (SELECT value FROM json_each(?1)) AND (?2 = ''
+         OR EXISTS(SELECT 1 FROM transform_session_roots AS own WHERE own.session_id = named.session_id
+                      AND own.project_root IN (SELECT value || char(0) || ?2 FROM json_each(?1)))
+         OR EXISTS(SELECT 1 FROM cache_state AS state WHERE state.session_id = named.session_id AND json_valid(meta)
+                      AND meta ->> '$.project_memory_reader' = ?2)))";
+
+fn unreadable(what: &str) -> MemoryStoreError {
+    MemoryStoreError::Serde(format!("{what} could not be read"))
+}
+
+fn one_row(changed: usize) -> rusqlite::Result<()> {
+    (changed == 1)
+        .then_some(())
+        .ok_or(rusqlite::Error::StatementChangedRows(changed))
+}
+
+/// Cuts the `texts`, which `erased` looks for, out of what is stored of one session, in one write. A session that is the
+/// reader's no more, as one that was deleted and begun by another, is left.
+fn cut_session(
+    tx: &GuardedConn<'_>,
+    session: &str,
+    [names, person]: &Reader,
+    texts: &str,
+    erased: &ErasedWords,
+) -> rusqlite::Result<()> {
+    let is_theirs = format!("SELECT EXISTS(SELECT 1 {SESSIONS} WHERE session_id = ?3)");
+    let of = params![names, person, session];
+    let is_theirs = tx.query_row(&is_theirs, of, |row| row.get::<_, bool>(0));
+    if !is_theirs? {
+        return Ok(());
+    }
+    cut_state(tx, session, erased)?;
+    cut_claims(tx, session, erased)?;
+    for (table, plain, json) in SESSION_TEXTS.into_iter().chain([TRACE]) {
+        let columns = plain.iter().map(|column| (column, "erased_cut"));
+        for (column, cut) in columns.chain(json.iter().map(|column| (column, "erased_cut_json"))) {
+            let found = format!("{cut}(?2, {column})");
+            // An archive is told from a summary by that word.
             let update = format!(
-                "UPDATE {table} SET {column} = {found} WHERE session_id = ?1 AND {found} IS NOT NULL"
+                "UPDATE {table} SET {column} = {found} WHERE session_id = ?1 AND {found} IS NOT NULL
+                    AND ('{column}' <> 'episode_type' OR {column} <> 'archive')"
             );
-            cut += tx.execute_cached(&update, params![session, texts])?;
+            tx.execute_cached(&update, params![session, texts])?;
         }
     }
-    // The harness holds the message and sends it again, and the mark tells which one it was: [`erased_blocks`].
-    let tags = "UPDATE tags SET source_bytes = ?3
-                 WHERE session_id = ?1 AND erased_cut(?2, source_bytes) IS NOT NULL";
-    cut += tx.execute_cached(tags, params![session, texts, ERASED.as_bytes()])?;
-    if cut > 0 {
-        let next = "UPDATE cache_state SET row_version = row_version + 1 WHERE session_id = ?1";
-        tx.execute_cached(next, [session])?;
+    // The harness holds the message and sends it again, and the mark tells which one it was: [`MemoryStore::erased_blocks`].
+    let tags = "UPDATE tags SET source_bytes = ?3 WHERE session_id = ?1 AND erased_cut(?2, source_bytes) IS NOT NULL";
+    tx.execute_cached(tags, params![session, texts, ERASED.as_bytes()])?;
+    for take in [
+        // The normalized question is made of the other, and the two are compared.
+        "DELETE FROM primer_candidates WHERE session_id = ?1
+            AND (erased_cut(?2, question) IS NOT NULL OR erased_cut(?2, normalized_question) IS NOT NULL)",
+        // What an earlier release kept beside its summaries. Nothing reads it.
+        "DELETE FROM chunk_transcripts WHERE session_id = ?1 AND erased_cut_packed(?2, transcript_deflate) IS NOT NULL",
+    ] {
+        tx.execute_cached(take, params![session, texts])?;
     }
     Ok(())
 }
 
-/// The ids of the session's blocks whose text an erase took out of `tags`. What is made of a later request that sends them
-/// again is not to have their words.
-pub(crate) fn erased_blocks(
-    conn: &GuardedConn<'_>,
-    session: &str,
-) -> rusqlite::Result<BTreeSet<String>> {
-    // The length spares the read of each other text.
-    let erased = "SELECT block_id FROM tags
-                   WHERE session_id = ?1 AND length(source_bytes) = length(?2) AND source_bytes = ?2";
-    let mut erased = conn.prepare_cached(erased)?;
-    let erased = erased.query_map(params![session, ERASED.as_bytes()], |row| row.get(0))?;
-    erased.collect()
-}
-
-/// Ends the summarizer's run of a session, as a reset of its history does, and takes its [`PACKED_TEXTS`].
-fn end_run(tx: &GuardedConn<'_>, session: &str) -> rusqlite::Result<usize> {
-    let mut ended = 0;
-    for table in PACKED_TEXTS {
-        let take = format!("DELETE FROM {table} WHERE session_id = ?1");
-        ended += tx.execute_cached(&take, [session])?;
-    }
-    let at_work = "SELECT meta FROM cache_state WHERE session_id = ?1 AND json_valid(meta)
-                      AND meta ->> '$.history_summarizer.state' <> 'idle'";
-    let mut at_work = tx.prepare_cached(at_work)?;
-    let at_work = at_work.query_row([session], |row| row.get(0));
-    let Some(meta): Option<String> = at_work.optional()? else {
-        return Ok(ended);
+/// Cuts the session's state, and moves its version and its epoch, also where nothing is found: what was made of the state
+/// ahead of the erase can hold the words, and each of its writes is refused by one of the two. The run of the summarizer that
+/// stands in it ends as at a reset of the history, with the summary that waits for it.
+fn cut_state(tx: &GuardedConn<'_>, session: &str, erased: &ErasedWords) -> rusqlite::Result<()> {
+    let waiting = "DELETE FROM history_summarizer_pending_publications WHERE session_id = ?1";
+    tx.execute_cached(waiting, [session])?;
+    let state = "SELECT core_state, meta, row_version FROM cache_state WHERE session_id = ?1";
+    let state = tx.query_row(state, [session], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    });
+    let Some((core, meta, version)): Option<(String, String, i64)> = state.optional()? else {
+        return Ok(());
     };
-    let refused = |error: serde_json::Error| refuse_serde(error.to_string());
-    let mut meta: ModuleMeta = serde_json::from_str(&meta).map_err(refused)?;
-    let run = &meta.history_summarizer;
-    if let Some(reservation) = &run.memory_reviewer_reservation {
-        close_reserved_jobs_of_identity_tx(tx, &reservation.causal_identity, current_time_ms())?;
+    // The error of a reader can quote what it read.
+    let refused = || refuse_serde("a session's state could not be read".to_owned());
+    let mut meta: Value = serde_json::from_str(&meta).map_err(|_| refused())?;
+    let epoch = meta["revert_epoch"].as_u64().unwrap_or(0).checked_add(1);
+    if !meta["history_summarizer"].is_null() {
+        let run = meta["history_summarizer"].take();
+        let run: HistorySummarizerDurableState =
+            serde_json::from_value(run).map_err(|_| refused())?;
+        if let Some(reservation) = &run.memory_reviewer_reservation {
+            close_reserved_jobs_of_identity_tx(
+                tx,
+                &reservation.causal_identity,
+                current_time_ms(),
+            )?;
+        }
+        let ended = serde_json::to_value(run.cleared_of_in_flight_firing());
+        meta["history_summarizer"] = ended.map_err(|_| refused())?;
     }
-    meta.history_summarizer = run.cleared_of_in_flight_firing();
-    let meta = serde_json::to_string(&meta).map_err(refused)?;
-    let end = "UPDATE cache_state SET meta = ?2 WHERE session_id = ?1";
-    Ok(ended + tx.execute_cached(end, params![session, meta])?)
+    meta["revert_epoch"] = epoch.ok_or_else(refused)?.into();
+    erased.cut_value(&mut meta);
+    let core = erased.cut_json(&core).unwrap_or(core);
+    let next = i64::try_from(next_row_version(version)?).map_err(|_| refused())?;
+    let write =
+        "UPDATE cache_state SET core_state = ?2, meta = ?3, row_version = ?4 WHERE session_id = ?1";
+    one_row(tx.execute_cached(write, params![session, core, meta.to_string(), next])?)
 }
 
-/// `erased_cut(texts, cell)`: [`ErasedWords::cut`] of a cell for the JSON array `texts`, whose matcher is kept until another
-/// comes. NULL where nothing is found.
-pub(crate) fn erased_cut() -> impl Fn(&Context<'_>) -> rusqlite::Result<Option<String>> {
+/// Cuts each summary's first part and the claims that were lifted from it. An anchor is a span of that part, so one that the
+/// part has no more goes, and so does a claim whose key held a text: two keys that one marker stands for would end each other.
+fn cut_claims(tx: &GuardedConn<'_>, session: &str, erased: &ErasedWords) -> rusqlite::Result<()> {
+    let rows = "SELECT sequence, p1, claims FROM history_segments WHERE session_id = ?1";
+    let mut rows = tx.prepare_cached(rows)?;
+    let rows = rows.query_map([session], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let rows: Vec<(i64, Option<String>, String)> = rows.collect::<Result<_, _>>()?;
+    for (sequence, p1, stored) in rows {
+        let cut = p1.as_deref().and_then(|p1| erased.cut(p1));
+        let is_found = cut.is_some() || erased.cut(&stored).is_some();
+        if !is_found {
+            continue;
+        }
+        let p1 = cut.or(p1);
+        let of = |text: &str| erased.cut(text);
+        let mut claims: Vec<Claim> = serde_json::from_str(&stored).unwrap_or_default();
+        claims.retain(|claim| of(&claim.key).is_none());
+        for claim in &mut claims {
+            claim.value = of(&claim.value).unwrap_or_else(|| claim.value.clone());
+            let part = p1.as_deref().unwrap_or_default().trim();
+            (claim.anchor).take_if(|anchor| of(anchor).is_some() || !part.contains(&**anchor));
+        }
+        let claims = serde_json::to_string(&claims)
+            .map_err(|_| refuse_serde("a claim could not be written".to_owned()))?;
+        let write = "UPDATE history_segments SET p1 = ?3, claims = ?4 WHERE session_id = ?1 AND sequence = ?2";
+        one_row(tx.execute_cached(write, params![session, sequence, p1, claims])?)?;
+    }
+    Ok(())
+}
+
+/// How the cell of an SQL function of the cut is stored.
+#[derive(Clone, Copy)]
+pub(crate) enum Cell {
+    Plain,
+    Json,
+    Packed,
+}
+
+/// `erased_cut(texts, cell)` and its siblings: the cell cut for the JSON array `texts`, whose matcher is kept until another
+/// comes, and NULL where nothing is found. A packed cell that does not unpack is found.
+pub(crate) fn erased_cut(kind: Cell) -> impl Fn(&Context<'_>) -> rusqlite::Result<Option<String>> {
     let last = Mutex::new(None::<(String, ErasedWords)>);
     move |context| {
         let (ValueRef::Text(cell) | ValueRef::Blob(cell)) = context.get_raw(1) else {
@@ -317,19 +457,51 @@ pub(crate) fn erased_cut() -> impl Fn(&Context<'_>) -> rusqlite::Result<Option<S
         let texts = context.get_raw(0).as_str()?;
         let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
         if last.as_ref().is_none_or(|(of, _)| of != texts) {
-            let erased =
-                ErasedWords::new(texts).map_err(|error| refuse_serde(error.to_string()))?;
+            let erased = ErasedWords::new(texts)
+                .map_err(|_| refuse_serde("an erase's texts could not be read".to_owned()))?;
             *last = Some((texts.to_owned(), erased));
         }
-        let erased = last.as_ref().map(|(_, erased)| erased);
-        Ok(erased.and_then(|erased| erased.cut(&String::from_utf8_lossy(cell))))
+        let Some((_, erased)) = last.as_ref() else {
+            return Ok(None);
+        };
+        Ok(match kind {
+            Cell::Plain => erased.cut(&String::from_utf8_lossy(cell)),
+            Cell::Json => erased.cut_json(&String::from_utf8_lossy(cell)),
+            Cell::Packed => match decompress_bytes(cell) {
+                Ok(text) => erased.cut(&String::from_utf8_lossy(&text)),
+                Err(_) => Some(String::new()),
+            },
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::erased_words::ERASED;
     use crate::row_ends::{FamilyRows, RowHolds};
+    use crate::{ModuleMeta, compress_bytes};
+    use std::collections::BTreeSet;
+
+    /// What the cut treats by a rule of its own.
+    const BY_THEMSELVES: [&str; 9] = [
+        "cache_state.core_state",
+        "cache_state.meta",
+        "history_segments.p1",
+        "history_segments.claims",
+        "primer_candidates.question",
+        "primer_candidates.normalized_question",
+        "tags.source_bytes",
+        "history_summarizer_pending_publications.payload_deflate",
+        "chunk_transcripts.transcript_deflate",
+    ];
+
+    fn searched() -> impl Iterator<Item = (&'static str, &'static str)> {
+        let tables = SESSION_TEXTS.into_iter().chain([TRACE]);
+        tables.flat_map(|(table, plain, json)| {
+            plain.iter().chain(json).map(move |column| (table, *column))
+        })
+    }
 
     const SAID: &str = "The staging deploy port is 4321.";
     const KEPT: &str = "The harbor light is green.";
@@ -344,7 +516,6 @@ mod tests {
             queue: "project".to_owned(),
             record: "mem_1".to_owned(),
             texts: texts(),
-            since_ms: 1,
         }
     }
 
@@ -364,16 +535,17 @@ mod tests {
         run.unwrap();
     }
 
-    /// A session under `/project` with a row in each table of [`SESSION_TEXTS`], [`PACKED_TEXTS`] and `tags`, whose columns
-    /// of words say `words`.
+    /// A session under `/project` with a row in each table that the cut goes over, whose columns of words say `words`.
     fn lay(store: &MemoryStore, session: &str, words: &str) {
         let json = serde_json::json!({"units": [{"text": format!("They say: {words}")}]});
+        let packed = compress_bytes(words.as_bytes()).unwrap();
+        let packed: String = packed.iter().map(|byte| format!("{byte:02x}")).collect();
         run(store, &format!(
             "INSERT INTO cache_state VALUES ('{session}',5,'{json}','{json}',1);
              INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{session}','/project',1);
-             INSERT INTO history_segments(session_id,sequence,start_message,end_message,title,content,p1,p2,p3,p4,claims)
-               VALUES ('{session}',1,1,2,'{words}','{words}','{words}','{words}','{words}','{words}','{json}');
-             INSERT INTO history_segment_events(session_id,kind,fields_json) VALUES ('{session}','event','{json}');
+             INSERT INTO history_segments(session_id,sequence,start_message,end_message,title,content,p1,p2,p3,p4,start_date,end_date,episode_type)
+               VALUES ('{session}',1,1,2,'{words}','{words}','{words}','{words}','{words}','{words}','{words}','{words}','{words}');
+             INSERT INTO history_segment_events(session_id,kind,fields_json) VALUES ('{session}','{words}','{json}');
              INSERT INTO covered_system_messages VALUES ('{session}',1,'{words}',NULL);
              INSERT INTO primer_candidates(project_path,session_id,question,normalized_question)
                VALUES ('/project','{session}','{words}','{words}');
@@ -390,16 +562,18 @@ mod tests {
                VALUES ('{session}',1,'b1','message',7,CAST('{words}' AS BLOB));
              INSERT INTO history_summarizer_pending_publications VALUES ('{session}',1,X'00',1);
              INSERT INTO chunk_transcripts(session_id,history_segment_seq,start_ordinal,end_ordinal,created_at_ms,transcript_deflate)
-               VALUES ('{session}',1,1,2,1,X'00');"
+               VALUES ('{session}',1,1,2,1,X'{packed}');"
         ));
     }
 
     /// Each cell of `session` in the tables that hold words, by its table and column.
     fn cells(store: &MemoryStore, session: &str) -> Vec<(String, Option<String>)> {
-        let texts = SESSION_TEXTS
-            .iter()
-            .flat_map(|(table, columns)| columns.iter().map(move |column| (*table, *column)));
-        let texts = texts.chain([("tags", "source_bytes"), ("cache_state", "row_version")]);
+        let by_themselves = BY_THEMSELVES.map(|column| column.split_once('.').unwrap());
+        let by_themselves = by_themselves
+            .into_iter()
+            .filter(|(table, _)| ["history_segments", "tags"].contains(table));
+        let state = ["core_state", "meta", "row_version"].map(|column| ("cache_state", column));
+        let texts = searched().chain(by_themselves).chain(state);
         let read = store.with_conn_for_test(|conn| {
             let read = |(table, column)| {
                 let sql = format!("SELECT CAST({column} AS TEXT) FROM {table} WHERE session_id=?1");
@@ -412,8 +586,9 @@ mod tests {
     }
 
     /// Every column of words loses the erased ones and keeps those around them, a tagged text goes whole with its count left,
-    /// the packed rows go, and the state has a new version. A session that holds other words keeps every byte of its columns,
-    /// and so does one of another project. Rejects a column left out of the cut, and a cut of the JSON's bytes.
+    /// a packed row goes with its words, and the state has a new version and a new epoch. A session that holds other words keeps
+    /// every byte of its columns, and one of another project all. Rejects a column left out of the cut, a cut of the JSON's
+    /// bytes, and a state that an older write still fits.
     #[test]
     fn each_column_of_words_is_cut() {
         let dir = tempfile::tempdir().unwrap();
@@ -437,6 +612,10 @@ mod tests {
             let expected = match &*column {
                 "tags.source_bytes" => ERASED,
                 "cache_state.row_version" => "6",
+                "cache_state.meta" => {
+                    r#"{"revert_epoch":1,"units":[{"text":"They say: [redacted:operator]."}]}"#
+                }
+                "history_segments.claims" => "[]",
                 "pass_trace.scheduler_history" | "pass_trace.scheduler_interesting_history" => {
                     &format!("[{json}]")
                 }
@@ -446,18 +625,21 @@ mod tests {
             assert_eq!(cell, expected, "{column}");
         }
         assert_eq!(cells(&store, "elsewhere"), elsewhere);
-        // Its packed rows went, so its version moved; its words did not.
-        assert_eq!(
-            cells(&store, "kept")[..kept.len() - 1],
-            kept[..kept.len() - 1]
-        );
+        // Its version and its epoch moved; its words did not.
+        let words = kept.len() - 2;
+        assert_eq!(cells(&store, "kept")[..words], kept[..words]);
         let left = |table: &str| {
-            let sql = format!("SELECT group_concat(session_id) FROM {table}");
+            let sql = format!(
+                "SELECT group_concat(session_id) FROM (SELECT session_id FROM {table} ORDER BY 1)"
+            );
             store
                 .with_conn_for_test(|conn| conn.query_row(&sql, [], |row| row.get::<_, String>(0)))
                 .unwrap()
         };
-        assert_eq!(PACKED_TEXTS.map(left), ["elsewhere", "elsewhere"]);
+        assert_eq!(left("history_summarizer_pending_publications"), "elsewhere");
+        for table in ["chunk_transcripts", "primer_candidates"] {
+            assert_eq!(left(table), "elsewhere,kept", "{table}");
+        }
         let count = "SELECT token_count FROM tags WHERE session_id='said'";
         let count =
             store.with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get::<_, i64>(0)));
@@ -468,17 +650,13 @@ mod tests {
     /// named here or in the cut. Rejects a new column or a new table of words that the cut passes by.
     #[test]
     fn no_column_of_a_sessions_words_is_passed_by() {
-        // Ids, kinds, places, dates and counts. The notes are the user's own, and the queue's texts go by their own step.
+        // Ids, kinds, places and counts. The notes are the user's own, and the queue's texts go by their own step.
         let named = [
             "cache_state.session_id",
             "history_segments.session_id",
             "history_segments.start_message_id",
             "history_segments.end_message_id",
-            "history_segments.episode_type",
-            "history_segments.start_date",
-            "history_segments.end_date",
             "history_segment_events.session_id",
-            "history_segment_events.kind",
             "history_segment_events.harness",
             "covered_system_messages.session_id",
             "primer_candidates.project_path",
@@ -499,10 +677,11 @@ mod tests {
             "wrapup_commands.command_id",
             "wrapup_commands.disposition",
             "pass_trace.session_id",
+            "history_summarizer_pending_publications.session_id",
+            "chunk_transcripts.session_id",
             "tags.session_id",
             "tags.block_id",
             "tags.kind",
-            "tags.source_bytes",
         ];
         let whole = ["notes", "memory_capture_jobs"];
         let dir = tempfile::tempdir().unwrap();
@@ -528,19 +707,13 @@ mod tests {
                     .collect::<Result<Vec<_>, _>>()
             });
             let texts = texts.unwrap();
-            if texts.iter().any(|name| name == "session_id")
-                && !whole.contains(&table)
-                && !PACKED_TEXTS.contains(&table)
-            {
+            if texts.iter().any(|name| name == "session_id") && !whole.contains(&table) {
                 columns.extend(texts.into_iter().map(|name| format!("{table}.{name}")));
             }
         }
-        let cut = SESSION_TEXTS.iter().flat_map(|(table, columns)| {
-            columns
-                .iter()
-                .map(move |column| format!("{table}.{column}"))
-        });
-        let known: BTreeSet<String> = cut.chain(named.map(str::to_owned)).collect();
+        let cut = searched().map(|(table, column)| format!("{table}.{column}"));
+        let others = named.into_iter().chain(BY_THEMSELVES).map(str::to_owned);
+        let known: BTreeSet<String> = cut.chain(others).collect();
         assert_eq!(columns, known);
     }
 
@@ -575,7 +748,8 @@ mod tests {
     }
 
     /// The search goes over the sessions once more until no new one stands: here one that is made of an uncut one while the cut
-    /// runs. One that is stopped answers that it is not done. Rejects one look at the list of sessions.
+    /// runs, and one that was cut already and is handed the history of another. One that is stopped answers that it is not
+    /// done. Rejects one look at the list of sessions, and one that passes by what it has cut.
     #[test]
     fn a_session_that_begins_during_the_cut_is_cut_too() {
         let dir = tempfile::tempdir().unwrap();
@@ -597,10 +771,12 @@ mod tests {
         let is_over = || {
             if !begun.replace(true) {
                 lay(&store, "later", SAID);
+                store
+                    .first_marks
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
             false
         };
-        // The wait for the passes asks first, so a pass has to stand for the question to come behind the list.
         assert!(
             store
                 .cut_sessions("/project", &texts(), (later(), &is_over))
@@ -615,32 +791,163 @@ mod tests {
         }
     }
 
-    /// Of the passes, those that began ahead of the cut are waited for, also by a later cut, and one that began behind it is
-    /// not. Rejects a cut that waits for none, one that waits for all, and one that forgets a pass that it gave up on.
+    /// Of the passes over a project, those that began ahead of the call are waited for, also by a later call, and one that
+    /// begins while it waits is not, nor one of another project. Rejects a wait for none, one for all, and one that forgets a
+    /// pass that it gave up on.
     #[test]
     fn the_cut_waits_for_the_passes_ahead_of_it() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
-        let soon = || Instant::now() + Duration::from_millis(50);
-        let ahead = store.begin_pass();
+        let waits = |root: &str| {
+            let soon = Instant::now() + Duration::from_millis(50);
+            !store.await_passes(root, (soon, NEVER))
+        };
+        let [project, other] = ["/project", "/other"].map(Path::new);
+        let _elsewhere = store.begin_pass(other);
+        assert!(!waits("/project"));
+        let ahead = store.begin_pass(project);
+        assert!(waits("/project") && waits("/project\0person"));
+        let ahead = std::cell::RefCell::new(Some(ahead));
+        let behind = std::cell::RefCell::new(None);
+        let ends = || {
+            behind.replace(Some(store.begin_pass(project)));
+            ahead.take();
+            false
+        };
+        assert!(store.await_passes("/project", (later(), &ends)));
+        assert!(behind.borrow().is_some() && waits("/project"));
+    }
+
+    /// The state's names stay what its reader knows, though an erased text is one of them, and its texts are cut. A session
+    /// that another person began under the id since the list was read is left as it is, and one of an earlier release, with no
+    /// mark, goes by the person that its first block was made for. Rejects a cut of every string of the state, one that goes
+    /// by the id alone, and one that asks for the mark alone.
+    #[test]
+    fn a_state_still_loads_behind_the_cut_and_goes_by_its_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
+        let unit = |text: &str| cache_stability::FrozenUnit {
+            key: "idle".to_owned(),
+            kind: "idle".to_owned(),
+            frozen_payload: text.to_owned(),
+            durability_class: cache_stability::DurabilityClass::Lineage,
+            reset_rule: String::new(),
+        };
+        let mut core = cache_stability::CoreState::empty();
+        core.frozen_units.push(unit("They are idle. Idle."));
+        for (session, reader) in [
+            ("hers", Some("alice")),
+            ("his", Some("bob")),
+            ("nobodys", None),
+        ] {
+            let meta = ModuleMeta {
+                project_memory_reader: reader.map(str::to_owned),
+                ..ModuleMeta::default()
+            };
+            store.commit(session, None, &core, &meta).unwrap();
+            run(
+                &store,
+                &format!(
+                    "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{session}','/project',1)"
+                ),
+            );
+        }
+        let idle = serde_json::json!(["idle"]).to_string();
         assert!(
-            !store
-                .cut_sessions("/project", &texts(), (soon(), NEVER))
+            store
+                .cut_sessions("/project\0alice", &idle, (later(), NEVER))
                 .unwrap()
         );
-        let _behind = store.begin_pass();
-        assert!(
-            !store
-                .cut_sessions("/project", &texts(), (soon(), NEVER))
-                .unwrap(),
-            "the first one still works"
+        let payload = |session: &str| {
+            let core = store.load(session).unwrap().core;
+            (
+                core.frozen_units[0].key.clone(),
+                core.frozen_units[0].frozen_payload.clone(),
+            )
+        };
+        let cut = format!("They are idle. {ERASED}.");
+        assert_eq!(payload("hers"), ("idle".to_owned(), cut));
+        assert_eq!(payload("his").1, "They are idle. Idle.");
+        assert_eq!(payload("nobodys").1, "They are idle. Idle.");
+        let erased = ErasedWords::new(&idle).unwrap();
+        let hers = [r#"["/project"]"#, "alice"].map(str::to_owned);
+        let stale = store
+            .inner
+            .with_conn_fenced(|tx| cut_session(tx, "his", &hers, &idle, &erased));
+        stale.unwrap();
+        assert_eq!(payload("his").1, "They are idle. Idle.");
+    }
+
+    /// A session that an earlier release stored under another name of the project's directory is cut too, and one under a name
+    /// that leads elsewhere is not. Rejects a search by the bytes of the name.
+    #[test]
+    fn a_session_under_another_name_of_the_root_is_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
+        let root = crate::canonical_root(dir.path());
+        for name in ["project", "other"] {
+            std::fs::create_dir(root.join(name)).unwrap();
+            std::os::unix::fs::symlink(root.join(name), root.join(format!("to-{name}"))).unwrap();
+            lay(&store, name, SAID);
+            let named = root.join(format!("to-{name}"));
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    let name_it =
+                        "UPDATE transform_session_roots SET project_root=?1 WHERE session_id=?2";
+                    tx.execute(name_it, [named.to_str().unwrap(), name])
+                })
+                .unwrap();
+        }
+        let project = root.join("project");
+        let cut = store.cut_sessions(project.to_str().unwrap(), &texts(), (later(), NEVER));
+        assert!(cut.unwrap());
+        let holds = |session: &str| format!("{:?}", cells(&store, session)).contains("4321");
+        assert!(!holds("project") && holds("other"));
+    }
+
+    /// A claim keeps an anchor only while the summary's part holds it, and one whose key is an erased text goes. Rejects a cut
+    /// of the two columns apart.
+    #[test]
+    fn the_claims_follow_their_summary() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
+        let claim = |key: &str, value: &str, anchor: &str| Claim {
+            key: key.to_owned(),
+            value: value.to_owned(),
+            ordinal: 1,
+            anchor: Some(anchor.to_owned()),
+        };
+        let segment = crate::StoredHistorySegment {
+            sequence: 1,
+            start_message: 1,
+            end_message: 2,
+            p1: Some(format!("They say: {SAID} And: {KEPT}")),
+            claims: vec![
+                claim("staging.port", "4321", "deploy port is 4321"),
+                claim("harbor.light", "green", "light is green"),
+                claim("the staging deploy port is 4321", "yes", "light is green"),
+            ],
+            ..crate::StoredHistorySegment::default()
+        };
+        store.append_history_segments("open", &[segment]).unwrap();
+        run(
+            &store,
+            "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('open','/project',1)",
         );
-        drop(ahead);
         assert!(
-            !store
-                .cut_sessions("/project", &texts(), (soon(), NEVER))
-                .unwrap(),
-            "and now the second one does"
+            store
+                .cut_sessions("/project", &texts(), (later(), NEVER))
+                .unwrap()
+        );
+        let cut = store.load_history_segments("open").unwrap().remove(0);
+        assert_eq!(cut.p1, Some(format!("They say: {ERASED}. And: {KEPT}")));
+        let unanchored = Claim {
+            anchor: None,
+            ..claim("staging.port", "4321", "")
+        };
+        assert_eq!(
+            cut.claims,
+            [unanchored, claim("harbor.light", "green", "light is green")]
         );
     }
 
@@ -649,15 +956,11 @@ mod tests {
     fn what_an_erase_owes_outlasts_the_store() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
-        let (one, other) = (
-            owed("/project"),
-            OwedCut {
-                since_ms: 2,
-                ..owed("/other\0person")
-            },
-        );
-        let both = [other.clone(), one.clone()];
-        store.owe_cuts(&both, later()).unwrap();
+        let (one, other) = (owed("/project"), owed("/other\0person"));
+        // The first is the newer one by its time, in the order that they are paid in by their ids.
+        store.owe_cuts(&[one.clone()], later()).unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        store.owe_cuts(&[other.clone()], later()).unwrap();
         drop(store);
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         assert_eq!(

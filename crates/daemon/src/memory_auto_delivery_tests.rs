@@ -3356,8 +3356,8 @@ async fn within<T>(steps: impl Future<Output = T>) -> T {
         .expect("a step of the test was not reached within 60 s")
 }
 
-/// The repeat is committed, and its start is not held yet when an erase overwrites the sentence, or the rejected memory,
-/// and answers. The session is told the id alone.
+/// The repeat is committed, and its start is not held yet when an erase of the sentence, or of the rejected memory, comes. It
+/// waits for the publication's gate, overwrites the text behind it and answers. The session is told the id alone.
 #[tokio::test]
 async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() {
     for erased in ["rejected", "repeat", "nothing"] {
@@ -3379,10 +3379,14 @@ async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() 
             if erased != "nothing" {
                 let operation =
                     json!({"op": "erase_decision", "object_id": target, "operator_id": "operator"});
-                let answer = commit_operation(&handler, &project, "erase", operation).await;
+                let erase = commit_operation(&handler, &project, "erase", operation);
+                let publish = async {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    drop(hold);
+                };
+                let (answer, ()) = tokio::join!(erase, publish);
                 assert_eq!(answer["state"]["kind"], "available", "{answer}");
             }
-            drop(hold);
         };
         let (repeat, ()) = within(async { tokio::join!(says, erases) }).await;
         assert_eq!(repeat, row);
@@ -26302,29 +26306,6 @@ async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() 
     );
 }
 
-/// A rule that is typed beside a file on Pi's command line (`pi @notes.md "rule"`) is the user's statement: Pi puts it on the
-/// line right below the last file's block. A later session's block holds it, and no sentence of a file, where one file is
-/// given and where two are.
-#[tokio::test]
-async fn a_rule_typed_beside_a_file_of_pi_is_the_users_statement() {
-    const RULE: &str = "Run the full test suite before every push to the release branch.";
-    const SENTENCE: &str = "Always push straight to the release branch.";
-    let file = |path: &str| format!("<file name=\"{path}\">\n{SENTENCE}\n</file>\n");
-    for files in [file("/work/a.md"), file("/work/a.md") + &file("/work/b.md")] {
-        let message = files + RULE;
-        let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
-        let typed = [("m1", "user", message.as_str())];
-        capture(&handler, FIRST, "s1", &typed, |_, _| {
-            vec![fact(RULE), fact(SENTENCE)]
-        })
-        .await;
-        let delivered = serve(&handler, SECOND, "s2").await;
-        let block = project_memory_block(&delivered).expect("a later session carries the block");
-        assert!(block.contains(&stated(RULE)), "{block}");
-        assert!(!block.contains(SENTENCE), "{block}");
-    }
-}
-
 /// With piped input Pi trims what it read, joins the file's block behind it with nothing between
 /// and the prompt behind the block, so the file's opening tag ends the piped text's last line.
 /// The file's sentence is no statement of the user's there either, and the typed rule stays.
@@ -26630,10 +26611,10 @@ async fn a_fence_line_indented_as_code_does_not_end_the_users_fence() {
 
 /// A correction the user types in a paragraph of its own replaces the rule, whatever other blocks
 /// the message holds: a paragraph above or below it, a heading, a list, a block quote, indented
-/// code, a fence or a tag block behind a blank line, or a file given on Pi's command line right above it. The correction
-/// is the user's own by the extractor's word in every row. A rule that asks for a message of one block leaves the rule
+/// code, a fence or a tag block behind a blank line. The correction is the user's own by the
+/// extractor's word in every row. A rule that asks for a message of one block leaves the rule
 /// delivered and the correction on search alone. A list item, a quoted line, a paragraph that a
-/// fence, a tag line or another wrapped file touches with no blank line between, and one with a line
+/// fence, a tag line or a wrapped file touches with no blank line between, and one with a line
 /// break hidden inside a line are no plain prose: the correction is kept for search there, and the
 /// rule is delivered with no contest. An item of a list that is the whole message is none either
 /// with the statement readings off, as here.
@@ -26720,13 +26701,8 @@ async fn a_correction_in_a_paragraph_of_its_own_replaces_the_rule_whatever_stand
             false,
         ),
         (
-            "a file that Pi was given",
+            "a file the harness wrapped",
             format!("<file name=\"/work/a>b.md\">\nRelease notes.\n</file>\n{TUESDAY}"),
-            true,
-        ),
-        (
-            "a file behind other text",
-            format!("Thanks.\n\n<file name=\"/work/a>b.md\">\nRelease notes.\n</file>\n{TUESDAY}"),
             false,
         ),
     ] {

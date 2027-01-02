@@ -89,7 +89,7 @@ pub const CAPTURE_EXPIRED_ERROR: &str = "source_expired";
 /// What a source that the user dropped, or that waited when a deletion of its session began to commit, keeps in the
 /// place of an error, since an abandoned row has to hold one. [`STATUS_SQL`] names it, so that no status counts it as failed.
 const CAPTURE_DROPPED: &str = "dropped_by_user";
-/// What a source keeps there that waited when an operator deleted its project's memory; no status counts it as failed
+/// What a source keeps there that waited when an operator deleted its project's memory, or erased a memory whose text it held; no status counts it as failed
 /// either.
 const CAPTURE_PROJECT_DELETED: &str = "project_deleted";
 /// What a source keeps there that was first queued while an operator had its project archived, once the project is
@@ -204,6 +204,7 @@ const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// characters, and none of them is a `:`. It reads the rows and no index, which can be damaged and hide one that waits. The
 /// finished rows go within weeks, and the act is an operator's.
 const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND (?2 IS NULL OR created_at_ms>=?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR erased_cut(?3,text) IS NOT NULL)";
+const PLANS_THAT_HOLD_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NOT NULL AND erased_cut(?2,prepared_json) IS NOT NULL";
 const WAITING_JOBS_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
@@ -2331,9 +2332,8 @@ impl MemoryStore {
         Ok(dropped)
     }
 
-    /// Called inside the write that clears a captured text, so no truncation between that write and the mark misses it.
-    /// Each write that clears one calls this.
-    pub(crate) fn mark_text_cleared(&self) {
+    /// Called inside the write that clears a text, or behind an erase of the Kernel's rows, so that no truncation misses it.
+    pub fn mark_text_cleared(&self) {
         self.memory_capture_text_cleared
             .store(true, Ordering::Relaxed);
     }
@@ -2391,6 +2391,19 @@ impl MemoryStore {
             }
         };
         let abandoned = self.abandon_captures(Some(deadline), ended, now_ms, |tx| {
+            if let Some(texts) = texts {
+                // A plan can name the memory that its message would replace. The message says something else, and is read anew.
+                let mut plans = tx.prepare_cached(PLANS_THAT_HOLD_SQL)?;
+                let plans = plans.query_map([project, texts], |row| row.try_into())?;
+                for (project, job) in plans.collect::<rusqlite::Result<Vec<(String, String)>>>()? {
+                    let changed = tx.execute_cached("UPDATE memory_capture_jobs SET prepared_json=NULL WHERE project=?1 AND job_id=?2", [&project, &job])?;
+                    if changed != 1 {
+                        return Err(rusqlite::Error::StatementChangedRows(changed));
+                    }
+                    retire_prepared_output_scans(tx, &project, &job)?;
+                    self.mark_text_cleared();
+                }
+            }
             tx.prepare_cached(PENDING_OF_PROJECT_SQL)?
                 .query_map(params![project, first_queued_from, texts], |row| {
                     row.try_into()

@@ -329,7 +329,7 @@ pub(crate) mod tests {
                 store: queue.cloned(),
                 gate: Arc::clone(&gate),
                 held: Arc::new(Mutex::new(held)),
-                routes: Arc::default(),
+                ..WaitingMessages::default()
             };
             let cancel = CancelSignal::observing(CancellationToken::new());
             let longest = Some(Duration::from_secs(30));

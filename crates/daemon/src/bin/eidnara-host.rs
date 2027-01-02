@@ -1183,9 +1183,10 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        let unsearched = match answer["session_history"] == "not_searched" {
-            true => ERASED_EARLIER,
-            false => "",
+        // Whatever the member says, it is there for an answer whose `done` is not the whole of it.
+        let unsearched = match answer.get("session_history") {
+            Some(_) => ERASED_EARLIER,
+            None => "",
         };
         Ok((step_behind(&answer), unsearched))
     })();
