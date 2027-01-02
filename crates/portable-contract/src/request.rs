@@ -21,12 +21,12 @@ use serde_json::error::Category;
 use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
-    MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
-    MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
-    NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES,
+    CONTRACT_VERSION_3, DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
+    KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES,
+    MAX_DIRECTORY_BYTES, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES,
+    MAX_QUERY_BYTES, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES,
+    MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
+    WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -574,6 +574,7 @@ pub struct Malformed {
 ///   `candidates: true`, before it weighs the handle;
 /// - each [`Request::Reach`], [`Request::End`], [`Request::Write`] and [`Request::Capture`], where it serves version 1
 ///   alone; where it serves version 2 too, one on a version 1 binding is `denied`;
+/// - a [`Request::Write`] that does not fit the version of its binding, by [`WriteRequest::unfit`];
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
 ///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
@@ -694,8 +695,8 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one, a `write` whose `category` is white space alone, a `retire` of `host_references` with no `order` or of
-    /// another source with one,
+    /// more than one, a `write` whose `category` is white space alone, a `retire` with an `order` of
+    /// another source than `host_references`, or, behind the decoder, one of that source with none under version 3,
     /// a `result` that holds neither `output` nor `outcome`
     /// or both, or an `outcome` that is no word of the contract,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
@@ -703,7 +704,8 @@ pub enum Rule {
     /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
-    /// know the build, so a provider finds this fault behind it. A gateway's tool mode names a `refer` of a tool caller so.
+    /// know the build, so a provider finds this fault behind it. A `refer` under version 1 or 2 is named so,
+    /// and so is one of a tool caller in a gateway's tool mode.
     NotServed,
 }
 
@@ -1083,6 +1085,25 @@ impl WriteRequest {
     }
 }
 
+impl WriteRequest {
+    /// The fault of a decoded `write` that holds what a binding of `version` does not define, or lacks what it asks for, which
+    /// a provider refuses with `malformed_request`: version 3 alone defines a `refer` and the `order` of a `retire`, and there
+    /// a `retire` of [`HOST_REFERENCES_SOURCE`] holds one.
+    #[must_use]
+    pub fn unfit(&self, version: u32) -> Option<Fault> {
+        let of_version_3 = version == CONTRACT_VERSION_3;
+        match &self.form {
+            WriteForm::Refer(_) if !of_version_3 => Some(Fault::REFER_NOT_SERVED),
+            WriteForm::Retire(retire) => {
+                let takes_order = of_version_3 && self.source == HOST_REFERENCES_SOURCE;
+                let fits = retire.order.is_some() == takes_order;
+                (!fits).then_some(Fault::of(Rule::OutOfRange, Some("retire")))
+            }
+            _ => None,
+        }
+    }
+}
+
 impl WriteForm {
     /// The form's member on the line.
     fn word(&self) -> &'static str {
@@ -1114,7 +1135,7 @@ impl WriteForm {
             }
             Self::Retire(retire) => {
                 pair_ok(&retire.key, retire.revision)
-                    && retire.order.is_some() == (source == HOST_REFERENCES_SOURCE)
+                    && (retire.order.is_none() || source == HOST_REFERENCES_SOURCE)
                     && retire.order.is_none_or(|order| order <= MAX_REVISION)
             }
             Self::Refer(refer) => {

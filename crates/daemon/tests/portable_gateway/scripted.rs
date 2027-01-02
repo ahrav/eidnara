@@ -2341,14 +2341,19 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     assert_eq!(found, answer(vec![], partial("scan_bound")));
 }
 
-/// Binds a workspace at version 2 that allows Find on its memory and on the host's records, with the calls of the Bind
-/// taken. The gateway's scan bound is `scan_bound`.
+/// [`bound_at`] of version 2.
 async fn bound_at_version_2(scan_bound: usize) -> (Fixture, String) {
+    bound_at(2, scan_bound).await
+}
+
+/// Binds a workspace at `version` that allows Find on its memory and on the host's records, with the calls of the Bind
+/// taken. The gateway's scan bound is `scan_bound`.
+async fn bound_at(version: u32, scan_bound: usize) -> (Fixture, String) {
     let mut fixture = Fixture::new();
     fixture.gateway = fixture.gateway.with_scan_bound(scan_bound);
     let request = BindRequest {
         sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
-        ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+        ..bind_request("b-1", &[version], "ws-alpha", "p-1")
     };
     let handle = fixture.bind(&request).await;
     assert_eq!(fixture.calls(), [Call::Open]);
@@ -2379,7 +2384,7 @@ fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
     answers(results, &[report, of_host(complete())])
 }
 
-/// Under version 2 two memories that one commit wrote as corrections and that hold equally many terms come in the order of
+/// Under versions 2 and 3 two memories that one commit wrote as corrections and that hold equally many terms come in the order of
 /// their keys, which run against their object ids here, in the answer and at the cut. The one lookup names the rows of
 /// the cut and behind them the row equal to the last of them, and the read of the heads names the returned rows alone. At
 /// limit 2 behind a candidate the Find's own cut parts the two, though the source's own row 2 does not. With the second
@@ -2393,14 +2398,21 @@ fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
 /// behind row `limit` each row of as many terms, or each of as new a commit, reads on behind a page whose rows are settled.
 #[tokio::test]
 async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
+    let (of_version_3, its_handle) = bound_at(3, usize::MAX).await;
     let (fixture, handle) = bound_at_version_2(usize::MAX).await;
     let both = ["max-key", "short-key"];
-    for (limit, ahead, second_at, looked_up, returned) in [
-        (2, 0, 9, &both[..], &["short-key", "max-key"][..]),
-        (1, 0, 9, &both, &["short-key"]),
-        (2, 1, 9, &both, &["short-key"]),
-        (1, 0, 8, &["max-key"], &["max-key"]),
-    ] {
+    let bounds = [(&fixture, &handle), (&of_version_3, &its_handle)];
+    for ((fixture, handle), (limit, ahead, second_at, looked_up, returned)) in
+        bounds.into_iter().flat_map(|bound| {
+            [
+                (2, 0, 9, &both[..], &["short-key", "max-key"][..]),
+                (1, 0, 9, &both, &["short-key"]),
+                (2, 1, 9, &both, &["short-key"]),
+                (1, 0, 8, &["max-key"], &["max-key"]),
+            ]
+            .map(|row| (bound, row))
+        })
+    {
         let rows = vec![
             memory(9, "max-key", "alpha"),
             memory(second_at, "short-key", "alpha"),
@@ -2410,7 +2422,7 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
             lookup(0, looked_up),
             heads(0, returned),
         ]);
-        let request = behind_candidates(&handle, limit, ahead);
+        let request = behind_candidates(handle, limit, ahead);
         let found = fixture.find(&request).await;
         let expected = answer_behind(ahead, returned, complete());
         assert_eq!(found, expected, "limit {limit}, {ahead} ahead");
@@ -6253,7 +6265,7 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
         let bind = Request::Bind(bind_request("b-0", &[version], "ws-alpha", "p-1"));
         serde_json::to_value(bind).unwrap()["bind"].to_string()
     };
-    for (text, is_dropped) in [(text(3), false), ("{}".to_owned(), false), (text(1), true)] {
+    for (text, is_dropped) in [(text(4), false), ("{}".to_owned(), false), (text(1), true)] {
         let mut fixture = Fixture::new();
         let pends = Arc::clone(&fixture.double.pends_on_open);
         pends.store(is_dropped, Ordering::SeqCst);
@@ -6276,10 +6288,10 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
         pends.store(false, Ordering::SeqCst);
         let plain = BindRequest {
             sources: ["memory", "host_references"].map(str::to_owned).to_vec(),
-            ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+            ..bind_request("b-1", &[3], "ws-alpha", "p-1")
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
-        assert_eq!(bound["capabilities"], served_under(2), "{text}");
+        assert_eq!(bound["capabilities"], served_under(3), "{text}");
         let handle = bound["handle"].as_str().expect("a handle");
         let binding = fixture.gateway.binding(handle).expect("the binding");
         for source in ["memory", "host_references"] {

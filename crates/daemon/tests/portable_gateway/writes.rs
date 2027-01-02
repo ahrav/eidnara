@@ -1,9 +1,9 @@
 //! Version 2's `write` that a binding does not allow: the test against [`Workspaces`], the double of the seam, holds that
 //! none calls the daemon and that no key, no text and no `write_id` of one reaches the log.
 
-use portable_contract::{BindRequest, Request, decode_request};
+use portable_contract::{BindRequest, Request, WriteForm, decode_request};
 use portable_gateway::Served;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::reach::{Bound, Workspaces, bind_of};
 use super::scripted::read_request;
@@ -31,11 +31,12 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
     })
 }
 
-/// A binding of version 2 whose Bind listed no `write`, for a stored key and one that was never written, one of version 1
+/// A binding of version 3 whose Bind listed no `write`, for a stored key and one that was never written, one of version 1
 /// whose Bind did, one that lists an alias and no `memory`, one that lists `host_records` alone, and one that lists `write`,
 /// `memory`, an alias and `host_references`, for a mapped alias, for a `put` and a `correct` of `host_references` and a
 /// `refer` of `memory`, which are no forms of those sources, and under
-/// another handle: every `write` is `denied`, with no call. The Read
+/// another handle: every `write` is `denied`, with no call, but for a `refer` on the binding of version 1, which does not
+/// define one and refuses it. The Read
 /// behind them is the control of the calls. Of a `write` the log holds the outcome, and the form of a `refer` or
 /// a `retire` of `host_references`.
 #[tokio::test]
@@ -44,6 +45,7 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
     double.write("ws-own", 1, "own", "alpha");
     double.write("w-a", 1, "in-a", "alpha");
     let mut bind = bind_of("ws-own", &["a", "host_references"]);
+    bind.versions = vec![3];
     let mut unlisted = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
     bind.operations.push("write".to_owned());
     let mut listed = Bound::reached_by(&double, &bind, &[("a", "w-a")]).await;
@@ -66,10 +68,15 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
         let handle = bound.handle.clone();
         let sent = ["memory", "host_records"].map(|source| writes(&handle, source, "own"));
         let (_, answers, _) = bound.serve(&sent.concat()).await;
-        assert_eq!(
-            answers,
-            vec![json!({"request_id": "w-1", "outcome": "denied"}); 8]
-        );
+        let denied = json!({"request_id": "w-1", "outcome": "denied"});
+        let malformed = json!({"request_id": "w-1", "refusal": "malformed_request"});
+        let of_a_refer = if refused.versions == [1] {
+            &malformed
+        } else {
+            &denied
+        };
+        let expected = [&denied, &denied, &denied, of_a_refer].map(Value::clone);
+        assert_eq!(answers, [expected.clone(), expected].concat());
         assert_eq!(double.store().seam_calls, before, "{refused:?}");
     }
     for (bound, sources) in [
@@ -127,4 +134,45 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
     let (_, _, log) = unlisted.serve(&[Request::Write(put)]).await;
     assert_eq!(log[0]["request_id"], "a-lamp");
     assert_eq!(json!(log).to_string().matches("a-lamp").count(), 1);
+}
+
+/// Versions 1 and 2 define no `refer` and no `order` of a `retire`: each is refused with no call to the daemon, and the log
+/// names the member at fault beside the form. Under version 2 a `retire` of an alias named `host_references` holds none and
+/// is `denied`, mapped or not. Rejects a gateway that answers one of the two `denied`, one that hands it on, and a log that
+/// leaves the fault out.
+#[tokio::test]
+async fn a_form_of_version_3_is_refused_under_an_earlier_one_and_the_log_names_its_fault() {
+    let double = Workspaces::default();
+    let mut bind = bind_of("ws-own", &["host_references"]);
+    bind.operations.push("write".to_owned());
+    for version in [1, 2] {
+        bind.versions = vec![version];
+        let mut bound = Bound::new(&double, &bind).await;
+        let [.., ordered, refer] = writes(&bound.handle, "host_references", "own");
+        let Request::Write(mut unordered) = ordered.clone() else {
+            panic!("a `retire` decodes as a `write`");
+        };
+        if let WriteForm::Retire(retire) = &mut unordered.form {
+            retire.order = None;
+        }
+        let before = double.store().seam_calls;
+        let requests = [ordered, refer, Request::Write(unordered)];
+        let (_, answers, mut log) = bound.serve(&requests).await;
+        let malformed = json!({"request_id": "w-1", "refusal": "malformed_request"});
+        let denied = json!({"request_id": "w-1", "outcome": "denied"});
+        assert_eq!(answers, [malformed.clone(), malformed, denied], "{version}");
+        assert_eq!(double.store().seam_calls, before, "{version}");
+        let note = |form: &str, outcome: &str| json!({"event": "answered", "request_id": "w-1", "outcome": outcome, "form": form, "duration_us": null, "wait_us": 0});
+        let mut expected = [
+            note("retire", "malformed_request"),
+            note("refer", "malformed_request"),
+            note("retire", "denied"),
+        ];
+        expected[0]["fault"] = json!({"what": "out_of_range", "member": "retire"});
+        expected[1]["fault"] = json!({"what": "not_served", "member": "refer"});
+        for line in &mut log[..3] {
+            assert!(line["duration_us"].take().is_u64(), "{line}");
+        }
+        assert_eq!(log[..3], expected, "{version}");
+    }
 }

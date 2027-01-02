@@ -63,7 +63,7 @@ async fn the_line_of_a_bound_bind_and_of_a_tool_launch_names_the_launchs_own_roo
     }
     let unserved = {
         let mut unserved = bind("b-0", "ws-1");
-        unserved["bind"]["versions"] = json!([3]);
+        unserved["bind"]["versions"] = json!([4]);
         unserved
     };
     for (variable, root, key) in [

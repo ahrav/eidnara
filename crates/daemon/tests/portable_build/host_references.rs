@@ -81,7 +81,7 @@ struct Gateway {
 impl Gateway {
     fn bound(root: &Path) -> Self {
         let mut request = bind("b-1", WORKSPACE);
-        request["bind"]["versions"] = json!([2]);
+        request["bind"]["versions"] = json!([3]);
         request["bind"]["sources"] = json!(["memory", SOURCE]);
         request["bind"]["operations"] = json!(["find", "read", "write"]);
         let mut process = GatewayProcess::start(root, &[]);

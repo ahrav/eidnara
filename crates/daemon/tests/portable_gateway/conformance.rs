@@ -35,7 +35,7 @@ use super::process::Halted;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
 use super::version_2::{
-    makes_a_repository_entry_but_where_none_is_stated,
+    makes_a_repository_entry_but_where_none_is_stated, passes_at_version_3,
     passes_but_for_the_operations_it_does_not_list,
 };
 use super::writes::writes;
@@ -945,6 +945,12 @@ fn every_case_file_runs_through_the_library() {
 #[test]
 fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
+}
+
+/// Version 3 is version 2 with the references beside it, through the library too.
+#[test]
+fn the_cases_of_versions_2_and_3_pass_through_the_library_at_version_3() {
+    passes_at_version_3(&mut Library::new(), "gateway-library");
 }
 
 #[test]

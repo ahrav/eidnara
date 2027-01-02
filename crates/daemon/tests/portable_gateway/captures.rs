@@ -508,6 +508,7 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     let double = Workspaces::default();
     let words = ["capture", "infer"].map(str::to_owned);
     let mut bind = bind_of("ws-own", &["notes", "team", "host_references"]);
+    bind.versions = vec![3];
     bind.operations.extend(words);
     let mut listing = Bound::new(&double, &bind).await;
     let reached = listing.reach(&[("notes", "w-notes")]).await;

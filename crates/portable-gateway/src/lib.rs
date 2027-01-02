@@ -57,7 +57,7 @@
 //! gateway's process, each until an `end` names it, and end with the binding. A source that an `end` named is as one that
 //! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
-//! binding whose Bind listed it and allows Find, which has no route, and, on version 2, for a Find of `host_references`
+//! binding whose Bind listed it and allows Find, which has no route, and, on version 3, for a Find of `host_references`
 //! that Bind allows, which reads rows of the principal's own on Bind's route. The tool mode serves no `host_references`. No
 //! member of a Find or a Read changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
@@ -246,12 +246,13 @@ use std::sync::atomic::Ordering;
 
 use portable_contract::{
     Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, Coverage,
-    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
-    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
+    CONTRACT_VERSION_3, Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome,
+    CaptureRequest, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
+    FindRequest, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported,
+    UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, has_rules_of_2,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -433,7 +434,7 @@ pub struct Binding<D: Daemon = Wire> {
     /// The names Bind's `sources` listed, less [`HOST_REFERENCES_SOURCE`] in the tool mode and each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves on this binding: Find and Read on every source it reaches, and
-    /// Capture, which a binding of version 2 with `infer` alone has, on [`MEMORY_SOURCE`].
+    /// Capture, which a binding of version 2 or 3 with `infer` alone has, on [`MEMORY_SOURCE`].
     served: Vec<Operation>,
     /// Whether Bind's `operations` listed `reach`.
     lists_reach: bool,
@@ -498,8 +499,8 @@ impl<D: Daemon> Binding<D> {
     }
 
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
-    /// operation, and the build serves it. A `write` is served on a binding of version 2 alone, and of [`MEMORY_SOURCE`]
-    /// and [`HOST_REFERENCES_SOURCE`] alone, each in its own forms.
+    /// operation, and the build serves it. A `write` is served on a binding of version 2 or 3 alone, and of [`MEMORY_SOURCE`]
+    /// and, on version 3, [`HOST_REFERENCES_SOURCE`] alone, each in its own forms.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
         // [`HOST_RECORDS_SOURCE`] has no route.
         self.source(source, operation).is_some()
@@ -525,7 +526,7 @@ impl<D: Daemon> Binding<D> {
     /// The source `name`, where the binding takes a `write` of it, by its own fields: it is of version 2, Bind listed
     /// `write`, and the source is [`MEMORY_SOURCE`] as the binding lists it, and so no alias, or the references.
     fn write_source<'a>(&'a self, name: &'a str) -> Option<Source<'a, D::Route>> {
-        let serves_write = self.version == CONTRACT_VERSION_2 && self.lists_write;
+        let serves_write = has_rules_of_2(self.version) && self.lists_write;
         match name {
             _ if !serves_write => None,
             MEMORY_SOURCE => self.memory_of(name),
@@ -534,10 +535,10 @@ impl<D: Daemon> Binding<D> {
         }
     }
 
-    /// [`HOST_REFERENCES_SOURCE`], where the binding is of version 2 and lists it: rows of the principal's own that Bind's
+    /// [`HOST_REFERENCES_SOURCE`], where the binding is of version 3 and lists it: rows of the principal's own that Bind's
     /// own route reads.
     fn references(&self) -> Option<Source<'_, D::Route>> {
-        let is_reached = self.version == CONTRACT_VERSION_2 && self.lists(HOST_REFERENCES_SOURCE);
+        let is_reached = self.version == CONTRACT_VERSION_3 && self.lists(HOST_REFERENCES_SOURCE);
         is_reached.then_some(Source {
             name: HOST_REFERENCES_SOURCE,
             route: &self.memory.route,
@@ -593,14 +594,16 @@ impl<D: Daemon> Binding<D> {
         capture::unkept(named.map(class)).or(is_refused.then_some(CaptureBody::Refused { refusal }))
     }
 
-    /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2, Bind listed `reach`, it lists
-    /// each alias, none of which is [`HOST_REFERENCES_SOURCE`], and no `reach` has mapped it.
+    /// Whether the binding takes `request`, a `reach` under its handle: it is of version 2 or 3, Bind listed `reach`, it
+    /// lists each alias, of which [`HOST_REFERENCES_SOURCE`] is one under version 2 alone, and no `reach` has mapped it.
     fn takes(&self, request: &ReachRequest) -> bool {
-        self.version == CONTRACT_VERSION_2
+        let is_alias =
+            |name: &str| self.version == CONTRACT_VERSION_2 || name != HOST_REFERENCES_SOURCE;
+        has_rules_of_2(self.version)
             && self.lists_reach
             && self.reached.is_none()
             && (request.sources.iter())
-                .all(|entry| self.lists(&entry.source) && entry.source != HOST_REFERENCES_SOURCE)
+                .all(|entry| self.lists(&entry.source) && is_alias(&entry.source))
     }
 
     /// Whether `handle` names the binding, compared in a time that tells nothing of where the two differ.
@@ -621,13 +624,13 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
 /// with Find, Read, Capture and `write`, of which no binding of version 1 has the last two, [`HOST_RECORDS_SOURCE`]
-/// with Find over the candidates a request carries, and under version 2 alone [`HOST_REFERENCES_SOURCE`] with Find and
+/// with Find over the candidates a request carries, and under version 3 alone [`HOST_REFERENCES_SOURCE`] with Find and
 /// `write`. No capability lists an alias, `reach`, `end` or `infer`, nor an
-/// operation that this build does not serve. Under version 2 each capability
+/// operation that this build does not serve. Under versions 2 and 3 each capability
 /// names its retention class, a constant of the build; version 1 has
-/// no such member. The two versions list the same sources with `candidates`.
+/// no such member. Each version lists the same sources with `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
-    let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
+    let class = |class| has_rules_of_2(version).then_some(class);
     let mut capabilities = vec![
         Capability {
             source: MEMORY_SOURCE.to_owned(),
@@ -642,7 +645,7 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
             retention: class(Retention::Transient),
         },
     ];
-    if version == CONTRACT_VERSION_2 {
+    if version == CONTRACT_VERSION_3 {
         capabilities.push(Capability {
             source: HOST_REFERENCES_SOURCE.to_owned(),
             operations: vec![Operation::Find, Operation::Write],
@@ -796,7 +799,7 @@ impl<D: Daemon> Gateway<D> {
             body: BindBody::Refused { refusal, versions },
         };
         let version = choose_version(&request.versions, SERVED_VERSIONS);
-        let identity = if version == Some(CONTRACT_VERSION_2) {
+        let identity = if version.is_some_and(has_rules_of_2) {
             Identity::named(request)
         } else {
             Identity::of(request)
@@ -830,7 +833,7 @@ impl<D: Daemon> Gateway<D> {
             }
         };
         let lists = |word: &str| request.operations.iter().any(|listed| listed == word);
-        let asks_capture = version == CONTRACT_VERSION_2 && request.allows(Operation::Capture);
+        let asks_capture = has_rules_of_2(version) && request.allows(Operation::Capture);
         let served = (SERVED_OPERATIONS.into_iter())
             .filter(|operation| match operation {
                 Operation::Capture => asks_capture && lists(INFER),
@@ -879,7 +882,7 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// It is checked in the contract's order, with no call to the daemon: `malformed_request` for a request the
     /// contract's decoder would refuse; `denied` for an unknown handle, a `reach` before Bind, and where the binding is
-    /// of version 1, its Bind listed no `reach` or not each alias, an entry names [`HOST_REFERENCES_SOURCE`], an `end` has
+    /// of version 1, its Bind listed no `reach` or not each alias, an entry names [`HOST_REFERENCES_SOURCE`] under version 3, an `end` has
     /// ended one of them, or a `reach` has mapped it; then each entry's
     /// workspace under Bind's rules, with Bind's refusal for the first one that fails, or `malformed_request` for one
     /// that resolves to the root of an entry ahead of it or of Bind's own workspace. A route then opens for each entry on
@@ -971,7 +974,7 @@ impl<D: Daemon> Gateway<D> {
             return EndAnswer { request_id, body };
         }
         let binding = (self.binding.as_mut()).filter(|binding| {
-            let serves_end = binding.version == CONTRACT_VERSION_2 && binding.lists_end;
+            let serves_end = has_rules_of_2(binding.version) && binding.lists_end;
             binding.is_named(&request.handle) && serves_end
         });
         let outcome = match (binding, &request.source) {
@@ -1006,7 +1009,8 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a `write` received at `received`, an instant of the gateway's clock. It answers `malformed_request` for a
-    /// request the contract's decoder would refuse. An unknown handle, a `write` before
+    /// request the contract's decoder would refuse, and for one that does not fit the binding's version
+    /// ([`WriteRequest::unfit`]). An unknown handle, a `write` before
     /// Bind, one that the binding does not take ([`Binding::allows`]), a `refer` of `memory`, and a `put` and a `correct` of
     /// [`HOST_REFERENCES_SOURCE`] answer `denied`, decided from the binding's fields and the form
     /// with no daemon call. A `write` of a binding made while memory was off answers `denied` too, and so does one of a
@@ -1073,6 +1077,13 @@ impl<D: Daemon> Gateway<D> {
         received: std::time::Instant,
     ) -> WriteAnswer {
         let binding = self.binding(&request.handle).ok();
+        if binding.is_some_and(|it| request.unfit(it.version).is_some()) {
+            let refusal = Refusal::MalformedRequest;
+            return WriteAnswer {
+                request_id: Some(request.request_id.clone()),
+                body: WriteBody::Refused { refusal },
+            };
+        }
         // Step 4 denies a form that is none of the source's as it denies a source.
         let is_of_source = match request.form {
             WriteForm::Put(_) | WriteForm::Correct(_) => request.source == MEMORY_SOURCE,
@@ -1275,7 +1286,7 @@ impl<D: Daemon> Gateway<D> {
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
         let candidates =
             asks_host_records.then(|| request.candidates.as_deref().unwrap_or_default());
-        let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
+        let orders_by_key = binding.is_some_and(|it| has_rules_of_2(it.version));
         let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
         let references =
             (binding.filter(|_| asks_references)).and_then(Binding::references_to_find);

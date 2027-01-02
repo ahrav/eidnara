@@ -492,7 +492,7 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
         .map(|bind| (bind, "malformed_request"))
         .collect();
     launches.push((
-        with("versions", json!([3])).to_string(),
+        with("versions", json!([4])).to_string(),
         "unsupported_version",
     ));
     launches.push((directory.to_string(), "directory_unresolved"));
@@ -510,7 +510,7 @@ async fn a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3() {
     };
     for (bind, word) in &launches {
         let note = refused(daemon.fixture.root(), bind, word);
-        let versions = (*word == "unsupported_version").then(|| json!([1, 2]));
+        let versions = (*word == "unsupported_version").then(|| json!([1, 2, 3]));
         assert_eq!(note.get("versions"), versions.as_ref(), "{note}");
         let mapped = (*word != "malformed_request").then(|| json!(*word == "directory_unresolved"));
         assert_eq!(note.get("mapped"), mapped.as_ref(), "{note}");
@@ -1868,7 +1868,7 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
 
 /// A launch binds as a plain Bind of its version does, whatever sources it lists: its line in the log lists the plain
 /// gateway's capabilities, and a Find of `memory`, of `host_records` or of both is answered with the plain gateway's line,
-/// under versions 1 and 2. `host_records` reads `complete` with no result, since no call carries a candidate, and the
+/// under versions 1, 2 and 3. `host_records` reads `complete` with no result, since no call carries a candidate, and the
 /// second block then says that none of a host's records was searched, behind the sentence of `memory`'s report, or of
 /// `denied` where the Find asks no `memory`. Under a launch that leaves the source out it reads `denied` and no block
 /// speaks of it. With a well-formed candidate, which the plain gateway would rank and return, a call is refused. Rejects a
@@ -1908,7 +1908,7 @@ async fn a_launch_that_allows_host_records_searches_it_and_says_that_no_call_sen
         ),
         (&memory, "complete", [found.clone(), found, none, denied]),
     ];
-    for (version, (allowed, of_memory, said)) in [1, 2]
+    for (version, (allowed, of_memory, said)) in [1, 2, 3]
         .into_iter()
         .flat_map(|version| launches.clone().map(|launch| (version, launch)))
     {
@@ -1991,7 +1991,7 @@ async fn a_launch_that_allows_host_references_serves_none_of_them() {
     place_marker(&daemon);
     seeded(&daemon, &put("ws-pointed", "one", "a lantern stands")).await;
     let mut bind = bind("b-1", "ws-pointed");
-    bind["bind"]["versions"] = json!([2]);
+    bind["bind"]["versions"] = json!([3]);
     bind["bind"]["sources"] = json!(["memory", "host_references"]);
     bind["bind"]["operations"] = json!(["find", "read", "write"]);
     let mut plain = started(&daemon, &[]).await;
@@ -2033,7 +2033,7 @@ async fn a_launch_that_allows_host_references_serves_none_of_them() {
         assert_eq!(result["structuredContent"], answer);
     }
     let log = server.finish().2;
-    assert_eq!(notes(&log)[0]["capabilities"], served_under(2), "{log}");
+    assert_eq!(notes(&log)[0]["capabilities"], served_under(3), "{log}");
     assert_eq!(plain.finish().0, 0);
 }
 

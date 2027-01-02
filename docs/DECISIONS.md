@@ -3253,7 +3253,7 @@ serve versions 1 and 2 already.
     have sent. Evidence:
     `crates/daemon/tests/portable_gateway/host_references.rs#a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out`,
     `crates/daemon/tests/workspace_lifecycle/references.rs#each_operation_is_answered_by_what_stands` and the case
-    file `crates/portable-conformance/fixtures-version-2/reference-order.json`.
+    file `crates/portable-conformance/fixtures-version-3/reference-order.json`.
   - **A memory that the agent stores again in the same words stays one (#2720).** Ahead of a `create`, the plugins'
     shared executor looks for a served memory of the tool with the same category and the same text once white space
     is folded, that reaches everyone whom the new one would reach and is marked neither stale nor disputed. Where one

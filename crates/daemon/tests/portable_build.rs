@@ -4435,9 +4435,20 @@ fn every_reach_case_passes_on_a_real_build() {
 /// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
+    holds_on_a_real_build(version_2::passes_but_for_the_operations_it_does_not_list);
+}
+
+/// Version 3's cases, `fixtures-version-3`, and version 2's with their Binds at version 3.
+#[test]
+fn the_cases_of_versions_2_and_3_pass_on_a_real_build_at_version_3() {
+    holds_on_a_real_build(version_2::passes_at_version_3);
+}
+
+/// Hands a provider over a build of its own to `holds`, and leaves no daemon behind it.
+fn holds_on_a_real_build(holds: fn(&mut dyn Provider, &str)) {
     let build = Build::new();
     let mut provider = build.provider();
-    version_2::passes_but_for_the_operations_it_does_not_list(&mut provider, HOST_REVISION);
+    holds(&mut provider, HOST_REVISION);
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");

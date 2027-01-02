@@ -1094,9 +1094,9 @@ fn a_word_that_is_not_a_string_is_no_word() {
 /// however often it stands, and so does one of version 3; one of version 2 takes the word, drops the entry of a value
 /// that is no string, and does not decode where the member stands twice or its string is no text. `version` counts on
 /// both sides of the list.
-/// Rejects a decoder that reads the class from version 2 upward, which passes the rows of versions 1 and 2.
+/// Rejects a decoder that reads the class from version 2 upward, and one that reads it under version 2 alone.
 #[test]
-fn a_retention_class_is_read_under_version_2_alone() {
+fn a_retention_class_is_read_under_versions_2_and_3_alone() {
     let member = r#""retention":"transient""#;
     let classed = |class| Capability {
         source: "memory".to_owned(),
@@ -1116,7 +1116,13 @@ fn a_retention_class_is_read_under_version_2_alone() {
     ];
     for (written, of_version_2) in rows {
         let unclassed = || Some(vec![classed(None)]);
-        let versions = [(1, unclassed()), (2, of_version_2), (3, unclassed())];
+        let of_version_3 = of_version_2.clone();
+        let versions = [
+            (1, unclassed()),
+            (2, of_version_2),
+            (3, of_version_3),
+            (4, unclassed()),
+        ];
         for (version, expected) in versions {
             let list = format!(
                 r#""capabilities":[{{"source":"memory","operations":["read"],{written}}}]"#
@@ -2030,8 +2036,11 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
     ];
     let dropped = dropped.map(|entry| (format!("[{entry},{known}]"), vec![capture]));
     for (written, expected) in rows.into_iter().chain(dropped) {
-        assert_eq!(unsupported(2, &written), Some(expected), "{written}");
-        for version in [1, 3] {
+        for version in [2, 3] {
+            let read = unsupported(version, &written);
+            assert_eq!(read.as_ref(), Some(&expected), "{version}, {written}");
+        }
+        for version in [1, 4] {
             assert_eq!(
                 unsupported(version, &written),
                 Some(vec![]),
@@ -2064,15 +2073,15 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
             "{inside}"
         );
     }
-    // A repeat is one of a defined member under version 2 alone, on whichever side of the version it stands.
+    // A repeat is one of a defined member under versions 2 and 3 alone, on whichever side of the version it stands.
     let twice = format!(r#","unsupported":[{known}],"unsupported":[{known}]"#);
-    for version in [1, 2, 3] {
+    for version in [1, 2, 3, 4] {
         let ahead = bound_line(version, &["capture"], &twice);
         let behind = bound_line(version, &["capture"], "")
             .replace(r#","scope""#, &format!(r#"{twice},"scope""#));
         for line in [ahead, behind] {
             let plain = decode_answer(bound_line(version, &["capture"], "").as_bytes());
-            let expected: Option<BindAnswer> = plain.filter(|_| version != 2);
+            let expected: Option<BindAnswer> = plain.filter(|_| ![2, 3].contains(&version));
             assert_eq!(decode_answer(line.as_bytes()), expected, "{line}");
         }
     }

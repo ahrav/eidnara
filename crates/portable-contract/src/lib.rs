@@ -75,17 +75,27 @@ pub const CONTRACT_VERSION: u32 = 1;
 /// and `unsupported`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
+/// The contract version that is version 2 with the source [`HOST_REFERENCES_SOURCE`], a `write` of the form `refer` and the
+/// `order` of a `retire`.
+pub const CONTRACT_VERSION_3: u32 = 3;
+
 /// The versions a provider built on this crate serves.
-pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2];
+pub const SERVED_VERSIONS: &[u32] = &[CONTRACT_VERSION, CONTRACT_VERSION_2, CONTRACT_VERSION_3];
+
+/// Whether `version` has the rules of version 2: that version, and version 3, which adds to it.
+#[must_use]
+pub const fn has_rules_of_2(version: u32) -> bool {
+    matches!(version, CONTRACT_VERSION_2 | CONTRACT_VERSION_3)
+}
 
 /// The source of the records a host sends in a Find's `candidates`, one fixed name for every host. A build serves it
 /// only where its capabilities list it.
 pub const HOST_RECORDS_SOURCE: &str = "host_records";
 
 /// The source of the references that a host hands in to records of its own, by a `write` of the form `refer`, one fixed
-/// name for every host. Version 2 defines it, and a build serves it only where its capabilities list it. It is never an
-/// alias: a `reach` that names it is denied. Under version 2 every source name but this one, `memory` and
-/// [`HOST_RECORDS_SOURCE`] is an alias of the host's.
+/// name for every host. Version 3 defines it, and a build serves it only where its capabilities list it: there a `reach`
+/// that names it is denied. Under version 2 it is an alias of the host's, as every source name but `memory` and
+/// [`HOST_RECORDS_SOURCE`] is.
 pub const HOST_REFERENCES_SOURCE: &str = "host_references";
 
 /// A line holds fewer bytes than this before its line feed, and a last line with no line feed the same.

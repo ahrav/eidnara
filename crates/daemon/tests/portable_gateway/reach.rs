@@ -676,7 +676,7 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
     }
 }
 
-/// AU2: an entry that names `host_references` denies its `reach` ahead of each refusal that the entry beside it has alone,
+/// AU2: under version 3 an entry that names `host_references` denies its `reach` ahead of each refusal that the entry beside it has alone,
 /// or that the two have together, whichever stands first, and no route is asked for. That entry names an alias that begins
 /// `host_`, which has each refusal as any other alias has and is mapped at last. Rejects a check of the name behind the
 /// workspaces and one that denies each name that begins `host_`.
@@ -684,7 +684,11 @@ async fn a_reach_that_fails_a_check_of_its_last_entry_opens_no_route() {
 async fn the_name_of_the_references_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it() {
     let double = Workspaces::default();
     let aliases = ["host_team", "b", "host_references"];
-    let mut bound = Bound::new(&double, &bind_of("ws-own", &aliases)).await;
+    let of_version_3 = BindRequest {
+        versions: vec![3],
+        ..bind_of("ws-own", &aliases)
+    };
+    let mut bound = Bound::new(&double, &of_version_3).await;
     let reserved = bound.scratch.path().join("reserved");
     let absent = bound.scratch.path().join("absent");
     for refusal in [
