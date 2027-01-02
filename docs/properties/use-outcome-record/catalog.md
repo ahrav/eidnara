@@ -129,7 +129,8 @@ Guarantee: An ordinary primary replay of an eligible frozen m0 serves its
 frozen composition, not the result of a later Kernel read. A folding pass of a
 route whose memory is off that defers while the m0 rebuild is owed serves no row
 of it. A folding pass that keeps the stored m0, a deferral or a SOFT, serves the
-rows of its own read, if its memory is on and that m0 may be another project's.
+rows of its own read, if its memory is on and that m0 may be another project's, and
+no row while m0 owes its rebuild to a changed principal.
 Check: `always` - when the pass replays m0 rather than freezing or removing
 it, the served bytes and `meta.project_memory` must agree with that frozen
 unit, except on two answers of the folding path of a primary. Where
@@ -137,8 +138,9 @@ unit, except on two answers of the folding path of a primary. Where
 m0 composed without memory and carries no `project_memory`. Where
 `crates/daemon/src/transform.rs#m0_may_be_of_another_root` holds, it serves an m0
 composed from the pass's own read, and the response's `project_memory` names
-that read; with memory off that m0 holds no memory and the member is absent. On
-both, the composed m0 is not stored, and neither is the composition it names.
+that read; with memory off that m0 holds no memory and the member is absent, as
+for a changed principal until a pass rebuilds m0. On both, the composed m0 is not
+stored, and neither is the composition it names.
 No use-outcome serve is written for the rows of the second: the record names what a
 fold froze alone.
 Creating or rebuilding a folding subagent's block is not a replay

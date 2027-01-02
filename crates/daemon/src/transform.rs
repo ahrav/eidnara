@@ -6841,9 +6841,14 @@ fn apply_once(
         let covered = covered_systems.iter();
         let covered = covered.filter(|entry| entry.ordinal < served_from);
         let covered: Vec<String> = covered.map(|entry| entry.content.clone()).collect();
+        // While m0 owes its rebuild to a changed principal, no route is served memory in it (Section 7.9).
+        let mut common = common.clone();
+        common.memory_auto_inject &=
+            loaded.meta.project_memory.is_some() || !loaded.meta.project_memory_epoch_pending;
         let inputs = crate::m0_compose::M0ComposeInputs {
             covered_system_messages: &covered,
             document_reads: None,
+            inject_memory: common.injects_memory(),
             legacy_history_segment_seqs: meta.legacy_history_segment_seqs.as_deref(),
             // A later segment stands in no unit yet: its messages are served live, or a revert left them. One that the
             // stored m1 renders stands in that m1, where the answer keeps it.
@@ -6857,7 +6862,7 @@ fn apply_once(
         // The block is that of a fold whose history ends ahead of the first message that the answer serves live.
         let end = meta.coverage_ordinal.map(|_| served_from.saturating_sub(1));
         let mut folded = common.as_folded(ctx, req, &loaded.core, end);
-        let m0 = compose_fold(store, &inputs, estimate_tokens, common, &mut folded)?.m0_bytes;
+        let m0 = compose_fold(store, &inputs, estimate_tokens, &common, &mut folded)?.m0_bytes;
         composed_for = Some(folded.project_memory_composition());
         // A pass that commits nothing meets no later reset of the session, whose history is read here.
         if store.load_fold_authority(&req.session_id)?.row_version != commit_expected {

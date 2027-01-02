@@ -168,9 +168,9 @@ the store tip.
   (`crates/daemon/src/transform.rs#m0_may_be_of_another_root`): that
   answer carries the record of its own read, which is not the stored one
   (`crates/daemon/src/transform/deferred_notes.rs#a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves`).
-  With memory off it has no read and carries none.
-  Where its principal is not the one that the stored m0 was composed for, a commit of it stores that m0 without its block and
-  clears the record (`crates/daemon/src/transform.rs#disown_foreign_memory`).
+  With memory off it has no read and carries none. Nor does one whose principal is not the one that the stored m0 was composed
+  for, or a later one until a pass rebuilds m0: a commit of the first stores that m0 without its block and clears the record
+  (`crates/daemon/src/transform.rs#disown_foreign_memory`).
 
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?
 

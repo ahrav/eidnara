@@ -1380,10 +1380,10 @@ fn a_withheld_read_of_another_root_leaves_the_stored_verdict() {
     }
 }
 
-/// A pass of another principal at another root serves that principal's own read and names it. What it stores is the m0
-/// without the first one's block, as at one root, and nothing of what it composed.
+/// A pass of another principal at another root serves no memory and names none, as at one root, and so does each later pass of
+/// either route until a pass rebuilds m0. What it stores is the m0 without the first one's block.
 #[test]
-fn a_deferred_answer_of_another_reader_at_another_root_holds_that_readers_memory() {
+fn a_deferred_answer_of_another_reader_at_another_root_holds_no_memory_until_a_fold() {
     for profile in PROFILES {
         let s = Roots::new(profile, true);
         let read_by = |root, reader: &str, rule| {
@@ -1400,15 +1400,24 @@ fn a_deferred_answer_of_another_reader_at_another_root_holds_that_readers_memory
         let his = read_by(&s.b, "principal:his", "beta-only rule");
         let deferred = transform(&s.store, &request, &his).unwrap();
         assert_eq!((&*deferred.action, deferred.committed), ("SOFT+", true));
-        assert!(
-            m0_bytes(&deferred).contains("beta-only rule"),
-            "{profile:?}"
-        );
+        assert!(m0_bytes(&deferred).contains("beta-only document"));
         assert!(!served_bytes(&deferred).contains("alpha-only"));
-        assert_eq!(deferred.project_memory, his.project_memory_composition());
+        let holds_none = |answer: &TransformResponse| {
+            assert!(!served_bytes(answer).contains("only rule"), "{profile:?}");
+            assert_eq!(answer.project_memory, None, "{profile:?}");
+        };
+        holds_none(&deferred);
         let stored = s.stored().concat();
         assert!(stored.contains("alpha-only document") && !stored.contains("only rule"));
         let record = s.store.load(SESSION).unwrap().meta.project_memory;
         assert_eq!(record, None, "{profile:?}: it went with the block");
+        for (ctx, document) in [(&hers, "alpha-only document"), (&his, "beta-only document")] {
+            let later = transform(&s.store, &request, ctx).unwrap();
+            assert!(m0_bytes(&later).contains(document), "{profile:?}");
+            holds_none(&later);
+        }
+        let fold = transform(&s.store, &s.request(EXECUTE), &his).unwrap();
+        assert_eq!(fold.project_memory, his.project_memory_composition());
+        assert!(m0_bytes(&fold).contains("beta-only rule"), "{profile:?}");
     }
 }
