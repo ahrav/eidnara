@@ -1810,6 +1810,14 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         writeFileSync(join(another, "opencode.jsonc"), "{}");
         expect(await run({}, another)).toEqual(["no file", "no file", "no file"]);
         expect(readJson(join(another, "opencode.jsonc")).plugin as unknown).toEqual([own]);
+        for (const [lists, entries] of [
+            [{ "opencode.json": list(own), "opencode.jsonc": list("a") }, [own]],
+            [{ "opencode.json": list(own), "opencode.jsonc": {} }, undefined],
+        ] as const) {
+            writeFileSync(join(another, "opencode.jsonc"), "{}");
+            await run(lists, another);
+            expect(readJson(join(another, "opencode.jsonc")).plugin as unknown).toEqual(entries);
+        }
 
         const broken = '{ "plugin": ["a"] "theme": "x" }';
         writeFileSync(join(directory, "config.json"), broken);

@@ -120,17 +120,18 @@ function resolveWriterModes(
 
 /**
  * The file for a new plugin entry, by whose list OpenCode goes where setup writes to `target`, and behind it the file
- * whose list that one puts out of force. Of `config.json`,
- * `opencode.json` and `opencode.jsonc` in the person's own directory OpenCode takes the last `plugin` list alone, so a
- * first list in `target` would put an older one out of force. It unites the lists of every other file, and those of the
- * two files of today where a variable names this directory and makes it read them once more.
+ * of the person's own directory whose list is out of force there, if one is. Of `config.json`, `opencode.json` and
+ * `opencode.jsonc` in that directory OpenCode takes the last `plugin` list alone, so a first list in `target` would put
+ * an older one out of force. It unites the lists of every other file, and those of the two files of today where a
+ * variable names this directory and makes it read them once more.
  */
 function registrationFile(target: string): string[] {
     const { own, again, named } = openCodeConfigDirs();
     const [older, oldest] = ["opencode.json", "config.json"].map((it) => join(dirname(target), it));
     const hasList = (file: string) => readJsoncConfigForUpdate(file).plugin !== undefined;
-    if (resolve(dirname(target)) !== (own ?? again ?? named)) return [target];
-    if (hasList(target)) return own ? [target, older] : [target];
+    const dead = own && hasList(join(own, "opencode.jsonc")) ? [join(own, "opencode.json")] : [];
+    const isOwn = resolve(dirname(target)) === (own ?? again ?? named);
+    if (!isOwn || hasList(target)) return [target, ...dead];
     if (hasList(older)) return own ? [older] : [target];
     return hasList(oldest) ? [oldest] : [target];
 }
@@ -916,9 +917,8 @@ export async function runSetup(
         }
         try {
             const writeHost = () => {
-                const [counted, ...replaced] = registrationFile(paths.opencodeConfig);
-                const except = [paths.opencodeConfig, ...replaced];
-                const entries = pluginEntriesOutside(process.cwd(), ...except);
+                const [counted, ...dead] = registrationFile(paths.opencodeConfig);
+                const entries = pluginEntriesOutside(process.cwd(), paths.opencodeConfig, ...dead);
                 if (counted !== paths.opencodeConfig) {
                     const outside = pluginEntriesOutside(process.cwd(), counted);
                     files.record(addPluginToOpenCodeConfig(counted, "json", false, {}, outside));
