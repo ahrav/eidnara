@@ -1556,3 +1556,62 @@ async fn a_neighbours_rows_without_vectors_leave_ones_dense_lane_complete() {
     );
     fixture.daemon.shutdown().await;
 }
+
+/// A person each in one project of one root: a statement that is kept for alice alone. The README says of the
+/// ranked index that "Named statements, and the notes that the agent writes for you alone, are not indexed".
+/// The question of a session that names nobody is asked before and behind alice's statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_statement_kept_for_one_person_moves_nothing_of_the_projects_answer() {
+    use host_runtime::CompositeComponent as _;
+    let mut fixture = Fixture::build_with(&A_ROWS).await;
+    let before = asked(&fixture, &limits(), "quartz basalt");
+    let rows_before = lexical_rows(&fixture).len();
+    let project = fixture.daemon.project().to_owned();
+    let route = RouteHandle {
+        channel: 11,
+        epoch: 1,
+    };
+    let mut identity =
+        daemon::kernel_route_fixtures::route_identity(&project, "test", "alice-session");
+    identity.principal = Some("alice".to_owned());
+    let bound = fixture.daemon.handler().bind(route, identity).await;
+    assert!(matches!(bound, host_runtime::BindOutcome::Accept));
+    let mut statement = memory("alice-quartz", "quartz is what alice alone was told");
+    statement["spec"]["principal_only"] = json!(true);
+    let mut commit = commit_request(&project, "alice", "alice", vec![statement]);
+    commit["session_id"] = json!("alice-session");
+    let answer = fixture.daemon.call_on(route, commit).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    published(&fixture);
+    fixture.rebuild_projection();
+    let rows = lexical_rows(&fixture);
+    let held: Vec<&String> = rows
+        .iter()
+        .map(|(original, _)| original)
+        .filter(|original| original.contains("alice alone"))
+        .collect();
+    let after = asked(&fixture, &limits(), "quartz basalt");
+    println!(
+        "RESULT person: lexical rows {rows_before} before and {} behind alice's statement; rows with her text {:?}",
+        rows.len(),
+        held
+    );
+    println!("RESULT person before {:?}", served(&before));
+    println!("RESULT person after  {:?}", served(&after));
+    assert!(
+        objects(&after)
+            .iter()
+            .all(|object| object != "alice-quartz"),
+        "a session that names nobody is served nothing of alice's"
+    );
+    assert_eq!(
+        serde_json::to_string(&before).unwrap(),
+        serde_json::to_string(&after).unwrap(),
+        "alice's statement, kept for her alone, changed the answer of a session that names nobody"
+    );
+    assert!(
+        held.is_empty(),
+        "the README says that a named statement is not indexed"
+    );
+    fixture.daemon.shutdown().await;
+}
