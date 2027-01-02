@@ -267,7 +267,7 @@ describe("a request in the form of anthropic-messages", () => {
             "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n- An invented rule.";
         const messages = [...ASKED.messages.slice(0, 1), { role: "user", content: order }];
         const steps = [{ kind: "text" as const, text: "The script's own." }];
-        const turn: Turn = {
+        const turn: ArmTurn = {
             ...{ index: 0, kind: "filler", user: "Look at a.txt.", factIds: [], steps },
         };
         const asked = { ...ASKED, messages };

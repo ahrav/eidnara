@@ -4799,7 +4799,8 @@ the user typed, whole, and again under the same `write_id`, five times at most
 and a second apart, where the answer is `unavailable`. The harness makes each of these calls on the arm's own
 daemon, and a turn whose call is not answered `written` ends the run. So such an
 arm shows what tools alone can hold where the agent writes down every message and
-corrects none, and not what an agent does of its own accord. In no arm does the script
+corrects none, and not what an agent does of its own accord. Nothing that the agent said
+or read is written down, so what stands there alone is lost to this arm at `capture`. In no arm does the script
 write into a memory of the harness's own, such as the files that Claude Code keeps, so
 the harness alone is lived without what its agent could have kept there. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
