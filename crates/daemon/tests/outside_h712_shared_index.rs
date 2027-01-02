@@ -1268,6 +1268,90 @@ mod through_the_handler {
         );
         daemon.shutdown().await;
     }
+
+    /// The delete's road: B retires the three memories again. A's answer is then the one it had before B wrote, to
+    /// the last digit, so nothing of B's retired rows stays in what A is answered.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn a_running_daemon_gives_ones_answer_back_once_the_neighbour_retires_its_memories() {
+        let daemon = converged_daemon().await;
+        let project = daemon.project().to_owned();
+        let own = [
+            ("a-one", "quartz ledger entries stay append only"),
+            ("a-two", "basalt ledger entries stay append only"),
+            ("a-three", "basalt vault entries stay append only"),
+        ]
+        .iter()
+        .map(|(id, text)| insert(id, "PROJECT_RULES", text, "kept"))
+        .collect();
+        let created = daemon.commit("create", own).await;
+        assert_eq!(created["state"]["kind"], "available", "{created}");
+        daemon.handler().resume_claim_sources_for_test();
+        let wait = Duration::from_secs(60);
+        let six = |answer: &Value| served(answer).len() == 6;
+        let whole = |answer: &Value| six(answer) && fused(answer).len() == 9;
+        let before = asked_until(&daemon, None, &project, "quartz basalt", wait, whole).await;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, route) = neighbour(&daemon, &dir).await;
+        let rows = (0..3)
+            .map(|n| {
+                (
+                    format!("b-quartz-{n}"),
+                    format!("quartz mine shift plan {n}"),
+                )
+            })
+            .collect();
+        neighbour_writes(&daemon, route, &root, "b", rows).await;
+        asked_until(&daemon, Some(route), &root, "quartz", wait, six).await;
+        let beside = asked_until(&daemon, None, &project, "quartz basalt", wait, whole).await;
+        let retired = (0..3)
+            .map(|n| json!({"op": "retire_decision", "object_id": format!("b-quartz-{n}")}))
+            .collect();
+        let answer = daemon
+            .call_on(
+                route,
+                commit_request(&root, "b-retire", "b-retire", retired),
+            )
+            .await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        daemon.handler().resume_claim_sources_for_test();
+        // B itself is served none of its retired memories at once, since the Kernel refuses them for every reader.
+        let gone = |answer: &Value| served(answer).is_empty();
+        let retired_at = Instant::now();
+        asked_until(&daemon, Some(route), &root, "quartz", wait, gone).await;
+        println!(
+            "RESULT handler retire B is served none of its own {:.1?} behind the retirement",
+            retired_at.elapsed()
+        );
+        // A asks every half second until its answer is the one it had before B wrote, for at most three minutes.
+        let mut back = Value::Null;
+        let mut asks = 0;
+        while retired_at.elapsed() < Duration::from_secs(180) {
+            back = asked_until(&daemon, None, &project, "quartz basalt", wait, |_| true).await;
+            asks += 1;
+            if served(&back) == served(&before) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        println!(
+            "RESULT handler retire A asked {asks} times over {:.0?} behind the retirement",
+            retired_at.elapsed()
+        );
+        println!("RESULT handler retire before {:?}", served(&before));
+        println!("RESULT handler retire beside {:?}", served(&beside));
+        println!("RESULT handler retire back   {:?}", served(&back));
+        assert_ne!(
+            served(&before),
+            served(&beside),
+            "B's memories moved A's answer"
+        );
+        assert_eq!(
+            served(&before),
+            served(&back),
+            "B's retired memories still move A's answer"
+        );
+        daemon.shutdown().await;
+    }
 }
 
 /// The cure's layout measured at the engine, with the product's own table arguments and the text of its three
