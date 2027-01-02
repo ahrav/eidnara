@@ -62,7 +62,7 @@ afterAll(() => {
 const { _resetAddressesForTesting, watchAddresses } = await import("./src/shared/provider-address");
 const { configureUnreadList } = await import("./src/hooks/context/module-transport");
 beforeEach(() => {
-    configureUnreadList(undefined);
+    configureUnreadList(undefined, () => undefined);
     _resetAddressesForTesting();
     watchAddresses("a test", { current: () => ({}) });
 });

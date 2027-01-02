@@ -495,14 +495,18 @@ describe("Pi start notice delivery order", () => {
             const line = expect.stringContaining(
                 `${file}: /retention/transient_tools is not an array`,
             );
-            const list = expect.objectContaining({ line });
-            expect(unreadListSpy.mock.calls.flat()).toEqual([undefined, undefined, list, list]);
+            expect(unreadListSpy.mock.calls.map(([given]) => given)).toEqual([
+                undefined,
+                undefined,
+                line,
+                line,
+            ]);
         } finally {
             principalSpy.mockRestore();
             unreadListSpy.mockRestore();
             cwd.mockRestore();
             moduleTransport.configurePrincipal(undefined);
-            moduleTransport.configureUnreadList(undefined);
+            moduleTransport.configureUnreadList(undefined, () => undefined);
         }
     });
 

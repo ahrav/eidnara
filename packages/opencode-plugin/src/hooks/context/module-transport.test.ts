@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
-import { holdUnreadList } from "../../shared/fold-authority-status";
+import { otherUserConfig } from "../../shared/fold-authority-status";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import { anyRelease } from "../../shared/harness-closure-fit";
 import {
@@ -70,6 +70,7 @@ import {
     buildManagedStartupEnvelope,
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     HostModuleTransport,
@@ -682,7 +683,7 @@ describe("the connection of one process", () => {
                         },
                     });
                     demandStart.reportOtherUserFile = reportOtherUserFile;
-                    holdUnreadList(unread);
+                    configureUnreadList(unread, otherUserConfig);
                     const opened = transport(demandStart);
                     const call = () =>
                         opened.call({
@@ -709,7 +710,7 @@ describe("the connection of one process", () => {
                 });
             }
         } finally {
-            holdUnreadList(undefined);
+            configureUnreadList(undefined, otherUserConfig);
             if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = origXdg;
             rmSync(link);

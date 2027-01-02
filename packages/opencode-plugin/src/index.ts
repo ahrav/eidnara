@@ -30,6 +30,7 @@ import {
 import {
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -59,7 +60,7 @@ import { type ConflictResult, detectConflicts } from "./shared/conflict-detector
 import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import {
-    holdUnreadList,
+    otherUserConfig,
     pluginFoldAuthority,
     publishOnChange,
 } from "./shared/fold-authority-status";
@@ -267,7 +268,7 @@ const server: Plugin = async (ctx) => {
         configurePrincipal(loadedPluginConfig.person);
     // It holds until OpenCode is started again, as the line says, also where a later instance reads a repaired file.
     const unreadList = loadedPluginConfig.unreadTransientTools;
-    if (unreadList) holdUnreadList(unreadList);
+    if (unreadList) configureUnreadList(unreadList, otherUserConfig);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

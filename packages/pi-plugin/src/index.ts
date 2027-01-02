@@ -52,6 +52,7 @@ import {
     CONNECTION_BACKOFF_CODE,
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -85,7 +86,7 @@ import {
 } from "@eidnara/opencode/shared/credential-notice";
 import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import {
-    holdUnreadList,
+    otherUserConfig,
     pluginFoldAuthority,
 } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
@@ -770,7 +771,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
     configurePrincipal(loaded.person);
-    holdUnreadList(loaded.unreadTransientTools?.shown);
+    configureUnreadList(loaded.unreadTransientTools?.shown, otherUserConfig);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
@@ -893,8 +894,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
         const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
-        const unreadList = switchedLoad.unreadTransientTools?.shown;
-        if (unreadList) holdUnreadList(unreadList);
+        const unreadLine = switchedLoad.unreadTransientTools?.shown;
+        if (unreadLine) configureUnreadList(unreadLine, otherUserConfig);
         // The routes keep the name of the start, so a load that reads another one says nothing of the name in force.
         // Those lines stand behind the one on the user's list of transient tools.
         const at = switchedLoad.unreadTransientTools ? 1 : 0;

@@ -152,10 +152,8 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             writeConfig(userFile, {});
             const repaired = await server({ directory, client: fakeClient().client });
             await disposeInstance(repaired, directory);
-            const list = expect.objectContaining({
-                line: expect.stringContaining(`${userFile}: `),
-            });
-            expect(unreadListSpy.mock.calls.flat()).toEqual([list, list]);
+            const line = expect.stringContaining(`${userFile}: `);
+            expect(unreadListSpy.mock.calls.map(([given]) => given)).toEqual([line, line]);
             principalSpy.mock.calls.pop();
 
             // So does a refused instance.
@@ -173,7 +171,6 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             principalSpy.mockRestore();
             unreadListSpy.mockRestore();
             moduleTransport.configurePrincipal(undefined);
-            moduleTransport.configureUnreadList(undefined);
         }
     });
 

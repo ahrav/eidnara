@@ -200,9 +200,9 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
             [`Eidnara config warning: ${line}`, "warning"],
         ]);
         // What the person is told there the transport holds to.
-        expect(held.mock.calls).toEqual([[expect.objectContaining({ line })]]);
+        expect(held.mock.calls.map(([given]) => given)).toEqual([line]);
         held.mockRestore();
-        moduleTransport.configureUnreadList(undefined);
+        moduleTransport.configureUnreadList(undefined, () => undefined);
         expect((await status(later)).member).toBe(unreadList("eidnara.jsonc", NO_ARRAY));
         expect((await status(checkout)).member).toBeFalsy();
     });

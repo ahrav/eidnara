@@ -211,12 +211,8 @@ export interface LazyManagedDemandStartOptions {
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
 let configuredPerson: NamedPerson | undefined;
-/** The loader's line on a list of transient tools that cannot be read, and what a daemon's status says of another user's file. */
-export interface UnreadList {
-    line: string;
-    otherFile: (summary: unknown) => { path: string | undefined } | undefined;
-}
-let unreadList: UnreadList | undefined;
+type OtherFile = (summary: unknown) => { path: string | undefined } | undefined;
+let unreadList: { line: string; otherFile: OtherFile } | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -537,9 +533,9 @@ export function configurePrincipal(person: NamedPerson | undefined): void {
     configuredPerson = person;
 }
 
-/** Says that the user's list of transient tools cannot be read, for each route that this process opens from now on. */
-export function configureUnreadList(list: UnreadList | undefined): void {
-    unreadList = list;
+/** Says by the loader's `line` that the user's list of transient tools cannot be read, for each route that this process opens from now on. `otherFile` is what a daemon's status says of another user's file. */
+export function configureUnreadList(line: string | undefined, otherFile: OtherFile): void {
+    unreadList = line === undefined ? undefined : { line, otherFile };
 }
 
 function errorChainSome(
@@ -2351,7 +2347,7 @@ export class HostModuleTransport {
         target: RouteTarget,
         own: BindIdentity,
         sending: { expectedDaemonId?: Uint8Array; sendBy: Deadline },
-        list: UnreadList,
+        list: NonNullable<typeof unreadList>,
     ): Promise<void> {
         const route = await client.routeOpen(target, own, sending);
         const body = { method: "session.status", session_id: own.session };
