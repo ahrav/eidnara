@@ -1509,7 +1509,7 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
 
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words, but for a file given in Pi, which keeps no record of one.
 /// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
-/// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
+/// what a person asked for, and have no such range. A typed line at the beginning of what another extension sent stands ahead of it. A prompt that a person types in the form of an attachment has the plugin's record of
 /// one too, so that record counts where `has_a_prompt` says that the message holds another. What was read of the files that the user
 /// gave with a message of Pi stands at the place that the codec marks, ahead of what was typed.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
@@ -1517,7 +1517,8 @@ fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Ra
     if let Some(output) = block.wire.shell_output.as_deref().or(given) {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+    (is_added(block) || (is_attached(block) && has_a_prompt))
+        .then(|| block.wire.typed_line_bytes..block.text().len())
 }
 
 /// The place of what was read of files that the user gave with a message of Pi. A part of OpenCode goes by its own record.
