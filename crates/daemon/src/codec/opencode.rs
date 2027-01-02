@@ -385,6 +385,12 @@ fn decode_rows<'a, E>(
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     block.is_added = crate::harness_sources::is_added_text(part);
+                    // The codec's word that a part was added is not serialized, so such a part keeps no record that a shell line ran.
+                    let extras = block.provider_extras.get_mut(HARNESS);
+                    let metadata = extras.and_then(|it| it.get_mut("metadata"));
+                    if let (true, Some(Value::Object(it))) = (block.is_added, metadata) {
+                        it.remove("eidnara-typed-ran");
+                    }
                     block.given_file = is_given.then(|| Box::new(read));
                     blocks.push(block, part_index, part, "text");
                 }
