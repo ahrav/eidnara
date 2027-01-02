@@ -904,6 +904,64 @@ Object.assign(groups, {
     },
 });
 
+Object.assign(groups, {
+    /** The stop key while a sorting is under way. */
+    async sortstop() {
+        const stated = Array.from(
+            { length: 120 },
+            (_, n) =>
+                `Always keep rule number ${n} of the h701 list in mind when you edit module ${n} of the billing service, whatever the deadline says.`,
+        );
+        peers.live.captures = stated.map((quote) => ({ category: "PROJECT_RULES", quote }));
+        const hold = gate();
+        rules.push({
+            peer: "closure",
+            match: (one) => one.caller !== "history_summarizer",
+            fault: () => ({ kind: "hold", release: hold.release }),
+            times: 1,
+        });
+        const session = await open("Sst");
+        for (let part = 0; part < 3; part += 1) {
+            await say(session, stated.slice(part * 40, part * 40 + 40).join(" "));
+            log(`capture Sst ${part}: ${JSON.stringify(await untilCaptured(session, 60_000))}`);
+        }
+        await say(session, "a turn behind the rules");
+        const line = await lineOf(
+            "a held request of the sorting",
+            () => peers.closure.lines.find((one) => one.caller !== "history_summarizer"),
+            150_000,
+        );
+        log(`held sorting: ${line ? `closure#${line.n} read at ${line.t_in}` : "no request"}`);
+        // A turn whose answer is kept back too, so that the stop key has a turn to stop.
+        const turn = gate();
+        rules.push({
+            peer: "live",
+            match: (one) => one.caller === "conversation" && one.mark === "Sst",
+            fault: () => ({ kind: "hold", release: turn.release }),
+            times: 1,
+        });
+        sayAndLeave(session, "a turn that is stopped");
+        const asked = await lineOf(
+            "held turn of Sst",
+            () => peers.live.lines.find((one) => one.fault === "hold" && one.caller === "conversation"),
+            60_000,
+        );
+        const at = t();
+        const aborted = await session.talk.client().sendCommand("abort");
+        log(`abort answered ${JSON.stringify(aborted).slice(0, 160)} in ${t() - at} ms`);
+        await watch(asked, at, 10_000, "stop key, the turn's own request");
+        await watch(line, at, 20_000, "stop key, the sorting");
+        const let_go = t();
+        hold.open();
+        turn.open();
+        await watch(line, let_go, 15_000, "sorting let go behind the stop key");
+        await sleep(3_000);
+        await say(session, "closing turn");
+        await reading(session, "end");
+        await bill(session, "end");
+    },
+});
+
 const run = groups[group];
 if (!run) throw new Error(`no group ${group}`);
 try {
