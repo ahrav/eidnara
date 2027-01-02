@@ -4,6 +4,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Glob } from "bun";
+import { PLATFORMS } from "./platform-table";
 
 const ROOT = join(import.meta.dir, "..");
 const LIST = "scripts/ci-platform-tests.txt";
@@ -37,7 +38,17 @@ test("each line of the list names a test that the repository has", () => {
         "end-to-end": (name) => manifest.includes(`"${name}"`),
     };
     for (const kind of Object.keys(has)) expect(entries.map(([listed]) => listed)).toContain(kind);
-    expect(entries.filter(([kind = "", name = "", ...rest]) => rest.length > 0 || !has[kind]?.(name))).toEqual([]);
+    const only = entries.filter(([kind]) => kind === "only");
+    const others = entries.filter(([kind]) => kind !== "only");
+    expect(others.filter(([kind = "", name = "", ...rest]) => rest.length > 0 || !has[kind]?.(name))).toEqual([]);
+    const listed = others.filter(([kind]) => kind === "test").map(([, name]) => `crates/daemon/tests/${name}.rs`);
+    const text = listed.map((path) => readFileSync(join(ROOT, path), "utf8")).join("\n");
+    const targets = PLATFORMS.map((row) => row.target);
+    for (const [, target = "", name, ...reason] of only) {
+        expect(targets).toContain(target);
+        expect(text).toContain(`fn ${name}(`);
+        expect(reason).not.toEqual([]);
+    }
     expect(new Set(entries.map((entry) => entry.join(" "))).size).toBe(entries.length);
 });
 

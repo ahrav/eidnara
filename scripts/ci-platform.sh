@@ -20,6 +20,7 @@ examples="$PWD/target/debug/examples"
 # Ends the script on a machine that the table of platforms does not hold.
 payload=$(bun scripts/platform-table.ts --host)
 payload="$PWD/$payload"
+target=${payload##*/host-}
 
 export PATH="$tools/opencode/bin:$PATH"
 export EIDNARA_DIRECT_HOST_FIXTURE_BIN="$examples/direct_host_fixture"
@@ -33,6 +34,9 @@ export EIDNARA_SHM_NATIVE_CLAIMED_TARGET=1 EIDNARA_E2E_REQUIRE_PI=1
 
 # The names that the list holds for one kind.
 listed() { awk -v kind="$1" '$1 == kind { print $2 }' "$LIST"; }
+
+# The tests that the list keeps to another platform, each with its reason.
+elsewhere() { awk -v target="$target" '$1 == "only" && $2 != target { $1 = $2 = ""; print substr($0, 3) }' "$LIST"; }
 
 # The npm package of a harness, in the version that the lock pins.
 pinned() { jq -er ".harnesses.$1 | \"\\(.package)@\\(.version)\"" "$LOCK"; }
@@ -117,7 +121,9 @@ part_rust() {
     echo "no test on this platform: ${empty//$'\n'/, }" >&2
     status=1
   fi
-  nextest "${targets[@]}" || status=1
+  local but
+  but=$(elsewhere | awk '{ printf " and not test(=%s)", $1 }')
+  nextest "${targets[@]}" -E "all()$but" || status=1
   for name in $(listed crate); do crates+=(-p "$name"); done
   cargo nextest run --profile ci --all-features --locked "${crates[@]}" || status=1
   return "$status"
@@ -144,7 +150,10 @@ for part in "$@"; do
   echo "::endgroup::"
   table+=$'\n'"| $part | $result | $(((SECONDS - start + 30) / 60)) | $(free) | $(memory) |"
 done
-printf '%s\n' "$table" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+{
+  printf '%s\n\n' "$table"
+  elsewhere | sed "s/ /: /; s/^/- not run on $target: /"
+} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 if [ ${#failed[@]} -gt 0 ]; then
   echo "failed: ${failed[*]}" >&2
   exit 1

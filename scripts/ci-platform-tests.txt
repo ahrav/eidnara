@@ -6,6 +6,8 @@
 # end-to-end  a file of `packages/e2e-tests`
 # installed   an ignored test of `lifecycle_cli` or `harness_closure` that takes an
 #             installed OpenCode or Pi
+# only        a platform's target, a test of a target above that runs there alone, and
+#             the reason; on each other platform the job's summary names it
 
 # A real daemon process: its start, its stop and what its status says.
 test lifecycle_cli
@@ -27,6 +29,15 @@ test portable_gateway_full_volume_log
 test portable_gateway_start_read_fault
 test portable_gateway_thread_shortage
 test portable_gateway_slow_store
+
+# These start the daemon of another build, which is the contract's pinned one, a
+# program for x64. ARM64 has none before its first release. Then the package of
+# that release is the other build there, and these lines go.
+only linux-x64-gnu a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root no build of an earlier release
+only linux-x64-gnu the_pinned_build_refuses_a_well_formed_capture_under_its_request_id no build of an earlier release
+only linux-x64-gnu a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store no build of an earlier release
+only linux-x64-gnu this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it no build of an earlier release
+only linux-x64-gnu a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one no build of an earlier release
 
 # The ring between two processes, and the host that serves it.
 crate shm-transport
