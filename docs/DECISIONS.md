@@ -3456,9 +3456,11 @@ serve versions 1 and 2 already.
   - **The gateway tells ended work and a replaced statement by the record that capture wrote in them, and labels them
     `outdated` (#2759).** They read `inferred`, the label of a claim that nobody verified, so a finished plan read as
     open. No word, no stored member and no call to the daemon was added. A row of that form that capture did not write
-    reads so too: a writer can only lower the standing of its own text by it. Evidence:
-    `crates/daemon/tests/portable_gateway/captured.rs#an_ended_plan_is_found_and_read_outdated` and
-    `crates/daemon/tests/portable_gateway/scripted.rs#what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record`.
+    reads so too: a writer can only lower the standing of its own text by it. Superseded on 2 January 2027: the contract
+    gives `outdated` to the store's stale mark alone, so they read `inferred` again, and a Read says `lapsed` beside it,
+    from capture's own rows alone. Evidence:
+    `crates/daemon/tests/portable_gateway/captured.rs#an_ended_plan_is_read_inferred_and_lapsed` and
+    `crates/daemon/tests/portable_gateway/scripted.rs#what_holds_no_longer_has_lapsed_by_its_heads_own_record`.
   - **An import that would store a memory of the workspace without the author that its file gives is refused ahead of
     the first write (#2790).** With a name left out or mistyped it stored such a memory with no author and ended as
     done, and no later import gives an author back. `--drop-unnamed-authors` stores it so by the operator's word. No
