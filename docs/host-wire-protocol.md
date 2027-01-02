@@ -1367,7 +1367,9 @@ in OpenCode's store alone. A checkpoint, at the end of a turn or at a compaction
 waits for the name as long, and then for the offers of its session that still run; no
 offer waits for a checkpoint. It offers nothing without a name. The first one of the
 named session offers what the store holds, in order, under its own ids, as far as it
-is at most 48 hours old when the checkpoint reads it. A checkpoint stops ahead of a
+is at most 48 hours old when the checkpoint reads it. What was typed ahead of a
+change of the machine's clock bears the time of the clock as it was then, so its age goes by that one. The plugin
+holds the clock against the time since the machine's boot for it, and knows of no change ahead of its own start. A checkpoint stops ahead of a
 message that still waits in the plugin, whose own offer follows. A prompt that stayed
 in the store alone, also by a restart, can so be offered behind a later one, and so
 can a prompt or a typed answer that the daemon did not take at once. A message that is
@@ -2620,8 +2622,9 @@ untrusted repository text, that part alone; nothing else tells the daemon that a
 of a completed `question` part is a `user` text of its own, under its capture id (section 7.9) at block 0 and with
 `state.time.end` as its revision; the daemon asks for the same proof as the plugin. A line comment is one too, under its
 capture id at block 0 and with its message's revision, and it is admitted under the message's record as the message's
-own blocks are. A pass takes no answer and no comment whose revision lies more than 48 hours back, as the plugin offers
-none; what an earlier pass took stays, and the message's own text has no age limit. No counter tells of one that is
+own blocks are. A pass takes no answer and no comment whose revision lies more than 48 hours back, as the plugin
+offers none; the age of one that was written ahead of a change of the clock goes by the clock as it was then (section
+7.9), where the machine has not booted since; what an earlier pass took stays, and the message's own text has no age limit. No counter tells of one that is
 passed over. Where one of those parts of a `user` message holds, under the key `eidnara-typed-at` of its `metadata`, an
 integer from 0 to 2^53 - 1 that is less than the message's `time.created`, that time stands for `time.created` in the
 message's source units (any other value is none). Where one of those parts holds, under the key `eidnara-typed-ran` of

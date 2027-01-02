@@ -101,7 +101,6 @@ import {
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
-    CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     captureOffCause,
     createMemoryCaptureCheckpoint,
@@ -131,6 +130,7 @@ import {
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
+    saidLately,
     storedMemoryOffNotice,
     TYPED_RECORD,
     tellingOfTheSwitch,
@@ -1894,8 +1894,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * The entries of the branch after `leaf`, read from the end through the session's branch
-     * index; where `leaf` is not on the branch, the read stops at the first entry older than
-     * `notBefore` by its own time and by its message's stamp, or with `past` leaves each such
+     * index; where `leaf` is not on the branch, the read stops at the first entry that is not
+     * `isLately` by its own time and by its message's stamp, or with `past` leaves each such
      * entry out and reads on: a clock that stepped back times a later entry below an earlier one,
      * and one that stepped back behind a message's stamp times the entry below the stamp.
      */
@@ -1903,7 +1903,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         sessionId: string,
         reader: PiBranchReader,
         leaf: string | undefined,
-        notBefore: number,
+        isLately: (time: number) => boolean,
         past = false,
     ) {
         const branch = branchOf(sessionId);
@@ -1916,7 +1916,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
             const raw: unknown = entry.type === "message" ? entry.message.timestamp : undefined;
             const stamp = typeof raw === "number" ? raw : NaN;
-            if (stop < 0 && time < notBefore && !(stamp >= notBefore)) {
+            if (stop < 0 && !Number.isNaN(time) && !isLately(time) && !isLately(stamp)) {
                 if (past) continue;
                 break;
             }
@@ -2052,7 +2052,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing.readLeaf === undefined
                 ? Number.NEGATIVE_INFINITY
                 : Math.min(lost?.at ?? Number.POSITIVE_INFINITY, ...held.map((input) => input.at));
-        const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
+        const { entries, leaf } = entriesAfter(
+            sessionId,
+            reader,
+            typing.readLeaf,
+            (time) => time >= notBefore,
+            true,
+        );
         const branch = branchOf(sessionId);
         // A cursor that the branch no longer holds. A read with none yet is taken to meet only new
         // entries, where a record is another writer's.
@@ -2222,7 +2228,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const scope = captureScope(ctx);
             if (!scope) return;
-            const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const isLately = saidLately();
             const stored = checkpointedLeafBySession.get(sessionId);
             // The pairing has synced the branch's index.
             const switched =
@@ -2230,13 +2236,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const start = captureStart(sessionId, ctx.sessionManager);
             const entries = switched
                 ? []
-                : entriesAfter(sessionId, ctx.sessionManager, start, notBefore).entries;
+                : entriesAfter(sessionId, ctx.sessionManager, start, isLately).entries;
             const end = entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
             const typed = typedFor(sessionId);
             const waiting = entries.filter(({ type }, index) => index < end || type === "custom");
-            const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
+            const earlier = [...piCaptureMessages(waiting, { isLately, typed })];
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             const previous = typedOffers.get(sessionId);
@@ -2571,12 +2577,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             pairTypedSafely(sessionId, ctx.sessionManager);
             scope = captureScope(ctx);
             if (!scope) return undefined;
-            const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
+            const isLately = saidLately();
             const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
                 captureStart(scope.sessionId, ctx.sessionManager),
-                notBefore,
+                isLately,
             );
             // By then the user can have gone to another branch, or the folder to another project.
             if (turn?.isNext && !(await turn.isNext())) return undefined;
@@ -2586,7 +2592,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const offer = { handed: false, maybeStored: false };
             const typed = typedFor(scope.sessionId);
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
-                notBefore,
+                isLately,
                 typed,
             });
             if (turn?.isLast) {

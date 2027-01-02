@@ -11665,7 +11665,8 @@ impl HandlerCore {
             })
             .flatten();
         offer.candidates = candidates.is_some();
-        let handoff = self.source_capture.offer(offer)?;
+        let mut handoff = self.source_capture.offer(offer)?;
+        handoff.clock = self.store();
         let admission = self.admission();
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);

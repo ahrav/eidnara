@@ -5453,6 +5453,35 @@ async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained
     );
 }
 
+/// The user answers and comments while the machine's clock is three days behind, and the clock is set right ahead of the first pass that can take it. Both are an hour old and are taken, as the plugin offers them; what was typed 49 hours ahead of the change is not. Rejects an age by the stamp alone, which takes neither, and one that no longer ends.
+#[tokio::test]
+async fn an_answer_and_a_line_comment_typed_ahead_of_a_change_of_the_clock_are_retained() {
+    const DAYS: u64 = 3 * 24;
+    let (handler, _dir, _project) = capture_handler(capture_config(true), true).await;
+    let store = handler.store().unwrap();
+    // The store has read the earlier clock since an hour ahead of what the user typed.
+    let by_the_earlier_clock = i64::try_from(hours_ago(DAYS + 2)).unwrap();
+    store.sweep_memory_captures(by_the_earlier_clock).unwrap();
+    store.set_boot_for_test(Some(("the boot of a test", DAYS as i64 * 60 * 60 * 1_000)));
+    let (old, young) = (hours_ago(DAYS + 49), hours_ago(DAYS + 1));
+    let mut asked = opencode_assistant_with_tools("msg_a1", young);
+    push_answer(&mut asked, "prt_q1", "An old answer.", old);
+    push_answer(&mut asked, "prt_q2", "A young answer.", young);
+    let mut user = opencode_user("msg_u1", young, "and here");
+    push_comment(&mut user, "prt_c1", "A young comment.");
+    pass(&handler, transform_with(&[asked, user], "base-1")).await;
+    settle(&handler).await;
+
+    let rows = live(&kernel_store(&handler), OccurrenceClass::Messages);
+    let mut ids: Vec<&str> = rows.iter().map(|row| identity_of(row)[3].1).collect();
+    ids.sort_unstable();
+    let taken = [
+        "opencode-line-comment#prt_c1",
+        "opencode-question-answer#prt_q2#0#0",
+    ];
+    assert_eq!(ids, [["msg_a1", "msg_u1"], taken].concat());
+}
+
 /// The ids of the messages that a pass over `window` publishes where the user lists the question tool, whose results are left out with what the user typed into them.
 async fn message_ids_where_question_is_transient(window: &[Value]) -> Vec<String> {
     let mut config = capture_config(true);

@@ -6316,6 +6316,30 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it.each([
+        { ahead: ["first"], where: "behind what it has taken" },
+        { ahead: [], where: "from the session's start" },
+    ])("sends what was said during an outage in which the clock was set right by three days, $where", async ({
+        ahead,
+    }) => {
+        const branch: ReturnType<typeof userEntry>[] = [];
+        const { daemon, call, turn } = await queueingSession(branch);
+        try {
+            for (const id of ahead) await turn(id);
+            daemon.away = true;
+            await turn("second");
+            setSystemTime(Date.now() + 3 * DAY_MS);
+            daemon.away = false;
+            await turn("back");
+            expect(daemon.rows).toEqual(
+                [...ahead, "second", "back"].flatMap((id) => [id, `${id}-answer`]),
+            );
+        } finally {
+            setSystemTime();
+            call.mockRestore();
+        }
+    });
+
     it("sends no message older than 48 hours behind a longer outage", async () => {
         const branch: ReturnType<typeof userEntry>[] = [];
         const { daemon, call, turn } = await queueingSession(branch);

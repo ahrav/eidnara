@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import os from "node:os";
 import { basename } from "node:path";
 import { inspectPluginConfig, sessionConfigRoot, unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
@@ -123,6 +124,37 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 /** Source messages older than this are not offered for capture. */
 export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+/** The system's clock and the time since its boot run apart by more than this only where the clock was set. */
+const CLOCK_SET_MS = 60_000;
+/** The time since the machine's boot, its sleeps counted, which no change of its clock moves. */
+const upFor = (): number => os.uptime() * 1000;
+/** The clock as it is set now: when this process first read it, and when the machine booted by it. */
+let clock = { from: Date.now(), booted: Date.now() - upFor() };
+/** The clock as it was set ahead of each change: from when to when by itself, and the time since the boot at the change. */
+let earlierClocks: { from: number; to: number; at: number }[] = [];
+
+/**
+ * Answers whether a message that bears a time was said in the last 48 hours. What was said ahead of a change of the clock
+ * bears the time of the clock as it was then, so it goes by that one, as far back as this process has read it.
+ */
+export function saidLately(): (time: number) => boolean {
+    const now = Date.now();
+    const up = upFor();
+    const by = now - up - clock.booted;
+    if (Math.abs(by) > CLOCK_SET_MS) {
+        // Some runtimes tell the time since the boot in whole seconds, so the end lies a little behind.
+        earlierClocks.push({ from: clock.from, to: now - by + CLOCK_SET_MS, at: up });
+        clock = { from: now, booted: clock.booted + by };
+    }
+    earlierClocks = earlierClocks.filter(({ at }) => up - at < CAPTURE_MAX_AGE_MS);
+    const clocks = earlierClocks;
+    return (time) =>
+        time >= now - CAPTURE_MAX_AGE_MS ||
+        clocks.some(({ from, to, at }) => {
+            const over = to + (up - at) - CAPTURE_MAX_AGE_MS;
+            return Math.max(from, over) <= time && time <= to;
+        });
+}
 
 /**
  * The name of the record an adapter writes into its harness's store for a message whose stored
@@ -788,6 +820,8 @@ export function isSummarizerTurnedOff(config: SummarizerConfig): boolean {
 export interface CaptureSourceOptions {
     /** Epoch milliseconds; messages created before this are skipped. Undated messages stay. */
     notBefore?: number;
+    /** Messages of a time that it does not hold of are skipped too ({@link saidLately}). */
+    isLately?: (time: number) => boolean;
 }
 
 export interface PiCaptureSourceOptions extends CaptureSourceOptions {
@@ -808,8 +842,9 @@ function createdAtMs(value: unknown): number | undefined {
     return undefined;
 }
 
-function tooOld(createdAt: number | undefined, notBefore: number | undefined): boolean {
-    return createdAt !== undefined && notBefore !== undefined && createdAt < notBefore;
+function tooOld(createdAt: number | undefined, options: CaptureSourceOptions): boolean {
+    if (createdAt === undefined) return false;
+    return createdAt < (options.notBefore ?? createdAt) || options.isLately?.(createdAt) === false;
 }
 
 /** `value` where it is a time that the wire takes: a safe integer from 0. */
@@ -869,12 +904,7 @@ export function* piCaptureMessages(
             (message.stopReason === "error" || message.stopReason === "aborted")
         )
             continue;
-        if (
-            tooOld(
-                createdAtMs(entry.timestamp) ?? createdAtMs(message.timestamp),
-                options.notBefore,
-            )
-        )
+        if (tooOld(createdAtMs(entry.timestamp) ?? createdAtMs(message.timestamp), options))
             continue;
         const stored = piMessageText(message);
         const { text, at }: PiTyped =
@@ -951,7 +981,7 @@ function* openCodeOwnMessages(
     if (info.error !== undefined) return;
     if (role === "assistant" && typeof record(info.time)?.completed !== "number") return;
     const createdAt = openCodeCreatedAtMs(info);
-    if (tooOld(createdAt, options.notBefore)) return;
+    if (tooOld(createdAt, options)) return;
     const parts = stored.flatMap((part) => {
         const block = sourceTextPart(part);
         return block ? [block] : [];
@@ -1064,7 +1094,7 @@ export function openCodeQuestionAnswers(
     if (typeof part.callID !== "string") return [];
     const end = record(state.time)?.end;
     if (typeof end !== "number" || !Number.isSafeInteger(end) || end < 0) return [];
-    if (tooOld(end, options.notBefore)) return [];
+    if (tooOld(end, options)) return [];
     const asked = askedQuestions(record(state.input)?.questions);
     const answers = record(state.metadata)?.answers;
     if (!asked || !isAnswerList(answers) || answers.length !== asked.length) return [];

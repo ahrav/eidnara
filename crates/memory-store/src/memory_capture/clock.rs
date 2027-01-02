@@ -19,6 +19,8 @@ const SET_MS: i64 = 60_000;
 const SEEN_MS: i64 = 60 * 60 * 1000;
 /// The changes that the record holds: a machine that is off each night adds one a day.
 const MAX_SET: usize = 64;
+/// How far back what the user said is still taken where no pass has taken it yet.
+pub const SAID_MAX_AGE_MS: i64 = 48 * 60 * 60 * 1000;
 
 /// What the store remembers of the system's clock, in milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,38 @@ struct CaptureClock {
     seen_ms: i64,
     /// For each time that the clock was set the highest row of the queue that stood then, and by how much it was set.
     set: Vec<(i64, i64)>,
+    /// When the clock was first read as it is set now, inside this boot.
+    #[serde(default)]
+    from_ms: Option<i64>,
+    /// The clock as it was set ahead of each change inside a boot, no longer than [`SAID_MAX_AGE_MS`] ago: from when to when
+    /// by itself, and when the change was by the clock of today.
+    #[serde(default)]
+    earlier: Vec<[i64; 3]>,
+}
+
+/// See [`MemoryStore::said_lately`].
+pub struct SaidLately {
+    now_ms: i64,
+    earlier: Vec<[i64; 3]>,
+}
+
+impl SaidLately {
+    /// Where nobody knows of a change of the clock.
+    pub fn by_one_clock(now_ms: i64) -> Self {
+        let earlier = Vec::new();
+        Self { now_ms, earlier }
+    }
+
+    /// What was said ahead of a change of the clock bears the time of the clock as it was then, so it goes by that one, as far
+    /// back as the store has read it.
+    pub fn holds(&self, time_ms: i64) -> bool {
+        let over_ms = self.now_ms.saturating_sub(SAID_MAX_AGE_MS);
+        let by_it = |[from_ms, until_ms, at_ms]: &[i64; 3]| {
+            let over_ms = over_ms.saturating_add(until_ms.saturating_sub(*at_ms));
+            (*from_ms.max(&over_ms)..=*until_ms).contains(&time_ms)
+        };
+        time_ms >= over_ms || self.earlier.iter().any(by_it)
+    }
 }
 
 /// The row's text: that of a session with no state, which every reader of the table can read, and the record.
@@ -65,6 +99,19 @@ impl CaptureClock {
             .for_each(|(row, _)| *row = highest.min(*row));
         self.set.retain(|(row, _)| *row >= lowest);
         let is_set = set_ms.saturating_abs() > SET_MS;
+        let from_ms = *self.from_ms.get_or_insert(now_ms);
+        if is_set && is_same_boot {
+            for [_, _, at_ms] in &mut self.earlier {
+                *at_ms = at_ms.saturating_add(set_ms);
+            }
+            let until_ms = now_ms.saturating_sub(set_ms).saturating_add(SET_MS);
+            self.earlier.push([from_ms, until_ms, now_ms]);
+        }
+        self.earlier
+            .retain(|[_, _, at_ms]| now_ms.saturating_sub(*at_ms) < SAID_MAX_AGE_MS);
+        if self.earlier.len() > MAX_SET {
+            self.earlier.remove(0);
+        }
         if is_set && highest >= lowest {
             self.set.push((highest, set_ms));
         }
@@ -74,6 +121,8 @@ impl CaptureClock {
             self.set[0].1 = self.set[0].1.saturating_add(oldest.max(0));
         }
         if is_set || !is_same_boot {
+            (self.boot, self.began_ms, self.seen_ms) = (boot.to_owned(), began_ms, now_ms);
+            self.from_ms = Some(now_ms);
             (self.boot, self.began_ms, self.seen_ms) = (boot.to_owned(), began_ms, now_ms);
         } else if !(0..SEEN_MS).contains(&step_ms) {
             self.seen_ms = now_ms;
@@ -90,6 +139,32 @@ impl MemoryStore {
         tx: &GuardedConn<'_>,
         now_ms: i64,
     ) -> rusqlite::Result<String> {
+        let (kept, clock) = self.read_clock(tx, now_ms)?;
+        let set = serde_json::to_string(&clock.set).expect("pairs serialize");
+        if kept.as_ref() != Some(&clock) {
+            let row = ClockRow {
+                meta: ModuleMeta::default(),
+                capture_clock: &clock,
+            };
+            keep_row_of_no_session(tx, CAPTURE_CLOCK_ROW, &row)?;
+        }
+        Ok(set)
+    }
+
+    /// Tells of a time of the clock whether it lies in the last [`SAID_MAX_AGE_MS`]. This writes nothing, and a store that
+    /// does not answer knows of no change of the clock.
+    pub fn said_lately(&self, now_ms: i64) -> SaidLately {
+        let clock = (self.inner).with_conn(|conn| self.read_clock(conn, now_ms));
+        let earlier = clock.map_or_else(|_| Vec::new(), |(_, clock)| clock.earlier);
+        SaidLately { now_ms, earlier }
+    }
+
+    /// The record that is kept, and the one that stands at `now_ms`.
+    fn read_clock(
+        &self,
+        tx: &GuardedConn<'_>,
+        now_ms: i64,
+    ) -> rusqlite::Result<(Option<CaptureClock>, CaptureClock)> {
         let kept: Option<String> = tx
             .prepare_cached(
                 "SELECT json_extract(meta,'$.capture_clock') FROM cache_state WHERE session_id=?1",
@@ -122,19 +197,13 @@ impl MemoryStore {
                     began_ms: now_ms.saturating_sub(up_ms.unwrap_or(0)),
                     seen_ms: now_ms,
                     set: is_long.then_some((rows[1], since_ms)).into_iter().collect(),
+                    from_ms: Some(now_ms),
+                    earlier: Vec::new(),
                 }
             }
         };
         clock.read(&boot, up_ms, now_ms, rows);
-        let set = serde_json::to_string(&clock.set).expect("pairs serialize");
-        if kept.as_ref() != Some(&clock) {
-            let row = ClockRow {
-                meta: ModuleMeta::default(),
-                capture_clock: &clock,
-            };
-            keep_row_of_no_session(tx, CAPTURE_CLOCK_ROW, &row)?;
-        }
-        Ok(set)
+        Ok((kept, clock))
     }
 
     /// The name of this boot of the system, and for how long it has run, its sleeps too: no clock that is set moves it.
@@ -490,6 +559,56 @@ mod tests {
         assert!(waits(&store, "first"));
         hours(&store, now, 3);
         assert!(!waits(&store, "first") && waits(&store, "day 100"));
+    }
+
+    /// What was said ahead of a change of the clock goes by the clock as it was then, until it is 48 hours old. Of older times
+    /// none passes behind the change, neither those ahead of the first reading nor those between the two clocks. The time
+    /// between two boots is no change: for that long the machine can have been off. Rejects an age by the stamp alone, a
+    /// bound that reaches back by the change for every time, and one that does not end.
+    #[test]
+    fn what_was_said_goes_by_the_clock_as_it_was_set_then() {
+        const MINUTE_MS: i64 = 60_000;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path(), RIGHT - 5 * DAY_MS);
+        offer(&store, "first", RIGHT - 5 * DAY_MS);
+        let set = |by_ms: i64| store.set_boot_for_test(Some(("first", RIGHT - 6 * DAY_MS + by_ms)));
+        let lately = |now_ms: i64, times: [i64; 5]| {
+            let lately = store.said_lately(now_ms);
+            times.map(|time_ms| lately.holds(time_ms))
+        };
+        // Typed 47 hours, 49 hours and an hour ahead of the change, and two times between the clocks.
+        let times = [
+            47 * HOUR_MS,
+            49 * HOUR_MS,
+            HOUR_MS,
+            -2 * MINUTE_MS,
+            2 * MINUTE_MS - DAY_MS,
+        ];
+        let times = times.map(|ago_ms| RIGHT - ago_ms);
+        assert_eq!(lately(RIGHT, times), [true, false, true, true, true]);
+        set(3 * DAY_MS);
+        let now = RIGHT + 3 * DAY_MS;
+        let young = [true, false, true, false, false];
+        assert_eq!(lately(now, times), young, "ahead of a prune");
+        store.sweep_memory_captures(now).unwrap();
+        assert_eq!(lately(now, times), young);
+        let later = now + 2 * HOUR_MS;
+        assert_eq!(lately(later, times), [false, false, true, false, false]);
+        // A second change, by two days: the first is two hours ago all the same.
+        set(5 * DAY_MS);
+        assert_eq!(
+            lately(later + 2 * DAY_MS, times),
+            [false, false, true, false, false]
+        );
+        store.sweep_memory_captures(later + 2 * DAY_MS).unwrap();
+        assert_eq!(lately(later + 4 * DAY_MS, times), [false; 5]);
+
+        let off = later + 10 * DAY_MS;
+        store.sweep_memory_captures(off).unwrap();
+        store.set_boot_for_test(Some(("second", off + 3 * DAY_MS)));
+        store.sweep_memory_captures(off + 3 * DAY_MS).unwrap();
+        let before = [0, HOUR_MS, 2 * HOUR_MS, DAY_MS, 2 * DAY_MS].map(|ago_ms| off - ago_ms);
+        assert_eq!(lately(off + 3 * DAY_MS, before), [false; 5], "a night off");
     }
 
     /// The record is the one row of its table where no session of a harness stands. The next opening does not take it for a

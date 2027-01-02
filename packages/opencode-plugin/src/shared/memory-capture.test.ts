@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
@@ -40,6 +40,7 @@ import {
     refusesForeignSession,
     SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
+    saidLately,
     tellingOfTheSwitch,
 } from "./memory-capture";
 import { FAILURE_CAUSES } from "./summarizer-failure";
@@ -50,6 +51,57 @@ const message: CaptureMessage = {
     text: "Use port 4321. Fix the test.",
 };
 const scope = { sessionId: "session", projectRoot: "/project", model: "provider/model" };
+
+describe("the age up to which a message is offered", () => {
+    const MINUTE = 60 * 1000;
+    const HOUR = 60 * MINUTE;
+    const DAY = 24 * HOUR;
+
+    // Rejects an age by the stamp alone, one under which what was said by the earlier clock never grows too old, one that
+    // takes a sleep for a change, and one that lets every old message pass behind a change.
+    it("goes by the clock as it was set when the message was said", () => {
+        let now = Date.now();
+        let up = os.uptime() * 1000;
+        const spies = [
+            spyOn(Date, "now").mockImplementation(() => now),
+            spyOn(os, "uptime").mockImplementation(() => up / 1000),
+        ];
+        const passes = (by: number): void => {
+            now += by;
+            up += by;
+        };
+        const lately = (...times: number[]): boolean[] => times.map((time) => saidLately()(time));
+        try {
+            expect(lately(now - 2 * DAY, now - 2 * DAY - MINUTE)).toEqual([true, false]);
+            passes(5 * DAY);
+            expect(lately(now - 2 * DAY - MINUTE)).toEqual([false]);
+
+            // By the clock that is three days behind: what was typed 47 hours and an hour ahead of the change.
+            const [old, young, right] = [now - 47 * HOUR, now - HOUR, now + DAY - MINUTE];
+            const others = [old - 2 * HOUR, now + 2 * MINUTE, right];
+            now += 3 * DAY;
+            expect(lately(old, young, now)).toEqual([true, true, true]);
+            expect(lately(...others)).toEqual([false, false, false]);
+            passes(2 * HOUR);
+            expect(lately(old, young)).toEqual([false, true]);
+            // A second change, two hours later. Nobody typed by the second clock ahead of the first change.
+            now += 3 * DAY;
+            expect(lately(old, young, now - 3 * DAY - HOUR)).toEqual([false, true, true]);
+            expect(lately(now - 3 * DAY - 3 * HOUR)).toEqual([false]);
+            passes(2 * DAY);
+            expect(lately(old, young, now - 2 * DAY)).toEqual([false, false, true]);
+
+            now -= 6 * DAY;
+            expect(lately(now, now + 6 * DAY, now - 3 * DAY)).toEqual([true, true, false]);
+        } finally {
+            // A last change, so that the next read finds the real clock set back and begins anew with it.
+            now += DAY;
+            saidLately();
+            for (const spy of spies) spy.mockRestore();
+            saidLately();
+        }
+    });
+});
 
 describe("memory auto-capture gate", () => {
     it("is on unless memory, auto_promote, or auto_capture is explicitly false", () => {

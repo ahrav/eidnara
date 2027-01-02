@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 use storage::{GuardedConn, StoreError};
 
 mod clock;
+pub use clock::{SAID_MAX_AGE_MS, SaidLately};
 
 use crate::{
     DurableWriteFamily, JsonScanPolicy, MemoryStore, MemoryStoreError, PreparedWrite,

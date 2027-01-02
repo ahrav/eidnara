@@ -38,7 +38,6 @@ import {
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
-    CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     type CaptureOffer,
     captureNoStands,
@@ -65,6 +64,7 @@ import {
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
+    saidLately,
     sessionMemoryOff,
     tellingOfTheSwitch,
     unlistedCommandNotice,
@@ -1124,7 +1124,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         void meetSession(sessionId);
         if (isCaptureClosing || excludedFromCapture(sessionId)) return;
         const messages = openCodeQuestionAnswers(part, sessionId, {
-            notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
+            isLately: saidLately(),
         });
         if (messages.length === 0) return;
         void tellNewName(sessionId, state?.time?.end).catch(() => undefined);
@@ -1289,7 +1289,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     // A fork holds copies of the messages of the session that it came from, dated as
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
-                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
+                    notBefore: createdAt,
+                    isLately: saidLately(),
                     ...captureSources(),
                     unknown: (id, name) => {
                         unknownCommands.set(id, name);

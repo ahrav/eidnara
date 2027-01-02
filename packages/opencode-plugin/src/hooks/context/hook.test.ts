@@ -56,6 +56,7 @@ import {
     NativeCaptureError,
     openCodeCaptureMessages,
     rejectedRepeatNotice,
+    saidLately,
 } from "../../shared/memory-capture";
 import { refreshModelLimitsFromApi } from "../../shared/models-dev-cache";
 import {
@@ -1897,6 +1898,22 @@ describe("eidnara hook", () => {
             const whole = sent().map((fragment) => fragment.text);
             expect(whole.join("") === text).toBe(true);
             expect(client.session.messages).not.toHaveBeenCalled();
+        });
+
+        it("reads what was let go at the next checkpoint where the clock was set right by three days meanwhile", async () => {
+            waitFor(10);
+            // A test ahead of this one can have moved the clock.
+            saidLately();
+            const { prompt, updated, idle, offered } = unnamedHook();
+            await prompt("native-one");
+            await Bun.sleep(30);
+            await updated(own());
+            await Bun.sleep(20);
+            expect(offered()).toEqual([]);
+            const now = Date.now();
+            spyOn(Date, "now").mockReturnValue(now + 3 * 24 * 60 * 60 * 1000);
+            await idle();
+            expect(offered()).toEqual(["native-one"]);
         });
 
         it("reads the store at a compaction too, and takes a message's age as it is then", async () => {

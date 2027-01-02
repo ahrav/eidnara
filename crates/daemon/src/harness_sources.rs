@@ -508,11 +508,11 @@ pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    opencode_units_within(session, message, i64::MIN, &mut |_| false, &mut |_| true)
+    opencode_units_within(session, message, &|_| true, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name and ahead of the checks of its output, its call id and its end time, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
+/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer contributes nothing where `is_young` does not hold of its revision; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name and ahead of the checks of its output, its call id and its end time, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
 ///
 /// # Errors
 ///
@@ -520,7 +520,7 @@ pub fn opencode_units(
 pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
-    not_before: i64,
+    is_young: &dyn Fn(i64) -> bool,
     leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
@@ -553,7 +553,7 @@ pub fn opencode_units_within(
     let message_revision = typed_revision(message_revision, opencode_typed_at(role, parts));
     let mut kept = Kept::new(admit);
     let not_typed = opencode_not_typed(role, parts);
-    let is_young = |revision: &str| revision.parse::<i64>().is_ok_and(|at| at >= not_before);
+    let is_young = |revision: &str| revision.parse::<i64>().is_ok_and(is_young);
     for (index, part) in parts.iter().enumerate() {
         if role == "user"
             && let Some(comment) = line_comment(part)

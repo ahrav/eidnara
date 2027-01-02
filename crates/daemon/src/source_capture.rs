@@ -38,6 +38,7 @@ use crate::repository_identity::{
     DerivationFailure, MAX_ROOT_WALK_COMMITS, RepositoryIdentity, derive,
 };
 use crate::transient::{TransientAnswers, TransientTools};
+use memory_store::{MemoryStore, memory_capture::SaidLately};
 
 /// The cooperative budget of one publication, from handoff acceptance.
 pub(crate) const CAPTURE_BUDGET: Duration = Duration::from_secs(5);
@@ -56,9 +57,6 @@ const MEMO_ENTRY_OVERHEAD_BYTES: usize = 192;
 /// The supervisor's retained bytes: its byte budget plus the memo budget.
 pub(crate) const RETAINED_BYTES_BOUND: u64 =
     MAX_RETAINED_WINDOW_BYTES as u64 + MEMO_BUDGET_BYTES as u64;
-
-/// How far back the user can have written an answer to OpenCode's `question` tool, or a comment on a line, that a pass still takes: as far as the plugin offers one. The window of a session that goes on can hold older ones, of a time when no release read them.
-const MAX_ANSWER_OR_COMMENT_AGE_MS: i64 = 48 * 60 * 60 * 1_000;
 
 /// The domain every captured descriptor belongs to; one lineage lives in one domain.
 const CAPTURE_DOMAIN_ID: &str = "harness-capture";
@@ -408,6 +406,8 @@ pub(crate) struct CaptureHandoff {
     transient_tools: TransientTools,
     /// How many messages hold an answer that was cut.
     answers: usize,
+    /// See [`CaptureJob::clock`].
+    pub clock: Option<Arc<MemoryStore>>,
 }
 
 /// The document reads a capture holds until its documents batch plans them. A handoff, job or batch that ends with reads still held drops them, and the drop counts them as `documents_refused`; the reads wait for the next pass that composes the block.
@@ -579,6 +579,7 @@ impl SourceCapture {
             candidates: offer.candidates,
             transient_tools: offer.transient_tools,
             answers,
+            clock: None,
         })
     }
 
@@ -821,6 +822,7 @@ impl CaptureHandoff {
             kept_for_pass: self.candidates.then(std::cell::RefCell::default),
             transient_tools: self.transient_tools,
             answers: self.answers,
+            clock: self.clock,
         })
     }
 }
@@ -846,6 +848,8 @@ pub(crate) struct CaptureJob {
     transient_tools: TransientTools,
     /// How many messages hold an answer that was cut.
     answers: usize,
+    /// The store that tells how the clock was set ([`MemoryStore::said_lately`]).
+    clock: Option<Arc<MemoryStore>>,
 }
 
 impl CaptureJob {
@@ -1474,7 +1478,7 @@ impl CaptureJob {
             .map(|_| ())
     }
 
-    /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
+    /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers to OpenCode's `question` tool and comments on a line that the user wrote more than 48 hours ago ([`MemoryStore::said_lately`]), as the plugin offers none: the window of a session that goes on can hold older ones, of a time when no release read them, with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
     fn units(&self) -> Option<(Vec<SourceUnit>, CopyCharge<'_>)> {
         let mut units = Vec::new();
         let (mut refused, mut left_out) = (0, self.answers);
@@ -1485,7 +1489,12 @@ impl CaptureJob {
             top_ups: Vec::new(),
         };
         let mut stopped = false;
-        let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
+        let now_ms = crate::now_ms();
+        let lately = match &self.clock {
+            Some(store) => store.said_lately(now_ms),
+            None => SaidLately::by_one_clock(now_ms),
+        };
+        let is_young = |at_ms| lately.holds(at_ms);
         for record in &self.window {
             let admit = &mut |bytes| copies.admit(bytes);
             let leaves_out = &mut |tool_name: &str| {
@@ -1496,7 +1505,7 @@ impl CaptureJob {
             let session = &self.slot.session;
             let adapted = match session.harness {
                 Harness::OpenCode => {
-                    opencode_units_within(session, record, oldest, leaves_out, admit)
+                    opencode_units_within(session, record, &is_young, leaves_out, admit)
                 }
                 Harness::Pi => pi_units_within(session, record, leaves_out, admit),
             };
