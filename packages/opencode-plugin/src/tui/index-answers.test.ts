@@ -219,7 +219,8 @@ function typeAug(
     const removal = Promise.withResolvers<void>();
     const calls: AbortSignal[] = [];
     const parts = [{ type: "text", text: "The teapot is in src/teapot.ts." }];
-    const answered = { info: { role: "assistant", time: { created: Date.now() } }, parts };
+    const info = { role: "assistant", time: { created: Date.now() }, finish: "stop" };
+    const answered = { info, parts };
     const session = {
         create: async () => ({ data: { id: "child" } }),
         prompt: async ({ signal }: { signal: AbortSignal }) => {
