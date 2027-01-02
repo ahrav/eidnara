@@ -254,7 +254,9 @@ fn of_project(daemon: &KernelDaemon, answer: &Value) -> String {
 /// that says whether that record has landed, which the two stores need not agree in.
 /// The last round and the passes are asked behind the loss of the row of the `entity` term of alice's scope, which
 /// leaves the scope its id and its project term: each reader that the kernel's one rule judges for answers the others
-/// as before, and alice is served as before. Rejects a walk, a batch or a filter that goes by the stored terms alone.
+/// as before, and alice is served as before. Each store takes one commit behind the loss, since the daemon keeps a
+/// batch's verdicts by the store's tip and would answer the round from the ones it kept. Rejects a walk, a batch or a
+/// filter that goes by the stored terms alone.
 #[tokio::test]
 async fn each_reader_answers_others_as_on_a_store_without_the_records() {
     let (with, without) = (KernelDaemon::start().await, KernelDaemon::start().await);
@@ -285,6 +287,10 @@ async fn each_reader_answers_others_as_on_a_store_without_the_records() {
             let db = rusqlite::Connection::open(with.store().db_path_for_test()).unwrap();
             let lost = "DELETE FROM scope_term WHERE dimension='entity'";
             assert_eq!(db.execute(lost, []), Ok(1));
+            let row = insert(row("shared-3", 1, "pier nine"));
+            for writer in [&others[1].0, &others[1].1] {
+                writer.committed("behind-the-loss", vec![row.clone()]).await;
+            }
         }
         for (here, there) in &others {
             let (told, expected) = (answers(here).await, answers(there).await);
