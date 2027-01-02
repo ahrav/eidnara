@@ -77,6 +77,9 @@ const HARNESS_DATABASE_READERS = ["hooks/context/read-session-db.ts"];
 const PRODUCT_STORE_FILE =
     /^(?!\s*(?:\/\/|\*|\/\*)).*["'`/](?:memory\.sqlite|kernel\.sqlite|context\.db|store\.db)(?!\w)/;
 
+/** The one module that names such a file: a start looks by name whether a store is there, and opens nothing. */
+const PRODUCT_STORE_LOOK = "shared/host-lifecycle/paths.ts";
+
 type ReportedGraph = Omit<ModuleGraph, "text">;
 
 let reportedGraphs: Record<string, ReportedGraph> | null = null;
@@ -173,7 +176,7 @@ describe("module graph over the landed tree", () => {
         expect(operationLiteralHits(MODULES)).toEqual([]);
     });
 
-    test("retained modules name no Eidnara product-store file", () => {
+    test("retained modules name no Eidnara product-store file, apart from one look by name", () => {
         expect(PRODUCT_STORE_FILE.test('join(dir, "memory.sqlite")')).toBe(true);
         expect(PRODUCT_STORE_FILE.test("`${dir}/context.db`")).toBe(true);
         expect(PRODUCT_STORE_FILE.test('"context.db?mode=ro"')).toBe(true);
@@ -181,7 +184,10 @@ describe("module graph over the landed tree", () => {
         expect(PRODUCT_STORE_FILE.test('"context.dbx"')).toBe(false);
         expect(PRODUCT_STORE_FILE.test("Eidnara's own context.db.")).toBe(false);
         expect(PRODUCT_STORE_FILE.test("     * applies to its own `context.db`.")).toBe(false);
-        expect(operationLiteralHits(MODULES, PRODUCT_STORE_FILE)).toEqual([]);
+        const hits = operationLiteralHits(MODULES, PRODUCT_STORE_FILE);
+        expect(hits.map((hit) => relative(SRC, hit.replace(/:\d+$/, "")))).toEqual([
+            PRODUCT_STORE_LOOK,
+        ]);
     });
 
     test("the compaction marker is the only retained module that writes a database", () => {
