@@ -41,8 +41,6 @@ pub struct ProjectBinding {
     scope: ProjectScope,
     /// The principal of a route that names one; see [`Self::read_by`].
     principal: Option<Principal>,
-    /// See [`Self::with_nobodys_files_alone`].
-    nobodys_files_alone: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,21 +62,7 @@ impl ProjectBinding {
             digest,
             scope,
             principal: None,
-            nobodys_files_alone: false,
         }
-    }
-
-    /// The same reader, whose block lists of the files that earlier sessions noted those alone whose record says that no
-    /// name was set, where `is_so`.
-    pub(crate) fn with_nobodys_files_alone(self, is_so: bool) -> Self {
-        Self {
-            nobodys_files_alone: is_so,
-            ..self
-        }
-    }
-
-    pub(crate) fn nobodys_files_alone(&self) -> bool {
-        self.nobodys_files_alone
     }
 
     /// The same project as a route reads it that names `principal`: its scope names the workspace's rows and the

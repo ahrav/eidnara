@@ -8,7 +8,11 @@ import {
     todowritePermissionDenied,
 } from "./eidnara-reduce-availability";
 import { type ContextUsageEntry, isOlderThanNewestResponse } from "./event-handler";
-import { getMessageUpdatedAssistantInfo, getSessionProperties } from "./event-payloads";
+import {
+    getEventSession,
+    getMessageUpdatedAssistantInfo,
+    getSessionProperties,
+} from "./event-payloads";
 import { resolveSessionId as resolveEventSessionId } from "./event-resolvers";
 import { noteSessionOpened } from "./module-transport";
 import { clearIgnoredMessages, flushIgnoredMessages } from "./send-session-notification";
@@ -153,8 +157,11 @@ export function createEventHook(args: {
         }
         // Ahead of it too: the session's first message is made next.
         if (input.event.type === "session.created") {
-            const opened = resolveEventSessionId(getSessionProperties(input.event.properties));
-            if (opened) noteSessionOpened(opened);
+            const made = getEventSession(input.event.properties);
+            // By the time that the server gave the session: the event can reach the plugin behind the first message.
+            const madeAtMs = (made?.time as { created?: unknown } | undefined)?.created;
+            if (made && Number.isSafeInteger(madeAtMs))
+                noteSessionOpened(made.id, madeAtMs as number);
         }
         await args.eventHandler(input);
 

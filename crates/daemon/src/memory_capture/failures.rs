@@ -61,7 +61,7 @@ use super::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
-use crate::source_capture::Count;
+use crate::source_capture::{Count, Nobodys};
 use crate::tool_vocabulary::command_line;
 use crate::transient::{TransientAnswers, TransientTools};
 use crate::{HandlerCore, SessionBinding};
@@ -1511,12 +1511,23 @@ fn command_results<'a>(
 }
 
 impl HandlerCore {
+    /// [`Self::failure_checkpoint_of`] in a project where nobody has a name.
+    #[cfg(test)]
+    pub(crate) fn failure_checkpoint(
+        &self,
+        binding: &SessionBinding,
+        request: &crate::transform::TransformRequest,
+    ) -> Option<FailureCheckpoint> {
+        self.failure_checkpoint_of(binding, request, Nobodys::All)
+    }
+
     /// Copies of the command results of the window that this session's
     /// memo has not judged (see [`command_results`]), for a primary Pi
     /// session whose configuration permits memory capture and consents to
     /// source capture, on a route that names nobody: a record is a durable
     /// copy of part of a tool result, which source capture retains under
-    /// that consent, and it stands under the project. The consent read is
+    /// that consent, and it stands under the project. So the results are
+    /// those of the rows that `nobodys` holds, as source capture takes them. The consent read is
     /// the one the session's route saved when it was bound, off for a pass
     /// that carries `memory_enabled` as `false`. The pass hands
     /// off the earliest [`MAX_RESULTS_PER_PASS`] unjudged results whose
@@ -1532,10 +1543,11 @@ impl HandlerCore {
     /// passes the transform's byte bound, when the request carries no
     /// native rows, when the window names no executions, and when it holds
     /// no unjudged result, so the caller spawns no task.
-    pub(crate) fn failure_checkpoint(
+    pub(crate) fn failure_checkpoint_of(
         &self,
         binding: &SessionBinding,
         request: &crate::transform::TransformRequest,
+        nobodys: Nobodys,
     ) -> Option<FailureCheckpoint> {
         let pi = SerializerProfile::parse(&request.serializer_profile)
             .filter(|profile| *profile == SerializerProfile::Pi)?;
@@ -1559,6 +1571,13 @@ impl HandlerCore {
         let answers = &request.transient_answers;
         let tools = &binding.config.transient_tools;
         let mut considered = command_results(&request.messages, native, answers, tools)?;
+        // A result that can be a named person's is not judged here, and the memo learns nothing of it.
+        let entries = native.iter().zip(nobodys.rows(pi, native));
+        let others: HashSet<&str> = entries
+            .filter(|(_, is_nobodys)| !is_nobodys)
+            .filter_map(|(row, _)| row.get("id")?.as_str())
+            .collect();
+        considered.retain(|candidate| !others.contains(candidate.entry));
         let mut left_out = 0;
         considered.retain(|candidate| {
             if !candidate.is_withheld {

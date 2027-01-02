@@ -7592,9 +7592,12 @@ async fn a_pass_of_a_store_that_lost_its_fence_takes_no_file() {
 }
 
 /// A session that a person used under a name is no session of a route that names nobody: its words are published as no
-/// source, neither hers nor what follows them, and so is a session in which a message of hers was refused, or a fork of hers
-/// but for what is typed behind the opening of the fork's own route, and no summary there retells her words. Where nobody in
-/// the project has a name, a fork is published whole. Rejects a gate that asks the pass's own route alone.
+/// source, neither hers nor what follows them, and so is a session in which a message of hers was refused or while her own
+/// route is open there. Of a fork of hers, of a session of hers that was deleted, and of one where her route closed and left
+/// no sign at all, what is typed behind the opening of the other route is, and no summary there retells her words, also
+/// where OpenCode's own compaction row stands ahead of them. Where nobody in the project has a name, a fork is published
+/// whole. Rejects a gate that asks the pass's own route alone, one that asks the stores alone, and one that takes each row
+/// behind the first late one.
 #[tokio::test]
 async fn a_pass_with_no_name_publishes_no_words_of_a_named_persons_session() {
     const HERS: &str = "Write my hand-off notes in French.";
@@ -7604,7 +7607,11 @@ async fn a_pass_with_no_name_publishes_no_words_of_a_named_persons_session() {
     for (way, person) in [
         ("served", Some("alice")),
         ("refused", Some("alice")),
+        ("open", Some("alice")),
+        ("closed", Some("alice")),
+        ("deleted", Some("alice")),
         ("fork", Some("alice")),
+        ("compacted", Some("alice")),
         ("fork", None),
     ] {
         let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
@@ -7638,25 +7645,43 @@ async fn a_pass_with_no_name_publishes_no_words_of_a_named_persons_session() {
             );
         } else {
             bind(7, person, SESSION);
-            pass_on(
-                &handler,
-                test_route(7),
-                transform_with(&[hers.clone()], "base-0"),
-            )
-            .await;
-            settle(&handler).await;
-            handler.unbind_route(test_route(7));
+            if !["open", "closed"].contains(&way) {
+                let window = transform_with(&[hers.clone()], "base-0");
+                pass_on(&handler, test_route(7), window).await;
+                settle(&handler).await;
+            }
+            if way == "deleted" {
+                let request = json!({ "method": "session.delete", "session_id": SESSION });
+                let deleted = handler.dispatch_value_for_test(test_route(7), request);
+                let answer = tool_body(deleted.await);
+                assert_eq!(answer["ok"], true, "{answer}");
+            }
+            if way != "open" {
+                handler.unbind_route(test_route(7));
+            }
         }
-        let session = if way == "fork" { "fork" } else { SESSION };
+        let session = match way {
+            "fork" | "compacted" => "fork",
+            _ => SESSION,
+        };
         bind(8, None, session);
-        let mut later = opencode_user("msg_u2", now_ms() as u64 + 1, LATER);
-        let mut summary = opencode_assistant_with_tools("msg_a3", now_ms() as u64 + 20);
+        // A message of the millisecond in which her route closed counts as hers.
+        let typed_at = now_ms() as u64 + 1;
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        let mut later = opencode_user("msg_u2", typed_at, LATER);
+        let mut summary = opencode_assistant_with_tools("msg_a3", typed_at + 10);
         summary["info"]["summary"] = json!(true);
         summary["parts"] = json!([{ "type": "text", "text": RETOLD }]);
-        for message in [&mut hers, &mut later, &mut summary] {
+        let mut compaction = opencode_user("msg_u0", typed_at, "");
+        compaction["parts"] = json!([{ "type": "compaction", "auto": true }]);
+        for message in [&mut hers, &mut later, &mut summary, &mut compaction] {
             message["info"]["sessionID"] = json!(session);
         }
-        let mut request = transform_with(&[hers, later, summary], "base-1");
+        let window = match way {
+            "compacted" => vec![compaction, summary, hers, later],
+            _ => vec![hers, later, summary],
+        };
+        let mut request = transform_with(&window, "base-1");
         request["session_id"] = json!(session);
         pass_on(&handler, test_route(8), request).await;
         settle(&handler).await;
@@ -7673,8 +7698,209 @@ async fn a_pass_with_no_name_publishes_no_words_of_a_named_persons_session() {
     let wanted = [
         ("served", Some("alice"), texts(&[])),
         ("refused", Some("alice"), texts(&[])),
+        ("open", Some("alice"), texts(&[])),
+        ("closed", Some("alice"), texts(&[LATER])),
+        ("deleted", Some("alice"), texts(&[LATER])),
         ("fork", Some("alice"), texts(&[LATER])),
+        ("compacted", Some("alice"), texts(&[LATER])),
         ("fork", None, texts(&[LATER, RETOLD, HERS])),
     ];
     assert_eq!(published, wanted);
+}
+
+/// The rows of a window that no named person typed, by the harness's own times: from a message on that was typed since the
+/// session names nobody and made no later than the pass, each row up to the next message by its own time. The times and the
+/// wanted answers are worked by hand for a session since 100 and a pass at 200. Rejects a rule that keeps each row behind
+/// the first late one, one that goes by the time at which a message was made where its row says that it was typed earlier,
+/// one that reads a Pi row by OpenCode's members, one without a bound at the pass, and one that takes a message from ahead
+/// of a clock that was set back.
+#[test]
+fn the_rows_that_no_named_person_typed_go_by_their_own_times() {
+    use source_capture::Nobodys;
+    let (pi, opencode) = (SerializerProfile::Pi, SerializerProfile::OpencodeAiSdk);
+    let row = |profile, role: &str, at: Value| match profile {
+        // A Pi row goes by its message, whatever stands beside it.
+        SerializerProfile::Pi => json!({
+            "type": "message", "message": { "role": role, "timestamp": at },
+            "info": { "role": "user", "time": { "created": 150 } },
+        }),
+        _ => json!({
+            "info": { "role": role, "time": { "created": at } },
+            "parts": [{ "type": "text", "text": "Words." }],
+        }),
+    };
+    let rows = |of: Nobodys, profile, window: &[Value]| {
+        let window: Vec<_> = window.iter().cloned().map(Arc::new).collect();
+        let rows = of.rows(profile, &window);
+        rows.into_iter()
+            .map(|held| if held { 'x' } else { '-' })
+            .collect::<String>()
+    };
+    let (since_ms, pass_ms) = (100, 200);
+    let within = Nobodys::Within { since_ms, pass_ms };
+    for profile in [pi, opencode] {
+        let window = |rows: &[(&str, Value)]| -> Vec<Value> {
+            rows.iter()
+                .map(|(role, at)| row(profile, role, at.clone()))
+                .collect()
+        };
+        for (times, wanted) in [
+            (
+                &[
+                    ("user", 99),
+                    ("assistant", 150),
+                    ("user", 100),
+                    ("assistant", 110),
+                    ("user", 200),
+                ][..],
+                "--xxx",
+            ),
+            (&[("user", 201), ("assistant", 150)], "--"),
+            (
+                &[
+                    ("user", 120),
+                    ("assistant", 90),
+                    ("assistant", 201),
+                    ("assistant", 130),
+                ],
+                "x--x",
+            ),
+            (
+                &[
+                    ("user", 180),
+                    ("assistant", 181),
+                    ("user", 120),
+                    ("assistant", 130),
+                ],
+                "--xx",
+            ),
+            (&[("user", 150), ("user", 99), ("assistant", 150)], "---"),
+        ] {
+            let times: Vec<_> = times.iter().map(|(role, at)| (*role, json!(at))).collect();
+            assert_eq!(
+                rows(within, profile, &window(&times)),
+                wanted,
+                "{profile:?} {times:?}"
+            );
+            assert_eq!(
+                rows(Nobodys::All, profile, &window(&times)),
+                "x".repeat(wanted.len())
+            );
+        }
+        let untimed = window(&[("user", Value::Null), ("assistant", json!(150))]);
+        assert_eq!(rows(within, profile, &untimed), "--", "{profile:?}");
+        // The least time that a harness can state is a time like any other.
+        let every = Nobodys::Within {
+            since_ms: i64::MIN,
+            pass_ms,
+        };
+        let window = window(&[
+            ("assistant", json!(10)),
+            ("user", json!(20)),
+            ("user", json!(201)),
+        ]);
+        assert_eq!(rows(every, profile, &window), "-x-", "{profile:?}");
+    }
+    let mut earlier = row(pi, "user", json!(150));
+    earlier["typedAt"] = json!(50);
+    let mut no_time = earlier.clone();
+    no_time["typedAt"] = json!("50");
+    let reply = row(pi, "assistant", json!(151));
+    assert_eq!(rows(within, pi, &[earlier, reply.clone()]), "--");
+    assert_eq!(rows(within, pi, &[no_time, reply]), "--");
+
+    let of = |role: &str, at: i64, part: Value| {
+        let mut message = row(opencode, role, json!(at));
+        message["parts"] = json!([part]);
+        message
+    };
+    let text = |at: i64| of("user", at, json!({ "type": "text", "text": "Words." }));
+    let reply = |at: i64| row(opencode, "assistant", json!(at));
+    let compaction = || of("user", 150, json!({ "type": "compaction", "auto": true }));
+    let go_on = |at| {
+        of(
+            "user",
+            at,
+            json!({ "type": "text", "text": "Go on.", "synthetic": true }),
+        )
+    };
+    let typed_at =
+        json!({ "type": "text", "text": "Words.", "metadata": { "eidnara-typed-at": 50 } });
+    let mut summary = text(151);
+    summary["info"]["summary"] = json!(true);
+    let mut marked = text(150);
+    (marked["parts"].as_array_mut().unwrap()).push(json!({ "type": "compaction", "auto": true }));
+    for (window, wanted) in [
+        (vec![of("user", 150, typed_at), reply(151)], "--"),
+        (
+            vec![
+                compaction(),
+                summary.clone(),
+                text(50),
+                reply(51),
+                text(160),
+                reply(161),
+            ],
+            "----xx",
+        ),
+        (
+            vec![compaction(), summary.clone(), text(50), reply(51)],
+            "----",
+        ),
+        (vec![summary.clone(), reply(152)], "--"),
+        (vec![text(150), summary, reply(152)], "x-x"),
+        (vec![go_on(150), reply(151)], "--"),
+        (vec![text(150), go_on(155), reply(156)], "xxx"),
+        (vec![marked, reply(151)], "xx"),
+    ] {
+        assert_eq!(rows(within, opencode, &window), wanted, "{window:?}");
+    }
+}
+
+/// Since when a session is nobody's is told by the open routes of its own project and harness, of which the earliest counts,
+/// and by each close of a route that named a person, of which the latest counts, also one that a clock set back came
+/// behind. An open one that names a person leaves no such time, on whatever project. The record of the closes stays within
+/// its bound, and a session that left it is told no earlier time. Rejects a rule by the session's id alone, a record of the
+/// last close, and one that grows with each session or forgets.
+#[test]
+fn a_session_is_nobodys_by_its_own_routes_and_by_the_latest_close_of_a_named_one() {
+    let of = |root: &str, harness| binding_with_harness(root, harness, SESSION);
+    let (own, other) = (of("/project-a", "pi"), of("/project-b", "pi"));
+    let mut bindings = RouteBindings::default();
+    for (channel, binding, since_ms) in [
+        (1, &other, 10),
+        (2, &of("/project-a", "opencode"), 20),
+        (3, &own, 300),
+        (4, &own, 200),
+    ] {
+        bindings.insert(test_route(channel), binding.clone());
+        (bindings.by_route.get_mut(&test_route(channel)).unwrap()).typed_since_ms = since_ms;
+    }
+    assert_eq!(bindings.nobodys_since(&own), Some(200));
+    assert_eq!(bindings.nobodys_since(&of("/project-c", "pi")), None);
+    let mut hers = other.clone();
+    hers.principal = Some("alice".to_owned());
+    bindings.insert(test_route(5), hers);
+    assert_eq!(bindings.nobodys_since(&own), None);
+    bindings.by_route.remove(&test_route(5));
+    for closed_at_ms in [500, 400] {
+        bindings.named_until.note(SESSION, closed_at_ms);
+        assert_eq!(bindings.nobodys_since(&own), Some(501));
+    }
+    for session in 0..3 * NamedUntil::MAX_SESSIONS {
+        bindings.named_until.note(&format!("{session:0>256}"), 450);
+        let held = &bindings.named_until.by_session;
+        let keys: usize = held.keys().map(String::capacity).sum();
+        let table = (held.capacity() * 8).div_ceil(7) * (size_of::<(String, i64)>() + 1) + 16;
+        assert!(
+            keys + table <= NamedUntil::RETAINED_BYTES_BOUND,
+            "{session}"
+        );
+    }
+    assert_eq!(bindings.nobodys_since(&own), Some(501));
+    let (_, declared) = include_str!("lib.rs")
+        .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+        .unwrap();
+    let (declared, _) = declared.split_once(';').unwrap();
+    assert!(declared.contains("+ NamedUntil::RETAINED_BYTES_BOUND"));
 }

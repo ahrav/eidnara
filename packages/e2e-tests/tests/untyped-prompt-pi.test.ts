@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -167,6 +168,16 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         expect(users.map((job) => job.text)).toEqual([]);
     }, 300_000);
 
+    /** What `query` reads in the daemon's store `file`. */
+    const rowsOf = (file: string, query: string): unknown[] => {
+        const db = new Database(join(dataDir, "eidnara", "context", file), { readonly: true });
+        try {
+            return db.query(query).all();
+        } finally {
+            db.close();
+        }
+    };
+
     // Rejects a daemon that tells whose a message is by the route's bind alone: Pi makes the message of a print-mode run
     // ahead of it.
     it("lists the file that a run with no name used for the next such run, beside a named person", async () => {
@@ -183,8 +194,18 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         });
         configure({ principal: "alice" });
         await printMode(QUESTION, "");
+        const marks =
+            "SELECT 1 FROM transform_session_roots WHERE instr(project_root, char(0)) > 0";
+        expect(rowsOf("store.db", marks)).not.toEqual([]);
         configure({});
         await printMode("Read steps.txt and stop.", "");
+        // The daemon writes the record behind its answer, so the next run can be ahead of it.
+        const records =
+            "SELECT CAST(decision_payload AS TEXT) AS payload FROM decisions WHERE object_id GLOB 'nfu_*'";
+        const deadline = Date.now() + 30_000;
+        while (rowsOf("kernel/kernel.sqlite", records).length === 0 && Date.now() < deadline)
+            await Bun.sleep(50);
+        expect(JSON.stringify(rowsOf("kernel/kernel.sqlite", records))).toContain("steps.txt");
         const before = mock.requests().length;
         await printMode(QUESTION, "");
         expect(JSON.stringify(mock.requests().slice(before))).toContain(

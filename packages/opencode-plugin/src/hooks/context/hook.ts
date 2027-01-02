@@ -130,7 +130,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
-import { answersLater } from "./module-transport";
+import { answersLater, noteMessageSent } from "./module-transport";
 import { isCaptureNotUp, isToldByNotice } from "./not-up";
 import {
     createRustModeTransform,
@@ -2336,7 +2336,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
-            if (input.sessionID) askRootAgain(sessionDirectoryDeps, input.sessionID);
+            if (input.sessionID) {
+                // Ahead of each call that opens the session's route.
+                const message = readOwnDataProperty(output, "message") as
+                    | { time?: { created?: unknown } }
+                    | undefined;
+                noteMessageSent(input.sessionID, message?.time?.created);
+                askRootAgain(sessionDirectoryDeps, input.sessionID);
+            }
             // A run that goes on with a session creates none, and no terminal names it.
             if (untypedRun && input.sessionID) drainForOpening(input.sessionID);
             // The marks are written whether capture is on or not, so a client opened later on the

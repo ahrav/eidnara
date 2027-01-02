@@ -2035,8 +2035,9 @@ impl HandlerCore {
                 let numbered = config.memory_numbered_block;
                 let handle = canonical_memory::session_row_handle(numbered, &harness);
                 let tokens = config.memory_budget_tokens;
-                let reader = crate::block_reader(store.as_deref(), &kernel, reader);
-                canonical_memory::without_room(&kernel, &reader, tokens, handle)
+                let has_people =
+                    |kernel: &_| crate::has_people(store.as_deref(), Some(kernel), &reader);
+                canonical_memory::without_room(&kernel, &has_people, &reader, tokens, handle)
             }
         });
         let object_ids = parsed.object_ids;

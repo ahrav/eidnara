@@ -1,6 +1,6 @@
 //! Publishes the native message text and tool results of a transform window as kernel source descriptors from a background supervisor, after the transform response is handed to the wire writer.
 //!
-//! Capture runs when `source_capture.enabled` and `memory.enabled` both permit it in the route's consent snapshot and the session is not a subagent's; otherwise the adapters never run. Once the pass has built its response, the handler offers the pass's native records to [`SourceCapture::offer`], which charges the retained window to the supervisor's own byte budget. When the response is handed to the wire writer, [`CaptureHandoff::into_job`] takes the store's single publication slot; a refused offer or handoff (`refused_window_too_large`, `refused_resident_short`, `refused_queue_full`, `refused_shutting_down`) drops its reference and charge at once. The accepted job owns the slot permit, the charges, and its completion: it runs the adapters, charges their copies, skips units the memo already knows, and publishes at most one screened batch under a 5 s budget whose origin is the handoff's acceptance. The response bytes never wait on the kernel or the job.
+//! Capture runs when `source_capture.enabled` and `memory.enabled` both permit it in the route's consent snapshot and the session is not a subagent's; otherwise the adapters never run. Once the pass has built its response, the handler offers the pass's native records, on a route that names nobody those that are no named person's ([`Nobodys`]), to [`SourceCapture::offer`], which charges the retained window to the supervisor's own byte budget. When the response is handed to the wire writer, [`CaptureHandoff::into_job`] takes the store's single publication slot; a refused offer or handoff (`refused_window_too_large`, `refused_resident_short`, `refused_queue_full`, `refused_shutting_down`) drops its reference and charge at once. The accepted job owns the slot permit, the charges, and its completion: it runs the adapters, charges their copies, skips units the memo already knows, and publishes at most one screened batch under a 5 s budget whose origin is the handoff's acceptance. The response bytes never wait on the kernel or the job.
 //!
 //! Kernel receipts are the durable record. The memo is a bounded, process-local cache keyed by the store's incarnation and each unit's native identity, revision, and representation; an entry holds the request digest, a disposition, and the time a pending unit first waited, never window bytes. A memo hit with an equal digest suppresses the kernel probe; after a restart the memo is empty and the kernel answers from its receipts. Pending units are offered ahead of units the memo does not know. A window refused at a full slot and never offered again is lost to capture; the next pass that carries it is captured.
 //!
@@ -360,29 +360,87 @@ pub(crate) fn consents(
         && profile_harness(profile).is_some_and(|harness| harness.as_str() == route_harness)
 }
 
-/// The rows of a pass's native `window` from the first message on that its user made at `from_ms` or later, as the harness stamped
-/// it, and none where no such message stands there. One with no time counts as an earlier one, and so does a summary that
-/// OpenCode made of the messages ahead of it. Every row is from `i64::MIN` on.
-pub(crate) fn made_since(mut window: Vec<Arc<Value>>, from_ms: i64) -> Vec<Arc<Value>> {
-    if from_ms == i64::MIN {
-        return window;
+/// Which messages of the window of a route that names nobody are no named person's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Nobodys {
+    /// Every one: nothing says that a person is named in the project.
+    All,
+    /// Those that were typed at `since_ms` or later and made no later than the pass at `pass_ms`, by the harness's times.
+    Within { since_ms: i64, pass_ms: i64 },
+}
+
+impl Nobodys {
+    /// Whether a message is among them that its harness made at `made_at_ms` and its user typed at `typed_at_ms`. One whose
+    /// time nothing says can be a person's.
+    pub(crate) fn holds(self, typed_at_ms: Option<i64>, made_at_ms: Option<i64>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Within { since_ms, pass_ms } => {
+                typed_at_ms.is_some_and(|at| at >= since_ms)
+                    && made_at_ms.is_some_and(|at| at <= pass_ms)
+            }
+        }
     }
-    let is_later = |row: &Arc<Value>| {
-        let (role, made_at) = match row.get("info") {
-            Some(info) => (info.get("role"), info.pointer("/time/created")),
-            None => (
-                row.pointer("/message/role"),
-                row.pointer("/message/timestamp"),
-            ),
+
+    /// Whether each row of a pass's native `window` is among them: a message that the user typed by its own times, and the
+    /// rows behind it up to the next such message by theirs. A typed message that stands ahead of one with an earlier time
+    /// is not: its clock was set back since, so its time says nothing. A row that OpenCode made itself for a compaction
+    /// begins nothing, for the turns that it kept stand behind it, and a summary is none, since it retells those ahead of it.
+    pub(crate) fn rows(self, profile: SerializerProfile, window: &[Arc<Value>]) -> Vec<bool> {
+        if self == Self::All {
+            return vec![true; window.len()];
+        }
+        let times: Vec<_> = window.iter().map(|row| times_of(profile, row)).collect();
+        let mut least_behind = i64::MAX;
+        let mut begins: Vec<Option<bool>> = (times.iter().rev())
+            .map(|(typed_at_ms, made_at_ms, is_typed)| {
+                is_typed.then(|| {
+                    let made = made_at_ms.unwrap_or(i64::MAX);
+                    let runs_on = made <= least_behind;
+                    least_behind = least_behind.min(made);
+                    runs_on && self.holds(*typed_at_ms, *made_at_ms)
+                })
+            })
+            .collect();
+        begins.reverse();
+        let mut is_open = false;
+        let rows = window.iter().zip(&times).zip(begins);
+        rows.map(|((row, (_, made_at_ms, _)), begins)| {
+            is_open = begins.unwrap_or(is_open);
+            is_open
+                && self.holds(*made_at_ms, *made_at_ms)
+                && !crate::codec::is_harness_summary(profile, row)
+        })
+        .collect()
+    }
+}
+
+/// When the user typed the message of `row` and when the harness made it, as far as the row says, and whether it is a message
+/// that a user typed.
+fn times_of(profile: SerializerProfile, row: &Value) -> (Option<i64>, Option<i64>, bool) {
+    use crate::harness_sources::{opencode_typed_at, pi_typed_at};
+    let is_pi = profile == SerializerProfile::Pi;
+    let member = |pi: &str, opencode: &str| row.pointer(if is_pi { pi } else { opencode });
+    let is_user = member("/message/role", "/info/role").and_then(Value::as_str) == Some("user");
+    let made_at_ms = member("/message/timestamp", "/info/time/created").and_then(Value::as_i64);
+    if !is_user || crate::codec::is_harness_summary(profile, row) {
+        return (made_at_ms, made_at_ms, false);
+    }
+    let parts = row.get("parts").and_then(Value::as_array);
+    let parts = parts.map_or(&[][..], Vec::as_slice);
+    let (is_typed, typed_at_ms) = if is_pi {
+        (true, pi_typed_at(row, "user"))
+    } else {
+        let is_harness_own = |part: &Value| {
+            part.get("type").and_then(Value::as_str) == Some("compaction")
+                || part.get("synthetic") == Some(&Value::Bool(true))
         };
-        role.and_then(Value::as_str) == Some("user")
-            && made_at
-                .and_then(Value::as_i64)
-                .is_some_and(|at| at >= from_ms)
+        let is_typed = !parts.iter().all(is_harness_own);
+        (is_typed, Ok(opencode_typed_at("user", parts)))
     };
-    let mut later = window.split_off(window.iter().position(is_later).unwrap_or(window.len()));
-    later.retain(|row| !crate::codec::opencode::is_own_summary(row));
-    later
+    // A time that is none says nothing of when the message was typed.
+    let typed_at_ms = typed_at_ms.map(|at| at.into_iter().chain(made_at_ms).min());
+    (typed_at_ms.unwrap_or(None), made_at_ms, is_typed)
 }
 
 /// The harness whose native records a serializer profile carries.
