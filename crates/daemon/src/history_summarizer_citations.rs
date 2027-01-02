@@ -523,7 +523,9 @@ mod tests {
     }
 
     /// A word speaks of a rule where it begins as a word of the key does, or the other way round. Articles and words of
-    /// fewer than three letters are none, and neither is a word inside of another.
+    /// fewer than three letters are none, and neither is a word inside of another. A build that takes any words of hers, as
+    /// the daemon did, fails the last four rows, one that asks for equal words the first, and one that takes a word
+    /// inside of another the sixth.
     #[test]
     fn words_speak_of_a_rule_by_a_word_of_its_key() {
         for (key, words, speaks) in [
