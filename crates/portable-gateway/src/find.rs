@@ -2014,8 +2014,9 @@ mod tests {
 
     /// Whatever stands ahead of a letter in a field, a page asked for the terms that the field holds finds the JSON text of
     /// it. Among the characters are each form of an escape that `serde_json` writes, two marks that lowering passes over and
-    /// each sigma. Rejects a page that is asked with the query's terms alone, one whose other spelling is taken of a term
-    /// that begins with a sigma alone, and one that is asked for the final sigma in the place of the other.
+    /// each sigma; the last field and the last query hold two that lower each by its own place. Rejects a page that is asked
+    /// with the query's terms alone, one that looks for another spelling of a term that begins with a sigma alone, one that is
+    /// asked for the other spelling in the place of the term, and one whose other spelling makes every sigma final.
     #[test]
     fn a_page_of_references_is_asked_for_each_spelling_of_a_term() {
         let letters = [
@@ -2026,13 +2027,16 @@ mod tests {
             words.iter().flat_map(longer).collect()
         };
         let pairs = longer(longer(vec![String::new()]));
-        let asked = pairs.iter().map(|query| {
+        let (field, query) = ("\nΣ2Σ", "σ2σ");
+        let queries = pairs.iter().map(String::as_str).chain([query]);
+        let asked = queries.map(|query| {
             let asked = references_query(&scan_query(query));
             (TermMatcher::new(query), TermMatcher::new(&asked))
         });
         let asked: Vec<_> = asked.collect();
         let mut by_another_spelling = 0;
-        for field in longer(pairs) {
+        let fields = longer(pairs.clone()).into_iter();
+        for field in fields.chain([field.to_owned()]) {
             let stored = json!([1, [field]]).to_string();
             for (terms, asked) in asked.iter().filter(|(terms, _)| terms.matches(&field)) {
                 assert!(asked.matches(&stored), "{field:?} {terms:?}");
