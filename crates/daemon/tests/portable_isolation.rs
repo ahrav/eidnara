@@ -123,6 +123,8 @@ mod case6;
 mod cited;
 #[path = "portable_isolation/deployed.rs"]
 mod deployed;
+#[path = "portable_isolation/doors.rs"]
+mod doors;
 #[path = "portable_isolation/equal_names.rs"]
 mod equal_names;
 #[path = "portable_isolation/harness.rs"]

@@ -38,11 +38,11 @@ waits out a lease's 180 seconds, and `seam_leave_day.ts` 40 seconds; each of the
 drop-waiting`, the prototype of this branch: on a tree that names the act otherwise, change the word in their `op`
 call.
 
-The probes of a plugin's routes and the prototypes' tests stand in `crates/daemon/tests/portable_isolation/leaving.rs`
-and `equal_names.rs`; they run on the fixture daemon, and with the variable on a real build's daemon:
+The probes of a plugin's routes and the prototypes' tests stand in `crates/daemon/tests/portable_isolation/leaving.rs`,
+`equal_names.rs` and `doors.rs`; they run on the fixture daemon, and with the variable on a real build's daemon:
 
 ```bash
-PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --test portable_isolation -- leaving:: equal_names:: --nocapture
+PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --test portable_isolation -- leaving:: equal_names:: doors:: --nocapture
 ```
 
 ## What each prints
@@ -60,6 +60,7 @@ PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --t
 | `seam_lease.ts` | a correction of his in a lease of hers: his correction, his retirement and the operator's erase while she holds a lease |
 | `seam_reassign.ts` | the one who stays is handed what was kept for the one who left: `workspace import --principal <old>=<new>` |
 | `seam_leave_import.ts` | the day one leaves: the hand-over to a second data root that names the one who stays |
+| `seam_import_twice.ts` | the hand-over read twice: a second import that names another person for the one who left |
 | `seam_leave_erase.ts` | the day one leaves: the operator's erase under no name, the other's name and his |
 | `seam_leave_day.ts` | the day one leaves, whole: what stands under his name behind each act |
 | `seam_leave_day_proto.ts` | the same day with the prototype `workspace drop-waiting --principal` |
