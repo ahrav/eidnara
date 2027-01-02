@@ -625,6 +625,7 @@ pub(crate) fn read_project_memory(
 ) -> CanonicalMemoryRead {
     read_project_memory_with(
         kernel,
+        &|_| false,
         project,
         session_id,
         memory_budget_tokens,
@@ -660,6 +661,7 @@ pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHand
 /// snapshot renders and digests it.
 pub(crate) fn read_project_memory_with(
     kernel: &KernelOpenCoordinator,
+    has_people: &HasPeople<'_>,
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
@@ -673,7 +675,7 @@ pub(crate) fn read_project_memory_with(
             project,
             session_id,
             memory_budget_tokens,
-            Some(&PassWait::default()),
+            Some((&PassWait::default(), has_people)),
             row_handle,
             Some(kernel.kept_lists()),
         ),
@@ -844,8 +846,12 @@ pub(crate) fn run_read_cut(point: &'static str) {
     }
 }
 
-/// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
-/// history of both share it, and the second waits only for what the first left. A transform pass gives `kept`, the
+/// Whether the stores hold a sign that a person is named in the project of a read, as [`crate::has_people`] answers it.
+pub(crate) type HasPeople<'a> = dyn Fn(&kernel::KernelStore) -> bool + 'a;
+
+/// Reads the memory of a pass at the tip, with the files and the documents where `files` is given: the asks of the
+/// history of both share its wait, and the second waits only for what the first left. Its question is asked behind the tip,
+/// so a sign of a person that stands there is seen. A transform pass gives `kept`, the
 /// coordinator's lists, for the three lists of the project's rows that it reads. The summarizer's read and the page of
 /// memories without room give none: they read anew, and leave the places there to the passes.
 fn read_at_tip(
@@ -853,7 +859,7 @@ fn read_at_tip(
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
-    history_wait: Option<&PassWait>,
+    files: Option<(&PassWait, &HasPeople<'_>)>,
     row_handle: RowHandle,
     kept: Option<&KeptLists>,
 ) -> CanonicalMemoryRead {
@@ -896,18 +902,20 @@ fn read_at_tip(
         #[cfg(test)]
         run_read_cut("facts");
         show_leads(&mut response);
+        let listed = files;
         let mut files = Vec::new();
         let mut unlisted = Vec::new();
         let mut statements = Vec::new();
         let mut unread = Vec::new();
         let lacks_memories = response.truncated;
-        if let Some(history_wait) = history_wait {
+        if let Some((history_wait, has_people)) = listed {
             let (lines, others, cut_short) = crate::named_files::delivered(
                 &store,
                 project,
                 session_id,
                 response.known_as_of,
                 history_wait,
+                project.principal().is_none() && has_people(&store),
             )?;
             // The flag covers both reads the composition selects from.
             response.truncated |= cut_short;
@@ -1457,6 +1465,7 @@ pub(crate) fn delivered_rows(
 /// where the history of a file or a document gave no answer in time, and where there are more ids than a page has rows.
 pub(crate) fn without_room(
     kernel: &KernelOpenCoordinator,
+    has_people: &HasPeople<'_>,
     project: &ProjectBinding,
     memory_budget_tokens: f64,
     row_handle: RowHandle,
@@ -1470,7 +1479,7 @@ pub(crate) fn without_room(
         project,
         NO_SESSION,
         f64::MAX,
-        Some(&wait),
+        Some((&wait, has_people)),
         every,
         None,
     );

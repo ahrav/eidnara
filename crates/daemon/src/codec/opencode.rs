@@ -117,7 +117,7 @@ fn window_position(index: usize) -> u64 {
 }
 
 /// Whether `message` is a summary that OpenCode made itself, however its step ended.
-pub(crate) fn is_own_summary(message: &Value) -> bool {
+pub(super) fn is_own_summary(message: &Value) -> bool {
     message_info(message).get("summary") == Some(&Value::Bool(true))
 }
 

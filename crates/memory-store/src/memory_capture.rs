@@ -861,6 +861,7 @@ fn valid_error_code(code: &str) -> Result<(), MemoryStoreError> {
     if code.is_empty()
         || code.len() > 64
         || code == "reconciliation_conflict"
+        || code == CAPTURE_REFUSED
         || !code.bytes().all(|c| c.is_ascii_lowercase() || c == b'_')
     {
         return Err(MemoryStoreError::Serde("invalid capture error code".into()));
@@ -910,30 +911,46 @@ fn is_marked_by_others(
 }
 
 impl MemoryStore {
-    /// Whether the store holds a sign that a person is named in `session_id`, and whether it holds one in the project whose
-    /// queue that names nobody is `project` and whose root is `root`. Each of these is one: the mark of a person on a
-    /// session, a row of a person's queue, and the record of a message that was refused for its principal. A session's
-    /// signs count wherever they stand, and a sign stays when its message was read or dropped, for as long as its row does.
-    pub fn names_a_person(
-        &self,
-        session_id: &str,
-        project: &str,
-        root: &str,
-    ) -> Result<[bool; 2], MemoryStoreError> {
-        let signs = self.inner.with_conn(|conn| {
-            conn.prepare_cached(
-                "SELECT EXISTS(SELECT 1 FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?4)>0)
-                     OR EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND (instr(project,':')>0 OR last_error IS ?5)),
-                 EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project>?2||':' AND project<?2||';')
-                     OR EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?2 AND last_error IS ?5)
-                     OR EXISTS(SELECT 1 FROM transform_session_roots WHERE instr(project_root,?3||?4)=1)",
-            )?
+    /// Whether the store holds a sign that a person is named in `session_id`, wherever it stands: the mark of a person on the
+    /// session, a message in a person's queue, or the record of one that was refused for its principal. A sign stays when its
+    /// message was read or dropped, for as long as its row does. The mark of the session's deletion is none: a session that
+    /// goes on behind it can be anybody's.
+    pub fn names_a_person_in(&self, session_id: &str) -> Result<bool, MemoryStoreError> {
+        let held = self.inner.with_conn(|conn| {
+            conn.prepare_cached(&format!(
+                "SELECT EXISTS(SELECT 1 FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?2)>0)
+                     OR EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}
+                         AND (instr(project,':')>0 OR (last_error IS ?3 AND abandoned_at_ms IS NOT NULL)))"
+            ))?
             .query_row(
-                params![session_id, project, root, super::MARK.to_string(), CAPTURE_REFUSED],
-                |row| Ok([row.get(0)?, row.get(1)?]),
+                params![session_id, super::MARK.to_string(), CAPTURE_REFUSED],
+                |row| row.get(0),
             )
         })?;
-        Ok(signs)
+        Ok(held)
+    }
+
+    /// Whether it holds a sign that a person is named in the project whose queue that names nobody is `project` and whose
+    /// root is `root`: one of those of [`Self::names_a_person_in`] in any session, or the mark that a deletion left in a
+    /// person's queue.
+    pub fn names_a_person_within(
+        &self,
+        project: &str,
+        root: &str,
+    ) -> Result<bool, MemoryStoreError> {
+        let held = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project>?1||':' AND project<?1||';')
+                     OR EXISTS(SELECT 1 FROM transform_session_roots WHERE instr(project_root,?2||?3)=1)
+                     OR EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND last_error IS ?4
+                         AND abandoned_at_ms IS NOT NULL)",
+            )?
+            .query_row(
+                params![project, root, super::MARK.to_string(), CAPTURE_REFUSED],
+                |row| row.get(0),
+            )
+        })?;
+        Ok(held)
     }
 }
 
@@ -8379,6 +8396,68 @@ mod tests {
             .collect()
         };
         store.with_conn_for_test(read).unwrap()
+    }
+
+    /// Each sign of a person by itself: a message in her queue and the record of one that was refused for her are signs of
+    /// their session and of their project, and the mark that a deletion leaves in her queue is one of the project alone. A
+    /// job that failed is none, for no failure takes the name of the refusal. Rejects a question that leaves one of these out
+    /// or that reads the mark as a message of the session.
+    #[test]
+    fn a_persons_queue_and_a_refusal_are_signs_and_a_deletions_mark_is_the_projects() {
+        let alices = format!("{ACME}:principal:alice");
+        for (way, wanted) in [
+            ("nothing", [false, false]),
+            ("queued", [true, true]),
+            ("refused", [true, true]),
+            ("deleted", [false, true]),
+            ("failed", [false, false]),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let offer = |project: &str, message_id: &str| {
+                let text = "Run the linter before each commit.";
+                let offered = CaptureSource {
+                    project,
+                    message_id,
+                    ..source(text)
+                };
+                store.enqueue_memory_capture(offered, 1).unwrap()
+            };
+            match way {
+                "queued" => _ = accepted(offer(&alices, "m1")),
+                "refused" => {
+                    accepted(offer(ACME, "m1"));
+                    assert_eq!(offer(&alices, "m2"), CaptureEnqueue::ProjectMismatch);
+                }
+                "deleted" => {
+                    accepted(offer(&alices, "m1"));
+                    deletes(&store, std::slice::from_ref(&alices), true, 2).unwrap();
+                    assert_eq!(marks_of(&store), [(alices.clone(), 2)]);
+                }
+                "failed" => {
+                    let job = accepted(offer(ACME, "m1"));
+                    let (project, job_id, rowid) = (ACME, &*job, 1);
+                    let row = CaptureRow {
+                        project,
+                        job_id,
+                        rowid,
+                    };
+                    let fail = |code| store.fail_memory_capture(row, code, 2, false, 2);
+                    assert!(fail(CAPTURE_REFUSED).is_err());
+                    fail("extraction_failed").unwrap();
+                }
+                _ => {}
+            }
+            let in_session = store.names_a_person_in("session").unwrap();
+            let in_project = store.names_a_person_within(ACME, "/notes").unwrap();
+            assert_eq!([in_session, in_project], wanted, "{way}");
+            let elsewhere = format!("{}f", &ACME[..ACME.len() - 1]);
+            assert!(!store.names_a_person_in("another").unwrap(), "{way}");
+            assert!(
+                !store.names_a_person_within(&elsewhere, "/note").unwrap(),
+                "{way}"
+            );
+        }
     }
 
     /// The record of a refused message holds no text and no plan, waits for nothing, and is counted nowhere. A source that

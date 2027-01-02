@@ -7,7 +7,9 @@
 //! composed. A session whose route names a person writes its records for
 //! that person and is delivered that person's alone. A record with no
 //! person, which a session that names nobody writes and an earlier build
-//! wrote for every session, is delivered to the sessions that name nobody.
+//! wrote for every session, is delivered to the sessions that name nobody:
+//! once the project has a sign of a person, that is one whose rationale says
+//! that the message was typed with no name set ([`rationale`]).
 //! A record holds the path,
 //! the session, the time of the pass that showed the use, and the name of the
 //! person where the route names one, and holds none
@@ -46,6 +48,7 @@ use crate::kernel_routes::read::RowSelection;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::switch::CaptureWord;
 use crate::memory_render::NAMED_FILES_SECTION;
+use crate::source_capture::Nobodys;
 use crate::tool_vocabulary::{self, PiOperand};
 use crate::transient::TransientAnswers;
 use crate::{HandlerCore, SessionBinding};
@@ -955,12 +958,12 @@ impl HandlerCore {
     /// which one is open, nobody can say whose a message of the window is, so
     /// nothing is written there. A fork, and a session of an earlier build, hold
     /// a named person's messages and no mark of hers. So once the stores hold
-    /// a sign of any person in the project ([`crate::names_people`]), a route
+    /// a sign of any person in the project ([`crate::has_people`]), a route
     /// that names nobody has a file recorded only where its message was made
     /// since the session has been typed in under no name
-    /// (`RouteBindings::nobodys_since`), and no later than the pass. The
-    /// record then says that no name was set, and so does one of a project
-    /// without a sign.
+    /// (`RouteBindings::nobodys_since`), and no later than the pass. So it is
+    /// in a session that this process has seen under a name. The record then
+    /// says that no name was set, and so does one of a project without a sign.
     pub(crate) fn keep_named_files(
         &self,
         binding: &SessionBinding,
@@ -972,14 +975,18 @@ impl HandlerCore {
             let (bound, person) = (&route.binding, &route.binding.principal);
             bound.session == binding.session && person.is_some() && *person != binding.principal
         });
-        let nobodys_since = bindings.nobodys_since(&binding.session);
+        let since = bindings.nobodys_since(binding);
+        let was_named = bindings.named_until.of(&binding.session).is_some();
         drop(bindings);
         if is_open_for_another {
             return;
         }
-        let made_by_nobody = nobodys_since.zip(observed.made_at_ms);
         let is_nobodys = binding.principal.is_none()
-            && made_by_nobody.is_some_and(|(since, at)| (since..=used_ms).contains(&at));
+            && since.is_some_and(|since_ms| {
+                let pass_ms = used_ms;
+                Nobodys::Within { since_ms, pass_ms }
+                    .holds(observed.said_at_ms, observed.made_at_ms)
+            });
         let Some(mut record) =
             self.named_files
                 .keep(&binding.reader(), &binding.session, observed, used_ms)
@@ -1001,9 +1008,15 @@ impl HandlerCore {
         let asked = Arc::clone(&self.kernel);
         let is_readers_alone = move || {
             if reader.principal().is_none() {
-                let [in_session, in_project] =
-                    crate::names_people(store.as_deref(), &asked, &reader, &session);
-                return !in_session && (is_nobodys || !in_project);
+                let store = store.as_deref();
+                return !crate::names_a_person(store, &session)
+                    && (is_nobodys
+                        || !was_named
+                            && !crate::has_people(
+                                store,
+                                asked.kernel_store().ok().as_deref(),
+                                &reader,
+                            ));
             }
             let marks = store.and_then(|store| store.session_lineage(&session, []).ok());
             marks.is_some_and(|(_, marks)| {
@@ -1062,15 +1075,16 @@ fn day(at_ms: i64) -> String {
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
 /// paths. It also returns the paths that pass those checks after the first
-/// [`MAX_DELIVERED`] lines. For a reader of nobody's files alone
-/// ([`ProjectBinding::nobodys_files_alone`]) a record counts where it says that
-/// its message was typed with no name set ([`rationale`]).
+/// [`MAX_DELIVERED`] lines. With `nobodys_alone`, for a reader with no name in a
+/// project of people, a record counts where it says that its message was typed
+/// with no name set ([`rationale`]).
 pub(crate) fn delivered(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     session: &str,
     tip: i64,
     wait: &changes::PassWait,
+    nobodys_alone: bool,
 ) -> Result<(Vec<CanonicalMemory>, Vec<String>, bool), kernel::KernelError> {
     #[derive(serde::Deserialize)]
     struct Use {
@@ -1109,7 +1123,7 @@ pub(crate) fn delivered(
         };
         if decision.decision_kind != DECISION_KIND
             || used.session == session
-            || (project.nobodys_files_alone() && used.named != Some(false))
+            || (nobodys_alone && used.named != Some(false))
         {
             continue;
         }

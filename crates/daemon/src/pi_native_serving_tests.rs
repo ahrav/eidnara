@@ -3832,7 +3832,7 @@ async fn an_own_statement_is_among_those_that_a_new_session_has_no_room_for() {
     let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
     let left_out = |budget: f64| {
         let handle = crate::memory_render::RowHandle::ObjectId;
-        let left_out = canonical_memory::without_room(kernel, project, budget, handle);
+        let left_out = canonical_memory::without_room(kernel, &|_| false, project, budget, handle);
         left_out.unwrap().1
     };
     assert_eq!(left_out(4_000.0), Vec::<String>::new());
@@ -3841,7 +3841,7 @@ async fn an_own_statement_is_among_those_that_a_new_session_has_no_room_for() {
     let over = kernel::applicability::EvalBudget::unbounded();
     over.cancel();
     let handle = crate::memory_render::RowHandle::ObjectId;
-    let fit = || canonical_memory::without_room(kernel, project, 1.0, handle);
+    let fit = || canonical_memory::without_room(kernel, &|_| false, project, 1.0, handle);
     assert_eq!(kernel::reads_within(&over, fit), None);
     assert!(fit().is_some());
 }
@@ -3883,7 +3883,7 @@ fn left_out_of_the_least_block(
     handle: crate::memory_render::RowHandle,
 ) -> Option<Vec<String>> {
     let (kernel, project) = (&s.handler.kernel, &s.bound.kernel_project);
-    canonical_memory::without_room(kernel, project, 1.0, handle).map(|(_, ids)| ids)
+    canonical_memory::without_room(kernel, &|_| false, project, 1.0, handle).map(|(_, ids)| ids)
 }
 
 /// The files and the documents of a project take a part of its block. Where their records were cut short, or the history

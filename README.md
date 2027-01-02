@@ -2708,7 +2708,7 @@ holds with `memory.enabled` at `false`. With either off, a rule that you type in
 only as the summary words it: say it again in a message where it matters. Two parts that
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages, the results of tools and the project documents for later lookups, and `memory_reviewer.enabled` stores them
-too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. Neither stores a message of a session that names its person, also where that session or a fork of it goes on with no name: once somebody in the project has a name, a session that names nobody has its messages stored from the first one on that is typed while it is open. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
+too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. Neither stores a message of a session that names its person, also where that session or a fork of it goes on with no name: once somebody in the project has a name, a session that names nobody has those messages stored that are typed while it is open, each with what answers it. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off or the workspace was
 archived. The review of whole sessions, which is the default, does not.
 

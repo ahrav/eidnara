@@ -1407,6 +1407,7 @@ async fn the_users_statements_are_measured_with_the_dates_that_a_listed_file_bri
     let block = |budget: f64| {
         rules(canonical_memory::read_project_memory_with(
             &handler.kernel,
+            &|_| false,
             &bound,
             "reader",
             budget,
@@ -3603,7 +3604,8 @@ async fn a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it() {
     assert!(readers_of_the_second < readers_of_the_first);
     assert_eq!((facts().rows().len(), replays()), (3, 1));
     let handle = RowHandle::ObjectId;
-    let left_out = canonical_memory::without_room(&handler.kernel, &reader, UNBOUNDED, handle);
+    let left_out =
+        canonical_memory::without_room(&handler.kernel, &|_| false, &reader, UNBOUNDED, handle);
     assert_eq!((left_out.unwrap().1, replays()), (Vec::new(), 1));
 
     seed(&handler, &project, 3..4);

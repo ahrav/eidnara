@@ -339,8 +339,36 @@ pub(crate) struct RouteBindings {
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
     /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
     archives: kernel_routes::archive::Archives,
-    /// When the last route of each session closed that named a person: what she typed there can be of up to then.
-    named_until_ms: HashMap<String, i64>,
+    named_until: NamedUntil,
+}
+
+/// When the routes of a session that named a person had closed: what she typed there can be of up to then. It holds
+/// [`Self::MAX_SESSIONS`] sessions. One more empties it, and the latest time that stood there then counts for every session.
+#[derive(Default)]
+struct NamedUntil {
+    by_session: HashMap<String, i64>,
+    of_every_ms: Option<i64>,
+}
+
+impl NamedUntil {
+    const MAX_SESSIONS: usize = 1_024;
+    const RETAINED_BYTES_BOUND: usize = Self::MAX_SESSIONS
+        * (2 * (std::mem::size_of::<(String, i64)>() + 1) + transform::MAX_REQUEST_IDENTITY_BYTES)
+        + 16;
+
+    fn of(&self, session: &str) -> Option<i64> {
+        self.by_session.get(session).copied().max(self.of_every_ms)
+    }
+
+    /// A close at `at_ms`. A clock that was set back takes no time back.
+    fn note(&mut self, session: &str, at_ms: i64) {
+        if self.by_session.len() == Self::MAX_SESSIONS {
+            let left = std::mem::take(&mut self.by_session);
+            self.of_every_ms = left.into_values().max().max(self.of_every_ms);
+        }
+        let until = self.by_session.entry(session.to_owned()).or_insert(at_ms);
+        *until = at_ms.max(*until);
+    }
 }
 
 struct BoundRoute {
@@ -522,7 +550,7 @@ impl RouteBindings {
         let route = self.by_route.remove(channel)?;
         *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
         if route.binding.principal.is_some() {
-            (self.named_until_ms).insert(route.binding.session.clone(), now_ms());
+            (self.named_until).note(&route.binding.session, now_ms());
         }
         Some(route.binding)
     }
@@ -597,19 +625,24 @@ impl RouteBindings {
         }
     }
 
-    /// Since when `session` has been typed in under no name, by its open routes, where none of these names a person, and by
-    /// the last one that did.
-    pub(crate) fn nobodys_since(&self, session: &str) -> Option<i64> {
-        let routes = self.by_route.values();
-        let of_session = routes.filter(|route| route.binding.session == session);
-        let since = of_session.map(|route| match route.binding.principal {
-            Some(_) => None,
-            None => Some(route.typed_since_ms),
+    /// Since when the session of `binding` has been typed in under no name: by the open routes of the project, the harness and
+    /// the session of `binding`, and by the last close of one that named a person. A route of another project or harness says
+    /// nothing of when, for its session of the same id is another one. `None` where no such route is open, and where any open
+    /// one of the session's id names a person.
+    pub(crate) fn nobodys_since(&self, binding: &SessionBinding) -> Option<i64> {
+        let routes = || self.by_route.values();
+        let of_id = || routes().filter(|route| route.binding.session == binding.session);
+        if of_id().any(|route| route.binding.principal.is_some()) {
+            return None;
+        }
+        let project = binding.kernel_project.digest();
+        let of_session = of_id().filter(|route| {
+            route.binding.harness == binding.harness
+                && route.binding.kernel_project.digest() == project
         });
-        // `None` of a person's route is the least.
-        let since = since.min().flatten()?;
-        let named_until = self.named_until_ms.get(session).map(|until| until + 1);
-        Some(since.max(named_until.unwrap_or(since)))
+        let since = of_session.map(|route| route.typed_since_ms).min()?;
+        let named_until = self.named_until.of(&binding.session);
+        Some(named_until.map_or(since, |until| since.max(until + 1)))
     }
 
     fn values(&self) -> impl Iterator<Item = &SessionBinding> {
@@ -2978,6 +3011,7 @@ const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
 /// The duplicate tool-call report table holds one session id and its last reported count for each tracked session (`transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND`).
 /// The record of the compositions that the log told holds one reader, one session id and one fingerprint for each tracked session (`canonical_memory::BLOCK_REPORT_RETAINED_BYTES_BOUND`).
 /// `HandlerCore::session_state_unsupported` holds at most `MAX_UNSUPPORTED_SESSIONS` session ids (`UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND`).
+/// The routes' record of the sessions that closed under a name holds at most `NamedUntil::MAX_SESSIONS` session ids (`NamedUntil::RETAINED_BYTES_BOUND`).
 /// What gives stored text out keeps the hash of each text that a scan for secrets found nothing in (`served_text::RETAINED_BYTES_BOUND`).
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// The passes' lists of deliverable rows hold registry fields and ids, no payload (`kernel_routes::kept_lists::RETAINED_BYTES_BOUND`).
@@ -3002,6 +3036,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + transform::DUPLICATE_TOOL_USE_REPORT_RETAINED_BYTES_BOUND as u64
     + canonical_memory::BLOCK_REPORT_RETAINED_BYTES_BOUND as u64
     + UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND as u64
+    + NamedUntil::RETAINED_BYTES_BOUND as u64
     + storage::SCHEMA_SNAPSHOT_RETAINED_BYTES_BOUND as u64
         * (STORAGE_CONNECTIONS - 1 + PEAK_SEARCH_CONNECTIONS)
     + memory_store::PAGE_CACHE_BUDGET_BYTES as u64
@@ -5428,7 +5463,7 @@ impl HandlerCore {
     /// A reused channel can overwrite only a stale entry that survived after `route.gone`.
     #[cfg(test)]
     fn bind_route(&self, channel: RouteHandle, binding: SessionBinding) {
-        self.bind_route_by(channel, binding, RouteBindings::insert);
+        self.bind_route_by(channel, binding, RouteBindings::insert, None);
     }
 
     /// Binds a session under `config`. A session with another key than the daemon, or an address that it does not state or
@@ -5481,11 +5516,8 @@ impl HandlerCore {
             } else {
                 RouteBindings::insert
             },
+            nameless_since_ms,
         );
-        let mut bindings = self.bindings.lock().expect("bindings mutex");
-        if let Some((bound, since_ms)) = bindings.by_route.get_mut(&route).zip(nameless_since_ms) {
-            bound.typed_since_ms = bound.typed_since_ms.min(since_ms);
-        }
     }
 
     fn bind_route_by(
@@ -5493,6 +5525,7 @@ impl HandlerCore {
         channel: RouteHandle,
         mut binding: SessionBinding,
         place: fn(&mut RouteBindings, RouteHandle, SessionBinding) -> Option<SessionBinding>,
+        nameless_since_ms: Option<i64>,
     ) {
         self.remove_note_evaluator_registrations_for_channel(channel);
         self.transform_route_channels
@@ -5504,6 +5537,10 @@ impl HandlerCore {
             let archived = bindings.is_archived(binding.kernel_project.digest());
             binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
+            let bound = bindings.by_route.get_mut(&channel);
+            if let Some((bound, since_ms)) = bound.zip(nameless_since_ms) {
+                bound.typed_since_ms = bound.typed_since_ms.min(since_ms);
+            }
             let replaced = previous.and_then(|previous| {
                 let still_bound = bindings
                     .values()
@@ -7054,9 +7091,11 @@ impl HandlerCore {
         session_id: &str,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
+            let (store, reader) = (self.store(), binding.reader());
             canonical_memory::read_project_memory_with(
                 &self.kernel,
-                &block_reader(self.store().as_deref(), &self.kernel, binding.reader()),
+                &|kernel| has_people(store.as_deref(), Some(kernel), &reader),
+                &reader,
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
@@ -7064,20 +7103,28 @@ impl HandlerCore {
         })
     }
 
-    /// From when on the messages of a window of `binding`, whose route names nobody, are no named person's: from ever where
-    /// the project has no sign of a person, and else since the session has been typed in under no name, as a fork and a session
-    /// of an earlier build hold hers with no mark. `None` where a person is named in the session itself, by a sign that the
-    /// store holds or by an open route, and where no route of the session is open.
-    async fn nobodys_from(&self, binding: &SessionBinding) -> Option<i64> {
+    /// Which messages of a window of `binding`, whose route names nobody, are no named person's: all where neither the
+    /// project nor this process has a sign of a person there, and else those since the session has been typed in under no
+    /// name, as a fork and a session of an earlier build hold hers with no mark. `None` where a person is named in the session
+    /// itself, by a sign that the store holds or by an open route, and where no route of the session is open.
+    async fn nobodys_of(&self, binding: &SessionBinding) -> Option<source_capture::Nobodys> {
+        use source_capture::Nobodys;
         let (store, kernel) = (self.store(), Arc::clone(&self.kernel));
         let (project, session) = (binding.kernel_project.clone(), binding.session.clone());
         let signs = kernel_routes::blocking(move || {
-            names_people(store.as_deref(), &kernel, &project, &session)
+            let (store, kernel) = (store.as_deref(), kernel.kernel_store().ok());
+            (!names_a_person(store, &session))
+                .then(|| has_people(store, kernel.as_deref(), &project))
         });
-        let [in_session, in_project] = signs.await.ok()?;
+        let in_project = signs.await.ok()??;
         let bindings = self.bindings.lock().expect("bindings mutex");
-        let since = bindings.nobodys_since(&binding.session)?;
-        (!in_session).then_some(if in_project { since } else { i64::MIN })
+        let since_ms = bindings.nobodys_since(binding)?;
+        let was_named = bindings.named_until.of(&binding.session).is_some();
+        let pass_ms = now_ms();
+        Some(match in_project || was_named {
+            true => Nobodys::Within { since_ms, pass_ms },
+            false => Nobodys::All,
+        })
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
@@ -11600,11 +11647,6 @@ impl HandlerCore {
                 shown: memory_capture::Shown::of(&parsed, &self.hold_budget, &earlier),
             })
         };
-        // A command result the window holds is recorded when it reports a
-        // failure, off the reply's path as the capture checkpoint is.
-        if !is_unknown && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
-            self.spawn_tracked_task(checkpoint.run());
-        }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
         // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none, and one that names nobody offers what it can tell to be no named person's.
         let consents = binding.principal.is_none()
@@ -11615,23 +11657,33 @@ impl HandlerCore {
                 serializer_profile,
                 &binding.harness,
             );
-        let nobodys_from = match consents {
-            true => self.nobodys_from(&binding).await,
+        // Ahead of the wait, so that a deletion that lands in it is seen.
+        let epoch = self.source_capture.epoch();
+        let nobodys = match consents {
+            true => self.nobodys_of(&binding).await,
             false => None,
         };
-        let consents = nobodys_from.is_some();
+        // A command result the window holds is recorded when it reports a
+        // failure, off the reply's path as the capture checkpoint is.
+        let failures =
+            nobodys.and_then(|nobodys| self.failure_checkpoint_of(&binding, &parsed, nobodys));
+        if let Some(checkpoint) = failures {
+            self.spawn_tracked_task(checkpoint.run());
+        }
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
-        let document_reads = (consents && binding.config.inject_docs)
+        let document_reads = (nobodys.is_some() && binding.config.inject_docs)
             .then(|| project_docs::DocumentReads::new(binding.config.project_doc_files_refused));
-        let capture = consents.then(|| source_capture::Offer {
+        let capture = nobodys.map(|nobodys| source_capture::Offer {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),
             project: binding.kernel_project.clone(),
-            window: source_capture::made_since(
-                parsed.native_messages.clone().unwrap_or_default(),
-                nobodys_from.unwrap_or(i64::MAX),
-            ),
-            epoch: self.source_capture.epoch(),
+            window: {
+                let window = parsed.native_messages.as_deref().unwrap_or_default();
+                let rows = nobodys.rows(serializer_profile, window);
+                let held = window.iter().zip(rows).filter(|(_, is_held)| *is_held);
+                held.map(|(row, _)| Arc::clone(row)).collect()
+            },
+            epoch,
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,
             transient_tools: binding.config.transient_tools.clone(),
@@ -19780,39 +19832,35 @@ pub(crate) fn lineage_of(
     Ok((proven, marks))
 }
 
-/// Whether the stores hold a sign that a person is named in `session`, and whether they hold one in `project`: those of
-/// [`MemoryStore::names_a_person`], and for the project a scope of rows that one person alone reads, which outlives the
-/// person's sessions. A store that does not say is a yes for both.
-pub(crate) fn names_people(
-    store: Option<&MemoryStore>,
-    kernel: &kernel_routes::KernelOpenCoordinator,
-    project: &kernel_routes::ProjectBinding,
-    session: &str,
-) -> [bool; 2] {
-    let root = project.root().to_string_lossy();
-    let signs =
-        store.and_then(|store| (store.names_a_person(session, project.digest(), &root)).ok());
-    let scope = || {
-        let kernel = kernel.kernel_store().ok()?;
-        kernel.holds_scope_within(&project.scope_id()).ok()
-    };
-    match signs {
-        Some([in_session, in_project]) => [in_session, in_project || scope().unwrap_or(true)],
-        None => [true; 2],
-    }
+/// Whether the store holds a sign that a person is named in `session` ([`MemoryStore::names_a_person_in`]). A store that
+/// does not say is a yes.
+pub(crate) fn names_a_person(store: Option<&MemoryStore>, session: &str) -> bool {
+    store.is_none_or(|store| store.names_a_person_in(session).unwrap_or(true))
 }
 
-/// `reader` as its block is composed for it. Once the stores hold a sign of a person in the project, a session with no name
-/// is listed a file only where its record says that no name was set: an earlier build noted a named person's files with no
-/// word on it.
-pub(crate) fn block_reader(
+/// Whether the stores hold a sign that a person is named in `project`, by either name of its directory: one of
+/// [`MemoryStore::names_a_person_within`], or a scope of rows that one person alone reads, which outlives the person's
+/// sessions. A store that does not say is a yes.
+pub(crate) fn has_people(
     store: Option<&MemoryStore>,
-    kernel: &kernel_routes::KernelOpenCoordinator,
-    reader: kernel_routes::ProjectBinding,
-) -> kernel_routes::ProjectBinding {
-    let is_among_people =
-        reader.principal().is_none() && names_people(store, kernel, &reader, "")[1];
-    reader.with_nobodys_files_alone(is_among_people)
+    kernel: Option<&kernel::KernelStore>,
+    project: &kernel_routes::ProjectBinding,
+) -> bool {
+    let has_scope = |project: &kernel_routes::ProjectBinding| {
+        kernel.is_none_or(|kernel| {
+            kernel
+                .holds_scope_within(&project.scope_id())
+                .unwrap_or(true)
+        })
+    };
+    let has_sign = |project: &kernel_routes::ProjectBinding| {
+        let root = project.root().to_string_lossy();
+        store.is_none_or(|store| {
+            (store.names_a_person_within(project.digest(), &root)).unwrap_or(true)
+        })
+    };
+    let names = std::iter::once(project).chain(project.named.as_deref());
+    names.clone().any(has_scope) || names.clone().any(has_sign)
 }
 
 /// The person's part of the lineage rule, by all marks that the store and this process hold of a session: any stand, on

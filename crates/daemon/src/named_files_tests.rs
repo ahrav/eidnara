@@ -2866,7 +2866,7 @@ async fn a_record_with_no_person_takes_no_place_in_a_named_persons_read() {
         let wait = named_files::changes::PassWait::default();
         let tip = store.tip().unwrap();
         let (lines, _, cut_short) =
-            named_files::delivered(&store, &hers, "next", tip, &wait).unwrap();
+            named_files::delivered(&store, &hers, "next", tip, &wait, false).unwrap();
         let lines: Vec<String> = lines.into_iter().map(|line| line.content).collect();
         (paths_of(&lines), cut_short)
     };
@@ -3102,13 +3102,13 @@ async fn a_record_from_before_stays_with_no_person_beside_a_named_persons_own() 
 /// holds her message under a new id, no pass of hers was accepted, her session was deleted and its file put back, or an
 /// earlier build noted the file itself, with no name. Her own next session lists what was noted under her name. A file
 /// that is named in a new session with no name is listed in the sessions with no name, also beside her, and not where the
-/// message has a time ahead of the pass. Where nobody in the project has a name, a turn of a fork and a note of an earlier
+/// message has a time ahead of the pass, nor where Pi says that it was typed earlier than it was made. Where nobody in the project has a name, a turn of a fork and a note of an earlier
 /// build are listed as before. Rejects a rule that goes by the marks of the session at hand alone, and one that lists no
 /// file to a session with no name beside a person.
 #[tokio::test]
 async fn a_named_persons_file_is_listed_in_no_session_that_names_nobody() {
     let hers = ["update", "fork", "unaccepted", "deleted", "noted"].map(|way| (way, Some("alice")));
-    let typed = [("new", Some("alice")), ("ahead", Some("alice"))];
+    let typed = ["new", "ahead", "typed"].map(|way| (way, Some("alice")));
     let nobodys = [("new", None), ("fork", None), ("noted", None)];
     let (mut listed, mut wanted) = (Vec::new(), Vec::new());
     for (way, person) in hers.into_iter().chain(typed).chain(nobodys) {
@@ -3150,8 +3150,12 @@ async fn a_named_persons_file_is_listed_in_no_session_that_names_nobody() {
             };
             bind(READER, None, session);
             let mut turn = pi_turn(true);
+            turn[0]["type"] = json!("message");
+            if way == "typed" {
+                turn[0]["typedAt"] = json!(1);
+            }
             let made_at = match way {
-                "new" => now_ms(),
+                "new" | "typed" => now_ms(),
                 "ahead" => now_ms() + 3_600_000,
                 _ => 1,
             };
@@ -3169,6 +3173,93 @@ async fn a_named_persons_file_is_listed_in_no_session_that_names_nobody() {
         }
     }
     assert_eq!(listed, wanted);
+}
+
+/// A session that this process has seen under a name goes by the time rule though no store has a sign of anybody: a route
+/// of hers closed there, and no pass of hers was accepted. What was made by that close is listed for nobody, and what is
+/// made behind it is. While her route is open nothing is. Rejects a daemon that asks the stores alone.
+#[tokio::test]
+async fn a_named_route_that_left_no_sign_keeps_what_was_typed_by_its_close() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let mut recorded = Vec::new();
+    for (at, (hers, is_old)) in [("closed", true), ("closed", false), ("open", false)]
+        .into_iter()
+        .enumerate()
+    {
+        let session = format!("s{at}");
+        let binding = persons_binding(&project, "pi", Some("alice"), &session);
+        handler.bind_route(test_route(WRITER), binding);
+        if hers == "closed" {
+            handler.unbind_route(test_route(WRITER));
+        }
+        handler.bind_route(test_route(READER), session_binding(&project, &session));
+        let held = decision_rows(&handler).len();
+        let mut turn = pi_turn(true);
+        turn[0]["type"] = json!("message");
+        // Her close and this time can be of one millisecond, and the close counts as hers.
+        turn[0]["message"]["timestamp"] = json!(if is_old { 1 } else { now_ms() + 1 });
+        tokio::time::sleep(Duration::from_millis(2)).await;
+        let served = serve_pi(&handler, READER, &session, &turn).await;
+        assert_eq!(served.unwrap()["status"], "ok", "{session}");
+        settle(&handler).await;
+        recorded.push((hers, is_old, decision_rows(&handler).len() - held));
+    }
+    let wanted = [
+        ("closed", true, 0),
+        ("closed", false, 1),
+        ("open", false, 0),
+    ];
+    assert_eq!(recorded, wanted);
+    let rows = decision_rows(&handler);
+    assert!(rows[0].2.contains(r#"\"named\":false"#), "{rows:?}");
+}
+
+/// The question whether the project has a sign of a person is asked behind the tip that the block is read at. The first
+/// such sign is committed while a block of a session with no name is read, so the block leaves out a file with no word on
+/// it. Rejects a build that asks ahead of the read, which lists it by the earlier answer.
+#[tokio::test]
+async fn a_sign_of_a_person_that_lands_in_a_read_is_seen_by_it() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let by = || Instant::now() + Duration::from_secs(5);
+    let nobody = session_binding(&project, "next");
+    let earlier = nobody.kernel_project.clone();
+    named_files::record(&store, &earlier, "s1", NOTES, USED_MS, by()).unwrap();
+    assert_eq!(lines_read_by(&handler, &nobody).len(), 1);
+    let hers = persons_binding(&project, "pi", Some("alice"), "s2").reader();
+    canonical_memory::cut_read_for_test("facts", move || {
+        named_files::record(&store, &hers, "s2", NOTES, USED_MS, by()).unwrap();
+    });
+    assert_eq!(lines_read_by(&handler, &nobody), Vec::<String>::new());
+}
+
+/// A sign of a person stands under the name that the project's directory had, also once the directory is gone and a route
+/// reaches it through a link above it. A store that is not open, or a kernel that is not, counts as one that holds a sign.
+/// Rejects a question by the bound root alone, and one that takes silence for a no.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_project_has_people_by_each_name_of_its_directory_and_where_a_store_is_silent() {
+    let (handler, dir, _project) = project_with(&[]).await;
+    let above = canonical_root(dir.path());
+    let (named, link) = (above.join("a/p"), above.join("l"));
+    std::fs::create_dir_all(&named).unwrap();
+    std::os::unix::fs::symlink(above.join("a"), &link).unwrap();
+    let (kernel, store) = (handler.kernel.kernel_store().unwrap(), handler.store());
+    let has_people = |project: &kernel_routes::ProjectBinding| {
+        crate::has_people(store.as_deref(), Some(&kernel), project)
+    };
+    let nobody = kernel_routes::ProjectBinding::new(&named);
+    assert!(!has_people(&nobody));
+    assert!(crate::has_people(None, Some(&kernel), &nobody));
+    assert!(crate::has_people(store.as_deref(), None, &nobody));
+    assert!(crate::names_a_person(None, "s1") && !crate::names_a_person(store.as_deref(), "s1"));
+    let by = Instant::now() + Duration::from_secs(5);
+    let hers = nobody.clone().read_by(Some("alice"));
+    named_files::record(&kernel, &hers, "s1", NOTES, USED_MS, by).unwrap();
+    std::fs::remove_dir(&named).unwrap();
+    let through = kernel_routes::ProjectBinding::new(&link.join("p"));
+    assert_ne!(through.digest(), nobody.digest());
+    assert!(has_people(&nobody) && has_people(&through));
 }
 
 /// Beside a named person, a message that a harness made ahead of the route's bind counts as nobody's from the time on that
@@ -3218,6 +3309,7 @@ async fn a_harness_states_since_when_its_session_is_typed_in_with_no_name() {
         }
         let held = decision_rows(&handler).len();
         let mut turn = pi_turn(true);
+        turn[0]["type"] = json!("message");
         turn[0]["message"]["timestamp"] = json!(if made_at == 0 { now_ms() } else { made_at });
         let served = serve_pi(&handler, READER, &session, &turn).await;
         assert_eq!(served.unwrap()["status"], "ok", "{session}");

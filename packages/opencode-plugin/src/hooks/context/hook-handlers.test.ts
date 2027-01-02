@@ -202,7 +202,7 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
 });
 
 describe("createEventHook session openings", () => {
-    test("notes that a session opens before the event handler settles, a fork's too, and at no other event", () => {
+    test("notes that a session opens before the event handler settles, a fork's too, by the server's time and at no other event", () => {
         const opened = spyOn(moduleTransport, "noteSessionOpened").mockReturnValue(undefined);
         try {
             const hook = createEventHook({
@@ -221,14 +221,22 @@ describe("createEventHook session openings", () => {
                 client: undefined as never,
                 protectedTags: 5,
             });
-            for (const [type, id] of [
-                ["session.created", "ses_new"],
-                ["session.updated", "ses_old"],
-                ["session.created", "ses_fork"],
+            const time = (created: unknown) => ({ time: { created } });
+            for (const [type, sessionID, info] of [
+                ["session.created", "ses_new", { id: "ses_new", ...time(1_000) }],
+                ["session.updated", "ses_old", { id: "ses_old", ...time(1_001) }],
+                ["session.created", "ses_fork", { id: "ses_fork", ...time(1_002) }],
+                ["session.created", "ses_one", { id: "ses_two", ...time(1_003) }],
+                ["session.created", "ses_untimed", { id: "ses_untimed", ...time("1004") }],
+                ["session.created", "ses_bare", undefined],
             ] as const)
-                void hook({ event: { type, properties: { sessionID: id, info: { id } } } });
-            // Rejects an update as an opening: it comes in a session that this server did not make, too.
-            expect(opened.mock.calls).toEqual([["ses_new"], ["ses_fork"]]);
+                void hook({ event: { type, properties: { sessionID, info } } });
+            // Rejects an update as an opening: it comes in a session that this server did not make, too. Rejects the time
+            // at which the event came, which can be behind the session's first message, and an event without a session's own.
+            expect(opened.mock.calls).toEqual([
+                ["ses_new", 1_000],
+                ["ses_fork", 1_002],
+            ]);
         } finally {
             opened.mockRestore();
         }

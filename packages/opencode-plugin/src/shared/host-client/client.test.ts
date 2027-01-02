@@ -562,6 +562,29 @@ describe("HostClient", () => {
         expect((await refused).code).toBe("invalid_control_request");
     });
 
+    // Rejects the member inside the identity, where the daemon does not look for it, and facts that state nothing.
+    test("since when nobody is named is sent with the route's facts, and no facts where the caller states none", async () => {
+        const { client, daemon } = await connected();
+        const target = { kind: "module_surface", module_id: "mod" } as const;
+        for (const [index, since] of [1_700_000_000_123, undefined].entries()) {
+            const facts = since === undefined ? {} : { nameless_since_ms: since };
+            const opened = client.routeOpen(target, { ...IDENTITY, ...facts });
+            const open = await daemon.nextRequest();
+            expect(open.json).toEqual({
+                op: "route.open",
+                target,
+                identity: { ...IDENTITY },
+                ...(since === undefined ? {} : { admission_facts: facts }),
+            });
+            daemon.respond(open.header, {
+                op: "route.open",
+                route_channel: 7 + index,
+                route_epoch: 1,
+            });
+            await opened;
+        }
+    });
+
     test("a write to the caller's identity behind the call changes neither the principal sent nor the route kept", async () => {
         const { client, daemon } = await connected();
         const identity = { ...IDENTITY, principal: "alice" };

@@ -447,7 +447,7 @@ pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
 }
 
 /// When the user typed the OpenCode message of `role` that holds `parts`, where one of its own text parts says so: the earliest such time. Any client can write the member, so a value of another shape is none.
-fn opencode_typed_at(role: &str, parts: &[Value]) -> Option<i64> {
+pub(crate) fn opencode_typed_at(role: &str, parts: &[Value]) -> Option<i64> {
     parts
         .iter()
         .filter(|part| role == "user" && own_text(part))

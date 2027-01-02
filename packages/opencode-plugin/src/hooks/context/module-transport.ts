@@ -536,9 +536,18 @@ export function configurePrincipal(person: NamedPerson | undefined): void {
     nobodySinceMs = person ? undefined : (nobodySinceMs ?? Date.now());
 }
 
-/** Notes that this process opens `sessionId` now: what the session holds from before was typed under a name it cannot tell. */
-export function noteSessionOpened(sessionId: string): void {
-    sessionOpenedAtMs.set(sessionId, Date.now());
+/** Notes that this process opened `sessionId` at `atMs`: what the session holds from before was typed under a name it cannot tell. */
+export function noteSessionOpened(sessionId: string, atMs: number = Date.now()): void {
+    sessionOpenedAtMs.set(sessionId, atMs);
+}
+
+/**
+ * Notes that the message made at `madeAtMs` is sent to this process in `sessionId`. Where it has not noted the session's
+ * opening, as of one that an earlier server made, it has the session open from that message on.
+ */
+export function noteMessageSent(sessionId: string, madeAtMs: unknown): void {
+    if (!sessionOpenedAtMs.has(sessionId) && Number.isSafeInteger(madeAtMs))
+        sessionOpenedAtMs.set(sessionId, madeAtMs as number);
 }
 
 /**

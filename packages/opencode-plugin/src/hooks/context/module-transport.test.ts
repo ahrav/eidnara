@@ -77,6 +77,7 @@ import {
     isModuleCallBodyValid,
     type ManagedDemandStart,
     managedCredentialSourceVersion,
+    noteMessageSent,
     noteSessionOpened,
     withheldRunner,
 } from "./module-transport";
@@ -642,7 +643,17 @@ describe("the connection of one process", () => {
                 // Left, used by another process, and opened again.
                 at(5_000, () => noteSessionOpened("opened twice"));
                 at(6_000, () => noteSessionOpened("opened twice"));
-                for (const id of ["beside her name", "behind it", "opened twice", "unseen"])
+                // Made by an earlier server: its first message here opens it, and no later one and no other time does.
+                noteMessageSent("gone on with", undefined);
+                for (const at of [6_500, 6_600]) noteMessageSent("gone on with", at);
+                noteMessageSent("behind it", 6_500);
+                for (const id of [
+                    "beside her name",
+                    "behind it",
+                    "opened twice",
+                    "gone on with",
+                    "unseen",
+                ])
                     await call(id);
                 // A name comes and goes again.
                 at(7_000, () => configurePrincipal(ALICE));
@@ -659,6 +670,7 @@ describe("the connection of one process", () => {
                 ["beside her name", undefined, 3_000],
                 ["behind it", undefined, 5_000],
                 ["opened twice", undefined, 6_000],
+                ["gone on with", undefined, 6_500],
                 ["unseen", undefined, undefined],
                 ["behind it", undefined, 8_000],
             ]);
