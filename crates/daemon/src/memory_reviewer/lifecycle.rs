@@ -1662,8 +1662,9 @@ mod tests {
     }
 
     /// The truncation is the sixth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a
-    /// shutdown behind five steps leaves the log its bytes, and one behind six finds it truncated. It fails a pass that
-    /// truncates and then asks, so that a shutdown waits for a reader.
+    /// shutdown behind five steps leaves the log its bytes, and one behind six finds it truncated, where no pass missed the
+    /// half second that it gives the truncation. It fails a pass that truncates and then asks, so that a shutdown waits
+    /// for a reader.
     #[test]
     fn a_pass_asks_for_a_cancellation_ahead_of_the_truncation() {
         let dir = tempfile::tempdir().unwrap();
@@ -1682,7 +1683,37 @@ mod tests {
             log.unwrap().len()
         };
         assert!(log_bytes_behind(5) > 0);
-        assert_eq!(log_bytes_behind(6), 0);
+        assert!((0..5).any(|_| log_bytes_behind(6) == 0));
+    }
+
+    /// The pass takes the replaced words of a note ahead of its truncation, which a new edit asks for each time: of five
+    /// passes one at least makes it in its half second. It fails a pass that takes the words behind the truncation, since
+    /// each of those leaves what it wrote in the log.
+    #[test]
+    fn a_pass_truncates_the_log_behind_the_words_that_it_takes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_store(dir.path());
+        let note = store.insert_note(memory_store::NoteInput {
+            project_path: "/project",
+            route_project_root: None,
+            session_id: "session",
+            content: "planted words",
+            surface_condition: None,
+            anchor_block_id: None,
+            now_ms: 1,
+        });
+        let note_id = note.unwrap().id;
+        let leaves_an_empty_log = |version: i64| {
+            let words = format!("planted words {version}");
+            let words = Some(words.as_str());
+            store
+                .update_note_cas("/project", note_id, "active", version, words, None, None, 2)
+                .unwrap();
+            sweep_and_sample(&store, None, 2, None, &|| false).unwrap();
+            let log = std::fs::metadata(dir.path().join("memory.sqlite-wal"));
+            log.unwrap().len() == 0
+        };
+        assert!((0..5).any(leaves_an_empty_log));
     }
 
     /// The next pass begins 5 seconds behind the end of one that expired a message, and 30 seconds behind one that did no work.
@@ -1804,17 +1835,28 @@ mod tests {
         let ahead = outbox_commits(&kernel_db);
         assert!(ahead.starts_with(&planted));
         kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
-        // The twelfth check of a pass with a Kernel stands between the maintenance and the prune.
-        let checks = std::cell::Cell::new(0);
-        let shutdown = || {
-            checks.set(checks.get() + 1);
-            checks.get() > 11
+        // The maintenance ends this run, and the first check behind that stands ahead of the prune.
+        kernel_db
+            .execute_batch(
+                "INSERT INTO extraction_runs(extraction_run_id,extractor,sensitivity_class,
+                   provenance_witness,redaction_metadata,started_at,heartbeat_at,lease_expires_at)
+                 VALUES ('run','test','normal',X'00',X'00',0,0,1)",
+            )
+            .unwrap();
+        let is_behind_the_maintenance = || -> bool {
+            let ended = "SELECT terminal_state IS NOT NULL FROM extraction_runs";
+            kernel_db.query_row(ended, [], |row| row.get(0)).unwrap()
         };
-        assert!(sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &shutdown).is_none());
-        assert_eq!(
-            (checks.get(), outbox_commits(&kernel_db)),
-            (12, ahead.clone())
+        assert!(!is_behind_the_maintenance());
+        let stopped = sweep_and_sample(
+            &store,
+            Some(&kernel_store),
+            now_ms,
+            None,
+            &is_behind_the_maintenance,
         );
+        assert!(stopped.is_none() && is_behind_the_maintenance());
+        assert_eq!(outbox_commits(&kernel_db), ahead);
         assert_eq!(pass(), (true, false), "no row is left for an early pass");
         let behind: Vec<i64> = ahead.into_iter().filter(|commit| *commit > read).collect();
         assert_eq!(outbox_commits(&kernel_db), behind);

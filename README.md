@@ -780,12 +780,12 @@ so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file
 In Pi and in OpenCode the to-do list and the agent's notes belong to one session; in Pi a step back in the tree shows the
 list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
 (`pi -c`, `/resume`, `opencode -c`). A note is the agent's own, written with `eidnara_note`: to see, correct or retire
-one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. What a
-note said before an update is taken out of the store's record of it at one of the daemon's next maintenance passes; what
-is stored of the conversation in which the agent wrote it can still hold the words. No memory key stops a note. Once the
-turn that wrote it is summarized, the agent gets the note back by reading its notes, in the words and lines in which it
-was written, each further line of a note four spaces in, with each secret that Eidnara's scan knows masked, also where a
-rule that it quotes has changed since.
+one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. Where an
+update replaces what the agent wrote into a note with that tool, the old words are taken out of the store's record of
+the note at one of the daemon's next maintenance passes; what is stored of the conversation in which it wrote them can
+still hold them. No memory key stops a note. Once the turn that wrote it is summarized, the agent gets the note back by
+reading its notes, in the words and lines in which it was written, each further line of a note four spaces in, with each
+secret that Eidnara's scan knows masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon

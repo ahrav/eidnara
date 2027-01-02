@@ -139,7 +139,8 @@ const DELIVERIES: FamilyRows = All(
     Digest("delivered_pass_fingerprint"),
     &[DELETE],
 );
-/// One copy for each write of a note, emptied once the note has a later one. The last one of a deleted note never has.
+/// One copy for each write of a note, emptied once the note has a later one. The last one of a deleted note never has,
+/// and stays as long as the store.
 const NOTE_FEED: FamilyRows = All(
     "changefeed",
     Words,
