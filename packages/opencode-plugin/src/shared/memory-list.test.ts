@@ -2399,6 +2399,8 @@ describe("a rule marked stale", () => {
         ]);
         expect(all).toContain(UNREAD);
         expect(all.replace(UNREAD, "")).not.toContain("disputed");
+        // The disputed memory itself stays listed.
+        expect(ids(all)).toEqual(Array.from({ length: 65 }, (_, at) => id(65 - at)));
     });
 
     test("puts no answer of one daemon beside the rows of another", async () => {
