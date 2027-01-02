@@ -3027,26 +3027,24 @@ async fn a_full_queue_keeps_its_own_fragment_and_no_other_projects() {
     assert!(queued(&dir).contains(&"m1".to_owned()));
 }
 
-/// Behind a fragment that a full queue refuses, one that the user's file leaves out by its date goes from the hold in the
-/// same pass, and one that is wanted stays in its order. Fails for a pass that leaves a hold at the first refusal.
+/// Behind a fragment that a full queue refuses, each that the user's file leaves out by its date goes from the hold in the
+/// same pass, and one that is wanted stays in its order. Fails for a pass that leaves a hold at the first refusal, or at the
+/// next fragment that is wanted.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_queue_keeps_no_fragment_that_the_users_file_leaves_out() {
     let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    let mut dated = assistant("m1", "say");
-    dated["created_at_ms"] = json!(now_ms());
-    let offered = json!([assistant("m0", "say"), dated, assistant("m2", "say")]);
-    assert_eq!(offer(&handler, offered).await, 0);
-    assert_eq!(held(&handler, 7), ["m0", "m1", "m2"]);
+    let ids = ["m0", "m1", "m2", "m3"];
+    let mut offered = ids.map(|id| assistant(id, "say"));
+    for dated in [1, 3] {
+        offered[dated]["created_at_ms"] = json!(now_ms());
+    }
+    assert_eq!(offer(&handler, json!(offered)).await, 0);
+    assert_eq!(held(&handler, 7), ids);
     fill_the_queue_of(&store, &project);
     tokio::time::sleep(Duration::from_millis(5)).await;
     let changed_ms = handler.capture_changed_ms.clone();
     changed_ms.store(now_ms(), Ordering::SeqCst);
-    let turn = [
-        ("u0", "ask"),
-        ("m0", "step, say"),
-        ("m1", "step, say"),
-        ("m2", "step, say"),
-    ];
+    let turn = ids.map(|id| (id, "step, say"));
     pass(&handler, shown_as("opencode", &turn)).await;
     assert_eq!(held(&handler, 7), ["m0", "m2"]);
 }
