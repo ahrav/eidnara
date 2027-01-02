@@ -713,7 +713,8 @@ async fn open_at<R>(
     identity: &Identity<'_>,
     open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<R, Unreachable> + Clone,
 ) -> Result<R, NotOpened> {
-    let (session, principal) = (identity.session(), identity.route_principal());
+    let session = identity.session_at(project_root);
+    let principal = identity.route_principal();
     let started = tokio::time::Instant::now();
     loop {
         match open_route.clone()(project_root, &session, principal).await {

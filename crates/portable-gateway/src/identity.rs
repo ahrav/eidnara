@@ -21,6 +21,10 @@ const WORKSPACE_TAG: &[u8] = b"eidnara.portable.workspace.v1";
 /// The domain tag of the internal session's digest.
 const SESSION_TAG: &[u8] = b"eidnara.portable.session.v1";
 
+/// The domain tag of the internal session of a workspace that a statement maps, whose digest holds the project's root
+/// behind the three names: equal names at two projects are two sessions.
+const MAPPED_SESSION_TAG: &[u8] = b"eidnara.portable.session.mapped.v1";
+
 /// The root of a workspace no statement maps: [`RESERVED_PATH`], `/./` and the lower-case SHA-256 of the bytes
 /// `eidnara.portable.workspace.v1`, one zero byte and the workspace id.
 ///
@@ -180,9 +184,21 @@ impl<'a> Identity<'a> {
         (real != root).then_some(root)
     }
 
-    /// The internal session of the workspace, the principal and the host session.
-    pub(crate) fn session(&self) -> String {
-        internal_session(self.workspace, self.principal, self.host_session)
+    /// The internal session of the workspace, the principal and the host session at `root`, the root that the identity
+    /// resolved to. For a workspace that a statement maps the root is a part of it: the capture queue holds a session to
+    /// the first project that handed a part in under its id, so one name for two projects leaves the second with none.
+    pub(crate) fn session_at(&self, root: &Path) -> String {
+        match self.statement {
+            Statement::Mapped(_) => {
+                let names = [self.workspace, self.principal, self.host_session];
+                let root = root.to_string_lossy();
+                let parts = [names[0], names[1], names[2], &*root];
+                format!("gw-{}", tagged_digest(MAPPED_SESSION_TAG, &parts))
+            }
+            Statement::Unmapped => {
+                internal_session(self.workspace, self.principal, self.host_session)
+            }
+        }
     }
 
     /// The principal that the identity's route names, where it names one.

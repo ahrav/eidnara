@@ -30,14 +30,13 @@ try {
     for (const r of found.results ?? []) read.push((await late.read(r.key, r.revision)).content?.summary);
     rows["6_what_a_binding_of_his_names_then_finds"] = read;
     let again = -1;
-    for (let t = 0; t < 200; t += 1) {
+    for (let t = 0; t < 8; t += 1) {
         const w = await late.work();
         if (w.outcome === "work") {
             again = Math.round((Date.now() - t0) / 1000);
             break;
         }
         await new Promise((r) => setTimeout(r, 1000));
-        if (t === 5 && read.length > 0) break;
     }
     rows["7_seconds_until_the_piece_is_handed_out_again"] = again === -1 ? "not handed out again within the wait" : again;
     await late.end();

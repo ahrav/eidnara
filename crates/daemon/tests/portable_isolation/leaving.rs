@@ -140,13 +140,13 @@ const HIS_WAITING: &str = "Write every commit title in the present tense zqt02."
 const HIS_LEASED: &str = "Open every report for me in the viewer zqt03.";
 
 /// A gateway process whose binding of version 2 lists `capture`, `infer` and `end` beside Find and Read.
-struct Host {
-    process: super::support::gateway_process::GatewayProcess,
+pub(super) struct Host {
+    pub(super) process: super::support::gateway_process::GatewayProcess,
     handle: String,
 }
 
 impl Host {
-    async fn bind(site: &Site, held: u64, who: &super::harness::Who) -> Self {
+    pub(super) async fn bind(site: &Site, held: u64, who: &super::harness::Who) -> Self {
         let mut process = site.gateway(held).await;
         let mut bind = who.line("b-1");
         bind["bind"]["operations"] = json!(["find", "read", "capture", "infer", "end"]);
@@ -155,7 +155,7 @@ impl Host {
     }
 
     /// The answer to the request `kind` with the members of `body` beside the handle.
-    fn asks(&mut self, kind: &str, mut body: Value) -> Value {
+    pub(super) fn asks(&mut self, kind: &str, mut body: Value) -> Value {
         body["request_id"] = json!("q-1");
         body["handle"] = json!(self.handle);
         if kind != "end" {
@@ -165,13 +165,13 @@ impl Host {
     }
 
     /// Hands in what the user typed, and answers the outcome.
-    fn offers(&mut self, id: &str, text: &str) -> Value {
+    pub(super) fn offers(&mut self, id: &str, text: &str) -> Value {
         let parts = json!([{"id": id, "by": "user", "text": text}]);
         self.asks("capture", json!({"offer": {"parts": parts}}))["outcome"].take()
     }
 
     /// The texts of the parts that a `work` hands this host, or none where it is `idle`.
-    fn handed(&mut self) -> (Value, Vec<String>) {
+    pub(super) fn handed(&mut self) -> (Value, Vec<String>) {
         let work = self.asks("capture", json!({"work": {}}));
         let prompt = work["prompt"].as_str().unwrap_or("{}");
         let prompt: Value = serde_json::from_str(prompt).expect("a JSON prompt");
@@ -182,7 +182,7 @@ impl Host {
     }
 
     /// Hands in `text`, takes its work and hands back an extraction that quotes it whole as the user's words.
-    fn states(&mut self, id: &str, text: &str) {
+    pub(super) fn states(&mut self, id: &str, text: &str) {
         assert_eq!(self.offers(id, text), "accepted");
         let (work, texts) = self.handed();
         assert_eq!(texts, [text], "{work}");
@@ -196,7 +196,7 @@ impl Host {
     }
 
     /// The keys that a Find of `query` answers.
-    fn finds(&mut self, query: &str) -> Vec<String> {
+    pub(super) fn finds(&mut self, query: &str) -> Vec<String> {
         let found = self.asks(
             "find",
             json!({"query": query, "sources": ["memory"], "limit": 8}),
