@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import {
     loadSessionAdmission,
     loadUserTierConfigDetailed,
@@ -34,6 +34,7 @@ import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
+    devPathPluginRoot,
     installedPluginEntry,
     isDevPathPluginEntry,
     isLocalPathPluginEntry,
@@ -129,7 +130,9 @@ export function addPluginToOpenCodeConfig(
     const { text: before, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
     // A package-name entry in another layer loads nothing, so only a local entry counts.
-    const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
+    const registeredElsewhere = effectiveElsewhere.some((plugin) =>
+        isDevPathPluginEntry(plugin, dirname(configPath)),
+    );
     if (registeredElsewhere) {
         log.info(
             `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
@@ -157,7 +160,7 @@ export function addPluginToOpenCodeConfig(
             (plugin) =>
                 isLocalPathPluginEntry(plugin) &&
                 String(plugin).includes("context") &&
-                !isDevPathPluginEntry(plugin),
+                !isDevPathPluginEntry(plugin, dirname(configPath)),
         )
     ) {
         log.warn(
@@ -181,6 +184,7 @@ export function addPluginToOpenCodeConfig(
             retainedPlugins,
             registeredElsewhere,
             pluginEntry,
+            dirname(configPath),
         );
         if (replaced !== text) {
             text = replaced;
@@ -227,7 +231,7 @@ export function addPluginToTuiConfig(
             (plugin) =>
                 isLocalPathPluginEntry(plugin) &&
                 String(plugin).includes("context") &&
-                !isDevPathPluginEntry(plugin),
+                !isDevPathPluginEntry(plugin, dirname(configPath)),
         )
     ) {
         log.warn(
@@ -236,7 +240,7 @@ export function addPluginToTuiConfig(
     }
 
     const next = Array.isArray(existing.plugin)
-        ? replacePackageNameEntries(text, rawPlugins, false, pluginEntry)
+        ? replacePackageNameEntries(text, rawPlugins, false, pluginEntry, dirname(configPath))
         : setJsoncValue(text, ["plugin"], [pluginEntry()]);
     return next !== text ? writeOverRead(configPath, text, next) : undefined;
 }
@@ -252,11 +256,12 @@ function replacePackageNameEntries(
     plugins: readonly unknown[],
     registeredElsewhere: boolean,
     pluginEntry: () => string,
+    baseDir: string,
 ): string {
     let next = removeJsoncArrayEntries(text, ["plugin"], (plugin) =>
         matchesPluginEntry(plugin, PLUGIN_NAME),
     ).text;
-    if (!registeredElsewhere && !plugins.some((plugin) => isDevPathPluginEntry(plugin))) {
+    if (!registeredElsewhere && !plugins.some((plugin) => isDevPathPluginEntry(plugin, baseDir))) {
         next = appendJsoncArrayValues(next, ["plugin"], [pluginEntry()]);
     }
     return next;
@@ -900,7 +905,11 @@ export async function runSetup(
                         paths.opencodeConfigFormat,
                         removeDcp,
                         hostCompaction,
-                        pluginEntriesOutside(process.cwd(), paths.opencodeConfig),
+                        pluginEntriesOutside(
+                            process.cwd(),
+                            paths.opencodeConfig,
+                            devPathPluginRoot,
+                        ),
                     ),
                 );
                 log.success(`OpenCode config is in place: ${paths.opencodeConfig}`);

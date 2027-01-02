@@ -2460,6 +2460,94 @@ async function toldBy(
 }
 
 describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
+    // Rejects a look in the working directory, a path that is no entry for its first sign, and a package named for the
+    // place of a link or for a manifest above it. OpenCode 1.19.6 loads the plugin from each entry that is to be found.
+    it("the_doctor_finds_each_entry_by_which_OpenCode_loads_the_plugin", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const elsewhere = makeTempDir("eidnara-doctor-entries-");
+        const lay = (directory: string, name = "@eidnara/opencode", main = "dist/index.js") => {
+            mkdirSync(join(directory, "dist"), { recursive: true });
+            writeJsonc(join(directory, "package.json"), { name, ...(main && { main }) });
+            writeFileSync(join(directory, "dist", "index.js"), "");
+        };
+        lay(join(configDir, "beside"));
+        lay(join(configDir, ".hidden"));
+        lay(join(elsewhere, "install"));
+        mkdirSync(join(elsewhere, "links"));
+        lay(elsewhere, "above-the-links");
+        lay(join(elsewhere, "another"), "another-plugin");
+        lay(join(elsewhere, "named"), "without-an-entry-point", "");
+        const module = join(elsewhere, "install", "dist", "index.js");
+        symlinkSync(module, join(elsewhere, "links", "plugin.js"));
+        symlinkSync(module, join(elsewhere, "another", "plugin.js"));
+        symlinkSync(module, join(elsewhere, "named", "plugin.js"));
+        for (const [name, exports] of [
+            ["server", "./server"],
+            ["library", "."],
+        ] as const) {
+            mkdirSync(join(elsewhere, name));
+            const manifest = { name, main: "", exports: { [exports]: "./index.js" } };
+            writeJsonc(join(elsewhere, name, "package.json"), manifest);
+            symlinkSync(module, join(elsewhere, name, "plugin.js"));
+        }
+        mkdirSync(join(elsewhere, "built-elsewhere"));
+        writeJsonc(join(elsewhere, "built-elsewhere", "package.json"), {
+            name: "@eidnara/opencode",
+        });
+        symlinkSync(join(elsewhere, "another", "dist"), join(elsewhere, "built-elsewhere", "dist"));
+        lay(join(cwd, "here"));
+        const working = process.cwd();
+        process.chdir(cwd);
+        try {
+            for (const [entry, isFound] of [
+                ["./beside", true],
+                [".hidden", true],
+                [pathToFileURL(join(elsewhere, "links", "plugin.js")).href, true],
+                [pathToFileURL(join(elsewhere, "named", "plugin.js")).href, true],
+                [pathToFileURL(join(elsewhere, "library", "plugin.js")).href, true],
+                [pathToFileURL(join(elsewhere, "server", "plugin.js")).href, false],
+                [pathToFileURL(join(elsewhere, "built-elsewhere", "dist", "index.js")).href, true],
+                ["./here", false],
+                [pathToFileURL(join(elsewhere, "another", "plugin.js")).href, false],
+            ] as const) {
+                writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: [entry] });
+                writeJsonc(join(configDir, "tui.jsonc"), { plugin: [entry] });
+                const { code, errors, told } = await toldBy(cwd);
+                expect({ entry, code }).toEqual({ entry, code: isFound ? 0 : 1 });
+                expect(told.filter((line) => line.includes(" registered in "))).toEqual(
+                    isFound
+                        ? [
+                              `Plugin registered in opencode.jsonc (${entry})`,
+                              `TUI sidebar plugin registered in tui.jsonc (${entry})`,
+                          ]
+                        : [],
+                );
+                expect(errors.filter((line) => line.includes("is not registered in"))).toHaveLength(
+                    isFound ? 0 : 2,
+                );
+            }
+
+            writeJsonc(opencodeConfigPath, { compaction: REGISTERED_PLUGIN.compaction });
+            writeJsonc(join(configDir, "tui.jsonc"), { plugin: ["./beside"] });
+            const folder = join(cwd, ".opencode");
+            lay(join(folder, "own"));
+            for (const [entry, code] of [
+                ["./own", 0],
+                ["./here", 1],
+            ] as const) {
+                writeJsonc(join(folder, "opencode.json"), { plugin: [entry] });
+                expect({ entry, code: (await toldBy(cwd)).code }).toEqual({ entry, code });
+            }
+            process.env.OPENCODE_CONFIG_CONTENT = '{ "plugin": ["./here"] }';
+            expect((await toldBy(cwd)).code).toBe(0);
+            process.env.OPENCODE_CONFIG_CONTENT = '{ "plugin": ["./own"] }';
+            expect((await toldBy(cwd)).code).toBe(1);
+        } finally {
+            process.chdir(working);
+        }
+    });
+
     // Rejects a look into the variable's directory alone, and a line that does not say which file holds the entry.
     it("the_doctor_names_the_file_that_holds_the_entry", async () => {
         const { configDir: own, opencodeConfigPath } = installIsolatedHome();

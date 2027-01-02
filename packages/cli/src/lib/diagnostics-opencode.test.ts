@@ -663,6 +663,35 @@ describe("collectDiagnostics relative plugin entries", () => {
         expect(report.projectOpencodeConfig.hasPlugin).toBe(true);
     });
 
+    it("resolves a relative entry beside the file that holds it, in each file", async () => {
+        const { configHome, cwd } = isolatedRoot();
+        const userDir = join(configHome, "opencode");
+        const ofProject = join(cwd, ".opencode");
+        mkdirSync(ofProject);
+        for (const file of [
+            join(userDir, "opencode.json"),
+            join(userDir, "tui.json"),
+            join(ofProject, "opencode.json"),
+        ])
+            writeFileSync(file, JSON.stringify({ plugin: ["./plugin"] }));
+        const found = async (directories: string[]) => {
+            for (const directory of directories) {
+                mkdirSync(join(directory, "plugin"));
+                const manifest = JSON.stringify({ name: "@eidnara/opencode" });
+                writeFileSync(join(directory, "plugin", "package.json"), manifest);
+            }
+            const report = await collectDiagnostics(cwd);
+            return [
+                report.opencodeConfigHasPlugin,
+                report.tuiConfigHasPlugin,
+                report.projectOpencodeConfig.hasPlugin,
+            ];
+        };
+
+        expect(await found([cwd])).toEqual([false, false, false]);
+        expect(await found([userDir, ofProject])).toEqual([true, true, true]);
+    });
+
     it("counts a relative entry as registered and does not say which copy it loads", () => {
         const { cwd } = isolatedRoot();
         const checkout = join(cwd, "vendor", "opencode-plugin");
@@ -672,9 +701,11 @@ describe("collectDiagnostics relative plugin entries", () => {
             JSON.stringify({ name: "@eidnara/opencode" }),
         );
         const relative = "./vendor/opencode-plugin";
+        symlinkSync(checkout, join(cwd, ".vendor"));
         for (const [plugin, root] of [
             [[checkout], checkout],
             [[relative], undefined],
+            [[".vendor"], undefined],
             [[checkout, [relative, {}]], undefined],
         ] as const) {
             writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin }));

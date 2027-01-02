@@ -252,13 +252,13 @@ describe("isLocalPathPluginEntry", () => {
         expect(isLocalPathPluginEntry("~/src/eidnara/packages/opencode-plugin")).toBe(true);
         expect(isLocalPathPluginEntry("~\\src\\opencode-plugin")).toBe(true);
         expect(isLocalPathPluginEntry([".\\packages\\opencode-plugin", {}])).toBe(true);
+        expect(isLocalPathPluginEntry(".eidnara")).toBe(true);
+        expect(isLocalPathPluginEntry("..eidnara")).toBe(true);
     });
 
-    it("does not treat package names or dot- or tilde-prefixed names as paths", () => {
+    it("does not treat package names or tilde-prefixed names as paths", () => {
         expect(isLocalPathPluginEntry("@eidnara/opencode")).toBe(false);
         expect(isLocalPathPluginEntry("@eidnara/opencode@0.1.0")).toBe(false);
-        expect(isLocalPathPluginEntry(".eidnara")).toBe(false);
-        expect(isLocalPathPluginEntry("..eidnara")).toBe(false);
         expect(isLocalPathPluginEntry("~eidnara")).toBe(false);
         expect(isLocalPathPluginEntry(42)).toBe(false);
     });

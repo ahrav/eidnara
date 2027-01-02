@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -45,7 +45,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
         if (result.kind !== "parsed") return false;
         const plugin = result.value.plugin;
         if (!Array.isArray(plugin)) return false;
-        return plugin.some((entry) => isDevPathPluginEntry(entry));
+        return plugin.some((entry) => isDevPathPluginEntry(entry, paths.configDir));
     }
 
     getConfigPaths(): HarnessConfigPaths {
@@ -87,7 +87,7 @@ export class OpenCodeAdapter implements HarnessAdapter {
                 throw new Error("`plugin` is not an array; refusing to replace it");
             }
             const plugin = cfg.plugin ?? [];
-            const existingDevIdx = plugin.findIndex((e) => isDevPathPluginEntry(e));
+            const existingDevIdx = plugin.findIndex((e) => devPathPluginRoot(e, paths.configDir));
 
             // A bare package name never loads (see `installedPluginEntry`), so it is replaced; a
             // local entry naming this package is kept as it is.
@@ -156,7 +156,7 @@ export function isLocalPathPluginEntry(entry: unknown): boolean {
     return (
         isFileUrl(candidate) ||
         isAbsolute(candidate) ||
-        /^\.\.?[\\/]/.test(candidate) ||
+        candidate.startsWith(".") ||
         /^~[\\/]/.test(candidate)
     );
 }
@@ -169,7 +169,9 @@ function expandHomePrefix(path: string): string {
 /**
  * The package directory of a local plugin entry, only when its nearest package.json identifies the
  * OpenCode Eidnara package. A basename substring is not sufficient: paths
- * such as `eidnara-theme` must not suppress the real plugin registration.
+ * such as `eidnara-theme` must not suppress the real plugin registration. Where an entry is a link to a
+ * file, OpenCode loads the package beside the link if its manifest names an entry point of a server
+ * plugin, and else the file that the link leads to.
  */
 export function devPathPluginRoot(entry: unknown, baseDir: string): string | undefined {
     const candidate =
@@ -185,11 +187,17 @@ export function devPathPluginRoot(entry: unknown, baseDir: string): string | und
         if (isFileUrl(candidate)) {
             localPath = fileURLToPath(candidate);
         } else {
-            // A `~` entry is home-relative; any other relative entry is relative to the project
-            // whose config declares it.
+            // A `~` entry is home-relative; OpenCode resolves any other relative entry beside the file
+            // that holds it, and one of `OPENCODE_CONFIG_CONTENT` in the directory it runs in.
             localPath = resolve(baseDir, expandHomePrefix(candidate));
         }
 
+        if (lstatSync(localPath).isSymbolicLink() && statSync(localPath).isFile()) {
+            const beside = join(dirname(localPath), "package.json");
+            const manifest = existsSync(beside) ? JSON.parse(readRegularFileSync(beside)) : {};
+            if (!(manifest.main || manifest.exports?.["./server"]))
+                localPath = realpathSync(localPath);
+        }
         if (statSync(localPath).isFile()) localPath = dirname(localPath);
         const root = parsePath(localPath).root;
         while (localPath !== root) {
@@ -206,7 +214,7 @@ export function devPathPluginRoot(entry: unknown, baseDir: string): string | und
     return undefined;
 }
 
-export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
+export function isDevPathPluginEntry(entry: unknown, baseDir: string): boolean {
     return devPathPluginRoot(entry, baseDir) !== undefined;
 }
 
