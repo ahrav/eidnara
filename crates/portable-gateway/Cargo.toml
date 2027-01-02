@@ -15,6 +15,7 @@ description = "The gateway of the portable contract over the internal client: th
 test-support = []
 
 [dependencies]
+context-core = { workspace = true }
 portable-contract = { workspace = true }
 host-runtime = { workspace = true }
 serde = { workspace = true }

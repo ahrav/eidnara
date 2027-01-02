@@ -110,7 +110,7 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
-    /// The result of a transient tool, or a block of a transient answer (`crate::transient`): a call of one is counted by its tool's name, beside the answer's text too.
+    /// The result of a transient tool, a block of a transient answer, or a transient shell line of the user's (`crate::transient`): a call of an answer is counted by its tool's name, beside the answer's text too, and a text of the user's, a shell line or one beside a given file, is counted as it is shown, and is not cleaned here.
     /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
     pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.
@@ -1838,7 +1838,7 @@ fn text_parts(message: &BoundaryMsg) -> Vec<String> {
             if text.is_empty() {
                 return None;
             }
-            let cleaned = if message.role == Role::User {
+            let cleaned = if message.role == Role::User && !block.withheld {
                 clean_user_text(text)
             } else {
                 text.to_string()
@@ -2301,6 +2301,17 @@ mod tests {
                 ignored: false,
             }],
         }
+    }
+
+    /// A withheld line is counted as the summarizer is shown it, with what the command holds. What a host puts into the
+    /// user's own words is counted for neither.
+    #[test]
+    fn a_withheld_line_is_counted_with_its_whole_command() {
+        let line = "Ran `echo '<system-reminder>count</system-reminder>'`";
+        let mut message = text_msg(1, Role::User, line);
+        assert_eq!(text_parts(&message), ["Ran `echo ''`"]);
+        message.blocks[0].withheld = true;
+        assert_eq!(text_parts(&message), [line]);
     }
 
     fn tool_call_msg(ord: u64, arc_id: &str) -> BoundaryMsg<'static> {

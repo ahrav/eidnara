@@ -18,7 +18,7 @@ import {
     removeModuleChain,
 } from "../lib/agent-config";
 import { pluginRegisteredInLoadedLayers } from "../lib/diagnostics-opencode";
-import { projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
+import { DISABLED_KEEPS_OUT, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
 import { isSameModel, pickSummarizer, removeSummarizerChain } from "../lib/model-picker";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { getPiAgentDir, getPiUserExtensionsPath, getSharedUserConfigPath } from "../lib/paths";
@@ -31,6 +31,7 @@ import {
 } from "../lib/pi-helpers";
 import { offerPi, type RunnerSteps, runnerSteps } from "../lib/pi-runner";
 import type { PromptIO } from "../lib/prompts";
+import { storeFromBeforeText } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import {
     keepResearcher,
@@ -294,6 +295,9 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         return 1;
     }
 
+    const store = storeFromBeforeText(loadUserTierConfigText(configPath, user.text ?? "{}"));
+    if (store !== undefined) prompts.log.info(store);
+
     const versionTooOld =
         version !== null && compareVersionStrings(version, PI_MINIMUM_VERSION) < 0;
     // An unreadable version leaves the minimum unverified, so it takes the same confirmation as an old one.
@@ -383,6 +387,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         prompts.log.warn(
             `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
         );
+        prompts.log.info(DISABLED_KEEPS_OUT);
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(
         resolveProjectRootDirectory(process.cwd()),
@@ -396,6 +401,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
 
     let registration: PluginEntryResult | undefined;
     let settings: Parameters<typeof offerPi>[1] = {};
+    let proposed: ReturnType<typeof loadUserTierConfigText>;
     try {
         const proposal = proposeEidnaraConfig(configPath, {
             history_summarizerModel,
@@ -412,7 +418,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
         });
         const oversize = oversizeOf(configPath, proposal);
         if (oversize !== undefined) throw new Error(`${oversize}. Shorten it, then rerun setup.`);
-        const proposed = loadUserTierConfigText(configPath, proposal);
+        proposed = loadUserTierConfigText(configPath, proposal);
         settings = proposed.config;
         const withoutModel = proposedWithoutModelWarning(proposed);
         if (withoutModel !== undefined) prompts.log.warn(withoutModel);
@@ -492,6 +498,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             ? "Dry run complete — nothing was written."
             : `Start a Pi session${canAugment ? " and try /eidnara-aug" : ""}`,
         { harness: "Pi", models: allModels },
+        proposed,
     );
     return 0;
 }

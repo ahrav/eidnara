@@ -52,8 +52,8 @@ Payload loading after authorization, `crates/daemon/src/packing/mod.rs`:
   `prepare_required` (`:351`) the kernel judges the selected occurrences at
   `:397` through `judge_occurrences_within_budget`, `admit_required` filters
   on the verdicts, and only then `:421` fetches bytes for admitted items.
-  `crates/daemon/src/query_route.rs:1` states the route reads no payload bytes
-  and packing materializes them under its own bounds.
+  The module doc of `crates/daemon/src/query_route.rs` states the route reads no payload bytes
+  of the projection and packing materializes them under its own bounds.
 
 Test, `crates/retrieval/tests/lexical_retrieval.rs:1325`
 `retrieval_reads_no_payload_bytes`:
@@ -109,17 +109,27 @@ before the fault and an equality assertion on the full result afterward.
 
 ### Q: Does the route read payload bytes anywhere before packing?
 
-- Sources examined: `crates/daemon/src/query_route.rs:1`, `:69` through
-  `:71`, `:1724` through `:1738`; `crates/retrieval/src/claims.rs:441`
-  `read_selected_claims`; `crates/kernel/src/claim_facts.rs:43` and `:633`.
-- Findings: the route's module doc states no payload read. Claim validation
-  passes `max_causal_payload_bytes` of 1 MiB into `read_selected_claims`,
-  and the kernel's `claim_facts` applies that bound at `crates/kernel/src/claim_facts.rs:633` when it reads
-  the causal decision record from the kernel store, under
-  `Phase::ClaimValidation`. That is a kernel read of canonical decision
-  payload, bounded in bytes, after `Phase::Revalidation` has judged every
-  fused entry. The projection `payloads` table is untouched on the route.
+- Sources examined: the module doc of `crates/daemon/src/query_route.rs`;
+  `crates/daemon/src/query_route.rs#CLAIM_CAUSAL_PAYLOAD_BYTES` and
+  `crates/daemon/src/query_route.rs#validate_claims`;
+  `crates/retrieval/src/claims.rs#read_selected_claims` and
+  `crates/retrieval/src/claims.rs#judge_selected_for_surface`;
+  `crates/kernel/src/claim_facts.rs#load_rejected_approach_summary` and
+  `crates/kernel/src/claim_causality.rs#causal_class_at`.
+- Findings: the route's module doc states that it reads no payload bytes of the
+  projection. A fused answer passes `Phase::Revalidation` first and a direct
+  answer the final use of its exact proof; both then reach claim validation.
+  There `read_selected_claims` reads projection rows and the kernel's commit
+  target, and
+  `judge_selected_for_surface` passes the kernel a bound of 1 MiB for a claim's
+  stored causal record (`observations.observation_payload`). The kernel also
+  reads, under `crates/kernel/src/claim_facts.rs#MAX_DECISION_PAYLOAD_BYTES`, the
+  stored decision payload of a rejected approach that the judgement permits, for
+  its expiry. The facts are
+  read for permitted claims and for rows whose stored fields fail the shape
+  check. The projection `payloads` table is untouched on the route.
 - Missing evidence: a test that denies a claim and asserts the causal
   record read does not run for it.
-- Conclusion: resolved with answer for the lexical lane; the claim-facts
-  causal read is a kernel-side, post-judgment read outside this record.
+- Conclusion: resolved with answer for the lexical lane; the claim facts' reads
+  of the causal record and of a rejected approach's text are kernel-side reads
+  outside this record.

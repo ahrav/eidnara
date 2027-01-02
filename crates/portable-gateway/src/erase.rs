@@ -5,7 +5,7 @@
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
-use crate::delete::DEADLINE_MS;
+use crate::delete::{DEADLINE_MS, names_another, refused_another};
 use crate::identity::{Identity, tagged_digest};
 use crate::route::{self, Cause, Failure, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
@@ -69,12 +69,16 @@ impl RecordErase {
         };
         let identity = identity.map_err(|_| refused(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
-        let (route, _) = route::open(&daemon, config, &identity).await.map_err(
+        let (route, root) = route::open(&daemon, config, &identity).await.map_err(
             |(refusal, cause)| match cause {
                 Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
                 _ => refused(&refusal),
             },
         )?;
+        if self.directory.is_some() && names_another(&self.workspace, &root) {
+            route.close().await;
+            return Err(refused_another("erase", &root));
+        }
         let operation = json!({
             "op": "erase_decision",
             "object_id": self.key,
@@ -87,7 +91,7 @@ impl RecordErase {
             cause: CAUSE,
         };
         let deadline = Some(DEADLINE_MS);
-        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
         let mut values = vec![&*self.workspace, &self.key, &self.operator];
         values.extend(self.principal.as_deref());
