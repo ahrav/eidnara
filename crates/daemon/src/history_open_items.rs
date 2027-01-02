@@ -22,7 +22,7 @@
 //! constraint's key, and a stored claim's key is in that grammar.
 //!
 //! Waiting and constraint lines are open; decided and lifted lines settle. The state of every key
-//! is derived from the stored segments, newest to oldest, each time the renderer builds its rows,
+//! is derived from the stored segments each time the renderer builds its rows,
 //! so it follows a session across folds with the rows themselves. The stored rows keep the lines
 //! as the fold stored them, and the summarizer's reference window and search read them there.
 //! The keys are read as they are stored, and what is left of a row is masked behind that. A
@@ -76,9 +76,10 @@
 //! one alone. Behind it the fold puts what the user said, as the claim has it. Validation stores
 //! every other `Lifted` line, the line of a refused lift, as
 //! `Unconfirmed lift (key): …` ([`unconfirm_lifts`]), with such words behind it where it was refused
-//! because no word of hers and none of the key begin alike. Equal lines cannot be told apart, so of a
-//! lift's line and a repeat of it the first keeps the form, whichever of them the user's words
-//! stand behind. Validation stores a claim under the key of a `Lifted` line of the segment's
+//! because no word of hers and none of the key begin alike. The summarizer can write such words into a
+//! line itself, so the constraint's row is where they are surely hers. Equal lines cannot be told
+//! apart, so of a lift's line and a repeat of it the first keeps the form, whichever of them the
+//! user's words stand behind. Validation stores a claim under the key of a `Lifted` line of the segment's
 //! `p1` only as that lift's evidence, and no claim that offered a `Lifted` line and did not keep
 //! it, so the words a refused lift cites are no value of the key. Lifts of one key that cite
 //! different messages stand beside each other, and no later claim is spliced over the line of a
@@ -423,7 +424,7 @@ fn list_lift(
     }
 }
 
-/// The stored `text` after `retired` takes its open lines and each waiting line that a settling
+/// The stored `text` after `retired` takes its waiting lines and each one that a settling
 /// line with its key follows in `text`, masked; `None` when every line stays. A blank line that a
 /// removal leaves at the start or the end of the text, or next to another blank line, goes with
 /// the removed line.
@@ -439,14 +440,14 @@ fn retire_lines(text: &str, retired: &Retired) -> Option<String> {
             last_settling.insert(key, at);
         }
     }
-    let leaves = |at: usize| match parsed[at] {
-        Some((Status::Waiting, key)) => {
-            retired.aged
-                || (names_item(key)
-                    && (retired.answered.contains(key)
-                        || last_settling.get(key).is_some_and(|&last| last > at)))
-        }
-        _ => false,
+    let leaves = |at: usize| {
+        let Some((Status::Waiting, key)) = parsed[at] else {
+            return false;
+        };
+        retired.aged
+            || (names_item(key)
+                && (retired.answered.contains(key)
+                    || last_settling.get(key).is_some_and(|&last| last > at)))
     };
     let mut kept: Vec<(usize, &str)> = Vec::with_capacity(lines.len());
     // Whether the line before the current one left.

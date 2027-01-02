@@ -703,11 +703,12 @@ fn no_words_that_a_tools_lift_cites_take_the_users_rule_out_of_the_history() {
             (rule, "Unconfirmed lift (")
         };
         let line = TOOLS_LINE.replacen("Lifted (", form, 1);
-        for tier in 0..3 {
-            assert_eq!(history[0][tier], format!("## 1-2 \u{b7} Work 1-2\n{rule}"));
-            let told = format!("## 5-9 \u{b7} Work 5-9\n{line} ({words})\nI went on.");
-            assert_eq!(history[2][tier], told);
-        }
+        let told = format!("## 5-9 \u{b7} Work 5-9\n{line} ({words})\nI went on.");
+        assert_eq!(
+            history[0],
+            [(); 3].map(|()| format!("## 1-2 \u{b7} Work 1-2\n{rule}"))
+        );
+        assert_eq!(history[2], [(); 3].map(|()| told.clone()));
     }
 }
 
@@ -777,10 +778,15 @@ fn a_tools_lift_takes_nothing_from_the_users_own() {
         let text = output(&[segment], &[tools(&second, words)], 12);
         fold(&mut stored, &text, &second);
         let history = rendered_tiers(&stored);
-        for tier in 0..3 {
-            assert!(history[0][tier].ends_with(&listed(entries)), "{words}");
-            assert!(history[2][tier].ends_with(&format!("\n{hers}")), "{words}");
-            assert!(history[3][tier].ends_with(&format!("\n{line}")), "{words}");
+        for (row, end) in [
+            (0, listed(entries)),
+            (2, format!("\n{hers}")),
+            (3, format!("\n{line}")),
+        ] {
+            assert!(
+                history[row].iter().all(|tier| tier.ends_with(&end)),
+                "{words}: {row}"
+            );
         }
     }
 }
