@@ -15,6 +15,8 @@ const hist = EDGES.map(() => 0);
 let sent = 0, settled = 0, connects = 0, connectFails = 0, errLines = 0, maxOkMs = 0;
 let client: any = null, route: any = null, connecting = false;
 const laneStart: number[] = Array.from({ length: LANES }, () => 0);
+const PADS = (process.env.H706_PADS ?? "").split(",").filter(Boolean).map(Number);
+const PAD_TEXT = PADS.length ? "p".repeat(Math.max(...PADS)) : "";
 const tEnd = Date.now() + seconds * 1000;
 async function connect() {
   if (connecting) return;
@@ -42,8 +44,10 @@ async function lane(l: number) {
   while (Date.now() < tEnd) {
     const c = client, r = route;
     if (!c) { await sleep(20); continue; }
-    const method = (n++ + l) % 2 === 0 ? "session.status" : "kernel.read";
-    const body = method === "session.status" ? { method } : { method, surface: "explicit_search", gated: false };
+    const method = process.env.H706_METHOD ?? ((n++ + l) % 2 === 0 ? "session.status" : "kernel.read");
+    const pad = PADS.length ? PADS[Math.floor(Math.random() * PADS.length)] : 0;
+    const body: Record<string, unknown> = method === "session.status" ? { method } : { method, surface: "explicit_search", gated: false };
+    if (pad) body.pad = PAD_TEXT.slice(0, pad);
     const t0 = Date.now();
     laneStart[l] = t0; sent++;
     try {
@@ -60,9 +64,11 @@ async function lane(l: number) {
       settled++; laneStart[l] = 0; bad++;
       hist[EDGES.findIndex((x) => t1 - t0 < x)]++;
       const key = `${e?.name}:${e?.kind ?? ""}:${e?.code ?? ""}`;
+      if (pad >= 1048576 && e?.code === "invalid_params") { bump("ok.refused_over_1MiB"); bad = 0; if (think) await sleep(think); continue; }
       bump(`err.${key}`);
       if (errLines++ < 400) out({ ev: "err", lane: l, method, t0, t1, ms: t1 - t0, key, msg: String(e?.message).slice(0, 200) });
-      if (client === c && (e?.kind === "not_sent" || bad >= 3)) void connect();
+      if (e?.code === "memory_cap" || e?.code === "server_busy") bad = 0;
+      if (client === c && (e?.code === "generation_retired" || (e?.kind === "not_sent" && e?.code !== "memory_cap") || (bad >= 3 && e?.code === "deadline_expired"))) void connect();
       await sleep(5);
     }
     if (think) await sleep(think);

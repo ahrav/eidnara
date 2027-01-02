@@ -45,7 +45,7 @@ function onLine(w: Worker, raw: string) {
 }
 for (let i = 0; i < W; i++) {
   const name = `w${i}`;
-  const proc = spawn([...(process.env.H706_NODE ? [process.env.H706_NODE] : [process.env.H706_BUN ?? "bun", "run"]), process.env.H706_WCLIENT ?? `${import.meta.dir}/wclient.ts`, root, project, name, lanesText, String(minutes * 60), timeoutText, thinkText ?? "0"], { env: { ...envFor(root), ...(process.env.H706_BUN ? { BUN_BE_BUN: "1" } : {}) }, stdin: "ignore", stdout: "pipe", stderr: Bun.file(`${out}/${name}.stderr`) });
+  const proc = spawn([...(process.env.H706_NODE ? [process.env.H706_NODE] : [process.env.H706_BUN ?? "bun", "run"]), process.env.H706_WCLIENT ?? `${import.meta.dir}/wclient.ts`, root, project, name, lanesText, String(minutes * 60), timeoutText, thinkText ?? "0"], { env: { ...envFor(root), ...(process.env.H706_BUN ? { BUN_BE_BUN: "1" } : {}), ...(process.env.H706_PADS ? { H706_PADS: process.env.H706_PADS } : {}), ...(process.env.H706_METHOD ? { H706_METHOD: process.env.H706_METHOD } : {}) }, stdin: "ignore", stdout: "pipe", stderr: Bun.file(`${out}/${name}.stderr`) });
   const w: Worker = { name, proc, pid: proc.pid, last: null, end: null, helper: null };
   workers.push(w);
   (async () => {

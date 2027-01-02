@@ -1,0 +1,41 @@
+diff --git a/packages/shm-native/index.ts b/packages/shm-native/index.ts
+index 6a6658f1af..0e17caef1f 100644
+--- a/packages/shm-native/index.ts
++++ b/packages/shm-native/index.ts
+@@ -849,7 +849,19 @@ function scheduleRedispatch(): void {
+     }
+ }
+ 
++let dbgTsfnRuns = 0;
++let dbgDispatchRuns = 0;
++let dbgRedispatches = 0;
++function tsfnDispatch(): void {
++    dbgTsfnRuns += 1;
++    dispatchReadiness();
++}
++export function debugCounters(): unknown {
++    return { tsfnRuns: dbgTsfnRuns, dispatchRuns: dbgDispatchRuns, redispatches: dbgRedispatches, native: (loaded as any)?.debugCounters?.() };
++}
++
+ function dispatchReadiness(): void {
++    dbgDispatchRuns += 1;
+     try {
+         for (const [id, registration] of [...readinessHandlers]) {
+             // Handlers for unwatched channels are removed so unrelated wakes do not invoke them.
+@@ -874,6 +886,7 @@ function dispatchReadiness(): void {
+         }
+     } finally {
+         if (loaded?.readinessHandled()) {
++            dbgRedispatches += 1;
+             scheduleRedispatch();
+         } else {
+             consecutiveMicrotaskRedispatches = 0;
+@@ -1012,7 +1025,7 @@ export class NativeChannel {
+         this.assertOpen();
+         readinessHandlers.set(this.id, { handler, onDropped });
+         try {
+-            this.native.watch(this.id, dispatchReadiness);
++            this.native.watch(this.id, tsfnDispatch);
+         } catch (error) {
+             readinessHandlers.delete(this.id);
+             throw error;

@@ -36,3 +36,20 @@ The paths of the seat's room (`/data/tsw/tmp/h706.1jT5yo`), of the checkout (`/d
 
 The requests that name these runs: `OUTSIDE-attack-deaf-session`, `OUTSIDE-attack-deaf-session-2`,
 `OUTSIDE-attack-table`.
+
+Added later:
+
+- `crowd.ts` with `seedbig.ts` and `wsize.ts`: clients that are owed more answers than their connection holds (64
+  lanes of `kernel.read` over a project of 40 records of 131 KiB, 5.27 MB an answer) are stopped all at once; a gateway
+  that reads every 50 ms and a small session beside them are timed. `stopbeside.ts`: `eidnara-host stop` beside such
+  clients. `frozen.ts`: a daemon stopped by a signal, and what `status`, a new Bind, a bound gateway's lines and `stop`
+  answer. `tools1.ts`: the gateway's tool mode with its daemon stopped and let go. `wkill.ts`: clients killed with
+  requests under way, 400 times. `wstop.ts`, `wpad.ts`: one stop of one client; request bodies up to 16 MiB.
+- `wclient.ts` takes `H706_METHOD` (one method for every lane) and `H706_PADS` (sizes of a `pad` member, one drawn
+  for each request); `daemon.sh` takes `H706_PAYLOAD` (another build's payload directory) and `lib.ts` `H706_HOST`.
+- `table-gw.sh`, `table-w.sh`, `deaf.sh`: the rows of the table requests from the runs' summaries. `keep.sh` copies
+  the runs' small records to `~/research/outside/h706/`.
+- `dbg-channel.patch.sh`: a probe of one channel's wait for a scratch build (the ring's data-wake generation and
+  parked marker, whether a frame is visible, the addon's `data_armed`). `dbg-index.patch` is the `index.ts` part of the
+  counters; the perl lines for `index.ts` in `dbg-patch.sh` break on their braces and the script stops after the Rust
+  files.

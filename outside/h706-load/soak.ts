@@ -179,7 +179,7 @@ async function step(s: Slot) {
 // A host that reads late: it writes a burst of lines, lets its reader stand for a while, and then takes every answer.
 async function burst(s: Slot) {
   const gw = s.gw!;
-  const n = 1 + Math.floor(rnd() * 120);
+  const n = 1 + Math.floor(rnd() * Number(process.env.H706_BURST_MAX ?? "120"));
   const x = rnd();
   const standMs = x < 0.5 ? rnd() * 300 : x < 0.85 ? 300 + rnd() * 3000 : DEADLINE + rnd() * 4000;
   if (gw.relayPid) stop(gw.relayPid);
