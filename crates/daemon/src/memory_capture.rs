@@ -2579,6 +2579,8 @@ pub(crate) struct CaptureCheckpoint {
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
+    /// An erase waits for what it will queue: [`MemoryStore::begin_pass`].
+    began: Arc<str>,
 }
 
 impl CaptureCheckpoint {
@@ -2595,8 +2597,10 @@ impl CaptureCheckpoint {
             harness,
             pin,
             fragments,
+            began,
         } = self;
         kernel_routes::blocking(move || {
+            let _began = began;
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let CaptureWord::Yes { read_from, .. } = consent.word() else {
                 return 0;
@@ -2805,6 +2809,7 @@ impl HandlerCore {
                 .capture_consent
                 .for_session(&binding.config.session_keys),
             last_restore: self.last_restore(binding),
+            began: store.begin_pass(binding.kernel_project.root()),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2926,6 +2931,7 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
+        let began = store.begin_pass(binding.kernel_project.root());
         let queue = Arc::new(Queue {
             project: capture_project(&binding),
             queues: capture_queues(&binding),
@@ -2951,6 +2957,7 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
+            let _began = began;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
@@ -3696,6 +3703,12 @@ impl CaptureWork {
                 Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
             }
         };
+        // What an erase still owes this queue can be this message, whose words would stand as a new memory.
+        match self.store.owes_cut_to(&job.project) {
+            Ok(false) => {}
+            Ok(true) => return Ok(Published::Held),
+            Err(_) => return Err(unread()),
+        }
         // The read writes nothing: a plan the queue released since the
         // caller read the job stays released.
         let Some((plan, attempts)) = self
@@ -5740,9 +5753,6 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     }
     let mut blocks = Vec::new();
     let mut code_spans = Vec::new();
-    // Pi puts what was typed on the line below the files that the user gave with it, where a paragraph begins then.
-    let typed_at = crate::codec::pi::given_files_place(text, false)
-        .and_then(|place| Some(place.end + text[place.end..].find("</file>\n")? + 8));
     let mut index = 0;
     while index < lines.len() {
         if excluded[index] || lines[index].1.trim().is_empty() {
@@ -5752,12 +5762,6 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let first = index;
         while index < lines.len() && !excluded[index] && !lines[index].1.trim().is_empty() {
             index += 1;
-            if lines
-                .get(index)
-                .is_some_and(|line| Some(line.0) == typed_at)
-            {
-                break;
-            }
         }
         blocks.push((first, index));
     }
@@ -5780,8 +5784,7 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let block = &lines[first..index];
         let (at, last) = block[block.len() - 1];
         let range = (block[0].0, at + last.len());
-        let is_below = |above: usize| excluded[above] && typed_at != Some(range.0);
-        let bordered = first.checked_sub(1).is_some_and(is_below)
+        let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
         let mut unclosed = inline_code_spans(text, range, &mut code_spans);
@@ -11493,39 +11496,6 @@ mod tests {
             ("Use v1. Use v1.2 later.", "Use v1.", true),
             ("Use v1.2 later.", "Use v1.", false),
             ("Intro.\n\nShip on Tuesdays.", "Ship on Tuesdays.", true),
-            // Pi puts what was typed right below the files given with it, and it counts as if an empty line stood between.
-            // No other block ends so: not one of another tag, one that is no file of Pi's, or one behind other text, and a
-            // typed closing line carries the block on to itself.
-            (
-                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                true,
-            ),
-            (
-                "<file name=\"/w/a.md\">\n[output withheld; bytes=9]\n</file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                true,
-            ),
-            (
-                "<file name=\"/w/p.png\"></file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                true,
-            ),
-            (
-                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.\n</file>\nThanks.",
-                "Ship on Tuesdays.",
-                false,
-            ),
-            (
-                "<file name=\"a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                false,
-            ),
-            (
-                "<notes>\nSquash first.\n</notes>\nShip on Tuesdays.",
-                "Ship on Tuesdays.",
-                false,
-            ),
             // A line in a wrapped file's text that ends in a colon or holds
             // an unclosed code span leads in
             // no paragraph behind the block, whatever the file's path holds.
@@ -24092,6 +24062,8 @@ mod tests {
         // reading's word alone, and beside a paragraph on nobody's, while a
         // paragraph's own words have it whoever names them.
         let list = "- Tag every release.\n- Squash first.";
+        let behind_a_file =
+            |gap: &str| format!("<file name=\"/w/a.md\">\nNotes.\n</file>\n{gap}Squash first.");
         for (text, quote, read, stands) in [
             (list.to_owned(), "Squash first.", true, true),
             (list.to_owned(), "Squash first.", false, false),
@@ -24131,6 +24103,10 @@ mod tests {
                 false,
                 true,
             ),
+            // What is typed right behind a file of Pi's has none, and behind an empty line it has.
+            (behind_a_file(""), "Squash first.", true, false),
+            (behind_a_file(""), "Squash first.", false, false),
+            (behind_a_file("\n"), "Squash first.", false, true),
         ] {
             assert_eq!(
                 has_standing(true, &Prose::of(&text), &judged(quote, Speaker::User, read)),

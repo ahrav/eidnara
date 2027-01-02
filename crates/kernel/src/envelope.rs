@@ -351,6 +351,24 @@ pub(super) struct PendingChange {
     pub(super) audit: Option<serde_json::Value>,
 }
 
+impl PendingChange {
+    /// Whether the change log keeps this payload too, which the outbox loses with its prune: that of each event with an
+    /// `audit`, but for an admission whose cited and supporting approval are one, or both absent, unless it cited an
+    /// observation and was neither admitted nor promoted. Its own row can lack such an approval and such an observation.
+    fn stays_in_the_log(&self) -> bool {
+        self.audit.as_ref().is_some_and(|audit| {
+            // An admission alone has this member. Its object's kind tells nothing: an artifact can be given any kind.
+            audit.get("cited_approval_object_id").is_none_or(|cited| {
+                let event = audit["event_kind"].as_str().unwrap_or_default();
+                *cited != audit["approval_object_id"]
+                    || event.ends_with("_observed")
+                        && !audit["trigger_object_id"].is_null()
+                        && !matches!(self.kind, "admit" | "promote")
+            })
+        })
+    }
+}
+
 #[derive(Serialize)]
 struct ChangePayload<'a> {
     change_kind: &'a str,
@@ -657,8 +675,8 @@ impl Envelope<'_> {
     /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
     /// change events pass 16 MiB, that stand under a
     /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
-    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
-    /// caller repeats it, a commit each, until it takes none.
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. Of one
+    /// scope's rows it takes the oldest first. A caller repeats it, a commit each, until it takes none.
     /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
     /// leaves memory.
     ///
@@ -872,7 +890,8 @@ impl Envelope<'_> {
             "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
              FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
              WHERE d.scope_id IN ({PROJECT_SCOPES_SQL})
-               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3
+             ORDER BY d.scope_id,d.rowid LIMIT {limit}"
         );
         let marker = operator_marker()?;
         self.check_project_scopes(project)?;
@@ -1667,6 +1686,7 @@ impl KernelStore {
 
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
     /// since the Unix epoch, or `None` for a sequence the log does not hold.
+    #[cfg(feature = "test-support")]
     pub fn commit_recorded_at(&self, commit_seq: i64) -> Result<Option<i64>, KernelError> {
         let reader = self.lock_reader()?;
         reader
@@ -2367,7 +2387,7 @@ fn commit_prepared_with_writer(
                 change.object.object_id,
                 change.kind,
                 transaction_id,
-                payloads[index],
+                change.stays_in_the_log().then_some(&payloads[index]),
             ],
         )
         .map_err(map_sqlite)?;

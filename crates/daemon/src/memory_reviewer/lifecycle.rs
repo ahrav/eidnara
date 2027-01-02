@@ -20,8 +20,9 @@ use crate::source_capture;
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
-/// How long a pass works at most at the cuts that erases owe.
-const CUTS_END_WITHIN: Duration = Duration::from_secs(10 * 60);
+/// How long a pass works at most at the cuts that erases owe. The sample behind them is not to be stale by then
+/// ([`SAMPLE_STALE_AFTER`]).
+const CUTS_END_WITHIN: Duration = Duration::from_secs(4 * 60);
 /// Interval after a pass that advanced cleanup or failed to sample, so a backlog drains and a failure is retried without waiting out the idle interval.
 pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 /// A `ready` block older than this reads as unavailable, on the monotonic clock.

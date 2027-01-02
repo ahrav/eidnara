@@ -2,16 +2,16 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use context_core::redaction::{blanked_redaction_tokens, contains_redaction_token};
 use serde_json::Value;
+use unicode_normalization::char::{decompose_canonical, is_combining_mark};
+
+use crate::MAX_DURABLE_TEXT_BYTES;
 
 /// What stands in the place of words that an erase took, as in the memory's own row.
 pub const ERASED: &str = "[redacted:operator]";
 
-/// The character references that a stored prompt writes for a character of the text, behind their `&`.
-const REFERENCES: [&str; 6] = ["lt;", "gt;", "quot;", "apos;", "#39;", "#34;"];
-
-/// Where a word stands in a text. In a script that writes no blank between words each letter is a word, since nothing tells
-/// where its words end.
+/// Where a word stands in a text, and how many letters and digits it has.
 struct Place {
     from: usize,
     until: usize,
@@ -20,8 +20,18 @@ struct Place {
     is_apart: bool,
 }
 
-/// The words of `text`: what `number` says of each in lower case, and its place. With `escapes`, a backslash and the
-/// character behind it stand between words, as in JSON that a text quotes.
+/// Whether `letter` is of a script that writes no blank between words, as Chinese, Japanese or Thai. Each of its letters is a
+/// word here, since nothing tells where its words end.
+fn is_unspaced(letter: char) -> bool {
+    matches!(
+        u32::from(letter),
+        0x0E00..=0x109F | 0x1780..=0x17FF | 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF
+    )
+}
+
+/// The words of `text`: what `number` says of each, and its place. Two words are one where they differ by case or by the
+/// Unicode form of an accent. A marker that the secret scanner wrote is no word. With `escapes`, the text is read as the
+/// inside of a JSON string.
 fn words(
     text: &str,
     escapes: bool,
@@ -29,51 +39,54 @@ fn words(
 ) -> (Vec<usize>, Vec<Place>) {
     let (mut numbers, mut places) = (Vec::new(), Vec::<Place>::new());
     let (mut word, mut goes_on, mut is_apart) = (String::new(), false, true);
-    let mut rest = text;
-    while let Some(character) = rest.chars().next() {
-        let ascii = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
+    let unmarked = blanked_redaction_tokens(text);
+    let mut rest = &*unmarked;
+    while let Some((character, behind)) = read(rest, escapes) {
         let from = text.len() - rest.len();
-        let piece;
-        (piece, rest) = rest.split_at(ascii.max(character.len_utf8()));
-        if character.is_alphanumeric() {
-            let lower = character.to_lowercase().next().unwrap_or(character);
-            let is_spaced = ascii > 0 || lower.is_numeric() || lower.is_lowercase();
-            if !(goes_on && is_spaced) {
-                if !word.is_empty() {
-                    numbers.push(number(&word));
-                    word.clear();
-                }
-                places.push(Place {
-                    from,
-                    until: from,
-                    letters: 0,
-                    is_apart,
-                });
-            }
-            let place = places.last_mut().expect("a word was begun");
-            place.until = from + piece.len();
-            place.letters += ascii.max(1);
-            if ascii > 0 {
-                let begun = word.len();
-                word.push_str(piece);
-                word[begun..].make_ascii_lowercase();
-            } else {
-                word.extend(character.to_lowercase());
-            }
-            (goes_on, is_apart) = (is_spaced, false);
+        if let Some(place) = places.last_mut().filter(|_| !is_apart)
+            && is_combining_mark(character)
+        {
+            decompose_canonical(character, |part| word.push(part));
+            rest = behind;
+            place.until = text.len() - rest.len();
             continue;
         }
-        (goes_on, is_apart) = (false, true);
-        if character == '&' {
-            while let Some(behind) = rest.strip_prefix("amp;") {
-                rest = behind;
-            }
-            rest = (REFERENCES.iter())
-                .find_map(|reference| rest.strip_prefix(reference))
-                .unwrap_or(rest);
-        } else if character == '\\' && escapes {
-            rest = rest.strip_prefix(|_: char| true).unwrap_or(rest);
+        let ascii = rest.bytes().take_while(u8::is_ascii_alphanumeric).count();
+        rest = if ascii > 0 { &rest[ascii..] } else { behind };
+        if !character.is_alphanumeric() {
+            (goes_on, is_apart) = (false, true);
+            continue;
         }
+        let is_spaced = !is_unspaced(character);
+        if !(goes_on && is_spaced) {
+            if !word.is_empty() {
+                numbers.push(number(&word));
+                word.clear();
+            }
+            places.push(Place {
+                from,
+                until: from,
+                letters: 0,
+                is_apart,
+            });
+        }
+        let place = places.last_mut().expect("a word was begun");
+        place.until = text.len() - rest.len();
+        place.letters += ascii.max(1);
+        if ascii > 0 {
+            let begun = word.len();
+            word.push_str(&unmarked[from..from + ascii]);
+            word[begun..].make_ascii_lowercase();
+        } else {
+            for lower in character.to_lowercase() {
+                match lower {
+                    'ς' => word.push('σ'),
+                    'ß' => word.push_str("ss"),
+                    lower => decompose_canonical(lower, |part| word.push(part)),
+                }
+            }
+        }
+        (goes_on, is_apart) = (is_spaced, false);
     }
     if !word.is_empty() {
         numbers.push(number(&word));
@@ -81,30 +94,88 @@ fn words(
     (numbers, places)
 }
 
-/// A text from four words on is looked for inside a longer sentence. So is one with a word of this many letters, as a token
-/// or a sentence in a script without blanks. Any other is ordinary words, which say something else beside other words.
+/// The first character of `text` and what stands behind it. A character reference is the character that it names, also one
+/// whose `&` was written as a reference again. With `escapes`, so is an escape of JSON.
+fn read(text: &str, escapes: bool) -> Option<(char, &str)> {
+    let first = text.chars().next()?;
+    let behind = &text[first.len_utf8()..];
+    if first == '&' {
+        let mut named = behind;
+        while let Some(rest) = named.strip_prefix("amp;") {
+            named = rest;
+        }
+        return Some(reference(named).unwrap_or(('&', named)));
+    }
+    if first == '\\' && escapes {
+        let code = behind.strip_prefix('u').and_then(|code| code.get(..4));
+        if let Some(code) = code.and_then(|code| u32::from_str_radix(code, 16).ok()) {
+            // Half of a pair stands for no letter that a word could hold alone.
+            return Some((char::from_u32(code).unwrap_or(' '), &behind[5..]));
+        }
+        if let Some(rest) = behind.strip_prefix(['"', '\\', '/', 'b', 'f', 'n', 'r', 't']) {
+            return Some(('\n', rest));
+        }
+    }
+    Some((first, behind))
+}
+
+/// The character of the reference whose `&` stands ahead of `text`, and what stands behind its `;`.
+fn reference(text: &str) -> Option<(char, &str)> {
+    let end = text.bytes().take(9).position(|byte| byte == b';')?;
+    let (name, behind) = (&text[..end], &text[end + 1..]);
+    let named = match name.strip_prefix('#') {
+        Some(code) => match code.strip_prefix(['x', 'X']) {
+            Some(code) => char::from_u32(u32::from_str_radix(code, 16).ok()?)?,
+            None => char::from_u32(code.parse().ok()?)?,
+        },
+        None => match name {
+            "lt" => '<',
+            "gt" => '>',
+            "quot" => '"',
+            "apos" => '\'',
+            "nbsp" => '\u{a0}',
+            _ => return None,
+        },
+    };
+    Some((named, behind))
+}
+
+/// A text from four words on is looked for inside a longer sentence. So is one with a word of this many letters and digits,
+/// as a token or a sentence in a script without blanks. Any other is ordinary words, which say something else beside other
+/// words.
 const LONG_WORD: usize = 12;
 /// How many words in a row of a longer text are enough: a quotation leaves some out at its ends, and a prompt cuts a line
 /// short.
 const ENOUGH_IN_A_ROW: usize = 8;
+/// The same for a script without blanks, in letters.
+const ENOUGH_LETTERS: usize = 24;
+
+/// Where a run of words counts as a place of the text that it is of.
+#[derive(Clone, Copy)]
+struct Counts {
+    /// Only where it stands alone between line breaks or punctuation.
+    alone: bool,
+    /// Only where what it stands in breaks off behind it. The run lacks the last words of a short text, and where others stand
+    /// in their place, as another number, it is another statement.
+    broken_off: bool,
+}
 
 /// What is looked for of the texts of an erased memory, by its words alone: case, punctuation, line breaks and character
 /// references do not tell two places apart.
 pub struct ErasedWords {
     /// A number for each word of the texts.
     known: HashMap<String, usize>,
-    /// The runs of words that are looked for, and whether one counts only where it stands alone between line breaks or
-    /// punctuation.
-    runs: HashMap<Box<[usize]>, bool>,
+    runs: HashMap<Box<[usize]>, Counts>,
     /// How many words the runs have.
     lengths: BTreeSet<usize>,
 }
 
 impl ErasedWords {
-    /// For the `texts` of a JSON array. One without a letter or a digit names nothing to look for.
+    /// For the `texts` of a JSON array. One without a letter or a digit names nothing to look for, and neither does one of
+    /// fewer than four words beside a marker of the secret scanner: the label of a secret is everybody's.
     pub fn new(texts: &str) -> serde_json::Result<Self> {
         let texts: Vec<String> = serde_json::from_str(texts)?;
-        let (mut known, mut runs) = (HashMap::new(), HashMap::<Box<[usize]>, bool>::new());
+        let (mut known, mut runs) = (HashMap::new(), HashMap::<Box<[usize]>, Counts>::new());
         for text in texts {
             let (numbers, places) = words(&text, false, |word| {
                 let next = known.len();
@@ -118,13 +189,26 @@ impl ErasedWords {
                 letters.sum::<usize>() >= LONG_WORD
             };
             let count = apart.len() - 1;
+            if count < 4 && contains_redaction_token(&text) {
+                continue;
+            }
             let alone = count < 4 && !apart.windows(2).any(is_long);
             // Three in four, and never fewer than four, but for a text that has no more.
             let run = (count * 3).div_ceil(4).clamp(4, ENOUGH_IN_A_ROW);
-            for at in apart.windows(run.min(count).max(1) + 1) {
-                (runs.entry(numbers[at[0]..at[at.len() - 1]].into()))
-                    .and_modify(|one| *one &= alone)
-                    .or_insert(alone);
+            let least = run.min(count).max(1);
+            // Of a short text each longer run as well, so that the cut leaves no word of it behind.
+            let most = if run < ENOUGH_IN_A_ROW { count } else { least };
+            let found = (least..=most).flat_map(|run| apart.windows(run + 1));
+            for at in found {
+                let (from, until) = (at[0], at[at.len() - 1]);
+                let broken_off = run < ENOUGH_IN_A_ROW && until < numbers.len();
+                for run in numbers[from..until].windows(ENOUGH_LETTERS.min(until - from)) {
+                    let counts = runs
+                        .entry(run.into())
+                        .or_insert(Counts { alone, broken_off });
+                    counts.alone &= alone;
+                    counts.broken_off &= broken_off;
+                }
             }
         }
         let lengths = runs.keys().map(|run| run.len()).collect();
@@ -135,31 +219,46 @@ impl ErasedWords {
         })
     }
 
-    /// `text` with [`ERASED`] in the place of what is found, `None` where nothing is. A JSON text is cut in each of its
-    /// strings, and stays one.
+    /// `text` with [`ERASED`] in the place of what is found, `None` where nothing is. Where the store has no room for the
+    /// markers, the words go without one.
     pub fn cut(&self, text: &str) -> Option<String> {
-        if text.starts_with(['{', '['])
-            && let Ok(mut value) = serde_json::from_str(text)
-        {
-            return self.cut_value(&mut value).then(|| value.to_string());
-        }
         let mut places = self.places(text, false);
         if text.contains('\\') {
             places.extend(self.places(text, true));
         }
         places.sort_unstable();
-        let (mut cut, mut kept) = (String::new(), 0);
-        for (from, until) in places {
-            if kept == 0 || from > kept {
-                cut.extend([&text[kept..from], ERASED]);
+        let cut_for = |marker: &str| {
+            let (mut cut, mut kept) = (String::new(), 0);
+            for (from, until) in &places {
+                if kept == 0 || *from > kept {
+                    cut.extend([&text[kept..*from], marker]);
+                }
+                kept = kept.max(*until);
             }
-            kept = kept.max(until);
+            cut + &text[kept..]
+        };
+        if places.is_empty() {
+            return None;
         }
-        (kept > 0).then(|| cut + &text[kept..])
+        let cut = cut_for(ERASED);
+        let fits = cut.len() <= text.len().max(MAX_DURABLE_TEXT_BYTES);
+        Some(if fits { cut } else { cut_for("") })
     }
 
-    fn cut_value(&self, value: &mut Value) -> bool {
+    /// The JSON text `json` with each of its strings [`Self::cut`]. A string without a blank is a name, as an id, a key or a
+    /// state, and stays: what reads the row would not know another.
+    pub fn cut_json(&self, json: &str) -> Option<String> {
+        let Ok(mut value) = serde_json::from_str(json) else {
+            return self.cut(json);
+        };
+        self.cut_value(&mut value).then(|| value.to_string())
+    }
+
+    /// [`Self::cut_json`] of a value. Answers whether anything was found.
+    pub fn cut_value(&self, value: &mut Value) -> bool {
+        let is_part = |byte: u8| byte.is_ascii_alphanumeric() || b"_-.:/#@+=".contains(&byte);
         match value {
+            Value::String(name) if name.bytes().all(is_part) => false,
             Value::String(text) => self.cut(text).map(|cut| *text = cut).is_some(),
             Value::Array(items) => {
                 (items.iter_mut()).fold(false, |cut, item| self.cut_value(item) | cut)
@@ -175,13 +274,29 @@ impl ErasedWords {
     fn places(&self, text: &str, escapes: bool) -> Vec<(usize, usize)> {
         let number = |word: &str| self.known.get(word).copied().unwrap_or(usize::MAX);
         let (numbers, words) = words(text, escapes, number);
+        let breaks_line = |one: char| {
+            matches!(
+                one,
+                '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            )
+        };
         let ends = |gap: &str| {
             gap.chars()
-                .any(|one| one == '\n' || !one.is_whitespace() && one != ',')
+                .any(|one| breaks_line(one) || !one.is_whitespace() && one != ',')
         };
         let is_alone = |from: usize, end: usize| {
             (from == 0 || ends(&text[words[from - 1].until..words[from].from]))
                 && (end == words.len() || ends(&text[words[end - 1].until..words[end].from]))
+        };
+        let is_cut_short =
+            |at: usize| text[at..].starts_with(['…', '⋯']) || text[at..].starts_with("...");
+        // At its end, or in the word behind it.
+        let breaks_off = |end: usize| {
+            let behind = words[end - 1].until;
+            let blank = text[behind..].len() - text[behind..].trim_start().len();
+            end == words.len() && text[behind..].trim().is_empty()
+                || is_cut_short(behind + blank)
+                || words.get(end).is_some_and(|next| is_cut_short(next.until))
         };
         let (mut places, mut until) = (Vec::new(), 0);
         for from in 0..words.len() {
@@ -193,14 +308,17 @@ impl ErasedWords {
             {
                 until += 1;
             }
-            let ends = self
+            let found = self
                 .lengths
                 .range(..=until - from)
-                .map(|length| from + length);
-            let found = ends.filter(|end| {
-                let alone = self.runs.get(&numbers[from..*end]);
-                alone.is_some_and(|alone| !alone || is_alone(from, *end))
-            });
+                .map(|length| from + length)
+                .filter(|end| {
+                    let counts = self.runs.get(&numbers[from..*end]);
+                    counts.is_some_and(|counts| {
+                        (!counts.alone || is_alone(from, *end))
+                            && (!counts.broken_off || breaks_off(*end))
+                    })
+                });
             places.extend(found.map(|end| (words[from].from, words[end - 1].until)));
         }
         places
@@ -225,6 +343,7 @@ mod tests {
             "hunter2-correct-horse-battery",
             "暂存环境的部署端口是四三二一",
             "Ärger im Büro bei Öl",
+            "große Straße ist zu",
         ];
         for (text, expected) in [
             ("Use <port> 4321 daily.", Some("[redacted:operator].")),
@@ -259,14 +378,54 @@ mod tests {
                 Some(r#"{"said":"[redacted:operator]"}"#),
             ),
             ("", None),
+            // References and escapes of other spellings, and a text whose own backslash is no escape.
+            (
+                "use&#32;port&nbsp;4321&amp;#x20;daily",
+                Some("[redacted:operator]"),
+            ),
+            (
+                r"cut at Use \u003cport\u003e 4321\tdaily",
+                Some("cut at [redacted:operator]"),
+            ),
+            (r"use port 4321 d\aily", None),
+            // The accents as letters of their own, and the sharp s in capitals.
+            (
+                "viel A\u{308}rger im Bu\u{308}ro bei O\u{308}l",
+                Some("viel [redacted:operator]"),
+            ),
+            ("DIE GROSSE STRASSE IST ZU", Some("DIE [redacted:operator]")),
         ] {
             assert_eq!(cut(&texts, text).as_deref(), expected, "{text}");
         }
         assert_eq!(cut(&["", " .\n"], "Any text."), None);
+        // A script with blanks and no case: no part of a longer word.
+        let hebrew = ["הפורט של השרת הוא"];
+        assert_eq!(cut(&hebrew, "שהפורט של השרת הוא"), None);
+        assert_eq!(
+            cut(&hebrew, "כי הפורט של השרת הוא כאן").as_deref(),
+            Some("כי [redacted:operator] כאן")
+        );
+    }
+
+    /// The scanner's markers stand in many texts, and their labels say nothing of one memory. Rejects a search for a label,
+    /// and one that a marker between two words throws off.
+    #[test]
+    fn a_marker_of_the_secret_scanner_is_no_word() {
+        for text in ["<REDACTED:password>", "Password: <REDACTED:password>"] {
+            assert_eq!(cut(&[text], &format!("He set it. {text}.")), None, "{text}");
+        }
+        let masked = ["The box opens with <REDACTED:password> on Mondays."];
+        let found = cut(
+            &masked,
+            "So: the box opens with <REDACTED:token> on Mondays, he said.",
+        );
+        assert_eq!(found.as_deref(), Some("So: [redacted:operator], he said."));
     }
 
     /// Of six words five in a row are enough, and of a long text eight, so a quotation without its first word and a prompt's
-    /// line that ends early are found. What is found side by side leaves one marker. Rejects a search for the whole text.
+    /// line that ends early are found. Where other words stand in the place of a short text's last ones, it is another
+    /// statement. What is found side by side leaves one marker. Rejects a search for the whole text, and one that takes the
+    /// statement that replaced it.
     #[test]
     fn a_part_of_a_long_text_is_enough() {
         let port = ["The staging deploy port is 4321."];
@@ -276,6 +435,27 @@ mod tests {
             expected
         );
         assert_eq!(cut(&port, "They say deploy port is 4321 now."), None);
+        assert_eq!(cut(&port, "The staging deploy port is 9876."), None);
+        for (text, expected) in [
+            ("The staging deploy port is", "[redacted:operator]"),
+            (
+                "The staging deploy port is… (cut)",
+                "[redacted:operator]… (cut)",
+            ),
+            (
+                "The staging deploy port is 43...",
+                "[redacted:operator] 43...",
+            ),
+        ] {
+            assert_eq!(cut(&port, text).as_deref(), Some(expected), "{text}");
+        }
+        // Each bound from its two sides: twelve letters or digits, eight words in a row, and 24 letters without a blank.
+        assert_eq!(cut(&["12345678901"], "It is 12345678901 now."), None);
+        assert!(cut(&["123456789012"], "It is 123456789012 now.").is_some());
+        let han = "暂存环境的部署端口是四三二一生产环境的部署端口是五六七八";
+        let part = |letters: usize| han.chars().skip(2).take(letters).collect::<String>();
+        assert_eq!(cut(&[han], &format!("他说{}吧", part(23))), None);
+        assert!(cut(&[han], &format!("他说{}吧", part(24))).is_some());
         let long = ["one two three four five six seven eight nine ten eleven twelve"];
         let expected = Some("x [redacted:operator] elev…");
         assert_eq!(
@@ -315,24 +495,44 @@ mod tests {
             ("Use tabs to switch between panes.", None),
             ("They use tabs.", None),
             ("Use tabs, then save.", None),
+            (
+                "Rules:\rUse tabs\rNext",
+                Some("Rules:\r[redacted:operator]\rNext"),
+            ),
         ] {
             assert_eq!(cut(&short, text).as_deref(), expected, "{text}");
         }
     }
 
-    /// Rejects a cut of the JSON's own bytes, which would take the `n` of an escape for a letter and break the text.
+    /// Rejects a cut of the JSON's own bytes, which would take the `n` of an escape for a letter and break the text, and one
+    /// of its names.
     #[test]
     fn a_stored_json_text_stays_json() {
         let erased = ErasedWords::new(r#"["new port 4321 now"]"#).unwrap();
         let json = r#"{"new port 4321 now":1,"units":[{"text":"a\new port 4321 now","n":2.5},"A new\n\"port\" 4321 now!"]}"#;
         let cut = r#"{"new port 4321 now":1,"units":[{"n":2.5,"text":"a\new port 4321 now"},"A [redacted:operator]!"]}"#;
         let cut: Value = serde_json::from_str(cut).unwrap();
-        let of = |json: &str| serde_json::from_str::<Value>(&erased.cut(json).unwrap());
+        let of = |json: &str| serde_json::from_str::<Value>(&erased.cut_json(json).unwrap());
         assert_eq!(of(json).unwrap(), cut);
-        assert_eq!(erased.cut(r#"["a\new port 4321 now"]"#), None);
+        assert_eq!(erased.cut_json(r#"["a\new port 4321 now"]"#), None);
+        let named = ErasedWords::new(r#"["idle"]"#).unwrap();
+        let state = r#"{"state":"idle","text":"Idle. Go."}"#;
+        let cut = r#"{"state":"idle","text":"[redacted:operator]. Go."}"#;
+        assert_eq!(named.cut_json(state).as_deref(), Some(cut));
         assert_eq!(
             erased.cut("a new port 4321 now").as_deref(),
             Some("a [redacted:operator]")
+        );
+    }
+
+    /// Rejects a cut that leaves a text which no write of the store accepts.
+    #[test]
+    fn a_cut_text_still_fits_the_store() {
+        let erased = ErasedWords::new(r#"["Go"]"#).unwrap();
+        let full = "Go.\n".repeat(MAX_DURABLE_TEXT_BYTES / 4);
+        assert_eq!(
+            erased.cut(&full),
+            Some(".\n".repeat(MAX_DURABLE_TEXT_BYTES / 4))
         );
     }
 }
