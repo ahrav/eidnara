@@ -2882,13 +2882,14 @@ What was not yet added when the daemon stops or restarts is added later, however
 since. Each run of the daemon begins a count of its own, so a store that you put back from a copy keeps nothing that is
 summarized later out of the totals; what Pi had not yet added of the store whose place it takes is gone with that one.
 Where a session goes on in another folder, each folder has counts of its own, which are added while the session is open
-there. Where two Pi on one machine have one session open, each with this release or a later one, one of them adds.
-Summaries by a model beyond the first 64 that a count names, or by one whose name looks like a secret or is longer
-than 512 bytes, are added together under the name `eidnara/unnamed-model`, with their tokens and no cost. Calls that
-reported no tokens stay out, as a cancelled one or one that the end of the daemon cut off, and so do the sorting of
-memories and hosted reviews, which belong to the project and not to one session, and `/eidnara-aug`. `/eidnara-status`
-shows the summary calls counted for this session and, for the project, the sorting and hosted review calls and the calls
-that harnesses reported after reading messages for memory. There is no row for a kind with no counted call.
+there. Where two Pi on one machine have one session open, each with this release or a later one, one of them adds, on a
+file system with file locks, as each local one of Linux has. Summaries by a model beyond the first 64 that a count
+names, or by one whose name looks like a secret or is longer than 512 bytes, are added together under the name
+`eidnara/unnamed-model`, with their tokens and no cost. Calls that reported no tokens stay out, as a cancelled one or
+one that the end of the daemon cut off, and so do the sorting of memories and hosted reviews, which belong to the
+project and not to one session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls counted for this session
+and, for the project, the sorting and hosted review calls and the calls that harnesses reported after reading messages
+for memory. There is no row for a kind with no counted call.
 
 The counts of a session's summaries stand in the daemon's store until the session is deleted there; the other counts
 stay in the running daemon. A stored count holds calls and tokens, the time at which it began or, where the clock was set

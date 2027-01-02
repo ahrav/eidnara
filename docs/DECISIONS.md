@@ -3502,8 +3502,9 @@ serve versions 1 and 2 already.
     turns, and one that finds no turn adds at its next end. Marks in Eidnara's directory, a file for each process with its
     id and start, were built before that and dropped: they cannot tell a process of another container, or under another
     data home, that is stopped from one that is gone. A lock in a SQLite file was not taken: the plugin binds no database
-    of its own. The lock reaches no second machine on a shared directory. Evidence:
-    `packages/pi-plugin/src/session-totals.test.ts`, with the built addon.
+    of its own. The lock reaches no second machine on a shared directory, and a file system without such locks keeps no
+    other Pi out: the entry is written all the same there, since a token that is counted twice is rarer than one that
+    would never be counted. Evidence: `packages/pi-plugin/src/session-totals.test.ts`, with the built addon.
   - **The counts of a session's summaries stand in the Memory Store, one for each daemon that made one (#1324).** In the
     daemon's memory they were lost at its stop and behind 256 other sessions, ahead of the time when Pi added them. They
     stand in `cache_state` under a key that no session can have, as the switch of capture does, since a table of their
