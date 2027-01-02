@@ -14,7 +14,9 @@ import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/path
 import {
     type Answers,
     checks,
+    difference,
     expectedAnswers,
+    nextCall,
     offeredRevision,
     output,
     passes,
@@ -218,6 +220,50 @@ describe("the scripted answers", () => {
         expect(answer([FIND, READ], result("other", "text"))).toBe("Done.");
         expect(answer(["ToolSearch"], result("other", "text"))).toBe("Done.");
         expect(scriptedAnswer({}, roundTripCase().find).text).toBe("Done.");
+    });
+});
+
+describe("the table", () => {
+    /** The native host's line for the same Read, under an id of its own. */
+    const native = CONTENT.replace("call-2", "native");
+
+    it("names what stands beside an answer that the model was given whole", () => {
+        const steps = ["Use it.", "inferred: a\nclaim"];
+        const line = CONTENT.replace(/}$/, `,"next_steps":${JSON.stringify(steps)}}`);
+        const named = ["Use it.", "inferred: a claim"];
+        for (const given of [[line], [line, ...steps]])
+            expect(difference(native, given)).toEqual({ same: true, named });
+        expect(difference(native, [CONTENT])).toEqual({ same: true, named: [] });
+        // A native host is given no such member.
+        expect(difference(line, [line]).same).toBe(false);
+    });
+
+    it.each([
+        ["a file's path in its place", ["Output saved to: /t/read.json"]],
+        ["an answer without its label", [CONTENT.replace('"label":"inferred",', "")]],
+        ["an answer behind another text", ["Use it.", CONTENT]],
+        ["no result", []],
+    ] as [string, string[]][])("says NOT GIVEN for %s", (_name, texts) => {
+        const { same, named } = difference(native, texts);
+        expect([same, named[0]]).toEqual([false, "NOT GIVEN"]);
+    });
+
+    it("makes each call once and in order, the loading call first where the names are held back", () => {
+        const made = (tools: string[], ...results: object[]) => {
+            const body = {
+                tools: tools.map((name) => ({ name })),
+                messages: [{ role: "user", content: results }],
+            };
+            return nextCall(body, [FIND_CALL, READ_CALL]).content?.[0];
+        };
+        const offered = ["ToolSearch", FIND, READ];
+        expect(made(["Bash", "ToolSearch", FIND])).toMatchObject(LOAD_CALL);
+        expect(made(["Bash", "ToolSearch"], LOADED)).toBeUndefined();
+        expect(made(offered, LOADED)).toMatchObject(FIND_CALL);
+        expect(made(offered, LOADED, result("find", FOUND))).toMatchObject(READ_CALL);
+        const both = [result("find", FOUND), result("read", CONTENT)];
+        expect(made(offered, LOADED, ...both)).toBeUndefined();
+        expect(made(["Bash"])).toBeUndefined();
     });
 });
 
