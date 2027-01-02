@@ -1304,6 +1304,10 @@ binding of version 3 that has answered `reached`, with a part of `assistant` tha
 `unsupported_use`. Each is decided from the binding, the part's `by` and the source's name alone, and no part of the
 `offer` is taken in. Else a part with no `source` is kept as content of `memory` is.
 
+Under version 2 no answer tells a host that a part gives or restates text which the session read through an alias, and a
+provider can keep a record of it as content of `memory`. From version 3 on a part of `assistant` is not taken in behind a
+`reach` without its `source`.
+
 ## Keys and revisions
 
 A key names one record of one source. Within one store, no two records of `memory` share a key; the keys of
