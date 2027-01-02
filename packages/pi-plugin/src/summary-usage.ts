@@ -36,8 +36,6 @@ export function withCost(
  * A difference of one call has the price of that request. One that can hold several, since the row reports more calls
  * than entries stand for it, has the model's base price, and never the tier for one long request. So has one call
  * behind an entry that held several: what an entry held is not on file.
- *
- * Two Pi processes on one session that both read the file ahead of either's append add a difference twice.
  */
 export function unbookedSummaries(
     usage: unknown,

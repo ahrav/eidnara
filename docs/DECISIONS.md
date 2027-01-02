@@ -3480,9 +3480,13 @@ serve versions 1 and 2 already.
   - **Pi's own totals get of Eidnara's summaries what the session's file lacks (#2794).** The daemon counts a session's
     summaries by model, and Pi's plugin adds what each count has above the entries that the file already holds, so an
     opening adds nothing that an earlier run or another Pi has added. It adds nothing to a file that does not end in the
-    last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
-    Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
-    `packages/pi-plugin/src/session-totals.test.ts`.
+    last entry that this Pi holds. Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the
+    file has added" in `packages/pi-plugin/src/session-totals.test.ts`.
+  - **One Pi at a time looks at a session's file and adds to its totals (#1324).** Each writes a mark of its own, a file
+    named by its process id and start, and then looks for the marks of others, so of two that come at once one at least
+    lets go. A lock in a SQLite file would end with its process by itself, and was rejected: the plugin binds no database
+    of its own. A mark without a readable start counts for 60 seconds while its process id lives. Evidence:
+    `packages/pi-plugin/src/one-at-a-time.test.ts`.
   - **The counts of a session's summaries stand in the Memory Store, one for each daemon that made one (#1324).** In the
     daemon's memory they were lost at its stop and behind 256 other sessions, ahead of the time when Pi added them. They
     stand in `cache_state` under a key that no session can have, as the switch of capture does, since a table of their

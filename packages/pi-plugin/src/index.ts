@@ -10,6 +10,7 @@
 
 import { closeSync, existsSync, fstatSync, openSync, readSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
     BuildSystemPromptOptions,
@@ -175,6 +176,7 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, listedModels, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
+import { oneAtATime } from "./one-at-a-time";
 import {
     goneNotice,
     noteGoneTold,
@@ -2705,15 +2707,38 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!isWritten || endsInOwnEntry(manager, file)) pi.appendUsage(record);
     }
     /**
+     * The entries of a session's file that can be of a call's usage, whatever the size of the file: it is read in pieces.
+     * A line that does not parse is skipped, as one that another Pi is writing.
+     */
+    function* usageEntries(file: string): Generator<{ id?: unknown }> {
+        const fd = openSync(file, "r");
+        try {
+            const [piece, decoder] = [Buffer.alloc(8 * 1024 * 1024), new StringDecoder("utf8")];
+            let cut = "";
+            for (let size = readSync(fd, piece); size > 0; size = readSync(fd, piece)) {
+                const lines = (cut + decoder.write(piece.subarray(0, size))).split("\n");
+                cut = lines.pop() ?? "";
+                for (const line of lines) {
+                    if (!line.includes('"type":"usage"')) continue;
+                    try {
+                        yield JSON.parse(line);
+                    } catch {}
+                }
+            }
+        } finally {
+            closeSync(fd);
+        }
+    }
+    /**
      * Adds to Pi's totals what the daemon's summaries of the session took, by {@link unbookedSummaries}, where Eidnara
      * folds here; an opening asks for a session that has a file alone, since one without has no summary yet. It asks the
      * daemon once and never rejects: a daemon that does not answer in time is asked at the next turn's end or opening, and
      * its store keeps the counts until then.
      * The session's file on disk is the record beside this Pi's own entries, since another Pi can have the session
-     * open. It is read only where the entries in memory lack something, and where it is within the reader's bound:
-     * past it memory decides, which a second Pi on such a file can add to twice. What another Pi has added shows in
-     * this one's totals when the session opens again. The read waits in the session's lane, as
-     * {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow with no wait between them.
+     * open. It is read only where the entries in memory lack something. What another Pi has added shows in
+     * this one's totals when the session opens again. The daemon's answer waits in the session's lane, as
+     * {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow with no wait between them, and {@link oneAtATime}
+     * keeps every other Pi on the file out of the two. Where another is at them each time, the next look adds.
      */
     async function bookSummaries(ctx: ExtensionContext, isOpening = false): Promise<void> {
         const sessionId = readableSessionId(ctx);
@@ -2737,14 +2762,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unbookedSummaries(usage, sessionId, held, (model) =>
                     listedModels(ctx, piModelRefToCanonical(model)).at(0),
                 );
-            const own = manager.getEntries();
-            let records = lacking(own);
-            if (records.length > 0 && file && statSync(file).size <= MAX_PARENT_BYTES) {
+            const add = (written: Iterable<{ id?: unknown }>) => {
                 // An entry of this Pi whose line the file has lost still stands for what it added.
-                const all = [...parentEntries(file), ...own].map((one) => [one?.id, one] as const);
-                records = lacking([...new Map(all).values()]);
+                const all = [...written, ...manager.getEntries()].map((one) => [one.id, one]);
+                for (const record of lacking([...new Map(all as [unknown, unknown][]).values()]))
+                    bookUsage(manager, record);
+            };
+            if (!file) return add([]);
+            for (let tries = 1; lacking(manager.getEntries()).length > 0; tries += 1) {
+                if (oneAtATime(file, () => add(usageEntries(file))) || tries === 4) return;
+                await new Promise((wake) => setTimeout(wake, 50 + Math.random() * 200));
+                if (isEnding) return;
             }
-            for (const record of records) bookUsage(manager, record);
         } catch (error) {
             warnFailed(sessionId, "summaries not added to Pi's totals:", error);
         }
