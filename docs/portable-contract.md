@@ -725,11 +725,11 @@ says what to resend and when to defer the `retire`. Until the host retires it, a
 a place at `limit`. It is no result of the list that a reader is given, and no count that she sees counts it. Where the
 host's fetch refused results of an answer, the host retires the references that it may retire for them and, once those
 `retire`s are settled, asks the same Find again, for as long as each such round retires at least one. That ends by itself
-while no other reference that matches is handed in, since a key that stands retired is in no later answer; else the host's
-own deadline for the task ends it. Where the deadline ended it, or where a round retired none and a result of it did not
-pass, also for a fetch that got no usable answer, the host passes on no `complete` for that list. It then tells its reader
-that the list can lack matches, unless the Find named no other source and a search of the host's records through its own
-access has answered her query whole. A reference is
+unless references that match are handed in without end, since a key that stands retired is in no later answer. Only the end
+of the host's own deadline for the task stops it before. Where the deadline did, or where a round retired none and a result
+of it did not pass, also for a fetch that got no usable answer, the host passes on no `complete` for that list. It tells
+its reader that the list can lack matches, unless the Find named no other source and a search of the host's records
+through its own access has answered her query whole. A reference is
 found under the principal it was handed in for, in that workspace, and under no
 other. A host may hand in a reference under a principal that names a group of readers, on a binding that lists
 `host_references` alone; it sends a reader's Find on such a binding only while its own check says that the reader

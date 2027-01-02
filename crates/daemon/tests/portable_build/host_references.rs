@@ -72,8 +72,8 @@ fn assert_stand(root: &Path, words: &[&str], stand: bool) {
     }
 }
 
-/// What a host gives its reader: the results that passed, and whether it says that the list can lack matches. Beside it
-/// stand the counts of the Finds that it sent and of the references that it retired.
+/// What a host gives its reader: the results that passed, and whether it says, in the place of the gateway's `complete`, that
+/// the list can lack matches. Beside it stand the counts of the Finds that it sent and of the references that it retired.
 type Listed = (Vec<(String, u64)>, bool, [usize; 2]);
 
 /// A bound gateway of the host for one reader.
@@ -444,8 +444,9 @@ fn dead_references_ahead_of_living_ones_cost_a_reader_no_match() {
     let silent = |key: &str| (key != "lantern-9").then(|| key.starts_with("living"));
     let told = gateway.listed("lantern", 2, silent, 9);
     assert_eq!(told, (living.clone(), true, [2, 31]));
-    let left = gateway.find("lantern");
-    assert_eq!(left, [vec![("lantern-9".to_owned(), 1)], living].concat());
+    // That reference still stands, and the next question meets it in its one round.
+    let next = gateway.listed("lantern", 2, silent, 9);
+    assert_eq!(next, (living, true, [1, 0]));
     let (status, unread, _) = gateway.process.finish();
     assert_eq!((status, unread), (0, Vec::<String>::new()));
 }
