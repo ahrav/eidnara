@@ -3370,9 +3370,11 @@ struct PublishOutputRequest<'a> {
 }
 
 /// The one fixed-shape line a validated chunk logs about its claims block:
-/// the session, the outcome, its counts, and the model that wrote it. It is
+/// the session, the outcome, its counts, and the model that wrote it, or
+/// `withheld` for one without a [`crate::model_usage::written_name`]. It is
 /// logged at validation, so it counts a chunk whose publish later fails.
 fn claims_diagnostic(session_id: &str, outcome: &ClaimsOutcome, model: &str) -> String {
+    let model = crate::model_usage::written_name(model).unwrap_or("withheld");
     let (kind, kept, dropped, anchor_missing, failure) = match outcome {
         ClaimsOutcome::NotRequested => ("not_requested", 0, 0, 0, "-".to_string()),
         ClaimsOutcome::Rejected { failure } => ("rejected", 0, 0, 0, failure.to_string()),
@@ -4203,6 +4205,14 @@ mod tests {
         assert_eq!(
             claims_diagnostic("ses", &ClaimsOutcome::NotRequested, "m"),
             "daemon: history_summarizer claims session=ses outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=m"
+        );
+        assert_eq!(
+            claims_diagnostic(
+                "ses",
+                &ClaimsOutcome::NotRequested,
+                "custom/m/password=hunter-two"
+            ),
+            "daemon: history_summarizer claims session=ses outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=withheld"
         );
     }
 

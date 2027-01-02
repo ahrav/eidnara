@@ -8219,9 +8219,12 @@ impl HandlerCore {
             Ok(history_summarizer::HistorySummarizerDriveOutcome::Busy(_)) => {
                 reportln!("daemon: history_summarizer firing for {session_id} found another one")
             }
-            Ok(outcome) => {
+            Ok(history_summarizer::HistorySummarizerDriveOutcome::Completed(success)) => {
+                let mut success = success.clone();
+                let model = model_usage::written_name(&success.model).unwrap_or("withheld");
+                success.model = model.to_owned();
                 reportln!(
-                    "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
+                    "daemon: history_summarizer firing finished for {session_id}: Completed({success:?})"
                 )
             }
             Err(error) => {
@@ -60736,6 +60739,33 @@ mod tests {
             "{ended}"
         );
         assert!(stored.starts_with("firing finished for ses: "), "{stored}");
+    }
+
+    /// The log's line on a stored summary names the model that wrote it, and says no more than `withheld` of one whose name
+    /// looks like a secret, as the counts of `model_usage` have no name for it.
+    #[test]
+    fn the_log_of_a_stored_summary_holds_no_model_name_that_looks_like_a_secret() {
+        let name =
+            stringify!(the_log_of_a_stored_summary_holds_no_model_name_that_looks_like_a_secret);
+        let reports = run_reports_of_a_child(name, || async {
+            for model in ["test/model", "custom-native/password=hunter-two"] {
+                let config = DaemonConfig {
+                    model_chain: vec![model.into()],
+                    ..default_test_config()
+                };
+                let producer = Arc::new(ProducerState::default());
+                let (handler, store, _dir, _project) = handler_with_store(producer, config);
+                call_transform(&handler, big_messages()).await;
+                join_transform_firing(&handler).await;
+                assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            }
+        });
+        let Some(reports) = reports else { return };
+        let named = reports.iter().map(|report| {
+            let (_, name) = report.split_once("model: ").expect(report);
+            name.split('"').nth(1).unwrap()
+        });
+        assert_eq!(named.collect::<Vec<_>>(), ["test/model", "withheld"]);
     }
 
     /// A route of the session that stands when the two minutes are over keeps the run: one that came back a second

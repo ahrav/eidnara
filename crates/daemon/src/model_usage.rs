@@ -414,6 +414,15 @@ impl ModelUsage {
     }
 }
 
+/// `model`, the chain's name for it, where the store would write it whole and unchanged into
+/// `history_summarizer.model_failures`. `None` for a name that it would redact or cut, which no count and no line of the
+/// log has either; one past the bound is not read.
+pub(crate) fn written_name(model: &str) -> Option<&str> {
+    let write =
+        |name| memory_store::redacted_prefix_within_serialized_bytes(name, FAILED_MODEL_MAX_BYTES);
+    (model.len() <= FAILED_MODEL_MAX_BYTES && write(model) == model).then_some(model)
+}
+
 /// One run reservation. Dropping it without an observation does not touch the counted accounts.
 pub(crate) struct PendingCall {
     identity: Arc<()>,
@@ -423,14 +432,10 @@ pub(crate) struct PendingCall {
 impl PendingCall {
     /// Reserves another attempt within a still-live firing's scope. A delete or account eviction
     /// that retired the firing's registration also prevents subsequent attempts from reusing it.
-    /// The attempt counts in the row of `model`, the chain's name for it, where it is a summary's and the store would
-    /// write that name whole and unchanged into `history_summarizer.model_failures`; a name that it would redact or cut
-    /// stands in no row. The store's redactors read the whole name, so they read it ahead of the lock, and a name past
-    /// the bound not at all.
+    /// The attempt counts in the row of `model`, the chain's name for it, where it is a summary's and has a
+    /// [`written_name`]. That is asked ahead of the lock, since the store's redactors read the whole name.
     pub(crate) fn fork(&self, model: &str) -> Option<Self> {
-        let written = (model.len() <= FAILED_MODEL_MAX_BYTES).then(|| {
-            memory_store::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES)
-        });
+        let written = written_name(model);
         let state = self.state.upgrade()?;
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         if !state.registration_room() {
@@ -442,9 +447,9 @@ impl PendingCall {
             .iter()
             .find(|run| run.identity.ptr_eq(&identity))?;
         let (scope, kind) = (parent.scope.clone(), parent.kind);
-        let named = written.filter(|written| kind == Kind::Summary && written == model);
+        let named = written.filter(|_| kind == Kind::Summary);
         Some(Self {
-            identity: state.register(scope, kind, named),
+            identity: state.register(scope, kind, named.map(str::to_owned)),
             state: self.state.clone(),
         })
     }
