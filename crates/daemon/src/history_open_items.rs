@@ -18,15 +18,15 @@
 //! their keys hold a character other than whitespace and no redaction mark, and are equal byte for
 //! byte: a mark does not tell what it stands for. The state is
 //! derived at render, so a row stored with any key renders under these rules. A constraint whose
-//! key lies outside the claim-key grammar stands while its segment renders: a lift needs a stored
-//! claim with the constraint's key, and a stored claim's key is in that grammar.
+//! key lies outside the claim-key grammar lists no lift: that needs a stored claim with the
+//! constraint's key, and a stored claim's key is in that grammar.
 //!
 //! Waiting and constraint lines are open; decided and lifted lines settle. The state of every key
 //! is derived from the stored segments, newest to oldest, each time the renderer builds its rows,
 //! so it follows a session across folds with the rows themselves. The stored rows keep the lines
 //! as the fold stored them, and the summarizer's reference window and search read them there.
 //! The keys are read as they are stored, and what is left of a row is masked behind that. A
-//! rendered row retires an open line under these rules:
+//! rendered row retires a waiting line, and lists lifts beside a constraint, under these rules:
 //!
 //! - **Waiting lines** speak for the end of their own segment. A waiting line renders while its
 //!   segment is the newest summarized segment among the rows rendered together; a legacy row and
@@ -37,59 +37,61 @@
 //!   in `p1`, the segment's full statement, settles it, or a settling line with its key follows
 //!   it in its own tier. A waiting line in a newer segment opens its key again after an older
 //!   segment settled it.
-//! - **Constraints** stand in every tier until a lift with evidence. The evidence is a stored claim
-//!   with the constraint's key whose anchor reads as the `Lifted` line of that key. Claim
-//!   validation stores a claim only when its one citation resolves to a message inside the
-//!   segment that stores it, and keeps an anchor that reads as a `Lifted` line only when the
-//!   claim cites the user's words in a user message and the anchor is a whole `Lifted` line of that
-//!   segment's `p1`. The user's words are the prose of the text blocks
+//! - **Constraints** stand in every tier while their segment renders. No lift takes one out:
+//!   nothing here can tell what a sentence says of a rule, and words that set it anew, or that a
+//!   claim cites without their "do not", would take it out as well. The row lists on its
+//!   `[corrections: …]` line what the user said in the message of each lift behind the constraint,
+//!   oldest first. The evidence of a lift is a stored claim with the constraint's key whose anchor
+//!   reads as the `Lifted` line of that key. Claim validation stores a claim only when its one
+//!   citation resolves to a message inside the segment that stores it. It keeps one whose anchor
+//!   reads as a `Lifted` line only when the anchor is a whole `Lifted` line of that segment's `p1`,
+//!   the claim cites the user's words in a user message, and a word of those and one of the key
+//!   begin alike, and it stores the claim with the user's words around the cited ones. The user's
+//!   words are the prose of the text blocks
 //!   [`crate::history_summarizer_citations::FrozenAlias::user_text`] counts, none of which an
 //!   adapter marks as typed by nobody but for the typed line a marked Pi row names: the text
-//!   outside the fences, tag pairs, wrapped files and
-//!   one-tag lines of memory capture's prose layout, up to its readable bound. The fold takes none
-//!   of capture's rules for a statement: a lift needs no paragraph of its own and no whole
-//!   sentence, and the lead-in rule withholds none. The lift holds while that claim is the key's
-//!   live claim, the newest claim
-//!   with the key among the summarized segments rendered together. Such a claim in a later
-//!   segment retires the constraint line; in the constraint's own segment it retires the line
-//!   when `Lifted` is the key's last status line in `p1`. A `Decided` line, and any other claim,
-//!   leaves the constraint line standing: a correction whose anchor touches an open line of the
-//!   row lists on the row's `[corrections: …]` line, so only retirement takes an open line out
-//!   of a tier.
+//!   outside the fences, tag pairs, wrapped files and one-tag lines of memory capture's prose
+//!   layout, up to its readable bound. The fold takes none of capture's rules for a statement: a
+//!   lift needs no paragraph of its own and no whole sentence, and the lead-in rule withholds none.
+//!   A lift stands behind the constraint in each later segment, and in the constraint's own one
+//!   where its `Lifted` line follows the key's last constraint line in `p1`. A newer claim with the
+//!   key that is no lift takes the older lifts off the list. A correction whose anchor touches an
+//!   open line of the row lists on the row's `[corrections: …]` line, so only retirement takes an
+//!   open line out of a tier.
 //!
 //! The rules read the rows rendered together. The frozen baseline keeps its bytes between
-//! rebuilds and the rows above it render on their own, so an open line in the baseline stays
-//! until the next rebuild, with the segment that settles it rendered after it.
+//! rebuilds and the rows above it render on their own, so a waiting line in the baseline stays,
+//! and a constraint there lists no newer lift, until the next rebuild, with the segment that
+//! settles or lifts it rendered after it.
 //!
 //! The evidence lives in the claims of the summarized segments, which every read of such a row
 //! carries, so the state is the same whether a row the decay curve archives was loaded with its
 //! text or with its claims alone. The summarizer sees the newest
 //! [`crate::history_summarizer_prompt::SESSION_REF_WINDOW`] segments when it folds. A lift it
-//! writes under another key than the constraint's leaves the constraint line standing beside the
-//! lifted line.
+//! writes under another key than the constraint's is not listed beside the constraint.
 //!
 //! For each claim that lifts its key, one `Lifted` line of the key keeps its form in each tier
 //! of the segment the fold stores: the first that its anchor names ([`lifted_line_of`]), or,
 //! in a tier that words the lift otherwise, its one `Lifted` line of the key where `p1` holds
-//! one alone. Validation stores every other `Lifted` line, the line of a refused lift, as
-//! `Unconfirmed lift (key): …` ([`unconfirm_lifts`]). Equal lines cannot be told apart, so of a
+//! one alone. Behind it the fold puts what the user said, as the claim has it. Validation stores
+//! every other `Lifted` line, the line of a refused lift, as
+//! `Unconfirmed lift (key): …` ([`unconfirm_lifts`]), with such words behind it where it was refused
+//! because no word of hers and none of the key begin alike. Equal lines cannot be told apart, so of a
 //! lift's line and a repeat of it the first keeps the form, whichever of them the user's words
 //! stand behind. Validation stores a claim under the key of a `Lifted` line of the segment's
 //! `p1` only as that lift's evidence, and no claim that offered a `Lifted` line and did not keep
-//! it, so the words a refused lift cites are no value of the key. Of two lifts of one key in a
-//! segment it keeps the one that cites the later message, and of two that cite one message the
-//! one on the earlier line. A single claim that cites the words of one lift and anchors on
-//! another `Lifted` line of the key is still that line's evidence: a claim shows who wrote the
-//! words it cites, and not which line they mean. Beside the claim on the user's own line, a
-//! claim on a line that a tool's output made is the one kept where it cites any later words of
-//! hers, or the same message from an earlier line. Her own line is then the one worded as
-//! unconfirmed, and a constraint set again between the two lines stands or leaves as the other
-//! line has it, whichever she said last. A claim that is no lift loses its anchor where
+//! it, so the words a refused lift cites are no value of the key. Lifts of one key that cite
+//! different messages stand beside each other, and no later claim is spliced over the line of a
+//! lift, so a line that a tool's output made takes nothing from the user's own. Of two that cite one
+//! message the one on the earlier line is kept. A single claim that cites the words of one lift and
+//! anchors on another `Lifted` line of the key is still that line's evidence: a claim shows who wrote
+//! the words it cites, and not which line they mean. A claim that is no lift loses its anchor where
 //! the rewording moves the anchor's first occurrence in a tier. The rule reads one segment as
 //! validation hands it to the store. A line that repeats a lift an earlier segment proved is
 //! worded as unconfirmed too, and a claim or an anchor that the store's scan then drops leaves
 //! its line in the `Lifted` form. A row that an earlier build stored keeps its lines and its
-//! claims as written. A correction whose anchor touches the line of a refused lift lists on the
+//! claims as written, so such a claim lists the cited words alone. A correction whose anchor touches
+//! the line of a refused lift lists on the
 //! row's `[corrections: …]` line, as beside an open line, so no mark is spliced into it.
 //!
 //! Retirement only removes lines from a row's tiers. A tier it empties renders the row's heading

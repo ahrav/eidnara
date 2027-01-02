@@ -12,6 +12,7 @@ use crate::decay_render::{
     MarkerForm, PRECEDENCE_SENTENCE, correction_marker, corrections_line, guarded_body,
     live_claims, render_rows,
 };
+use crate::history_open_items::lifts;
 use crate::injection::ArrayView;
 use crate::memory_render::{M1_PLACEHOLDER, assemble_m1, render_new_history_segments};
 use crate::served_text::served;
@@ -266,14 +267,16 @@ pub(crate) fn notes(m1: &str) -> std::borrow::Cow<'_, str> {
 
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence
 /// sentence and one entry per claim on those rows, in `(sequence, idx)` order, each naming its
-/// key's live value among `segments`. Empty when the rows carry no claims.
+/// key's live value among `segments`, or a lift's own words, which no later one takes the place of.
+/// Empty when the rows carry no claims.
 fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
     let live = live_claims(segments);
     let entries: Vec<String> = segments
         .iter()
         .flat_map(|segment| &segment.claims)
         .map(|claim| {
-            let (_, current) = live[claim.key.as_str()];
+            let (_, live) = live[claim.key.as_str()];
+            let current = if lifts(claim) { claim } else { live };
             correction_marker(
                 MarkerForm::Entry,
                 &claim.key,
@@ -370,6 +373,33 @@ mod tests {
             })
             .unwrap();
         assert_eq!(digest(Some(0)), 16_678_026_218_380_975_601);
+    }
+
+    /// Her lift and a later one of the key, which can be a tool's: each is told with its own words. An entry with the
+    /// key's newest value for each of them tells the later words twice and hers not at all.
+    #[test]
+    fn each_lift_of_a_key_is_told_with_its_own_words() {
+        let claim = |ordinal: i64, is_lift: bool| memory_store::Claim {
+            key: "policy.fixes".into(),
+            value: format!("words {ordinal}"),
+            ordinal,
+            anchor: is_lift.then(|| format!("Lifted (policy.fixes): As said in {ordinal}.")),
+        };
+        let row = |sequence, claims| StoredHistorySegment {
+            sequence,
+            claims,
+            ..StoredHistorySegment::default()
+        };
+        let told = "\n[corrections: policy.fixes = words 5 @5; policy.fixes = words 7 @7; \
+                    policy.fixes = words 9 @9]\n";
+        for newest_is_lift in [true, false] {
+            let rows = [
+                row(1, vec![claim(5, true), claim(7, true)]),
+                row(2, vec![claim(9, newest_is_lift)]),
+            ];
+            let updates = render_memory_updates(&rows);
+            assert!(updates.contains(told), "{updates}");
+        }
     }
 
     #[test]
