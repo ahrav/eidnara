@@ -761,10 +761,10 @@ fn equal_ranks_from_distinct_probes_keep_the_lowest_ordinal() {
 #[test]
 fn an_ineligible_leader_is_excluded_without_taking_an_accepted_slot() {
     let fixture = Fixture::new(&["alpha", "beta", "delta", "epsilon", "zeta"]);
-
+    // The commit ranked behind the leader gives the one slot to the claim behind it.
     let request = probes("parse");
     let reference = fixture.reference(&request);
-    assert_eq!(reference[0], fixture.id("gamma"));
+    assert_eq!(reference[..2], [fixture.id("gamma"), fixture.id("zeta")]);
     let one_slot = RetrievalBounds {
         max_accepted: NonZeroUsize::new(1).unwrap(),
         batch_rows: NonZeroUsize::new(1).unwrap(),
@@ -773,7 +773,7 @@ fn an_ineligible_leader_is_excluded_without_taking_an_accepted_slot() {
     let retrieval = fixture
         .retrieve(&request, one_slot, &EvalBudget::unbounded())
         .unwrap();
-    assert_eq!(ids_of(&retrieval), vec![reference[1].clone()]);
+    assert_eq!(ids_of(&retrieval), vec![reference[2].clone()]);
     assert_eq!(
         retrieval.completion,
         Completion::Incomplete(IncompleteReason::AcceptedBound)
@@ -782,8 +782,8 @@ fn an_ineligible_leader_is_excluded_without_taking_an_accepted_slot() {
         retrieval.consumed.excluded,
         vec![(EligibilityVerdict::Hidden, 1)]
     );
-    assert_eq!(retrieval.consumed.judged, 3);
-    assert_eq!(retrieval.consumed.batches, 3);
+    assert_eq!(retrieval.consumed.judged, 4);
+    assert_eq!(retrieval.consumed.batches, 4);
 
     let all = fixture
         .retrieve(&request, bounds(), &EvalBudget::unbounded())
@@ -809,12 +809,12 @@ fn admission_batches_scale_the_open_slots_by_the_acceptance_so_far_and_an_exact_
     let retrieval = fixture
         .retrieve(&request, two_of_three, &EvalBudget::unbounded())
         .unwrap();
-    assert_eq!(ids_of(&retrieval), reference[1..3].to_vec());
+    assert_eq!(ids_of(&retrieval), reference[2..].to_vec());
     assert_eq!(
         retrieval.completion,
         Completion::Incomplete(IncompleteReason::AcceptedBound)
     );
-    // Two open slots take the hidden leader and one eligible row; one acceptance in two reads scales the one slot left to two candidates, and revalidation re-judges both accepted rows.
+    // Two open slots take the hidden leader and the commit; one acceptance in two reads scales the two slots no claim holds past the two claims left, the second of which takes the commit's slot, and revalidation re-judges both accepted rows.
     assert_eq!(retrieval.consumed.judged, 2 + 2 + 2);
     assert_eq!(retrieval.consumed.batches, 3);
     assert_eq!(
@@ -3266,4 +3266,40 @@ fn a_scan_bound_of_usize_max_keeps_every_match_on_both_paths() {
     );
     assert_eq!(common.consumed.scanned_rows, 4);
     assert_eq!(common.contributions.len(), 4);
+}
+
+/// Two slots are open and seven rows match, `slot-0` ranked first. Seven messages leave the slots to the best two, also where a hidden leader lets one batch pass the bound; once the slots are full the kernel judges no further message, and the lane says that the bound cut it. Where the last row is a claim it takes the slot of the last accepted message.
+#[test]
+fn a_claim_takes_the_last_slot_of_a_full_set_and_no_other_row_is_judged_for_it() {
+    let fixture = Fixture::all_admitted();
+    let rows: Vec<Row> = (0..7)
+        .map(|n| Row::claim(&format!("slot-{n}"), &format!("slot{}", " pad".repeat(n))))
+        .collect();
+    project_admitted(&fixture, &rows);
+    let class = |class: &str, objects: &str| {
+        let update = "UPDATE occurrences SET class=?1 WHERE source_object_id LIKE ?2";
+        fixture.raw().execute(update, [class, objects]).unwrap()
+    };
+    let check = |batch_rows: usize, accepted: [usize; 2], judged: usize, batches: usize| {
+        let two_slots = RetrievalBounds {
+            max_accepted: NonZeroUsize::new(2).unwrap(),
+            batch_rows: NonZeroUsize::new(batch_rows).unwrap(),
+            ..bounds()
+        };
+        let retrieval = fixture
+            .retrieve(&probes("slot"), two_slots, &EvalBudget::unbounded())
+            .unwrap();
+        let accepted = accepted.map(|n| rows[n].occurrence_id());
+        assert_eq!(ids_of(&retrieval), accepted);
+        let bound = Completion::Incomplete(IncompleteReason::AcceptedBound);
+        assert_eq!(retrieval.completion, bound);
+        let consumed = &retrieval.consumed;
+        assert_eq!((consumed.judged, consumed.batches), (judged, batches));
+    };
+    assert_eq!(class("messages", "slot-%"), 7);
+    check(2, [0, 1], 2 + 2, 2);
+    fixture.retire("slot-0");
+    check(4, [1, 2], 2 + 4 + 2, 3);
+    assert_eq!(class("canonical_claims", "slot-6"), 1);
+    check(2, [1, 6], 2 + 2 + 1 + 2, 4);
 }

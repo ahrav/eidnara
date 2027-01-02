@@ -526,6 +526,7 @@ impl Fixture {
             query,
             authority: self.authority(),
             bounds,
+            claims_only: false,
         }
     }
 

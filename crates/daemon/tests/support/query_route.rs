@@ -34,7 +34,7 @@ use retrieval::exact::{
 use retrieval::fusion::{
     FusionParameters, Lane, LaneHit, LaneRanking, LaneWeights, OccurrenceId, RawScore,
 };
-use retrieval::lexical::{LexicalBounds, analyze_segments, compile, retrieve};
+use retrieval::lexical::{LexicalBounds, analyze, analyze_segments, compile, retrieve};
 use retrieval::{PersistBounds, ProjectionIdentity, install_identity};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -387,29 +387,43 @@ impl Fixture {
             .unwrap();
     }
 
-    /// The lexical row makes the `messages` copy searchable by the same terms as `occurrence_id`.
-    pub fn non_claim_lexical_copy(&self, occurrence_id: &str, copy_id: &str) {
+    /// Stores a row of `class` that holds `text` for each of `numbers`, with the source of the claim `occurrence_id`, so the kernel judges it as it judges that claim. Their lexical rowids are their numbers. Returns their identifiers, which sort in order and ahead of every claim's.
+    pub fn non_claim_rows(
+        &self,
+        occurrence_id: &str,
+        class: &str,
+        text: &str,
+        numbers: std::ops::RangeInclusive<usize>,
+    ) -> Vec<String> {
+        let ids: Vec<String> = numbers.map(|number| format!("{number:064x}")).collect();
+        let bounds = LexicalBounds {
+            max_input_bytes: NonZeroUsize::new(512).unwrap(),
+            max_atoms: NonZeroUsize::new(512).unwrap(),
+        };
+        let analysis = analyze(text, bounds).unwrap();
+        let (original, parts) = (analysis.original_text(), analysis.parts_text());
         self.projection
             .write(|conn| {
-                conn.execute(
-                    "INSERT INTO occurrences(occurrence_id,tuple,lineage_id,class,revision,representation,
-                         span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at)
-                     SELECT ?2,tuple,lineage_id,'messages',revision,representation,
-                         span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
-                         source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at
-                     FROM occurrences WHERE occurrence_id=?1",
-                    [occurrence_id, copy_id],
-                )?;
-                conn.execute(
-                    "INSERT INTO lexical(rowid,original,parts,occurrence_id)
-                     SELECT 1<<41,original,parts,?2
-                     FROM lexical WHERE occurrence_id=?1",
-                    [occurrence_id, copy_id],
-                )?;
+                for id in &ids {
+                    conn.execute(
+                        "INSERT INTO occurrences(occurrence_id,tuple,lineage_id,class,revision,representation,
+                             span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
+                             source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at)
+                         SELECT ?2,tuple,lineage_id,?3,revision,representation,
+                             span_start,span_end,payload_id,domain_id,sensitivity,source_object_id,
+                             source_evidence_id,source_artifact_digest,created_commit_seq,persisted_at
+                         FROM occurrences WHERE occurrence_id=?1",
+                        [occurrence_id, id, class],
+                    )?;
+                    conn.execute(
+                        "INSERT INTO lexical(rowid,original,parts,occurrence_id) VALUES (?1,?2,?3,?4)",
+                        rusqlite::params![i64::from_str_radix(id, 16).unwrap(), original, parts, id],
+                    )?;
+                }
                 Ok(())
             })
             .unwrap();
+        ids
     }
 
     pub fn run(
@@ -630,6 +644,20 @@ pub fn grant(token: CancellationToken) -> Admission {
         entry: EntryPoint::Reload,
         invalidated: token,
     }
+}
+
+/// The entries of `body`, each as its identifier, position, score and decision.
+pub fn places(body: &Value) -> Vec<Value> {
+    (body["entries"].as_array().unwrap().iter())
+        .map(|entry| {
+            json!([
+                entry["occurrence_id"],
+                entry["position"],
+                entry["score"],
+                entry["canonical"]["decision_object_id"]
+            ])
+        })
+        .collect()
 }
 
 pub fn entry_ids(body: &Value) -> Vec<String> {

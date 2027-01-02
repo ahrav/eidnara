@@ -14,10 +14,10 @@ use daemon::request_budget::SharedBudget;
 use kernel::{ArtifactDestination, KernelStore, MAX_ELIGIBILITY_CANDIDATES};
 use retrieval::dense::codec;
 use retrieval::eligibility::Authority;
-use retrieval::fusion::{Lane, RawScore};
+use retrieval::fusion::{FusedEntry, Lane, RawScore};
 use storage::GuardedConn;
 use support::query_route::{
-    DIMENSION, Fixture, GENERATION, NOW_MS, QUERY, dense_reference, entry_ids, limits,
+    DIMENSION, Fixture, GENERATION, NOW_MS, QUERY, dense_reference, entry_ids, limits, places,
     query_vector, request_budget, vector_for,
 };
 use tokio_util::sync::CancellationToken;
@@ -550,6 +550,36 @@ async fn a_ready_dense_lane_serves_alone_when_the_lexical_lane_refuses_the_prose
         "every declared lane failing is still no_lane: {:?}",
         undeclared.err()
     );
+    fixture.daemon.shutdown().await;
+}
+
+/// More messages than the production `k` lie nearer to the query than every claim, and one has no vector yet. The dense lane ranks the claims alone, so each keeps the place and score it has with no message stored, and the lane is complete.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nearer_messages_take_no_dense_place_from_a_claim() {
+    let fixture = Fixture::build().await;
+    let like = fixture.store_vectors(vector_for)[0].0.clone();
+    let mut limits = QueryRouteLimits::production();
+    let mut dense = limits.dense.unwrap();
+    dense.unit_norm_tolerance = dense_limits().unit_norm_tolerance;
+    limits.dense = Some(dense);
+    let producer = ExhaustiveProducer { limits: dense };
+    let (_token, budget) = request_budget(10_000);
+    let search = || {
+        let (query, shared) = (query_vector(), budget.shared());
+        let outcome = run(&fixture, &limits, &query, &producer, shared, |_| {}).unwrap();
+        let in_lane = |entry: &&FusedEntry| entry.lane(Lane::Dense).is_some();
+        let ranked = outcome.fused.entries().iter().filter(in_lane).count();
+        (outcome.statuses, ranked, places(&outcome.body))
+    };
+    let alone = search();
+    assert_eq!(alone.0[2], LaneStatus::Complete);
+    assert_eq!(alone.1, fixture.live_candidates().len());
+
+    let messages = fixture.non_claim_rows(&like, "messages", "nearer words", 1..=65);
+    for id in &messages[1..] {
+        fixture.store_raw_vector(id, &codec::encode(&query_vector()));
+    }
+    assert_eq!(search(), alone);
     fixture.daemon.shutdown().await;
 }
 

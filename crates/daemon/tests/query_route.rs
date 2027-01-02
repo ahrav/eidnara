@@ -16,7 +16,7 @@ use retrieval::fusion::Lane;
 use retrieval::install_identity;
 use serde_json::{Value, json};
 use support::query_route::{
-    ALL_PHASES, FOREIGN, Fixture, NOW_MS, QUERY, entry_ids, insert, intent, limits,
+    ALL_PHASES, FOREIGN, Fixture, NOW_MS, QUERY, entry_ids, insert, intent, limits, places,
     projection_identity, request_budget,
 };
 
@@ -774,78 +774,147 @@ async fn claim_validation_reads_only_the_claims_the_answer_can_reach() {
     fixture.daemon.shutdown().await;
 }
 
-/// A validation batch reads the claims within the ranked entries that fill the remaining result rows and the truncation witness. A non-claim entry fills the witness position, so a corrupt claim ranked past it leaves the bounded answer unchanged.
+/// A validation batch reads the claims that fill the result rows and the truncation witness, and an entry that is no claim is none of them: with one ranked ahead of a corrupt claim, the answer whose witness is that claim fails closed, and the answer one row shorter is unchanged.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_non_claim_entry_counts_toward_the_claims_a_batch_reaches() {
-    const COPY: &str = "0000000000000000000000000000000000000000000000000000000000000001";
+async fn a_non_claim_entry_counts_toward_no_claim_a_batch_reaches() {
     let fixture = Fixture::build().await;
     let (_token, budget) = request_budget(10_000);
-    let healthy = fixture
-        .run(&limits(), budget.shared(), QUERY, |_| {})
-        .unwrap();
-    let lexical_id = healthy
-        .fused
-        .entries()
+    let like = fixture.live_candidates()[0].occurrence_id.clone();
+    let text = "Keep the public contract explicit.";
+    let copy = fixture.non_claim_rows(&like, "messages", text, 1..=1);
+    let run = |rows: usize| {
+        let mut bounded = limits();
+        bounded.result_rows = NonZeroUsize::new(rows).unwrap();
+        let answer = fixture.run(&bounded, budget.shared(), QUERY, |_| {});
+        answer.map(|outcome| outcome.body)
+    };
+    let full = run(32).unwrap();
+    let entries = full["entries"].as_array().unwrap();
+    let place = entries
         .iter()
-        .find(|entry| entry.lane(Lane::Lexical).is_some())
-        .map(|entry| entry.occurrence().to_string())
+        .position(|entry| entry["occurrence_id"] == copy[0])
         .unwrap();
-    fixture.non_claim_lexical_copy(&lexical_id, COPY);
-    let full = fixture
-        .run(&limits(), budget.shared(), QUERY, |_| {})
-        .unwrap();
-    let entries = full.body["entries"].as_array().unwrap();
-    let witness = entries
-        .iter()
-        .position(|entry| entry["occurrence_id"] == COPY)
-        .unwrap_or_else(|| panic!("the copy is served: {}", full.body));
-    assert!(witness >= 1, "{}", full.body);
-    assert!(entries[witness]["canonical"].is_null(), "{}", full.body);
-    assert!(
-        entries[..witness]
-            .iter()
-            .all(|entry| entry["canonical"]["decision_object_id"].is_string()),
-        "{}",
-        full.body
-    );
-    let corrupt = entries[witness + 1..]
-        .iter()
-        .find(|entry| {
-            entry["canonical"]["decision_object_id"].is_string()
-                && entry["canonical"]["decision_object_id"] != "rule"
-        })
-        .and_then(|entry| entry["occurrence_id"].as_str())
-        .unwrap_or_else(|| {
-            panic!(
-                "a claim the exact lane never reads ranks past the copy: {}",
-                full.body
-            )
-        });
-    let mut bounded = limits();
-    bounded.result_rows = NonZeroUsize::new(witness).unwrap();
-    let before = fixture
-        .run(&bounded, budget.shared(), QUERY, |_| {})
-        .unwrap();
-    assert_eq!(before.body["entries"].as_array().unwrap().len(), witness);
-    assert_eq!(before.body["truncated"], true);
+    assert!(entries[place]["canonical"].is_null(), "{full}");
+    let claims: Vec<&Value> = (entries.iter())
+        .filter(|entry| !entry["canonical"].is_null())
+        .collect();
+    let witness = (place..claims.len())
+        .find(|&index| claims[index]["canonical"]["decision_object_id"] != "rule")
+        .expect("a claim the exact lane never reads ranks past the copy");
+    assert!(witness >= 2, "{full}");
+    let before = run(witness - 1).unwrap();
+    assert_eq!(entry_ids(&before).len(), witness - 1, "{before}");
+    assert_eq!(before["truncated"], true);
     fixture
         .projection
         .write(|conn| {
             conn.execute(
                 "UPDATE exact_associations SET extraction_version=7 WHERE occurrence_id=?1",
-                [corrupt],
+                [claims[witness]["occurrence_id"].as_str().unwrap()],
             )?;
             Ok(())
         })
         .unwrap();
-    assert_eq!(
-        fixture.run(&limits(), budget.shared(), QUERY, |_| {}).err(),
-        Some(QueryFailure::Unavailable("claim_validation"))
-    );
-    let after = fixture
-        .run(&bounded, budget.shared(), QUERY, |_| {})
-        .unwrap();
-    assert_eq!(after.body, before.body);
+    let refused = QueryFailure::Unavailable("claim_validation");
+    assert_eq!(run(witness).err(), Some(refused));
+    assert_eq!(run(witness - 1).unwrap(), before);
+    fixture.daemon.shutdown().await;
+}
+
+const HARBOR: &str = "Deploys of the harbor service go through the staging queue.";
+const HARBOR_QUERY: &str = "harbor deploys staging queue";
+
+/// Messages and tool results of earlier sessions hold the query's words and rank ahead of a memory's two rows. At the production limits the memory keeps both rows in the answer behind any count of them that the lexical scan bound keeps, also where the rows outnumber its accepted slots, and the best of the others fill what is left. Past 10,000 matches the lane keeps the 4,096 of the highest rowids, unranked; the memory's are the highest here. The positions are the lexical ranking's, and with `k` 60 and weight 1 each score is `1 / (60 + position)`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn captured_rows_take_no_place_from_a_memory() {
+    for class in ["messages", "raw_tool_spans"] {
+        let fixture = Fixture::build_with(&[("shipping", "PROJECT_RULES", HARBOR)]).await;
+        let (_token, budget) = request_budget(20_000);
+        let search = |limits: &QueryRouteLimits| {
+            let answer = fixture.run(limits, budget.shared(), HARBOR_QUERY, |_| {});
+            answer.unwrap().body
+        };
+        let production = QueryRouteLimits::production();
+        let alone = search(&production);
+        let memory: Vec<String> = entry_ids(&alone);
+        // The whole answer with no captured row, as the build ahead of this rule gave it; the two rows tie, so their identifiers order them.
+        let row = |id: &str, position: u64, score: f64| {
+            json!({
+                "canonical": {"causality": "unknown", "decision_object_id": "shipping", "source_revision": 1, "visibility": "labeled"},
+                "lanes": {"lexical": {"position": position, "raw": -0.9567230168595486}},
+                "occurrence_id": id,
+                "position": position,
+                "score": score,
+            })
+        };
+        let expected = json!({
+            "degraded": false,
+            "entries": [row(&memory[0], 1, 1.0 / 61.0), row(&memory[1], 2, 1.0 / 62.0)],
+            "kind": "fused",
+            "lanes": {"dense": {"status": "undeclared"}, "exact": {"status": "undeclared"}, "lexical": {"status": "complete"}},
+            "truncated": false,
+        });
+        assert_eq!(alone.to_string(), expected.to_string());
+
+        let mut captured = Vec::new();
+        for count in [31, 32, 64, 200, 2_000, 10_680] {
+            if count > 2_000 && class != "messages" {
+                break;
+            }
+            let numbers = captured.len() + 1..=count;
+            captured.extend(fixture.non_claim_rows(&memory[0], class, HARBOR_QUERY, numbers));
+            let body = search(&production);
+            let accepted = (count + 2).min(128);
+            let unread = if count > 10_000 { count + 2 - 4_096 } else { 0 };
+            let others = (1..=30).map(|place| (&captured[unread + place - 1], place, None));
+            let own = [
+                (&memory[0], accepted - 1, Some("shipping")),
+                (&memory[1], accepted, Some("shipping")),
+            ];
+            let expected: Vec<Value> = (others.chain(own))
+                .map(|(id, place, decision)| {
+                    json!([id, place, 1.0 / (60 + place) as f64, decision])
+                })
+                .collect();
+            assert_eq!(places(&body), expected, "{count} {class}");
+            assert_eq!(body["truncated"], true, "{count} {class}");
+        }
+
+        // The bytes go to the memory first as the rows do: a bound that holds one of its rows serves that row alone. The route counts a comma behind each row and `truncated` as `false`, two bytes more than the answer has.
+        let mut narrow = QueryRouteLimits::production();
+        narrow.result_rows = NonZeroUsize::MIN;
+        let one = search(&narrow);
+        assert_eq!(entry_ids(&one), memory[..1]);
+        narrow.result_rows = production.result_rows;
+        narrow.response_bytes = NonZeroUsize::new(one.to_string().len() + 2).unwrap();
+        assert_eq!(search(&narrow), one);
+        fixture.daemon.shutdown().await;
+    }
+}
+
+/// Twenty memories have forty rows that hold the query's words, more than the answer's 32. With forty messages ranked ahead of them the answer holds the same rows in the same order, and no message.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn memories_that_fill_the_answer_leave_no_row_to_a_message() {
+    let ids: Vec<String> = (0..20).map(|n| format!("m-{n:02}")).collect();
+    let memories: Vec<(&str, &str, &str)> = (ids.iter())
+        .map(|id| (id.as_str(), "PROJECT_RULES", HARBOR))
+        .collect();
+    let fixture = Fixture::build_with(&memories).await;
+    let (_token, budget) = request_budget(20_000);
+    let search = || {
+        let limits = QueryRouteLimits::production();
+        let answer = fixture.run(&limits, budget.shared(), HARBOR_QUERY, |_| {});
+        answer.unwrap().body
+    };
+    let alone = search();
+    assert_eq!(entry_ids(&alone).len(), 32);
+    assert_eq!(alone["truncated"], true);
+    let like = entry_ids(&alone)[0].clone();
+    fixture.non_claim_rows(&like, "messages", HARBOR_QUERY, 1..=40);
+    let crowded = search();
+    assert_eq!(entry_ids(&crowded), entry_ids(&alone));
+    assert_eq!(crowded["entries"][0]["position"], 41, "{crowded}");
+    assert_eq!(crowded["truncated"], true);
     fixture.daemon.shutdown().await;
 }
 

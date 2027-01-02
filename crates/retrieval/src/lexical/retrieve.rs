@@ -36,13 +36,13 @@ use kernel::{
 use storage::GuardedConn;
 
 use super::Probe;
-use crate::ProjectionError;
 pub use crate::eligibility::Authority;
 use crate::eligibility::{
     AuthorityMoved, Disposition, EligibilityReport, OccurrenceCandidate, judge_tracked,
     tally_exclusion,
 };
 use crate::scan::ScanStop;
+use crate::{ProjectionError, claims::is_claim};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetrievalBounds {
@@ -50,7 +50,7 @@ pub struct RetrievalBounds {
     pub max_probes: NonZeroUsize,
     /// Distinct lexical matches one request keeps, taken across its probes in comparator order for ranked probes and in descending rowid order for common ones.
     pub scan_rows: NonZeroUsize,
-    /// A request accepts at most [`MAX_ELIGIBILITY_CANDIDATES`] occurrences so final re-judgment fits one batch.
+    /// A request accepts at most [`MAX_ELIGIBILITY_CANDIDATES`] occurrences so final re-judgment fits one batch. Claims take the slots first, and every other occurrence what they leave.
     pub max_accepted: NonZeroUsize,
     /// Candidates judged per kernel batch, at most [`MAX_ELIGIBILITY_CANDIDATES`].
     pub batch_rows: NonZeroUsize,
@@ -491,7 +491,7 @@ pub fn scan<'c>(
     })
 }
 
-/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning.
+/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` claims fill it, and re-judges the accepted set once before returning.
 ///
 /// # Errors
 ///
@@ -1000,7 +1000,7 @@ fn judge_batch(
     Ok(Some((report, moved)))
 }
 
-/// Judges candidates in comparator order and accepts eligible ones until `max_accepted` fills. The first batch targets the open accepted slots; each later batch scales the open slots by the matches read per accepted occurrence so far. After a batch with no new acceptance, the next target is the larger of that estimate and twice the previous batch. Every batch takes at most `batch_rows` kept matches, reads their occurrence rows, and judges the live ones.
+/// Judges candidates in comparator order and accepts eligible ones until `max_accepted` claims fill it; a claim behind a full set takes the slot of the last accepted row that is no claim. The first batch targets the slots no claim holds; each later batch scales the open slots by the matches read per accepted occurrence so far. After a batch with no new acceptance, the next target is the larger of that estimate and twice the previous batch. Every batch takes at most `batch_rows` kept matches, reads their occurrence rows, and judges the live ones.
 /// An ineligible leader consumes judgment work and no accepted slot, so eligible tails behind it are still reached.
 #[allow(clippy::too_many_arguments)]
 fn admit_batches(
@@ -1018,8 +1018,11 @@ fn admit_batches(
     let mut next = 0;
     // `previous` holds the previous batch's kept-match count and the accepted count before that batch ran.
     let mut previous: (usize, usize) = (0, 0);
+    let max = bounds.max_accepted.get();
+    let is_other = |hit: &Accepted| !is_claim(hit.candidate.class);
     while next < kept.len() {
-        if accepted.len() == bounds.max_accepted.get() {
+        let claims = accepted.len() - accepted.iter().filter(|hit| is_other(hit)).count();
+        if claims == max {
             incomplete(retrieval, IncompleteReason::AcceptedBound);
             break;
         }
@@ -1027,7 +1030,7 @@ fn admit_batches(
             incomplete(retrieval, IncompleteReason::BudgetExhausted);
             break;
         }
-        let open = bounds.max_accepted.get() - accepted.len();
+        let open = max - claims;
         // The matches read per accepted occurrence so far predict how many fill the open slots; a batch that has accepted none yet takes a whole batch.
         // A batch that adds no accepted occurrence sets the next batch's floor at twice its own size, capped at `batch_rows`, so a run of such batches grows geometrically to whole batches.
         let (previous_rows, accepted_before) = previous;
@@ -1062,6 +1065,10 @@ fn admit_batches(
         let mut candidates: Vec<OccurrenceCandidate> = Vec::with_capacity(resolved.len());
         for (named, candidate) in batch.into_iter().zip(resolved) {
             match candidate {
+                // Only a claim enters a full set, so no other row is judged.
+                Some(other) if accepted.len() == max && !is_claim(other.class) => {
+                    incomplete(retrieval, IncompleteReason::AcceptedBound);
+                }
                 Some(candidate) => {
                     live.push(named);
                     candidates.push(candidate);
@@ -1089,9 +1096,6 @@ fn admit_batches(
         }
         for ((named, candidate), judged) in live.iter().zip(candidates).zip(report.occurrences) {
             match judged.disposition {
-                Disposition::Eligible if accepted.len() == bounds.max_accepted.get() => {
-                    incomplete(retrieval, IncompleteReason::AcceptedBound);
-                }
                 Disposition::Eligible => accepted.push(Accepted {
                     candidate,
                     rank: named.hit.rank,
@@ -1099,6 +1103,11 @@ fn admit_batches(
                 }),
                 Disposition::PolicyExcluded(verdict) => retrieval.consumed.exclude(verdict),
             }
+        }
+        // A row past the bound costs the last row that is no claim its slot, or the last claim where every row is one.
+        while accepted.len() > max {
+            incomplete(retrieval, IncompleteReason::AcceptedBound);
+            accepted.remove(accepted.iter().rposition(is_other).unwrap_or(max));
         }
         hook(Window::AfterBatch(retrieval.consumed.batches));
     }

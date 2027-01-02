@@ -381,6 +381,14 @@ answer. The Kernel reads the approach's stored text for this under a bound of it
 own, 16 MiB, which is more than a commit stores: a longer one, as one that does
 not decode, is a damaged row, and the search answers `lane_unavailable`.
 
+Where the index holds other rows beside the claims, as the messages and tool
+results that source capture retains, a claim's own rows take the places of a
+`retrieval.query` answer first and the other rows what they leave. That holds
+for the lexical lane's accepted slots and for the rows and bytes of the answer,
+which lists both in ranked order. The dense lane's exhaustive walk ranks the
+claims alone. The lexical scan bound comes ahead of this rule: a claim behind
+`lexical_scan_rows` better matches of any class is not read.
+
 ## Exact routing on `retrieval.query`
 
 The route's handler pins a reader, then calls `ExactCertification::issue`

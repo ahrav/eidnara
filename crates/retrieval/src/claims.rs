@@ -151,6 +151,11 @@ fn claim_classes() -> &'static [OccurrenceClass] {
     }
 }
 
+/// Whether an occurrence of `class` is a claim's own row.
+pub fn is_claim(class: OccurrenceClass) -> bool {
+    claim_classes().contains(&class)
+}
+
 macro_rules! claim_row_columns {
     () => {
         "SELECT o.occurrence_id,o.class,o.representation,a.extraction_version,o.revision,

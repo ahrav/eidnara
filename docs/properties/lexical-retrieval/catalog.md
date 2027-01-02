@@ -16,7 +16,7 @@ adapter over the kernel's eligibility policy
 (`crates/retrieval/src/eligibility.rs`), and the daemon's lexical admission in
 `crates/daemon/src/query_route.rs`. The daemon reaches the lane through `scan`
 (`crates/daemon/src/query_route.rs:1116`) and `admit` (`:1276`), each under
-`QueryRouteLimits::lexical_retrieval_bounds` (`:172`); `retrieve` has no
+`QueryRouteLimits::lexical_retrieval_bounds` (`crates/daemon/src/query_route.rs#lexical_retrieval_bounds`); `retrieve` has no
 production caller, and `crates/retrieval/tests/lexical_retrieval.rs:652`
 `scan_then_admit_under_one_connection_equals_retrieve_and_carries_the_judged_candidate`
 is the bridge every `retrieve`-driven check rests on. Fusion, packing, and
@@ -157,12 +157,15 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - an ineligible leader is judged in a bounded batch before any
-accepted slot is used, and equal-byte siblings fill every slot past it
+accepted slot is used, equal-byte siblings fill every slot past it, and a claim
+behind a full set takes the slot of a commit or a message
 Guarantee: canonical eligibility batches run before an occurrence takes an
 accepted slot, so eligible tails and equal-byte siblings survive ineligible
 leaders, and distinct equal-byte occurrences stay distinct contributions.
+Claims take the slots first and every other occurrence what they leave.
 Check: `always` - accepted contributions equal the first `max_accepted`
-eligible occurrences in comparator order, because a slot an ineligible leader
+eligible claims and, in the slots these leave, the first other eligible
+occurrences, all in comparator order, because a slot an ineligible leader
 took would drop an eligible result.
 Fault/timing angle: one-row kernel batches against the accepted bound.
 Required faults and enabling state: a hidden leader; equal-byte occurrences of
@@ -171,8 +174,10 @@ Confidence: high - [evidence](evidence/eligibility-before-accepted-slots.md).
 Existing check: `crates/retrieval/tests/lexical_retrieval.rs:762`
 `an_ineligible_leader_is_excluded_without_taking_an_accepted_slot`; `:797`
 `admission_batches_scale_the_open_slots_by_the_acceptance_so_far_and_an_exact_fill_stays_complete`;
-`:2742` `equal_byte_siblings_stay_distinct_and_fill_past_an_ineligible_leader`.
-Impact: an eligible memory is dropped behind a hidden one.
+`:2742` `equal_byte_siblings_stay_distinct_and_fill_past_an_ineligible_leader`;
+`crates/retrieval/tests/lexical_retrieval.rs#a_claim_takes_the_last_slot_of_a_full_set_and_no_other_row_is_judged_for_it`.
+Impact: an eligible memory is dropped behind a hidden one, or behind captured
+messages that repeat its words.
 Open questions: None.
 
 ### one-kernel-eligibility-policy

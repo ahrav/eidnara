@@ -12,7 +12,6 @@ use host_runtime::local_embeddings::{
 };
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OCCURRENCE_ENCODING_VERSION;
-use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactDestination, ClaimFactBounds, CommitReadIncarnation, EgressSnapshot, KernelError,
     KernelStore, MAX_ELIGIBILITY_CANDIDATES, Surface, SurfaceVisibility,
@@ -20,7 +19,7 @@ use kernel::{
 use retrieval::ProjectionError;
 use retrieval::batch::VectorGeneration;
 use retrieval::claims::{
-    ClaimCandidateBounds, ClaimCandidateError, UseVerdict, judge_selected_for_surface,
+    ClaimCandidateBounds, ClaimCandidateError, UseVerdict, is_claim, judge_selected_for_surface,
     read_selected_claims,
 };
 use retrieval::dense::scalar::ScalarRecipe;
@@ -35,9 +34,9 @@ use retrieval::eligibility::{
 };
 use retrieval::exact::{
     AssociationRow, CertificateRefusal, CompletenessCertificate, Completion as ExactCompletion,
-    Coverage, ExactQuery, Family, IncompleteReason as ExactIncompleteReason, Intent, LookupContext,
+    ExactQuery, Family, IncompleteReason as ExactIncompleteReason, Intent, LookupContext,
     LookupRefusal, ProofInvalidation, RequestIntent, Resolution, ResolveBounds, ResolveRefusal,
-    ResolveRequest, Selector, SelectorBounds, SelectorValue, classify, coverage, page, resolve,
+    ResolveRequest, Selector, SelectorBounds, SelectorValue, classify, page, resolve,
     validate_for_use,
 };
 use retrieval::fusion::IdentityRefusal;
@@ -363,7 +362,7 @@ pub enum Phase {
 
 pub struct QueryOutcome {
     pub statuses: [LaneStatus; Lane::ORDER.len()],
-    /// The surviving ranking through the first survivor past `result_rows`, every claim in it validated.
+    /// The surviving ranking: every claim in it is validated, which reaches at least the first claim past `result_rows`, and every entry that is no claim stands in it.
     pub fused: Fused,
     pub truncated: bool,
     pub body: Value,
@@ -700,6 +699,7 @@ impl DenseProducer for ExhaustiveProducer {
                 page_rows: self.limits.page_rows,
                 max_rows: self.limits.max_rows,
             },
+            claims_only: true,
         };
         let ranking = exhaustive(conn, kernel, &query, request.budget).map_err(oracle_refusal)?;
         let status = match ranking.completion {
@@ -1986,15 +1986,13 @@ pub fn select(
         )?,
     };
     // A claim occurrence is served only with the canonical decision it validates to now; one the surface denies is dropped, and the survivors keep their fused positions and scores.
-    let ranked: Vec<Option<&str>> = fused
-        .entries()
-        .iter()
+    let ranked: Vec<Option<&str>> = by_place(&fused, &terms)
         .map(|entry| {
             let candidate = &terms[entry.occurrence()];
             is_claim(candidate.class).then_some(candidate.occurrence_id.as_str())
         })
         .collect();
-    let (references, survivors) = canonical_references(
+    let references = canonical_references(
         projection,
         kernel,
         authority,
@@ -2004,13 +2002,9 @@ pub fn select(
         &ranked,
         &mut before_phase,
     )?;
-    let mut room = survivors;
     let fused = fused.filter(|entry| {
         let candidate = &terms[entry.occurrence()];
-        let keep = room > 0
-            && (!is_claim(candidate.class) || references.contains_key(&candidate.occurrence_id));
-        room -= usize::from(keep);
-        keep
+        !is_claim(candidate.class) || references.contains_key(&candidate.occurrence_id)
     });
 
     before_phase(Phase::Materialization);
@@ -2027,7 +2021,7 @@ pub fn select(
     }
     let mut entries = Vec::new();
     let mut truncated = false;
-    for entry in fused.entries() {
+    for entry in by_place(&fused, &terms) {
         if entries.len() >= limits.result_rows.get() {
             truncated = true;
             break;
@@ -2043,11 +2037,13 @@ pub fn select(
             break;
         }
         used += size;
-        entries.push(value);
+        entries.push((entry.position(), value));
     }
+    entries.sort_by_key(|(position, _)| *position);
 
     before_phase(Phase::Response);
     check(budget)?;
+    let entries = entries.into_iter().map(|(_, value)| value).collect();
     let body = envelope(entries, truncated);
     Ok(QueryOutcome {
         statuses,
@@ -2157,12 +2153,17 @@ fn fused_envelope(
     })
 }
 
-/// `retrieval::claims` filters its selected read by the classes `coverage(Family::Id)` lists, so the route's claim set is read from the same table.
-fn is_claim(class: OccurrenceClass) -> bool {
-    matches!(coverage(Family::Id), Coverage::Extracted(classes) if classes.contains(&class))
+/// The entries in the order in which they take the answer's rows and bytes: the claims, then every other entry, each in ranked order.
+fn by_place<'f>(
+    fused: &'f Fused,
+    terms: &BTreeMap<OccurrenceId, OccurrenceCandidate>,
+) -> impl Iterator<Item = &'f FusedEntry> + use<'f> {
+    let (claims, others): (Vec<_>, Vec<_>) =
+        (fused.entries().iter()).partition(|entry| is_claim(terms[entry.occurrence()].class));
+    claims.into_iter().chain(others)
 }
 
-/// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id, with the number of `ranked` entries that survive. `ranked` holds each fused entry's occurrence id when the entry is a claim. Claims are validated in ranked order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project, or whose claim is a rejected approach that has expired at `now_ms`, is absent. Every batch is judged at that one instant.
+/// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id. `ranked` holds, for each fused entry in the order of [`by_place`], the occurrence id when the entry is a claim. Claims are validated in that order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project, or whose claim is a rejected approach that has expired at `now_ms`, is absent. Every batch is judged at that one instant.
 #[allow(clippy::too_many_arguments)]
 fn canonical_references(
     projection: &SearchProjection,
@@ -2173,7 +2174,7 @@ fn canonical_references(
     now_ms: u64,
     ranked: &[Option<&str>],
     before_phase: &mut impl FnMut(Phase),
-) -> Result<(BTreeMap<String, CanonicalReference>, usize), QueryFailure> {
+) -> Result<BTreeMap<String, CanonicalReference>, QueryFailure> {
     let claims: Vec<String> = ranked.iter().flatten().map(|id| id.to_string()).collect();
     let reach = limits.result_rows.get().saturating_add(1);
     let mut references = BTreeMap::new();
@@ -2216,7 +2217,7 @@ fn canonical_references(
         }
         survivors += 1;
     }
-    Ok((references, survivors))
+    Ok(references)
 }
 
 /// All batches contributing to one answer share the snapshot and incarnation recorded in `judged_at`; a change returns `QueryFailure::Unavailable`.
