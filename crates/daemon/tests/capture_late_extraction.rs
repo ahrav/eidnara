@@ -1426,7 +1426,8 @@ async fn leave_unread(daemon: &KernelDaemon, times: usize) {
 /// The user states the first rule, says it again in a message that waits, and corrects it. The answer for the waiting
 /// message names the correction, so its words are kept for search and repeat nothing. The first rule holds the same
 /// words and is served: a mark of the kept words as its copy makes a plan that the commit refuses, and the message
-/// fails. It settles with no new row, also where two answers for it could not be read.
+/// fails. It settles with no new row, also where two answers for it could not be read: its request then offers no
+/// memory, and the words are a copy of the first rule.
 #[tokio::test]
 async fn late_words_that_a_served_statement_holds_settle_behind_two_failures_too() {
     if ran_in_a_child("late_words_that_a_served_statement_holds_settle_behind_two_failures_too") {
@@ -1441,11 +1442,10 @@ async fn late_words_that_a_served_statement_holds_settle_behind_two_failures_too
         offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
         extract_on(&daemon, opencode, no_links).await;
         leave_unread(&daemon, unread).await;
-        extract_on(
-            &daemon,
-            PI_SESSION,
-            |offered| json!({"replaces": offered_id(offered, CORRECTION)}),
-        )
+        extract_on(&daemon, PI_SESSION, |offered| match unread {
+            2 => json!({}),
+            _ => json!({"replaces": offered_id(offered, CORRECTION)}),
+        })
         .await;
         let first = memories_of(&daemon, "explicit_search", FIRST).await;
         assert_eq!(first.len(), 1, "{unread}: {first:?}");
@@ -1457,8 +1457,8 @@ async fn late_words_that_a_served_statement_holds_settle_behind_two_failures_too
 }
 
 /// A repeat of the correction names it under `duplicate_of` once a report contests it. Typed ahead of the correction,
-/// the repeat leaves the contest, also where two answers for it could not be read and the third names no copy: the
-/// daemon then links the repeat by its words. Typed behind the correction it settles the contest, the control.
+/// the repeat leaves the contest, also where two answers for it could not be read: its request then offers no memory,
+/// and the daemon links the repeat by its words. Typed behind the correction it settles the contest, the control.
 #[tokio::test]
 async fn a_repeat_typed_before_a_contested_statement_settles_no_contest() {
     if ran_in_a_child("a_repeat_typed_before_a_contested_statement_settles_no_contest") {
@@ -1483,12 +1483,12 @@ async fn a_repeat_typed_before_a_contested_statement_settles_no_contest() {
         leave_unread(&daemon, unread).await;
         extract_on(&daemon, PI_SESSION, |offered| {
             let rows = offered.as_array().unwrap();
-            let contested = rows.iter().find(|row| row["contested"] == true);
-            let copy = contested.expect("the contested correction is offered")["id"].clone();
             if unread == 2 {
+                assert_eq!(rows.len(), 0, "{offered}");
                 return json!({});
             }
-            json!({"duplicate_of": copy})
+            let contested = rows.iter().find(|row| row["contested"] == true);
+            json!({"duplicate_of": contested.expect("the contested correction is offered")["id"]})
         })
         .await;
         assert_eq!(
@@ -2308,9 +2308,9 @@ fn none(_: &Value) -> Value {
 /// The repeat's answer names the rule as its copy; or holds no memory, where the daemon finds the rule's words in the
 /// message, here pasted under another paragraph, in one case typed without their closing mark, and in one typed so
 /// above a quoted line that holds the mark, where the words as they are stored are no statement of the message. In
-/// the fifth case a
+/// the last case a
 /// report contests the rule first, and the repeat
-/// settles that contest. In the last the repeat is read behind two answers that could not be. A record that names the rule's first message alone lets the late statement replace the rule
+/// settles that contest. A record that names the rule's first message alone lets the late statement replace the rule
 /// in each case, and so does a daemon that judges the repeat by the first message that waits, which was typed ahead
 /// of the rule. A daemon that records every repeat while a message waits writes the row a second time.
 #[tokio::test]
@@ -2318,33 +2318,24 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
     if ran_in_a_child("a_statement_read_late_replaces_no_rule_that_a_later_message_states_again") {
         return;
     }
-    let answers: [(&str, Answer, &str, bool, usize); 6] = [
-        ("names the rule as its copy", &copy, RULE, false, 0),
-        ("holds no memory", &none, PASTED, false, 0),
+    let answers: [(&str, Answer, &str, bool); 5] = [
+        ("names the rule as its copy", &copy, RULE, false),
+        ("holds no memory", &none, PASTED, false),
         (
             "holds no memory, and the words stand without their closing mark",
             &none,
             "Use port 5000 for the staging server",
             false,
-            0,
         ),
         (
             "holds no memory, and the words stand as a paragraph above a quotation that holds their mark",
             &none,
             "Use port 5000 for the staging server\n\n> Use port 5000 for the staging server.",
             false,
-            0,
         ),
-        ("names the contested rule as its copy", &copy, RULE, true, 0),
-        (
-            "holds no memory behind two unread ones",
-            &none,
-            PASTED,
-            false,
-            2,
-        ),
+        ("names the contested rule as its copy", &copy, RULE, true),
     ];
-    for (case, answer, typed, contested, unread) in answers {
+    for (case, answer, typed, contested) in answers {
         let daemon = start().await;
         let opencode = (bind_opencode(&daemon).await, SECOND);
         offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
@@ -2364,7 +2355,6 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
             assert_eq!(stored_of(&daemon, "contested_by").await, 1);
         }
         offer_on(&daemon, PI_SESSION, ("typed-3", "user", typed)).await;
-        leave_unread(&daemon, unread).await;
         extract_on(&daemon, PI_SESSION, answer).await;
         assert_eq!(
             (

@@ -552,7 +552,7 @@ async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
         (7, "cancelled"),
         (8, "cancelled"),
         (8, UNREPORTED),
-        // Nine such calls bring the source round to a request that shows the model every stored statement.
+        // Behind eight such calls the model is shown no stored statement, so that its answer can name none.
         (9, "provider_unavailable"),
     ] {
         let (stored, calls, trail) = a_correction_whose_target_moves_behind(outage, word).await;
@@ -574,15 +574,29 @@ async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
 
 /// A statement is stored, and the user types a correction of it. `cut` answers for the correction are cut in their
 /// stream, each behind the backoff of the one before, and the model then answers whole: it names the stored
-/// statement as the one the correction replaces wherever the request shows it that statement.
+/// statement as the one the correction replaces, also where the request does not show it that statement.
 ///
 /// Returns how many stored memories hold the first statement and the correction, how many rows that a next
-/// session is given unasked hold each, and whether the answered request showed the model the first statement.
-async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], bool) {
+/// session is given unasked hold each, and the stored memories that the answered request showed the model.
+async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], Value) {
     let daemon = start(None).await;
     offer(&daemon, "typed-1", FIRST).await;
     let stored = extract_on(&daemon, (PI, SESSION), |_, _| json!({})).await;
     assert_eq!(stored["state"], "processed", "{stored}");
+    let delivered = || async {
+        let given = daemon.read("auto_inject", None, None).await;
+        let rows = given["rows"].as_array().unwrap().clone();
+        let of = |statement: &str| -> Vec<Value> {
+            let stated = format!("User stated: {statement}");
+            (rows.iter())
+                .filter(|row| row["object"]["domain_id"] == "memory")
+                .filter(|row| row["decision"]["payload"]["summary"] == stated.as_str())
+                .map(|row| row["object"]["object_id"].clone())
+                .collect()
+        };
+        [of(FIRST), of(CORRECTION)]
+    };
+    let first = delivered().await[0][0].clone();
     offer(&daemon, "typed-2", CORRECTION).await;
     for _ in 0..cut {
         let work = next(&daemon).await;
@@ -593,13 +607,10 @@ async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], b
     let work = next(&daemon).await;
     assert_eq!(work["state"], "work", "{work}");
     let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let offered = prompt["existing_memories"].to_string().contains(FIRST);
-    let links = |text: &str, existing: &Value| {
-        if offered {
-            replaces_the_first(text, existing)
-        } else {
-            json!({})
-        }
+    // The prompt names a shown statement by a short id, and the model can know the stored one from elsewhere.
+    let links = |_: &str, existing: &Value| {
+        let shown = existing.as_array().unwrap().first();
+        json!({"replaces": shown.map_or(&first, |row| &row["id"])})
     };
     let settled = answer(&daemon, &work, answer_with(&work, links)).await;
     assert_eq!(settled["state"], "processed", "{settled}");
@@ -607,45 +618,32 @@ async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], b
         stored_of(&daemon, FIRST).await,
         stored_of(&daemon, CORRECTION).await,
     ];
-    let given = daemon.read("auto_inject", None, None).await;
-    let delivered = [FIRST, CORRECTION].map(|statement| {
-        let stated = format!("User stated: {statement}");
-        (given["rows"].as_array().unwrap().iter())
-            .filter(|row| row["object"]["domain_id"] == "memory")
-            .filter(|row| row["decision"]["payload"]["summary"] == stated.as_str())
-            .count()
-    });
+    let delivered = delivered().await.map(|ids| ids.len());
     daemon.shutdown().await;
-    (stored, delivered, offered)
+    (stored, delivered, prompt["existing_memories"].clone())
 }
 
 /// Pair 4 from the model's side: a correction of an earlier text whose first answers the model cut. Behind none and
 /// behind one cut answer the request shows the model the stored statement, the model names it as replaced, and the
-/// correction takes its place. Behind two the request keeps the stored rows a correction can name, with the same end.
+/// correction takes its place. Behind two the request shows the model no stored statement, and the one that the answer
+/// names all the same is ended by it no more than by any other word of such an answer: it stands, and the correction
+/// beside it. A daemon that shows that request the statements a correction can name, or that keeps a target of its
+/// answer, ends the statement.
 #[tokio::test]
-async fn a_correction_behind_two_cut_answers_takes_the_place_of_the_statement_it_corrects() {
-    if ran_in_a_child(
-        "a_correction_behind_two_cut_answers_takes_the_place_of_the_statement_it_corrects",
-    ) {
+async fn a_correction_behind_two_cut_answers_ends_no_stored_statement() {
+    if ran_in_a_child("a_correction_behind_two_cut_answers_ends_no_stored_statement") {
         return;
     }
-    let mut kept = Vec::new();
-    for cut in 0..=2 {
-        let (stored, delivered, offered) = a_correction_behind_cut_answers(cut).await;
+    for (cut, shown, count) in [(0, 1, [0, 1]), (1, 1, [0, 1]), (2, 0, [1, 1])] {
+        let (stored, delivered, existing) = a_correction_behind_cut_answers(cut).await;
         println!(
-            "{cut} cut answers: the request shows the stored statement: {offered}; stored memories of the \
-             statement and of its correction: {stored:?}; given to the next session unasked: {delivered:?}"
+            "{cut} cut answers: the request shows {existing}; stored memories of the statement and of its \
+             correction: {stored:?}; given to the next session unasked: {delivered:?}"
         );
-        if stored != [0, 1] || delivered != [0, 1] {
-            kept.push(format!(
-                "behind {cut} cut answers stored {stored:?}, delivered {delivered:?}, the statement shown: \
-                 {offered}"
-            ));
-        }
+        assert_eq!(
+            (existing.as_array().unwrap().len(), stored, delivered),
+            (shown, count, count),
+            "behind {cut} cut answers"
+        );
     }
-    assert!(
-        kept.is_empty(),
-        "the correction is stored and the statement it corrects is not: {}",
-        kept.join("; ")
-    );
 }

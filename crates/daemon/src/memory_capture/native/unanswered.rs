@@ -4,8 +4,8 @@
 //! that it did not name, or nobody could be reached. So the store records none, and none of the nine that end a source
 //! is spent. But the same request can get no answer ever, and one source can keep each other one beside it from its
 //! answer. So such an end moves the stage of a source as a recorded failure does: behind the first it goes alone and to
-//! the next model of the chain, behind the second with the stored rows a correction can name alone, and the third lets it
-//! rest for as long as a pause. The others have their turn meanwhile. A harness ends its run at the first request without an answer, so a
+//! the next model of the chain, behind the second without the stored rows, and the third lets it rest for as long as a
+//! pause. The others have their turn meanwhile. A harness ends its run at the first request without an answer, so a
 //! dozen such sources at the head would use up its requests: behind its third rest, which is where nine recorded failures
 //! would have ended it, a source goes behind the others. Among such sources the one whose last try is longest ago leads.
 //!

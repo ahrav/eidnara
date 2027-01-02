@@ -245,8 +245,8 @@ impl Rig {
         assert_eq!(written["state"]["kind"], "available", "{written}");
     }
 
-    /// Rejects the one live memory that holds `text`, as its user does on `route`.
-    async fn reject(&self, (channel, session, _): Route, text: &str) {
+    /// The id of the one live memory that holds `text`.
+    fn memory_of(&self, text: &str) -> String {
         let kernel = self.handler.kernel.kernel_store().unwrap();
         let tip = kernel.tip().unwrap();
         let mut ids: Vec<String> = Vec::new();
@@ -259,7 +259,12 @@ impl Rig {
             }
         }
         assert_eq!(ids.len(), 1, "{ids:?}");
-        let operations = vec![disposition_of(&ids[0], "explicit_reject")];
+        ids.remove(0)
+    }
+
+    /// Rejects the one live memory that holds `text`, as its user does on `route`.
+    async fn reject(&self, (channel, session, _): Route, text: &str) {
+        let operations = vec![disposition_of(&self.memory_of(text), "explicit_reject")];
         let commit = kernel_route_fixtures::commit_request;
         let mut request = commit(&self.project, session, "reject", operations, Vec::new());
         request["source_kind"] = json!("user");
@@ -1294,8 +1299,8 @@ async fn a_repeat_of_an_old_value_that_changes_a_row_of_her_own_is_stored() {
 }
 
 /// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
-/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the workspace's row,
-/// which she may not replace, leaves the request, and the answer is the same.
+/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
+/// offered no row, and the answer is the same.
 #[tokio::test]
 async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
     for (reads, failures, approved) in [(false, 0, 0), (true, 0, 1), (false, 2, 0), (true, 2, 1)] {
@@ -1351,10 +1356,10 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
     }
 }
 
-/// Behind two failures her correction is extracted beside her own row, which it
-/// replaces, and without the workspace's, which stays.
+/// Behind two failures her request is offered neither her own row nor the workspace's. Her correction names her
+/// own one all the same, which ends neither: each keeps its rows beside it.
 #[tokio::test]
-async fn a_persons_request_behind_two_failures_keeps_her_own_row_and_not_the_workspaces() {
+async fn a_persons_correction_behind_two_failures_ends_no_row() {
     const FRIDAY: &str = "Release branches are cut from main every Friday.";
     let rig = Rig::new().await;
     for (route, text) in [(NOBODY, THURSDAY), (ALICE, FRIDAY)] {
@@ -1362,6 +1367,7 @@ async fn a_persons_request_behind_two_failures_keeps_her_own_row_and_not_the_wor
             .await;
     }
     let (channel, session, _) = ALICE;
+    let own = rig.memory_of(FRIDAY);
     let messages = [("m2", "user", TUESDAY)];
     let jobs = enqueue(&rig.handler, channel, session, &messages).await;
     let key = rig.reader(ALICE).reader_key();
@@ -1371,13 +1377,12 @@ async fn a_persons_request_behind_two_failures_keeps_her_own_row_and_not_the_wor
         failed.unwrap();
     }
     drain(&rig.handler, channel, session, &messages, |_, rows| {
-        assert_eq!(offered_texts(rows), [stated(FRIDAY)]);
-        assert_eq!(rows[0]["can_replace"], true);
-        vec![replacing(TUESDAY, rows[0]["id"].as_str().unwrap())]
+        assert!(rows.is_empty(), "{rows:?}");
+        vec![replacing(TUESDAY, &own)]
     })
     .await;
     let stored = [THURSDAY, FRIDAY, TUESDAY].map(|text| rig.rows_of(text).len());
-    assert_eq!(stored, [2, 0, 2]);
+    assert_eq!(stored, [2, 2, 2]);
 }
 
 /// PV2. A row that capture may replace on no route, one written by neither capture nor the memory tool, is no row
