@@ -17,9 +17,10 @@ import {
 import { caughtField } from "../../../shared/guarded-read";
 import { shouldKeepSubagents } from "../../../shared/keep-subagents";
 import { log, sessionLog } from "../../../shared/logger";
-import { parseProviderModel, resolveFallbackChain } from "../../../shared/resolve-fallbacks";
+import { resolveFallbackChain } from "../../../shared/resolve-fallbacks";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
+    isBorneOut,
     isEmptyContextResearcherResult,
     stripThinkingBlocks,
     UNSEARCHED_NOTICE,
@@ -36,26 +37,25 @@ export type ResearcherAnswer =
     | { readonly kind: "nothing" | "failed"; readonly notice?: string };
 
 const UNSEARCHED = "got no answer from the memory";
-type ToolPart = { type?: string; tool?: string; state?: { output?: string } };
+type ToolPart = { tool?: string; state?: { status?: string; output?: string } };
 const toolParts = (message: unknown): ToolPart[] => {
     const parts = caughtField(message, "parts");
     return Array.isArray(parts) ? parts.filter((part) => caughtField(part, "type") === "tool") : [];
 };
-/** One that failed has no output, or an error as its output. */
-const isAnsweredSearch = ({ tool, state }: ToolPart) =>
-    tool === "eidnara_search" && state?.output?.startsWith("Error:") === false;
+const searchOutputs = ({ tool, state }: ToolPart) =>
+    tool === "eidnara_search" && state?.status === "completed" ? [String(state.output)] : [];
 
 /**
- * The one place that says whether the last message of a model's own session is the researcher's answer: whole, and behind a
- * search that gave one, since the block names the memory as its source. A pause of the provider has the finish `stop` too.
+ * The one place that says whether the last message of a model's own session is the researcher's answer: whole, and borne
+ * out by a search of its own, since the block names the memory as its source. A pause of the provider has the finish `stop` too.
  */
 export function readAnswer(messages: unknown) {
     const last = latestAssistant(messages);
     const { agent, error, finish } = last?.info ?? {};
     const text = stripThinkingBlocks(extractLatestAssistantText([last]) ?? "");
     const isOwn = agent === CONTEXT_RESEARCHER_AGENT && toolParts(last).length === 0;
-    const hasSearched = [messages].flat().flatMap(toolParts).some(isAnsweredSearch);
-    let refused = hasSearched ? undefined : UNSEARCHED;
+    const searches = [messages].flat().flatMap(toolParts).flatMap(searchOutputs);
+    let refused = isBorneOut(text, searches) ? undefined : UNSEARCHED;
     if (error || finish !== "stop" || !isOwn)
         refused = `gave no whole answer (${caughtField(error, "name") ?? finish})`;
     if (!text) refused = "returned no assistant output";
@@ -116,7 +116,7 @@ export async function runContextResearcher(deps: {
         // As OpenCode joins the prompt that the agent is registered with and the `system` of the request.
         const systemText = `${agentPrompt}\n${systemPrompt}`;
         // Another plugin can register the agent with a model of its own.
-        const model = parseProviderModel(deps.config.model ?? "");
+        const [providerID = "", ...id] = deps.config.model?.trim().split("/") ?? [];
 
         const context_researcherRun = await shared.promptSyncWithValidatedOutputRetry(
             deps.client,
@@ -126,7 +126,7 @@ export async function runContextResearcher(deps: {
                 signal: ended.signal,
                 body: {
                     agent: CONTEXT_RESEARCHER_AGENT,
-                    ...(model ? { model } : {}),
+                    ...(providerID ? { model: { providerID, modelID: id.join("/") } } : {}),
                     system: systemPrompt,
                     // synthetic: true hides the context_researcher prompt from the TUI subagent
                     // pane while still delivering it to the model.
@@ -161,12 +161,12 @@ export async function runContextResearcher(deps: {
         failure = ended.signal.aborted ? new Error("OpenCode aborted its session.") : error;
         return { kind: "failed", ...(isUnsearched ? { notice: UNSEARCHED_NOTICE } : {}) };
     } finally {
-        for (const id of shouldKeepSubagents() ? [] : children) {
-            await deleteChildSession(deps.client, id).catch((error: unknown) => {
+        const removals = (shouldKeepSubagents() ? [] : children).map((id) =>
+            deleteChildSession(deps.client, id).catch((error: unknown) => {
                 logFailure("failed to delete context_researcher child session:", error);
-            });
-        }
-        for (const id of children) childSystemTexts.delete(id);
+            }),
+        );
+        await Promise.all(removals);
         // Last of all, since the error can quote a prompt that the user takes back while the child is deleted.
         if (failure && !deps.signal?.aborted) logFailure("context_researcher failed:", failure);
     }

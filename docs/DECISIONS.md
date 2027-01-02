@@ -3242,8 +3242,8 @@ serve versions 1 and 2 already.
     `/eidnara-aug` asks no further model of its list: in a run, OpenCode had carried out a cancel and the next model
     was asked behind it. Until #1324 what the researcher had written by then was taken for its answer. It is dropped
     since, as is each other answer of the researcher with an error, with a tool call or without the finish `stop`: a
-    fragment is no finding. So is one without a search of the memory that gave an answer, since the block names the
-    memory as its source. OpenCode also writes no summary of a researcher's session any more: its `compaction` agent can
+    fragment is no finding. So is one behind no search that gave a memory, since the block names the memory as its
+    source. OpenCode also writes no summary of a researcher's session any more: its `compaction` agent can
     have a model of its own, and in a run over OpenCode 1.19.6 what the user had typed went there. In another,
     "Temporary files take the pre", cut at the model's output limit, had gone to the agent as what the memory says. By
     their code, OpenCode 1.15.0 and 1.19.6 record `stop` for `end_turn`,
@@ -3504,3 +3504,16 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+
+### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
+
+- State: in force (#1324). Written on 2027-01-02.
+- Choice: each change still adds its row to `change_event`, with a NULL `payload`. An event with an `audit` keeps the
+  bytes of its outbox row, an admission only where its cited and supporting approval differ, or where it cited an
+  observation and was neither admitted nor promoted. Rows that stand keep what they hold.
+- Reason: no reader of the product asks for an ordinary event's copy, and each start and each backup reads it.
+- Loss, once the outbox is pruned: an operator finds an ordinary event's kind and object with `sqlite3`, and no longer the
+  object's row at that time. No row says which trigger an admission of another kind named, where its subject's rows do
+  not, nor which of two decisions that one commit folded into a third went with which event. No page promises either.
+  To keep those triggers would cost about 2.7 of the 9.3 MB that 1,000 typed statements save.
+- Evidence: `crates/kernel/tests/kernel_proofs/change_log.rs`.

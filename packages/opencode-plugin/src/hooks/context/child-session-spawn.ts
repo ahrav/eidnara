@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { caughtField } from "../../shared/guarded-read";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
@@ -8,8 +9,8 @@ import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "../../share
 const CHILD_SESSION_LIFECYCLE_TIMEOUT_MS = 10_000;
 let childSessionLifecycleTimeoutMs = CHILD_SESSION_LIFECYCLE_TIMEOUT_MS;
 
-/** By its id, the whole system text of each child that runs. The hook of the system prompt takes out what OpenCode adds. */
-export const childSystemTexts = new Map<string, string>();
+/** By its id, the whole system text of each child. The hook of the system prompt takes out what OpenCode adds. */
+export const childSystemTexts = new BoundedSessionMap<string>(1000);
 export const __childSessionSpawnTest = {
     setLifecycleTimeoutMs(timeoutMs: number): void {
         childSessionLifecycleTimeoutMs = timeoutMs;
@@ -105,6 +106,8 @@ export async function deleteChildSession(
         "child session delete timed out",
     );
     if (resolvedSdkError(answer) !== undefined) throw new Error("OpenCode refused it");
+    // One that stays can still run, so it keeps its text, and OpenCode gets no summary of it.
+    childSystemTexts.delete(sessionId);
 }
 
 interface ChildSessionMessagesClient {
