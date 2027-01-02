@@ -79,6 +79,7 @@ import {
     captureStatusText,
     currentExtractionNotice,
     isOfLoadedProject,
+    mayBeRefused,
     memoryOffBeside,
     memoryStatusText,
     projectCaptureOffText,
@@ -1148,10 +1149,10 @@ export function registerRpcHandlers(
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
         const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
-        // Where no instance here runs the session, the daemon's "on" or its refusal goes before what this one read as it
-        // started: the daemon tells of a refusal only where the session's memory and capture were on at the bind.
-        const answered = typeof inputs !== "string" && captureIn(inputs.moduleStatus);
-        const isOn = answered === "on" || answered === "refused";
+        // Where no instance here runs the session, the daemon's "on" or its word on a refusal goes before what this one read
+        // as it started: the daemon has that word only where the session's memory and capture were on at the bind.
+        const answered = typeof inputs === "string" ? undefined : inputs.moduleStatus;
+        const isOn = captureIn(answered) === "on" || mayBeRefused(answered);
         const { unread, written } = owner || !isOn ? files.memoryOff : {};
         if (typeof inputs === "string") {
             const stillHolds = [unread ?? written, standing, unreadLines, compactionOff]

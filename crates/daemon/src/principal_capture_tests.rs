@@ -2016,7 +2016,7 @@ async fn a_refusal_stands_beside_a_look_with_no_answer_and_one_that_nobody_could
         let route = (41, session, Some("alice"));
         let binding = binding_at(&rig.project, route, capture_config());
         (
-            HandlerCore::capture_says(Some(looked), &rig.store, &binding),
+            rig.handler.capture_says(Some(looked), &rig.store, &binding),
             HandlerCore::capture_refused(&rig.store, &binding),
         )
     };
@@ -2081,11 +2081,19 @@ async fn a_claim_hands_out_nothing_of_the_sessions_that_it_leaves_out() {
         let route = test_route(NOBODY_LATER.0);
         body(rig.handler.dispatch_value_for_test(route, cancelled).await);
 
-        let too_many: Vec<String> = (0..4097).map(|index| format!("s{index}")).collect();
+        let many = |count: usize| (0..count).map(|index| format!("s{index}"));
+        let both = [NOBODY.1, NOBODY_LATER.1].map(str::to_owned);
+        let most: Vec<String> = many(4094).chain(both.clone()).collect();
+        let longest: Vec<String> = ["s".repeat(256)].into_iter().chain(both).collect();
+        for whole in [most, longest] {
+            let left = body(claims(json!(whole)).await);
+            assert_eq!(left["state"], "pending", "{reads}: {left}");
+        }
         for damaged in [
-            json!(too_many),
+            json!(many(4097).collect::<Vec<_>>()),
             json!([NOBODY.1, 7]),
             json!([NOBODY.1, ""]),
+            json!([NOBODY.1, "a\0b"]),
             json!([NOBODY.1, "s".repeat(257)]),
             json!(NOBODY.1),
             Value::Null,
@@ -2099,6 +2107,66 @@ async fn a_claim_hands_out_nothing_of_the_sessions_that_it_leaves_out() {
         let whole = body(claims(json!([])).await);
         let prompt = whole["prompt"].as_str().unwrap();
         assert!(prompt.contains("canary"), "{reads}: {prompt}");
+    }
+}
+
+/// A message that no model has answered goes behind the others, and where each that the claim has listed does, it lists those
+/// further on. A session that the claim leaves out is left out of that list too. Fails for a claim whose second list takes
+/// in every session.
+#[tokio::test]
+async fn a_claim_that_looks_behind_what_no_model_answered_leaves_the_same_sessions_out() {
+    let rig = Rig::new().await;
+    rig.open(NOBODY_LATER);
+    let unanswered = rig.offer(NOBODY_LATER, "m1", PNPM).await;
+    assert_eq!(unanswered["state"], "accepted");
+    let behind = "UPDATE memory_capture_jobs SET attempts=12,last_error='provider_unavailable'";
+    rig.store.execute_tag_sql_for_test(behind).unwrap();
+    assert_eq!(rig.offer(NOBODY, "m2", RULE).await["state"], "accepted");
+    for (without, handed) in [(json!([NOBODY.1]), PNPM), (json!([]), RULE)] {
+        let request = json!({"method": "memory.capture.next", "session_id": NOBODY_LATER.1,
+            "without_sessions": without});
+        let route = test_route(NOBODY_LATER.0);
+        let work = body(rig.handler.dispatch_value_for_test(route, request).await);
+        assert_eq!(work["state"], "work", "{work}");
+        let prompt = work["prompt"].as_str().unwrap();
+        let of = |text: &str| prompt.contains(text);
+        assert_eq!(
+            (of(PNPM), of(RULE)),
+            (handed == PNPM, handed == RULE),
+            "{prompt}"
+        );
+        let cancelled = json!({"method": "memory.capture.submit", "session_id": NOBODY_LATER.1,
+            "lease": work["lease"], "error": "cancelled"});
+        body(rig.handler.dispatch_value_for_test(route, cancelled).await);
+        end_backoffs(&rig.store);
+    }
+}
+
+/// A claim publishes no frozen plan of a session that it leaves out, and the next one that names nobody does. Fails where the
+/// list keeps back the sources alone.
+#[tokio::test]
+async fn a_claim_publishes_no_plan_of_a_session_that_it_leaves_out() {
+    let rig = Rig::new().await;
+    rig.open(NOBODY_LATER);
+    assert_eq!(rig.offer(NOBODY, "m1", RULE).await["state"], "accepted");
+    let project = rig.reader(NOBODY).reader_key();
+    let job = rig.store.pending_memory_captures(&project, "pi", now_ms());
+    let job = job.unwrap().remove(0);
+    let begun = rig.store.begin_memory_capture_attempt(job.row(), now_ms());
+    assert!(begun.unwrap());
+    let kept = (rig.store).prepare_memory_capture(job.row(), &statement_plan(RULE));
+    assert!(kept.unwrap().is_some());
+    for (without, prepared) in [(json!([NOBODY.1]), 1), (json!([]), 0)] {
+        let request = json!({"method": "memory.capture.next", "session_id": NOBODY_LATER.1,
+            "without_sessions": without});
+        let route = test_route(NOBODY_LATER.0);
+        body(rig.handler.dispatch_value_for_test(route, request).await);
+        let status = rig.store.memory_capture_status(&project).unwrap();
+        assert_eq!(
+            (status.prepared, status.completed),
+            (prepared, 1 - prepared)
+        );
+        assert_eq!(rig.rows_of(RULE).is_empty(), prepared == 1);
     }
 }
 

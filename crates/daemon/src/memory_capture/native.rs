@@ -410,7 +410,7 @@ fn is_unattended(request: &Value) -> Option<bool> {
 const MAX_LEFT_OUT_SESSIONS: usize = 4096;
 
 /// The sessions that `request` leaves out of a claim. `None` where that member is no array of at most
-/// [`MAX_LEFT_OUT_SESSIONS`] ids, each of a length that a route's session can have.
+/// [`MAX_LEFT_OUT_SESSIONS`] ids, each of which a route's session can have.
 fn left_out_sessions(request: &Value) -> Option<Vec<String>> {
     let Some(named) = request.get("without_sessions") else {
         return Some(Vec::new());
@@ -420,9 +420,8 @@ fn left_out_sessions(request: &Value) -> Option<Vec<String>> {
         .filter(|named| named.len() <= MAX_LEFT_OUT_SESSIONS)?;
     let id = |id: &Value| {
         let id = id.as_str()?;
-        (1..=MAX_ROUTE_SESSION_BYTES)
-            .contains(&id.len())
-            .then(|| id.to_owned())
+        let is_routable = (1..=MAX_ROUTE_SESSION_BYTES).contains(&id.len()) && !id.contains('\0');
+        is_routable.then(|| id.to_owned())
     };
     named.iter().map(id).collect()
 }

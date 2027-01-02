@@ -710,6 +710,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
+            // The end of its own session's deletion closes the route under a claim. What waits of the others is read by
+            // another pass, unless the session itself is gone.
+            if (caughtField(error, "code") === "session_closed") {
+                const isGone =
+                    deletedSessions.has(scope.sessionId) && !heldSessions.has(scope.sessionId);
+                if (!isGone) memoryCaptureDrain.schedule(scope);
+                return;
+            }
             const unlisted = error instanceof NativeCaptureError ? error.obstacle : undefined;
             if (unlisted) latest.unlistedReader = unlisted;
             // The loss is told in one notice alone. Nothing is noted as told or counted here then, so a later failure is
@@ -1183,17 +1191,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
-    /** What a session has said whose deletion is noted goes to no model, and what waits of the others does. The note of a
-     * held session can be one that cannot be read now. */
-    const leftOut = () => [
-        ...new Set([...deletedSessionsOf(moduleClient), ...heldSessions.keys()]),
-    ];
+    /** What a session has said whose deletion is noted goes to no model, and what waits of the others does. */
+    const leftOut = () => deletedSessionsOf(moduleClient);
     /** At the end of a held session's turn. It hands in nothing of its own, and what waits of the others is read all the
-     * same, in the project that the daemon knows the session in. */
-    const drainForOthers = (sessionId: string): void => {
+     * same, in the project that the session's own reads go by. */
+    const drainForOthers = async (sessionId: string): Promise<void> => {
         const held = heldSessions.get(sessionId);
-        if (!held || isCaptureClosing || isOfAgent(sessionId) || captureIsOff(sessionId)) return;
-        const { projectRoot } = held.deletion;
+        const isStopped = () =>
+            !heldSessions.has(sessionId) || isOfAgent(sessionId) || captureIsOff(sessionId);
+        if (!held || isStopped()) return;
+        const asked = sessionRootFor(sessionId, held.deletion.projectRoot);
+        const projectRoot = await asked.catch((error) =>
+            sessionLog.warn(sessionId, "what other sessions said waits for a later turn:", error),
+        );
+        // That read can say that the session is a subagent's.
+        if (!projectRoot || isStopped()) return;
         const model = liveModelKey(sessionId);
         memoryCaptureDrain.schedule({ sessionId, projectRoot, model, isUnattended, leftOut });
     };
@@ -1403,7 +1415,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 (isDeletionOpen(moduleClient, projectRoot) || captureDisabled(sessionId)) &&
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
-            const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
+            const scope = {
+                sessionId,
+                projectRoot,
+                isUnattended,
+                isOpening: true,
+                isOver,
+                leftOut,
+            };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {
             if (!hasRoot(sessionId)) openedSessions.delete(sessionId);
@@ -1743,7 +1762,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
     const confirmDeletion = async (sessionId: string, projectRoot: string): Promise<void> => {
         await resendDeletionOf(moduleClient, sessionId).catch(() => {});
-        if (openDeletionOf(moduleClient, sessionId, heldSessions.get(sessionId)?.deletion)) {
+        if (openDeletionOf(moduleClient, sessionId)) {
             const holds = () => heldSessions.has(sessionId) && !isUnattended();
             return noticeOnce(heldNoticed, sessionId, HELD_NOTICE, false, holds, true);
         }
@@ -1757,7 +1776,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isKnown = metSessions.has(sessionId) || deletedSessions.has(sessionId);
         if (held?.trying || (!held && isKnown)) return held?.trying;
         metSessions.set(sessionId, true);
-        const deletion = openDeletionOf(moduleClient, sessionId, held?.deletion);
+        const deletion = openDeletionOf(moduleClient, sessionId);
         // Another process, or another session's round, can have had it confirmed.
         if (!deletion) return void release(sessionId);
         if (held && !again) return;
@@ -2138,8 +2157,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionDeleted: (sessionId: string, directory?: string) => {
             // Unless this process has served the session, its daemon knows it in the project of its older note there.
             const isServed = metSessions.has(sessionId) && !deletedSessions.has(sessionId);
-            const last = heldSessions.get(sessionId)?.deletion;
-            const older = isServed ? undefined : openDeletionOf(moduleClient, sessionId, last);
+            const older = isServed ? undefined : openDeletionOf(moduleClient, sessionId);
             addBoundedSession(deletedSessions, sessionId);
             if (older && older.store === moduleClient.store)
                 sessionDirectoryBySession.set(sessionId, older.projectRoot);
@@ -2274,15 +2292,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         eventHandler,
         checkpointAnswers,
         checkpointMemory: async (sessionId) => {
-            // Ahead of the checkpoint, whose drain could read messages of a session that the user
-            // has deleted, and also where capture is off. It goes on behind two seconds in any case,
-            // and behind four in a held session.
+            // Ahead of the checkpoint, whose drain leaves out each session whose deletion is open, and also where capture
+            // is off. It goes on behind two seconds in any case, and behind four in a held session.
             await meetSession(sessionId, true);
             await resendDeletions(moduleClient);
             // That one can have had the session's own confirmed as well.
             await meetSession(sessionId);
             await checkpointMemory(sessionId);
-            drainForOthers(sessionId);
+            await drainForOthers(sessionId);
             const projectRoot = projectRootBySession.get(sessionId);
             if (typeof projectRoot === "string") noticeOtherStore(sessionId, projectRoot);
         },

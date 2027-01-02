@@ -1568,22 +1568,12 @@ impl MemoryStore {
             }
         }
         let kept_through = self.kept_for_own_session_through(harness);
-        let names = serde_json::json!(left_out).to_string();
-        let mut plans: Vec<&dyn ToSql> = vec![&project, &harness, &now_ms];
-        let mut sources = plans.clone();
-        let window = if session.is_some() {
-            sources.extend([&session as &dyn ToSql, &kept_through]);
-            PendingWindow::SourcesOfSession
-        } else {
-            PendingWindow::Sources
+        let bound: [&dyn ToSql; 5] = [&project, &harness, &now_ms, &session, &kept_through];
+        let sources = match session {
+            Some(_) => (PendingWindow::SourcesOfSession, &bound[..]),
+            None => (PendingWindow::Sources, &bound[..3]),
         };
-        let leaves_out = !left_out.is_empty();
-        if leaves_out {
-            plans.push(&names);
-            sources.push(&names);
-        }
-        let windows = [(PendingWindow::Plans, &plans[..]), (window, &sources[..])];
-        self.read_pending_windows(&windows, leaves_out)
+        self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources], left_out)
     }
 
     /// The row up to which a claim of `harness` that keeps to its session gets no source of another one: the last one
@@ -1686,21 +1676,25 @@ impl MemoryStore {
     ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
         let rowids = serde_json::Value::from(rowids).to_string();
         let bound: [&dyn ToSql; 4] = [&project, &harness, &now_ms, &rowids];
-        self.read_pending_windows(&[(PendingWindow::SourcesNamed, &bound[..])], false)
+        self.read_pending_windows(&[(PendingWindow::SourcesNamed, &bound[..])], &[])
     }
 
-    /// Reads `windows`, each with what it binds. With `leaves_out` the last of these names the sessions that are left out.
+    /// Reads `windows`, each with what it binds, without the rows of the sessions in `left_out`.
     fn read_pending_windows(
         &self,
         windows: &[(PendingWindow, &[&dyn ToSql])],
-        leaves_out: bool,
+        left_out: &[String],
     ) -> Result<Vec<CaptureJob>, MemoryStoreError> {
+        let names = (!left_out.is_empty()).then(|| serde_json::json!(left_out).to_string());
         self.inner
             .with_conn(|conn| {
                 let mut jobs = Vec::new();
                 for &(window, bound) in windows {
                     let prepared = window == PendingWindow::Plans;
-                    let left_out = leaves_out.then_some(bound.len());
+                    let left_out = names.as_ref().map(|_| bound.len() + 1);
+                    let bound = bound.iter().copied();
+                    let bound = bound.chain(names.iter().map(|names| names as &dyn ToSql));
+                    let bound = rusqlite::params_from_iter(bound);
                     let mut statement =
                         conn.prepare_cached(&pending_window_sql(window, left_out))?;
                     let rows = statement.query_map(bound, |row| {

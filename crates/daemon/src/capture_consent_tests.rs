@@ -1287,13 +1287,13 @@ async fn a_status_calls_capture_on_only_where_the_users_file_has_just_said_so() 
         (None, None, None),
     ] {
         let mut binding = capture_binding(&project, "pi");
-        let says = HandlerCore::capture_says(looked.clone(), &store, &binding);
+        let says = handler.capture_says(looked.clone(), &store, &binding);
         assert_eq!(says, with_our_key, "{looked:?}");
         // As a bind holds a session for its keys, and as the project's file turns capture off for one.
         binding.config.keep_text_from_models();
         for (held, says) in [(true, with_another), (false, Some("off"))] {
             binding.config.session_keys.held = held;
-            let said = HandlerCore::capture_says(looked.clone(), &store, &binding);
+            let said = handler.capture_says(looked.clone(), &store, &binding);
             assert_eq!(said, says, "{looked:?}, held: {held}");
         }
     }

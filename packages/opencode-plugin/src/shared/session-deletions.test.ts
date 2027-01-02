@@ -548,6 +548,18 @@ describe("deletions the daemon has not confirmed", () => {
         expect(open()).toEqual([]);
     });
 
+    // The daemon refuses a claim whole that names an id which no route can have. Rejects a list with one of them, a length that
+    // is counted in characters, and a list that leaves out a note which may be for the client's own store.
+    it("names no session that no route can name, and each that may be of the client's store", async () => {
+        const unseen = ["a.json", "b.json"].map((name) => join(project, "unseen", name));
+        const longest = "é".repeat(128);
+        for (const id of [longest, `${longest}a`, "x".repeat(257), "a\0b", "\ud800", "", "kept"])
+            await expect(deleteDaemonSession(off(unseen[0]), id, project)).rejects.toThrow("off");
+        expect(noteFiles()).toHaveLength(7);
+        const client = daemon(async () => {}, unseen[1]);
+        expect(deletedSessionsOf(client).sort()).toEqual(["kept", longest]);
+    });
+
     it("ends the round at a failure of the daemon also where the deletion was noted anew meanwhile", async () => {
         await deleteWhileOff("twice", "next");
         const client = daemon(async () => {

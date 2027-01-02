@@ -9675,7 +9675,7 @@ impl HandlerCore {
                 response[name] = member;
             }
         }
-        let says = Self::capture_says(looked, &store, &binding);
+        let says = self.capture_says(looked, &store, &binding);
         if let Some(says) = says {
             response["capture"] = json!(says);
         }
@@ -17637,7 +17637,7 @@ impl HandlerCore {
                 "session.status" => {
                     // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
                     let looked = if request.get("looks") == Some(&Value::Bool(true)) {
-                        self.look_for_a_status(&request).await
+                        Some(self.look_for_a_status().await)
                     } else {
                         None
                     };

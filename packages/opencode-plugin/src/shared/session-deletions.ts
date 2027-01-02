@@ -9,8 +9,9 @@
  * keep it, the time and the store that it is for, and none of the session's text. A session whose directory is not its root
  * has a note for each: an earlier release kept it under the directory. A note is sent to its store alone, since the daemon
  * of another one also answers for a session it never held.
- * While it counts as open for a client's store, that client starts no drain of its project, and holds a session
- * that comes back under its id: the request names no time, so it would delete what that one has stored since.
+ * While it counts as open for a client's store, that client begins no drain of its project as a session opens, and each
+ * claim of its other drains names the session, whatever its project, so that the daemon hands out nothing of it. It also
+ * holds a session that comes back under the id: the request names no time, so it would delete what that one has stored since.
  */
 
 import { createHash } from "node:crypto";
@@ -133,6 +134,9 @@ function removeNote(file: string): void {
     }
 }
 
+/** What each note held as this process read it last, by its file. */
+const lastRead = new Map<string, Deletion>();
+
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
  * another one than its name says, goes. */
 function readNote(file: string): Deletion | undefined {
@@ -152,8 +156,11 @@ function readNote(file: string): Deletion | undefined {
             (note.store === undefined || typeof note.store === "string")
         ) {
             const { sessionId, projectRoot, notedAt, store } = note;
-            if (noteNames({ sessionId, store, projectRoot }).includes(basename(file)))
-                return { sessionId, projectRoot, notedAt, store };
+            const deletion = { sessionId, projectRoot, notedAt, store };
+            if (noteNames(deletion).includes(basename(file))) {
+                lastRead.set(file, deletion);
+                return deletion;
+            }
         }
     } catch {
         // The line below says so.
@@ -205,32 +212,37 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string) {
     });
 }
 
-/** The deletions that are noted, and those whose request is under way, whose note can be gone ahead of its arrival. */
-const openDeletions = () => [...readNotes(), ...[...underWay].map((out) => out.deletion)];
+/** The deletions that are noted, and those whose request is under way, whose note can be gone ahead of its arrival. A note
+ * that stands and cannot be read now counts as this process read it last, also where the directory cannot be listed. */
+function openDeletions(): Deletion[] {
+    const known = [...lastRead.keys()].filter((file) => dirname(file) === notesDirectory());
+    const noted = [...new Set([...noteFiles(), ...known])].flatMap((file) => {
+        const note = readNote(file);
+        if (note) return note;
+        if (touchedAt(file) === undefined) lastRead.delete(file);
+        return lastRead.get(file) ?? [];
+    });
+    return [...noted, ...[...underWay].map((out) => out.deletion)];
+}
 
-/** The sessions with an open deletion that may be for the client's store, whatever project it names. A note that cannot be
- * read names none. */
+/** Whether a route can name the session: 1 to 256 bytes of whole characters with no NUL. The daemon holds nothing of any
+ * other, and refuses a claim whole that names one. */
+const isRoutable = (id: string) => /^[^\0\p{Cs}]+$/u.test(id) && Buffer.byteLength(id) <= 256;
+
+/** The sessions with an open deletion that may be for the client's store, whatever project it names. A note that this
+ * process never could read names none. */
 export function deletedSessionsOf(client: DeletingClient): string[] {
     const open = openDeletions().filter((note) => isForStoreOf(client, note) !== false);
-    return [...new Set(open.map((note) => note.sessionId))];
+    return [...new Set(open.map((note) => note.sessionId))].filter(isRoutable);
 }
 
 /** Whether a deletion is of the session itself, whatever project it names, and may be for the client's store. */
 const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion) =>
     note.sessionId === sessionId && isForStoreOf(client, note) !== false;
 
-/** The open deletion of the session. One whose request is under way counts also where its note is gone, since it can still
- * arrive. A note that cannot be read is no session's, but for the `last` one that was read of this session: that stays open
- * while its file stands and cannot be read. */
-export function openDeletionOf(client: DeletingClient, sessionId: string, last?: Deletion) {
-    // By its own names, where the directory cannot be listed.
-    const files = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
-    const again = files.flatMap((file) => readNote(file) ?? [])[0];
-    const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
-    const known = openDeletions();
-    if (again) known.push(again);
-    return known.find(isOpenOf(client, sessionId)) ?? (isUnread ? last : undefined);
-}
+/** The open deletion of the session. */
+export const openDeletionOf = (client: DeletingClient, sessionId: string) =>
+    openDeletions().find(isOpenOf(client, sessionId));
 
 /** What the sessions of a project are told, once for the `project` named here, where a deletion of one is noted for another
  * store than the client's: the client's file stands, and none at that one's. */

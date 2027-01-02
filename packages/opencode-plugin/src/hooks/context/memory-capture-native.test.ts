@@ -1524,6 +1524,49 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         );
     });
 
+    // The work of a claim can hold what a session said whose deletion is noted behind it. Rejects a list that is read once for
+    // the drain, a prompt that goes out all the same, an answer that is stored, and a drain that ends there.
+    it.each([
+        ["while the claim is out", "next", []],
+        ["as the model's session is made", "create", []],
+        ["while the model runs", "prompt", ["prompt native-child-1"]],
+    ])("gives work back and asks again without a session that was deleted %s", async (_when, at, prompts) => {
+        const gone: string[] = [];
+        const notedAt = (place: string) => void (place === at && gone.push("gone"));
+        const h = harness({
+            onCreate: () => notedAt("create"),
+            onPrompt: () => notedAt("prompt"),
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const asked: unknown[] = [];
+        const daemon = {
+            call: async ({ body }: { body: unknown }) => {
+                const { method, error, output, ...rest } = body as Record<string, unknown>;
+                asked.push(
+                    method === "memory.capture.next" ? rest.without_sessions : { error, output },
+                );
+                if (method === "memory.capture.submit") return { state: "pending" };
+                if (asked.length > 1) return { state: "ready" };
+                notedAt("next");
+                return {
+                    state: "work",
+                    lease: "1".repeat(32),
+                    model: work.model,
+                    system: work.system,
+                    prompt: work.prompt,
+                    max_output_tokens: work.maxOutputTokens,
+                    max_output_bytes: work.maxOutputBytes,
+                    max_duration_ms: work.maxDurationMs,
+                };
+            },
+        };
+        const scope = { sessionId: "s", projectRoot: "/project", leftOut: () => [...gone] };
+        expect(await flushMemoryCapture(daemon, scope, executor)).toBe("ready");
+        expect(asked).toEqual([undefined, { error: "cancelled", output: undefined }, ["gone"]]);
+        expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual(prompts);
+    });
+
     // Rejects a judge that goes by the name of an `UnknownError` wherever the answer has no content.
     it.each([
         ["a status", apiError(500, "no", false)],

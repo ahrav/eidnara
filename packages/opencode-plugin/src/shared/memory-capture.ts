@@ -366,6 +366,10 @@ export function captureIn(status: unknown): unknown {
     return isRefused === true ? "refused" : undefined;
 }
 
+/** Whether the store refuses the session's messages, or did not answer whether it does. */
+export const mayBeRefused = (status: unknown): boolean =>
+    captureIn(status) === "refused" || record(status)?.capture_refused === null;
+
 /** Whether the `capture` of a `session.status` says that it takes nothing of the session. */
 export function saysCaptureOff(status: unknown): boolean {
     return record(status)?.capture === "off";
@@ -492,12 +496,11 @@ function waitingUnderNoNameText(status: unknown): string | undefined {
 
 /**
  * `notice`, the word on a model that does not read what waits, as it stands beside `status`. That of a summarizer that the
- * user turned off says that what is said still waits, which is untrue where the session is refused, so its cause stands
- * alone there, with when a message of another session can be dropped.
+ * user turned off says that what is said still waits, which is untrue where the session is refused, and which nobody knows
+ * where the store did not answer that. So its cause stands alone there, with when a message of another session can be dropped.
  */
 export function noticeBeside(status: unknown, notice: string | undefined): string | undefined {
-    const isRefused = captureIn(status) === "refused";
-    if (!isRefused || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
+    if (!mayBeRefused(status) || !notice?.startsWith(SUMMARIZER_DISABLED_NOTICE)) return notice;
     return `${SUMMARIZER_DISABLED_NOTICE} ${WAITING_MESSAGES_EXPIRE}`;
 }
 
@@ -1321,6 +1324,8 @@ export type NativeCaptureExecutor = (
     /** Hears what the harness says the call took, also one whose answer was cut. The pump hands it to the daemon with
      * the submit. */
     reportUsage?: (usage: NativeCaptureUsage) => void,
+    /** Asked right ahead of the prompt: whether its text can hold words of a session that was deleted since the claim. */
+    isOutdated?: () => boolean,
 ) => Promise<{ model: string; text: string }>;
 
 /**
@@ -1849,19 +1854,26 @@ export async function flushMemoryCapture(
             await release(lease, "cancelled");
             throw new NativeCaptureError("cancelled");
         }
+        // The work names no session. So where a deletion was noted since the claim, whose words can be in it, the lease goes
+        // back, and the next claim leaves that session out as well. A prompt that was sent by then is not called back, and
+        // its answer is not submitted.
+        const isOutdated = () => input.leftOut?.().some((id) => !leftOut.includes(id)) === true;
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
         let usage: NativeCaptureUsage | undefined;
         try {
+            if (isOutdated()) throw new NativeCaptureError("cancelled");
+            const say = (said: NativeCaptureUsage) => {
+                usage = said;
+            };
             result = await withTimeout(
-                execute(work, controller.signal, (said) => {
-                    usage = said;
-                }),
+                execute(work, controller.signal, say, isOutdated),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );
+            if (isOutdated()) throw new NativeCaptureError("cancelled");
             if (result.model !== work.model || typeof result.text !== "string")
                 throw new NativeCaptureError("model_failed");
             if (Buffer.byteLength(result.text) > work.maxOutputBytes)
@@ -1878,7 +1890,8 @@ export async function flushMemoryCapture(
             // The daemon answers `processed` to the failure of a reading it settled: the reading
             // adds nothing to the message's extraction, which follows once the batch's other
             // readings are done, so the drain goes on.
-            if (stateOf(settled?.answer) === "processed" && !signal?.aborted) continue;
+            const goesOn = stateOf(settled?.answer) === "processed" || isOutdated();
+            if (goesOn && !signal?.aborted) continue;
             tellUnread(settled, work.model);
             throw failure;
         } finally {

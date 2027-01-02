@@ -659,7 +659,7 @@ export function openCodeMemoryCaptureExecutor(
     pluginUrl: string | undefined,
     config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
-    return async (work, signal, reportUsage) => {
+    return async (work, signal, reportUsage, isOutdated) => {
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
         const modelID = work.model.slice(separator + 1);
@@ -742,7 +742,8 @@ export function openCodeMemoryCaptureExecutor(
                 throw new NativeCaptureError("provider_unavailable");
             session = created.id;
             // A project that has ended meanwhile goes by a sign-in that its user can have left. The next try takes another.
-            if (signal.aborted || project.retired) throw new NativeCaptureError("cancelled");
+            if (signal.aborted || project.retired || isOutdated?.())
+                throw new NativeCaptureError("cancelled");
             const response = await withTimeout(
                 Promise.resolve(
                     client.session.prompt({

@@ -6365,9 +6365,11 @@ describe("eidnara hook", () => {
                 };
                 fake.deleteSession.mockImplementation(refuse);
                 await deleted("ses-elsewhere", "/elsewhere");
-                // One of another project stands in no way.
+                // One of another project stands in no way, and its session is named.
                 await created("capture-first");
-                expect(await claims()).toHaveLength(1);
+                expect(await claims()).toMatchObject([
+                    { body: { without_sessions: ["ses-elsewhere"] } },
+                ]);
                 answer();
                 await hook.memoryCaptureDrain.settle();
                 await deleted("ses-gone", "/project");
@@ -7705,9 +7707,13 @@ describe("eidnara hook", () => {
                     fake.calls
                         .splice(0)
                         .filter(({ method }) => method === "memory.capture.next")
-                        .map(({ body }) => (body as Record<string, unknown>).without_sessions);
+                        .map(({ body }) => {
+                            const named = (body as { without_sessions?: string[] })
+                                .without_sessions;
+                            return named && [...named].sort();
+                        });
                 expect(fake.calls[0]?.method).toBe("memory.capture");
-                expect(claims()).toEqual([["ses-older", "ses-newer"]]);
+                expect(claims()).toEqual([["ses-newer", "ses-older"]]);
                 expect(order).toEqual(["ses-older", "ses-newer"]);
                 failing.clear();
                 await idle();
@@ -15433,6 +15439,7 @@ describe("rust-mode guidance fetch", () => {
                     processArgv?: string[];
                     /** What the instances of one process share. */
                     live?: ReturnType<typeof createLiveSessionState>;
+                    config?: EidnaraDeps["config"];
                 } = {},
             ) {
                 const home = client.home ?? useTempDataHome("hook-noted-");
@@ -15442,12 +15449,15 @@ describe("rust-mode guidance fetch", () => {
                 const daemon = { answers: Promise.resolve(), claimed: Promise.resolve() };
                 /** What reached the daemon, each with its session, and with those that a claim of work leaves out. */
                 const sent: string[] = [];
+                const claimedIn: string[] = [];
                 const fake = createFakeModuleClient((call) => {
                     const { method, sessionId } = call;
                     const { without_sessions: leftOut } = call.body as {
                         without_sessions?: string[];
                     };
-                    const without = leftOut ? ` without ${leftOut.join(" ")}` : "";
+                    // Their order means nothing.
+                    const without = leftOut ? ` without ${[...leftOut].sort().join(" ")}` : "";
+                    if (method === "memory.capture.next") claimedIn.push(call.projectRoot);
                     sent.push(`${method} ${sessionId}${without}`);
                     // No daemon answers within the call.
                     if (method === "session.status")
@@ -15462,7 +15472,7 @@ describe("rust-mode guidance fetch", () => {
                     const failure = failing.get(sessionId);
                     if (failure) throw failure;
                 };
-                const { store, processArgv, live } = client;
+                const { store, processArgv, live, config } = client;
                 const host = createClientMock(undefined, client.at ?? project);
                 host.session.messages = mock(async ({ path }: { path: { id: string } }) => {
                     const time = { created: Date.now() };
@@ -15479,6 +15489,7 @@ describe("rust-mode guidance fetch", () => {
                             rustModeModuleClient,
                             ...(processArgv && { processArgv }),
                             ...(live && { liveSessionState: live }),
+                            ...(config && { config }),
                         }),
                     ),
                 );
@@ -15503,6 +15514,8 @@ describe("rust-mode guidance fetch", () => {
                     daemon,
                     /** What was sent since it was asked last. */
                     sent: () => sent.splice(0),
+                    /** The project of each claim of work. */
+                    claimedIn,
                     told: () => showToast.mock.calls.map(([{ body }]) => body.message),
                     noted: () => readdirSync(notes()).length,
                     closed: () => fake.closeSession.mock.calls.flat() as unknown[],
@@ -15599,7 +15612,7 @@ describe("rust-mode guidance fetch", () => {
                 expect(sent()).toEqual([
                     ...both,
                     "memory.capture ses-next",
-                    "memory.capture.next ses-next without ses-older ses-newer",
+                    "memory.capture.next ses-next without ses-newer ses-older",
                 ]);
                 failing.delete("ses-older");
                 orderNotes();
@@ -15647,6 +15660,87 @@ describe("rust-mode guidance fetch", () => {
                 failing.clear();
                 await turnEnds("ses-two");
                 expect(claims()).toEqual(["memory.capture.next ses-two"]);
+            });
+
+            // Rejects a list that goes by what a hold has kept: what is typed behind the deletion would wait for the held session.
+            it("is named no more once another process had it confirmed, though its session is held still", async () => {
+                const { failing, note, prompts, turnEnds, sent } = laterProcess();
+                await note(BACK);
+                failing.set(BACK, off());
+                await prompts(BACK);
+                await turnEnds("ses-next");
+                expect(sent().at(-1)).toBe(`memory.capture.next ses-next without ${BACK}`);
+                const notes = join(getEidnaraStorageDir(), "deletions");
+                for (const name of readdirSync(notes)) rmSync(join(notes, name));
+                await turnEnds("ses-next");
+                expect(sent()).toEqual(["memory.capture.next ses-next"]);
+            });
+
+            // Rejects a drain of a held session in the project that its note names where its own reads go by another root, and one
+            // in the folder that OpenCode was started in.
+            it("has the turn's end of its held session drain the project that the session's reads go by", async () => {
+                const live = createLiveSessionState();
+                const session = laterProcess({ live });
+                const [earlier, pinned] = ["earlier", "pinned"].map((name) =>
+                    join(session.home, name),
+                );
+                await session.note(BACK, undefined, earlier);
+                session.failing.set(BACK, off());
+                await session.turnEnds(BACK);
+                expect(session.claimedIn).toEqual([earlier]);
+                live.sessionDirectoryBySession.set(BACK, pinned);
+                await session.turnEnds(BACK);
+                expect(session.claimedIn).toEqual([earlier, pinned]);
+            });
+
+            // Rejects a claim that an agent's session makes, or one whose files turn capture off, and one for a
+            // project that nobody could tell.
+            it.each([
+                "an agent's",
+                "off",
+                "of an unknown project",
+            ])("has the turn's end of its held session ask for no work where that is %s", async (whose) => {
+                const live = createLiveSessionState();
+                const cause = new Error("the daemon starts");
+                if (whose === "of an unknown project")
+                    live.projectRootBySession.set(BACK, { cause });
+                if (whose === "an agent's") live.subagentSessions.add(BACK);
+                const { config } = createDeps();
+                const memory = { auto_capture: whose !== "off" };
+                const session = laterProcess({ live, config: { ...config, memory } });
+                await session.note(BACK);
+                session.failing.set(BACK, off());
+                await session.turnEnds(BACK);
+                expect(new Set(session.sent())).toEqual(new Set([`session.delete ${BACK}`]));
+            });
+
+            // The transport closes the routes of a session at the end of its deletion, under a claim that is out. Rejects a drain
+            // that ends there, with what the others said left waiting, and a warning that capture is incomplete.
+            it("has the drain of its session go on behind the end of that deletion, and no further for one that is gone", async () => {
+                const { hook, daemon, failing, note, sent, told } = laterProcess();
+                /** Ends a turn of the session, and runs `first` and then cuts off the claim that is out. */
+                const cutOff = async (id: string, first = async () => {}) => {
+                    const claim = Promise.withResolvers<void>();
+                    daemon.claimed = claim.promise;
+                    const properties = { sessionID: id, info: { id } };
+                    await hook.event({ event: { type: "session.idle", properties } });
+                    await first();
+                    daemon.claimed = Promise.resolve();
+                    claim.reject(Object.assign(new Error("closed"), { code: "session_closed" }));
+                    await hook.memoryCaptureDrain.settle();
+                    return sent().filter((call) => call.includes("capture.next"));
+                };
+                await note(BACK);
+                failing.set(BACK, off());
+                const claim = `memory.capture.next ${BACK} without ${BACK}`;
+                expect(await cutOff(BACK)).toEqual([claim, claim]);
+                const properties = { info: { id: "ses-gone" } };
+                const deleted = () =>
+                    hook.event({ event: { type: "session.deleted", properties } }) as Promise<void>;
+                expect(await cutOff("ses-gone", deleted)).toEqual([
+                    `memory.capture.next ses-gone without ${BACK}`,
+                ]);
+                expect(told().filter((text) => text !== HELD)).toEqual([]);
             });
 
             // A mode stops no read of root's. Rejects one unreadable file that stops each project's memory.
@@ -16005,15 +16099,19 @@ describe("rust-mode guidance fetch", () => {
                 expect(sent()).toEqual([`eidnara_note ${BACK}`, `memory.capture ${BACK}`]);
             });
 
-            // A mode stops no read of root's. Rejects a note that cannot be read for a look taken for one that is gone.
+            // A mode stops no read of root's. Rejects a note that cannot be read for a look taken for one that is gone, and a claim
+            // of this instance, or of another one of the process, that could hand out what the session has said.
             it.if(process.getuid?.() !== 0)(
                 "holds a session on while its note cannot be read, and sends the deletion once it can",
                 async () => {
-                    const { failing, note, prompts, writes, sent } = laterProcess();
+                    const session = laterProcess();
+                    const { failing, note, prompts, writes, sent } = session;
+                    const beside = laterProcess({ home: session.home });
                     await note(BACK);
                     failing.set(BACK, off());
                     await prompts(BACK);
                     failing.clear();
+                    expect(sent()).toEqual([`session.delete ${BACK}`]);
                     const notes = join(getEidnaraStorageDir(), "deletions");
                     const [name = ""] = readdirSync(notes);
                     for (const [path, mode] of [
@@ -16025,11 +16123,16 @@ describe("rust-mode guidance fetch", () => {
                         try {
                             await prompts(BACK);
                             expect(await writes(BACK)).toContain("Eidnara holds nothing");
+                            await session.turnEnds(BACK);
+                            expect(sent()).toEqual([`memory.capture.next ${BACK} without ${BACK}`]);
+                            await beside.turnEnds("ses-next");
+                            expect(beside.sent().at(-1)).toBe(
+                                `memory.capture.next ses-next without ${BACK}`,
+                            );
                         } finally {
                             chmodSync(path, 0o700);
                         }
                     }
-                    expect(sent()).toEqual([`session.delete ${BACK}`]);
                     await prompts(BACK);
                     await Bun.sleep(0);
                     expect(sent()).toEqual([`session.delete ${BACK}`, `memory.capture ${BACK}`]);
