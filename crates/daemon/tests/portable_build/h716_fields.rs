@@ -1892,3 +1892,37 @@ fn h716_n_orders_from_the_records_own_stamps() {
     }
     gate.end();
 }
+/// The prototype's second rule, on real processes of this build: a hand-in whose fields are those that stand owes no
+/// truncation of the store's log, and the words still leave the data root with the hand-in that changes them or the
+/// `retire` that ends them. The word of a reference that stands is found, which shows that the scan sees.
+///
+/// Rejects a build that owes no truncation behind a changed field or behind a `retire` of a reference that was handed
+/// in again with equal fields, which would leave the earlier words in the log.
+#[test]
+fn the_words_of_a_reference_handed_in_again_with_equal_fields_leave_with_its_change_or_its_retire()
+{
+    if std::env::var_os("H716_HOST_BIN").is_some() {
+        return;
+    }
+    let world = World::new();
+    let root = world.root();
+    let mut gate = Gate::of_references(&root);
+    let places = |word: &str| super::data_files::scan(&root, word, &[]).len();
+    let (kept, ended, changed) = ("marlstone", "quillwort", "fenberry");
+    for (key, word) in [("k-kept", kept), ("k-ended", ended), ("k-changed", changed)] {
+        for order in [1, 2] {
+            let answer = told(&gate.refer(key, 1, order, &words(&[ALL, word])));
+            assert_eq!(answer, format!("written({key},1)"), "at order {order}");
+        }
+    }
+    assert!([kept, ended, changed].iter().all(|word| places(word) > 0));
+    assert_eq!(told(&gate.retire("k-ended", 1, 2)), "written(k-ended,1)");
+    let later = words(&[ALL, "brackenmoor"]);
+    assert_eq!(
+        told(&gate.refer("k-changed", 1, 3, &later)),
+        "written(k-changed,1)"
+    );
+    assert_eq!((places(ended), places(changed)), (0, 0));
+    assert!(places(kept) > 0 && places("brackenmoor") > 0);
+    gate.end();
+}

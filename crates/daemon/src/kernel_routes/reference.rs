@@ -322,7 +322,14 @@ pub(super) fn refer(
     };
     // The row that stood ends and has no successor: the Kernel refuses one behind a mark that another build recorded.
     if let Some(newest) = &newest {
-        row.end(envelope, newest, overwrote)?;
+        // Prototype of outside seat h716, not for landing: where the fields that stood are the fields handed in, the
+        // store's log holds no text of this key that the new row does not hold as well, so this hand-in owes no
+        // truncation of the log.
+        let same_text =
+            (newest.standing.as_ref()).is_some_and(|(_, fields)| *fields == refer.fields);
+        let mut unowed = false;
+        let owed = if same_text { &mut unowed } else { overwrote };
+        row.end(envelope, newest, owed)?;
     }
     envelope.insert_attributed_decision(spec, attribution)?;
     admit(envelope, &object_id, classes)?;
