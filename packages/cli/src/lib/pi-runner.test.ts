@@ -513,9 +513,9 @@ describe.if(platformOf() !== undefined)("whether a Pi is there", () => {
         release.version === NEWEST ? files() : [file("runtime", "node", "of another release")],
     );
     const directory = () => fetchedPiPath(data);
-    const layFetched = () => {
+    const layFetched = (nodePackage = NODE_PACKAGE) => {
         layNewest("eidnara/pi-runner", `#!${node}\n`);
-        lay(`eidnara/pi-runner/node_modules/${NODE_PACKAGE}/bin/node`, program(PINNED_NODE));
+        lay(`eidnara/pi-runner/node_modules/${nodePackage}/bin/node`, program(PINNED_NODE));
         lay("eidnara/pi-runner/package.json", "{}");
     };
     beforeEach(() => {
@@ -560,14 +560,13 @@ describe.if(platformOf() !== undefined)("whether a Pi is there", () => {
     });
 
     it("is offered one where a home came from another kind of machine, and what was fetched there stays until then", async () => {
-        layNewest("eidnara/pi-runner", `#!${node}\n`);
-        const foreign = `eidnara/pi-runner/node_modules/${OTHER_NODE_PACKAGE}/bin/node`;
-        const program = lay(foreign, "a program of the other machine");
-        lay("eidnara/pi-runner/package.json", "{}");
-        expect(fetchedPi(directory(), PI_OF_USER)).toBe("torn");
+        // Whole but for the package of Node.js, so a look that takes whichever one is there finds nothing amiss.
+        layFetched(OTHER_NODE_PACKAGE);
         steps.settle(data, PI_OF_USER);
         expect(steps.hasPi(data, PI_OF_USER)).toBeFalse();
-        expect(existsSync(program)).toBeTrue();
+        expect(existsSync(join(directory(), "node_modules", OTHER_NODE_PACKAGE))).toBeTrue();
+        layFetched();
+        expect(steps.hasPi(data, PI_OF_USER)).toBeTrue();
     });
 
     it("takes the daemon's own copy of the newest release where each file of it is whole", () => {

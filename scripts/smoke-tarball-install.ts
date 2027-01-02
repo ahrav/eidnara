@@ -528,16 +528,18 @@ function assertDaemon(
 export function readmeInstall(
     readme: string,
     packsDir: string,
+    payload = PAYLOAD_PACKAGE,
 ): { manifest: string; command: string } {
     const section = /^## Install\n([\s\S]*?)^## /m.exec(readme)?.[1] ?? "";
-    const only = (what: string, pattern: RegExp): string => {
-        const found = [...section.matchAll(pattern)].map((match) => match[1] ?? "");
+    const only = (what: string, pattern: RegExp, holds = ""): string => {
+        const found = [...section.matchAll(pattern)].map((match) => match[1] ?? "").filter((text) => text.includes(holds));
         const [first] = found;
         if (first === undefined || found.length > 1)
             throw new Error(`README's Install shows ${found.length} of: ${what}`);
         return first;
     };
-    const manifest = only("a package.json", /^```json\n([\s\S]*?)^```$/gm);
+    const own = `"${payload}": "file:T/${tarballName(payload)}"`;
+    const manifest = only(`a package.json with ${payload}`, /^```json\n([\s\S]*?)^```$/gm, own);
     const command = only("an install command", /^(.*\bnpm install\b.*)\nexport PATH=/gm);
     return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
 }
@@ -963,15 +965,10 @@ function main(): void {
                 `file:${path}`,
             ]),
         );
-        // README's install file names the payload package of every platform. Those of the others stand here without a payload.
-        const payloadDeps: Record<string, string | undefined> = { [PAYLOAD_PACKAGE]: fileDeps[PAYLOAD_PACKAGE] };
-        const otherPacks = join(tmpRoot, "other-packs");
-        mkdirSync(otherPacks);
-        for (const other of PLATFORMS.filter(({ target }) => target !== OWN_PLATFORM.target)) {
-            const pack = run(["npm", "pack", "--pack-destination", otherPacks, "--silent"], { cwd: join(rootDir, packageDir(other)) });
-            assert(pack.code === 0, `npm pack ${other.package}`, describe(pack));
-            payloadDeps[other.package] = `file:${join(otherPacks, tarballName(other.package))}`;
-        }
+        // As README's file has it: without an entry of its own a platform that no package names would not be installed, and
+        // a name of another platform would be asked of the registry.
+        const ownPayload = { [PAYLOAD_PACKAGE]: fileDeps[PAYLOAD_PACKAGE] };
+        const standIns = PAYLOAD_PACKAGES.filter((name) => name !== PAYLOAD_PACKAGE).map((name) => [name, fileDeps["@eidnara/shm-native"]]);
         // The Pi extension declares its host packages as optional peers because Pi provides them at load time; the smoke project stands in for Pi, so it installs the pinned versions the package develops against.
         const piPeers = readPiPeerVersions(rootDir);
         // The leaves are absent from `dependencies` so a parent that forgets to declare one fails here.
@@ -983,12 +980,13 @@ function main(): void {
                 ...Object.fromEntries(
                     PARENT_PACKAGES.map((name) => [name, fileDeps[name]]),
                 ),
+                ...(OWN_PLATFORM.named_by_packages ? {} : ownPayload),
                 ...piPeers,
             },
-            optionalDependencies: payloadDeps,
             overrides: {
                 "@eidnara/shm-native": fileDeps["@eidnara/shm-native"],
-                ...payloadDeps,
+                ...(OWN_PLATFORM.named_by_packages ? ownPayload : {}),
+                ...Object.fromEntries(standIns),
             },
         };
         writeFileSync(

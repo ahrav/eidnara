@@ -23,6 +23,7 @@ import {
     LAUNCHER_PATH,
     loadReleaseContext,
     MANIFEST_SCHEMA,
+    NOTICE_PATH,
     buildPayload,
     PAYLOAD_TARGET,
     type PayloadManifest,
@@ -114,6 +115,7 @@ async function fixtureRoot(dir: string): Promise<string> {
     });
     rmSync(join(dir, PAYLOAD_TARGET.dir, "payload"), { recursive: true, force: true });
     rmSync(join(dir, PAYLOAD_TARGET.dir, "payload-manifest.json"), { force: true });
+    cpSync(join(rootDir, NOTICE_PATH), join(dir, NOTICE_PATH));
     const lockPath = join(dir, "release/production-inputs.lock.json");
     const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
         inputs: Record<string, Record<string, unknown>>;
@@ -471,6 +473,7 @@ describe("build-host-payload", () => {
         for (const dir of ["release", "fixture-inputs", "target", PAYLOAD_TARGET.dir]) {
             cpSync(join(fixture, dir), join(shadow, dir), { recursive: true });
         }
+        cpSync(join(fixture, NOTICE_PATH), join(shadow, NOTICE_PATH));
         return { shadow, packageDir: join(shadow, PAYLOAD_TARGET.dir) };
     }
 
