@@ -1664,8 +1664,8 @@ async fn a_session_that_is_taken_back_leaves_no_text_no_lease_and_no_plan() {
     further
         .offer("m2", "user", "Use port 4322 for tests.")
         .await;
-    // No drain publishes the plan within the minute.
-    let until = now_ms() + 60_000;
+    // No drain publishes the plan within the longest wait that the queue keeps to.
+    let until = now_ms() + memory_store::memory_capture::MAX_CAPTURE_RETRY_WAIT_MS;
     sql(
         &store,
         &format!(

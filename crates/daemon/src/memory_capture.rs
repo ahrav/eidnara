@@ -2980,8 +2980,8 @@ impl HandlerCore {
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
-            let is_over = [Some(is_over), overtaken].into_iter().flatten();
-            let is_over = is_over.fold(false, |over, it| over || it.load(Ordering::Relaxed));
+            let is_over = ([Some(is_over), overtaken].iter().flatten())
+                .any(|is_over| is_over.load(Ordering::Relaxed));
             let is_taken = |beside: &OfferedBeside| !is_over && !keeps_out(beside.said_at_ms);
             let mut offered = (offered.filter(|(_, beside)| is_taken(beside))).peekable();
             if offered.peek().is_none() {
