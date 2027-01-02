@@ -1021,7 +1021,7 @@ pub(crate) fn keeper_keys(reader: &ProjectBinding) -> Vec<String> {
         .collect()
 }
 
-/// What a hand-in says that a message of the model's or a to-do list answers: the call of each result, by the id and the tool that the harness gives it (Section 7.21 of `docs/host-wire-protocol.md`). Read into the digests by which the store knows a call.
+/// What a hand-in says that a message of the model's or a to-do list answers: the call of each result, by the id and the tool that the harness gives it (Section 7.9 of `docs/host-wire-protocol.md`). Read into the digests by which the store knows a call.
 pub(crate) fn read_answered<'de, D: Deserializer<'de>>(
     member: D,
 ) -> Result<BTreeSet<String>, D::Error> {

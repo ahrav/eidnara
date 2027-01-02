@@ -18,7 +18,7 @@ export interface Answers {
     readonly sessions: readonly string[];
 }
 
-/** The call of one tool result, as the daemon stores the digest of one that a pass withheld (Section 7.21). */
+/** The call of one tool result, as the daemon stores the digest of one that a pass withheld (Section 7.9). */
 export interface AnsweredCall {
     readonly id: string;
     readonly tool: string;
