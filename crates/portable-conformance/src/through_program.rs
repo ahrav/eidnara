@@ -30,7 +30,7 @@ use crate::provider::{
     StoreState, Stored,
 };
 use crate::scripted::ScriptedProvider;
-use crate::through_client::{Echoes, Seen, Variation, advised, asked_pair, held, serve};
+use crate::through_client::{Echoes, Seen, Variation, advised, asked_pair, binds_of, held, serve};
 
 /// How long the program has to end once its input closes, and its output behind that.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
@@ -621,7 +621,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
     }
 
     fn binds(&mut self) -> Option<Vec<(BindRequest, BindBody)>> {
-        Some(std::mem::take(&mut *held(&self.binds)))
+        binds_of(&self.binds, &self.inner)
     }
 
     fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {

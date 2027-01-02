@@ -222,8 +222,6 @@ fn report(
         classes: HashMap::new(),
         further: None,
     };
-    // What a caller sent ahead of the run is no answer of the run.
-    let _ = run.provider.binds();
     let mut reports: Vec<CaseReport> = cases
         .iter()
         .enumerate()
@@ -306,7 +304,8 @@ struct Run<'p> {
     passed_by: BTreeSet<u32>,
     /// Whether a refusal listed the versions served, so that the build serves no other.
     versions_listed: bool,
-    /// Every handle that [`Run::hear`] has heard a gateway issue. A client can hand on another in its place.
+    /// Every handle that [`Run::hear`] has heard a gateway issue at a version of the Bind's offer. A client can hand on
+    /// another in its place.
     heard_handles: HashSet<String>,
     /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
     issued_handles: HashSet<String>,
@@ -615,6 +614,10 @@ impl Run<'_> {
     }
 
     fn request_id(&mut self) -> String {
+        if self.sent == 0 {
+            // What a caller sent ahead of the run, also where the first `open` let it go, is no answer of the run.
+            let _ = self.provider.binds();
+        }
         self.sent += 1;
         format!("{REQUEST_IDS}{}", self.sent)
     }

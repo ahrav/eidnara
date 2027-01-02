@@ -804,6 +804,18 @@ pub(crate) fn serve<P: Provider>(
     }
 }
 
+/// What [`Provider::binds`] tells of a form whose far ends hold the list `told`, and of the provider `inner` behind them. A
+/// call that has `inner` in hand ends first.
+pub(crate) fn binds_of<P: Provider>(
+    told: &Mutex<Vec<(BindRequest, BindBody)>>,
+    inner: &Mutex<P>,
+) -> Option<Vec<(BindRequest, BindBody)>> {
+    let behind = held(inner).binds();
+    let mut told = std::mem::take(&mut *held(told));
+    told.extend(behind.into_iter().flatten());
+    Some(told)
+}
+
 /// The answer line of one `call` of the wrapped provider; `None` once `seen` is retired, where the provider sees
 /// nothing of the line.
 fn forwarded<P: Provider>(
@@ -1227,7 +1239,7 @@ impl<P: Provider + Send + 'static, C: CaseClient + 'static> Provider for Through
     }
 
     fn binds(&mut self) -> Option<Vec<(BindRequest, BindBody)>> {
-        Some(std::mem::take(&mut *held(&self.binds)))
+        binds_of(&self.binds, &self.inner)
     }
 
     fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {

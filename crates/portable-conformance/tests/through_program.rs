@@ -540,7 +540,7 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
 /// Bind offers version 2 alone and for no other, and filters its gateway's output through the `sed` script `answers`.
 fn lowers(at_2: &str, answers: &str) -> Vec<OsString> {
     let program = format!(
-        r#"exec 3>&1; sed -u 's/"versions":\[1,2\]/"versions":[1]/' | {{ while IFS= read -r line; do
+        r#"exec 3>&1; held=; sed -u 's/"versions":\[1,2\]/"versions":[1]/' | {{ while IFS= read -r line; do
         case $line in *probe*) printf '%s\n' "$line" ;; *'"versions":[2]'*) {at_2} ;;
         *) printf '%s\n' "$line" ;; esac; done; [ -z "$held" ] || printf '%s\n' "$held"; }} | "$@" |
         sed -u '{answers}'"#
@@ -589,7 +589,13 @@ fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
     let rows: [(Scripted, &str, &str, &str, Option<&str>); 9] = [
         (both, HANDS_ON, "", "", Some("handle, of no byte")),
         (both, HANDS_ON, "", "program", Some("handle, of no byte")),
-        (both, &early, "", "", Some("answer does not decode")),
+        (
+            both,
+            &early,
+            "",
+            "",
+            Some("the program's answer does not decode"),
+        ),
         (both, &malformed, "", "", Some("it is MalformedRequest")),
         (
             both,
@@ -649,8 +655,10 @@ fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
     }
 }
 
-/// What the gateway told ahead of the run excuses no failure of the run, and neither does a gateway that issues one handle
-/// twice, which its program hands on under one name. Rejects a run that hears what a caller's own Bind was answered, and one
+/// What the gateway told ahead of the run excuses no failure of the run, also where a client stands around the program, and
+/// where the program lets a Bind from ahead of the run go at the run's first `open` alone. Neither does a gateway that issues
+/// one handle twice, which its program hands on under one name. Rejects a run that hears what a caller's own Bind was
+/// answered, one that drops it ahead of that `open`, a client's form that keeps what the provider behind it tells, and a run
 /// that holds a gateway's handle to those that the program handed on.
 #[test]
 fn a_gateway_s_answer_ahead_of_the_run_or_under_a_handle_issued_twice_excuses_no_failure() {
@@ -660,23 +668,38 @@ fn a_gateway_s_answer_ahead_of_the_run_or_under_a_handle_issued_twice_excuses_no
         ThroughProgram::new(inner, program, Vec::new(), scratch.clone())
     };
     let malformed = refuses(r#""refusal":"malformed_request""#);
-    let mut provider = of(lowers(&malformed, ""));
-    provider.open(None).expect("a store");
-    let request = json!({"request_id": "probe", "versions": [2], "workspace": "w", "principal": "p",
-        "host_session": "s", "sources": ["memory"], "operations": ["find"]});
-    let request = serde_json::from_value(request).expect("a Bind");
-    let extra = serde_json::Map::new();
-    let answer = provider.bind("g", &Sent { request, extra });
-    let listed = BindBody::Refused {
-        refusal: Refusal::UnsupportedVersion,
-        versions: Some(vec![1]),
-    };
-    assert_eq!(answer.expect("an answer").body, listed);
-    let report = run(&mut provider, &binds_of(&[&[1], &[2]]), HOST_REVISION);
-    let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
-        panic!("{report:?}");
-    };
-    assert!(reason.ends_with("it is MalformedRequest"), "{reason}");
+    let held = format!("{malformed}; held=$line");
+    for (at_2, answers, id, in_a_client) in [
+        (&malformed, "", "probe", false),
+        (&malformed, "", "probe", true),
+        (&held, "/unsupported/d", "held", false),
+    ] {
+        let mut provider = of(lowers(at_2, answers));
+        provider.open(None).expect("a store");
+        let request = json!({"request_id": id, "versions": [2], "workspace": "w", "principal": "p",
+            "host_session": "s", "sources": ["memory"], "operations": ["find"]});
+        let request = serde_json::from_value(request).expect("a Bind");
+        let extra = serde_json::Map::new();
+        let answer = provider.bind("g", &Sent { request, extra });
+        let listed = BindBody::Refused {
+            refusal: Refusal::UnsupportedVersion,
+            versions: Some(vec![1]),
+        };
+        let answer = answer.expect("an answer").body;
+        assert_eq!(answer == listed, id == "probe", "{answer:?}");
+        let cases = binds_of(&[&[1], &[2]]);
+        let report = if in_a_client {
+            let mut provider = ThroughClient::new(provider, Client::new);
+            run(&mut provider, &cases, HOST_REVISION)
+        } else {
+            run(&mut provider, &cases, HOST_REVISION)
+        };
+        assert_eq!(report.cases[0].result, CaseResult::Pass);
+        let CaseResult::Fail { reason, .. } = &report.cases[1].result else {
+            panic!("{id} {in_a_client}: {report:?}");
+        };
+        assert!(reason.ends_with("it is MalformedRequest"), "{reason}");
+    }
 
     // The second needs version 2 for its `end`.
     let mut cases = binds_of(&[&[1], &[1, 2]]);

@@ -106,7 +106,7 @@ pub trait Provider {
     /// What the gateways behind a client have answered to a Bind since the last call of this: each Bind as it reached a
     /// gateway that was not bound, with the answer under its request id. A client can send another offer than the suite's,
     /// and can answer or fail ahead of its gateway. So from a provider that tells these, the suite takes no answer of the
-    /// client's to a Bind for what the build serves. `None`, the default, where no client stands between. A provider that
+    /// client's to a Bind for the versions that the build serves. `None`, the default, where no client stands between. A provider that
     /// wraps another hands on its.
     fn binds(&mut self) -> Option<Vec<(BindRequest, BindBody)>> {
         None
