@@ -621,7 +621,7 @@
       "type": "object",
       "properties": {
         "connection_file": {
-          "description": "Path to the owner-only host connection file.",
+          "description": "Path to the connection file of the daemon to use. It is your own file or one of a daemon under a user of its own.",
           "type": "string",
           "pattern": "\\S"
         }

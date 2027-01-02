@@ -1533,8 +1533,9 @@ mod tests {
         assert_eq!(anchor_of(Path::new("/share/eidnara")), Path::new("/"));
     }
 
-    /// A relative path does not name what lies above it, so each walk refuses there what it takes by the whole path from
-    /// a user with a private group. A process has one working directory, so a child of this test walks.
+    /// A relative path does not name what lies above it, so each walk of the host refuses there what it takes by the whole
+    /// path from a user with a private group. A client walks the whole path in both cases. A process has one working
+    /// directory, so a child of this test walks.
     #[test]
     fn a_relative_walk_gets_no_exception_for_a_private_group() {
         if !is_the_child_of(
@@ -1555,10 +1556,11 @@ mod tests {
         );
 
         std::fs::set_permissions(&whole, std::fs::Permissions::from_mode(0o775)).expect("a mode");
-        assert_eq!(walks(&whole), [has_private_group(&whole); 3]);
+        let private = has_private_group(&whole);
+        assert_eq!(walks(&whole), [private; 3]);
         assert_eq!(
             walks(Path::new("share")),
-            [false; 3],
+            [private, false, false],
             "the same by a relative path"
         );
     }

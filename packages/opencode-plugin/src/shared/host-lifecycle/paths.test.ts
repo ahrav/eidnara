@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+    chmodSync,
     lstatSync,
     mkdirSync,
     mkdtempSync,
@@ -423,6 +424,31 @@ describe("a data root with a link on the way to it", () => {
             const linkedFile = path.join(path.dirname(file), "alias.json");
             symlinkSync(file, linkedFile);
             expect(lstatConnectionPublication(linkedFile)).toBeNull();
+        });
+    });
+
+    test("publication metadata is read at the door of a daemon under another user", () => {
+        inEmptyDirectory((at) => {
+            const door = path.join(at, "eidnara", "run");
+            const file = path.join(door, "connection.json");
+            mkdirSync(door, { recursive: true });
+            writeFileSync(file, "fixture");
+            const other = (process.geteuid?.() ?? 0) + 1;
+            // The directory `named` belongs to the other user and has `mode`.
+            const size = (named: string, mode: number) =>
+                lstatConnectionPublication(file, (name) => {
+                    const stat = lstatSync(name);
+                    return name === named
+                        ? { isDirectory: () => stat.isDirectory(), uid: other, gid: other, mode }
+                        : stat;
+                })?.size;
+            expect(size(door, 0o40755)).toBe(7);
+            expect(size(door, 0o40775)).toBeUndefined();
+            expect(size(door, 0o40757)).toBeUndefined();
+            expect(size(path.dirname(door), 0o40755)).toBeUndefined();
+            // Anybody can have made the door where others can make a name.
+            chmodSync(path.dirname(door), 0o777);
+            expect(size(door, 0o40755)).toBeUndefined();
         });
     });
 

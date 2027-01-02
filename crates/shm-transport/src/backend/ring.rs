@@ -640,8 +640,18 @@ impl Ring {
     /// Maps an existing pool from its three descriptors (mapping, data doorbell, capacity
     /// doorbell). The mapping's magic, layout, and geometry must match `grant` exactly, and
     /// the doorbells must be connected stream sockets. A handle attached after publication
-    /// began may consume but never produce.
+    /// began may consume but never produce. The pool is one that this process's own user made.
     pub fn attach(descriptors: [OwnedFd; 3], grant: PoolGrant) -> Result<Self, RingError> {
+        Self::attach_of(descriptors, grant, sys::geteuid())
+    }
+
+    /// [`Self::attach`] for a pool that the user `owner` made. The caller has that user from the kernel, as the one
+    /// behind the socket that the descriptors came over.
+    pub fn attach_of(
+        descriptors: [OwnedFd; 3],
+        grant: PoolGrant,
+        owner: u32,
+    ) -> Result<Self, RingError> {
         // Descriptors received over `SCM_RIGHTS` without `MSG_CMSG_CLOEXEC` arrive inheritable;
         // a child this process later execs would hold the mapping and the peer's doorbell ends
         // open and hide this side's exit from the peer.
@@ -650,7 +660,7 @@ impl Ring {
         }
         let [mapping_fd, data_ready, capacity_ready] = descriptors;
         let layout = grant.checked_layout()?;
-        let mapping = Mapping::attach(mapping_fd, layout.total).map_err(RingError::from)?;
+        let mapping = Mapping::attach(mapping_fd, layout.total, owner).map_err(RingError::from)?;
         let data_local = doorbell_from_fd(data_ready)?;
         let capacity_local = doorbell_from_fd(capacity_ready)?;
         let retained = Arc::new(Retained::new(

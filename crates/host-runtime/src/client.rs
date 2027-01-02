@@ -32,7 +32,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
     auth::{AuthError, OwnHello, authenticate_client_as},
-    connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
+    connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_with_host},
     control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
     ring_transport::{SendFailure, TrySend},
@@ -431,11 +431,11 @@ impl Client {
             .await
             .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
             .expect("discovery semaphore is never closed");
-        let info = timeout_at(
+        let (info, host) = timeout_at(
             deadline,
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                read_for_client(path)
+                read_with_host(&path)
             }),
         )
         .await
@@ -456,12 +456,14 @@ impl Client {
                 "the discovered publication was not accepted",
             ));
         }
-        Self::connect_info(info, deadline, own).await
+        Self::connect_info(info, host, deadline, own).await
     }
 
-    /// `own` stands until the connection does, so the host finds it behind the proof.
+    /// Dials the host that `info` names, which runs as the user `host`. `own` stands until the connection does, so the
+    /// host finds it behind the proof.
     async fn connect_info(
         info: ConnectionInfo,
+        host: u32,
         deadline: Instant,
         own: Option<OwnHello>,
     ) -> Result<Self, ClientError> {
@@ -469,6 +471,14 @@ impl Client {
             .await
             .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
             .map_err(|_| ClientError::new("dial_failed", "daemon dial failed"))?;
+        // A host without a key proves nothing, so the kernel names the user who serves the socket.
+        let serves = |peer: tokio::net::unix::UCred| peer.uid() == host;
+        if info.key == crate::person::NO_KEY && !stream.peer_cred().is_ok_and(serves) {
+            return Err(ClientError::new(
+                "authentication_failed",
+                "the daemon's socket is served by another user than the one whose connection file names it",
+            ));
+        }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(ClientError::new(
@@ -508,6 +518,7 @@ impl Client {
         } = start_ring_bridge(
             descriptor,
             descriptors,
+            host,
             cancel.clone(),
             Arc::clone(&read_budget),
             deadline,
@@ -2661,6 +2672,7 @@ fn attempt_pending_writes(
 async fn start_ring_bridge(
     descriptor: serde_json::Value,
     descriptors: [OwnedFd; crate::setup_socket::RING_DESCRIPTOR_COUNT],
+    host: u32,
     cancel: CancellationToken,
     read_budget: Arc<ByteCounter>,
     ready_deadline: Instant,
@@ -2683,9 +2695,10 @@ async fn start_ring_bridge(
     let thread = std::thread::Builder::new()
         .name("host-ring-client".to_owned())
         .spawn(move || {
-            let endpoint = crate::ring_transport::RingClientEndpoint::attach_with_descriptors(
+            let endpoint = crate::ring_transport::RingClientEndpoint::attach_of(
                 &descriptor,
                 descriptors,
+                host,
             );
             let Ok(endpoint) = endpoint else {
                 let _ = ready_tx.send(Err(()));
@@ -8194,6 +8207,39 @@ mod tests {
         assert_eq!(SendOutcome::Terminal.as_str(), "terminal");
     }
 
+    /// Everyone knows the key of a host without one, so the kernel has to name the user who serves the socket.
+    #[tokio::test]
+    async fn a_socket_that_another_user_serves_for_a_host_without_a_key_hears_nothing() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("setup.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).expect("bind");
+        let own = crate::instance::owner_uid();
+        let info = |key| ConnectionInfo {
+            setup_socket: socket.to_str().unwrap().to_owned(),
+            key,
+            daemon_id: [1; DAEMON_ID_LEN],
+            pid: 1,
+            daemon_ver: "eidnara-host/test".to_owned(),
+            wire_digest: None,
+        };
+        // A key proves itself, and the right user of a host without one is asked for a proof as well.
+        for (key, host, hears) in [(0, own + 1, false), (0, own, true), (7, own + 1, true)] {
+            let deadline = Instant::now() + CLIENT_HANDSHAKE_TIMEOUT;
+            let dial = Client::connect_info(info(vec![key; 32]), host, deadline, None);
+            let hear = async {
+                let (mut stream, _) = listener.accept().await.expect("a dial");
+                let mut heard = [0; 1];
+                tokio::io::AsyncReadExt::read(&mut stream, &mut heard).await
+            };
+            let (refused, heard) = tokio::join!(dial, hear);
+            assert_eq!(
+                refused.err().map(|error| error.code),
+                Some("authentication_failed")
+            );
+            assert_eq!(heard.expect("read") == 1, hears, "key {key}, user {host}");
+        }
+    }
+
     #[tokio::test]
     async fn ring_bridge_drains_inbound_and_queued_writes() {
         let rings = shm_transport::backend::ring::DuplexRing::create(
@@ -8211,6 +8257,7 @@ mod tests {
         } = start_ring_bridge(
             descriptor,
             descriptors,
+            crate::instance::owner_uid(),
             CancellationToken::new(),
             Arc::new(ByteCounter::new(CLIENT_INBOUND_FRAME_BYTES)),
             Instant::now() + CLIENT_HANDSHAKE_TIMEOUT,
@@ -8295,6 +8342,7 @@ mod tests {
         } = start_ring_bridge(
             descriptor,
             descriptors,
+            crate::instance::owner_uid(),
             CancellationToken::new(),
             Arc::new(ByteCounter::new(CLIENT_INBOUND_FRAME_BYTES)),
             Instant::now() + CLIENT_HANDSHAKE_TIMEOUT,
@@ -8332,6 +8380,7 @@ mod tests {
         } = start_ring_bridge(
             descriptor,
             descriptors,
+            crate::instance::owner_uid(),
             cancel,
             Arc::new(ByteCounter::new(CLIENT_INBOUND_FRAME_BYTES)),
             Instant::now() + CLIENT_HANDSHAKE_TIMEOUT,

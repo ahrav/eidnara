@@ -10,11 +10,11 @@ import {
     spyOn,
     test,
 } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { RING_FULL_MESSAGE } from "@eidnara/shm-native";
+import { NativeChannel, RING_FULL_MESSAGE } from "@eidnara/shm-native";
 import { WIRE_DIGEST } from "../host-lifecycle/compatibility";
 import {
     DAEMON_ID,
@@ -113,6 +113,26 @@ async function connected(
 }
 
 describe("HostClient", () => {
+    test("the dial names the user of a daemon whose connection file holds no key", async () => {
+        const connectionFile = await writeConnectionFile(path.join(tmpDir, "conn-user.json"));
+        const keyed = JSON.parse(await readFile(connectionFile, "utf8"));
+        const dialed: (number | undefined)[] = [];
+        const dial = spyOn(NativeChannel, "connectSetup").mockImplementation(async (setup) => {
+            dialed.push(setup.hostUid);
+            throw new Error("no daemon");
+        });
+        try {
+            for (const key of [keyed.key, Array.from({ length: 32 }, () => 0)]) {
+                await writeFile(connectionFile, JSON.stringify({ ...keyed, key }));
+                const connect = HostClient.connect({ connectionFile, identity: IDENTITY });
+                await expect(connect).rejects.toThrow("no daemon");
+            }
+        } finally {
+            dial.mockRestore();
+        }
+        expect(dialed).toEqual([undefined, process.geteuid?.()]);
+    });
+
     test("a route handle carries the credential differences of its answer and no word it cannot read", async () => {
         const { client, daemon } = await connected();
         const open = async (member: Record<string, unknown>, channel: number) => {

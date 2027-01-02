@@ -3490,6 +3490,15 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+  - **A client of a daemon without a key goes by the user of its connection file (#1324).** Such a daemon runs as
+    another user than the one whom it serves, and publishes 32 zero bytes where the key stands. Everyone knows them, so
+    they prove no daemon. None of this repository is one yet. The client dials on only where the kernel names that user
+    behind the socket, and it attaches the shared memory of that user alone. The directory of the file has to lie where
+    only root or the reader can put a name, since in a directory like `/tmp` anybody can have made it. Which account the
+    configuration means is for the person who writes it: nothing tells a client that the user is the intended one. With
+    a key all is as it was, and the memory has to be of the client's own user. Evidence:
+    `crates/host-runtime/src/client.rs#a_socket_that_another_user_serves_for_a_host_without_a_key_hears_nothing` and
+    `crates/host-runtime/src/connection_file.rs#a_door_is_taken_by_every_rule_and_by_none_less`.
 
 ### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
 

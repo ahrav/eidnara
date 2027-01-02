@@ -50,6 +50,8 @@ pub struct NativeTestPair {
 #[napi(object)]
 pub struct NativeSetupOptions {
     pub setup_socket: String,
+    /// The user of a host without a key, whom the kernel has to name behind the socket.
+    pub host_uid: Option<u32>,
     pub key: Buffer,
     pub daemon_id: Buffer,
     pub daemon_ver: String,
@@ -324,9 +326,13 @@ fn clone_descriptors(fds: [i32; 3]) -> Result<[OwnedFd; 3]> {
         .map_err(|_| error("shared-memory attachment failed"))
 }
 
-fn attach_ring(descriptors: [OwnedFd; 3], grant: PoolGrant) -> Result<Ring> {
-    let ring =
-        Ring::attach(descriptors, grant).map_err(|_| error("shared-memory attachment failed"))?;
+/// Attaches a pool that the user `host` made, and without one a pool of this process's own user.
+fn attach_ring(descriptors: [OwnedFd; 3], grant: PoolGrant, host: Option<u32>) -> Result<Ring> {
+    let ring = match host {
+        Some(host) => Ring::attach_of(descriptors, grant, host),
+        None => Ring::attach(descriptors, grant),
+    };
+    let ring = ring.map_err(|_| error("shared-memory attachment failed"))?;
     // Setup attaches only fresh pools: traffic already in flight means the pool was not created
     // for this attachment.
     if !ring.is_fresh() {
@@ -830,8 +836,8 @@ pub fn attach(env: &Env, descriptor: Unknown<'_>) -> Result<u32> {
             host_to_peer_grant.encode().to_vec(),
             peer_to_host_grant.encode().to_vec(),
         )?;
-        let from_host = attach_ring(host_to_peer, host_to_peer_grant)?;
-        let to_host = attach_ring(peer_to_host, peer_to_host_grant)?;
+        let from_host = attach_ring(host_to_peer, host_to_peer_grant, None)?;
+        let to_host = attach_ring(peer_to_host, peer_to_host_grant, None)?;
         REGISTRY.with(|registry| {
             let mut registry = registry
                 .try_borrow_mut()
@@ -871,6 +877,7 @@ fn setup_error(failure: std::io::Error) -> Error {
 
 pub struct BeginSetupTask {
     setup_socket: String,
+    host_uid: Option<u32>,
     key: Vec<u8>,
     daemon_id: Vec<u8>,
     daemon_ver: String,
@@ -884,6 +891,7 @@ impl Task for BeginSetupTask {
     fn compute(&mut self) -> Result<Self::Output> {
         setup::begin_connect(
             std::path::Path::new(&self.setup_socket),
+            self.host_uid,
             &self.key,
             &self.daemon_id,
             &self.daemon_ver,
@@ -911,10 +919,12 @@ impl Task for BeginSetupTask {
         let from_host = attach_ring(
             [host_mapping, host_data, host_capacity],
             pending.host_to_peer_grant,
+            pending.host,
         )?;
         let to_host = attach_ring(
             [peer_mapping, peer_data, peer_capacity],
             pending.peer_to_host_grant,
+            pending.host,
         )?;
         REGISTRY.with(|registry| {
             let mut registry = registry
@@ -999,6 +1009,7 @@ impl Task for FinishSetupTask {
 pub fn connect_setup(options: NativeSetupOptions) -> AsyncTask<BeginSetupTask> {
     AsyncTask::new(BeginSetupTask {
         setup_socket: options.setup_socket,
+        host_uid: options.host_uid,
         key: options.key.to_vec(),
         daemon_id: options.daemon_id.to_vec(),
         daemon_ver: options.daemon_ver,

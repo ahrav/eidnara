@@ -93,6 +93,12 @@ A client MUST:
 6. reject a relative `setup_socket`, since the host resolves it from its own data directory and a relative path names a different socket for a client with another working directory;
 7. reject replacement and insecure ownership or permissions.
 
+**A host without a key.** A host can run under another user than the person whom it serves. It has no key then: `key` in its connection files is 32 zero bytes, which prove nothing and grant nothing, and it goes by the user whom the kernel names for each of its callers. For the clients of another user it publishes a connection file in a directory of its own, its *door*: that user alone can change the directory, and everyone can read it. No host of this repository is one yet, so the rules of Section 4.2 for a host hold for each, with a fresh key at every start. What a client owes such a host stands here.
+
+A client that finds the directory of a connection file in the hands of another user than its own reads a door. It MUST refuse the file unless neither group nor other can write the file, its directory or the one above, sticky or not, the file belongs to the directory's user, that user is not the overflow id 65534, each directory above meets the rule of Section 4.2, and `key` is 32 zero bytes. The owner-only demands of steps 4 and 7 stand for every other connection file.
+
+Zeros prove no host. So a client that reads them, at a door or in a file of its own user, MUST ask the kernel for the user who serves the setup socket, and MUST send nothing and take nothing there where that is not the user of the file. It attaches the shared memory of that user alone. This shows that the host runs as the file's user, and not that the user is the one that whoever configured the client had in mind.
+
 `wire_digest` is the host's wire word (Section 1). No proof covers it, and authentication needs nothing of it: a client MUST NOT reject the file because the member is absent or is not 64 lowercase hexadecimal digits, and reads such a host, as it reads one with another word than its own, as another build's. A command that judges the host's wire without an authenticated connection, or ahead of one, takes the word from this file and answers a failure where it is not the command's own. Every other peer takes the word from `host.status` on its authenticated connection before it opens a route there. An absent or malformed file digest alone does not make the credential publication corrupt.
 
 The validated descriptor snapshot is the sole source of credentials and setup-socket authority. A client MUST NOT validate by pathname and then reopen that pathname for the key, daemon ID, or setup socket.
@@ -5515,7 +5521,7 @@ Every scenario has one required outcome. These are review vectors; executable fi
 | AE13 | Host shutdown | Stop admission, fenced unlink, bounded drain/cancel, route-gone once, drop handler, unlock |
 | V1 | Valid JSON file padded with whitespace to exactly 65,536 bytes | Pass size/JSON validation and attempt setup-socket connection |
 | V2 | File 65,537 bytes | Reject before JSON parsing or key logging |
-| V3 | Connection file mode `0644` | Reject as insecure; do not connect |
+| V3 | Connection file mode `0644`, outside a door | Reject as insecure; do not connect |
 | V4 | Empty or relative setup-socket path | Reject before connect |
 | V5 | Symlinked connection file or unsafe ancestor | Reject before opening the setup socket; do not follow the link |
 | V6 | Link target swapped during read | Fail closed; do not combine snapshots |

@@ -84,6 +84,8 @@ enum ServerMessage {
 
 pub struct PendingSetup {
     stream: UnixStream,
+    /// As [`begin_connect`] got it.
+    pub host: Option<u32>,
     descriptors: Option<[OwnedFd; SETUP_DESCRIPTOR_COUNT]>,
     pub host_to_peer_grant: PoolGrant,
     pub peer_to_host_grant: PoolGrant,
@@ -91,8 +93,11 @@ pub struct PendingSetup {
     deadline: Instant,
 }
 
+/// `host` is the user of a host without a key, whose handshake proves nothing: the kernel has to name that user as the
+/// one who serves the socket. Any other host is one of this process's own user.
 pub fn begin_connect(
     path: &Path,
+    host: Option<u32>,
     key: &[u8],
     expected_daemon_id: &[u8],
     expected_daemon_ver: &str,
@@ -103,6 +108,11 @@ pub fn begin_connect(
     }
     let deadline = Instant::now().checked_add(timeout).ok_or_else(timed_out)?;
     let mut stream = connect_until(path, deadline)?;
+    if let Some(host) = host
+        && sockopt::socket_peercred(&stream)?.uid.as_raw() != host
+    {
+        return Err(identity_mismatch());
+    }
     authenticate(
         &mut stream,
         key,
@@ -123,6 +133,7 @@ pub fn begin_connect(
     }
     Ok(PendingSetup {
         stream,
+        host,
         descriptors: Some(descriptors),
         host_to_peer_grant,
         peer_to_host_grant,
@@ -612,8 +623,13 @@ fn timed_out() -> io::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLIENT_AUTH_DOMAIN, GrantMessage, SERVER_PROOF_DOMAIN, proof};
+    use super::{
+        CLIENT_AUTH_DOMAIN, GrantMessage, SERVER_PROOF_DOMAIN, begin_connect, is_identity_mismatch,
+        proof,
+    };
     use shm_transport::setup_auth::vectors;
+    use std::io::Read as _;
+    use std::time::Duration;
 
     #[test]
     fn grant_message_accepts_tagged_setup_envelope() {
@@ -632,6 +648,27 @@ mod tests {
             activation_token, ..
         } = message;
         assert_eq!(activation_token, "token");
+    }
+
+    /// The kernel names the user who serves the socket, and a host that is not the named one hears nothing.
+    #[test]
+    fn a_socket_that_another_user_serves_hears_nothing() {
+        let directory = std::env::temp_dir().join(format!("shm-setup-{}", std::process::id()));
+        std::fs::create_dir(&directory).expect("a directory");
+        let socket = directory.join("setup.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bind");
+        // SAFETY: geteuid takes no arguments and cannot fail.
+        let own = unsafe { libc::geteuid() };
+        for (host, hears) in [(Some(own + 1), false), (Some(own), true), (None, true)] {
+            let budget = Duration::from_millis(200);
+            let refused = begin_connect(&socket, host, &[0; 32], &[1; 16], "v", budget);
+            let refused = refused.err().expect("nobody answers");
+            assert_eq!(is_identity_mismatch(&refused), !hears, "{host:?}");
+            let (mut dialed, _) = listener.accept().expect("the dial");
+            let heard = dialed.read(&mut [0; 1]).expect("read");
+            assert_eq!(heard == 1, hears, "{host:?}");
+        }
+        std::fs::remove_dir_all(&directory).expect("clean up");
     }
 
     #[test]

@@ -937,7 +937,8 @@ fn data_doorbells(rings: &DuplexRing) -> Option<[UnixStream; 2]> {
 }
 
 /// A lease the peer keeps from the host-to-peer pool holds that pool's doorbell end open, so both
-/// directions must read end-of-file before the backing counts as released.
+/// directions must read end-of-file before the backing counts as released. A peer that is none of this
+/// repository's clients can close its doorbells and keep the mapping, and then it counts too early.
 fn peer_released(doorbells: &[UnixStream; 2]) -> bool {
     doorbells.iter().all(doorbell_at_eof)
 }
@@ -1903,10 +1904,19 @@ pub struct RingClientEndpoint {
 }
 
 impl RingClientEndpoint {
-    /// Attaches a descriptor and its setup-socket file descriptors.
+    /// Attaches a descriptor and its setup-socket file descriptors, from a host of this process's own user.
     pub fn attach_with_descriptors(
         descriptor: &serde_json::Value,
         descriptors: [OwnedFd; RING_DESCRIPTOR_COUNT],
+    ) -> Result<Self, RingClientError> {
+        Self::attach_of(descriptor, descriptors, crate::instance::owner_uid())
+    }
+
+    /// [`Self::attach_with_descriptors`] from a host that runs as the user `owner`.
+    pub(crate) fn attach_of(
+        descriptor: &serde_json::Value,
+        descriptors: [OwnedFd; RING_DESCRIPTOR_COUNT],
+        owner: u32,
     ) -> Result<Self, RingClientError> {
         let descriptor: WireDescriptor =
             serde_json::from_value(descriptor.clone()).map_err(|_| RingClientError)?;
@@ -1931,10 +1941,12 @@ impl RingClientEndpoint {
         {
             return Err(RingClientError);
         }
-        let from_host = Ring::attach([from_mapping, from_data, from_capacity], from_host_grant)
-            .map_err(|_| RingClientError)?;
-        let to_host = Ring::attach([to_mapping, to_data, to_capacity], to_host_grant)
-            .map_err(|_| RingClientError)?;
+        let from_host = [from_mapping, from_data, from_capacity];
+        let from_host =
+            Ring::attach_of(from_host, from_host_grant, owner).map_err(|_| RingClientError)?;
+        let to_host = [to_mapping, to_data, to_capacity];
+        let to_host =
+            Ring::attach_of(to_host, to_host_grant, owner).map_err(|_| RingClientError)?;
         // Setup attaches only fresh pools: a pool with traffic already in flight was not created
         // for this activation.
         if !from_host.is_fresh() || !to_host.is_fresh() {

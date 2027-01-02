@@ -25,7 +25,7 @@ mod access_list;
 mod ancestry;
 #[cfg(unix)]
 pub use access_list::may_carry_access_list;
-pub use ancestry::{MANAGED_DIR_NAMES, is_held_strictly, others_cannot_rename};
+pub use ancestry::{MANAGED_DIR_NAMES, OVERFLOW_ID, is_held_strictly, others_cannot_rename};
 
 const EPOCH_WIDTH: usize = 20;
 /// The random characters at the end of a temporary lease file's name.
