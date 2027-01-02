@@ -38,6 +38,12 @@
     {"write": {"gateway": "k", "source": "host_references", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 7, "order": 1, "fields": ["anchor"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "l", "query": "anchor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-3", "revision": 7}]}}},
     {"write": {"gateway": "l", "source": "host_references", "write_id": "a-twelfth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-3", "revision": 7}}, "order": 1}}, "expect": "written_reference"}},
-    {"find": {"gateway": "k", "query": "anchor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}}
+    {"find": {"gateway": "k", "query": "anchor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "twin", "deadline_ms": 5000, "form": {"refer": {"key": "berth-board", "revision": 7, "order": 41, "fields": ["cobalt"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "twin", "deadline_ms": 5000, "form": {"refer": {"key": "berth-board", "revision": 7, "order": 1, "fields": ["saffron"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "g", "query": "cobalt", "sources": ["host_references"], "limit": 1, "deadline_ms": 1000, "expect": {"references": [{"key": "berth-board", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"find": {"gateway": "h", "query": "cobalt", "sources": ["host_references"], "limit": 1, "deadline_ms": 1000, "expect": {"references": [], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"find": {"gateway": "g", "query": "saffron", "sources": ["host_references"], "limit": 1, "deadline_ms": 1000, "expect": {"references": [], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"find": {"gateway": "h", "query": "saffron", "sources": ["host_references"], "limit": 1, "deadline_ms": 1000, "expect": {"references": [{"key": "berth-board", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}}
   ]
 }
