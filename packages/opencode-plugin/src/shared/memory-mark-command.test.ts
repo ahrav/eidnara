@@ -1869,15 +1869,20 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
 
     // Rejects an answer that commits nothing: the first send would still land, behind the way back too, and reject the memory again.
     test.each([
-        "ahead of it",
-        "while it is judged",
-        "behind it",
-    ])("the line given again settles its first send, lost %s, also where another session has made the mark", async (lost) => {
+        ["first send", "ahead of it"],
+        ["first send", "while it is judged"],
+        ["first send", "behind it"],
+        ["repeat", "ahead of it"],
+        ["repeat", "while it is judged"],
+        ["repeat", "behind it"],
+        ["repeat beside a recorded one", "while it is judged"],
+        ["repeat beside a recorded one", "behind it"],
+    ])("the line given again settles its %s, lost %s, also where another session has made the mark", async (send, lost) => {
         const h = harness();
         h.kernel.seedApproval("approval-1", PROJECT);
         const rule = h.kernel.objects.get("mem_labeled");
         if (rule) rule.approval_object_id = "approval-1";
-        const one = `ses-one, lost ${lost}`;
+        const one = `ses-one, ${send} lost ${lost}`;
         const give = (
             transport: FakeKernelTransport,
             session: string,
@@ -1910,6 +1915,28 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
             await told.promise;
             throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
         };
+        const isRepeat = send !== "first send";
+        if (isRepeat) {
+            // A repeat has an identity of its own, since the line has a receipt from before the mark was taken back.
+            await give(h.transport, one, "explicit_reject");
+            await give(h.transport, one, "mark_stale");
+        }
+        if (send === "repeat beside a recorded one") {
+            const answered = new FakeKernelTransport(h.kernel);
+            const answer = answered.call.bind(answered);
+            const recorded = Promise.withResolvers<void>();
+            answered.call = async (request) => {
+                const reply = await answer(request);
+                if ((request.body as { preview?: boolean }).preview) return reply;
+                recorded.resolve();
+                await told.promise;
+                return reply;
+            };
+            void give(answered, one, "explicit_reject");
+            await recorded.promise;
+            await give(h.transport, one, "mark_stale");
+        }
+        const before = h.kernel.receipts.size;
         const first = give(losing, one, "explicit_reject");
         const land = await sent.promise;
         const lose = async () => {
@@ -1925,16 +1952,16 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         });
         const meanwhile = lost === "while it is judged" ? lose : undefined;
         expect(await give(h.transport, "ses-two", "explicit_reject")).toMatchObject(
-            applied("active"),
+            applied(isRepeat ? "stale" : "active"),
         );
         expect(await give(h.transport, one, "explicit_reject", meanwhile)).toMatchObject(
             applied("rejected"),
         );
-        expect(h.kernel.receipts.size).toBe(2);
+        expect(h.kernel.receipts.size).toBe(before + 2);
         expect(await give(h.transport, one, "mark_stale")).toMatchObject(applied("rejected"));
         await land();
         expect(rule?.disposition).toBe("stale");
-        expect(h.kernel.receipts.size).toBe(3);
+        expect(h.kernel.receipts.size).toBe(before + 3);
         expect(await give(h.transport, one, "explicit_reject")).toMatchObject(applied("stale"));
         expect(rule?.disposition).toBe("rejected");
         if (lost === "behind it") await lose();
@@ -2240,53 +2267,22 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give(h)).toMatchObject({ kind: "applied", replayed: true });
     });
 
-    test("a verdict takes out the send that it answers, not that of a repeat given meanwhile", async () => {
+    // Rejects an identity of its own for each of two repeats at once, whose second would land as a commit beside the first.
+    test("two repeats given at once are one commit, and the second is told that the mark was recorded before", async () => {
         const h = harness();
         h.kernel.seedApproval("approval-1", PROJECT);
         const rule = h.kernel.objects.get("mem_labeled");
-        if (!rule) throw new Error("no rule");
-        rule.approval_object_id = "approval-1";
-        // With the line recorded once, each repeat is sent under an identity of its own.
+        if (rule) rule.approval_object_id = "approval-1";
+        // With the line recorded once, a repeat is sent under an identity of its own.
         await give(h);
         await run(h, args("explicit_reject", "mem_labeled", true));
-
-        // Both are judged ahead of either commit. The first lands without an answer, then the second gets its verdict.
-        const call = h.transport.call.bind(h.transport);
-        const bothJudged = Promise.withResolvers<void>();
-        let lostKey: string | undefined;
-        h.transport.call = async (request) => {
-            const { preview, intent } = request.body as {
-                preview?: boolean;
-                intent: { operation_key: string };
-            };
-            if (preview) return call(request);
-            lostKey ??= intent.operation_key;
-            if (intent.operation_key !== lostKey) {
-                bothJudged.resolve();
-                await first;
-                return call(request);
-            }
-            await bothJudged.promise;
-            await call(request);
-            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
-        };
-        const first = give(h);
-        const second = give(h);
-        expect(await first).toMatchObject({ kind: "refused", open: "sent" });
-        expect(await second).toMatchObject({
-            kind: "applied",
-            replayed: false,
-            result: { previous_disposition: "stale" },
-        });
-        h.transport.call = call;
-
-        const receipts = h.kernel.receipts.size;
-        expect(await give(h)).toMatchObject({
-            kind: "applied",
-            replayed: true,
-            result: { previous_disposition: "rejected", disposition: "stale" },
-        });
-        expect(h.kernel.receipts.size).toBe(receipts);
+        expect(h.kernel.receipts.size).toBe(2);
+        const result = { previous_disposition: "rejected", disposition: "stale" };
+        expect(await Promise.all([give(h), give(h)])).toMatchObject([
+            { kind: "applied", replayed: false, result },
+            { kind: "applied", replayed: true, result },
+        ]);
+        expect(h.kernel.receipts.size).toBe(3);
     });
 
     test("a retry cancelled ahead of its commit says that the earlier send can have been applied", async () => {
