@@ -37,3 +37,7 @@ may not see against a key never written), `spread.ts` (the same day three times 
 `oldasks.ts`, `oldhidden.ts`, `strcmp.ts`, `strcmp2.ts`, `e2refs.ts`, `erase1.ts` of the commit before.
 Last: `show.ts` (the list's `show` by id), `retired.ts` (three notes, 8,300 references, the list; then every reference
 retired, the list again) and `delmem.ts` (`workspace delete-memory` of a project at size).
+In a real OpenCode 1.19.6, with the e2e package's helpers for an isolated configuration and a scripted model: `oc.ts`
+(`opencode run --command eidnara-memory-mark -- list` before and behind 8,300 references), `oc2.ts` (one more command in
+that environment) and `oc3.ts` (`eidnara_memory` create of the same words and `eidnara_search` in an `opencode serve`
+session, before and behind the references). Request `OUTSIDE-attack-list-in-opencode`.
