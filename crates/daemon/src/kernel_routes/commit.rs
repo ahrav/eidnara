@@ -376,8 +376,9 @@ struct DecisionRequest {
     /// since the kernel takes no successor under another scope.
     #[serde(default)]
     principal_only: bool,
-    /// Whether the row is carried here from an export's file. It is then refused as an id that the store holds where the
-    /// project holds the memory under another id of it, or its text was erased in any project of this store.
+    /// Whether an `insert_decision` carries the row here from an export's file. It is then refused as an id that the store
+    /// holds where the project holds the memory under another id of it, or its text was erased in any project of this
+    /// store.
     #[serde(default)]
     carried: bool,
 }
@@ -1301,8 +1302,8 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
 }
 
 /// Refuses a row that is carried from a file where the store holds its memory in the bound project under any id, hidden or
-/// not, and where an erase took that memory's text in any project: a file is no way around a mark and no way back from an
-/// erase, under whatever project it was written. The refusal is the one of an id that the store holds.
+/// not, and where an erase took that row's text in any project: a file is no way back from an erase, under whatever project
+/// it was written. The refusal is the one of an id that the store holds.
 fn refuse_what_is_held(
     envelope: &Envelope<'_>,
     project: &ProjectBinding,
@@ -1311,8 +1312,10 @@ fn refuse_what_is_held(
     if !spec.carried {
         return Ok(());
     }
-    let (stem, mark) = portable_gateway::stem_of(&spec.object_id);
-    match envelope.holds_or_erased(project.scope(), stem, &format!("{stem}{mark}"))? {
+    let opens = portable_gateway::stem_of(&spec.object_id);
+    let is_one = |id: &str| portable_gateway::stem_of(id) == opens;
+    let prefix = format!("{}{}", opens.0, opens.1);
+    match envelope.holds_or_erased(project.scope(), opens.0, &prefix, is_one)? {
         true => Err(KernelError::Conflict),
         false => Ok(()),
     }
@@ -1427,10 +1430,7 @@ fn apply(
                                 (false, spec.source_revision)
                             }
                         }
-                        None => {
-                            refuse_what_is_held(envelope, &plan.project, spec)?;
-                            (false, spec.source_revision)
-                        }
+                        None => (false, spec.source_revision),
                     };
                 if successor_revision <= predecessor.object.source_revision {
                     *refused = Some(CommitFailure::RevisionNotAdvanced);
@@ -2110,9 +2110,11 @@ impl Operation {
     /// The per-operation checks that run before any transaction and before the
     /// look-up of a receipt: the row ids must lie outside the ids the daemon
     /// derives for rows of its own, so the answer to one of those ids does not
-    /// say whether a row holds it, and a disposition's reason must compose.
+    /// say whether a row holds it, a successor is no carried row, and a
+    /// disposition's reason must compose.
     fn validate(&mut self, reporter_taint: TaintClass) -> Result<(), InvalidReason> {
-        if self.names_verifier_ids() {
+        let is_carried = matches!(self, Self::SupersedeDecision { spec, .. } if spec.carried);
+        if self.names_verifier_ids() || is_carried {
             return Err(InvalidReason::InvalidInput);
         }
         self.compose_reason(reporter_taint)

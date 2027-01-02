@@ -46,9 +46,9 @@ const SUBJECT_TERM: &str =
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 pub const BOUND: usize = 8192;
-const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root\n";
+pub const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root\n";
 /// The second line where a memory was left out.
-const LEFT_OUT: &str = "eidnara-host workspace: the file lacks the memories that the line on standard output counts under left_out, by their reasons; a delete of this workspace's memory takes them with the rest\n";
+pub const LEFT_OUT: &str = "eidnara-host workspace: the file lacks the memories that the line on standard output counts under left_out, by their reasons; a delete of this workspace's memory takes them with the rest\n";
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob'`.

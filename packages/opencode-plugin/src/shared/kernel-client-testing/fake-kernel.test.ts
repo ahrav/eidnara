@@ -327,6 +327,12 @@ describe("FakeKernel admission classes", () => {
             { op: "refer_reference", key: "key", revision: 1, order: 1, fields: ["field"] },
             { op: "retire_reference", key: "key", revision: 1, order: 1 },
             { op: "no_such_operation" },
+            { op: "insert_decision", spec: { ...decisionSpec("mem_new"), carried: true } },
+            {
+                op: "supersede_decision",
+                replaced_object_id: "mem_old",
+                spec: { ...decisionSpec("mem_new"), carried: true },
+            },
         ]) {
             const kernel = new FakeKernel();
             const reply = kernel.reply(commitCall([operation]));

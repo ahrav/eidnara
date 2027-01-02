@@ -4785,7 +4785,7 @@ async fn a_head_id_past_a_keys_bound_is_read_under_its_key() {
 /// answers the head's text and provenance from that read, also from a truncated page that holds the head's row;
 /// another revision, and another key at the head's own number, answer `changed` with the current pair. A key that
 /// leads nowhere answers `missing` from one lookup of it and one of the key that a copy of its memory has in the workspace,
-/// and where that second one leads to a head, the head answers as if the key were its own. From one lookup `missing` is the
+/// and where that second one leads to a head, the key is answered as an earlier one of that head. From one lookup `missing` is the
 /// answer for a head the lookup reports as not live or at a revision outside the contract's range, which is never read, while a head at 0 or at the highest revision is
 /// read; a served head that is no memory the contract serves, among them one whose mark contradicts its `labeled`
 /// flag or whose mark or class is a word the gateway does not know, answers `missing` whatever revision the
@@ -4838,14 +4838,15 @@ async fn a_read_compares_only_after_the_head_is_read() {
     let missing = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
     assert_eq!(missing, word("missing"));
     assert_eq!(fixture.calls(), [lookup("k"), lookup(COPY_OF_K)]);
-    for (revision, expected) in [(3, content.clone()), (2, changed(COPY_OF_K, 3))] {
+    for revision in [3, 2] {
         fixture.script(vec![
             absent(),
             chain(0, chain_to("h-1", COPY_OF_K, 3, true)),
             head_rows(vec![head("h-1", 3)]),
         ]);
         let request = read_request(&handle, "k", revision, 1000);
-        assert_eq!(fixture.read(&request).await, expected, "at {revision}");
+        let led = changed(COPY_OF_K, 3);
+        assert_eq!(fixture.read(&request).await, led, "at {revision}");
         let calls = [lookup("k"), lookup(COPY_OF_K), read_head.clone()];
         assert_eq!(fixture.calls(), calls);
     }

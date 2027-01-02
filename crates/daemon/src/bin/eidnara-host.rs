@@ -1282,8 +1282,8 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 }
 
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
-/// one line on standard error, and a second where a memory was left out; the status is 0 where all are done. Every other
-/// end that it reaches takes its file back, has one line on standard error and the status 1, and nothing that standard
+/// one line on standard error, and a second where a memory was left out; the status is 0 where the file stands and that
+/// JSON line is printed, which counts what was left out too. Every other end that it reaches takes its file back, has one line on standard error and the status 1, and nothing that standard
 /// output holds counts then: a print that failed can leave a part of the line there. Where the file cannot be taken back
 /// the line says so. A run that is killed can leave its temporary file, the whole file at its place, or both.
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {

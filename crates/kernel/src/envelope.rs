@@ -718,9 +718,9 @@ impl Envelope<'_> {
         self.project_decisions(project, true)
     }
 
-    /// Whether the store holds a decision with the object id `object_id`, or with one that opens with `prefix`, which stands
-    /// under a scope with the exact `project` term, live or not and whoever reads it, or whose text an erase overwrote, in
-    /// whatever project: such a row is retired and has no text of its own.
+    /// Whether the store holds a decision whose object id is `object_id` or opens with `prefix`, for which `is_one` holds, and
+    /// which stands under a scope with the exact `project` term, live or not and whoever reads it, or holds the text that an
+    /// erase puts in the place of its own, in whatever project.
     ///
     /// # Errors
     ///
@@ -730,31 +730,29 @@ impl Envelope<'_> {
         project: &ProjectScope,
         object_id: &str,
         prefix: &str,
+        is_one: impl Fn(&str) -> bool,
     ) -> Result<bool, KernelError> {
         if !prefix.ends_with(|last: char| last.is_ascii()) {
             return Err(KernelError::InvalidInput);
         }
-        // Each side seeks the index of the object ids: the `+` keeps the scope's index from taking its place.
-        static SQL: LazyLock<String> = LazyLock::new(|| {
-            let taken = format!(
-                "(invalidated_commit_seq IS NOT NULL AND decision_payload=?5 OR +scope_id IN ({PROJECT_SCOPES_SQL}))"
-            );
-            format!(
-                "SELECT EXISTS(SELECT 1 FROM decisions WHERE object_id=?2 AND {taken})
-                     OR EXISTS(SELECT 1 FROM decisions WHERE object_id>=?3 AND object_id<?4 AND {taken})"
-            )
-        });
+        let mut statement = (self.tx.prepare_cached(
+            "SELECT d.object_id FROM decisions d
+             WHERE (d.object_id=?2 OR d.object_id>=?3 AND d.object_id<?4)
+               AND (d.decision_payload=?5 OR EXISTS(
+                 SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id
+                   AND t.dimension='project' AND t.operator='exact' AND t.exact_value=?1))",
+        ))
+        .map_err(map_sqlite)?;
         let bound = prefix_upper_bound(prefix);
-        let named = params![
-            project.digest(),
-            object_id,
-            prefix,
-            bound,
-            operator_marker()?
-        ];
-        self.tx
-            .query_row_cached(SQL.as_str(), named, |row| row.get(0))
-            .map_err(map_sqlite)
+        let marker = operator_marker()?;
+        let named = params![project.digest(), object_id, prefix, bound, marker];
+        let mut ids = statement.query(named).map_err(map_sqlite)?;
+        while let Some(row) = ids.next().map_err(map_sqlite)? {
+            if is_one(&row.get::<_, String>(0).map_err(map_sqlite)?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many

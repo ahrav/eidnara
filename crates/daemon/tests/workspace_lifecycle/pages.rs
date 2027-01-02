@@ -689,6 +689,7 @@ async fn a_workspace_of_three_pages_is_handed_over_whole() {
     let (status, stdout, stderr) = export_of(&roots.from, &NAMED, &roots.file);
     let told = r#"{"records":11700,"revisions":11701,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":1,"erased":0,"joined":0,"daemon_written":0},"files":2,"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")), "{stderr}");
+    assert_eq!(stderr, format!("{WRITTEN}{LEFT_OUT}"));
     set(&roots.from, "restore", &NAMED);
     // The corrected memory's two revisions and the 8,190 memories behind its first fill the first file.
     let one = |id: &String| line(id, 1, "", "live", "");

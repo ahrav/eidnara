@@ -35,7 +35,8 @@
 //! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
-//! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
+//! lookups and two reads, and behind each lookup that finds no record one more, of the key that a copy of the key's
+//! memory has in the workspace. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
 //! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A Find of
 //! `host_references` reads its pages of `kernel.read` ahead of the memory's, and once its results by id behind them. The
@@ -103,9 +104,9 @@
 //!   contract, is read.
 //! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
 //!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
-//!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
-//!   second lookup), and five where its head moves once during the Read. That difference in calls concerns records of
-//!   the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
+//!   of daemon calls behind them is not: two lookups for the first two, three calls for the third (the lookup, the
+//!   read, a second lookup), and five where its head moves once during the Read; a key that leads to a hidden copy takes
+//!   one lookup more at each. That difference in calls concerns records of the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
 //!   timing.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
 //!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
@@ -452,24 +453,27 @@ pub struct Binding<D: Daemon = Wire> {
     opening: Vec<D::Route>,
 }
 
-/// The memory of one workspace as a binding reaches it: its route, and the term of its project and the scope of its shared
-/// rows, as [`Source`] holds them.
+/// The memory of one workspace as a binding reaches it: its route, the term of its project, which is the scope id of its
+/// shared rows too, and whether the route names the binding's principal.
 struct Reached<R> {
     route: R,
     term: String,
-    shared_scope: Option<String>,
+    names_principal: bool,
 }
 
 impl<R> Reached<R> {
     /// The memory at `root` that `route`, opened for `identity`, reaches.
     fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
-        let names_principal = identity.route_principal().is_some();
-        let term = identity::shared_scope(root);
         Self {
             route,
-            shared_scope: names_principal.then(|| term.clone()),
-            term,
+            term: identity::shared_scope(root),
+            names_principal: identity.route_principal().is_some(),
         }
+    }
+
+    /// As [`Source::shared_scope`] holds it.
+    fn shared_scope(&self) -> Option<&str> {
+        self.names_principal.then_some(&self.term)
     }
 }
 
@@ -548,7 +552,7 @@ impl<D: Daemon> Binding<D> {
             route: &self.memory.route,
             is_own: true,
             term: &self.memory.term,
-            shared_scope: self.memory.shared_scope.as_deref(),
+            shared_scope: self.memory.shared_scope(),
         })
     }
 
@@ -572,7 +576,7 @@ impl<D: Daemon> Binding<D> {
             route: &memory.route,
             is_own,
             term: &memory.term,
-            shared_scope: memory.shared_scope.as_deref(),
+            shared_scope: memory.shared_scope(),
         })
     }
 

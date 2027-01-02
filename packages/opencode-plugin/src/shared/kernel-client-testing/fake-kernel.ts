@@ -758,6 +758,10 @@ export class FakeKernel {
         if (operations.some((operation) => !disputeEvidenceWellFormed(operation, classes.taint))) {
             return { reply: invalid("invalid_input") };
         }
+        // The daemon takes such an insert from the operator's import. No plugin sends one, and the fake does not serve it.
+        if (operations.some(({ spec }) => (spec as { carried?: boolean } | undefined)?.carried)) {
+            return { reply: invalid("invalid_input") };
+        }
         const intent = body.intent as { operation_key: string; request_digest: string };
         // The daemon keeps the operation keys of two projects apart.
         const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);

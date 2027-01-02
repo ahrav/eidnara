@@ -577,7 +577,14 @@ async fn an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing() {
         Act::Answer(json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}}));
     for (at, act, form, expected) in [
         (1, &replay, correct(&at_end, "a harbor"), &unavailable),
-        (3, &replay, correct(&unwritten, "a harbor"), &unavailable),
+        // Behind the two look-ups of a key that leads nowhere the receipt is asked for once more.
+        (4, &replay, correct(&unwritten, "a harbor"), &unavailable),
+        (
+            4,
+            &replay,
+            correct(&(unwritten.0.clone(), end - 1), "a harbor"),
+            &named("written", &unwritten),
+        ),
         (
             1,
             &spent,

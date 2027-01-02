@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::delete::put;
 use super::export::*;
-use super::files::start;
+use super::files::{commit, send, start};
 use super::import::{
     INTO, NAMED, RECEIVER, ask_as, because, done, exported, held, import_in, import_of, new_id,
     opened, read_as, roots, whole,
@@ -23,13 +23,15 @@ fn key(digit: char, end: &str) -> String {
 }
 
 /// A memory goes from its workspace to one in another data root, and from there to a third workspace, which stands beside
-/// the first. Its key keeps its form and its first 24 digits, and the three differ. The first key reads the memory at its
-/// revision in each of the three, and the second workspace's in the third. A revision behind the present one is
-/// answered as changed, with the key that the memory has there. A host corrects the memory by the key that it kept. The
-/// second workspace's key is missing in the first, which holds another memory too, and an unwritten one is in each.
+/// the first. Its key keeps its form and its first 24 digits, and the three differ. In each of the three the key that it
+/// has there reads it. By the first key and by the other copy's a Read in a copy's workspace is answered `changed`, with
+/// the key that the memory has there and its revision, also where the revision asked for is the same one; so are a `correct`
+/// and a `retire`, which write nothing, and the key that they name then takes the correction. The copies' keys are missing
+/// in the first workspace, which holds another memory too, and an unwritten one is in each.
 ///
 /// Rejects a copy whose key takes another form, one whose key is made of the key that the file gives it, so that the
-/// third workspace knows the first key no longer, and a Read that answers a key of 24 like digits with what it finds first.
+/// third workspace knows the first key no longer, a Read that answers a key of 24 like digits with what it finds first, and
+/// one that answers a pair of another workspace with content: each of the two can then have a text of its own at it.
 #[tokio::test]
 async fn a_key_from_ahead_of_a_move_reads_the_memory_where_it_went() {
     let roots = roots();
@@ -71,47 +73,64 @@ async fn a_key_from_ahead_of_a_move_reads_the_memory_where_it_went() {
     assert_ne!(second_key, third_key);
     let unwritten = key('c', "01234567");
     let keys = [&first, &second_key, &third_key, &unwritten].map(|key| (key.clone(), 3));
-    let look = |root, workspace: &str| {
+    let look = |root, workspace: &str, own: &str| {
         let answers = parsed(&read_as(
             root,
             &json!({"workspace": workspace}),
             "ada",
             &keys,
         ));
-        answers
-            .iter()
-            .map(|answer| answer["content"]["summary"] == prose("again", 12))
-            .collect::<Vec<_>>()
+        let words = answers.iter().map(|answer| {
+            let word = answer["outcome"].as_str().unwrap().to_owned();
+            match word.as_str() {
+                "content" => assert_eq!(answer["content"]["summary"], prose("again", 12)),
+                "changed" => {
+                    assert_eq!(json!([answer["key"], answer["revision"]]), json!([own, 3]))
+                }
+                _ => assert!(missing(answer), "{answer}"),
+            }
+            word
+        });
+        words.collect::<Vec<_>>()
     };
-    assert_eq!(look(&roots.from, SUBJECT), [true, false, false, false]);
-    assert_eq!(look(&roots.to, RECEIVER), [true, true, true, false]);
-    assert_eq!(look(&roots.from, third[1]), [true, true, true, false]);
-    let at_home = read_as(&roots.from, &json!({}), "ada", &keys[1..]);
-    assert!(parsed(&at_home).iter().all(missing), "{at_home:?}");
+    let (content, changed, none) = ("content", "changed", "missing");
+    let at_home = look(&roots.from, SUBJECT, &first);
+    assert_eq!(at_home, [content, none, none, none]);
+    let second = look(&roots.to, RECEIVER, &second_key);
+    assert_eq!(second, [changed, content, changed, none]);
+    let at_third = look(&roots.from, third[1], &third_key);
+    assert_eq!(at_third, [changed, changed, content, none]);
 
     let members = json!({"workspace": RECEIVER, "operations": ["read", "write"]});
     let answers = ask_as(&roots.to, &members, "ada", |handle| {
-        let content = json!({"category": "FACT", "summary": "as the host has it", "rationale": ""});
-        let correct = json!({"write": {"request_id": "w-1", "handle": handle, "source": "memory", "write_id": "w",
-            "deadline_ms": 5000, "correct": {"key": first, "revision": 3, "content": content}}});
+        let write = |id: &str, form: &str, key: &str| {
+            let content =
+                json!({"category": "FACT", "summary": "as the host has it", "rationale": ""});
+            let mut pair = json!({"key": key, "revision": 3});
+            if form == "correct" {
+                pair["content"] = content;
+            }
+            json!({"write": {"request_id": id, "handle": handle, "source": "memory", "write_id": id,
+                "deadline_ms": 5000, form: pair}})
+        };
         vec![
             read("r-1", handle, &first, 1),
-            correct,
-            read("r-2", handle, &first, 4),
+            write("w-1", "correct", &first),
+            write("w-2", "retire", &first),
+            write("w-3", "correct", &second_key),
+            read("r-2", handle, &second_key, 4),
         ]
     });
     let answers = parsed(&answers);
-    let changed = json!([
-        answers[0]["outcome"],
-        answers[0]["key"],
-        answers[0]["revision"]
-    ]);
-    assert_eq!(changed, json!(["changed", second_key, 3]), "{answers:?}");
-    assert_eq!(answers[1]["outcome"], "written", "{answers:?}");
-    assert_eq!(
-        answers[2]["content"]["summary"], "as the host has it",
-        "{answers:?}"
-    );
+    for (answer, id) in answers.iter().zip(["r-1", "w-1", "w-2"]) {
+        let led = json!({"request_id": id, "outcome": "changed", "key": second_key, "revision": 3});
+        assert_eq!(answer, &led);
+    }
+    let written =
+        json!({"request_id": "w-3", "outcome": "written", "key": second_key, "revision": 4});
+    assert_eq!(answers[3], written);
+    let now = &answers[4]["content"]["summary"];
+    assert_eq!(now, "as the host has it", "{answers:?}");
     drop(daemons.map(super::support::direct_host::FixtureProcess::shutdown));
 }
 
@@ -231,4 +250,55 @@ async fn no_host_is_told_what_another_workspace_erased() {
     )
     .await;
     drop(daemons.map(super::support::direct_host::FixtureProcess::shutdown));
+}
+
+/// The keys of an import's memories are told apart by what opens the keys of one memory. A key that only begins like the
+/// file's is another memory's: where the workspace holds such a one, where another workspace erased one, and where one stands
+/// ahead of it in the same file, the file is stored whole. Two memories of one file whose keys open alike are of no file
+/// that an export writes, and where a caller of the daemon gave a workspace two such, the import of either is refused with
+/// nothing written. A row that is to take the place of another is none that an import carries.
+///
+/// Rejects a check that goes by the beginning of a key, an import that gives two memories one key and counts both, one that
+/// takes the first of two memories for the file's, and a daemon that folds a memory into one that stands by the word of a
+/// file.
+#[tokio::test]
+async fn an_import_knows_a_memory_by_what_opens_its_key_and_by_no_less() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let (subject, receiver) = (unmapped_root(SUBJECT), unmapped_root(RECEIVER));
+    let draft = |id: &str| vec![insert(id, "draft")];
+    put(&daemon, &subject, "draft", draft("note~draft")).await;
+    put(&daemon, &receiver, "erased", draft("note~erased")).await;
+    let erased = [&INTO[..], &["--key", "note~erased"]].concat();
+    set(&roots.to, "erase-record", &erased);
+    let import = |lines: &[String]| {
+        std::fs::write(&roots.file, whole(lines)).unwrap();
+        import_in(&roots.to, &roots.file, &[])
+    };
+    let notes = ["note~0123456789abcde", "note"].map(|id| line(id, 1, "", "live", ""));
+    assert_eq!(import(&notes), done([2, 2, 0], 0));
+
+    let (one, two) = (key('a', "01234567"), key('a', "89abcdef"));
+    let [one, two] = [one, two].map(|id| line(&id, 1, "", "live", ""));
+    let before = stored(&roots.to);
+    let formless = because("the file is of another form");
+    assert_eq!(import(&[one.clone(), two]), formless);
+    assert_eq!(stored(&roots.to), before);
+
+    let pair = ["01234567", "89abcdef"].map(|end| insert(&key('a', end), end));
+    put(&daemon, &subject, "pair", pair.to_vec()).await;
+    let before = stored(&roots.to);
+    let alike = because(
+        "the workspace holds two memories whose keys open alike, and the file has that memory or names it",
+    );
+    assert_eq!(import(&[line("new", 1, "", "live", ""), one]), alike);
+    assert_eq!(stored(&roots.to), before);
+
+    let mut fold = supersede("note", "note~draft", 2, "another");
+    fold["spec"]["carried"] = json!(true);
+    let answer = send(&daemon, &subject, commit(&subject, "fold", vec![fold])).await;
+    let state = json!({"kind": "invalid", "reason": "invalid_input"});
+    assert_eq!(answer["state"], state, "{answer}");
+    assert_eq!(stored(&roots.to), before);
+    daemon.shutdown();
 }

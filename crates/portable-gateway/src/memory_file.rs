@@ -6,9 +6,11 @@
 
 use std::collections::{HashMap, HashSet};
 
+use context_core::canonical_json::is_lower_hex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::copies::stem_of;
 use crate::export::{EXPORT_BOUNDS, MOST_BYTES};
 
 /// The first line around its term: the word by which a reader knows the file, and a version, the one that a reader takes.
@@ -120,8 +122,7 @@ pub(crate) const ANOTHER_FORM: &str = "the file is of another form";
 
 /// Whether `term` is `kind` and the 64 lower-case hexadecimal digits of a digest.
 pub(crate) fn is_term(term: &str, kind: &str) -> bool {
-    let is_hex = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-    (term.strip_prefix(kind)).is_some_and(|digest| digest.len() == 64 && digest.bytes().all(is_hex))
+    (term.strip_prefix(kind)).is_some_and(|digest| is_lower_hex(digest, 64))
 }
 
 /// The term of the workspace that the whole file `file` was written from, and its revisions in the file's order.
@@ -157,8 +158,8 @@ pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
 }
 
 /// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are
-/// not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line of the same
-/// record.
+/// not blank, and ids of which no other opens alike, by [`stem_of`], since the workspace that takes two such rows would give
+/// them one id, and each corrected one alone is replaced, once, by a later line of the same record.
 pub(crate) fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
@@ -181,8 +182,8 @@ pub(crate) fn are_records(revisions: &[Revision]) -> bool {
             && ["normal", "sensitive"].contains(&row.sensitivity.as_str())
             && ids.iter().chain(&words).all(|word| !word.trim().is_empty())
             && (row.own.iter().chain(&row.author)).all(|term| is_term(term, "principal:"))
-            && keys.insert(&row.object_id)
-            && second_ids.insert(&row.decision_id)
+            && keys.insert(stem_of(&row.object_id))
+            && second_ids.insert(stem_of(&row.decision_id))
     });
     fits && corrected.is_empty()
 }

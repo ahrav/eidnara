@@ -600,8 +600,8 @@ const ACTS: [Act; 9] = [
             }
             news.extend(firsts.iter().map(anew));
             let keys = [scene.keys(), news.clone()].concat();
-            // Each is asked for every key, also for those of the other person. Where a memory was moved to, the key that
-            // it had reads as its key there does, for each reader.
+            // Each is asked for every key, also for those of the other person. Where a memory was moved to, a Read by the
+            // key that it had names its key there to each reader whom a Read by that one serves.
             let look = |who: Who, expected: Served| {
                 let mut reader = scene.bound(who);
                 let is_moved = who.0.workspace == RECEIVER.workspace;
@@ -610,7 +610,20 @@ const ACTS: [Act; 9] = [
                 let look = reader.look(&keys);
                 assert_eq!(reader.served(&keys, &look), expected);
                 if is_moved {
-                    assert_eq!(reader.look(&firsts), reader.look(&news));
+                    let reads = LIMITS.len()..;
+                    let [old, new] =
+                        [&firsts, &news].map(|keys| parsed(&reader.look(keys)[reads.clone()]));
+                    for ((old, new), (key, revision)) in old.iter().zip(&new).zip(&news) {
+                        let led = json!({"request_id": "", "outcome": "changed", "key": key, "revision": revision});
+                        assert_eq!(
+                            old,
+                            if new["outcome"] == "content" {
+                                &led
+                            } else {
+                                new
+                            }
+                        );
+                    }
                 }
                 reader
             };
