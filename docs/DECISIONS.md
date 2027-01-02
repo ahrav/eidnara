@@ -2385,7 +2385,11 @@ repository.
   `delete.rs` beside it; `an_epoch_between_injected_revisions_keeps_m0_and_reports_it_held_once` in
   `crates/daemon/src/transform/memory_epoch.rs` and
   `a_statement_that_replaced_an_assistants_report_is_delivered_with_both_days` in
-  `crates/daemon/src/memory_auto_delivery_tests.rs` for what the answer names of the rows; "keeps each row that stands
+  `crates/daemon/src/memory_auto_delivery_tests.rs`,
+  `what_each_row_rests_on_stands_in_the_blocks_order_with_what_the_row_quotes` in
+  `crates/daemon/src/canonical_memory.rs` and
+  `a_route_whose_path_was_turned_to_the_root_of_the_m0_is_served_its_own_memory` in
+  `crates/daemon/src/transform/deferred_notes.rs` for what the answer names of the rows; "keeps each row that stands
   byte for byte, and takes each row that rests on a taken-back memory" in
   `packages/opencode-plugin/src/hooks/context/history-blocks.test.ts`; "keeps the block of the last form while the
   daemon ..., but for a memory of it that was taken back, its project, and a list that tells nothing" in

@@ -77,7 +77,7 @@ pub struct MemoryInventory {
     /// the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
-    /// What [`CanonicalMemorySnapshot::rests_on`] gives for the block: for each row as it is rendered, the entries by
+    /// What the snapshot's `rests_on` gives for the block: for each row as it is rendered, the entries by
     /// which a host leaves it out. Empty for an inventory of an earlier build, and for an oversized one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rests_on: Vec<Vec<String>>,
