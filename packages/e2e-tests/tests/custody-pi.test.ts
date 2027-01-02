@@ -1,0 +1,327 @@
+/**
+ * The tag of one sentence over the hand-overs of two named people of one project in Pi (outside seat h699, explore,
+ * fields). The model and the extractor are scripted. The run writes what each reader is handed, whole, to the file that
+ * `H699_OUT` names: the block, each search's answer, the memory tool's `get` and the list.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { callerOf } from "../src/bedrock-peer/answers";
+import { disposeAll } from "../src/harness-primitives";
+import { createdId } from "../src/memory-tool-results";
+import { type CapturedRequest, MockProvider } from "../src/mock-provider/server";
+import {
+    PiRpcClient,
+    type PiRpcEvent,
+    requireSuccessfulResponse,
+} from "../src/pi-runner/rpc-client";
+import { awaitStore, textOf, untagged } from "../src/pi-runner/rust-fixture";
+import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
+import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import { rustPrereqs } from "../src/rust-scenario-support";
+import { DEFAULT_SCRIPTED_TOOL_USAGE } from "../src/scripted-tool-call";
+import { git } from "../src/source-corpus/materialize";
+import { memoryBlock, storedRows } from "../src/standing-rules";
+import { awaitCapture, captureConfig, conversation, ScriptedModel } from "../src/statement-roads";
+
+const SAID = {
+    typed: "Show me every diff in the pager cq01.",
+    noted: "Open every report for me in the viewer cq02.",
+    fact: "The nightly build writes every log below the directory cq03.",
+    second: "Start every branch name with the prefix cq04.",
+    revised: "The nightly build writes every log below the directory cq03 and rotates it weekly.",
+    changed: "From now on show me every diff in the editor cq01.",
+};
+const TOKENS = ["cq01", "cq02", "cq03", "cq04"];
+const FILE = "release-steps.txt";
+const PEOPLE = { first: { principal: "mirel" }, second: { principal: "tovik" } };
+type Person = keyof typeof PEOPLE;
+const MODEL = "anthropic/claude-haiku-4-5";
+const TURN = { timeoutMs: 180_000 };
+
+const piPrereqs = detectPiPrereqs();
+const prereqs = piPrereqs.ok ? rustPrereqs : piPrereqs;
+
+/** A typed change: the scripted reading names the memory shown that holds the same token as the one it replaces. */
+function readsChanges(model: ScriptedModel, mock: MockProvider): void {
+    mock.addMatcher((body) => {
+        const { system: told, messages: sent = [] } = body as CapturedRequest["body"];
+        const system = textOf({ content: told });
+        const lastUser = textOf(sent.filter(({ role }) => role === "user").at(-1));
+        const request = { system, messages: "", lastUser };
+        if (callerOf(request) !== "memory_capture" || !lastUser.includes("From now on"))
+            return null;
+        const { messages, existing_memories } = JSON.parse(
+            lastUser.slice(lastUser.indexOf("{")),
+        ) as {
+            messages: { id: string; role: string; text: string }[];
+            existing_memories: { id: string; content: string; can_replace?: boolean }[];
+        };
+        const decisions = messages.map(({ id, role, text }) => {
+            if (!model.offered.has(text))
+                model.offered.set(
+                    text,
+                    existing_memories.map(({ content }) => content),
+                );
+            const token = /cq\d\d/.exec(text)?.[0] ?? "none";
+            const held = existing_memories.find(
+                ({ content, can_replace }) => can_replace && content.includes(token),
+            );
+            const memory = {
+                category: "PROJECT_RULES",
+                content: text,
+                quote: text,
+                speaker: "user",
+                lifetime: "lasting",
+                replaces: held?.id,
+            };
+            return {
+                message_id: id,
+                memories: role === "user" && text.includes("From now on") ? [memory] : [],
+            };
+        });
+        return {
+            text: JSON.stringify({ version: 1, decisions }),
+            usage: DEFAULT_SCRIPTED_TOOL_USAGE,
+        };
+    });
+}
+
+describe.skipIf(!prereqs.ok)(
+    "the tag of a sentence over the hand-overs of two named people in Pi",
+    () => {
+        const roots: string[] = [];
+        let host: HermeticHostStack | undefined;
+        let rpc: PiRpcClient | undefined;
+        let closing: Promise<void> | undefined;
+        const mock = new MockProvider();
+        const seen: Record<string, unknown> = {};
+
+        beforeAll(async () => {
+            const { plugin, daemon } = captureConfig(MODEL);
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-custody-")));
+            roots.push(noteFixtureRoot(root));
+            const workdir = join(root, "work");
+            mkdirSync(workdir);
+            writeFileSync(join(workdir, FILE), "Tag the release first.\n");
+            git(workdir, ["init", "-q"]);
+            host = await HermeticHostStack.start({
+                dataDir: join(root, "data"),
+                fixtureBin: await buildDirectHostFixture(),
+                startTimeoutMs: 120_000,
+                daemonConfig: daemon,
+            });
+            await awaitStore(host, workdir);
+            const stack = host;
+            const home = () => {
+                const env = { ...createPiIsolatedEnv(), workdir };
+                roots.push(noteFixtureRoot(env.baseDir));
+                return env;
+            };
+            const homes = { first: home(), second: home() };
+            const { baseURL } = await mock.start();
+            const model = new ScriptedModel([SAID.typed, SAID.second]);
+            readsChanges(model, mock);
+            model.install(mock);
+
+            const begin = async (person: Person) => {
+                closing = rpc?.shutdown();
+                await closing;
+                const pi = new PiRpcClient({
+                    env: homes[person],
+                    mockProviderURL: baseURL,
+                    eidnaraConfig: {
+                        ...plugin,
+                        ...PEOPLE[person],
+                        host: { connection_file: stack.connectionFile },
+                    },
+                });
+                rpc = pi;
+                await pi.start();
+                const { data } = await pi.sendCommand<{ sessionId?: string }>("get_state");
+                if (data?.sessionId === undefined) throw new Error("Pi began no session");
+                const send = async (message: string, isEnd: (event: PiRpcEvent) => boolean) => {
+                    const end = pi.waitForEvent(isEnd, { ...TURN, label: message });
+                    end.catch(() => undefined);
+                    requireSuccessfulResponse(await pi.sendCommand("prompt", { message }, TURN));
+                    return end;
+                };
+                const session = {
+                    id: data.sessionId,
+                    mock,
+                    prompt: (text: string) => send(text, ({ type }) => type === "agent_end"),
+                };
+                const identity = {
+                    project_root: workdir,
+                    harness: "pi",
+                    session: session.id,
+                    ...PEOPLE[person],
+                };
+                const before = mock.requests().length;
+                const type = async (text: string) => {
+                    await session.prompt(text);
+                    await awaitCapture(model, stack, identity, session, text);
+                };
+                const tool = (name: string, input: Record<string, unknown>, message?: string) =>
+                    model.call(session, name, input, message);
+                /** What this reader is handed: the block of its first request, each search, the `get` of `ids`, the list. */
+                const handed = async (ids: string[]) => {
+                    const list = await send("/eidnara-memory-mark list 1", (event) =>
+                        String(event.message).startsWith("## Eidnara Memory"),
+                    );
+                    await session.prompt("What is left to do here?");
+                    const request = conversation(mock, before);
+                    const block = memoryBlock({ request });
+                    const searches: Record<string, string> = {};
+                    for (const query of TOKENS)
+                        searches[query] = await tool("eidnara_search", { query });
+                    const get = untagged(
+                        await tool("eidnara_memory", { action: "get", objectIds: ids }),
+                    );
+                    const rows = await storedRows(stack, identity);
+                    await awaitCapture(model, stack, identity, session);
+                    return { block, searches, get, list: String(list.message), rows };
+                };
+                return { session, identity, type, tool, handed };
+            };
+
+            // Hand-over 1: mirel's sentence is read and stored; her agent notes one thing for her and one for the project.
+            const mirel1 = await begin("first");
+            await mirel1.type(SAID.typed);
+            // A file that her message names and Pi reads: the block of a later session of hers then lists it.
+            await mirel1.tool("read", { path: FILE }, `Read ${FILE} first.`);
+            const notedId = createdId(
+                await mirel1.tool("eidnara_memory", {
+                    action: "create",
+                    category: "PROJECT_RULES",
+                    content: SAID.noted,
+                }),
+            );
+            const factId = createdId(
+                await mirel1.tool("eidnara_memory", {
+                    action: "create",
+                    category: "PROJECT_RULES",
+                    content: SAID.fact,
+                    forProject: true,
+                }),
+            );
+            await awaitCapture(model, stack, mirel1.identity, mirel1.session);
+            const typedId =
+                (await storedRows(stack, mirel1.identity)).find(({ summary }) =>
+                    summary.includes("cq01"),
+                )?.id ?? "none";
+            const ids = [typedId, notedId, factId];
+            seen.ids = { typedId, notedId, factId };
+
+            // Hand-overs 4 and 5: what mirel's next session and tovik's first session are handed.
+            seen.mirel_next_session = await (await begin("first")).handed(ids);
+            const tovik1 = await begin("second");
+            seen.tovik_first_session = await tovik1.handed(ids);
+
+            // Hand-over 2: tovik's agent revises the project's note, and tovik types a rule of his own.
+            seen.tovik_revise_answer = untagged(
+                await tovik1.tool("eidnara_memory", {
+                    action: "revise",
+                    objectId: factId,
+                    category: "PROJECT_RULES",
+                    content: SAID.revised,
+                }),
+            );
+            seen.tovik_revise_for_project_answer = untagged(
+                await tovik1.tool("eidnara_memory", {
+                    action: "revise",
+                    objectId: factId,
+                    category: "PROJECT_RULES",
+                    content: SAID.revised,
+                    forProject: true,
+                }),
+            );
+            await tovik1.type(SAID.second);
+            const mirel3 = await begin("first");
+            seen.mirel_after_tovik_revised = await mirel3.handed(ids);
+            seen.mirel_revise_own_answer = untagged(
+                await mirel3.tool("eidnara_memory", {
+                    action: "revise",
+                    objectId: notedId,
+                    category: "PROJECT_RULES",
+                    content: "Open every report for me in the browser cq02.",
+                }),
+            );
+
+            // mirel changes her own sentence by typing.
+            const mirel4 = await begin("first");
+            await mirel4.type(SAID.changed);
+            seen.mirel_after_own_change = await (await begin("first")).handed(ids);
+            seen.tovik_last_session = await (await begin("second")).handed(ids);
+            const out = process.env.H699_OUT;
+            if (out) writeFileSync(out, JSON.stringify(seen, null, 1));
+        }, 1_500_000);
+
+        afterAll(async () => {
+            try {
+                await disposeAll([
+                    { dispose: async () => closing },
+                    { dispose: async () => rpc?.shutdown() },
+                    { dispose: () => mock.stop() },
+                ]);
+            } finally {
+                await host?.stop();
+            }
+            for (const root of roots) removeFixtureRoot(root);
+        });
+
+        it("ran every hand-over", () => {
+            expect(Object.keys(seen)).toContain("tovik_last_session");
+        });
+
+        /**
+         * The block marks a line that is kept for its reader alone, and the person's list says "yours". A search's answer
+         * and the memory tool's `get` hand the same row to the model, so they say it too. Rejects a search or a `get` that
+         * hands a row of the reader's own and a row of the whole project over in one form.
+         */
+        const MARK = "(for this user alone)";
+        type Handed = { block: string; searches: Record<string, string>; get: string };
+        /** The header of each result of each search of `handed`, by the token that was searched. */
+        const headers = (handed: Handed, token: string): string[] =>
+            (handed.searches[token] ?? "")
+                .split("\n")
+                .filter((line) => /^\[\d+\] \[memory\] /.test(line));
+        const got = (handed: Handed, id: string): Record<string, unknown> | undefined =>
+            (JSON.parse(handed.get) as { memories: Record<string, unknown>[] }).memories.find(
+                ({ objectId }) => objectId === id,
+            );
+
+        it("marks the reader's own rows in the block, in a search's answer and in get, and no row of the project", () => {
+            const mirel = seen.mirel_next_session as Handed;
+            const tovik = seen.tovik_last_session as Handed;
+            const { typedId, notedId, factId } = seen.ids as Record<string, string>;
+            const own = [
+                ...headers(mirel, "cq01"),
+                ...headers(mirel, "cq02"),
+                ...headers(tovik, "cq04"),
+            ];
+            const shared = [...headers(mirel, "cq03"), ...headers(tovik, "cq03")];
+            const ownGot = [got(mirel, typedId), got(mirel, notedId)];
+            const marked = {
+                block_lines_of_own_statements: [mirel.block, tovik.block].filter((block) =>
+                    block.includes(MARK),
+                ).length,
+                search_own: `${own.filter((line) => line.includes(MARK)).length} of ${own.length}`,
+                search_project: `${shared.filter((line) => line.includes(MARK)).length} of ${shared.length}`,
+                get_own: `${ownGot.filter((memory) => memory?.keptFor === "this user alone").length} of ${ownGot.length}`,
+                get_project: `${got(mirel, factId)?.keptFor === undefined ? 0 : 1} of 1`,
+            };
+            console.log(`h699 marked: ${JSON.stringify(marked)}`);
+            expect(marked).toEqual({
+                block_lines_of_own_statements: 2,
+                search_own: "3 of 3",
+                search_project: "0 of 2",
+                get_own: "2 of 2",
+                get_project: "0 of 1",
+            });
+        });
+    },
+);

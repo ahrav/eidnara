@@ -671,6 +671,22 @@
             ]
         },
         {
+            "path": "tests/custody-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "outside seat h699 (explore, fields): the tag of one sentence over the hand-overs of two named people of one project in Pi, each reader's block, search, get and list written whole to the file that H699_OUT names; a memory that is kept for its reader alone is marked so in a search's answer and in get as the block marks it, and no memory of the project is",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/custody-roads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "outside seat h699 (explore, fields): the same two people on a daemon of the built payload that H699_CONNECTION names, so that the gateway and the export read one store between two phases; skipped where the variable is unset",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone; the file that the first person's message named is in the block of that person's later session, and in no other reader's block or request of the second person (#2628)",
