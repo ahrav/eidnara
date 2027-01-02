@@ -720,10 +720,14 @@ from the reader. The rule
 on what the host holds under an ended source does not reach the host's own list of the keys it handed in. Where
 a `refer` of its key has an unknown outcome, the [caller's action for `unavailable`](#the-callers-action-for-each-word)
 says what to resend and when to defer the `retire`. Until the host retires it, a dead reference can still match and take
-a place at `limit`. Where its fetch took a result out and the host retired the reference for it, the host asks the same
-Find again once those `retire`s are settled, a bounded number of times of its own choosing, until a Find's results all
-pass or it returns none. Where a result of the last one does not pass either, or where a fetch got no usable answer, it
-tells its reader that the list may lack a match, and passes on no `complete` for that list. A reference is
+a place at `limit`. It is no result of the list that a reader is given, and no count that she sees counts it. Where the
+host's fetch refused results of an answer, the host retires the references that it may retire for them and, once those
+`retire`s are settled, asks the same Find again, for as long as each such round retires at least one. That ends by itself
+unless references that match are handed in without end, since a key that stands retired is in no later answer. Only the end
+of the host's own deadline for the task stops it before. Where the deadline did, or where a round retired none and a result
+of it did not pass, also for a fetch that got no usable answer, the host passes on no `complete` for that list. It tells
+its reader that the list can lack matches, unless the Find named no other source and a search of the host's records
+through its own access has answered her query whole. A reference is
 found under the principal it was handed in for, in that workspace, and under no
 other. A host may hand in a reference under a principal that names a group of readers, on a binding that lists
 `host_references` alone; it sends a reader's Find on such a binding only while its own check says that the reader
