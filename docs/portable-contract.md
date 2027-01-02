@@ -2359,7 +2359,7 @@ says so.
   the result can be kept as any message is. A later message or a later tool call that repeats the content is kept as any
   text is if it is not itself withheld, with two exceptions. On a build whose
   Section 7.9 of the host wire protocol states it, a line of such a result that the model or a tool repeats in a later
-  message or call is not kept, within the limits that the section states. The result of a to-do call in the transient
+  message or call is left out of what that section names, within its limits. The result of a to-do call in the transient
   answer or of its call of a tool named `question` can repeat what the call was given, and it is withheld with the
   answer. While a
   tool is listed, or the list is invalid or cannot be read, the daemon writes neither the text of a compaction or branch
@@ -2400,7 +2400,12 @@ says so.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
   that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
-  principal, but with `--directory` it counts the resolved project and prints its `root`.
+  principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
+  each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
+  lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
+  a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a
+  `--directory` each of those commands but `show` refuses an id of that spelling that is not the resolved project's
+  own name. A Bind takes such an id as any other, and those commands then reach no unmapped workspace that has one.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request of version 1 creates
   it; a workspace mapped to an existing project has that project's memory. Under version 2 a `put` can be the first write that

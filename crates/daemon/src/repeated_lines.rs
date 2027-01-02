@@ -414,11 +414,11 @@ fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
     }
 }
 
-/// The texts of `block` that a reader can keep, and of a shell line its output alone: the person typed the rest.
+/// The texts of `block` that a reader can keep, and of a shell line or of a text with a given file what that brought: the person typed the rest.
 pub(crate) fn texts_of(block: &WireBlock) -> Vec<&str> {
     let mut texts = Vec::new();
     match block.kind() {
-        BlockKind::Text { text } => match block.shell_output.clone() {
+        BlockKind::Text { text } => match block.result_place().cloned() {
             Some(output) => texts.extend(text.get(output)),
             None => texts.push(text),
         },

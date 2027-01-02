@@ -182,13 +182,18 @@ shows a larger one through two excerpts. A transient result, as each of a tool i
 `<call>; <status>; bytes=N; output withheld`, whatever its size. Where `bash` is transient, the summarizer is shown a command that
 the user ran with `!` in Pi in Pi's own text, with `[output withheld; bytes=N]` in the
 place of an output that is not empty; a line that gave none keeps Pi's `(no output)`, and is transient all the same.
+Where `read` is transient, a file that the user gave with a message is shown in that message, with `[output withheld; bytes=N]`
+in the place of its text where it has any, and an image of it is not shown. In OpenCode that is a file part with a `data:`
+address directly behind the line on the read or behind what was read, or of `text/plain` at any place; any other, such as a
+pasted picture, is shown as `[media:<kind> <type> <name>]`.
 Of the model's
 answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is.
-Within the limits that Section 7.9 of the [host wire protocol](host-wire-protocol.md) states, a line of a transient result that a later text, call or result of the model or a tool repeats is shown as `[line withheld]`, and the size of
-such a result is that of what is left.
+Within the limits that Section 7.9 of the [host wire protocol](host-wire-protocol.md) states, a line of a transient result
+that a later text, call or result of the model or a tool repeats is shown as `[line withheld]`, and the size of such a
+result is that of what is left.
 While a tool is listed, or the list cannot be read, a summary that the harness
 made itself is shown as `[harness summary withheld; bytes=N]`.
 

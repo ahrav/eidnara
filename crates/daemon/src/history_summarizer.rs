@@ -2770,7 +2770,7 @@ where
         );
         let pending_usage = request
             .usage_scope
-            .and_then(crate::model_usage::PendingCall::fork);
+            .and_then(|scope| crate::model_usage::PendingCall::fork(scope, model));
         let mut starting = live_run.lock().await;
         let is_ended = || {
             let cancelled = request.cancelled;

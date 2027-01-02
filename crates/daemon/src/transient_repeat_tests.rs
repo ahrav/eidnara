@@ -597,6 +597,14 @@ fn many_lines_are_cut_in_one_scan() {
     assert!(first_kept(&turn, "m3", 0)["text"] == json!(expected));
     let looked_at = repeated_lines::LOOKED_AT.get() - before;
     assert!(looked_at < 1_000 * expected.len(), "{looked_at}");
+
+    // A line that is cut to the end of its line begins at each place of a run, and the end is looked for once.
+    let run = "c".repeat(200_000);
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, &run[..300]] }, { "says": "I did." }, { "says": run }]);
+    let before = repeated_lines::LOOKED_AT.get();
+    assert_eq!(first_kept(&turn, "m3", 0)["text"], MARK);
+    let looked_at = repeated_lines::LOOKED_AT.get() - before;
+    assert!(looked_at < 10_000 * run.len(), "{looked_at}");
 }
 
 /// A block that lost a line keeps the words around it at each later pass, but for a new process that finds not each line that
@@ -658,6 +666,31 @@ fn a_text_that_comes_beside_a_cut_one_takes_nothing_of_it() {
         }
         let later = walked_anew("pi", &rows, &first);
         assert_eq!(text_of(&later, "m3", at), left);
+    }
+}
+
+/// A file that the person gave is a result of `read`, so a line of it goes where that tool is listed.
+#[test]
+fn a_line_of_a_given_file_goes_too() {
+    let read = "Called the Read tool with the following input: {\"filePath\":\"/made\"}";
+    let said = |id: &str, role: &str, texts: &[(&str, bool)]| {
+        let texts = (texts.iter())
+            .map(|(text, made)| json!({ "type": "text", "text": text, "synthetic": made }));
+        opencode_row(id, role, AT_MS, texts.collect())
+    };
+    let rows = [
+        said("m0", "user", &[("look", false), (read, true), (SAID, true)]),
+        said("m1", "assistant", &[("I did.", false)]),
+        said("m2", "user", &[(SAID, false)]),
+        said("m3", "assistant", &[(SAID, false)]),
+    ];
+    let rows = rows.map(Arc::new);
+    let messages = messages_of("opencode", &rows);
+    for (tool, is_cut) in [("read", true), ("bash", false)] {
+        let (tools, known) = (listed(&[tool]), BTreeMap::new());
+        let answers = TransientAnswers::of(&messages, &rows, &tools, &known, Default::default());
+        assert_eq!(answers.is_cut("m3", 0), is_cut, "{tool}");
+        assert!(!answers.is_cut("m2", 0), "{tool}");
     }
 }
 

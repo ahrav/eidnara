@@ -3202,31 +3202,32 @@ serve versions 1 and 2 already.
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
   `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.
 
-### D139. A line of a listed tool's result that comes back word for word is kept nowhere, by a look that each pass takes of its own window
+### D139. A line of a listed tool's result that comes back word for word is left out of the history and the summary, by a look that each pass takes of its own window
 
 - State: in force from the day it lands (#2627).
-- Choice: a line of 24 bytes or more of a result that the user lists is cut out of what the daemon keeps of each later
-  block of the model or of a tool, and `[line withheld]` stands in its place. The cut is made at each reader that keeps
-  text, and what the harness is served stays whole. While a tool is listed, a result whose call names a file to which the
-  harness saves long results is withheld as well, unless a result that the session keeps named the file.
+- Choice: a line of 24 bytes or more of a result that the user lists is cut out of each later block of the model or of a
+  tool in the stored history and in what the summarizer is shown, and `[line withheld]` stands in its place. The cut is
+  made at each reader that keeps text, and what the harness is served stays whole. A source, the queue of memory capture
+  and the record of a failed command keep the line.
 - Reason: a gate that knows a result by its tool and an answer by its place kept the line on each of six roads by which an
   agent repeats it. The line cannot be looked for at a later time, since no row may hold it, a digest of it or its length.
   So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
-  a block lost one. That process looks again, and where the stored text of the block does not show that it found each line,
-  it withholds the whole text.
+  a block lost one, with a digest of what is left of the block, which holds nothing of the line. That process looks again,
+  and where it does not find what leaves this digest, it withholds the whole text. An edit of the words around a line shows
+  by the same digest.
 - Why the line, and from 24 bytes on: a gate by blocks withheld 919 of 4,350 printed source files whole for a line that they
   shared with a listed one. The cut by lines takes 13 of 10,000 bytes of such files, and a shorter line is shared too often.
 - What it costs: a shorter line, other words, a line that is broken over two and a repeat that first comes when the result
   has left the window are kept. So is a memory or a note that the model writes by a later call, as the call gave it. A line that the user types as a message or into `question` stays hers. What she types into
-  another tool that asks counts as that tool's result, since the daemon knows an asking tool by its name alone. An edit of
-  a block that lost a line is not seen.
+  another tool that asks counts as that tool's result, since the daemon knows an asking tool by its name alone. An edit that falls
+  between two processes is not seen where the new one finds no line of the block.
 - Tried and not taken: an automaton over all lines (`aho-corasick`), which took longer to build than a map by the first 24
   bytes of each line took to build and to search, and a look at the whole window in each pass. The places that the last pass
   found stay in memory instead: behind a compaction they alone tell where the line stood.
-- Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_kept_nowhere`,
+- Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_in_no_history_and_no_summary`,
   `crates/daemon/src/transient_repeat_tests.rs#two_repeated_lines_leave_equal_data_homes`,
   `crates/daemon/src/transient_repeat_tests.rs#a_line_stays_out_behind_a_restart_and_a_compaction` and
-  `packages/e2e-tests/tests/transient-saved-copy-opencode.test.ts`, with Section 7.9 of `docs/host-wire-protocol.md`.
+  `crates/daemon/src/transient_repeat_tests.rs#an_edit_around_a_line_takes_an_unrendered_fold_back`, with Section 7.9 of `docs/host-wire-protocol.md`.
 
 ### D140. What the portable memory interface campaign decided since the close of its cycle 93
 

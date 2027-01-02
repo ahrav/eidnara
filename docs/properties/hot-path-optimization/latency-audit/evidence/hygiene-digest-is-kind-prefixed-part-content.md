@@ -135,8 +135,10 @@ anchors above identify each branch.
   results out and expects the fixed word for them. Since #2073 it leaves out the
   blocks of a transient answer too: they have the fixed word, and a text counts
   what its tag row counts, a call nothing. Since #2362 it leaves out a shell line that
-  the user ran in Pi where the list takes `bash`, which counts as such a text does. Since #2361 it
-  leaves out those of a summary that the harness made itself, while a tool is listed.
+  the user ran in Pi where the list takes `bash`, which counts as such a text does. Since #2667 it leaves out a
+  user's text that holds a file given with the message where the list takes `read`, which counts so too, and the image or
+  `data:` file part of one, which counts nothing.
+  Since #2361 it leaves out those of a summary that the harness made itself, while a tool is listed.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 
@@ -229,14 +231,14 @@ anchors above identify each branch.
 - Conclusion: unresolved, needs new retained evidence. No numerical speedup
   or closed payoff gap is claimed for the integrated workload.
 
-[flatten]: ../../../../../crates/daemon/src/wire.rs#L719-L729
-[token-count]: ../../../../../crates/daemon/src/lib.rs#L2706-L2741
+[flatten]: ../../../../../crates/daemon/src/wire.rs#canonical_block_receipt
+[token-count]: ../../../../../crates/daemon/src/lib.rs#block_entry
 [hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L574-L593
 [part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L601-L626
 [th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L616
 [excluded-part]: ../../../../../crates/daemon/src/tail_hygiene.rs#L628-L630
-[hygiene]: ../../../../../crates/daemon/src/tail_hygiene.rs#L812-L1006
-[hyg-excluded]: ../../../../../crates/daemon/src/tail_hygiene.rs#L866-L913
+[hygiene]: ../../../../../crates/daemon/src/tail_hygiene.rs#L818-L1006
+[hyg-excluded]: ../../../../../crates/daemon/src/tail_hygiene.rs#L866-L912
 [hyg-text]: ../../../../../crates/daemon/src/tail_hygiene.rs#L915-L924
 [hyg-text-empty]: ../../../../../crates/daemon/src/tail_hygiene.rs#L919-L920
 [hyg-input]: ../../../../../crates/daemon/src/tail_hygiene.rs#L925-L928
@@ -249,5 +251,5 @@ anchors above identify each branch.
 [t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2573
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L171-L185
 [memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L71-L419
-[caller]: ../../../../../crates/daemon/src/transform.rs#L6835-L6849
-[declaration]: ../../../../../crates/daemon/src/lib.rs#L2968-L3008
+[caller]: ../../../../../crates/daemon/src/transform.rs#apply_once
+[declaration]: ../../../../../crates/daemon/src/lib.rs#DECLARED_RETAINED_RESIDENT_BYTES
