@@ -92,7 +92,10 @@ CREATE INDEX idx_exact_associations_occurrence ON exact_associations(occurrence_
 -- occurrence identifier, so rebuild and incremental application store equal
 -- rows. Tombstoning an occurrence deletes its row; the shadow tables this
 -- virtual table creates are engine-owned and outside the frozen inventory.
+-- `lexical` holds the memories' rows and `lexical_others` every other row, so a
+-- search counts, ranks and bounds the memories apart from the rest.
 CREATE VIRTUAL TABLE lexical USING fts5(original, parts, occurrence_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''', detail = full);
+CREATE VIRTUAL TABLE lexical_others USING fts5(original, parts, occurrence_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''', detail = full);
 
 -- The fixed S the projection was built at and the canonical commit it has
 -- applied through. The canonical consumer checkpoint never moves ahead of this.

@@ -21,14 +21,15 @@ use storage::GuardedConn;
 
 use super::codec::{self, Metric, RowLayout, RowRejection};
 use super::score::{BLOCK_ROWS, Ranked, TopK, rank_order, score_block};
+use crate::ProjectionError;
 use crate::batch::{VectorGeneration, dense_eligible};
+use crate::claims::IS_MEMORY_SQL;
 use crate::coverage::CURRENT_PENDING;
 use crate::eligibility::{
     Authority, AuthorityMoved, Disposition, EligibilityReport, OccurrenceCandidate, judge_tracked,
     tally_exclusion,
 };
 use crate::scan::ScanStop;
-use crate::{ProjectionError, claims::is_claim};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OracleBounds {
@@ -49,8 +50,8 @@ pub struct ExhaustiveQuery<'a> {
     pub query: &'a [f32],
     pub authority: Authority<'a>,
     pub bounds: OracleBounds,
-    /// The walk visits, counts and ranks the claims' own rows alone, so no other row takes one of the `k` places.
-    pub claims_only: bool,
+    /// The walk visits, counts and ranks the memories' own rows alone, so no other row takes one of the `k` places.
+    pub memories_only: bool,
 }
 
 impl<'a> ExhaustiveQuery<'a> {
@@ -204,8 +205,8 @@ impl RowSource for StoredVectors<'_> {
     type Payload = Vec<f32>;
 
     fn page_sql(&self) -> &str {
-        if self.0.claims_only {
-            &CLAIMS_PAGE_SQL
+        if self.0.memories_only {
+            &MEMORIES_PAGE_SQL
         } else {
             &PAGE_SQL
         }
@@ -368,33 +369,32 @@ pub(super) struct PageRow<'r> {
 }
 
 /// The quoted codes of every class that requires a vector, for an SQL `IN` list.
-pub(super) static DENSE_CLASSES: LazyLock<String> = LazyLock::new(|| quoted(dense_eligible));
-
-fn quoted(takes: fn(OccurrenceClass) -> bool) -> String {
+pub(super) static DENSE_CLASSES: LazyLock<String> = LazyLock::new(|| {
     OccurrenceClass::ALL
         .into_iter()
-        .filter(|class| takes(*class))
+        .filter(|class| dense_eligible(*class))
         .map(|class| format!("'{}'", class.code()))
         .collect::<Vec<_>>()
         .join(",")
-}
+});
 
 /// One keyset over the primary key covers every dense class, so no page sorts a class and visit order equals identifier order.
 /// The unary `+` on `o.class` keeps the planner off the class index, which would sort the whole class on every page.
 /// The unary `+` on the limit keeps the plan independent of the bound value, so rebinding it for the next page reuses the prepared statement.
-static PAGE_SQL: LazyLock<String> = LazyLock::new(|| page_sql(&DENSE_CLASSES));
+static PAGE_SQL: LazyLock<String> =
+    LazyLock::new(|| page_sql(&format!("+o.class IN ({})", *DENSE_CLASSES)));
 
-/// [`PAGE_SQL`] over the claim classes alone.
-static CLAIMS_PAGE_SQL: LazyLock<String> = LazyLock::new(|| page_sql(&quoted(is_claim)));
+/// [`PAGE_SQL`] over the memories' rows alone.
+static MEMORIES_PAGE_SQL: LazyLock<String> = LazyLock::new(|| page_sql(&IS_MEMORY_SQL));
 
-fn page_sql(classes: &str) -> String {
+fn page_sql(rows: &str) -> String {
     format!(
         "SELECT o.occurrence_id,o.class,o.source_object_id,o.revision,o.source_artifact_digest,v.vector,
                 CASE WHEN v.vector IS NULL THEN {CURRENT_PENDING} ELSE 0 END
          FROM occurrences o
          LEFT JOIN occurrence_tombstones t ON t.occurrence_id=o.occurrence_id
          LEFT JOIN occurrence_vectors v ON v.occurrence_id=o.occurrence_id AND v.generation_id=?1
-         WHERE t.occurrence_id IS NULL AND +o.class IN ({classes}) AND o.occurrence_id>?2
+         WHERE t.occurrence_id IS NULL AND {rows} AND o.occurrence_id>?2
          ORDER BY o.occurrence_id
          LIMIT +?3"
     )

@@ -232,7 +232,7 @@ fn apply(
 type LexicalRow = (i64, String, String, String);
 
 fn lexical_rows(conn: &GuardedConn<'_>) -> Vec<LexicalRow> {
-    conn.prepare("SELECT rowid, original, parts, occurrence_id FROM lexical ORDER BY rowid")
+    conn.prepare("SELECT rowid, original, parts, occurrence_id FROM lexical_others ORDER BY rowid")
         .unwrap()
         .query_map([], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
@@ -255,7 +255,7 @@ fn matches(conn: &GuardedConn<'_>, request: &str) -> Vec<Vec<String>> {
         .iter()
         .map(|probe| {
             conn.prepare(
-                "SELECT occurrence_id FROM lexical WHERE lexical MATCH ?1 ORDER BY occurrence_id",
+                "SELECT occurrence_id FROM lexical_others WHERE lexical_others MATCH ?1 ORDER BY occurrence_id",
             )
             .unwrap()
             .query_map([probe], |row| row.get(0))
@@ -620,8 +620,11 @@ fn batch_status_reads_lexical_presence_and_reapplying_restores_a_missing_row() {
     apply(&store, &first, None).unwrap();
     let path = dir.path().join("search").join("search.sqlite");
     let raw = Connection::open(&path).unwrap();
-    raw.execute("DELETE FROM lexical WHERE occurrence_id=?1", [&ids[0]])
-        .unwrap();
+    raw.execute(
+        "DELETE FROM lexical_others WHERE occurrence_id=?1",
+        [&ids[0]],
+    )
+    .unwrap();
     drop(raw);
     with_conn(&store, |conn| {
         assert_eq!(
@@ -657,7 +660,7 @@ fn batch_status_reads_lexical_presence_and_reapplying_restores_a_missing_row() {
     });
     let raw = Connection::open(&path).unwrap();
     raw.execute(
-        "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, 'drop me', '', ?2)",
+        "INSERT INTO lexical_others(rowid, original, parts, occurrence_id) VALUES (?1, 'drop me', '', ?2)",
         params![rowid(&ids[1]).unwrap(), ids[1]],
     )
     .unwrap();
@@ -755,7 +758,7 @@ fn the_payload_byte_bound_is_the_lexical_bound() {
 fn term_instances(dir: &Path) -> Vec<(String, i64, String, i64)> {
     let raw = Connection::open(dir.join("search").join("search.sqlite")).unwrap();
     raw.execute_batch(
-        "CREATE VIRTUAL TABLE temp.lexical_terms USING fts5vocab('main', 'lexical', 'instance')",
+        "CREATE VIRTUAL TABLE temp.lexical_terms USING fts5vocab('main', 'lexical_others', 'instance')",
     )
     .unwrap();
     raw.prepare("SELECT term, doc, col, offset FROM temp.lexical_terms ORDER BY doc, col, offset")
@@ -942,6 +945,89 @@ fn a_rebuild_from_one_snapshot_stores_the_rows_incremental_application_stored() 
     );
 }
 
+/// The identifiers of the rows of one lexical table, in order.
+fn rows_of(conn: &GuardedConn<'_>, table: &str) -> Vec<String> {
+    conn.prepare(&format!(
+        "SELECT occurrence_id FROM {table} ORDER BY occurrence_id"
+    ))
+    .unwrap()
+    .query_map([], |row| row.get(0))
+    .unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+/// The claims of the domain `memory` are the memories. Their rows stand in `lexical` and every other row in `lexical_others`, whichever a tombstone deletes; a row that stands in the other table is corrupt.
+#[test]
+fn a_memorys_rows_stand_in_a_table_of_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let sources = [
+        ("canonical_claims", "c1"),
+        ("promoted_memory", "p1"),
+        ("messages", "m1"),
+        ("canonical_claims", "c2"),
+    ]
+    .map(|(class, key)| Source {
+        class,
+        key,
+        text: "one text",
+        created: 1,
+    });
+    let arena = Arena {
+        identities: sources.iter().map(Source::identity).collect(),
+    };
+    let borrowed = borrow(&arena);
+    let mut records = records(&sources, &borrowed);
+    for record in &mut records[..3] {
+        record.domain_id = "memory";
+    }
+    apply(&store, &collision_batch(&records), None).unwrap();
+    let ids: Vec<String> = records.iter().map(occurrence_id).collect();
+    let (mut memories, mut others) = (ids[..2].to_vec(), ids[2..].to_vec());
+    memories.sort();
+    others.sort();
+    with_conn(&store, |conn| {
+        assert_eq!(rows_of(conn, "lexical"), memories);
+        assert_eq!(rows_of(conn, "lexical_others"), others);
+        assert_eq!(verify_rows(conn), Ok(()));
+    });
+    let raw = Connection::open(dir.path().join("search").join("search.sqlite")).unwrap();
+    let shift = |id: &str, from: &str, to: &str| {
+        let row = "rowid, original, parts, occurrence_id";
+        raw.execute_batch(&format!(
+            "INSERT INTO {to}({row}) SELECT {row} FROM {from} WHERE occurrence_id='{id}';
+             DELETE FROM {from} WHERE occurrence_id='{id}';"
+        ))
+        .unwrap();
+    };
+    for (id, own, other) in [
+        (&ids[0], "lexical", "lexical_others"),
+        (&ids[2], "lexical_others", "lexical"),
+    ] {
+        shift(id, own, other);
+        assert_eq!(verify_rows(&raw), Err(ProjectionError::CorruptRow), "{own}");
+        shift(id, other, own);
+        assert_eq!(verify_rows(&raw), Ok(()), "{own}");
+    }
+    drop(raw);
+    let stone = Tombstone {
+        invalidated_commit_seq: 2,
+        reason: TombstoneReason::Retired,
+    };
+    store
+        .with_conn_fenced(|conn| {
+            for id in &ids {
+                let retired = retrieval::tombstone_occurrence(conn, id, stone, 5).unwrap();
+                assert_eq!(retired.lexical_rows_deleted, 1);
+            }
+            assert!(rows_of(conn, "lexical").is_empty());
+            assert!(rows_of(conn, "lexical_others").is_empty());
+            Ok(())
+        })
+        .unwrap();
+}
+
 /// Occurrence ids by ascending raw FTS rank, then occurrence id.
 fn ranked(conn: &GuardedConn<'_>, request: &str) -> Vec<String> {
     let probe = compile(
@@ -956,7 +1042,7 @@ fn ranked(conn: &GuardedConn<'_>, request: &str) -> Vec<String> {
     )
     .remove(0);
     conn.prepare(
-        "SELECT occurrence_id FROM lexical WHERE lexical MATCH ?1 ORDER BY rank, occurrence_id",
+        "SELECT occurrence_id FROM lexical_others WHERE lexical_others MATCH ?1 ORDER BY rank, occurrence_id",
     )
     .unwrap()
     .query_map([probe], |row| row.get(0))
@@ -1002,7 +1088,7 @@ fn verify_rows_refuses_a_missing_or_orphaned_row() {
     let path = dir.path().join("search").join("search.sqlite");
     let raw = Connection::open(&path).unwrap();
     raw.execute(
-        "DELETE FROM lexical WHERE rowid=(SELECT min(rowid) FROM lexical)",
+        "DELETE FROM lexical_others WHERE rowid=(SELECT min(rowid) FROM lexical_others)",
         [],
     )
     .unwrap();
@@ -1019,7 +1105,7 @@ fn verify_rows_refuses_a_missing_or_orphaned_row() {
     let ghost = "f".repeat(64);
     let raw = Connection::open(&path).unwrap();
     raw.execute(
-        "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, 'ghost', '', ?2)",
+        "INSERT INTO lexical_others(rowid, original, parts, occurrence_id) VALUES (?1, 'ghost', '', ?2)",
         params![rowid(&ghost).unwrap(), ghost],
     )
     .unwrap();
@@ -1088,7 +1174,7 @@ fn verify_rows_refuses_unavailable_payloads_even_when_row_counts_match() {
                 )
                 .unwrap();
                 raw.execute(
-                    "DELETE FROM lexical WHERE occurrence_id=?1",
+                    "DELETE FROM lexical_others WHERE occurrence_id=?1",
                     [occurrence_id(&records[1])],
                 )
                 .unwrap();
@@ -1098,7 +1184,7 @@ fn verify_rows_refuses_unavailable_payloads_even_when_row_counts_match() {
         let counts: (i64, i64, i64) = raw.query_row(
             "SELECT (SELECT count(*) FROM occurrences o WHERE NOT EXISTS(
                         SELECT 1 FROM occurrence_tombstones t WHERE t.occurrence_id=o.occurrence_id)),
-                    (SELECT count(*) FROM lexical), (SELECT count(DISTINCT occurrence_id) FROM lexical)",
+                    (SELECT count(*) FROM lexical_others), (SELECT count(DISTINCT occurrence_id) FROM lexical_others)",
             [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).unwrap();
         assert_eq!(counts.0, counts.1, "{damage}");
@@ -1147,7 +1233,7 @@ fn integrity_check_detects_an_injected_inverted_index_corruption() {
     .unwrap();
     with_conn(&store, |conn| assert_eq!(verify_pages(conn), Ok(())));
     let raw = Connection::open(dir.path().join("search").join("search.sqlite")).unwrap();
-    assert_eq!(raw.execute("UPDATE lexical_content SET c0='other words' WHERE id=(SELECT min(id) FROM lexical_content)", []).unwrap(), 1);
+    assert_eq!(raw.execute("UPDATE lexical_others_content SET c0='other words' WHERE id=(SELECT min(id) FROM lexical_others_content)", []).unwrap(), 1);
     drop(raw);
     with_conn(&store, |conn| {
         let integrity: String = conn
@@ -1246,7 +1332,7 @@ fn squat(dir: &Path, id: &str, slots: &[usize]) {
     let raw = Connection::open(dir.join("search").join("search.sqlite")).unwrap();
     for slot in slots {
         raw.execute(
-            "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1, 'squatter', '', ?2)",
+            "INSERT INTO lexical_others(rowid, original, parts, occurrence_id) VALUES (?1, 'squatter', '', ?2)",
             params![rowids(id).unwrap()[*slot], format!("squatter-{slot}")],
         )
         .unwrap();
@@ -1283,7 +1369,7 @@ fn a_held_rowid_moves_the_row_to_the_next_word_without_refusing_the_batch() {
     apply(&store, &batch, None).unwrap();
     with_conn(&store, |conn| {
         let mine: Vec<i64> = conn
-            .prepare("SELECT rowid FROM lexical WHERE occurrence_id=?1")
+            .prepare("SELECT rowid FROM lexical_others WHERE occurrence_id=?1")
             .unwrap()
             .query_map([&id], |row| row.get(0))
             .unwrap()
@@ -1297,7 +1383,7 @@ fn a_held_rowid_moves_the_row_to_the_next_word_without_refusing_the_batch() {
     apply(&store, &batch, None).unwrap();
     let raw = Connection::open(dir.path().join("search").join("search.sqlite")).unwrap();
     raw.execute(
-        "DELETE FROM lexical WHERE occurrence_id LIKE 'squatter-%'",
+        "DELETE FROM lexical_others WHERE occurrence_id LIKE 'squatter-%'",
         [],
     )
     .unwrap();
@@ -1317,18 +1403,20 @@ fn a_held_rowid_moves_the_row_to_the_next_word_without_refusing_the_batch() {
 fn a_collision_on_every_word_is_refused_before_anything_persists() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(dir.path());
-    let sources = [Source {
-        class: "messages",
-        key: "m1",
+    // The batch writes the memory's row to its own table ahead of the row that collides.
+    let sources = [("promoted_memory", "p1"), ("messages", "m1")].map(|(class, key)| Source {
+        class,
+        key,
         text: "collides",
         created: 1,
-    }];
+    });
     let arena = Arena {
         identities: sources.iter().map(Source::identity).collect(),
     };
     let borrowed = borrow(&arena);
-    let records = records(&sources, &borrowed);
-    let id = occurrence_id(&records[0]);
+    let mut records = records(&sources, &borrowed);
+    records[0].domain_id = "memory";
+    let id = occurrence_id(&records[1]);
     squat(dir.path(), &id, &[0, 1, 2, 3]);
     let batch = collision_batch(&records);
     assert_eq!(
@@ -1343,6 +1431,7 @@ fn a_collision_on_every_word_is_refused_before_anything_persists() {
             .query_row("SELECT count(*) FROM occurrences", [], |row| row.get(0))
             .unwrap();
         assert_eq!(stored, 0, "the refused batch persisted nothing");
+        assert!(rows_of(conn, "lexical").is_empty());
     });
 }
 
@@ -1425,7 +1514,7 @@ fn retiring_collision_holders_frees_replacement_slots_atomically() {
                 &|_, bytes| (holder_id.clone(), kernel::source_identity::identity_digest(bytes)),
             ).unwrap();
             conn.execute(
-                "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1,'holder','',?2)",
+                "INSERT INTO lexical_others(rowid, original, parts, occurrence_id) VALUES (?1,'holder','',?2)",
                 params![rowid(holder_id).unwrap(), holder_id],
             )?;
         }
@@ -1485,7 +1574,7 @@ fn a_row_storing_other_text_is_corrupt_on_replay_and_in_status() {
         apply(&store, &batch, None).unwrap();
         let raw = Connection::open(dir.path().join("search").join("search.sqlite")).unwrap();
         raw.execute(
-            &format!("UPDATE lexical SET {column}='forged text' WHERE occurrence_id=?1"),
+            &format!("UPDATE lexical_others SET {column}='forged text' WHERE occurrence_id=?1"),
             [&occurrence_id(&records[0])],
         )
         .unwrap();

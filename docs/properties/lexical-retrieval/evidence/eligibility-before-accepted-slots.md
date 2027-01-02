@@ -15,17 +15,16 @@ acceptance criteria and verifies it against the #391 branch.
 Production code, `crates/retrieval/src/lexical/retrieve.rs`:
 
 - `admit` (`:499`) and `admit_inner` (`:508`) take the `Scan` and run
-  `admit_batches`, then `revalidate` (`:1118`), which re-judges the accepted
+  `admit_batches`, then `revalidate` (`:1109`), which re-judges the accepted
   set in one batch before any contribution is pushed.
-- `admit_batches` (`:1006`) stops once `max_accepted` claims are accepted
-  (`:1025`) and otherwise takes at most `batch_rows` kept matches, sized from
-  the slots no claim holds, scaled by the matches read per acceptance so far (`:1037`)
+- `admit_batches` (`:1006`) stops at `accepted.len() == max_accepted`
+  (`:1022`) and otherwise takes at most `batch_rows` kept matches, sized from
+  the open slots scaled by the matches read per acceptance so far (`:1034`)
   and, after a batch with no new acceptance, twice that batch,
   reads their occurrence rows through `resolve` (`:921`), and sends the live
-  ones to `judge_batch` (`:972`) before reading any verdict. Behind a full set
-  only claims are judged (`:1069`). An `Eligible` verdict pushes to `accepted`,
-  and each row past `max_accepted` costs the last row that is no claim its slot
-  (`:1108`); either way `AcceptedBound` is recorded. `PolicyExcluded` goes to `consumed.exclude`.
+  ones to `judge_batch` (`:972`) before reading any verdict. An `Eligible`
+  verdict pushes to `accepted` only while a slot is open (`:1092`), otherwise
+  it records `AcceptedBound`; `PolicyExcluded` goes to `consumed.exclude`.
   An ineligible leader therefore consumes judgment work and no slot.
 - `judge_batch` (`:972`) calls `judge_tracked`
   (`crates/retrieval/src/eligibility.rs:309`), which calls the kernel's
@@ -51,17 +50,15 @@ through `apply_batch` (`Fixture::project`, `:378`) and a real `KernelStore`:
   builds `Fixture::new` (`:268`) with every corpus object admitted except
   gamma, confirms the `parse` reference (`:515`) puts gamma first, and runs
   with `max_accepted` 1 and `batch_rows` 1. It asserts the one contribution is
-  `reference[2]`, the claim behind the commit at `reference[1]`,
-  `AcceptedBound`, `excluded == [(Hidden, 1)]`, `judged == 4`
-  and `batches == 4` (three admission batches plus one revalidation), and that
+  `reference[1]`, `AcceptedBound`, `excluded == [(Hidden, 1)]`, `judged == 3`
+  and `batches == 3` (two admission batches plus one revalidation), and that
   default bounds return `reference[1..]` as `Complete`.
 - `:797` `admission_batches_scale_the_open_slots_by_the_acceptance_so_far_and_an_exact_fill_stays_complete`
   uses the same fixture with `batch_rows` 4. With `max_accepted` 2 it asserts
-  `reference[2..]`, `AcceptedBound`, `judged == 2 + 2 + 2`, `batches == 3`,
+  `reference[1..3]`, `AcceptedBound`, `judged == 2 + 2 + 2`, `batches == 3`,
   and `excluded == [(Hidden, 1)]`: the two open slots take the hidden leader
-  and the commit, one acceptance in two reads scales the two slots no claim
-  holds past the two claims left, the second of which takes the commit's slot,
-  and revalidation re-judges both accepted rows. With `max_accepted` 3 it asserts `Complete` and
+  and one eligible row, one acceptance in two reads scales the one slot left
+  to two candidates, and revalidation re-judges both accepted rows. With `max_accepted` 3 it asserts `Complete` and
   `reference[1..]`.
 - `:2742` `equal_byte_siblings_stay_distinct_and_fill_past_an_ineligible_leader`
   projects three objects with identical text `sibling twin text`, sorts them
@@ -71,12 +68,6 @@ through `apply_batch` (`Fixture::project`, `:378`) and a real `KernelStore`:
   asserts, for `sibling`, `sibling sibling`, `twin sibling`, and `sibling
   twin`, that the contributions are the two admitted siblings in identifier
   order, `Complete`, `excluded == [(Hidden, 1)]`, and bit-equal ranks.
-- `crates/retrieval/tests/lexical_retrieval.rs#a_claim_takes_the_last_slot_of_a_full_set_and_no_other_row_is_judged_for_it`
-  matches seven rows with `max_accepted` 2. Seven messages leave the slots to
-  the best two, with no message judged behind the full set, also where a hidden
-  leader lets one batch of four pass the bound; once the last row is a claim it
-  takes the second message's slot. Each case asserts `AcceptedBound` and the
-  judged rows and batches.
 
 ## Failure scenario
 
@@ -92,7 +83,7 @@ disappears.
 
 Admission runs in kernel batches of at most `batch_rows`, each judged against one
 kernel read snapshot. The accepted bound is checked before each batch
-(`:1025`) and behind its verdicts (`:1108`), so a batch that crosses the
+(`:1022`) and per verdict inside a batch (`:1092`), so a batch that crosses the
 bound still judges its remaining rows. `revalidate` adds one batch over the
 accepted set. A snapshot or incarnation move between batches stops admission
 and is covered by other records. The equal-byte test uses one-row batches, so
@@ -119,10 +110,10 @@ the leader's verdict is known before the first sibling is judged.
 
 - Sources examined: `:797`, which uses `batch_rows` 4 over four `parse`
   matches with gamma hidden first; `admit_batches` (`:1006`) verdict loop.
-- Findings: with `max_accepted` 2 the first batch holds gamma and the commit,
-  and the two slots no claim holds, scaled by one acceptance in two reads,
-  size the second batch at the two claims left, which fill both slots, the
-  second in the commit's place. `:762` and `:2742` use one-row batches.
+- Findings: with `max_accepted` 2 the first batch holds gamma and the first
+  eligible row, and the one slot left, scaled by one acceptance in two reads,
+  sizes the second batch at the next two rows, so the tail fills two slots
+  with the fourth judged past the bound. `:762` and `:2742` use one-row batches.
 - Missing evidence: none for the fixture bounds. No cited test runs the
   daemon's production `batch_rows` 128 against a hidden leader.
 - Conclusion: resolved with answer - yes, `:797` covers the in-batch case.

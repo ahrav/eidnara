@@ -35,22 +35,24 @@ use kernel::{
 };
 use storage::GuardedConn;
 
-use super::Probe;
+use super::{Probe, Table};
+use crate::ProjectionError;
 pub use crate::eligibility::Authority;
 use crate::eligibility::{
     AuthorityMoved, Disposition, EligibilityReport, OccurrenceCandidate, judge_tracked,
     tally_exclusion,
 };
 use crate::scan::ScanStop;
-use crate::{ProjectionError, claims::is_claim};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetrievalBounds {
+    /// The table read: the memories' rows, or every other.
+    pub table: Table,
     /// Probes one request may run; a request compiling to more is refused before any runs.
     pub max_probes: NonZeroUsize,
     /// Distinct lexical matches one request keeps, taken across its probes in comparator order for ranked probes and in descending rowid order for common ones.
     pub scan_rows: NonZeroUsize,
-    /// A request accepts at most [`MAX_ELIGIBILITY_CANDIDATES`] occurrences so final re-judgment fits one batch. Claims take the slots first, and every other occurrence what they leave.
+    /// A request accepts at most [`MAX_ELIGIBILITY_CANDIDATES`] occurrences so final re-judgment fits one batch.
     pub max_accepted: NonZeroUsize,
     /// Candidates judged per kernel batch, at most [`MAX_ELIGIBILITY_CANDIDATES`].
     pub batch_rows: NonZeroUsize,
@@ -247,6 +249,7 @@ impl Kept {
     fn name_through(
         &mut self,
         conn: &GuardedConn<'_>,
+        table: Table,
         end: usize,
         budget: &EvalBudget,
     ) -> Result<u64, ScanStop> {
@@ -263,7 +266,7 @@ impl Kept {
                 .take_while(|hit| hit.rank.total_cmp(&rank) == Ordering::Equal)
                 .count();
             let group: Vec<Hit> = self.pending.drain(..size).collect();
-            steps += identify(conn, group, &mut self.text, &mut self.named, budget)?;
+            steps += identify(conn, table, group, &mut self.text, &mut self.named, budget)?;
         }
         Ok(steps)
     }
@@ -337,8 +340,8 @@ impl Scan<'_> {
     ///
     /// Projection errors of the identifier reads; a budget or interrupt that ends them is [`RetrievalRefusal::BudgetExhausted`].
     pub fn hit_ids(&mut self, budget: &EvalBudget) -> Result<Vec<String>, RetrievalRefusal> {
-        let end = self.kept.len();
-        match self.kept.name_through(self.conn, end, budget) {
+        let (table, end) = (self.bounds.table, self.kept.len());
+        match self.kept.name_through(self.conn, table, end, budget) {
             Ok(steps) => self.retrieval.consumed.sql_steps += steps,
             Err(ScanStop::Budget) => return Err(RetrievalRefusal::BudgetExhausted),
             Err(ScanStop::Projection(error)) => return Err(error.into()),
@@ -432,7 +435,7 @@ pub fn scan<'c>(
             return exhausted_scan(conn, retrieval, bounds);
         }
         if !counted.contains(probe) {
-            match count_probe(conn, probe, bounds.qualifying_matches, budget) {
+            match count_probe(conn, probe, bounds, budget) {
                 Ok((count, steps)) => {
                     retrieval.consumed.counted_rows += count;
                     retrieval.consumed.sql_steps += steps;
@@ -459,7 +462,7 @@ pub fn scan<'c>(
             .into_iter()
             .map(|(ordinal, probe, _)| (ordinal, probe))
             .collect();
-        scan_common(conn, &common, bounds.scan_rows.get(), budget, &mut kept)
+        scan_common(conn, &common, bounds, budget, &mut kept)
     } else {
         let mut ranked = Vec::new();
         for (ordinal, probe, count) in qualifying {
@@ -470,7 +473,7 @@ pub fn scan<'c>(
             retrieval.consumed.ranked_matches += count;
             ranked.push((ordinal, probe, count));
         }
-        scan_ranked(conn, &ranked, bounds.scan_rows.get(), budget, &mut kept)
+        scan_ranked(conn, &ranked, bounds, budget, &mut kept)
     };
     match scanned {
         Ok((truncated, steps)) => {
@@ -491,7 +494,7 @@ pub fn scan<'c>(
     })
 }
 
-/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` claims fill it, and re-judges the accepted set once before returning.
+/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning.
 ///
 /// # Errors
 ///
@@ -614,16 +617,17 @@ fn precedence(reason: IncompleteReason) -> u8 {
     }
 }
 
-/// The probe's match count in rowid order, stopping one row past `qualifying` so an overflow is told apart from exactly the threshold without a full count.
+/// The probe's match count in rowid order, stopping one row past `qualifying_matches` so an overflow is told apart from exactly the threshold without a full count.
 fn count_probe(
     conn: &GuardedConn<'_>,
     probe: &Probe,
-    qualifying: NonZeroUsize,
+    bounds: RetrievalBounds,
     budget: &EvalBudget,
 ) -> Result<(usize, u64), ScanStop> {
     budget.check().map_err(|_| ScanStop::Budget)?;
-    let limit = i64::try_from(qualifying.get().saturating_add(1)).unwrap_or(i64::MAX);
-    let mut statement = conn.prepare_cached(COUNT_SQL)?;
+    let limit =
+        i64::try_from(bounds.qualifying_matches.get().saturating_add(1)).unwrap_or(i64::MAX);
+    let mut statement = conn.prepare_cached(&bounds.table.sql(COUNT_SQL))?;
     statement.reset_status(StatementStatus::VmStep);
     let count: i64 = statement.query_row(rusqlite::params![probe, limit], |row| row.get(0))?;
     Ok((
@@ -642,7 +646,7 @@ fn vm_steps(statement: &rusqlite::Statement<'_>) -> u64 {
     )
 }
 
-/// Keeps the request's best `bound` matches across the ranked probes, each given as its ordinal, probe, and counted matches, and returns `true` when more distinct matches exist, with the VM steps the statements ran.
+/// Keeps the request's best `scan_rows` matches across the ranked probes, each given as its ordinal, probe, and counted matches, and returns `true` when more distinct matches exist, with the VM steps the statements ran.
 /// Every match of every probe is scored once, the matches merge in rank order, and an occurrence several probes match keeps its lowest rank, then its lowest probe ordinal.
 /// Identifiers are read for the rank group the bound cuts, so occurrence identifiers decide which equal-rank matches the bound keeps.
 ///
@@ -650,15 +654,16 @@ fn vm_steps(statement: &rusqlite::Statement<'_>) -> u64 {
 fn scan_ranked(
     conn: &GuardedConn<'_>,
     probes: &[(usize, &Probe, usize)],
-    bound: usize,
+    bounds: RetrievalBounds,
     budget: &EvalBudget,
     kept: &mut Kept,
 ) -> Result<(bool, u64), ScanStop> {
+    let (table, bound) = (bounds.table, bounds.scan_rows.get());
     let mut matches: Vec<Hit> = Vec::new();
     let mut steps = 0;
     for &(ordinal, probe, count) in probes {
         let mut rows: Vec<Hit> = Vec::with_capacity(count);
-        steps += ranked_rows(conn, probe, ordinal, count, budget, &mut rows)?;
+        steps += ranked_rows(conn, table, probe, ordinal, count, budget, &mut rows)?;
         matches = if matches.is_empty() {
             rows
         } else {
@@ -688,7 +693,7 @@ fn scan_ranked(
     pending.sort_unstable_by(by_rank);
     let start = pending.len();
     kept.pending.extend(pending);
-    steps += identify(conn, group, &mut kept.text, &mut kept.tail, budget)?;
+    steps += identify(conn, table, group, &mut kept.text, &mut kept.tail, budget)?;
     kept.tail.truncate(bound - start);
     Ok((true, steps))
 }
@@ -729,13 +734,14 @@ fn merge_best(left: &[Hit], right: &[Hit]) -> Vec<Hit> {
 /// Appends every match of a ranked probe with its rank, rowid, and the probe's ordinal to `matches` and returns the VM steps the statement ran.
 fn ranked_rows(
     conn: &GuardedConn<'_>,
+    table: Table,
     probe: &Probe,
     ordinal: usize,
     count: usize,
     budget: &EvalBudget,
     matches: &mut Vec<Hit>,
 ) -> Result<u64, ScanStop> {
-    let mut statement = conn.prepare_cached(RANKED_SQL)?;
+    let mut statement = conn.prepare_cached(&table.sql(RANKED_SQL))?;
     statement.reset_status(StatementStatus::VmStep);
     let mut cursor = statement.query(rusqlite::params![
         probe,
@@ -758,12 +764,13 @@ fn ranked_rows(
 /// A rowid with no content row is a lexical row the index cannot name.
 fn identify(
     conn: &GuardedConn<'_>,
+    table: Table,
     mut group: Vec<Hit>,
     text: &mut Text,
     named: &mut Vec<Named>,
     budget: &EvalBudget,
 ) -> Result<u64, ScanStop> {
-    let mut statement = conn.prepare_cached(IDS_FROM_SQL)?;
+    let mut statement = conn.prepare_cached(&table.sql(IDS_FROM_SQL))?;
     statement.reset_status(StatementStatus::VmStep);
     group.sort_unstable_by_key(|hit| hit.rowid);
     let start = named.len();
@@ -852,16 +859,17 @@ impl Descending<'_> {
     }
 }
 
-/// Keeps the first `bound` distinct rowids of the common probes, each given as its ordinal and probe, in descending rowid order across all of them, and returns `true` when another exists, with the VM steps the statements ran.
+/// Keeps the first `scan_rows` distinct rowids of the common probes, each given as its ordinal and probe, in descending rowid order across all of them, and returns `true` when another exists, with the VM steps the statements ran.
 /// Each probe's rowids are read a page of at most [`COMMON_PAGE_ROWS`] at a time and merged; a rowid several probes match is kept once, under the lowest of their ordinals.
 fn scan_common(
     conn: &GuardedConn<'_>,
     probes: &[(usize, &Probe)],
-    bound: usize,
+    bounds: RetrievalBounds,
     budget: &EvalBudget,
     kept: &mut Kept,
 ) -> Result<(bool, u64), ScanStop> {
-    let mut pages = conn.prepare_cached(COMMON_SQL)?;
+    let bound = bounds.scan_rows.get();
+    let mut pages = conn.prepare_cached(&bounds.table.sql(COMMON_SQL))?;
     pages.reset_status(StatementStatus::VmStep);
     let page_rows = bound.saturating_add(1).min(COMMON_PAGE_ROWS);
     let page = i64::try_from(page_rows).unwrap_or(i64::MAX);
@@ -1000,7 +1008,7 @@ fn judge_batch(
     Ok(Some((report, moved)))
 }
 
-/// Judges candidates in comparator order and accepts eligible ones until `max_accepted` claims fill it; a claim behind a full set takes the slot of the last accepted row that is no claim. The first batch targets the slots no claim holds; each later batch scales the open slots by the matches read per accepted occurrence so far. After a batch with no new acceptance, the next target is the larger of that estimate and twice the previous batch. Every batch takes at most `batch_rows` kept matches, reads their occurrence rows, and judges the live ones.
+/// Judges candidates in comparator order and accepts eligible ones until `max_accepted` fills. The first batch targets the open accepted slots; each later batch scales the open slots by the matches read per accepted occurrence so far. After a batch with no new acceptance, the next target is the larger of that estimate and twice the previous batch. Every batch takes at most `batch_rows` kept matches, reads their occurrence rows, and judges the live ones.
 /// An ineligible leader consumes judgment work and no accepted slot, so eligible tails behind it are still reached.
 #[allow(clippy::too_many_arguments)]
 fn admit_batches(
@@ -1018,11 +1026,8 @@ fn admit_batches(
     let mut next = 0;
     // `previous` holds the previous batch's kept-match count and the accepted count before that batch ran.
     let mut previous: (usize, usize) = (0, 0);
-    let max = bounds.max_accepted.get();
-    let is_other = |hit: &Accepted| !is_claim(hit.candidate.class);
     while next < kept.len() {
-        let claims = accepted.len() - accepted.iter().filter(|hit| is_other(hit)).count();
-        if claims == max {
+        if accepted.len() == bounds.max_accepted.get() {
             incomplete(retrieval, IncompleteReason::AcceptedBound);
             break;
         }
@@ -1030,7 +1035,7 @@ fn admit_batches(
             incomplete(retrieval, IncompleteReason::BudgetExhausted);
             break;
         }
-        let open = max - claims;
+        let open = bounds.max_accepted.get() - accepted.len();
         // The matches read per accepted occurrence so far predict how many fill the open slots; a batch that has accepted none yet takes a whole batch.
         // A batch that adds no accepted occurrence sets the next batch's floor at twice its own size, capped at `batch_rows`, so a run of such batches grows geometrically to whole batches.
         let (previous_rows, accepted_before) = previous;
@@ -1047,7 +1052,7 @@ fn admit_batches(
             .len()
             .min(next + want.clamp(1, bounds.batch_rows.get()));
         previous = (end - next, accepted.len());
-        retrieval.consumed.sql_steps += kept.name_through(conn, end, budget)?;
+        retrieval.consumed.sql_steps += kept.name_through(conn, bounds.table, end, budget)?;
         let mut batch: Vec<&Named> = Vec::with_capacity(end - next);
         let mut ids: Vec<&str> = Vec::with_capacity(end - next);
         for named in &kept.named[next..end] {
@@ -1065,10 +1070,6 @@ fn admit_batches(
         let mut candidates: Vec<OccurrenceCandidate> = Vec::with_capacity(resolved.len());
         for (named, candidate) in batch.into_iter().zip(resolved) {
             match candidate {
-                // Only a claim enters a full set, so no other row is judged.
-                Some(other) if accepted.len() == max && !is_claim(other.class) => {
-                    incomplete(retrieval, IncompleteReason::AcceptedBound);
-                }
                 Some(candidate) => {
                     live.push(named);
                     candidates.push(candidate);
@@ -1096,6 +1097,9 @@ fn admit_batches(
         }
         for ((named, candidate), judged) in live.iter().zip(candidates).zip(report.occurrences) {
             match judged.disposition {
+                Disposition::Eligible if accepted.len() == bounds.max_accepted.get() => {
+                    incomplete(retrieval, IncompleteReason::AcceptedBound);
+                }
                 Disposition::Eligible => accepted.push(Accepted {
                     candidate,
                     rank: named.hit.rank,
@@ -1103,11 +1107,6 @@ fn admit_batches(
                 }),
                 Disposition::PolicyExcluded(verdict) => retrieval.consumed.exclude(verdict),
             }
-        }
-        // A row past the bound costs the last row that is no claim its slot, or the last claim where every row is one.
-        while accepted.len() > max {
-            incomplete(retrieval, IncompleteReason::AcceptedBound);
-            accepted.remove(accepted.iter().rposition(is_other).unwrap_or(max));
         }
         hook(Window::AfterBatch(retrieval.consumed.batches));
     }

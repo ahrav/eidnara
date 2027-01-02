@@ -430,7 +430,7 @@ fn candidates_page_in_order_and_reclaim_rechecks_every_row_inside_the_transactio
     assert!(present(&store).contains(&occurrence_id(claim)));
     let lexical: BTreeSet<String> = store
         .with_conn(|conn| {
-            conn.prepare("SELECT occurrence_id FROM lexical")?
+            conn.prepare("SELECT occurrence_id FROM lexical_others")?
                 .query_map([], |row| row.get(0))?
                 .collect::<rusqlite::Result<_>>()
         })

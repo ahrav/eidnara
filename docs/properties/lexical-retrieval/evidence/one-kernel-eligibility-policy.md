@@ -37,7 +37,7 @@ Callers outside the kernel, the complete set the scan allows:
 - The lexical lane reaches the kernel through `judge_tracked`
   (`crates/retrieval/src/eligibility.rs:309`), called by `judge_batch`
   (`crates/retrieval/src/lexical/retrieve.rs:972`) from `admit_batches`
-  (`:1006`) and `revalidate` (`:1118`). Other product callers of the retrieval
+  (`:1006`) and `revalidate` (`:1109`). Other product callers of the retrieval
   adapter: `crates/daemon/src/coverage.rs:189`,
   `crates/daemon/src/packing/mod.rs:397`,
   `crates/daemon/src/search_replacement/selection.rs:1153`,
@@ -109,7 +109,7 @@ retrieval's manifest, and the kernel source.
   `judge_surface_eligibility_with_selected_claims`; their callers
   `crates/daemon/src/memory_reviewer/broker.rs:1480`,
   `crates/daemon/src/memory_reviewer/selection.rs:155`,
-  `crates/retrieval/src/claims.rs:522`.
+  `crates/retrieval/src/claims.rs:517`.
 - Findings: the scan strings `.judge_eligibility` and `::judge_eligibility`
   match the two `judge_eligibility*` methods only. The four
   `judge_surface_eligibility*` methods are public and are called from three

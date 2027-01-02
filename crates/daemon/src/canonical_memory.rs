@@ -33,7 +33,7 @@ use crate::memory_render::{
 use crate::named_files::changes::PassWait;
 use crate::served_text::{serve, served};
 
-pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
+pub(crate) const MEMORY_DOMAIN_ID: &str = retrieval::claims::MEMORY_DOMAIN_ID;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemory {

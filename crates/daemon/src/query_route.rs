@@ -12,6 +12,7 @@ use host_runtime::local_embeddings::{
 };
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OCCURRENCE_ENCODING_VERSION;
+use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactDestination, ClaimFactBounds, CommitReadIncarnation, EgressSnapshot, KernelError,
     KernelStore, MAX_ELIGIBILITY_CANDIDATES, Surface, SurfaceVisibility,
@@ -19,7 +20,7 @@ use kernel::{
 use retrieval::ProjectionError;
 use retrieval::batch::VectorGeneration;
 use retrieval::claims::{
-    ClaimCandidateBounds, ClaimCandidateError, UseVerdict, is_claim, judge_selected_for_surface,
+    ClaimCandidateBounds, ClaimCandidateError, UseVerdict, judge_selected_for_surface, memories,
     read_selected_claims,
 };
 use retrieval::dense::scalar::ScalarRecipe;
@@ -34,9 +35,9 @@ use retrieval::eligibility::{
 };
 use retrieval::exact::{
     AssociationRow, CertificateRefusal, CompletenessCertificate, Completion as ExactCompletion,
-    ExactQuery, Family, IncompleteReason as ExactIncompleteReason, Intent, LookupContext,
+    Coverage, ExactQuery, Family, IncompleteReason as ExactIncompleteReason, Intent, LookupContext,
     LookupRefusal, ProofInvalidation, RequestIntent, Resolution, ResolveBounds, ResolveRefusal,
-    ResolveRequest, Selector, SelectorBounds, SelectorValue, classify, page, resolve,
+    ResolveRequest, Selector, SelectorBounds, SelectorValue, classify, coverage, page, resolve,
     validate_for_use,
 };
 use retrieval::fusion::IdentityRefusal;
@@ -46,7 +47,7 @@ use retrieval::fusion::{
 };
 use retrieval::lexical::{
     Completion, IncompleteReason, LexicalBounds, LexicalRefusal, RetrievalBounds, RetrievalRefusal,
-    Scan, admit, analyze_segments, compile, scan,
+    Scan, Table, admit, analyze_segments, compile, scan,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -176,9 +177,10 @@ impl QueryRouteLimits {
         }
     }
 
-    /// The lexical lane's retrieval bounds, drawn from these limits.
+    /// The lexical lane's retrieval bounds over the memories, drawn from these limits.
     pub fn lexical_retrieval_bounds(&self) -> RetrievalBounds {
         RetrievalBounds {
+            table: Table::Memories,
             max_probes: self.probes,
             scan_rows: self.lexical_scan_rows,
             max_accepted: self.lexical_accepted,
@@ -362,7 +364,7 @@ pub enum Phase {
 
 pub struct QueryOutcome {
     pub statuses: [LaneStatus; Lane::ORDER.len()],
-    /// The surviving ranking: every claim in it is validated, which reaches at least the first claim past `result_rows`, and every entry that is no claim stands in it.
+    /// The surviving ranking: every claim in it is validated, which in the order of [`by_place`] reaches the first survivor past `result_rows`, and every entry that is no claim stands in it.
     pub fused: Fused,
     pub truncated: bool,
     pub body: Value,
@@ -699,7 +701,7 @@ impl DenseProducer for ExhaustiveProducer {
                 page_rows: self.limits.page_rows,
                 max_rows: self.limits.max_rows,
             },
-            claims_only: true,
+            memories_only: true,
         };
         let ranking = exhaustive(conn, kernel, &query, request.budget).map_err(oracle_refusal)?;
         let status = match ranking.completion {
@@ -1488,6 +1490,7 @@ fn lexical_read<'c>(
     intent: &Intent,
     query: &str,
     limits: &QueryRouteLimits,
+    bounds: RetrievalBounds,
     budget: &SharedBudget,
 ) -> Result<LaneRead<Scan<'c>>, QueryFailure> {
     let segments = match intent {
@@ -1506,12 +1509,7 @@ fn lexical_read<'c>(
         return Ok(LaneRead::Ended(LaneStatus::Undeclared));
     }
     let probes = compile(&analysis);
-    match scan(
-        conn,
-        &probes,
-        limits.lexical_retrieval_bounds(),
-        budget.eval(),
-    ) {
+    match scan(conn, &probes, bounds, budget.eval()) {
         Ok(scanned) => Ok(LaneRead::Pending(scanned)),
         Err(refusal) => match retrieval_refusal(&refusal) {
             LaneRefusal::Budget => Err(exhaustion(budget).into()),
@@ -1857,9 +1855,30 @@ pub fn admit_lanes<'a>(
             }
             before_phase(Phase::Lexical);
             check(budget)?;
-            let lexical = lexical_read(conn, &intent, query, limits, budget)?;
+            let mut bounds = limits.lexical_retrieval_bounds();
+            let lexical = lexical_read(conn, &intent, query, limits, bounds, budget)?;
             let mut lexical_terms = BTreeMap::new();
-            let lexical = admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
+            let mut lexical =
+                admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
+            // Every other row follows the memories in the slots they leave, so none moves a memory's position. A failed read of them leaves the memories standing.
+            let open = NonZeroUsize::new(bounds.max_accepted.get() - lexical_terms.len());
+            if let (Some(memories), Some(open)) =
+                (lexical.ranking.take_if(|_| open.is_some()), open)
+            {
+                (bounds.table, bounds.max_accepted) = (Table::Others, open);
+                let others = lexical_read(conn, &intent, query, limits, bounds, budget)?;
+                let others = admit_lexical(kernel, authority, budget, others, &mut lexical_terms)?;
+                lexical.ranking = Some(match others.ranking {
+                    Some(others) => memories.followed_by(others),
+                    None => memories,
+                });
+                if lexical.status == LaneStatus::Complete {
+                    lexical.status = match others.status {
+                        LaneStatus::Unavailable(reason) => LaneStatus::incomplete(reason),
+                        status => status,
+                    };
+                }
+            }
             before_phase(Phase::Dense);
             check(budget)?;
             let dense = if has_prose(&intent, query, limits) {
@@ -1986,7 +2005,19 @@ pub fn select(
         )?,
     };
     // A claim occurrence is served only with the canonical decision it validates to now; one the surface denies is dropped, and the survivors keep their fused positions and scores.
-    let ranked: Vec<Option<&str>> = by_place(&fused, &terms)
+    let ids: Vec<String> = fused
+        .entries()
+        .iter()
+        .map(|entry| entry.occurrence().to_string())
+        .collect();
+    let memories = match projection.read_under(budget, |conn| Ok(memories(conn, &ids))) {
+        Ok(Ok(memories)) => memories,
+        Err(SearchProjectionError::Store(StoreError::Deadline)) => {
+            return Err(exhaustion(budget).into());
+        }
+        _ => return Err(QueryFailure::Unavailable("claim_validation")),
+    };
+    let ranked: Vec<Option<&str>> = by_place(&fused, &memories)
         .map(|entry| {
             let candidate = &terms[entry.occurrence()];
             is_claim(candidate.class).then_some(candidate.occurrence_id.as_str())
@@ -2021,7 +2052,7 @@ pub fn select(
     }
     let mut entries = Vec::new();
     let mut truncated = false;
-    for entry in by_place(&fused, &terms) {
+    for entry in by_place(&fused, &memories) {
         if entries.len() >= limits.result_rows.get() {
             truncated = true;
             break;
@@ -2153,14 +2184,19 @@ fn fused_envelope(
     })
 }
 
-/// The entries in the order in which they take the answer's rows and bytes: the claims, then every other entry, each in ranked order.
+/// `retrieval::claims` filters its selected read by the classes `coverage(Family::Id)` lists, so the route's claim set is read from the same table.
+fn is_claim(class: OccurrenceClass) -> bool {
+    matches!(coverage(Family::Id), Coverage::Extracted(classes) if classes.contains(&class))
+}
+
+/// The entries in the order in which they take the answer's rows and bytes: the memories, then every other entry, each in ranked order.
 fn by_place<'f>(
     fused: &'f Fused,
-    terms: &BTreeMap<OccurrenceId, OccurrenceCandidate>,
+    memories: &BTreeSet<String>,
 ) -> impl Iterator<Item = &'f FusedEntry> + use<'f> {
-    let (claims, others): (Vec<_>, Vec<_>) =
-        (fused.entries().iter()).partition(|entry| is_claim(terms[entry.occurrence()].class));
-    claims.into_iter().chain(others)
+    let (first, rest): (Vec<_>, Vec<_>) = (fused.entries().iter())
+        .partition(|entry| memories.contains(&entry.occurrence().to_string()));
+    first.into_iter().chain(rest)
 }
 
 /// The canonical decision and source revision each reachable claim occurrence validates to on the explicit-search surface, keyed by occurrence id. `ranked` holds, for each fused entry in the order of [`by_place`], the occurrence id when the entry is a claim. Claims are validated in that order until the survivors reach `result_rows` plus the one entry that marks the response truncated, so the projection read and the kernel facts cover the claims the response can serve; an occurrence that is not a current, permitted claim of the bound project, or whose claim is a rejected approach that has expired at `now_ms`, is absent. Every batch is judged at that one instant.

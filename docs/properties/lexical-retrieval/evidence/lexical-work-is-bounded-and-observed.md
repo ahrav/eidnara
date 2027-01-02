@@ -51,19 +51,17 @@ Production code, `crates/retrieval/src/lexical/retrieve.rs` unless noted:
   seeking the next one, so a rank group's identification visits at most five
   table rows per kept row.
 - `admit` (`:499`) and `admit_batches` (`:1006`) take at most `batch_rows`
-  kept matches per batch, sized from the slots no claim holds and the
-  acceptance so far (`:1037`); a batch after one with no new acceptance
+  kept matches per batch, sized from the open accepted slots and the
+  acceptance so far (`:1034`); a batch after one with no new acceptance
   takes twice that batch up to `batch_rows`, so a dry tail reaches whole batches after
   about log2(`batch_rows`) batches. They
   read their occurrence rows through `resolve` (`:921`), count dead ones in
-  `dead_rows` (`:1076`), and stop at `max_accepted` claims (`:1025`), so a set
-  full of other rows reads on through the kept matches and judges only the
-  claims among them; `judge_batch`
+  `dead_rows` (`:1069`), and stop at `max_accepted` (`:1022`); `judge_batch`
   (`:972`) increments `batches` and `judged` (`:994`, `:995`).
 - The daemon installs the production bounds through
-  `QueryRouteLimits::production` (`crates/daemon/src/query_route.rs:145`:
+  `QueryRouteLimits::production` (`crates/daemon/src/query_route.rs:137`:
   16 probes, 4096 scan rows, 128 accepted, 10,000 qualifying, 15,000 rank
-  budget, 128 validation batch) and `lexical_retrieval_bounds` (`:180`).
+  budget, 128 validation batch) and `lexical_retrieval_bounds` (`:172`).
   The owner approved 10,000 and 15,000 in place of D26b's 20,000 and 30,000
   during #896 so the bm25 pass fits the lexical lane's 50 ms budget.
 

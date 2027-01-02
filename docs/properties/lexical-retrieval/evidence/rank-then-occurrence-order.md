@@ -28,7 +28,7 @@ Production code, `crates/retrieval/src/lexical/retrieve.rs`:
   `Kept::tail` is truncated at the bound, so identifiers decide which
   equal-rank matches the bound keeps. A dead row keeps its slot;
   `admit_batches` (`:1006`) drops it unjudged.
-- `admit_batches` and `revalidate` (`:1118`) carry each accepted hit's
+- `admit_batches` and `revalidate` (`:1109`) carry each accepted hit's
   `rank` and `ordinal` into `Contribution` unchanged.
 
 Daemon path: `lexical_read` calls `scan` (`crates/daemon/src/query_route.rs:1116`)
@@ -89,7 +89,7 @@ hit reports the wrong rank and ordinal as provenance.
 None at the comparator. The order is computed in memory after every probe has
 run, and both sorts are total because identifier, rank, and ordinal together
 are unique per hit. Two kept lexical rows may name one occurrence; admission
-keeps the first through `reached` in `admit_batches` (`:1017`, `:1055`), as
+keeps the first through `reached` in `admit_batches` (`:1017`, `:1052`), as
 `a_second_lexical_row_for_one_occurrence_yields_one_contribution`
 (`lexical_retrieval.rs:3074`) pins.
 The scan bound interacts with order: `scan_ranked` must finish a rank group

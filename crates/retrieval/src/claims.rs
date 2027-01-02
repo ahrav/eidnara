@@ -16,6 +16,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::NonZeroUsize;
+use std::sync::LazyLock;
 
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::{
@@ -151,9 +152,38 @@ fn claim_classes() -> &'static [OccurrenceClass] {
     }
 }
 
-/// Whether an occurrence of `class` is a claim's own row.
-pub fn is_claim(class: OccurrenceClass) -> bool {
-    claim_classes().contains(&class)
+/// The domain whose claims are the memories.
+pub const MEMORY_DOMAIN_ID: &str = "memory";
+
+/// Whether the row `o` of `occurrences` is a memory's own, in SQL; the unary `+` keeps a walk in identifier order off the class index.
+pub(crate) static IS_MEMORY_SQL: LazyLock<String> = LazyLock::new(|| {
+    let classes: Vec<String> = claim_classes()
+        .iter()
+        .map(|class| format!("'{}'", class.code()))
+        .collect();
+    format!(
+        "(o.domain_id='{MEMORY_DOMAIN_ID}' AND +o.class IN ({}))",
+        classes.join(",")
+    )
+});
+
+/// Which of the occurrences `ids` are a memory's own rows.
+///
+/// # Errors
+///
+/// Returns the projection's error from the read.
+pub fn memories(
+    conn: &GuardedConn<'_>,
+    ids: &[String],
+) -> Result<BTreeSet<String>, ProjectionError> {
+    let ids = serde_json::to_string(ids).map_err(|_| ProjectionError::CorruptRow)?;
+    let mut read = conn.prepare_cached(&format!(
+        "SELECT o.occurrence_id FROM json_each(?1) j CROSS JOIN occurrences o ON o.occurrence_id=j.value WHERE {}",
+        *IS_MEMORY_SQL
+    ))?;
+    Ok(read
+        .query_map([ids], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 macro_rules! claim_row_columns {

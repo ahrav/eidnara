@@ -177,6 +177,17 @@ impl LaneRanking {
     pub fn entries(&self) -> &[LaneEntry] {
         &self.entries
     }
+
+    /// This ranking with `next`'s entries behind its own; the two rank different occurrences of one lane.
+    pub fn followed_by(mut self, next: Self) -> Self {
+        let held = self.entries.len();
+        self.entries
+            .extend(next.entries.into_iter().map(|entry| LaneEntry {
+                position: entry.position.saturating_add(held),
+                ..entry
+            }));
+        self
+    }
 }
 
 /// One slot per lane in [`Lane::ORDER`], so a second ranking for a lane is refused rather than summed twice.

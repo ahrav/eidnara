@@ -2,8 +2,10 @@
 
 ## Discovery trigger
 
-#391 AC10: no alternative index. The projection holds one word-level FTS5
-index and no prefix, shingle, n-gram, trigram, or contentless path. The RP2.3
+#391 AC10: no alternative index. The projection holds word-level FTS5 indexes
+of one definition and no prefix, shingle, n-gram, trigram, or contentless path.
+Schema version 9 (#1324) splits the one index in two, so that no other row counts
+toward a memory's score or the bounds of its read; each row stands in one of them. The RP2.3
 property bundle is unavailable here, so the catalog reconstructs this record
 from the ticket's acceptance criterion and verifies it against the #391
 branch. The #967 PR description maps AC10 to this record as met by existing
@@ -13,12 +15,12 @@ tests.
 
 Production schema and code:
 
-- `crates/retrieval/baseline.sql:94` creates the one virtual table:
-  `CREATE VIRTUAL TABLE lexical USING fts5(original, parts, occurrence_id
+- `crates/retrieval/baseline.sql` creates two virtual tables, `lexical` and
+  `lexical_others`, each `USING fts5(original, parts, occurrence_id
   UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''',
   detail = full)`. The argument list carries no `prefix=`, no `content=`,
-  no `contentless_delete`, and no `trigram` tokenizer. It is the only
-  `CREATE VIRTUAL TABLE` statement in the baseline; every other `CREATE
+  no `contentless_delete`, and no `trigram` tokenizer. They are the only
+  `CREATE VIRTUAL TABLE` statements in the baseline; every `CREATE
   INDEX` in the file is a B-tree index on a `STRICT` table.
 - `fts5_table_args` (`crates/retrieval/src/lexical/mod.rs:43`) formats the
   same argument list from `TOKENIZER` (`:30`, `unicode61 remove_diacritics 2
@@ -30,8 +32,12 @@ Production schema and code:
 - `probe_engine` (`crates/retrieval/src/lexical/index.rs:251`) issues
   `MATCH '"probe"'` against `lexical` at open, so a build without FTS5 or the
   tokenizer is refused as `Unsupported` rather than served by another path.
+- `crates/retrieval/src/claims.rs#IS_MEMORY_SQL` names the rows that are a memory's: the
+  claims of the domain `memory`. `crates/retrieval/src/lexical/index.rs#insert` writes a
+  row to the table that this names, and `crates/retrieval/src/lexical/index.rs#verify_rows`
+  refuses a row that stands in the other.
 - The frozen inventory `docs/properties/search-projection/projection-schema.md:175`
-  records the same `fts5(...)` definition and names the shadow tables
+  records the same `fts5(...)` definition for both tables and names the shadow tables of the first
   (`lexical_data`, `lexical_idx`, `lexical_content`, `lexical_docsize`,
   `lexical_config`) as engine-owned and outside the inventory.
 
@@ -39,15 +45,15 @@ Tests cited by the record, read at the branch:
 
 - `the_baseline_matches_the_frozen_inventory_field_for_field`
   (`crates/retrieval/tests/schema_inventory.rs:312`) parses the inventory
-  document through `documented` (`:39`), asserts 13 documented tables
-  (`:332`), and asserts `documented["lexical"].constraints` equals
-  `fts5(fts5_table_args())`. It opens a store from `retrieval::BASELINE`
+  document through `documented` (`:39`), asserts 14 documented tables
+  (`:332`), and asserts that the constraints of `lexical` and of `lexical_others`
+  equal `fts5(fts5_table_args())`. It opens a store from `retrieval::BASELINE`
   through `stored` (`:136`), which reads `sqlite_schema`, records a virtual
   table's `USING` clause as its whole definition, skips the five shadow
   table suffixes of any virtual table, and reads every other table's
   columns, constraints, and indexes. `compare` (`:292`) reports a documented
   table not stored, a stored table not documented, or any field difference,
-  and the test asserts the difference list is empty. A second FTS5 table, a
+  and the test asserts the difference list is empty. A third FTS5 table, a
   changed tokenizer, a `prefix=` argument, or a `content=''` argument each
   change the stored definition or add a stored table and fail the test.
 - `no_prefix_expansion_and_the_prefix_control_differs`
@@ -61,7 +67,7 @@ Tests cited by the record, read at the branch:
 
 ## Failure scenario
 
-An added `prefix=` index, a trigram tokenizer, or a second FTS table changes
+An added `prefix=` index, a trigram tokenizer, or a second row for an occurrence changes
 which occurrences a literal probe recalls and multiplies the write cost of
 every projection insert and tombstone, without a protocol or approval change.
 A contentless table removes the stored text `verify_rows` compares against
@@ -98,7 +104,7 @@ inventory comparison reads the schema after open with no concurrent writer.
 - Findings: `stored` records any table whose SQL starts with `CREATE VIRTUAL
   TABLE` under its own name with the full `USING` clause, and skips only the
   `config`, `content`, `data`, `docsize`, and `idx` shadow tables of a
-  virtual table. A second FTS5 table appears as "stored but not documented".
+  virtual table. A third FTS5 table appears as "stored but not documented".
   A `prefix=` or `content=` option on `lexical` changes the normalized
   `USING` clause and fails the equality on `lexical`. A `CREATE INDEX` on a
   `STRICT` table appears in that table's index list and fails its equality.

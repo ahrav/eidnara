@@ -748,7 +748,7 @@ fn every_identity_mismatch_and_each_class_corruption_rebuilds_to_current() {
         if damage == "lexical" {
             assert_eq!(
                 raw.execute(
-                    "DELETE FROM lexical WHERE rowid=(SELECT min(rowid) FROM lexical)",
+                    "DELETE FROM lexical_others WHERE rowid=(SELECT min(rowid) FROM lexical_others)",
                     []
                 )
                 .unwrap(),

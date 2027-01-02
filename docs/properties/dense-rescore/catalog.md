@@ -82,7 +82,7 @@ Type: safety
 Reachability: test-only - `QuantizedQuery` (`crates/retrieval/src/dense/scalar.rs:527`)
 is built by `select_inner` (`crates/retrieval/src/dense/candidates.rs:312`)
 under `select_candidates_observed`, which `rank_compressed` calls;
-`CompressedProducer::rank` (`crates/daemon/src/query_route.rs#CompressedProducer`) reaches
+`CompressedProducer::rank` (`crates/daemon/src/query_route.rs:701`) reaches
 `rank_compressed` only after `set_dense_vectors` (`query_route.rs:1891`)
 installs a composition, and no production caller installs one at this HEAD.
 `TermTable::score_rows` (`scalar.rs:644`) is called from
@@ -142,8 +142,8 @@ Open questions:
 
 Type: safety
 Reachability: default-production - the query route's `ExhaustiveProducer`
-(`crates/daemon/src/query_route.rs#ExhaustiveProducer`) ranks through the oracle walk, which
-scores with `score_block` (`crates/retrieval/src/dense/oracle.rs:183`). The
+(`crates/daemon/src/query_route.rs:546`) ranks through the oracle walk, which
+scores with `score_block` (`crates/retrieval/src/dense/oracle.rs:181`). The
 tests exercise `inner_product` (`crates/retrieval/src/dense/score.rs:13`) and
 `rescore` (`score.rs:228`), which have no production caller at this base, so
 the label rests on `dense_properties.rs:346` holding `inner_product_block`
@@ -204,7 +204,7 @@ Open questions: None.
 Type: safety
 Reachability: test-only - `CandidateCapacity::new`
 (`crates/retrieval/src/dense/capacity.rs:38`) is called by
-`CompressedLimits::capacity` (`crates/daemon/src/query_route.rs#capacity`) at
+`CompressedLimits::capacity` (`crates/daemon/src/query_route.rs:618`) at
 `set_dense_vectors` and per compressed request; no production caller installs
 a composition at this HEAD.
 Status: active
@@ -481,11 +481,11 @@ Required faults and enabling state: Each bound set at, and one unit below,
 the value the fixture needs.
 Confidence: high - [evidence](evidence/dense-scan-bounds-end-with-no-candidate.md).
 Batch bytes are checked from the row's strings before a batch candidate is
-allocated (`Progress::read_candidate`, `crates/retrieval/src/dense/oracle.rs#read_candidate`),
+allocated (`Progress::read_candidate`, `crates/retrieval/src/dense/oracle.rs:1096`),
 and a batch reserves only the candidate and score slots its batch bytes can
-fill (`Stored::batch_slots`, `crates/retrieval/src/dense/oracle.rs#batch_slots`); heap bytes are checked before an
+fill (`Stored::batch_slots`, `oracle.rs:647`); heap bytes are checked before an
 eligible row moves into the set (`Progress::hold`,
-`crates/retrieval/src/dense/oracle.rs#hold`). The heap bound covers the set while the scan runs; the
+`oracle.rs:1221`). The heap bound covers the set while the scan runs; the
 result moves the same entries through two more vectors of at most `R` slots,
 which the bound does not count. The scan also keeps, per resolved winner, a
 live bit, a rowid, and a prefix-table slot, and per scored row a score and a
@@ -504,7 +504,7 @@ Open questions:
 Type: safety
 Reachability: test-only - `rank_compressed`
 (`crates/daemon/src/vector_reader.rs:768`) is called by
-`CompressedProducer::rank` (`crates/daemon/src/query_route.rs#CompressedProducer`), which the
+`CompressedProducer::rank` (`crates/daemon/src/query_route.rs:701`), which the
 route builds only after `set_dense_vectors` (`query_route.rs:1891`) installs a
 composition; no production caller installs one at this HEAD.
 Status: active
@@ -696,7 +696,7 @@ Open questions:
 
 Type: safety
 Reachability: test-only - the route builds `CompressedProducer`
-(`crates/daemon/src/query_route.rs#CompressedProducer`) only when `set_dense_vectors`
+(`crates/daemon/src/query_route.rs:2042`) only when `set_dense_vectors`
 (`query_route.rs:1891`) has installed a composition, and no production caller
 installs one at this base; #897 configures the live producer.
 Status: active
@@ -745,7 +745,7 @@ Open questions:
 - Parent Q5 approval of the bridge and the cancellation checkpoints, which are
   the ranked walk's check every sixteen visited rows (`BUDGET_STRIDE`), its
   check between the final page and scoring
-  (`crates/retrieval/src/dense/oracle.rs:603`), its batch checks, and the
+  (`crates/retrieval/src/dense/oracle.rs:591`), its batch checks, and the
   checks around each original read's observer
   (`vector_reader.rs:867`, `:876`) (needs human input).
 - The validation stage holds after an eligibility batch; an interrupt inside

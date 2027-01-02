@@ -222,7 +222,7 @@ fn assert_lexical_rows_match_live_occurrences(conn: &Connection) {
         .map(Result::unwrap)
         .collect();
     let lexical: Vec<(i64, String)> = conn
-        .prepare("SELECT rowid, occurrence_id FROM lexical")
+        .prepare("SELECT rowid, occurrence_id FROM lexical_others")
         .unwrap()
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .unwrap()

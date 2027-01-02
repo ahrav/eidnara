@@ -898,27 +898,27 @@ async fn corrupt_identity_missing_work_or_truncated_bytes_fail_without_selecting
         // `integrity_check` verifies the inverted index, not its correspondence with live occurrences; `verify_pages` refuses these at reopen, so the certifier refuses them first.
         (
             "live occurrence without its lexical row",
-            "DELETE FROM lexical",
+            "DELETE FROM lexical_others",
             SeedRefusal::LexicalRows,
         ),
         (
             "orphan lexical row",
-            "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (7, 'ghost', '', 'ghost')",
+            "INSERT INTO lexical_others(rowid, original, parts, occurrence_id) VALUES (7, 'ghost', '', 'ghost')",
             SeedRefusal::LexicalRows,
         ),
         (
             "lexical text disagrees with payload",
-            "UPDATE lexical SET original='unrelated text'",
+            "UPDATE lexical_others SET original='unrelated text'",
             SeedRefusal::LexicalRows,
         ),
         (
             "misplaced lexical row",
-            "UPDATE lexical SET rowid=7 WHERE rowid=(SELECT min(rowid) FROM lexical)",
+            "UPDATE lexical_others SET rowid=7 WHERE rowid=(SELECT min(rowid) FROM lexical_others)",
             SeedRefusal::LexicalRows,
         ),
         (
             "duplicate lexical occurrence",
-            "UPDATE lexical SET occurrence_id=(SELECT occurrence_id FROM lexical ORDER BY rowid LIMIT 1)",
+            "UPDATE lexical_others SET occurrence_id=(SELECT occurrence_id FROM lexical_others ORDER BY rowid LIMIT 1)",
             SeedRefusal::LexicalRows,
         ),
     ];

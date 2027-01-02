@@ -1,4 +1,4 @@
-//! `lexical` stores one row per live occurrence.
+//! `lexical` stores one row per live occurrence of a memory, and `lexical_others` one per other live occurrence.
 //! A tombstone deletes its lexical row in the invalidation transaction.
 
 use std::num::NonZeroUsize;
@@ -7,7 +7,37 @@ use rusqlite::{OptionalExtension, params};
 use storage::GuardedConn;
 
 use super::{Analysis, LexicalBounds, analyze};
+use crate::claims::{IS_MEMORY_SQL, memories};
 use crate::{ProjectionError, QueryRow};
+
+/// The table that holds an occurrence's lexical row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Table {
+    Memories,
+    Others,
+}
+
+impl Table {
+    const ALL: [Self; 2] = [Self::Memories, Self::Others];
+
+    /// The table that the stored occurrence's class and domain name.
+    fn of(conn: &GuardedConn<'_>, occurrence_id: &str) -> Result<Self, ProjectionError> {
+        let memory = memories(conn, &[occurrence_id.to_owned()])?.len() == 1;
+        Ok(if memory { Self::Memories } else { Self::Others })
+    }
+
+    /// A statement written for `lexical`, over this table.
+    pub(super) fn sql(self, lexical: &str) -> String {
+        match self {
+            Self::Memories => lexical.to_string(),
+            Self::Others => lexical.replace("lexical", "lexical_others"),
+        }
+    }
+}
+
+/// The rows of both tables, each with whether it stands in the memories' one.
+const ROWS: &str =
+    "(SELECT rowid, *, 1 memory FROM lexical UNION ALL SELECT rowid, *, 0 FROM lexical_others)";
 
 pub const OCCURRENCE_ID_COLUMN: &str = "occurrence_id";
 
@@ -60,7 +90,7 @@ fn same_text(analysis: &Analysis, original: &str, parts: &str) -> bool {
     analysis.original_text() == original && analysis.parts_text() == parts
 }
 
-/// Stores the row at the first of its rowids no other occurrence holds, unless the occurrence already has a row storing the text `payload` analyzes to; returns whether a row was written.
+/// Stores the row in its table at the first of its rowids no other occurrence holds, unless the occurrence already has a row storing the text `payload` analyzes to; returns whether a row was written.
 ///
 /// # Errors
 ///
@@ -73,9 +103,10 @@ pub(crate) fn insert(
 ) -> Result<bool, ProjectionError> {
     let words = keyed(occurrence_id)?;
     let analysis = analyzed(payload, max_payload_bytes)?;
-    let mut held = conn.prepare_cached(&format!(
+    let table = Table::of(conn, occurrence_id)?;
+    let mut held = conn.prepare_cached(&table.sql(&format!(
         "SELECT rowid, occurrence_id, original, parts FROM lexical WHERE {WORDS_IN}"
-    ))?;
+    )))?;
     let holders: Vec<(i64, String, String, String)> = held
         .query_map(words, |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
@@ -110,7 +141,8 @@ pub(crate) fn insert(
         });
     };
     conn.prepare_cached(
-        "INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1,?2,?3,?4)",
+        &table
+            .sql("INSERT INTO lexical(rowid, original, parts, occurrence_id) VALUES (?1,?2,?3,?4)"),
     )?
     .execute(params![
         rowid,
@@ -125,18 +157,14 @@ pub(crate) fn delete(
     conn: &GuardedConn<'_>,
     occurrence_id: &str,
 ) -> Result<usize, ProjectionError> {
-    let words = keyed(occurrence_id)?;
-    Ok(conn
-        .prepare_cached(&format!(
-            "DELETE FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5"
-        ))?
-        .execute(params![
-            words[0],
-            words[1],
-            words[2],
-            words[3],
-            occurrence_id
-        ])?)
+    let [a, b, c, d] = keyed(occurrence_id)?;
+    let sql = format!("DELETE FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5");
+    let mut deleted = 0;
+    for table in Table::ALL {
+        let mut delete = conn.prepare_cached(&table.sql(&sql))?;
+        deleted += delete.execute(params![a, b, c, d, occurrence_id])?;
+    }
+    Ok(deleted)
 }
 
 pub(crate) fn present(
@@ -146,7 +174,7 @@ pub(crate) fn present(
     let words = keyed(occurrence_id)?;
     Ok(conn
         .prepare_cached(&format!(
-            "SELECT EXISTS(SELECT 1 FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5)"
+            "SELECT EXISTS(SELECT 1 FROM {ROWS} WHERE {WORDS_IN} AND occurrence_id=?5)"
         ))?
         .query_row(
             params![words[0], words[1], words[2], words[3], occurrence_id],
@@ -168,7 +196,7 @@ pub(crate) fn stores(
     let words = keyed(occurrence_id)?;
     let stored: Option<(String, String)> = conn
         .prepare_cached(&format!(
-            "SELECT original, parts FROM lexical WHERE {WORDS_IN} AND occurrence_id=?5"
+            "SELECT original, parts FROM {ROWS} WHERE {WORDS_IN} AND occurrence_id=?5"
         ))?
         .query_row(
             params![words[0], words[1], words[2], words[3], occurrence_id],
@@ -185,7 +213,7 @@ pub(crate) fn stores(
     }
 }
 
-/// Every live occurrence has exactly one lexical row, and every lexical row sits at one of its occurrence's rowids and names a live occurrence.
+/// Every live occurrence has exactly one lexical row, in the table its class and domain name, and every lexical row sits at one of its occurrence's rowids and names a live occurrence.
 /// Requires a consistent snapshot.
 ///
 /// # Errors
@@ -193,10 +221,10 @@ pub(crate) fn stores(
 /// A missing, orphaned, duplicated, or misplaced row is [`ProjectionError::CorruptRow`].
 pub fn verify_rows(conn: &impl QueryRow) -> Result<(), ProjectionError> {
     let (live, rows, distinct): (i64, i64, i64) = conn.query_row(
-        "SELECT (SELECT count(*) FROM occurrences o
+        &format!("SELECT (SELECT count(*) FROM occurrences o
                  WHERE NOT EXISTS(SELECT 1 FROM occurrence_tombstones t WHERE t.occurrence_id=o.occurrence_id)),
-                (SELECT count(*) FROM lexical),
-                (SELECT count(DISTINCT occurrence_id) FROM lexical)",
+                (SELECT count(*) FROM {ROWS}),
+                (SELECT count(DISTINCT occurrence_id) FROM {ROWS})"),
         [],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
@@ -204,14 +232,15 @@ pub fn verify_rows(conn: &impl QueryRow) -> Result<(), ProjectionError> {
         return Err(ProjectionError::CorruptRow);
     }
     // Outer joins retain orphaned rows for refusal rather than hiding them from the scan.
-    let mut statement = conn.prepare(
+    let mut statement = conn.prepare(&format!(
         "SELECT l.rowid, l.occurrence_id, l.original, l.parts,
-                CASE WHEN length(p.bytes)<=?1 AND t.occurrence_id IS NULL THEN p.bytes END
-         FROM lexical l
+                CASE WHEN length(p.bytes)<=?1 AND t.occurrence_id IS NULL AND l.memory={} THEN p.bytes END
+         FROM {ROWS} l
          LEFT JOIN occurrences o ON o.occurrence_id=l.occurrence_id
          LEFT JOIN payloads p ON p.payload_id=o.payload_id
          LEFT JOIN occurrence_tombstones t ON t.occurrence_id=o.occurrence_id",
-    )?;
+        *IS_MEMORY_SQL
+    ))?;
     let max_payload_bytes =
         i64::try_from(kernel::MAX_PAYLOAD_BYTES).map_err(|_| ProjectionError::CorruptRow)?;
     let mut rows = statement.query([max_payload_bytes])?;

@@ -362,8 +362,8 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Copies the occurrence behind `occurrence_id` under an identifier outside the contract spelling, with a lexical row so the lexical lane hits it.
-    pub fn corrupt_lexical_copy(&self, occurrence_id: &str) {
+    /// Copies the occurrence behind `occurrence_id` under an identifier outside the contract spelling, with a row of its lexical `table` so the lexical lane hits it.
+    pub fn corrupt_lexical_copy(&self, table: &str, occurrence_id: &str) {
         self.projection
             .write(|conn| {
                 conn.execute(
@@ -377,9 +377,11 @@ impl Fixture {
                     [occurrence_id],
                 )?;
                 conn.execute(
-                    "INSERT INTO lexical(rowid,original,parts,occurrence_id)
-                     SELECT 1<<40,original,parts,'not-an-occurrence-identifier'
-                     FROM lexical WHERE occurrence_id=?1",
+                    &format!(
+                        "INSERT INTO {table}(rowid,original,parts,occurrence_id)
+                         SELECT 1<<40,original,parts,'not-an-occurrence-identifier'
+                         FROM {table} WHERE occurrence_id=?1"
+                    ),
                     [occurrence_id],
                 )?;
                 Ok(())
@@ -416,7 +418,7 @@ impl Fixture {
                         [occurrence_id, id, class],
                     )?;
                     conn.execute(
-                        "INSERT INTO lexical(rowid,original,parts,occurrence_id) VALUES (?1,?2,?3,?4)",
+                        "INSERT INTO lexical_others(rowid,original,parts,occurrence_id) VALUES (?1,?2,?3,?4)",
                         rusqlite::params![i64::from_str_radix(id, 16).unwrap(), original, parts, id],
                     )?;
                 }
@@ -646,9 +648,9 @@ pub fn grant(token: CancellationToken) -> Admission {
     }
 }
 
-/// The entries of `body`, each as its identifier, position, score and decision.
-pub fn places(body: &Value) -> Vec<Value> {
-    (body["entries"].as_array().unwrap().iter())
+/// Each of an answer's `entries` as its identifier, position, score and decision.
+pub fn places(entries: &[Value]) -> Vec<Value> {
+    (entries.iter())
         .map(|entry| {
             json!([
                 entry["occurrence_id"],

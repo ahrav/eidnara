@@ -1259,7 +1259,9 @@ fn projection_rows(search: &Path) -> ProjectionRows {
         snapshot_commit_seq,
         live: LiveRows {
             occurrences: live,
-            lexical: strings("SELECT occurrence_id FROM lexical"),
+            lexical: strings(
+                "SELECT occurrence_id FROM lexical UNION ALL SELECT occurrence_id FROM lexical_others",
+            ),
             pending_embedding: strings(
                 "SELECT occurrence_id FROM embedding_jobs WHERE state IN ('pending','admitted')",
             ),

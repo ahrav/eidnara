@@ -218,16 +218,16 @@ runs `ClaimMaterializer` (`:619`, the materializer call at `:638`) and grants
 and checks no projection-gate admission before it publishes claim source
 descriptors. Claim validation on the query route is `explicit-config-only`:
 `validate_claims` (`crates/daemon/src/query_route.rs#validate_claims`) runs inside the
-unit that first calls `SearchLifecycleOwner::pin` (`crates/daemon/src/query_route.rs:2581`),
+unit that first calls `SearchLifecycleOwner::pin` (`crates/daemon/src/query_route.rs:2580`),
 which admits `ProjectionHook::EmbeddingBootstrap` through
 `SearchSelection::admit_reader`
 (`crates/daemon/src/search_replacement/selection.rs:430`). That hook needs
 `CanonicalClaims` coverage (`crates/daemon/src/projection_gates.rs:80-84`) and
 opens only under an installed search admission. `validate_claims` reads the
 kernel's claim facts through `retrieval::claims::judge_selected_for_surface`
-(`crates/daemon/src/query_route.rs:2266`; `crates/retrieval/src/claims.rs#judge_selected_for_surface`), which calls
+(`crates/daemon/src/query_route.rs:2265`; `crates/retrieval/src/claims.rs#judge_selected_for_surface`), which calls
 `KernelStore::judge_surface_eligibility_with_selected_claims`
-(`crates/retrieval/src/claims.rs:530`); `read_selected_claims`
+(`crates/retrieval/src/claims.rs:525`); `read_selected_claims`
 (`crates/retrieval/src/claims.rs#read_selected_claims`) reads the projection
 rows and the kernel's commit target, and no claim facts.
 Status: active

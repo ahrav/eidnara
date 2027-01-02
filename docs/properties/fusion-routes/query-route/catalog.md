@@ -56,13 +56,14 @@ the native call left to the lane's worker; in both cases the answer is `fused`
 with the dense lane `unavailable` and `degraded` true where another lane serves
 and the scan ends inside the budget, any reason but `slow` taken from the
 lane's typed refusal; inference whose failure the handler sees before the share
-ends, including an artifact the backend declares unusable, or a stored vector
+ends, including an artifact the backend declares unusable, or a memory's stored vector
 that fails the generation's layout, ends the request as `lane_unavailable` with
 reason `embedding_failed` or `dense_corruption` and is never a degraded success;
 a failure seen later leaves the `slow` answer as it is and can change the lane's
 state for later requests alone; a query vector outside the generation's shape
 degrades the lane as `query_shape`.
-The exhaustive f32 oracle is the first producer behind `DenseProducer`; the
+The exhaustive f32 oracle is the first producer behind `DenseProducer` and ranks
+the memories alone, so it reads no other row's vector; the
 production limit set, which the host binary installs at startup, declares the
 dense lane, and a limit set without dense limits leaves it undeclared.
 
@@ -349,7 +350,8 @@ protects: query bytes before classification, the selector count and lexical
 atoms against `probes` before any page or scan, the lexical qualifying
 match count and rank budget before the engine ranks any probe, scan rows and
 accepted rows inside the lexical lane, the fused union inside `fuse`, the validation batch
-per kernel call, result rows and response bytes before each entry is
+per kernel call, result rows and response bytes, which the memories take ahead of every
+other entry (`crates/daemon/tests/query_route.rs#captured_rows_take_no_place_from_a_memory`), before each entry is
 serialized and the response bytes against the envelope before any entry; an
 absent limit set disables the route; a limit set the kernel could not serve,
 whose `response_bytes` cannot hold the empty envelope, or whose
@@ -815,14 +817,14 @@ budget that has lapsed when the wait ends, or
 that lapses in the scan, is still `deadline`; a request without prose outside its
 selector mentions is never embedded and leaves a ready dense lane `undeclared`;
 inference whose failure the handler sees before the share ends, including an
-artifact the backend declares unusable, a stored vector that fails the layout,
+artifact the backend declares unusable, a memory's stored vector that fails the layout,
 and a lane-level cancellation end the request as their own typed outcomes, never
 as a degraded success.
 Check: `always` - for each unavailability reason and a query that another lane
 serves, the answer is `fused`,
 `degraded`, nonempty, carries no dense contribution, and the budget is not
 exhausted; a wrong-shaped query vector degrades the lane as `query_shape` while
-the other lanes serve; a zero-norm stored vector ends the request as
+the other lanes serve; a memory's zero-norm stored vector ends the request as
 `lane_unavailable`/`dense_corruption`; a faulted embedder ends it as
 `lane_unavailable`/`embedding_failed`; an engine that answers one inference
 with an artifact fault ends that request as `embedding_failed` and the next
@@ -836,7 +838,7 @@ cancelled before its embedding step starts make no embedding call; no producer
 runs when the lane is unavailable; a prose query that names no object and that
 the lexical lane refuses is served by a ready dense lane alone, `degraded`, and
 through the handler ends as `no_lane` where that lane is `busy` or `slow`;
-`no_lane` is answered only when every declared lane fails; a live
+`no_lane` is answered only when every declared lane fails; a memory's live
 row without a vector leaves the lane `incomplete` with reason
 `coverage_shortfall` and a `max_rows` of one leaves it `row_bound`, both
 degraded; a NaN tolerance is refused at installation; a budget that has lapsed

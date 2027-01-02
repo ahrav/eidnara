@@ -50,7 +50,7 @@ fn documented() -> BTreeMap<String, Table> {
 }
 
 fn documented_in(text: &str) -> BTreeMap<String, Table> {
-    assert!(text.contains("Every table below is `STRICT` except the virtual table `lexical`"));
+    assert!(text.contains("Every table below is `STRICT` except the virtual tables `lexical` and"));
     let mut tables: BTreeMap<String, Table> = BTreeMap::new();
     let mut current: Option<String> = None;
     let mut section = "";
@@ -343,12 +343,14 @@ fn the_baseline_matches_the_frozen_inventory_field_for_field() {
         .unwrap();
     assert_eq!(documented_extraction, retrieval::exact::EXTRACTION_VERSION);
     let documented = with_implied_not_null(documented());
-    assert_eq!(documented.len(), 13, "every baseline table is documented");
-    assert_eq!(
-        documented["lexical"].constraints,
-        [format!("fts5({})", retrieval::lexical::fts5_table_args())],
-        "the frozen lexical definition is the analysis contract's"
-    );
+    assert_eq!(documented.len(), 14, "every baseline table is documented");
+    for lexical in ["lexical", "lexical_others"] {
+        assert_eq!(
+            documented[lexical].constraints,
+            [format!("fts5({})", retrieval::lexical::fts5_table_args())],
+            "the frozen {lexical} definition is the analysis contract's"
+        );
+    }
     let stored = with_implied_not_null(stored(retrieval::BASELINE));
     assert_eq!(compare(&documented, &stored), Vec::<String>::new());
     // The inventory gives every persistence field of the contract a home.
@@ -487,7 +489,8 @@ fn an_omitted_field_or_constraint_fails_the_inventory() {
         "a rowid association table must fail the inventory: {differences:?}"
     );
 
-    let other_tokenizer = retrieval::BASELINE.replace("remove_diacritics 2", "remove_diacritics 1");
+    let other_tokenizer =
+        retrieval::BASELINE.replacen("remove_diacritics 2", "remove_diacritics 1", 1);
     assert_ne!(other_tokenizer, retrieval::BASELINE);
     let differences = compare(
         &documented,

@@ -1389,7 +1389,7 @@ fn live_of(root: &Path, of: &str) -> BTreeMap<String, i64> {
 
 /// How many rows of the family's text index a search for the word `word` finds.
 fn searched(root: &Path, word: &str) -> i64 {
-    let hits = "SELECT COUNT(*) FROM lexical WHERE lexical MATCH ?1";
+    let hits = "SELECT COUNT(*) FROM lexical_others WHERE lexical_others MATCH ?1";
     let hits = family(root).query_row(hits, [format!("\"{word}\"")], |row| row.get(0));
     hits.unwrap()
 }

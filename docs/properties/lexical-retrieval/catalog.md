@@ -16,7 +16,9 @@ adapter over the kernel's eligibility policy
 (`crates/retrieval/src/eligibility.rs`), and the daemon's lexical admission in
 `crates/daemon/src/query_route.rs`. The daemon reaches the lane through `scan`
 (`crates/daemon/src/query_route.rs:1116`) and `admit` (`:1276`), each under
-`QueryRouteLimits::lexical_retrieval_bounds` (`crates/daemon/src/query_route.rs#lexical_retrieval_bounds`); `retrieve` has no
+`QueryRouteLimits::lexical_retrieval_bounds` (`:172`): once over the memories'
+table and then, for the accepted slots the memories leave, once over the table of
+every other row. Each record holds for each of the two reads; `retrieve` has no
 production caller, and `crates/retrieval/tests/lexical_retrieval.rs:652`
 `scan_then_admit_under_one_connection_equals_retrieve_and_carries_the_judged_candidate`
 is the bridge every `retrieve`-driven check rests on. Fusion, packing, and
@@ -157,15 +159,12 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - an ineligible leader is judged in a bounded batch before any
-accepted slot is used, equal-byte siblings fill every slot past it, and a claim
-behind a full set takes the slot of a commit or a message
+accepted slot is used, and equal-byte siblings fill every slot past it
 Guarantee: canonical eligibility batches run before an occurrence takes an
 accepted slot, so eligible tails and equal-byte siblings survive ineligible
 leaders, and distinct equal-byte occurrences stay distinct contributions.
-Claims take the slots first and every other occurrence what they leave.
 Check: `always` - accepted contributions equal the first `max_accepted`
-eligible claims and, in the slots these leave, the first other eligible
-occurrences, all in comparator order, because a slot an ineligible leader
+eligible occurrences in comparator order, because a slot an ineligible leader
 took would drop an eligible result.
 Fault/timing angle: one-row kernel batches against the accepted bound.
 Required faults and enabling state: a hidden leader; equal-byte occurrences of
@@ -174,10 +173,8 @@ Confidence: high - [evidence](evidence/eligibility-before-accepted-slots.md).
 Existing check: `crates/retrieval/tests/lexical_retrieval.rs:762`
 `an_ineligible_leader_is_excluded_without_taking_an_accepted_slot`; `:797`
 `admission_batches_scale_the_open_slots_by_the_acceptance_so_far_and_an_exact_fill_stays_complete`;
-`:2742` `equal_byte_siblings_stay_distinct_and_fill_past_an_ineligible_leader`;
-`crates/retrieval/tests/lexical_retrieval.rs#a_claim_takes_the_last_slot_of_a_full_set_and_no_other_row_is_judged_for_it`.
-Impact: an eligible memory is dropped behind a hidden one, or behind captured
-messages that repeat its words.
+`:2742` `equal_byte_siblings_stay_distinct_and_fill_past_an_ineligible_leader`.
+Impact: an eligible memory is dropped behind a hidden one.
 Open questions: None.
 
 ### one-kernel-eligibility-policy
@@ -306,17 +303,20 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - the schema inventory test compares the stored schema with the
-documented one, which holds one `unicode61` FTS5 table with `detail = full`
-Guarantee: the projection holds one word-level FTS5 index and no prefix,
-shingle, n-gram, trigram, or contentless path.
+documented one, which holds two `unicode61` FTS5 tables with `detail = full`
+Guarantee: each live occurrence has its one row in one of two word-level FTS5
+indexes of one definition, a memory's in `lexical` and any other in
+`lexical_others`, and the projection holds no prefix, shingle, n-gram, trigram,
+or contentless path.
 Check: `always` - the stored schema equals the documented schema, because an
 added index changes recall and write cost without approval.
 Fault/timing angle: none.
 Required faults and enabling state: none.
 Confidence: high - [evidence](evidence/no-alternative-lexical-index.md).
 Existing check: `crates/retrieval/tests/schema_inventory.rs:312`
-`the_baseline_matches_the_frozen_inventory_field_for_field` (the `lexical`
-table is `crates/retrieval/baseline.sql:94`);
+`the_baseline_matches_the_frozen_inventory_field_for_field` (the two tables are
+in `crates/retrieval/baseline.sql`);
+`crates/retrieval/tests/lexical_projection.rs#a_memorys_rows_stand_in_a_table_of_their_own`;
 `crates/retrieval/tests/lexical_engine.rs:248`
 `no_prefix_expansion_and_the_prefix_control_differs`.
 Impact: an unapproved index changes recall and resource use.

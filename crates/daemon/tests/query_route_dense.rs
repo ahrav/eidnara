@@ -14,10 +14,10 @@ use daemon::request_budget::SharedBudget;
 use kernel::{ArtifactDestination, KernelStore, MAX_ELIGIBILITY_CANDIDATES};
 use retrieval::dense::codec;
 use retrieval::eligibility::Authority;
-use retrieval::fusion::{FusedEntry, Lane, RawScore};
+use retrieval::fusion::{Lane, RawScore};
 use storage::GuardedConn;
 use support::query_route::{
-    DIMENSION, Fixture, GENERATION, NOW_MS, QUERY, dense_reference, entry_ids, limits, places,
+    DIMENSION, Fixture, GENERATION, NOW_MS, QUERY, dense_reference, entry_ids, limits,
     query_vector, request_budget, vector_for,
 };
 use tokio_util::sync::CancellationToken;
@@ -553,9 +553,9 @@ async fn a_ready_dense_lane_serves_alone_when_the_lexical_lane_refuses_the_prose
     fixture.daemon.shutdown().await;
 }
 
-/// More messages than the production `k` lie nearer to the query than every claim, and one has no vector yet. The dense lane ranks the claims alone, so each keeps the place and score it has with no message stored, and the lane is complete.
+/// More messages than the production `k` lie nearer to the query than every memory, and one has no vector yet. The dense lane ranks the memories alone, so the whole answer is the one with no message stored, each raw score in it too, and the lane is complete.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn nearer_messages_take_no_dense_place_from_a_claim() {
+async fn nearer_messages_take_no_dense_place_from_a_memory() {
     let fixture = Fixture::build().await;
     let like = fixture.store_vectors(vector_for)[0].0.clone();
     let mut limits = QueryRouteLimits::production();
@@ -563,23 +563,96 @@ async fn nearer_messages_take_no_dense_place_from_a_claim() {
     dense.unit_norm_tolerance = dense_limits().unit_norm_tolerance;
     limits.dense = Some(dense);
     let producer = ExhaustiveProducer { limits: dense };
-    let (_token, budget) = request_budget(10_000);
     let search = || {
+        let (_token, budget) = request_budget(10_000);
         let (query, shared) = (query_vector(), budget.shared());
-        let outcome = run(&fixture, &limits, &query, &producer, shared, |_| {}).unwrap();
-        let in_lane = |entry: &&FusedEntry| entry.lane(Lane::Dense).is_some();
-        let ranked = outcome.fused.entries().iter().filter(in_lane).count();
-        (outcome.statuses, ranked, places(&outcome.body))
+        run(&fixture, &limits, &query, &producer, shared, |_| {}).unwrap()
     };
     let alone = search();
-    assert_eq!(alone.0[2], LaneStatus::Complete);
-    assert_eq!(alone.1, fixture.live_candidates().len());
+    assert_eq!(alone.statuses[2], LaneStatus::Complete);
+    let ranked = (alone.fused.entries().iter()).filter(|entry| entry.lane(Lane::Dense).is_some());
+    assert_eq!(ranked.count(), fixture.live_candidates().len());
 
     let messages = fixture.non_claim_rows(&like, "messages", "nearer words", 1..=65);
     for id in &messages[1..] {
         fixture.store_raw_vector(id, &codec::encode(&query_vector()));
     }
-    assert_eq!(search(), alone);
+    assert_eq!(search().body, alone.body);
+    fixture.daemon.shutdown().await;
+}
+
+/// The query's words stand in messages alone, so the dense lane alone finds the memories, and the messages rank between them. The memories take the answer's rows first in the order of their vectors. They are also the rows that validation reads: with a corrupt one in the place that marks the answer cut the search fails closed, and one row shorter it is unchanged.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn memories_that_only_their_vectors_find_keep_their_places_among_messages() {
+    let fixture = Fixture::build().await;
+    let vectors = fixture.store_vectors(vector_for);
+    fixture.non_claim_rows(&vectors[0].0, "messages", "nearer words", 1..=64);
+    let memories: Vec<String> = (dense_reference(&query_vector(), &vectors).into_iter())
+        .take(dense_limits().k.get())
+        .map(|(id, _)| id)
+        .collect();
+    let mut limits = QueryRouteLimits::production();
+    limits.dense = Some(dense_limits());
+    let search = |rows: usize| {
+        let mut limits = limits.clone();
+        limits.result_rows = NonZeroUsize::new(rows).unwrap();
+        let (_token, budget) = request_budget(10_000);
+        let producer = ExhaustiveProducer {
+            limits: dense_limits(),
+        };
+        let authority = Authority {
+            project: &fixture.project,
+            destination: ArtifactDestination::Local,
+        };
+        let dense = DenseLane::Ready {
+            query: &query_vector(),
+            generation_id: GENERATION,
+            producer: &producer,
+        };
+        execute(
+            &fixture.projection,
+            &fixture.store,
+            authority,
+            ExactAuthority::NOT_SOUGHT,
+            &limits,
+            budget.shared(),
+            "nearer words",
+            dense,
+            NOW_MS,
+            |_| {},
+        )
+        .map(|outcome| outcome.body)
+    };
+    for rows in 1..=memories.len() {
+        let body = search(rows).unwrap();
+        assert_eq!(entry_ids(&body), memories[..rows]);
+        assert_eq!(body["truncated"], true);
+    }
+    // The eight memory rows and the 24 best messages are the 32 best rows, and the answer lists them as they rank.
+    let full = search(32).unwrap();
+    let positions =
+        (full["entries"].as_array().unwrap().iter()).map(|entry| entry["position"].as_u64());
+    assert!(positions.eq((1..=32).map(Some)), "{full}");
+    assert!(memories.iter().all(|id| entry_ids(&full).contains(id)));
+    let last = memories.len() - 1;
+    let before = search(last - 1).unwrap();
+    assert!(
+        before["entries"][1]["position"].as_u64() > Some(2),
+        "{before}"
+    );
+    fixture
+        .projection
+        .write(|conn| {
+            conn.execute(
+                "UPDATE exact_associations SET extraction_version=7 WHERE occurrence_id=?1",
+                [&memories[last]],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let refused = QueryFailure::Unavailable("claim_validation");
+    assert_eq!(search(last).err(), Some(refused));
+    assert_eq!(search(last - 1).unwrap(), before);
     fixture.daemon.shutdown().await;
 }
 

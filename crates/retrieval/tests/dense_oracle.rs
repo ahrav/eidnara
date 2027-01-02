@@ -385,7 +385,7 @@ fn a_missing_required_vector_is_a_coverage_shortfall_and_never_a_complete_result
     let present: bool = fixture
         .raw()
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM lexical WHERE occurrence_id=?1)",
+            "SELECT EXISTS(SELECT 1 FROM lexical_others WHERE occurrence_id=?1)",
             [fixture.id("beta")],
             |row| row.get(0),
         )

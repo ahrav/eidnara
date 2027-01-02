@@ -14,7 +14,7 @@ compressed scan, and the original reads.
 - The unit runs `execute`, whose projection read is `read_under` with the
   budget's stop predicate; the walk checks the budget at every row and batch
   and again between its final page and scoring
-  (`crates/retrieval/src/dense/oracle.rs:603`);
+  (`crates/retrieval/src/dense/oracle.rs:591`);
   `rank_compressed` checks it before every original read, on both sides of
   the read's observer (`crates/daemon/src/vector_reader.rs:867`, `:876`), so a
   cancellation delivered at `ReadOriginal` ends the request before the row's

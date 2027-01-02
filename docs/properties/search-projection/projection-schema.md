@@ -5,7 +5,7 @@ search projection that the retrieval crate's
 [baseline](../../../crates/retrieval/baseline.sql) creates. Identity or schema
 incompatibility requires a rebuild from the canonical store, not a schema
 migration. A change to this inventory requires a new schema version and a
-rebuild. The schema version is 8.
+rebuild. The schema version is 9.
 
 The [lifecycle contract](spec-traceability.md) requires staging and verifying a
 complete, compatible replacement before selecting it. During replacement,
@@ -14,10 +14,9 @@ Lifecycle state and recovery authorization belong outside the disposable
 database. The persistence APIs described here do not implement this rebuild and
 selection protocol.
 
-Every table below is `STRICT` except the virtual table `lexical`, whose
-FTS5 module arguments are frozen instead of a column list. Columns are listed
-in declaration order; a
-column is marked as primary key when it is the rowid alias, the declared
+Every table below is `STRICT` except the virtual tables `lexical` and
+`lexical_others`, whose FTS5 module arguments are frozen instead of a column
+list. Columns are listed in declaration order; a column is marked as primary key when it is the rowid alias, the declared
 `PRIMARY KEY`, or a member of a composite `PRIMARY KEY(...)` constraint. A test
 (`crates/retrieval/tests/schema_inventory.rs`) reads this document, opens a
 store from the baseline, and compares every table, column, type, nullability,
@@ -155,9 +154,11 @@ Indexes:
 
 ## `lexical`
 
-One FTS5 row per live occurrence, holding the analyzer's original atoms in
-`original`, its conservative parts in `parts`, and the occurrence identifier as
-an unindexed column. `retrieval::lexical::fts5_table_args()` defines the
+One FTS5 row per live occurrence of a memory, which is a claim of the domain
+`memory`; every other live occurrence has its row in `lexical_others`, and what
+follows holds for both. A row holds the analyzer's original atoms in `original`,
+its conservative parts in `parts`, and the occurrence identifier as an unindexed
+column. `retrieval::lexical::fts5_table_args()` defines the
 tokenizer, detail mode, and column layout. The
 projection identity's `analysis_identity` records the contract the rows were
 built under. The rowid is one of the four 64-bit words of the occurrence
@@ -170,13 +171,22 @@ when message cleanup reclaims the occurrence. The shadow tables the FTS5 module
 creates (`lexical_data`, `lexical_idx`, `lexical_content`, `lexical_docsize`,
 `lexical_config`) are engine-owned and outside this inventory. `PRAGMA
 integrity_check` verifies the inverted index; `retrieval::lexical::verify_rows`
-checks that live occurrences and lexical rows correspond one to one and that
-every row sits at one of its occurrence's words. It also compares both indexed
+checks that live occurrences and lexical rows correspond one to one, that
+every row stands in the table its occurrence's class and domain name, and that
+it sits at one of its occurrence's words. It also compares both indexed
 columns with the analyzed payload. Reopen, construction verification, and
 closed-seed certification run this check under a consistent snapshot. Batch
 replay and `batch_status` compare the indexed text with their source records;
 a different text is corruption, not a successful replay. Within a batch,
 tombstones release their lexical rowids before replacements are placed.
+
+Virtual table: `fts5(original, parts, occurrence_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''', detail = full)`
+
+## `lexical_others`
+
+The rows of every live occurrence that is no memory's, as [`lexical`](#lexical)
+holds a memory's. A search reads the memories first, so no other row counts
+toward their scores, their order, or the bounds their scan stops at.
 
 Virtual table: `fts5(original, parts, occurrence_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''', detail = full)`
 

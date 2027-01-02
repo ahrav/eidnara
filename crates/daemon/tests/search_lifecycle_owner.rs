@@ -49,7 +49,7 @@ use retrieval::exact::{
     ProofInvalidation, RequestIntent, Resolution, ResolveBounds, ResolveRefusal, ResolveRequest,
     resolve, validate_for_use,
 };
-use retrieval::lexical::{LexicalBounds, RetrievalBounds, analyze_segments, compile, scan};
+use retrieval::lexical::{LexicalBounds, RetrievalBounds, Table, analyze_segments, compile, scan};
 use retrieval::{PersistBounds, ProjectionIdentity};
 use serde_json::Value;
 use support::data_files::holding;
@@ -1671,6 +1671,65 @@ async fn drive_recording(
     limit
 }
 
+/// A store of schema version 8 holds every lexical row in one table. While the admission records name that version, each slice is blocked and no reader is served. Once both are written anew for this version the next slice asks for a rebuild, which reads every row from the Kernel again. Its cause here is the damage alone: the store's certificate is this build's, where that of a version 8 build names version 8 and the cause is `SchemaMismatch`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_family_of_schema_version_8_is_rebuilt_once_its_records_name_this_version() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    corpus.publish("a-row", "alpha text");
+    records(home);
+    let family = converge_once(home, &corpus).await;
+    let (before, _) = current_attempt(home).unwrap();
+    let raw = rusqlite::Connection::open(&family).unwrap();
+    raw.execute_batch(
+        "INSERT INTO lexical(rowid,original,parts,occurrence_id)
+             SELECT rowid,original,parts,occurrence_id FROM lexical_others;
+         DROP TABLE lexical_others;
+         UPDATE format_marker SET baseline_sha256=hex(zeroblob(32));
+         UPDATE projection_identity SET schema_version=8;",
+    )
+    .unwrap();
+    let expected: Vec<String> = raw
+        .prepare("SELECT source_object_id FROM occurrences ORDER BY source_object_id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    drop(raw);
+    let mut old = identity(&kernel_incarnation_id(home));
+    old.schema_version = 8;
+    write_records(
+        home,
+        &manifest_json(&old, &ProjectionHook::ALL),
+        &campaign_json(&old),
+    );
+    drop(corpus);
+    let corpus = Corpus::open(home);
+    let owner = owner(home, &corpus.kernel);
+    for _ in 0..3 {
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(
+            matches!(&outcome, SliceOutcome::Blocked(reason) if reason.contains("the manifest's identity is not the projection's")),
+            "{outcome:?}"
+        );
+        assert!(owner.pin(&slice_budget()).is_err());
+    }
+
+    records(home);
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(outcome, SliceOutcome::Rebuild(Cause::Corruption)),
+        "{outcome:?}"
+    );
+    let rebuilt = || current_attempt(home).is_some_and(|(attempt, _)| attempt != before);
+    assert!(drive_recording(&owner, 20, rebuilt).await < 20);
+    assert_eq!(indexed_objects(&owner), expected);
+    owner.shutdown().await.unwrap();
+}
+
 /// AC1: after a restart the selected family's catch-up hold belongs to the dead lease, so the first slice asks for a rebuild with no commit behind the restart, and a commit made after it is reached by that rebuild. Withholding the recording leaves the record on its old attempt and the commit unindexed; recording it converges to a Current family that holds every row and whose consumer acknowledged the tip.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_restarted_family_that_trails_the_kernel_rebuilds_to_current() {
@@ -2048,7 +2107,7 @@ async fn a_restart_over_a_family_missing_a_canonical_row_rebuilds_for_corruption
          DELETE FROM occurrence_vectors WHERE occurrence_id IN (SELECT occurrence_id FROM lost);
          DELETE FROM embedding_jobs WHERE occurrence_id IN (SELECT occurrence_id FROM lost);
          DELETE FROM occurrence_tombstones WHERE occurrence_id IN (SELECT occurrence_id FROM lost);
-         DELETE FROM lexical WHERE occurrence_id IN (SELECT occurrence_id FROM lost);
+         DELETE FROM lexical_others WHERE occurrence_id IN (SELECT occurrence_id FROM lost);
          DELETE FROM occurrences WHERE occurrence_id IN (SELECT occurrence_id FROM lost);"
     ))
     .unwrap();
@@ -2509,6 +2568,7 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
 /// The bounds of a lexical probe over a few rows.
 fn probe_bounds() -> RetrievalBounds {
     RetrievalBounds {
+        table: Table::Others,
         max_probes: NonZeroUsize::new(4).unwrap(),
         scan_rows: NonZeroUsize::new(8).unwrap(),
         max_accepted: NonZeroUsize::new(8).unwrap(),
@@ -2631,6 +2691,7 @@ async fn a_search_consumer_registered_behind_a_prune_catches_up() {
     let reader = owner.pin(&slice_budget()).unwrap();
     let eight = NonZeroUsize::new(8).unwrap();
     let bounds = RetrievalBounds {
+        table: Table::Others,
         max_probes: eight,
         scan_rows: eight,
         max_accepted: eight,
@@ -6806,6 +6867,7 @@ async fn installed_records_register_the_projection_and_a_restart_resumes_it() {
         .unwrap();
         if let Ok(reader) = pinned {
             let bounds = RetrievalBounds {
+                table: Table::Memories,
                 max_probes: NonZeroUsize::new(4).unwrap(),
                 scan_rows: NonZeroUsize::new(8).unwrap(),
                 max_accepted: NonZeroUsize::new(8).unwrap(),

@@ -21,6 +21,14 @@ version 8 cannot re-encode a `repository_documents` descriptor and fails its
 export, so the producer of the class activates only after every older binary
 is retired, and a store holding such rows does not roll back below version 8.
 
+Schema version 9 gives the memories a text index of their own. A store of
+version 8 rebuilds once, by the same rule, but not before both admission records
+are written anew: each carries the projection's identity, schema version
+included, and records written for version 8 are refused as `manifest_identity`.
+Until the new records are in place and the rebuild is done, a `retrieval.query`
+answers `lane_unavailable`, and both plugins then read the stored memories and
+say so. A data home without admission records has no projection and is unchanged.
+
 ## Records
 
 The lifecycle record lives outside the disposable search database, under the
@@ -381,13 +389,14 @@ answer. The Kernel reads the approach's stored text for this under a bound of it
 own, 16 MiB, which is more than a commit stores: a longer one, as one that does
 not decode, is a damaged row, and the search answers `lane_unavailable`.
 
-Where the index holds other rows beside the claims, as the messages and tool
-results that source capture retains, a claim's own rows take the places of a
-`retrieval.query` answer first and the other rows what they leave. That holds
-for the lexical lane's accepted slots and for the rows and bytes of the answer,
-which lists both in ranked order. The dense lane's exhaustive walk ranks the
-claims alone. The lexical scan bound comes ahead of this rule: a claim behind
-`lexical_scan_rows` better matches of any class is not read.
+A memory is a claim of the domain `memory`. Its rows keep their places in a
+`retrieval.query` answer whatever else the projection holds, such as the messages
+and tool results that source capture retains. The lexical lane reads the memories'
+own table first, under its whole bounds, and then the other rows for the accepted
+slots the memories leave. The dense lane's exhaustive walk ranks the memories
+alone. The answer's rows and bytes go to the memories first, in ranked order, and
+then to the other rows, and the answer ends at the first row that does not fit. It
+lists both in ranked order.
 
 ## Exact routing on `retrieval.query`
 
