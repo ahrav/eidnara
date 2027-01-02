@@ -2793,8 +2793,7 @@ the user's from a paragraph of plain prose, whatever other paragraphs, lists or 
 a quoted line or a heading, inside a fence or text a harness puts into the message (a file Pi wraps), or on a line that
 touches such a fence or text, it is kept for explicit search unless it repeats a fact the store holds, is not delivered
 as a statement of its own, and corrects nothing; a reading (above) can judge otherwise of a list that is the whole
-message. What a Pi user typed beside given files (below) begins on the line right below the last one's block, and
-touches none. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
+message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
 text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block
 with the label `User stated:` and its exact words, and a later statement of the user replaces it (below). A proposal of
 a user source may carry `lifetime`, the extractor's class of how long the statement holds: `lasting`, a rule,
@@ -4655,10 +4654,12 @@ document does not define: its request keys and the `state` member of every answe
 `crates/daemon/src/kernel_routes/mod.rs` and `kernel_routes/state.rs`; Sections 7.16 and 7.17 define
 `erase.state` separately, and Section 7.20 `archive.state`.
 
-Beside the envelope's keys the body has one member, `ids`, an array of 1 to 64
-strings, each an object id. A body without `ids`, with an `ids` that is not an
-array of strings, with no id or more than 64, or with any other member is
-refused with `invalid_params`. The route's state is answered before the body is
+Beside the envelope's keys the body has the member `ids`, an array of 1 to 64
+strings, each an object id, and may have the member `head_hidden`, a boolean
+that asks for the entry member of that name, below; absent, it is `false`. A
+body without `ids`, with an `ids` that is not an array of strings, with no id
+or more than 64, with a `head_hidden` that is not a boolean, or with any other
+member is refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
 route whose memory is off, one opened under a configuration for which the
@@ -4706,7 +4707,7 @@ request order, so a repeated id is answered at each of its positions. For the
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4742,6 +4743,19 @@ and `inferred` otherwise. `caution` is a
 member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
 the same entry without one fits.
+
+What the two paragraphs above say that an entry does not tell of a hidden head
+holds for a request that does not ask for it. A request whose `head_hidden` is
+`true` asks each resolved entry for one member more. Such an entry carries
+`"head_hidden": true` where the head is live, the redactor does not flag its
+id, and the read of the explicit-search surface by that id, with which
+`caution` begins, finds no row of the head or a row that the surface hides.
+Every other resolved entry of such a request leaves the member out, and its
+absence does not say that a surface serves the head: that is `kernel.read`'s
+to answer, as for a hidden head whose id the redactor flags. The member's
+bytes count toward the reply's byte cap as those of `caution` do. A request
+without the member, or with `false`, asks for none: no entry of its reply
+carries `head_hidden`, and none is charged a byte for it.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers
