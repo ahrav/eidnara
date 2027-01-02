@@ -35,6 +35,7 @@ Each run starts this checkout's `eidnara-host` as daemon and as gateway under a 
 | `h716_d_` | Host D: answers that were not heard |
 | `h716_x_` | A host that goes to the top of the range of orders |
 | `h716_e_` | Two programs of one host with two clocks |
+| `h716_n_` | A host that takes each order from the record's own stamp |
 | `h716_p_` | The prototype's pass with its floor, for A, B and C; late sends; a restart; a second pass |
 | `h716_m_` | A pass over `H716_N` records with `H716_DEAD` deleted ones (`H716_DEAD_KEYS`, `H716_DEAD_STEP`) |
 | `h716_f_` | The floor in parts across a restart of the daemon, behind a pass through two gateways |

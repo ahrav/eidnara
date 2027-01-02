@@ -1,0 +1,17 @@
+H716	tip	N	record	first-pass	k-busy	60001	written(k-busy,1)
+H716	tip	N	record	first-pass	k-fields	60002	written(k-fields,1)
+H716	tip	N	record	first-pass	k-level	1001	written(k-level,1)
+H716	tip	N	record	first-pass	k-new	60004	written(k-new,1)
+H716	tip	N	record	first-pass	k-regranted	60005	written(k-regranted,1)
+H716	tip	N	record	first-pass	k-rev	1003	changed(k-rev,1)
+H716	tip	N	record	behind-first-pass	writes=6	ms=38.3	store_bytes=+453064	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	N	record	retire-named	k-closed	1798899473022477	written(k-closed,1)
+H716	tip	N	record	retire-named	k-deleted	1798899473031066	written(k-deleted,1)
+H716	tip	N	record	behind-retire-named	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	tip	N	record	second-pass	k-busy	60001	written(k-busy,1)
+H716	tip	N	record	second-pass	k-fields	60002	written(k-fields,1)
+H716	tip	N	record	second-pass	k-level	1001	written(k-level,1)
+H716	tip	N	record	second-pass	k-new	60004	written(k-new,1)
+H716	tip	N	record	second-pass	k-regranted	60005	written(k-regranted,1)
+H716	tip	N	record	second-pass	k-rev	1003	changed(k-rev,1)
+H716	tip	N	record	behind-second-pass	writes=6	ms=18.7	store_bytes=+230752	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]

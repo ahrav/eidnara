@@ -893,6 +893,23 @@ fn h716_m_pass_over_many_records() {
         assert_eq!(told(&answer), format!("written({key},1)"));
     }
     row(&["M", &size, "first-hand-in", &cost(&world, &gate, from)]);
+    // Every live record again at the order that it was handed in at, as a host sends it whose order is the record's own
+    // stamp and not a count of its sends: equal in every member to the reference that stands.
+    let from = mark(&world, &gate);
+    let mut equal = 0;
+    for at in 0..live {
+        let fields = [ALL.to_owned(), format!("w{at}x")];
+        let answer = gate.refer(&format!("r-{at:06}"), 1, at + 1, &fields);
+        equal += u64::from(told(&answer).starts_with("written"));
+    }
+    let of_equal = format!("written={equal}/{live}");
+    row(&[
+        "M",
+        &size,
+        "pass-at-the-records-own-orders",
+        &of_equal,
+        &cost(&world, &gate, from),
+    ]);
     let mut count = Count::Clock(0);
     let first = count.next();
     let from = mark(&world, &gate);
@@ -1832,5 +1849,46 @@ fn h716_h_work_asked_again_behind_a_gateway_ended_by_force() {
         &answers,
         &format!("kept={}", gate.kept(&["harbor"])),
     ]);
+    gate.end();
+}
+/// A host that kept nothing and takes each order from the record itself: the stamp of the state that it hands in (its
+/// fields and its grant), as `make` reads a file's time. An unchanged record has the order that it was handed in at, a
+/// changed or newly granted one a later stamp, and a `retire` the clock's. Two passes, as behind two restarts.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_n_orders_from_the_records_own_stamps() {
+    let world = World::new();
+    let (records, _) = history(&world);
+    let stamps: BTreeMap<&str, u64> = [
+        ("k-level", 1001),
+        ("k-rev", 1003),
+        ("k-busy", 60_001),
+        ("k-fields", 60_002),
+        ("k-new", 60_004),
+        ("k-regranted", 60_005),
+    ]
+    .into();
+    let mut gate = Gate::of_references(&world.root());
+    for pass in ["first-pass", "second-pass"] {
+        let from = mark(&world, &gate);
+        let mut sent = Sent::new();
+        for (key, record) in records.iter().filter(|(_, record)| record.open) {
+            let order = stamps[key.as_str()];
+            let answer = told(&gate.refer(key, record.revision, order, &record.fields));
+            sent.push((key.clone(), order, answer));
+        }
+        rows("N", "record", pass, &sent);
+        let of_pass = cost(&world, &gate, from);
+        let (_, text) = level(&mut gate, &records);
+        row(&["N", "record", &format!("behind-{pass}"), &of_pass, &text]);
+        if pass == "first-pass" {
+            let mut clock = Count::Clock(0);
+            let retired =
+                retire_what_a_find_names(&mut gate, &records, &mut clock, &mut List::new());
+            rows("N", "record", "retire-named", &retired);
+            let (_, text) = level(&mut gate, &records);
+            row(&["N", "record", "behind-retire-named", &text]);
+        }
+    }
     gate.end();
 }
