@@ -16,6 +16,7 @@
  *   `eidnara doctor --force` for Pi and `eidnara setup` at a pseudo terminal, with Enter at each question.
  * - `WALK_BOTH_ON=from|to`: a walk of its own with one build alone, for OpenCode: a summarizer named in the person's file
  *   beside OpenCode's own compaction, what a session is given and told there, and the way back by setup.
+ *   `WALK_NO_KEY=1` beside it leaves `opencode.json` with no word of compaction, which is OpenCode's own default.
  * - `WALK_OFF_ON=from|to`: a walk of its own with one build alone: the README's section "Turning Eidnara off" done whole,
  *   with the harness's own compaction set back in its step 3, and Eidnara then turned on again by changing the file.
  * - `WALK_TERMINAL=from|to|to-bare|refused`: a walk of its own: the harness at a pseudo terminal. With `from` and `to`
@@ -199,7 +200,7 @@ interface Home {
     /** The directories that hold the person's and the harness's settings. */
     settingsDirs(): string[];
     /** Turns the harness's own compaction on or off in the harness's own settings, and answers what those say of it now. */
-    ownCompaction(on: boolean): unknown;
+    ownCompaction(on: boolean | undefined): unknown;
     /** How often the harness itself compacted `session`, by the harness's own record, where that can be read. */
     ownCompactions?(session: string): number;
     /** Keeps the plugin's logs in `out` and takes the home's directories away, the data root among them. */
@@ -410,7 +411,9 @@ async function openCodeHome(install: Install, peer: BedrockPeer, ends: Ends): Pr
         ownCompaction(on) {
             const file = join(env.configDir, "opencode.json");
             const settings = JSON.parse(readFileSync(file, "utf8"));
-            settings.compaction = { auto: on, prune: on };
+            // With no word of it in the file, OpenCode goes by its own default.
+            if (on === undefined) delete settings.compaction;
+            else settings.compaction = { auto: on, prune: on };
             writeFileSync(file, JSON.stringify(settings, null, 2), { mode: 0o600 });
             return { file: "opencode.json", compaction: settings.compaction };
         },
@@ -1337,7 +1340,7 @@ async function main(): Promise<void> {
         });
         await base.close();
         note("both on: OpenCode's own compaction turned on in opencode.json", {
-            set: home.ownCompaction(true),
+            set: home.ownCompaction(process.env.WALK_NO_KEY ? undefined : true),
         });
         const both = await home.open();
         const captures = peer.requests.filter(({ caller }) => caller === "memory_capture").length;
