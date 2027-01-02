@@ -469,7 +469,7 @@ fn a_project_batch_is_bounded_by_the_bytes_of_its_changes() {
         .collect();
     let (store, project) = project_store(directory.path(), &domains);
     let taken = ["first", "second", "third"].map(|key| batch(&store, &project, key).unwrap());
-    let widest = "SELECT MAX(bytes) FROM (SELECT SUM(LENGTH(payload)) AS bytes FROM change_event
+    let widest = "SELECT MAX(bytes) FROM (SELECT SUM(LENGTH(payload)) AS bytes FROM outbox
                   WHERE commit_seq>1 GROUP BY commit_seq)";
     let widest = inspect_i64(directory.path(), widest);
     assert!(widest < 20 * 1024 * 1024, "{widest} bytes, {taken:?}");
