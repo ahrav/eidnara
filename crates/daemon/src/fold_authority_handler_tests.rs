@@ -1043,14 +1043,8 @@ async fn a_session_with_the_agents_drops_alone_asks_no_summarizer_and_says_no_st
         compaction_enabled: false,
         ..default_test_config()
     };
-    // The missing model is the nearer cause where the harness compacts as well.
-    let beside_the_harness = DaemonConfig {
-        harness_compacts: true,
-        ..native_config()
-    };
     for (config, no_fire) in [
         (native_config(), "no_models"),
-        (beside_the_harness, "no_models"),
         (compaction_off, "compaction_off"),
     ] {
         let producer = Arc::new(ProducerState::default());
@@ -1936,4 +1930,21 @@ async fn a_route_whose_harness_compacts_gets_no_summary_ahead_of_the_hand_over_a
     let folds = at_the_wall().await;
     assert_eq!(folds["fired"], true, "{folds}");
     assert_eq!(stored_authority(&store), Some(true));
+
+    // Where the files name no model any more, that is the nearer cause.
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::clone(&producer), native_config());
+    bind_with(&handler, &project, 7, default_test_config());
+    adopt_eidnara_without_firing(&handler, &store).await;
+    let compacts = DaemonConfig {
+        harness_compacts: true,
+        ..default_test_config()
+    };
+    bind_with(&handler, &project, 8, compacts);
+    let request = request_with_usage(big_messages(), 48_000, 50_000);
+    let nearer = call_transform_request_on_channel(&handler, 8, request).await;
+    assert_eq!(
+        nearer["history_summarizer"]["no_fire"], "no_models",
+        "{nearer}"
+    );
 }
