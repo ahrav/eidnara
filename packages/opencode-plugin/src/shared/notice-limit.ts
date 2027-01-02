@@ -3,6 +3,9 @@ export const MAX_NOTICE_WORDS = 75;
 
 export const REST = "Eidnara's log has the rest.";
 
+/** The title of the notice on a new store, the one notice by itself whose title OpenCode's terminal shows. */
+export const NEW_STORE_TITLE = "Eidnara began a new store";
+
 /** A sentence of a notice, or a few that say nothing apart. None stays where one of a lower `rank` finds no room. */
 export interface NoticePart {
     readonly text: string;
