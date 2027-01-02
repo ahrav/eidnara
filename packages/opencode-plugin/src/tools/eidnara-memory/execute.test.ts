@@ -1124,7 +1124,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     // Rejects a number that is counted from the predecessor alone: the store raises it, and the probe, which rebuilds the sent spec from the stored row, meets no receipt.
-    test("in a store that was put back a redelivered create, revise and merge are answered as already applied, above the floor", async () => {
+    test("in a store that was put back a redelivered revise and merge are answered as already applied, above the floor", async () => {
         const { kernel, client } = harness();
         for (const object_id of ["mem_a", "mem_b", "mem_c"]) {
             kernel.seedDecision({ object_id, decision_kind: "ARCHITECTURE", summary: object_id });
@@ -1132,7 +1132,6 @@ describe("executeEidnaraMemory", () => {
         kernel.revisionFloor = 700;
         const shared = { category: "ARCHITECTURE", content: "Revised." };
         const calls = [
-            ["create", { category: "ARCHITECTURE", content: "Created." }],
             ["revise", { ...shared, objectId: "mem_a" }],
             ["merge", { ...shared, objectIds: ["mem_b", "mem_c"] }],
         ] as const;
@@ -1659,8 +1658,12 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(0);
     });
 
-    test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
+    // Rejects, in a store that was put back from a copy, a probe that takes a create for one by its first revision, which lies above the floor there.
+    test.each([
+        0, 700,
+    ])("a create replay recovered from the row reports the creating commit as knownAsOf, above a floor of %d", async (floor) => {
         const { kernel, transport, client } = harness();
+        kernel.revisionFloor = floor;
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
