@@ -64,3 +64,14 @@ the member and the entry, goes over a line of any length. It is a patch and no c
 crates hold the bound. `runs/prototype-bound-lifted/` is the 932 lines on that build (`eidnara-host` sha256
 `022cb7ec...1531`), `compare-prototype-bound-lifted.tsv` its table beside the prototype's, and `cost/cost-big.tsv`
 what a refused Find of 4,162,6xx bytes costs the three builds. `cost/make-lines.sh` makes the lines of both cost runs.
+
+## The suite's own lines, and the tool mode
+
+`bases-suite.jsonl` holds the 112 distinct request lines that the tag's suite sent and the pinned build answered
+with no `malformed_request` (17 Binds, 53 Finds, 42 Reads; ids, handles, workspaces and directories made equal), and
+`runs/suite-lines/` the score of their 7,759 single faults on the three builds.
+
+`release-1-on-tip/tools.in` is three refused calls of the gateway's tool mode, and the three `tools-*.err` files are
+the log of the tip, of the prototype's first commit, which gave a count of bytes of a line that the server had made
+itself, and of its second commit, which gives none. The 932 and the 7,871 lines answer and log the same on the
+builds of both prototype commits (`eidnara-host` sha256 `4d65d175...a074` and `1edf975e...01f0`).
