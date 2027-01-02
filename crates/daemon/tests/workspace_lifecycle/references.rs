@@ -803,8 +803,8 @@ async fn no_send_under_a_new_key_is_done_while_the_log_holds_the_earlier_text() 
         told(&daemon, alice, "first", first.clone()).await;
         let other = retire("another", 9, 7);
         for (key, repeats) in [
-            ("sent", [&other, &operation]),
-            ("sent-again", [&operation, &other]),
+            ("sent", [&operation, &other]),
+            ("sent-again", [&other, &operation]),
         ] {
             let open = send(&daemon, alice, key, operation.clone()).await;
             assert_eq!(state_kind(&open), "unavailable", "{key}: {open}");
