@@ -192,6 +192,11 @@ describe.if(isPosix)("opencode helpers with a resolved binary path", () => {
         expect(performance.now() - started).toBeLessThan(3_000);
     });
 
+    it("ends_a_models_probe_that_holds_the_first_signal_back", () => {
+        const bin = fakeOpencode("trap '' TERM\nwhile :; do :; done");
+        expect(getAvailableModels(bin, 200)).toBeUndefined();
+    });
+
     it("returns empty / null when the binary path does not exist", () => {
         const missing = join(tmpdir(), "definitely-not-a-real-opencode-binary-xyz");
         expect(getAvailableModels(missing)).toEqual([]);

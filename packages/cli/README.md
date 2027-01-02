@@ -206,11 +206,12 @@ No project is named where a session has none.
   entry, and, with `OPENCODE_CONFIG_DIR` set, a user OpenCode file that cannot
   be parsed each make `--force` withhold the repairs that turn off native
   compaction, remove DCP, or disable OMO hooks; turning `compaction.auto` back on under native
-  folds still runs. The same repairs wait where another configuration that
-  OpenCode reads cannot be parsed, and where doctor cannot show that OpenCode
-  loads the plugin by an entry, such as one without a built plugin. Beside a
-  `plugin` list that OpenCode refuses, in any file that it reads, `--force`
-  writes nothing at all. With `enabled: false`, doctor runs no conflict detection
+  folds still runs. The same repairs wait where another configuration of the
+  server cannot be parsed, and where doctor cannot show that OpenCode loads the
+  plugin by an entry, such as one without a built plugin. Beside a server's
+  `plugin` list that OpenCode refuses, in any file that doctor reads, `--force`
+  writes nothing at all, and beside a sidebar's nothing but that one
+  `compaction.auto`. With `enabled: false`, doctor runs no conflict detection
   and `--force` changes none of these settings.
 - Pi: registers the installed `@eidnara/pi` package as setup does, where no
   entry loads it or an entry cannot be loaded, and writes a missing

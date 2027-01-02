@@ -2682,6 +2682,8 @@ describe("Pi doctor", () => {
             [[{ source: toOwn, extensions: [] }, older], true],
             [[older, own], false],
             [[older, { source: toOlder, extensions: [] }], false],
+            [[{ source: toOwn, extensions: ["gone.js"] }, older], true],
+            [[older, own, { source: toOwn, extensions: [] }], false],
         ] as const) {
             const settings = JSON.stringify({ packages });
             writeFileSync(join(agentDir, "settings.json"), settings);

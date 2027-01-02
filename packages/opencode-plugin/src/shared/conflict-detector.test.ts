@@ -1311,7 +1311,13 @@ describe("pluginEntriesOutside", () => {
             expect(entries).toContain("from-project");
             expect(entries).toContain("from-inline");
             expect(entries).not.toContain("from-target");
-            expect(pluginEntriesOutside(project)).toHaveLength(5);
+            expect(pluginEntriesOutside(project)).toEqual([
+                "from-sibling",
+                "from-target",
+                "from-custom",
+                "from-project",
+                "from-inline",
+            ]);
 
             // More entries than one call takes as arguments.
             const many = Array.from({ length: 1_000_000 }, () => "a");

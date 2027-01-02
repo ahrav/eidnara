@@ -28,8 +28,8 @@ export interface PluginList {
     readonly kind: PluginKind;
     /** Why OpenCode loads no entry: the text does not parse, the value is no list, or an entry has another form. */
     readonly fault?: "text" | "value" | "entry";
-    /** In a directory above the working one, so the list holds for this project and says nothing of the others. */
-    readonly isAbove: boolean;
+    /** Set for a file of a project, which says nothing of the others: of the working directory or of one above it. */
+    readonly project?: "here" | "above";
     readonly entries: readonly OurEntry[];
 }
 
@@ -52,7 +52,7 @@ function userDirectories(): ReturnType<typeof openCodeConfigDirs> {
 }
 
 function pluginListOf(
-    list: Pick<PluginList, "source" | "kind" | "isAbove">,
+    list: Pick<PluginList, "source" | "kind" | "project">,
     baseDir: string,
     read: () => string,
 ): PluginList[] {
@@ -104,24 +104,29 @@ export function openCodePluginLists(cwd: string): PluginList[] {
             ),
         ].flatMap((file) => (file ? [resolve(file)] : []));
         const given = variable ? [resolve(variable)] : [];
-        const higher = inProject.slice(0, -2).filter((at) => !everywhere.includes(at));
         for (const source of new Set([...files, ...given])) {
-            const isAbove = higher.includes(dirname(source)) && !given.includes(source);
+            const at = inProject.indexOf(given.includes(source) ? "" : dirname(source));
+            const isOfAll = at < 0 || everywhere.includes(inProject[at]);
+            const place = at < inProject.length - 2 ? "above" : "here";
+            const project = isOfAll ? undefined : place;
             const read = () => readJsoncBytes(source);
-            lists.push(...pluginListOf({ source, kind, isAbove }, dirname(source), read));
+            lists.push(...pluginListOf({ source, kind, project }, dirname(source), read));
         }
     }
     const inline = process.env.OPENCODE_CONFIG_CONTENT ?? "";
-    const variable = { source: "OPENCODE_CONFIG_CONTENT", kind: "server", isAbove: false } as const;
+    const variable = { source: "OPENCODE_CONFIG_CONTENT", kind: "server" } as const;
     lists.push(...pluginListOf(variable, resolve(cwd), () => inline));
     // Of the person's own directory OpenCode takes the last list alone. A variable that names it makes OpenCode read the
-    // two files of today once more, and unite those.
+    // two files of today once more, and unite those, and one that names a file makes it read that one again.
     const has = (name: string) => lists.some(({ source }) => source === join(person, name));
     const replaced = [
         (has("opencode.json") || has("opencode.jsonc")) && join(person, "config.json"),
         own !== undefined && has("opencode.jsonc") && join(person, "opencode.json"),
     ];
-    return lists.map((list) => (replaced.includes(list.source) ? { ...list, entries: [] } : list));
+    const reread = resolve(process.env.OPENCODE_CONFIG || "/");
+    return lists.map((list) =>
+        replaced.includes(list.source) && list.source !== reread ? { ...list, entries: [] } : list,
+    );
 }
 
 /** The entries of the lists of a kind that OpenCode does not refuse. */

@@ -1905,7 +1905,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
                     expect(existsSync(eidnaraConfig)).toBe(false);
                 }
             }
-    });
+    }, 60_000);
 
     // Rejects a setup after which nobody folds: beside an entry without its module, here or in the project, and behind an
     // entry of its own that is not built.
@@ -1914,10 +1914,10 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         const bare = layPlugin(join(root, "bare"), []);
         const built = layPlugin(join(root, "built"));
         const own = opencodeAdapter.installedPluginEntry();
-        const run = async (entries: string[], ofProject: string[] = []) => {
+        const run = async (entries: string[], ofProject: string[] = [], auto = true) => {
             writeFileSync(
                 opencodeConfig,
-                JSON.stringify({ compaction: { auto: true }, plugin: entries }),
+                JSON.stringify({ compaction: { auto }, plugin: entries }),
             );
             writeFileSync(project, JSON.stringify({ plugin: ofProject }));
             const prompts = new ScriptedPrompts([false, false, true], ["model", MODEL]);
@@ -1929,6 +1929,12 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         };
 
         expect(await run([bare])).toEqual({ code: 1, auto: true, plugin: [bare], isTold: true });
+        expect(await run([bare], [], false)).toEqual({
+            code: 1,
+            auto: false,
+            plugin: [bare],
+            isTold: true,
+        });
         expect(await run([], [bare])).toEqual({ code: 1, auto: true, plugin: [], isTold: true });
         expect(await run([bare, built])).toEqual({
             code: 0,
@@ -1943,6 +1949,32 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             isTold: false,
         });
         expect(await run([])).toEqual({ code: 0, auto: false, plugin: [own], isTold: false });
+        const meanwhile = new ScriptedPrompts(
+            [false, false, true],
+            ["model", MODEL],
+            (question) => {
+                if (question.startsWith("Apply automatic"))
+                    writeFileSync(project, JSON.stringify({ plugin: [bare] }));
+            },
+        );
+        writeFileSync(opencodeConfig, '{ "compaction": { "auto": true } }');
+        writeFileSync(project, JSON.stringify({ plugin: [built] }));
+        expect(await runSetup(false, { io: meanwhile })).toBe(1);
+        expect(meanwhile.transcript()).toContain("configuration changed meanwhile");
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe('{ "compaction": { "auto": true } }');
+        rmSync(project);
+
+        const refused = JSON.stringify({ plugin: [built, 7] });
+        for (const file of [opencodeConfig, join(dirname(opencodeConfig), "tui.jsonc")]) {
+            writeFileSync(file, JSON.stringify({ plugin: [built] }));
+            const between = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+            const betweenWrites = () => writeFileSync(file, refused);
+            expect(await runSetup(false, { io: between, betweenWrites })).toBe(1);
+            expect(between.transcript()).toContain(`Refusing to edit ${file}`);
+            expect(readFileSync(file, "utf-8")).toBe(refused);
+            rmSync(file);
+        }
+
         checkoutIsBuilt.mockRestore();
         const unbuilt = spyOn(opencodeAdapter, "openCodePlugin").mockReturnValue({
             root: bare,
@@ -1963,7 +1995,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         const own = opencodeAdapter.installedPluginEntry();
         const present = (file: string) =>
             existsSync(file) ? (readJson(file).plugin as unknown) : undefined;
-        for (const { name, kind, isAbove, put, take } of layers) {
+        for (const { name, kind, project, put, take } of layers) {
             if (name.endsWith("OPENCODE_CONFIG_DIR")) continue;
             for (const text of [undefined, "{}", '{ "plugin": [] }']) {
                 if (text === undefined && name.endsWith("person's .json")) continue;
@@ -1979,17 +2011,17 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
                 const isReplaced = name.startsWith("server: the person's") && none !== undefined;
                 expect({ name, server, sidebar }).toEqual({
                     name,
-                    server: kind === "server" && !isAbove && !isReplaced ? none : [own],
-                    sidebar: kind === "tui" && !isAbove ? none : [own],
+                    server: kind === "server" && project !== "above" && !isReplaced ? none : [own],
+                    sidebar: kind === "tui" && !project ? none : [own],
                 });
                 expect(prompts.messages).toContain(
-                    kind === "tui" && !isAbove
+                    kind === "tui" && !project
                         ? "success:TUI sidebar plugin is registered in another OpenCode config file already"
                         : "success:TUI sidebar plugin added to tui.jsonc",
                 );
             }
         }
-    });
+    }, 60_000);
 
     // Rejects a second entry beside one that loads, and a package in the working directory that counts for a file elsewhere.
     it("setup_adds_no_entry_beside_one_by_which_OpenCode_loads_the_plugin", async () => {

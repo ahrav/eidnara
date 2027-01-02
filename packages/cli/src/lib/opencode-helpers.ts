@@ -19,7 +19,7 @@ function runOpenCode(
     timeoutMs: number,
 ): string | null | undefined {
     try {
-        const options = { stdio: "pipe" as const, timeout: timeoutMs };
+        const options = { stdio: "pipe", timeout: timeoutMs, killSignal: "SIGKILL" } as const;
         if (binary) {
             const invocation = getOpenCodeCommandInvocation(binary, args);
             return execFileSync(invocation.command, invocation.args, {

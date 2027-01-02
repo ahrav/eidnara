@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
@@ -202,10 +202,16 @@ function packageAbove(file: string): string | undefined {
     return undefined;
 }
 
-/** OpenCode resolves a relative entry beside the file that holds it, and one of `OPENCODE_CONFIG_CONTENT` where it runs. */
+/**
+ * The path that OpenCode goes by, with the index file in the place of a directory that is no package. It resolves a
+ * relative entry beside the file that holds it, and one of `OPENCODE_CONFIG_CONTENT` where it runs.
+ */
 function entryPath(spec: string, baseDir: string): string {
-    if (isFileUrl(spec)) return fileURLToPath(spec);
-    return resolve(baseDir, expandHomePrefix(spec));
+    const path = isFileUrl(spec) ? fileURLToPath(spec) : resolve(baseDir, expandHomePrefix(spec));
+    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) return path;
+    if (existsSync(join(path, "package.json"))) return path;
+    const files = INDEX_FILES.map((name) => join(path, name));
+    return files.find(existsSync) ?? files[0];
 }
 
 /**
@@ -218,13 +224,9 @@ function entryPath(spec: string, baseDir: string): string {
 export function devPathPluginRoot(entry: unknown, baseDir: string, kind: PluginKind = "server") {
     if (!isLocalPathPluginEntry(entry)) return undefined;
     try {
-        let localPath = entryPath(pluginSpec(entry) ?? "", baseDir);
-        if (statSync(localPath, { throwIfNoEntry: false })?.isDirectory()) {
-            if (existsSync(join(localPath, "package.json")))
-                return packageName(localPath) === PLUGIN_NAME ? localPath : undefined;
-            const files = INDEX_FILES.map((name) => join(localPath, name));
-            localPath = files.find(existsSync) ?? files[0];
-        }
+        const localPath = entryPath(pluginSpec(entry) ?? "", baseDir);
+        if (statSync(localPath, { throwIfNoEntry: false })?.isDirectory())
+            return packageName(localPath) === PLUGIN_NAME ? localPath : undefined;
         const beside = readManifest(dirname(localPath));
         if (manifestModule(beside, kind))
             return beside.name === PLUGIN_NAME ? dirname(localPath) : undefined;
@@ -265,6 +267,7 @@ export function openCodePlugin(entry: unknown, baseDir: string, kind: PluginKind
     let state: PluginState = "unknown";
     try {
         const [file, home] = [realpathSync(module), realpathSync(root)];
+        accessSync(file, constants.R_OK);
         const isHere = file.startsWith(home + sep) && statSync(file).isFile();
         if (isHere && (!isFile || file === realpathSync(path))) state = "loads";
     } catch (error) {

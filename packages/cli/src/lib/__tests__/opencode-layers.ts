@@ -24,7 +24,7 @@ export interface OpenCodeLayer {
     readonly name: string;
     readonly kind: "server" | "tui";
     readonly source: string;
-    readonly isAbove: boolean;
+    readonly project?: "here" | "above";
     put(text: string): void;
     take(): void;
 }
@@ -44,7 +44,11 @@ export function openCodeLayers(home: string): { cwd: string; layers: OpenCodeLay
         name: `${kind}: ${name}`,
         kind,
         source,
-        isAbove: source.startsWith(join(home, "work")) && !source.startsWith(cwd),
+        project: source.startsWith(cwd)
+            ? ("here" as const)
+            : source.startsWith(join(home, "work"))
+              ? ("above" as const)
+              : undefined,
         put(text: string) {
             if (variable === "OPENCODE_CONFIG_DIR") process.env[variable] = dirname(source);
             else if (variable !== undefined) process.env[variable] = source;
@@ -65,7 +69,7 @@ export function openCodeLayers(home: string): { cwd: string; layers: OpenCodeLay
             name: "server: OPENCODE_CONFIG_CONTENT",
             kind: "server",
             source: "OPENCODE_CONFIG_CONTENT",
-            isAbove: false,
+            project: undefined,
             put: (text) => void (process.env.OPENCODE_CONFIG_CONTENT = text),
             take: () => void delete process.env.OPENCODE_CONFIG_CONTENT,
         },

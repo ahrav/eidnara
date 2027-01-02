@@ -18,6 +18,7 @@ import {
 import os, { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
@@ -2524,20 +2525,24 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         const notBuilt = holds("no built plugin stands at an entry of OpenCode's configuration", [
             missing,
         ]);
-        const above = (unbuilt: string[] = []) => ({
-            ...holds("the entry that loads the plugin stands above this directory alone", unbuilt),
+        const far = (unbuilt: string[] = []) => ({
+            ...holds(
+                "the entry that loads the plugin stands in a file alone whose compaction settings doctor does not read",
+                unbuilt,
+            ),
             isCaptured: true,
         });
         const unknown = holds("doctor cannot tell whether OpenCode loads the plugin by its entry");
 
-        for (const { name, kind, isAbove, put, take } of layers) {
+        for (const { name, kind, project, put, take } of layers) {
             if (kind !== "server") continue;
+            const isFar = project === "above" || /config\.json|of the home/.test(name);
             for (const [plugin, told] of [
-                [[built], isAbove ? above() : loads],
+                [[built], isFar ? far() : loads],
                 [[bare], notBuilt],
                 [[join(built, "dist", "other.js")], unknown],
                 [["@eidnara/opencode", bare], notBuilt],
-                [[bare, built], isAbove ? above([missing]) : { ...loads, unbuilt: [missing] }],
+                [[bare, built], isFar ? far([missing]) : { ...loads, unbuilt: [missing] }],
             ] as const) {
                 put(JSON.stringify({ plugin }));
                 const ran = await run();
@@ -2562,11 +2567,13 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         ]);
 
         // An entry that loads in one file goes for one of another file that does not.
-        const [first, second] = layers.filter(({ kind }) => kind === "server");
+        const [first, second] = ["config.json", "OPENCODE_CONFIG"].map((end) =>
+            layers.find(({ name }) => name.endsWith(end)),
+        );
         first?.put(JSON.stringify({ plugin: [bare] }));
         second?.put(JSON.stringify({ plugin: [built] }));
         expect(await run()).toEqual({ ...loads, unbuilt: [missing] });
-    });
+    }, 60_000);
 
     // Rejects a word that an entry is missing that stands in another file, and one that names a variable in its file's place.
     it("the_doctor_names_the_file_of_an_entry_that_stands_in_no_file_of_setup", async () => {
@@ -2595,7 +2602,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             expect(told).toContain(
                 kind === "tui"
                     ? `TUI sidebar plugin registered in another loaded OpenCode config layer (not in tui.jsonc)`
-                    : `Plugin registered in a loaded OpenCode config layer (${source})`,
+                    : `Plugin registered in a loaded OpenCode config layer (${shownFilePath(source)})`,
             );
         }
 
@@ -2606,6 +2613,34 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         expect((await toldBy(cwd)).errors).toContain(
             "Could not parse opencode.jsonc to verify the Plugin entry",
         );
+
+        const project = join(cwd, "opencode.json");
+        writeFileSync(project, readFileSync(opencodeConfigPath));
+        writeFileSync(opencodeConfigPath, entry);
+        expect((await toldBy(cwd)).errors).toContain(
+            `Could not parse ${shownFilePath(project)} to verify the Plugin entry`,
+        );
+        rmSync(project);
+
+        mkdirSync(join(built, "linked"));
+        writeJsonc(join(built, "linked", "package.json"), { name: "a-server", main: "server.js" });
+        symlinkSync(join(built, "dist", "tui.js"), join(built, "linked", "sidebar.js"));
+        writeJsonc(tuiConfig, { plugin: [join(built, "linked", "sidebar.js")] });
+        process.env.OPENCODE_CONFIG = tuiConfig;
+        const both = await toldBy(cwd);
+        expect(both.told.filter((line) => line.startsWith("TUI sidebar plugin reg"))).toEqual([]);
+        expect(both.errors.filter((line) => line.startsWith("TUI sidebar"))).toEqual([]);
+        delete process.env.OPENCODE_CONFIG;
+
+        const half = layPlugin(join(process.env.HOME as string, "half"), ["server"]);
+        writeJsonc(opencodeConfigPath, { ...REGISTERED_PLUGIN, plugin: [half] });
+        writeJsonc(tuiConfig, { plugin: [half] });
+        const warnings: string[] = [];
+        const spy = spyOn(log, "warn").mockImplementation((line) => void warnings.push(line));
+        await toldBy(cwd).finally(() => spy.mockRestore());
+        expect(warnings.filter((line) => line.includes("no built"))).toEqual([
+            expect.stringContaining("no built sidebar stands there"),
+        ]);
     });
 
     // Rejects a PASS for a list that OpenCode refuses in any file that it reads, and a write beside one, in either direction.
@@ -2640,6 +2675,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             });
 
         for (const { name, kind, source, put, take } of layers) {
+            const shown = shownFilePath(source);
             for (const [text, form] of [
                 [JSON.stringify({ plugin: [built, 7] }), "has an entry of a form"],
                 [JSON.stringify({ plugin: { built } }), "is a value"],
@@ -2650,14 +2686,31 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
                     take();
                     const [what, lost] =
                         kind === "server" ? ["Plugin", "file"] : ["TUI sidebar plugin", "list"];
-                    expect({ name, code, isWritten }).toEqual({ name, code: 1, isWritten: false });
+                    const isFreed = kind === "tui" && !auto;
+                    expect({ name, code, isWritten }).toEqual({
+                        name,
+                        code: 1,
+                        isWritten: isFreed,
+                    });
                     expect(errors).toContain(
-                        `${what} list in ${source} ${form} that OpenCode refuses, so OpenCode loads nothing of the ${lost}. An entry is a text, or an array of a text and an object of options.`,
+                        `${what} list in ${shown} ${form} that OpenCode refuses, so OpenCode loads nothing of the ${lost}. An entry is a text, or an array of a text and an object of options.`,
                     );
-                    expect(errors).toContain(
-                        `Leaving conflicts in place: OpenCode refuses ${source}, and doctor writes nothing beside it.`,
+                    expect(errors.filter((line) => line.startsWith("Leaving conflicts"))).toEqual(
+                        isFreed
+                            ? []
+                            : [
+                                  `Leaving conflicts in place: OpenCode refuses ${shown}, and doctor writes nothing beside it.`,
+                              ],
                     );
                 }
+            // A server's list that is refused goes ahead of a sidebar's, with which OpenCode still starts.
+            if (source === "OPENCODE_CONFIG_CONTENT") {
+                writeJsonc(join(configDir, "tui.json"), { plugin: [7] });
+                put(JSON.stringify({ plugin: [7] }));
+                expect((await run(false)).isWritten).toBe(false);
+                take();
+                rmSync(join(configDir, "tui.json"));
+            }
             if (kind === "server") {
                 writeJsonc(eidnaraConfig, { history_summarizer: { model: "a/b" } });
                 writeJsonc(opencodeConfigPath, {});
@@ -2682,12 +2735,12 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
                 kind === "tui"
                     ? []
                     : [
-                          `Leaving conflicts in place: ${source} could not be parsed, so Eidnara may not run to replace native compaction.`,
+                          `Leaving conflicts in place: ${shown} could not be parsed, so Eidnara may not run to replace native compaction.`,
                       ],
             );
             expect(held.errors.some((line) => line.startsWith("Could not parse "))).toBe(true);
         }
-    });
+    }, 60_000);
 
     // Rejects a look in the working directory, a path that is no entry for its first sign, and a package named for the
     // place of a link or for a manifest above it. OpenCode 1.19.6 loads the plugin from each entry that is to be found.

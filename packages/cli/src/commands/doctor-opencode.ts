@@ -31,6 +31,7 @@ import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import {
     type ConflictResult,
     detectConflicts,
+    openCodeConfigLayerPaths,
     projectConfigDisabled,
 } from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
@@ -426,14 +427,14 @@ export async function runDoctor(
             unsupportedReason = `${configName} could not be parsed`;
             return false;
         }
-        const list = lists.find(({ source }) => source === resolve(configPath));
+        const kind: PluginKind = what === "Plugin" ? "server" : "tui";
+        const list = lists.find((it) => it.kind === kind && it.source === resolve(configPath));
         if (list === undefined) return undefined;
         if (list.fault === "text")
             fail(`Could not parse ${configName} to verify the ${what} entry`);
         if (list.fault !== undefined) return false;
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
         const baseDir = dirname(configPath);
-        const kind: PluginKind = what === "Plugin" ? "server" : "tui";
         if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir, kind))) {
             warn(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
@@ -696,8 +697,9 @@ export async function runDoctor(
     }
 
     const told = [...opencodeFiles, ...tuiFiles].map(({ path }) => resolve(path));
-    let isRefused = false;
-    for (const { source, kind, fault } of lists.filter((list) => list.fault !== undefined)) {
+    const isNamed = projectOpencode.parseErrors.length > 0 ? projectOpencode.paths : [];
+    const faulty = lists.filter((list) => list.fault !== undefined);
+    for (const { source, kind, fault } of faulty) {
         const what = kind === "server" ? "Plugin" : "TUI sidebar plugin";
         const name = shownFilePath(source);
         if (fault !== "text") {
@@ -705,30 +707,37 @@ export async function runDoctor(
             fail(
                 `${what} list in ${name} ${form} that OpenCode refuses, so OpenCode loads nothing of the ${kind === "server" ? "file" : "list"}. An entry is a text, or an array of a text and an object of options.`,
             );
-            [isRefused, unsupportedReason] = [true, `OpenCode refuses ${name}`];
-        } else if (!told.concat(projectOpencode.paths).includes(source))
+        } else if (!told.concat(isNamed).includes(source))
             fail(`Could not parse ${name} to verify the ${what} entry`);
-        if (fault === "text" && kind === "server" && !isRefused)
-            unsupportedReason = `${name} could not be parsed`;
-        if (fault !== "text" || kind === "server") openCodeSupported = false;
     }
-    const unbuilt = lists.flatMap(({ entries }) =>
-        entries.flatMap(({ root, state }) => (root && state === "unbuilt" ? [root] : [])),
+    const ofServer = faulty.filter(({ kind }) => kind === "server");
+    const refused = [...ofServer, ...faulty].find(({ fault }) => fault !== "text");
+    const held = refused ?? ofServer[0];
+    if (held !== undefined) {
+        const name = shownFilePath(held.source);
+        openCodeSupported = false;
+        unsupportedReason = refused ? `OpenCode refuses ${name}` : `${name} could not be parsed`;
+    }
+    const unbuilt = lists.flatMap(({ kind, entries }) =>
+        entries.flatMap(({ root, state }) =>
+            root && state === "unbuilt"
+                ? `${escapeControls(root)} names \`${PLUGIN_NAME}\`, and no built ${kind === "server" ? "plugin" : "sidebar"} stands there: OpenCode loads nothing of it. Build it, or take the entry out.`
+                : [],
+        ),
     );
-    for (const root of new Set(unbuilt))
-        warn(
-            `${escapeControls(root)} names \`${PLUGIN_NAME}\`, and no built plugin stands there: OpenCode loads nothing of it. Build it, or take the entry out.`,
-        );
-    // Nobody would fold behind a repair that turns OpenCode's compaction off beside no entry that loads, and where that
-    // entry stands above this directory, the repair can write to the person's file, which holds for every project.
-    const isLoadedHere = takenEntries(
-        lists.filter(({ isAbove }) => !isAbove),
-        "server",
-    ).some(({ state }) => state === "loads");
+    for (const line of new Set(unbuilt)) warn(line);
+    // Nobody would fold behind a repair that turns OpenCode's compaction off beside no entry that loads. In a file that the
+    // detector does not read, such as one above this directory, the entry can hold for this project alone, or stand beside
+    // another word on compaction.
+    const readByDetector = openCodeConfigLayerPaths(cwd).map((path) => resolve(path));
+    const near = lists.filter(
+        ({ source }) => readByDetector.includes(source) || source === "OPENCODE_CONFIG_CONTENT",
+    );
+    const isLoadedHere = takenEntries(near, "server").some(({ state }) => state === "loads");
     if (serverPluginRegistered && !isLoadedHere && openCodeSupported) {
         openCodeSupported = false;
         unsupportedReason = isLoaded
-            ? "the entry that loads the plugin stands above this directory alone"
+            ? "the entry that loads the plugin stands in a file alone whose compaction settings doctor does not read"
             : unbuilt.length > 0
               ? "no built plugin stands at an entry of OpenCode's configuration"
               : "doctor cannot tell whether OpenCode loads the plugin by its entry";
@@ -797,7 +806,10 @@ export async function runDoctor(
         // on under native folds needs neither, so that repair still runs.
         const blocked =
             disabling && options.force && (!serverPluginRegistered || !openCodeSupported);
-        if (options.force && isRefused) {
+        // With a server's configuration that OpenCode refuses it does not start. Beside a sidebar's it does, so the repair that
+        // gives a session its compaction back still runs there.
+        const isHeld = refused !== undefined && (disabling || refused.kind === "server");
+        if (options.force && isHeld) {
             fail(
                 `Leaving conflicts in place: ${unsupportedReason}, and doctor writes nothing beside it.`,
             );
@@ -808,7 +820,7 @@ export async function runDoctor(
                     : `Leaving conflicts in place: ${unsupportedReason}, so Eidnara may not run to replace native compaction.`,
             );
         }
-        if (options.force && !isRefused) {
+        if (options.force && !isHeld) {
             const repair = blocked ? nativeEnablementOnly(conflictResult) : conflictResult;
             try {
                 const actions = fixConflicts(cwd, repair);

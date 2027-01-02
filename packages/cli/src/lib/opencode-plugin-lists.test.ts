@@ -46,7 +46,7 @@ describe("openCodePluginLists", () => {
         const plugin = layPlugin(join(home, "plugin"));
         const { cwd, layers } = openCodeLayers(home);
         expect(openCodePluginLists(cwd)).toEqual([]);
-        for (const { name, kind, source, isAbove, put, take } of layers) {
+        for (const { name, kind, source, project, put, take } of layers) {
             const entry = { spec: plugin, root: plugin, state: "loads" };
             for (const [text, list] of [
                 [JSON.stringify({ plugin: [plugin] }), { entries: [entry] }],
@@ -74,7 +74,7 @@ describe("openCodePluginLists", () => {
                 expect({ name, text, found }).toEqual({
                     name,
                     text,
-                    found: list ? [{ source, kind, isAbove, ...list }] : [],
+                    found: list ? [{ source, kind, project, ...list }] : [],
                 });
             }
             put("");
@@ -118,7 +118,7 @@ describe("openCodePluginLists", () => {
         const file = join(cwd, "opencode.json");
         mkdirSync(file);
         expect(openCodePluginLists(cwd)).toEqual([
-            { source: file, kind: "server", isAbove: false, fault: "text", entries: [] },
+            { source: file, kind: "server", project: "here", fault: "text", entries: [] },
         ]);
         if (process.getuid?.() === 0) return;
         rmSync(file, { recursive: true });
@@ -138,7 +138,7 @@ describe("openCodePluginLists", () => {
             writeFileSync(join(directory, "opencode.json"), text);
         }
         const above = (from: string) =>
-            openCodePluginLists(from).flatMap((it) => (it.isAbove ? [dirname(it.source)] : []));
+            openCodePluginLists(from).flatMap((it) => (it.project ? [dirname(it.source)] : []));
         expect(above(join(own, "below"))).toEqual([]);
         expect(above(cwd)).toEqual([ofRoot]);
         process.env.OPENCODE_CONFIG_DIR = ofRoot;
@@ -170,6 +170,9 @@ describe("openCodePluginLists", () => {
             expect({ texts, loaded: loaded(texts) }).toEqual({ texts, loaded: named });
             delete process.env.OPENCODE_CONFIG_DIR;
         }
+        writeFileSync(join(own, "opencode.jsonc"), '{ "plugin": [] }');
+        process.env.OPENCODE_CONFIG = join(own, "opencode.json");
+        expect(loaded({ "opencode.json": ours })).toBe("opencode.json");
     });
 
     it("says_loads_only_where_the_module_of_the_kind_is_shown_to_be_there", () => {
@@ -194,9 +197,19 @@ describe("openCodePluginLists", () => {
             join(lay("into-broken", { main: "dist/index.js" }), "dist"),
         );
         symlinkSync(join(built, "dist", "index.js"), join(home, "link.js"));
+        mkdirSync(join(built, "tools"));
+        writeFileSync(join(built, "tools", "index.ts"), "");
+        const lib = lay("in-lib", { main: "lib/index.js" });
+        mkdirSync(join(lib, "lib"));
+        writeFileSync(join(lib, "lib", "index.js"), "");
+        const closed = layPlugin(join(home, "closed"));
+        for (const module of ["index.js", "tui.js"]) chmodSync(join(closed, "dist", module), 0);
+        const isRoot = process.getuid?.() === 0;
         for (const [spec, server, tui] of [
             [built, "loads", "loads"],
             ["~/built", "loads", "loads"],
+            [join(built, "tools"), "unknown", "unknown"],
+            [join(lib, "lib"), "loads", "unknown"],
             [layPlugin(join(home, "a-server"), ["server"]), "loads", "unbuilt"],
             [layPlugin(join(home, "a-sidebar"), ["tui"]), "unbuilt", "loads"],
             [lay("checkout.js", { main: "dist/index.js" }), "unbuilt", "unbuilt"],
@@ -208,6 +221,7 @@ describe("openCodePluginLists", () => {
             [join(home, "linked"), "unknown", "unbuilt"],
             [join(home, "into-broken", "dist", "index.js"), undefined, undefined],
             [bare, "unknown", "unbuilt"],
+            [closed, isRoot ? "loads" : "unknown", isRoot ? "loads" : "unknown"],
             [join(built, "dist", "index.js"), "loads", "unknown"],
             [join(built, "dist", "tui.js"), "unknown", "loads"],
             [join(home, "link.js"), "loads", "unknown"],

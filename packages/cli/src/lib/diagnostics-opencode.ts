@@ -245,10 +245,12 @@ export function describeProbeText(text: string): string {
  * and `OPENCODE_CONFIG_CONTENT`), each with its package directory. Without a resolvable user config
  * directory (no home), only the layers that can be located count.
  */
-function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
+function registeredPlugins(cwd: string) {
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
-    return takenEntries(openCodePluginLists(cwd), "server").flatMap(({ root, spec }) =>
-        root === undefined ? [] : [{ root: realpathSync(root), relative: spec.startsWith(".") }],
+    return takenEntries(openCodePluginLists(cwd), "server").flatMap(({ root, spec, state }) =>
+        root === undefined
+            ? []
+            : [{ root: realpathSync(root), relative: spec.startsWith("."), state }],
     );
 }
 
@@ -258,7 +260,7 @@ function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
  * It takes nothing from another entry that leads to the same directory.
  */
 export function registeredPluginRoot(cwd: string): string | undefined {
-    const plugins = registeredPlugins(cwd);
+    const plugins = registeredPlugins(cwd).filter(({ state }) => state !== "unbuilt");
     const root = plugins.find((plugin) => !plugin.relative)?.root;
     return plugins.some((plugin) => plugin.relative && plugin.root !== root) ? undefined : root;
 }

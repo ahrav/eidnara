@@ -124,6 +124,7 @@ describe("collectDiagnostics plugin registration", () => {
         const other = join(root, "checkout", "eidnara-theme");
         mkdirSync(other, { recursive: true });
         writeFileSync(join(other, "package.json"), JSON.stringify({ name: "eidnara-theme" }));
+        writeFileSync(join(other, "index.js"), "");
         writeFileSync(
             join(configHome, "opencode", "opencode.json"),
             JSON.stringify({
@@ -746,8 +747,16 @@ describe("collectDiagnostics relative plugin entries", () => {
         );
         const relative = "./vendor/opencode-plugin";
         symlinkSync(checkout, join(cwd, ".vendor"));
+        writeFileSync(join(checkout, "index.js"), "");
+        const unbuilt = join(cwd, "unbuilt");
+        mkdirSync(unbuilt);
+        writeFileSync(
+            join(unbuilt, "package.json"),
+            JSON.stringify({ name: "@eidnara/opencode", main: "gone.js" }),
+        );
         const other = join(cwd, "other");
         mkdirSync(other);
+        writeFileSync(join(other, "index.js"), "");
         writeFileSync(join(other, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
         for (const [plugin, root] of [
             [[checkout], checkout],
@@ -757,6 +766,7 @@ describe("collectDiagnostics relative plugin entries", () => {
             [[[".vendor", {}], checkout], checkout],
             [[checkout, "./other"], undefined],
             [[checkout, other], checkout],
+            [[unbuilt, checkout], checkout],
             [[[checkout, { toString: 1 }]], checkout],
         ] as const) {
             writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin }));

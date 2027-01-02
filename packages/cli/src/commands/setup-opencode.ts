@@ -68,7 +68,7 @@ import {
     getOpenCodeVersion,
     OPENCODE_MODELS_PROBE_TIMEOUT_MS,
 } from "../lib/opencode-helpers";
-import { openCodePluginLists, takenEntries } from "../lib/opencode-plugin-lists";
+import { isPluginEntry, openCodePluginLists, takenEntries } from "../lib/opencode-plugin-lists";
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
@@ -547,6 +547,7 @@ function assertPluginListValue(configPath: string, plugin: unknown): void {
             `Refusing to overwrite ${configPath}: "plugin" must be an array of plugin entries, found ${JSON.stringify(plugin)}`,
         );
     }
+    if (plugin?.every(isPluginEntry) === false) assertListsTaken();
 }
 
 /** OpenCode loads nothing of a configuration that it refuses, so setup edits no file beside one. */
@@ -561,10 +562,12 @@ function assertListsTaken(): void {
             throw new Error(`Refusing to edit ${escapeControls(source)}: ${why[fault]}.`);
 }
 
-/** The entries for Eidnara that hold in every project or in this directory. */
+/** The entries for Eidnara that hold in every project, and of the server also those of this directory. */
 function standingEntries(kind: PluginKind, except?: string) {
     const lists = openCodePluginLists(process.cwd()).filter(
-        ({ source, isAbove }) => !isAbove && source !== except,
+        ({ source, project }) =>
+            source !== except &&
+            (project === undefined || (kind === "server" && project === "here")),
     );
     return takenEntries(lists, kind).filter(({ root }) => root !== undefined);
 }
@@ -842,8 +845,9 @@ export async function runSetup(
     let conflictFix: ConflictResult | null = null;
     // When the user declines conflict fixes, setup preserves OpenCode's compaction flags if `compactionAuto`, `compactionPrune`, or `noFoldAuthority` is true.
     // It does so as well where nobody would fold in OpenCode's place.
-    let keepNativeCompaction = enabled && eidnaraFolds && !isLoadedBehindSetup();
-    if (keepNativeCompaction) {
+    const isWithoutEntry = enabled && eidnaraFolds && !isLoadedBehindSetup();
+    let keepNativeCompaction = isWithoutEntry;
+    if (isWithoutEntry) {
         log.warn(
             "Nothing shows that OpenCode will load Eidnara, since no built plugin stands at its entry. Setup leaves OpenCode's compaction settings as they are. Build the plugin, or take the entry out, and run setup again.",
         );
@@ -914,11 +918,13 @@ export async function runSetup(
         }
     }
 
-    let repairIncomplete = false;
+    let repairIncomplete = isWithoutEntry;
     if (!dryRun) {
         try {
             assertUserConfigUnchanged(user, getSharedUserConfigPath());
             assertListsTaken();
+            if (enabled && eidnaraFolds && !isWithoutEntry && !isLoadedBehindSetup())
+                throw new Error("An entry of OpenCode's configuration changed meanwhile.");
         } catch (error) {
             log.error(error instanceof Error ? error.message : String(error));
             io.outro("Setup stopped: rerun setup to build a proposal from the current file.");
