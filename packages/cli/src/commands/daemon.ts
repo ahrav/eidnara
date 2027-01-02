@@ -243,7 +243,8 @@ function unreportedDaemon(result: DoctorReport): DaemonStorageCheck {
             message: `The package beside this command cannot be used (${reason}). A harness starts the daemon from the one beside its plugin. ${advice}`,
             ofPackage: true,
         };
-    const refused = `No daemon can start (${reason}).`;
+    // Beside a daemon that runs, only an install of two builds has an obstacle, and its daemon did start.
+    const refused = state === "running" && obstacle ? found : `No daemon can start (${reason}).`;
     const message = [refused, known, advice].filter(Boolean).join(" ");
     return { status: "fail", reason, message };
 }
@@ -359,7 +360,7 @@ export function renderDaemonHuman(
         result.command !== "restart" && !result.ok
             ? unconfirmedDaemon(result.state, result.reason)
             : undefined;
-    const known = unconfirmed ?? obstacle;
+    const known = obstacle ?? unconfirmed;
     if (known !== undefined) lines.push(known);
     const remediation = adviceBeside(result.reason, result.remediation, obstacle);
     if (remediation !== null) {
@@ -440,7 +441,10 @@ export async function runDaemonCommand(
             obstacle =
                 shownPlainText(cause, Number.POSITIVE_INFINITY) || obstacleOf(policy, result);
             const begun = policy.newStore?.(result);
-            if (begun) obstacle = newStoreNotice(begun, Number.POSITIVE_INFINITY);
+            if (begun)
+                obstacle = [obstacle, newStoreNotice(begun, Number.POSITIVE_INFINITY)]
+                    .filter(Boolean)
+                    .join("\n");
         }
     } catch {
         dependencies.stderr(

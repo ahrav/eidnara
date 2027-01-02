@@ -45,6 +45,7 @@ import {
     type CompatibilityVerdict,
     compatibilityStageIndex,
     evaluateCompatibility,
+    evaluateWire,
     type ObservedEpochs,
 } from "./compatibility";
 import {
@@ -70,7 +71,11 @@ import {
     type NativeStartupEnvelope,
     runNativeLifecycle,
 } from "./native-launcher";
-import { currentManifestDigest, type PreparedManagedLaunchTarget } from "./owner";
+import {
+    currentManifestDigest,
+    type PreparedManagedLaunchTarget,
+    payloadPackageFor,
+} from "./owner";
 import { type ConnectionOrigin, mayDemandStart } from "./ownership";
 import {
     type AdmissionIo,
@@ -85,7 +90,13 @@ import {
     runtimeDirPath,
 } from "./paths";
 import { startingEnvironment } from "./starting-environment";
-import { isBuildRefusal, STOP_THE_DAEMON, setSessionOutdated } from "./unconfirmed-daemon";
+import {
+    isBuildRefusal,
+    mixedInstallAdvice,
+    STOP_THE_DAEMON,
+    setSessionOutdated,
+    UNCONFIRMED_REMEDIATION,
+} from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -602,6 +613,8 @@ export class HostLifecyclePolicy {
     private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
     /** The directory in which a start or a restart begins a new store, under the result that it answered. */
     private readonly newStores = new WeakMap<DaemonResultV1, string>();
+    /** The package of the daemon that runs, under each result of a daemon that is the payload's own and not this build's. */
+    private readonly mixedInstalls = new WeakMap<DaemonResultV1, string>();
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -682,13 +695,8 @@ export class HostLifecyclePolicy {
         return this.inflightStarts.size;
     }
 
-    async start(
-        startupEnvelope: NativeStartupEnvelope | undefined = this.defaultStartupEnvelope,
-    ): Promise<DaemonResultV1> {
-        if (startupEnvelope === undefined && this.startupRefusal !== undefined) {
-            return localResult("start", false, "unavailable", this.startupRefusal);
-        }
-        return this.mutatingCommand("start", startupEnvelope);
+    async start(startupEnvelope?: NativeStartupEnvelope): Promise<DaemonResultV1> {
+        return this.advised(this.ofThisBuild(await this.launch("start", startupEnvelope)));
     }
 
     async stop(): Promise<DaemonResultV1> {
@@ -696,25 +704,78 @@ export class HostLifecyclePolicy {
     }
 
     /** One native restart transaction; never emulated as TS stop+start. */
-    async restart(
+    async restart(startupEnvelope?: NativeStartupEnvelope): Promise<DaemonResultV1> {
+        return this.ofThisBuild(await this.launch("restart", startupEnvelope));
+    }
+
+    private async launch(
+        command: "start" | "restart",
         startupEnvelope: NativeStartupEnvelope | undefined = this.defaultStartupEnvelope,
     ): Promise<DaemonResultV1> {
         if (startupEnvelope === undefined && this.startupRefusal !== undefined) {
-            return localResult("restart", false, "unavailable", this.startupRefusal);
+            return localResult(command, false, "unavailable", this.startupRefusal);
         }
-        return this.mutatingCommand("restart", startupEnvelope);
+        return this.mutatingCommand(command, startupEnvelope);
+    }
+
+    /**
+     * The launcher's answer to a start or restart, refused where the daemon that is up now is of another build than this
+     * one. The launcher held that daemon to itself alone, and names its wire word; one that names none is older than the word.
+     */
+    private ofThisBuild(result: DaemonResultV1): DaemonResultV1 {
+        const verdict = evaluateWire(result.versions.wire ?? undefined);
+        if (!result.ok || verdict.ok) return result;
+        const { reason } = verdict;
+        const remediation = remediationForReason(reason);
+        const id = COMPATIBILITY_STAGES[0].checkId;
+        const refused: DaemonResultV1 = {
+            ...result,
+            ok: false,
+            reason,
+            remediation,
+            checks: [...result.checks, { id, status: "fail" as const, reason, remediation }].sort(
+                (left, right) => left.id.localeCompare(right.id),
+            ),
+            versions: { ...result.versions, proof: null },
+        };
+        const store = this.newStores.get(result);
+        if (store !== undefined) this.newStores.set(refused, store);
+        return this.asMixed(refused);
+    }
+
+    /** Notes of `result` that the payload of this install calls the daemon its own, and that this build does not. */
+    private asMixed(result: DaemonResultV1): DaemonResultV1 {
+        const platform = this.platformGate();
+        if (platform.ok) this.mixedInstalls.set(result, payloadPackageFor(platform.target));
+        return result;
+    }
+
+    /**
+     * `result`, with the remediation of the advice that `unconfirmedDaemon` has on it: the reason's own word would name
+     * another act than that text. Pass no result of a restart, as there.
+     */
+    private advised(result: DaemonResultV1): DaemonResultV1 {
+        const isShown = result.state === "running" && isBuildRefusal(result.reason);
+        if (!isShown || this.mixedInstalls.has(result)) return result;
+        const remediation = UNCONFIRMED_REMEDIATION;
+        const checks = result.checks.map((check) =>
+            isBuildRefusal(check.reason) ? { ...check, remediation } : check,
+        );
+        return { ...result, remediation, checks };
     }
 
     async status(): Promise<DaemonResultV1> {
-        return this.observationalCommand("status");
+        return this.advised(await this.observationalCommand("status"));
     }
 
     async doctor(): Promise<DaemonResultV1> {
-        return this.observationalCommand("doctor");
+        return this.advised(await this.observationalCommand("doctor"));
     }
 
     /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
     obstacle(result: DaemonResultV1): string | undefined {
+        const daemonPackage = this.mixedInstalls.get(result);
+        if (daemonPackage !== undefined) return mixedInstallAdvice(daemonPackage);
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
@@ -804,7 +865,7 @@ export class HostLifecyclePolicy {
         // An envelope with no JSON form has no trustworthy identity, so its start is never shared.
         let shared = serializable ? this.inflightStarts.get(key) : undefined;
         if (!shared) {
-            shared = this.start(startupEnvelope).then((settled) => {
+            shared = this.launch("start", startupEnvelope).then((settled) => {
                 this.lookForUpdate(settled.reason);
                 return settled;
             });
@@ -1347,7 +1408,8 @@ export class HostLifecyclePolicy {
             } catch {
                 return withoutReport(relabeled);
             }
-            const { result: compatible } = this.applyCompatibility(relabeled, observed);
+            const { result: compatible, verdict } = this.applyCompatibility(relabeled, observed);
+            const isMixed = relabeled.ok && !verdict.ok && isBuildRefusal(verdict.reason);
             const checksById = new Map(
                 compatible.checks.map((check) => [check.id, check] as const),
             );
@@ -1408,7 +1470,7 @@ export class HostLifecyclePolicy {
                 : compatible.remediation;
             const ok = compatible.ok && failed === undefined;
             const state = ok ? compatible.state : (fixedStateForReason(reason) ?? compatible.state);
-            return {
+            const answer: DaemonResultV1 = {
                 ...compatible,
                 command,
                 ok,
@@ -1428,6 +1490,7 @@ export class HostLifecyclePolicy {
                     : { memory_capture: observed.memory_capture }),
                 checks,
             };
+            return isMixed ? this.asMixed(answer) : answer;
         } catch (error) {
             return this.launchFailure(command, preflight.root, error);
         }

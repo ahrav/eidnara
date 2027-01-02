@@ -683,21 +683,23 @@ export PATH="$PATH:$PWD/node_modules/.bin"
 
 To update Eidnara, Pi or OpenCode, with either harness:
 
-1. For a new build of Eidnara, build and pack the tarballs as above, or load the release's five packages. Your sessions
-   can stay open meanwhile.
+1. For a new build of Eidnara, build and pack the tarballs as above, or load the release's five packages into the
+   directory that `package.json` names, and check all five there against `SHA256SUMS`: their names are the same in each
+   release, so one that you leave out stays the old one. Your sessions can stay open meanwhile.
 2. Let the running turn end, and close every OpenCode and Pi, also an OpenCode server that `opencode attach` clients
    use.
 3. Run `eidnara daemon stop` with the `HOME` and `XDG_DATA_HOME` that the harness has.
 4. Install the new release. For Eidnara, remove `node_modules` and `package-lock.json` in the install directory before
    `npm install`: two builds can have the same version, and while either of the two is there npm can leave you the old
    packages with no error. `sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json` tells two builds
-   apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
-   turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
-   either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
-   next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
-   page once said, put it behind `$PATH` there, as [Install](#install) has it now, and open a new terminal in the
-   install directory: until then the commands of other packages there come ahead of your own. Go on only once
-   `command -v eidnara` names this directory: an older one elsewhere on your `PATH` is found first.
+   apart, and the release's page names its sum. If the install breaks off, run `npm install` again before you open
+   OpenCode: where Eidnara folds, setup has turned OpenCode's own compaction off, and without the package nothing folds
+   a long session. Open no Pi session either until the install has finished: one that is opened without the package runs
+   without Eidnara's tools until its next opening. Where your shell's profile has the install directory's
+   `node_modules/.bin` ahead of `$PATH`, as this page once said, put it behind `$PATH` there, as [Install](#install) has
+   it now, and open a new terminal in the install directory: until then the commands of other packages there come ahead
+   of your own. Go on only once `command -v eidnara` names this directory: an older one elsewhere on your `PATH` is
+   found first.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.

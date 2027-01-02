@@ -386,7 +386,7 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
 }
 
 /** The contract's payload package for a target; package names end in the target triple. */
-function payloadPackageFor(target: PayloadTarget): string {
+export function payloadPackageFor(target: PayloadTarget): string {
     const payloads: readonly string[] = hostRelease.packages.payloads;
     const name = payloads.find((candidate) => candidate.endsWith(`-${target}`));
     if (name === undefined) fail(`release contract names no payload package for ${target}`);

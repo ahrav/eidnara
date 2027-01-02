@@ -297,7 +297,17 @@ keys, AWS variables and proxy and certificate variables that the harness has; it
 keeps the harness release that the daemon was started with. After an update of Pi or
 OpenCode, or where the restart answers `harness_unavailable`, run
 `eidnara daemon stop` instead, with the same `HOME` and `XDG_DATA_HOME`. Then open
-the harness.
+the harness. The JSON object has the remediation `run_daemon_restart`.
+
+Where `@eidnara/cli` and the daemon's package in one install are of two builds, as
+where one of a release's five packages was left out of an update, each start brings
+the same daemon up again. `start`, `restart`, `status` and `doctor` then fail with
+`incompatible_daemon`, and the text output names both packages and the way out: with
+every harness closed, load all five packages of one release, remove `node_modules`
+and `package-lock.json` in the install directory, run `npm install`, and then
+`eidnara daemon stop`. The JSON object has the remediation `align_versions`. The
+commands compare the wire document that each package was built from, so two builds
+with the same one pass.
 
 A build that has not started or stopped a daemon there yet cannot look: its
 `status` and `doctor` say so and name the stop alone, which holds after each update.

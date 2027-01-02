@@ -24,6 +24,7 @@ import type {
     Remediation,
 } from "./contract-vocabulary";
 import { coordinationDirPath, isSafeAncestor, runtimeDirPath } from "./paths";
+import { isBuildRefusal, UNCONFIRMED_REMEDIATION } from "./unconfirmed-daemon";
 
 export type {
     CheckId,
@@ -127,11 +128,15 @@ export function isPersistentStartRefusal(reason: string): boolean {
     return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
 }
 
-/** `harness_unavailable` permits only `null` or `restart_with_supported_harness` remediation. */
+/**
+ * `harness_unavailable` permits only `null` or `restart_with_supported_harness` remediation. A start, a status or a doctor
+ * that was refused for the build of the running daemon has the remediation of its advice in the place of the reason's own.
+ */
 function remediationFitsReason(reason: DaemonReason, remediation: string | null): boolean {
     if (reason === "harness_unavailable") {
         return remediation === null || remediation === "restart_with_supported_harness";
     }
+    if (remediation === UNCONFIRMED_REMEDIATION && isBuildRefusal(reason)) return true;
     return remediation === remediationForReason(reason);
 }
 

@@ -9,6 +9,7 @@ import {
     HostLifecyclePolicy,
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
+import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
 import {
     newStoreNotice,
@@ -218,7 +219,10 @@ describe("daemon command contract", () => {
         const scratch = realpathSync(mkdtempSync(join(tmpdir(), "new-store-")));
         onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
         const answer = (command: LifecycleCommand, reason: DaemonReason, proof: "current" | null) =>
-            result(command, { reason, versions: { ...result(command).versions, proof } });
+            result(command, {
+                reason,
+                versions: { ...result(command).versions, proof, wire: WIRE_DIGEST },
+            });
         const started = {
             start: answer("start", "started", "current"),
             // No daemon ran, so this one stopped none.
@@ -559,7 +563,7 @@ describe("daemon command contract", () => {
             const another = result(command, {
                 ok: false,
                 reason: "native_payload_invalid",
-                remediation: "reinstall_eidnara",
+                remediation: "run_daemon_restart",
                 checks: [storage],
             });
             const text = renderDaemonHuman(another);
@@ -571,6 +575,90 @@ describe("daemon command contract", () => {
             expect(check?.status).toBe("fail");
             expect(check?.message).toContain("run `eidnara daemon stop`");
         }
+    });
+
+    // The launcher answers that it started its daemon, as it does where one of the two packages was left at the old build.
+    // Rejects a command that says `started` or ends with 0 there, the advice of an upgrade, whose acts all lead back to this
+    // state, a doctor that says that no daemon can start, and a new store that is not told beside it.
+    test("each command that meets the daemon of an install of two builds names both packages and the one way out", async () => {
+        const scratch = realpathSync(mkdtempSync(join(tmpdir(), "two-builds-")));
+        onTestFinished(() => rmSync(scratch, { recursive: true, force: true }));
+        const launcher = join(scratch, "launcher.sh");
+        const env = { XDG_DATA_HOME: join(scratch, "data") };
+        const wire = "0".repeat(64);
+        const answers = (command: LifecycleCommand, reason: DaemonReason) => {
+            const made = result(command, { reason });
+            const proof = command === "status" ? null : ("current" as const);
+            return JSON.stringify({ ...made, versions: { ...made.versions, proof, wire } });
+        };
+        writeFileSync(
+            launcher,
+            `#!/bin/sh\ncase "$1" in\nprobe) echo '${answers("status", "healthy")}';;\n` +
+                `restart) echo '${answers("restart", "started")}';;\n*) echo '${answers("start", "started")}';;\nesac\n`,
+            { mode: 0o700 },
+        );
+        const h = harness(result);
+        h.dependencies.env = env;
+        h.dependencies.createPolicy = () =>
+            new HostLifecyclePolicy({
+                env,
+                launchTarget: { kind: "test-binary", path: launcher },
+                platformReaders: {
+                    platform: "linux",
+                    arch: "x64",
+                    kernelRelease: () => "6.1.0",
+                    glibcVersion: () => "2.34",
+                    procSelfFdUsable: () => true,
+                },
+                readinessProbe: async () => ({
+                    authenticatedPeer: {
+                        daemonVer: "eidnara-host/0.1.0",
+                        daemonId: new Uint8Array([7]),
+                        proof: "current",
+                    },
+                    wireDigest: wire,
+                    catalog: [],
+                    epochs: {},
+                    evaluatedThrough: "daemon",
+                    readiness: { transport: { state: "ready", reason: "healthy" } },
+                }),
+            });
+        const advice =
+            "The packages of this install are of two Eidnara builds: `@eidnara/host-linux-x64-gnu` is of another one than " +
+            "`@eidnara/cli`. Close every harness, load all five packages of one release, remove `node_modules` and " +
+            "`package-lock.json` in the install directory, run `npm install`, and then `eidnara daemon stop`.";
+        const begun = `Eidnara found no store at ${scratch}/data/eidnara/context and begins a new, empty one.`;
+        for (const command of ["start", "restart", "status", "doctor"] as const) {
+            expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
+            const lines = (h.stdout.pop() ?? "").split("\n");
+            expect(lines.shift()).toBe(`Daemon ${command}: running (incompatible_daemon)`);
+            if (command === "status") expect(lines.shift()).toBe(`Data root: ${scratch}/data`);
+            expect(lines.shift()).toBe(advice);
+            if (command === "start" || command === "restart")
+                expect(lines.shift()).toStartWith(begun);
+            expect(lines.shift()).toBe("Remediation: align_versions");
+            const rest = lines.join("\n");
+            expect(rest).toContain("Check compatibility.daemon: fail (incompatible_daemon)");
+            expect(rest).not.toContain("ran before was of another Eidnara build");
+            expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
+            expect(JSON.parse(h.stdout.pop() ?? "")).toMatchObject({
+                ok: false,
+                state: "running",
+                reason: "incompatible_daemon",
+                remediation: "align_versions",
+            });
+        }
+        const policy = h.dependencies.createPolicy(env, "doctor");
+        const doctor = async () => {
+            const found = await policy.doctor();
+            return { ...found, obstacle: policy.obstacle?.(found) };
+        };
+        expect(await daemonStorageCheck(doctor)).toEqual({
+            status: "fail",
+            reason: "incompatible_daemon",
+            message: `Daemon running (incompatible_daemon). ${advice} Remediation: align_versions.`,
+        });
+        expect(h.stderr).toEqual([]);
     });
 
     test("status calls the state unknown where this build has not run yet, and names no restart", () => {
@@ -825,21 +913,23 @@ describe("daemon command contract", () => {
     });
 
     test("a start that a daemon not confirmed as ours refuses names how to replace it ahead of the advice", async () => {
-        const refused = (command: LifecycleCommand) =>
-            result(command, {
+        const refused = (command: LifecycleCommand) => {
+            const reason = "native_payload_invalid";
+            const remediation = command === "restart" ? "reinstall_eidnara" : "run_daemon_restart";
+            const check = {
+                id: "artifact.current_generation",
+                status: "fail",
+                reason,
+                remediation,
+            } as const;
+            return result(command, {
                 ok: false,
                 state: "running",
-                reason: "native_payload_invalid",
-                remediation: "reinstall_eidnara",
-                checks: [
-                    {
-                        id: "artifact.current_generation",
-                        status: "fail",
-                        reason: "native_payload_invalid",
-                        remediation: "reinstall_eidnara",
-                    },
-                ],
+                reason,
+                remediation,
+                checks: [check],
             });
+        };
         const h = harness(refused);
         expect(await runDaemonCommand(["start"], h.dependencies)).toBe(1);
         const text = h.stdout.pop();
@@ -848,10 +938,10 @@ describe("daemon command contract", () => {
                 "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
                 "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
                 "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, " +
-                "install the same release for both.\nRemediation: reinstall_eidnara\n",
+                "install the same release for both.\nRemediation: run_daemon_restart\n",
         );
         expect(text).toContain(
-            "Check artifact.current_generation: fail (native_payload_invalid) remediation=reinstall_eidnara",
+            "Check artifact.current_generation: fail (native_payload_invalid) remediation=run_daemon_restart",
         );
         // The JSON object holds the fields of the lifecycle contract, and this advice is none of them.
         await runDaemonCommand(["start", "--json"], h.dependencies);

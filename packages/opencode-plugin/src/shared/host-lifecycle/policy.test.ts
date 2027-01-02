@@ -27,7 +27,7 @@ import { log } from "../logger";
 import { shellQuote } from "../shell-quote";
 import type { PlatformReaders } from "./bootstrap";
 import { WIRE_DIGEST } from "./compatibility";
-import { parseDaemonResult } from "./contract";
+import { type DaemonResultV1, parseDaemonResult } from "./contract";
 import * as hostLifecycle from "./index";
 import {
     buildManagedCredentialEnvelope,
@@ -89,6 +89,7 @@ function startResultJson(command: string): string {
             // Only a successful start or restart authenticates the running code.
             proof: mutating ? "current" : null,
             daemon: "eidnara-host/0.1.0",
+            wire: WIRE_DIGEST,
             context: null,
             local_embeddings: null,
             model_execution: null,
@@ -714,6 +715,135 @@ describe("native invocation mapping", () => {
             }
         } finally {
             rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    const TWO_BUILDS =
+        "The packages of this install are of two Eidnara builds: `@eidnara/host-linux-x64-gnu` is of another one than `@eidnara/cli`. " +
+        "Close every harness, load all five packages of one release, remove `node_modules` and `package-lock.json` in the install " +
+        "directory, run `npm install`, and then `eidnara daemon stop`.";
+
+    /** A policy whose launcher answers `native`, and whose look at the daemon finds `observed`. */
+    function answeredBy(
+        native: object,
+        observed: Partial<ReturnType<typeof compatibleObservation>> & {
+            evaluatedThrough?: "daemon";
+        } = {},
+    ) {
+        const root = tempDir("eidnara-policy-two-builds-");
+        onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+        const { binary } = fakeBinary(root);
+        writeFileSync(path.join(root, "answer.json"), JSON.stringify(native));
+        writeFileSync(
+            binary,
+            `#!/bin/sh\ncat ${shellQuote(path.join(root, "answer.json"))}\ngrep -q '"ok":true' ${shellQuote(path.join(root, "answer.json"))}\n`,
+        );
+        return policyFor({
+            env: { XDG_DATA_HOME: root },
+            launchTarget: { kind: "test-binary", path: binary },
+            readinessProbe: async () => ({
+                ...compatibleObservation(),
+                readiness: { transport: { state: "ready", reason: "healthy" } },
+                ...observed,
+            }),
+        });
+    }
+
+    // The launcher holds the daemon to itself, so its answer is well. Rejects a start that goes by that answer, one that takes
+    // a launcher from before the word for this build's, a judge of `started` alone, and a result that the contract refuses.
+    test.each([
+        ["start", "started"],
+        ["start", "already_running"],
+        ["restart", "started"],
+    ] as const)("a %s answered with %s is refused where the daemon is of another wire word than this build", async (command, reason) => {
+        for (const wire of [WIRE_DIGEST, "0".repeat(64), null, undefined]) {
+            const native = JSON.parse(startResultJson(command));
+            const policy = answeredBy({
+                ...native,
+                reason,
+                versions: { ...native.versions, wire },
+            });
+            const result = await policy[command]();
+            const isOwn = wire === WIRE_DIGEST;
+            expect(result).toMatchObject({
+                ok: isOwn,
+                state: "running",
+                reason: isOwn ? reason : "incompatible_daemon",
+                remediation: isOwn ? null : "align_versions",
+                effects: native.effects,
+            });
+            expect(result.versions.proof).toBe(isOwn ? "current" : null);
+            const failed = result.checks
+                .filter(({ status }) => status === "fail")
+                .map(({ id }) => id);
+            expect(failed).toEqual(isOwn ? [] : ["compatibility.daemon"]);
+            expect(policy.obstacle(result)).toBe(isOwn ? undefined : TWO_BUILDS);
+            expect(parseDaemonResult(JSON.stringify(result)).reason).toBe(result.reason);
+        }
+    });
+
+    // Rejects the word for two builds where the launcher too calls the daemon another one's, which an update leaves behind and
+    // a restart ends, or where a module or an epoch alone differs; and the reason's own remediation beside that advice.
+    test("status and doctor say that an install is of two builds where the launcher calls the daemon its own and this build does not", async () => {
+        const healthy = JSON.parse(startResultJson("status"));
+        const another = { wireDigest: "0".repeat(64), evaluatedThrough: "daemon" } as const;
+        const refused = (reason: string, remediation: string) => ({
+            ...healthy,
+            ok: false,
+            reason,
+            remediation,
+            checks: [{ id: "artifact.current_generation", status: "fail", reason, remediation }],
+        });
+        for (const [native, observed, reason, remediation, advice] of [
+            [healthy, {}, "healthy", null, undefined],
+            [healthy, another, "incompatible_daemon", "align_versions", TWO_BUILDS],
+            [healthy, { catalog: [] }, "incompatible_module", "align_versions", undefined],
+            [
+                refused("incompatible_daemon", "align_versions"),
+                another,
+                "incompatible_daemon",
+                "run_daemon_restart",
+                undefined,
+            ],
+            [
+                refused("native_payload_invalid", "reinstall_eidnara"),
+                {},
+                "native_payload_invalid",
+                "run_daemon_restart",
+                undefined,
+            ],
+        ] as const) {
+            const policy = answeredBy(native, observed);
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect([result.reason, result.remediation]).toEqual([reason, remediation]);
+                expect(policy.obstacle(result)).toBe(advice);
+                const beside = result.checks.filter((check) => check.reason === reason);
+                for (const check of beside) expect(check.remediation).toBe(remediation);
+                expect(parseDaemonResult(JSON.stringify(result)).reason).toBe(reason);
+            }
+        }
+    });
+
+    // A restart with a damaged package gives the same state and reason, and only a new install ends that.
+    test("a start beside a daemon of another payload names the restart, and a restart keeps the reason's own word", async () => {
+        for (const [command, remediation] of [
+            ["start", "run_daemon_restart"],
+            ["restart", "reinstall_eidnara"],
+        ] as const) {
+            const reason = "native_payload_invalid";
+            const native = { ...JSON.parse(startResultJson(command)), ok: false, reason };
+            const policy = answeredBy({
+                ...native,
+                remediation: "reinstall_eidnara",
+                effects:
+                    command === "restart"
+                        ? { stop_committed: false, start_committed: false }
+                        : null,
+                versions: { ...native.versions, proof: null },
+            });
+            const result = await policy[command]();
+            expect(result).toMatchObject({ ok: false, state: "running", reason, remediation });
+            expect(policy.obstacle(result)).toBeUndefined();
         }
     });
 
@@ -2882,7 +3012,11 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             expect(warned.mock.calls.slice(1)).toEqual([line("harness_unavailable")]);
 
             // What a start throws can hold a path.
-            const thrown = spyOn(policy, "start").mockRejectedValue(new Error(root));
+            const thrown = spyOn(
+                policy as never as { launch: () => Promise<DaemonResultV1> },
+                "launch",
+            );
+            thrown.mockRejectedValue(new Error(root));
             await expect(policy.demandStart(demand)).resolves.toMatchObject({
                 result: { reason: "startup_timeout" },
             });

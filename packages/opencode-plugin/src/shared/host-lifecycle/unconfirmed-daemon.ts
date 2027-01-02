@@ -26,6 +26,19 @@ export const UNCONFIRMED_CAUSE =
 export const UNCONFIRMED_DAEMON = `${UNCONFIRMED_CAUSE} ${OTHER_INSTALL_REMEDY}`;
 
 /**
+ * What the CLI says of a daemon that the payload beside it calls its own and that the CLI calls another build's: a start of
+ * this install brings that daemon up again, so no act on the daemon alone ends it. Neither side tells which of the two
+ * packages was left behind, so the text names both.
+ */
+export const mixedInstallAdvice = (daemonPackage: string): string =>
+    `The packages of this install are of two Eidnara builds: \`${daemonPackage}\` is of another one than \`@eidnara/cli\`. ` +
+    "Close every harness, load all five packages of one release, remove `node_modules` and `package-lock.json` in the install " +
+    "directory, run `npm install`, and then `eidnara daemon stop`.";
+
+/** The remediation beside {@link UNCONFIRMED_DAEMON}, whose text names this command first. */
+export const UNCONFIRMED_REMEDIATION = "run_daemon_restart" as const;
+
+/**
  * What a process is told whose package was replaced behind its first start of the daemon. The TUI knows it by its text, and
  * a terminal of a later build can ask a server of this one, so a build that words it anew still has to know these words.
  */
