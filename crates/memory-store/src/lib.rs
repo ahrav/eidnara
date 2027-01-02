@@ -4521,6 +4521,13 @@ fn facade_ledger_scope(caller_project: &str, session_id: &str) -> String {
     format!("{session_id}\0{caller_project}")
 }
 
+/// The sessions that the store holds rows of. A row of any other table stands beside one of the same session in these.
+const STORED_SESSIONS: &str = "SELECT session_id FROM (
+        SELECT session_id FROM cache_state UNION SELECT session_id FROM pass_trace
+        UNION SELECT session_id FROM recomp_commands UNION SELECT session_id FROM wrapup_commands
+        UNION SELECT session_id FROM notes UNION SELECT session_id FROM memory_capture_jobs)
+    WHERE typeof(session_id) = 'text'";
+
 const SESSION_TABLES: &str = "SELECT name FROM sqlite_master AS held WHERE type = 'table'
     AND EXISTS(SELECT 1 FROM pragma_table_info(held.name) WHERE name = 'session_id')";
 
@@ -9190,12 +9197,14 @@ impl MemoryStore {
         Ok(store)
     }
 
-    /// Moves each stored session whose id the scan detects to its [`session_key`], in every cell that names it, in one
-    /// transaction with its `cache_state` row: a start that is killed in it finds that row and begins again. Rows under the
-    /// key are of an opening behind which an earlier build ran, and give way to what that build stored.
+    /// Moves each stored session whose id the scan detects to its [`session_key`], in every cell that names it. All rows of
+    /// a session move in one transaction, so a start that is killed in it finds them and begins again. Rows under the key
+    /// are of an opening behind which an earlier build ran, and give way to what that build stored.
     fn key_detected_sessions(&self) -> Result<(), MemoryStoreError> {
-        let stored = "SELECT session_id FROM cache_state";
-        for id in &self.inner.with_conn(|conn| texts(conn, stored, &[]))? {
+        for id in &self
+            .inner
+            .with_conn(|conn| texts(conn, STORED_SESSIONS, &[]))?
+        {
             let key = &*session_key(id);
             if key == id {
                 continue;
@@ -9208,9 +9217,19 @@ impl MemoryStore {
                                   WHERE session_id = ?1 AND project_path = note_caller_project()";
                     tx.execute(notes, [id, key])?;
                 }
+                memory_capture::key_marks(tx, id, key)?;
                 for table in texts(tx, SESSION_TABLES, &[])? {
+                    // The texts of an earlier release, which nothing reads and a pass deletes, go here.
+                    let gone = if table.starts_with("chunk_transcript") {
+                        id
+                    } else {
+                        key
+                    };
                     if !["notes", "memory_capture_jobs"].contains(&&*table) {
-                        tx.execute(&format!("DELETE FROM {table} WHERE session_id = ?1"), [key])?;
+                        tx.execute(
+                            &format!("DELETE FROM {table} WHERE session_id = ?1"),
+                            [gone],
+                        )?;
                     }
                     let rows = format!("UPDATE {table} SET session_id = ?2 WHERE session_id = ?1");
                     tx.execute(&rows, [id, key])?;
@@ -9218,27 +9237,43 @@ impl MemoryStore {
                 let deliveries = "UPDATE note_deliveries
                     SET delivery_id = replace(delivery_id, ?1, ?2) WHERE session_id = ?2";
                 tx.execute(deliveries, [id, key])?;
-                for (table, json) in [
-                    ("cache_state", "meta"),
-                    ("changefeed", "full_row_snapshot"),
-                    ("authority_seed_rows", "snapshot_json"),
+                for (table, json, path) in [
+                    ("cache_state", "meta", "$.lineage_descent_source_key"),
+                    ("cache_state", "meta", "$.lineage_descent_target_key"),
+                    ("changefeed", "full_row_snapshot", "$.session_id"),
+                    ("authority_seed_rows", "snapshot_json", "$.session_id"),
                 ] {
                     let named = format!(
-                        "UPDATE {table} SET {json} = replace({json}, ?1, ?2) WHERE instr({json}, ?1)"
+                        "UPDATE {table} SET {json} = json_set({json}, '{path}', ?2)
+                          WHERE iif(json_valid({json}), {json} ->> '{path}', NULL) = ?1"
                     );
-                    tx.execute(&named, [id, key].map(|id| Value::from(id).to_string()))?;
+                    tx.execute(&named, [id, key])?;
                 }
-                let scans = "UPDATE OR REPLACE scan_owner_scopes SET scope_key = ?2
-                              WHERE scope_kind = 'session' AND scope_key = ?1";
-                tx.execute(scans, [id, key].map(|id| active_scan_private_key("session", id)))?;
+                let rescope = |kind, from: &str, to: &str| {
+                    retire_active_scan_scope(tx, kind, to)?;
+                    let scope = "UPDATE OR REPLACE scan_owner_scopes SET scope_key = ?3
+                                  WHERE scope_kind = ?1 AND scope_key = ?2";
+                    let [from, to] = [from, to].map(|key| active_scan_private_key(kind, key));
+                    tx.execute(scope, [kind, &from, &to])
+                };
+                rescope("session", id, key)?;
                 let scopes = "SELECT DISTINCT identity_scope FROM facade_mutation_ledger
                                WHERE instr(identity_scope, ?1) = 1";
                 for scope in texts(tx, scopes, &[id])? {
-                    drop_facade_rows(tx, &scope)?;
+                    if scope.split('\0').next() == Some(id) {
+                        let moved = scope.replacen(&**id, key, 1);
+                        drop_facade_rows(tx, &moved)?;
+                        let commands = "UPDATE facade_mutation_ledger SET identity_scope = ?2
+                                         WHERE identity_scope = ?1";
+                        tx.execute(commands, [&scope, &moved])?;
+                        rescope("facade", &scope, &moved)?;
+                    }
                 }
                 Ok(())
             })?;
+            // The pages of the store's file hold the id until the log is moved into it. Where that fails now, a later pass does it.
             self.mark_text_cleared();
+            let _ = self.truncate_write_ahead_log();
         }
         Ok(())
     }
@@ -24240,28 +24275,33 @@ mod tests {
         }
     }
 
-    /// Every row of every table but the store's own two, each as its table's name and its cells.
-    fn every_row(store: &MemoryStore) -> Vec<String> {
+    /// Every row of every table but the store's own two, each as its table's name and its cells, in the order of that text.
+    fn every_row(dir: &std::path::Path) -> Vec<String> {
+        let conn = rusqlite::Connection::open(dir.join("memory.sqlite")).unwrap();
         let tables =
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
-        let read = store.inner.with_conn(|conn| {
-            let mut rows = Vec::new();
-            for table in texts(conn, tables, &[])? {
-                if storage::INFRASTRUCTURE_TABLES.contains(&table.as_str()) {
-                    continue;
-                }
-                let mut statement = conn.prepare(&format!("SELECT * FROM \"{table}\""))?;
-                let width = statement.column_count();
-                let mut found = statement.query([])?;
-                while let Some(row) = found.next()? {
-                    let cells: rusqlite::Result<Vec<SqlValue>> =
-                        (0..width).map(|at| row.get(at)).collect();
-                    rows.push(format!("{table} {:?}", cells?));
-                }
+        let mut tables = conn.prepare(tables).unwrap();
+        let tables = tables.query_map([], |row| row.get::<_, String>(0)).unwrap();
+        let mut rows = Vec::new();
+        for table in tables.map(Result::unwrap) {
+            if storage::INFRASTRUCTURE_TABLES.contains(&table.as_str()) {
+                continue;
             }
-            Ok(rows)
-        });
-        read.unwrap()
+            let mut statement = conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
+            let width = statement.column_count();
+            let found = statement.query_map([], |row| {
+                (0..width)
+                    .map(|at| row.get(at))
+                    .collect::<rusqlite::Result<Vec<SqlValue>>>()
+            });
+            rows.extend(
+                found
+                    .unwrap()
+                    .map(|cells| format!("{table} {:?}", cells.unwrap())),
+            );
+        }
+        rows.sort();
+        rows
     }
 
     /// What an earlier build stored of a session before its scan knew the id's shape, in every table that can name it. An
@@ -24273,12 +24313,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         let key = session_key(SECRET);
+        // A commit under the key has scans of its own, which go with its rows.
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        store.commit(&key, None, &core, &meta).unwrap();
         for session_id in [SECRET, "ses_keep"] {
             seed_session_tables(&store, session_id);
         }
         // What the store wrote under the key before an earlier build ran on it again: one summary more than that one.
         let older = "INSERT INTO history_segments(session_id, sequence, start_message, end_message, title, content)
             VALUES (?1, 1, 1, 2, 'older', 'older'), (?1, 2, 3, 4, 'older', 'older')";
+        let scopes_of = |session: &str| {
+            let longer = facade_ledger_scope("/project", &format!("{SECRET}-and-more"));
+            [
+                session.to_owned(),
+                facade_ledger_scope("/project", session),
+                longer,
+            ]
+        };
         let waiting =
             (SESSION_TABLE_SEEDS.iter()).find(|(table, _)| *table == "memory_capture_jobs");
         let meta = serde_json::json!({"lineage_descent_source_key": SECRET, "lineage_descent_target_key": "ses_keep"});
@@ -24286,7 +24337,8 @@ mod tests {
             tx.execute(older, [&key])?;
             tx.execute(waiting.unwrap().1, [&key])?;
             tx.execute(
-                "INSERT INTO notes(type, project_path, session_id, content) VALUES ('smart', '/elsewhere', ?1, 'n')",
+                "INSERT INTO notes(type, project_path, session_id, content) VALUES ('smart', '/elsewhere', ?1, 'n'),
+                        ('smart', '/elsewhere', 'ses_keep', ?1)",
                 [SECRET],
             )?;
             tx.execute("UPDATE cache_state SET meta = ?1 WHERE session_id = ?2", [&*meta.to_string(), SECRET])?;
@@ -24294,7 +24346,7 @@ mod tests {
                 "INSERT INTO authority_seed_rows VALUES ('uuid', '/project', 'notes', 1, json_object('session_id', ?1))",
                 [SECRET],
             )?;
-            for scope in [SECRET.to_owned(), facade_ledger_scope("/project", SECRET), facade_ledger_scope("/project", "ses_keep")] {
+            for scope in scopes_of(SECRET) {
                 tx.execute("INSERT INTO facade_mutation_ledger VALUES (?1, 't', 'a', 'c', x'00', 1)", [scope])?;
             }
             tx.execute(
@@ -24308,7 +24360,7 @@ mod tests {
                 |row: &&String| row.contains("ses_keep") && !row.contains("lineage_descent");
             rows.iter().filter(of_it).cloned().collect::<Vec<_>>()
         };
-        let stored = every_row(&store);
+        let stored = every_row(dir.path());
         assert!(ordinary(&stored).len() > SESSION_TABLE_SEEDS.len());
 
         // The last read of the move fails: this scope is no text.
@@ -24322,16 +24374,23 @@ mod tests {
         let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
         let repair = "DELETE FROM facade_mutation_ledger WHERE typeof(identity_scope) = 'blob'";
         assert_eq!(raw.execute(repair, []).unwrap(), 1);
-        let under_the_id = "SELECT COUNT(*) FROM cache_state WHERE session_id = ?1";
-        let rows: i64 = raw
-            .query_row(under_the_id, [SECRET], |row| row.get(0))
-            .unwrap();
-        assert_eq!(rows, 1, "the mark of the move that is owed");
         drop(raw);
+        assert_eq!(
+            every_row(dir.path()),
+            stored,
+            "a move that fails moves nothing"
+        );
 
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        assert_eq!(store.cells_holding_for_test(SECRET), []);
-        let moved = every_row(&store);
+        // What names another session stays, and so do the words of a note, which the live row and its snapshot both hold.
+        let no_names = [
+            "changefeed.full_row_snapshot",
+            "facade_mutation_ledger.identity_scope",
+            "notes.content",
+        ];
+        let no_names = no_names.map(|cell| (cell.to_owned(), 1));
+        assert_eq!(store.cells_holding_for_test(SECRET), no_names);
+        let moved = every_row(dir.path());
         assert_eq!(ordinary(&moved), ordinary(&stored));
         let count = |store: &MemoryStore, table: &str| -> i64 {
             let rows = format!("SELECT COUNT(*) FROM {table} WHERE session_id = ?1");
@@ -24341,22 +24400,37 @@ mod tests {
         };
         for (table, _) in SESSION_TABLE_SEEDS {
             // A note of each project, and the source that waited under the key beside the one under the id.
-            let both = ["memory_capture_jobs", "notes"].contains(table);
-            assert_eq!(count(&store, table), 1 + i64::from(both), "{table}");
+            let held = match *table {
+                "memory_capture_jobs" | "notes" => 2,
+                // Nothing reads the texts of an earlier release, and they go.
+                "chunk_transcripts" | "chunk_transcript_totals" => 0,
+                _ => 1,
+            };
+            assert_eq!(count(&store, table), held, "{table}");
         }
         assert_eq!(store.load_history_segments(&key).unwrap()[0].title, "t");
         let source =
             "SELECT meta ->> '$.lineage_descent_source_key' FROM cache_state WHERE session_id = ?1";
         let source = store.with_conn_for_test(|conn| texts(conn, source, &[&key]));
         assert_eq!(source.unwrap(), [&*key]);
-        let scans = store
-            .with_conn_for_test(|conn| texts(conn, "SELECT scope_key FROM scan_owner_scopes", &[]));
-        assert_eq!(scans.unwrap(), [active_scan_private_key("session", &key)]);
+        let found = |sql: &str| {
+            store
+                .with_conn_for_test(|conn| texts(conn, sql, &[]))
+                .unwrap()
+        };
+        let scopes = "SELECT scope_key FROM scan_owner_scopes WHERE scope_kind = 'session'";
+        assert_eq!(found(scopes), [active_scan_private_key("session", &key)]);
+        let owned = "SELECT scan_id FROM field_scans WHERE scan_id NOT IN (SELECT scan_id FROM scan_owner_copies)";
+        assert_eq!(found(owned), [""; 0], "no scan without an owner");
+        let mut commands = scopes_of(&key);
+        commands.sort();
+        let ledger = "SELECT identity_scope FROM facade_mutation_ledger ORDER BY 1";
+        assert_eq!(found(ledger), commands);
         drop(store);
 
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         assert_eq!(
-            every_row(&store),
+            every_row(dir.path()),
             moved,
             "a later opening finds nothing to move"
         );

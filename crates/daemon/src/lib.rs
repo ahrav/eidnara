@@ -2184,11 +2184,19 @@ impl From<ModuleHistorySegmentWire> for StoredHistorySegment {
 
 impl TransformRequest {
     /// Names the pass's session, and each that it descends from, by its key. It stands behind the decode, whose charge
-    /// covers no scan.
+    /// covers no scan, and leaves an id over its bound to the pass's check of it.
     fn key_sessions(&mut self) {
+        let within = |id: &str| id.len() <= transform::MAX_REQUEST_IDENTITY_BYTES;
         let hops = (self.constituents.iter_mut()).flat_map(|(prior, new, _)| [prior, new]);
-        for id in hops.chain([&mut self.session_id, &mut self.prior_conversation_key]) {
-            *id = session_key(id).into_owned();
+        for id in hops.chain([&mut self.prior_conversation_key]) {
+            if within(id) {
+                *id = session_key(id).into_owned();
+            }
+        }
+        if within(&self.session_id)
+            && let std::borrow::Cow::Owned(key) = session_key(&self.session_id)
+        {
+            self.stated_session = Some(std::mem::replace(&mut self.session_id, key));
         }
     }
 
@@ -2238,6 +2246,7 @@ impl TransformRequest {
             .capacity()
             .saturating_add(self.serializer_profile.capacity())
             .saturating_add(self.session_id.capacity())
+            .saturating_add(self.stated_session.as_ref().map_or(0, String::capacity))
             .saturating_add(self.render_config.capacity())
             .saturating_add(self.system_prompt_hash.capacity())
             .saturating_add(self.upgrade_state.capacity())
@@ -5965,7 +5974,7 @@ impl HandlerCore {
                 message: "state sync on a channel with no session binding".to_string(),
             })?;
         if let Some(request_session) = request_session
-            && binding.session != request_session
+            && binding.session != session_key(request_session)
         {
             return Err(PreparedOutcome::Error {
                 code: "session_mismatch".to_string(),
@@ -17569,16 +17578,13 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
-        // From here on the daemon knows the session by its key, as its route and its rows do. A deletion needs the id too.
-        if request["method"] != "session.delete"
-            && let Some(Value::String(session)) = request.get_mut("session_id")
-        {
+        // From here on the daemon knows the session by its key, as its route and its rows do. A deletion and a transform
+        // need the id as it was sent, and take the key themselves.
+        let takes_the_id = matches!(method_of(&request), Some("session.delete" | "transform"));
+        if !takes_the_id && let Some(Value::String(session)) = request.get_mut("session_id") {
             *session = session_key(session).into_owned();
         }
-        let method = request
-            .get("method")
-            .and_then(Value::as_str)
-            .or_else(|| request.get("kind").and_then(Value::as_str));
+        let method = method_of(&request);
         if let Some(method) = method {
             return match method {
                 "health" | "status" | "diagnostics" => {
@@ -17931,13 +17937,10 @@ fn message_tag_numbers(rows: Vec<TagNumberRow>) -> std::collections::BTreeMap<St
     by_message
 }
 
-/// The harness's own id of `session`: the one in its native messages that `session` is the key of, which it can differ from.
-fn stated_session<'a>(native: &'a [Arc<Value>], session: &'a str) -> &'a str {
-    (native
-        .iter()
-        .filter_map(|message| message["info"]["sessionID"].as_str()))
-    .find(|id| *id == session || session_key(id) == session)
-    .unwrap_or(session)
+/// The method that a request names, by either of its two members.
+fn method_of(request: &Value) -> Option<&str> {
+    let named = |member: &str| request.get(member).and_then(Value::as_str);
+    named("method").or_else(|| named("kind"))
 }
 
 fn attach_native_messages_with_tags(
@@ -17972,7 +17975,12 @@ fn attach_native_messages_with_tags(
             let mut native_messages = codec::opencode::encode_opencode_shared(
                 &served_messages,
                 &codec::opencode::decode_opencode_sidecar(native_input, &request.transient_tools),
-                Some(stated_session(native_input, &request.session_id)),
+                Some(
+                    request
+                        .stated_session
+                        .as_ref()
+                        .unwrap_or(&request.session_id),
+                ),
                 &mutation_exempt_mids,
             );
             if let Some(profile) = profile {

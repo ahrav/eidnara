@@ -191,14 +191,15 @@ async fn a_descent_from_or_to_a_secret_session_copies_by_the_keys() {
     }
 }
 
-/// A message that Eidnara adds to an OpenCode answer names the harness's own session, whatever the daemon knows it by. One
-/// of an ordinary session has the request's id, also where the window names another.
+/// A message that Eidnara adds to an OpenCode answer names the session as the request does, whatever the daemon knows it by
+/// and whatever session the window names.
 #[test]
 fn an_added_opencode_message_names_the_session_as_the_harness_does() {
-    for (session, stated, named) in [
-        (SECRET, SECRET, SECRET),
-        ("ses", "ses", "ses"),
-        ("ses", "another", "ses"),
+    for (session, stated) in [
+        (SECRET, SECRET),
+        (SECRET, "ahead"),
+        ("ses", "ses"),
+        ("ses", "ahead"),
     ] {
         let messages = vec![ck("m1", 1, "hello")];
         let mut window = opencode_native_window(&messages);
@@ -211,7 +212,79 @@ fn an_added_opencode_message_names_the_session_as_the_harness_does() {
             messages[0].ck.clone(),
         ];
         let output = encode_native_pass(&pass, served, 0, &BTreeMap::new());
-        assert_eq!(output[0]["info"]["sessionID"], named);
+        assert_eq!(output[0]["info"]["sessionID"], session);
+    }
+}
+
+/// A page is measured as it was sent: one that fills the bound with the session's short id is staged, and its pass served.
+#[tokio::test(flavor = "current_thread")]
+async fn a_full_page_of_a_secret_session_is_measured_by_its_id() {
+    let (handler, store, _dir, project) = handler_with_store(Arc::default(), default_test_config());
+    handler.bind_route(test_route(8), binding(project.to_str().unwrap(), SECRET));
+    let pages_of = |text: &str| {
+        let messages = vec![ck("m1", 1, text), ck("m2", 2, "And then?")];
+        let mut whole =
+            serde_json::to_value(native_cache_request(SECRET, messages, Vec::new())).unwrap();
+        whole["method"] = json!("transform");
+        whole.as_object_mut().unwrap().remove("messages");
+        native_page_series(&whole, &[1])
+    };
+    let size = |page: &Value| serde_json::to_vec(page).unwrap().len();
+    let fits = TRANSFORM_PAGE_MAX_BYTES - size(&pages_of("")[0]);
+    let pages = pages_of(&"x".repeat(fits));
+    assert_eq!(size(&pages[0]), TRANSFORM_PAGE_MAX_BYTES);
+    for page in pages {
+        let answer = handler.dispatch_value_for_test(test_route(8), page).await;
+        assert!(matches!(answer, PreparedOutcome::Response(_)), "{answer:?}");
+    }
+    let stored = store.load(&session_key(SECRET)).unwrap();
+    assert!(stored.row_version.is_some(), "the pass is served");
+}
+
+/// OpenCode's own records name the session by its id, and are its records all the same. Those of another session are not.
+#[test]
+fn an_opencode_record_of_a_secret_session_is_captured_under_its_key() {
+    use crate::harness_sources::{AdapterRefusal, Harness, SessionIdentity, opencode_units};
+    let session = SessionIdentity {
+        project_id: "p".to_owned(),
+        harness: Harness::OpenCode,
+        session_id: session_key(SECRET).into_owned(),
+    };
+    let record = |named: &str| {
+        json!({
+            "info": { "id": "u1", "sessionID": named, "role": "user", "time": { "created": 1 } },
+            "parts": [{ "id": "p1", "type": "text", "text": "Use port 4321 for staging." }],
+        })
+    };
+    let units = opencode_units(&session, &record(SECRET)).unwrap();
+    assert_eq!(units.len(), 1);
+    let named = units[0]
+        .identity
+        .iter()
+        .find(|(field, _)| *field == "session_id");
+    assert_eq!(named.unwrap().1, session.session_id);
+    let other = opencode_units(&session, &record("password=another-9x"));
+    assert!(
+        matches!(other, Err(AdapterRefusal::SessionMismatch)),
+        "{other:?}"
+    );
+}
+
+/// A pass whose prior session's id is over the bound is refused as it was, though a digest of the id would fit.
+#[tokio::test(flavor = "current_thread")]
+async fn a_prior_session_over_the_bound_is_refused_whatever_its_shape() {
+    let (handler, _store, _dir, _project) =
+        handler_with_store(Arc::default(), default_test_config());
+    for start in ["password=", "ses-"] {
+        let mut body = request(vec![ck("m1", 1, "hello")]);
+        let long = format!("{start}{}", "x9".repeat(128));
+        body["prior_conversation_key"] = json!(long);
+        let PreparedOutcome::Error { message, .. } = call_transform_outcome(&handler, body).await
+        else {
+            panic!("{long} is taken");
+        };
+        let bound = format!("prior_conversation_key is {} bytes", long.len());
+        assert!(message.contains(&bound), "{message}");
     }
 }
 
@@ -219,6 +292,12 @@ fn an_added_opencode_message_names_the_session_as_the_harness_does() {
 /// of the session marks them as it did, and those under its key with them.
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_of_a_secret_session_reaches_the_kernels_rows_under_its_id() {
+    for member in ["method", "kind"] {
+        a_delete_by(member).await;
+    }
+}
+
+async fn a_delete_by(member: &str) {
     let (handler, _store, dir, project) = served_handler().await;
     let of = |session: &str| {
         let bound = binding(project.to_str().unwrap(), session);
@@ -241,11 +320,8 @@ async fn a_delete_of_a_secret_session_reaches_the_kernels_rows_under_its_id() {
     assert_eq!(of(SECRET)[0].serve.deleted_at, None);
 
     handler.bind_route(test_route(7), binding(project.to_str().unwrap(), SECRET));
-    let deleted = call_dispatch_request(
-        &handler,
-        of_the_secret(json!({ "method": "session.delete" })),
-    )
-    .await;
+    let delete = of_the_secret(json!({ member: "session.delete" }));
+    let deleted = call_dispatch_request(&handler, delete).await;
     assert_eq!(deleted["ok"], json!(true), "{deleted}");
     assert!(of(SECRET)[0].serve.deleted_at.is_some());
 }

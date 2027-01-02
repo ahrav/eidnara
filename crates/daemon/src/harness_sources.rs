@@ -342,6 +342,11 @@ fn part_key(id: &str) -> Cow<'_, str> {
 /// How the capture id of what the person typed into OpenCode's `question` tool begins.
 pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
 
+/// Whether `stated`, the id in a native record, is that of the session which the daemon knows as `session`.
+fn names_session(stated: &str, session: &str) -> bool {
+    stated == session || memory_store::session_key(stated) == session
+}
+
 /// What the user typed in answer to OpenCode's `question` tool, each with its capture id; a chosen option holds the agent's words and is none. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
 fn question_answers<'v>(
     session_id: &str,
@@ -352,7 +357,7 @@ fn question_answers<'v>(
     let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
     let proven = text(part, "tool")? == crate::tool_vocabulary::QUESTION_TOOL
         && text(state, "status")? == "completed"
-        && text(part, "sessionID")? == session_id
+        && names_session(text(part, "sessionID")?, session_id)
         && text(part, "messageID")? == message_id;
     let asked = state.get("input")?.get("questions")?.as_array()?;
     let answers = state.get("metadata")?.get("answers")?.as_array()?;
@@ -519,7 +524,7 @@ pub fn opencode_units_within(
         .filter(|info| info.is_object())
         .ok_or(AdapterRefusal::NotAnObject)?;
     let message_id = field(info, "id")?;
-    if field(info, "sessionID")? != session.session_id {
+    if !names_session(field(info, "sessionID")?, &session.session_id) {
         return Err(AdapterRefusal::SessionMismatch);
     }
     let role = field(info, "role")?;

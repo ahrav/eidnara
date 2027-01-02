@@ -1043,6 +1043,9 @@ pub struct TransformRequest {
     /// Unknown `serializer_profile` values return the typed contract error rather than Serde's malformed-request error.
     pub serializer_profile: String,
     pub session_id: String,
+    /// The session's id as the harness sent it, where the pass knows the session by another key.
+    #[serde(skip)]
+    pub(crate) stated_session: Option<String>,
     pub render_config: String,
     /// The module treats an empty `system_prompt_hash` as unknown and adopts it without folding legacy sessions.
     #[serde(default)]
@@ -1401,6 +1404,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             transient_answers: TransientAnswers::default(),
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
+            stated_session: None,
             render_config: wire.render_config,
             system_prompt_hash: wire.system_prompt_hash,
             upgrade_state: wire.upgrade_state,
@@ -16942,6 +16946,7 @@ pub(crate) mod tests {
             transient_answers: TransientAnswers::default(),
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
+            stated_session: None,
             render_config: cfg.to_string(),
             system_prompt_hash: String::new(),
             upgrade_state: String::new(),

@@ -942,7 +942,7 @@ claim lane for that project until a reseed, which
 Open questions:
 
 - Does the facade retry `claim.mirror.apply` on a lost response, and with
-  byte-identical bytes? `daemon/src/lib.rs:10371` is the call site; the retry
+  byte-identical bytes? `daemon/src/lib.rs:10380` is the call site; the retry
   policy above it was not traced in this pass.
 
 ### mirror-receipt-conflict-rejects-divergent-replay
@@ -1075,7 +1075,7 @@ that project and plus zero when it does not, and the same for policy generation.
 accepted apply.
 Fault/timing angle: None directly. The property matters because two *other*
 mechanisms depend on it: the reseed row-equality comparison
-(`claim_mirror.rs:794-805`) and the optimistic read fence at `transform.rs:2008`
+(`claim_mirror.rs:794-805`) and the optimistic read fence at `transform.rs:2012`
 (see `mirror-read-fence-relies-on-generation-advance`).
 Required faults and enabling state: A seeded mirror with two projects at known
 generations. Submit receipts that touch one, the other, and neither, and submit
@@ -1114,9 +1114,9 @@ and after differ. Equivalently: no accepted mutation changes any project's
 `acked_effect_id` while leaving that project's generation pair unchanged. `always`
 because it must hold for every mutation for the fence to be sound; there is no
 optional path.
-Fault/timing angle: The window is `transform.rs:1978` to `:2004`, three separate
+Fault/timing angle: The window is lines 1982 to 2008 of `transform.rs`, three separate
 store calls with no shared transaction. A receipt applied concurrently in that window
-must be caught by the `:2008` comparison. `history_summarizer_chunk.rs:605` compares the whole
+must be caught by the comparison at line 2012. `history_summarizer_chunk.rs:605` compares the whole
 `ClaimMirrorState` and so does not depend on this property; `transform.rs` does.
 Required faults and enabling state: A seeded mirror and a concurrent
 `apply_claim_mirror_receipt` landing between the two `claim_mirror_state()` calls.
@@ -1127,14 +1127,14 @@ holds in the code as read: `:963-990` forces a generation bump for touched proje
 and `:1064-1096` restamps only touched projects. Confidence is medium because neither
 site documents the dependency and I could not find a design note stating it is
 intended to be permanent.
-Existing check: none. `transform.rs:1978-2011` is the mechanism, not a check of it.
+Existing check: none. `transform.rs:1982-2015` is the mechanism, not a check of it.
 Impact: If a future mutation advanced a checkpoint without a generation bump,
 `transform.rs` would serve claim memory assembled from a mirror that changed
 mid-read, and the mismatch would be invisible. `history_summarizer_chunk.rs` would still catch
 it, so the two paths would disagree.
 Open questions:
 
-- Why do `transform.rs:2008` and `history_summarizer_chunk.rs:605` compare different things?
+- Why do `transform.rs:2012` and `history_summarizer_chunk.rs:605` compare different things?
   If the full-state comparison is correct, transform's is weaker than intended; if
   the vector comparison is correct, history_summarizer's is needlessly strict and will bail
   out more often. (needs human input)
@@ -1882,7 +1882,7 @@ Impact: a nondeterministic or drifting encoding gives one MemoryClassifier comma
 digests, so `begin_memory_classifier_receipt`
 (`crates/memory-store/src/memory_classifier_ledger.rs:318`) reports `DigestConflict` on a
 legitimate retry and `run_memory_classifier_task` returns `memory_classifier_request_conflict`
-(`crates/daemon/src/lib.rs:9691`) instead of replaying the recorded outcome; a
+(`crates/daemon/src/lib.rs#run_memory_classifier_task`) instead of replaying the recorded outcome; a
 collision gives two different requests one receipt, so a retry replays the wrong
 result. The durable-write redaction scan at `crates/memory-store/src/lib.rs:3206`
 encodes through the same path, so an encoder change alters the bytes the secret
@@ -2484,9 +2484,10 @@ distinction load-bearing, and the records below are about who is allowed to make
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: not yet - the facade site, the one that is left, is unexercised. Since #2826 a `session_id`
-with a detection is refused ahead of every transaction, whether a row holds it or not
-(`crates/memory-store/src/lib.rs#keep_scan`), so `commit_transform` decides nothing of it any more:
+Exercised: not yet - the facade site, the one that is left, is unexercised. Since #2826 each write
+that scans its `session_id` refuses one with a detection ahead of its transaction, whether a row holds
+it or not (`crates/memory-store/src/lib.rs#keep_scan`), so `commit_transform` decides nothing of it
+any more:
 `crates/memory-store/src/lib.rs#a_commit_refuses_a_secret_session_and_the_next_opening_keeps_its_row_under_its_key`.
 Guarantee: When a fenced write introduces a durable identity rather than replaying a
 row already stored under it, a scanner detection in that identity refuses the write.
@@ -2496,9 +2497,10 @@ Check: `always` - at each enumerated site, a detection in the identity plus an
 in-transaction observation that no row carries it implies the write returns
 `MemoryStoreError::Redaction(SecretDetected)` and commits nothing; a detection plus an
 in-transaction observation that a row does carry it implies the write commits and
-the stored bytes are unchanged. Enumerated sites: `commit_transform`'s `session_id`
-(`lib.rs:9487`, gate at `:9670-9677`) and `with_facade_command`'s
+the stored bytes are unchanged. Enumerated site: `with_facade_command`'s
 `(identity_scope, tool, action)` triple (`lib.rs:6765-6770`, gate at `:6820-6840`).
+`commit_transform`'s `session_id` was the other until #2826; its check is now that a
+detection returns `SecretDetected` in every case and commits nothing.
 `always` because each clause must hold at every evaluation of its site, not only
 under contention.
 

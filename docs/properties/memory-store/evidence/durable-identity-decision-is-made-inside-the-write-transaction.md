@@ -94,8 +94,8 @@ The property now holds structurally, so it no longer depends on the
 `expected: None` reachability argument. The `commit_transform` change also removes
 one connection acquisition.
 
-Since #2826 the `commit_transform` half is gone. A `session_id` with a detection is refused while the
-write is prepared, stored or not (`crates/memory-store/src/lib.rs#keep_scan`), and the store's opening
+Since #2826 the `commit_transform` half is gone. Each write that scans its `session_id` refuses one with
+a detection while it is prepared, stored or not (`crates/memory-store/src/lib.rs#keep_scan`), and the store's opening
 moves a row that holds such an id to its digest (`crates/memory-store/src/lib.rs#key_detected_sessions`).
 What follows is of the trees before it.
 

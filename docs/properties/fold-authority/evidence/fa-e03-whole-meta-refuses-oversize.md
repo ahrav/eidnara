@@ -24,7 +24,7 @@ References are verified at `0ff62b29a` unless another tree is named.
 
 - Guard: `MAX_DURABLE_TEXT_BYTES = 512 * 1024`
   (`crates/memory-store/src/lib.rs:429`); `ensure_durable_text_bound`
-  returns `Redaction(InputLimit)` above it (`:4591-4597`).
+  returns `Redaction(InputLimit)` above it (`:4599-4605`).
 - Chain on the transform commit: `shape_stored_meta`, then
   `serde_json::to_string(meta)`, then `write.json_content("meta", ..)`
   (`:11069-11076`) ->
@@ -50,8 +50,8 @@ References are verified at `0ff62b29a` unless another tree is named.
   (`:1273`), green in #859 PR A's run.
 - Covered-system rows (#859 PR B, `b45416ac0`): the commit applies a
   `CoveredSystemMessageDelta` inside the transaction, after the
-  `cache_state` write (`crates/memory-store/src/lib.rs:11213-11220`).
-  `apply_covered_system_message_delta` (`:5050-5152`) groups the written
+  `cache_state` write (`crates/memory-store/src/lib.rs:11207-11214`).
+  `apply_covered_system_message_delta` (`:5047-5149`) groups the written
   rows toward the 256 KiB `SCAN_DOCUMENT_CHUNK_BYTES` batching threshold
   (`:4735`; `scan_documents`, `:4739-4759`): a row that would carry a
   non-empty document past the threshold starts a new one, and a single row
@@ -71,8 +71,7 @@ References are verified at `0ff62b29a` unless another tree is named.
   refusal with a covered delta.
 - #906 (#858) changed `a_turn_the_host_refuses_is_returned_with_its_code`
   because ordinary growth no longer crosses the bound at about 2,000
-  messages; it then used a secret-bearing session id, and since #2826, which
-  serves such a session, a secret-bearing message id.
+  messages; it now uses a secret-bearing session id.
 - Corrections to the spec's citations at `265df096`: S`:427` (constant) is
   `:429`; S`:3998-4004` (guard) is `:4599-4605`; the growing fields
   S`:1668` (`baseline_parts`), `:1876` (`block_identity_by_mid`), and `:2014`
@@ -127,8 +126,8 @@ covered-system document, leaves the covered rows as they were.
 ### Q: Does a refused commit leave the covered-system rows unchanged?
 
 - Sources examined: `git show b45416ac0 -- crates/memory-store`; the
-  covered-system store tests (`crates/memory-store/src/lib.rs:34420`,
-  `:34595`, `:34631`, `:34661`).
+  covered-system store tests (`crates/memory-store/src/lib.rs:34298`,
+  `:34473`, `:34509`, `:34539`).
 - Findings: The rows are written inside the commit transaction after the
   `meta` guard, and each row document passes the same guard, so a refusal
   writes no row. The tests cover a lost CAS and a write-and-delete refusal,

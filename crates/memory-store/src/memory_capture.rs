@@ -1035,6 +1035,17 @@ fn mark_job_id(key: &str, session_id: &str) -> String {
     format!("{:x}", Sha256::digest(named))
 }
 
+/// Gives the marks of deletions of the session `id` the job ids that they have under its `key`.
+pub(crate) fn key_marks(tx: &GuardedConn<'_>, id: &str, key: &str) -> rusqlite::Result<()> {
+    let marks = "SELECT project FROM memory_capture_jobs WHERE session_id=?1 AND message_id=''";
+    for project in crate::texts(tx, marks, &[id])? {
+        let [from, to] = [id, key].map(|session| mark_job_id(&project, session));
+        let mark = "UPDATE OR REPLACE memory_capture_jobs SET job_id=?2 WHERE job_id=?1";
+        tx.execute(mark, [from, to])?;
+    }
+    Ok(())
+}
+
 /// Leaves the marks of a deletion of `session_id` at `now_ms`, on a route whose queues are `own`: one in each of
 /// `projects` under the name of that route, and one there under none, which are one row where it names nobody. Another person's queue gets none, also where the
 /// deletion took rows of it. A mark is an abandoned row with no text, which no status counts as failed and which the prune
@@ -8810,6 +8821,38 @@ mod tests {
             store.session_deleted_at("session", &both).unwrap(),
             Some(30)
         );
+    }
+
+    /// A session that no pass has stored is moved to its key at the opening too: what its recomp answered, and the mark of
+    /// its deletion, which is found under the key from then on. The store's files hold the id no more. Fails for a move that
+    /// looks for sessions in `cache_state` alone, for one that leaves a mark its job id, and for one that leaves the log.
+    #[test]
+    fn an_opening_moves_a_deleted_secret_session_and_its_mark_to_the_key() {
+        const SECRET: &str = "password=deleted-secret";
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "marks");
+        let mark = mark_job_id(ACME, SECRET);
+        let stored = format!(
+            "INSERT INTO recomp_commands(session_id,command_id,disposition,created_at) VALUES ('{SECRET}','r','nothing_to_do',1);
+             INSERT INTO memory_capture_jobs(job_id,project,harness,session_id,message_id,role,text,last_error,created_at_ms,abandoned_at_ms)
+             VALUES ('{mark}','{ACME}','none','{SECRET}','','user','','{CAPTURE_DROPPED}',30,30);"
+        );
+        store.execute_tag_sql_for_test(&stored).unwrap();
+        drop(store);
+
+        let store = MemoryStore::open_for_test(dir.path(), "marks");
+        let holds = |file: &str| {
+            let bytes = std::fs::read(dir.path().join(file)).unwrap_or_default();
+            bytes
+                .windows(SECRET.len())
+                .any(|at| at == SECRET.as_bytes())
+        };
+        assert!(!holds("memory.sqlite") && !holds("memory.sqlite-wal"));
+        let key = crate::session_key(SECRET);
+        let deleted = store.session_deleted_at(&key, &[ACME.to_owned()]);
+        assert_eq!(deleted.unwrap(), Some(30));
+        let answered = store.load_recomp_command(&key, "r").unwrap();
+        assert!(answered.is_some());
     }
 
     /// Behind the delete of alice's route a mark stands for her and for nobody in each project that the deletion was for,
