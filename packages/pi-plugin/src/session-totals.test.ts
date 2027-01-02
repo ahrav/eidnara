@@ -8,12 +8,13 @@ import {
     mkdtempSync,
     openSync,
     readFileSync,
+    renameSync,
     rmSync,
     truncateSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
     type ExtensionFactory,
     ModelRegistry,
@@ -226,18 +227,25 @@ it("adds nothing that another Pi has added to a file of more than 128 MiB", asyn
     const other = await open(second);
     await other.session.prompt("second");
     const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
-    const kept = () => {
-        const lines = readFileSync(file).toString("latin1").split("\n");
+    // What stands behind the long line.
+    const kept = async () => {
+        const written = Bun.file(file);
+        const lines = (await written.slice(written.size - 65_536).text()).split("\n");
         const summaries = lines.filter((line) => line.includes("eidnara_summary"));
         return added(summaries.map((line) => JSON.parse(line)));
     };
-    expect([added(second.getEntries()), kept()]).toEqual([[], once]);
-    // What the row grows by is still added to such a file.
+    expect([added(second.getEntries()), await kept()]).toEqual([[], once]);
+    // What the row grows by is still added to such a file, by a Pi that holds no entry of the row and by one that does.
     daemon.rows = [row("faux/faux-model", 2, [1_600, 80, 200, 30])];
     await other.session.prompt("third");
-    const grown = [["eidnara_summary", "faux/faux-model", [600, 30, 0, 0]]];
-    expect([added(second.getEntries()), kept()]).toEqual([grown, [...once, ...grown]]);
-});
+    daemon.rows = [row("faux/faux-model", 3, [1_700, 80, 200, 30])];
+    await other.session.prompt("fourth");
+    const grown = [
+        ["eidnara_summary", "faux/faux-model", [600, 30, 0, 0]],
+        ["eidnara_summary", "faux/faux-model", [100, 0, 0, 0]],
+    ];
+    expect([added(second.getEntries()), await kept()]).toEqual([grown, [...once, ...grown]]);
+}, 30_000);
 
 /** Starts a Pi of its own on the session's `file`, and gives what it says, a word at a time. */
 function another(file: string, holds: boolean) {
@@ -297,9 +305,9 @@ it.skipIf(!hasLock)(
     30_000,
 );
 
-/** Holds the lock on `file` as another Pi does, until the call that it gives back. */
+/** Holds the lock for the session's `file` as another Pi does, until the call that it gives back. */
 function hold(file: string): () => void {
-    const fd = openSync(file, "r+");
+    const fd = openSync(dirname(file), "r");
     expect(tryLockFile(fd)).toBe(true);
     return () => closeSync(fd);
 }
@@ -344,9 +352,49 @@ it.skipIf(!hasLock)(
     },
 );
 
+/** The lines of `file` with the entry of another Pi for the one summary of these tests ahead of the last. */
+function withTheirs(file: string, sessionId: string): string {
+    const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+    const usage = { input: 1_000, output: 50, cacheRead: 200, cacheWrite: 30 };
+    const note = `session ${sessionId}, counted since ${new Date(SINCE).toISOString()}`;
+    const entry = { type: "usage", id: "theirs01", kind: "eidnara_summary", provider: "faux" };
+    lines.splice(-1, 0, JSON.stringify({ ...entry, model: "faux-model", usage, note }));
+    return `${lines.join("\n")}\n`;
+}
+
 // Rejects an entry for a session whose file is not there as the daemon answers, which Pi would make anew with that entry
-// alone, and one in a file that comes back with another Pi's entry while the daemon's answer is under way.
+// alone. The file is gone ahead of the question in each turn here, and comes back with another Pi's entry ahead of the
+// second answer: rejects as well a look that goes by whether the file was there when it asked.
 it("adds nothing where the session's file is gone, and nothing twice where it comes back", async () => {
+    const away = join(root, "away.jsonl");
+    let atEnd = () => {};
+    const { session, sessionManager } = await open(undefined, (pi) => {
+        pi.on("agent_end", () => atEnd());
+        return eidnaraPiExtension(pi);
+    });
+    await session.prompt("first");
+    const file = sessionManager.getSessionFile() as string;
+    daemon.rows = [row("faux/faux-model", 1, [1_000, 50, 200, 30])];
+    atEnd = () => renameSync(file, away);
+    await session.prompt("second");
+    expect([added(sessionManager.getEntries()), existsSync(file)]).toEqual([[], false]);
+    renameSync(away, file);
+    const held = Promise.withResolvers<void>();
+    daemon.held = held.promise;
+    const asked = daemon.asked;
+    const turn = session.prompt("third");
+    await eventually(() => daemon.asked === asked + 1);
+    expect(existsSync(file)).toBe(false);
+    writeFileSync(file, withTheirs(away, sessionManager.getSessionId()));
+    held.resolve();
+    await turn;
+    const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
+    expect([added(sessionManager.getEntries()), added(onDisk(sessionManager))]).toEqual([[], once]);
+});
+
+// Rejects an entry in a file that took the place of the one that was read, behind the read. The next turn's end adds to
+// it what it lacks. Rejects as well an entry in a file that has lost its session's header.
+it("adds nothing to a file that was replaced behind the look, or has no header", async () => {
     const { session, sessionManager } = await open();
     await session.prompt("first");
     const file = sessionManager.getSessionFile() as string;
@@ -356,17 +404,33 @@ it("adds nothing where the session's file is gone, and nothing twice where it co
     const asked = daemon.asked;
     const turn = session.prompt("second");
     await eventually(() => daemon.asked === asked + 1);
-    const lines = readFileSync(file, "utf8").trimEnd().split("\n");
-    rmSync(file);
-    const theirs = { input: 1_000, output: 50, cacheRead: 200, cacheWrite: 30 };
-    const note = `session ${sessionManager.getSessionId()}, counted since ${new Date(SINCE).toISOString()}`;
-    const entry = { type: "usage", id: "theirs01", kind: "eidnara_summary", provider: "faux" };
-    lines.splice(-1, 0, JSON.stringify({ ...entry, model: "faux-model", usage: theirs, note }));
-    writeFileSync(file, `${lines.join("\n")}\n`);
+    // The look asks for Pi's entries ahead of the file's and again behind them.
+    const entries = sessionManager.getEntries.bind(sessionManager);
+    let looks = 0;
+    sessionManager.getEntries = () => {
+        looks += 1;
+        if (looks === 2) {
+            const other = join(root, "other.jsonl");
+            writeFileSync(other, withTheirs(file, sessionManager.getSessionId()));
+            renameSync(other, file);
+        }
+        return entries();
+    };
     held.resolve();
     await turn;
+    sessionManager.getEntries = entries;
     const once = [["eidnara_summary", "faux/faux-model", [1_000, 50, 200, 30]]];
-    expect([added(sessionManager.getEntries()), added(onDisk(sessionManager))]).toEqual([[], once]);
+    expect([added(entries()), added(onDisk(sessionManager))]).toEqual([[], once]);
+
+    daemon.rows = [row("faux/faux-model", 2, [1_500, 80, 200, 30])];
+    const [header, ...headless] = readFileSync(file, "utf8").split("\n");
+    writeFileSync(file, headless.join("\n"));
+    await session.prompt("third");
+    expect([added(entries()), added(onDisk(sessionManager))]).toEqual([[], once]);
+    writeFileSync(file, `${header}\n${readFileSync(file, "utf8")}`);
+    await session.prompt("fourth");
+    const grown = [["eidnara_summary", "faux/faux-model", [500, 30, 0, 0]]];
+    expect([added(entries()), added(onDisk(sessionManager))]).toEqual([grown, [...once, ...grown]]);
 });
 
 // Rejects a summary at no price though Pi lists its model, under the provider that Pi's own name for it means.

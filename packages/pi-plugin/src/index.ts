@@ -15,10 +15,11 @@ import {
     fstatSync,
     openSync,
     readSync,
+    realpathSync,
     rmSync,
     statSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
@@ -2752,24 +2753,27 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!isWritten || endsInOwnEntry(manager, file)) pi.appendUsage(record);
     }
     /**
-     * Runs `act` with the session's `file` open and under the kernel's lock, and says whether it did. Where another Pi holds
-     * the lock it does not, and the caller comes again. The lock ends with its process, so a Pi that is killed here holds
-     * nobody up, and one that is stopped here keeps it. A file system without such locks keeps no other Pi out. `act` has
-     * to be through when it returns.
+     * Runs `act` with the session's `file` open while no other Pi does, and says whether it did; where another is at it, the
+     * caller comes again. It holds the kernel's lock on the file's directory, since the file can be replaced, can take
+     * nothing but appends, and can stand on a mount whose locks keep out its own reader. So the sessions of one directory
+     * take turns. The lock ends with its process: a Pi that is killed here holds nobody up, and one that is stopped here
+     * keeps it. `act` has to be through when it returns.
      */
     function withFileLocked(file: string, act: (fd: number) => void): boolean {
-        const fd = openSync(file, constants.O_RDWR | constants.O_NONBLOCK);
+        const within = dirname(realpathSync(file));
+        const directory = openSync(within, constants.O_RDONLY | constants.O_DIRECTORY);
         try {
-            const held = fstatSync(fd);
-            if (!held.isFile()) throw new Error(`no regular file: ${file}`);
-            if (tryLockFile(fd) === false) return false;
-            // The lock is on the file that was opened, and Pi appends by the name.
-            const named = statSync(file);
-            if (named.ino !== held.ino || named.dev !== held.dev) return false;
-            act(fd);
-            return true;
+            if (!tryLockFile(directory)) return false;
+            const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK);
+            try {
+                if (!fstatSync(fd).isFile()) throw new Error(`no regular file: ${file}`);
+                act(fd);
+                return true;
+            } finally {
+                closeSync(fd);
+            }
         } finally {
-            closeSync(fd);
+            closeSync(directory);
         }
     }
     /** No line of a usage entry is as long: it holds counts, a cost and the names of a model and a count. */
@@ -2777,17 +2781,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * The entries of a call's usage in the session's file, which `fd` has open at its beginning, whatever the size of the
      * file: it is read in pieces, and a longer line than such an entry has is passed over. So is one that does not parse,
-     * as one that another Pi is writing.
+     * as one that another Pi is writing. Throws where the first line is not a session's header.
      */
     function* usageEntries(fd: number): Generator<{ id?: unknown; timestamp?: unknown }> {
         const [piece, decoder] = [Buffer.alloc(8 * 1024 * 1024), new StringDecoder("utf8")];
         let line = "";
+        let isSession = false;
         for (let size = readSync(fd, piece); size > 0; size = readSync(fd, piece)) {
             const parts = decoder.write(piece.subarray(0, size)).split("\n");
             for (const [at, part] of parts.entries()) {
                 // A line that is too long by now stays so, whatever follows.
                 if (line.length <= MAX_USAGE_LINE) line += part;
                 if (at === parts.length - 1) break;
+                isSession ||= /"type"\s*:\s*"session"/.test(line);
+                if (!isSession) throw new Error("the file has no session's header");
                 try {
                     if (line.length <= MAX_USAGE_LINE && /"type"\s*:\s*"usage"/.test(line))
                         yield JSON.parse(line);
@@ -2805,8 +2812,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * open. It is read only where the entries in memory lack something. What another Pi has added shows in
      * this one's totals when the session opens again. The daemon's answer waits in the session's lane, as
      * {@link FLUSH_STATUS_TIMEOUT_MS} says. Read and append follow with no wait between them, and {@link withFileLocked}
-     * keeps every other Pi on the file out of the two. Where another is at them each time, or the file is not there, the
-     * next look adds.
+     * keeps every other Pi on the file out of the two. Where another is at them each time, or the file is not there or was
+     * replaced behind the read, the next look adds.
      */
     async function bookSummaries(ctx: ExtensionContext, isOpening = false): Promise<void> {
         const sessionId = readableSessionId(ctx);
@@ -2829,17 +2836,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unbookedSummaries(usage, sessionId, held, (model) =>
                     listedModels(ctx, piModelRefToCanonical(model)).at(0),
                 );
-            const add = (written: Iterable<{ id?: unknown; timestamp?: unknown }>) => {
+            const add = (written: Iterable<{ id?: unknown; timestamp?: unknown }>, fd?: number) => {
                 // An entry of this Pi whose line the file has lost still stands for what it added. Two Pi can give one id.
                 const all = [...written, ...manager.getEntries()].map(
                     (one) => [`${one.id} ${one.timestamp}`, one] as const,
                 );
-                for (const record of lacking([...new Map(all).values()]))
-                    bookUsage(manager, record);
+                const records = lacking([...new Map(all).values()]);
+                if (file && fd !== undefined) {
+                    // Pi appends by the name.
+                    const [named, read] = [statSync(file), fstatSync(fd)];
+                    if (named.ino !== read.ino || named.dev !== read.dev) return;
+                }
+                for (const record of records) bookUsage(manager, record);
             };
             if (!file) return add([]);
             for (let tries = 1; lacking(manager.getEntries()).length > 0; tries += 1) {
-                if (withFileLocked(file, (fd) => add(usageEntries(fd))) || tries === 4) return;
+                if (withFileLocked(file, (fd) => add(usageEntries(fd), fd)) || tries === 4) return;
                 await new Promise((wake) => setTimeout(wake, 50 + Math.random() * 200));
                 if (isEnding) return;
             }

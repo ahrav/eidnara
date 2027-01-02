@@ -545,22 +545,19 @@ pub fn estimate_tokens(text: Unknown<'_>) -> Result<u32> {
     u32::try_from(tokenizer::estimate_tokens(&text)).map_err(|_| error(TOKENIZER_FAILURE))
 }
 
-/// Takes the kernel's exclusive lock on the open file `fd` without a wait. `Some(false)`: another opening of the file holds
-/// it. `None`: the file system gives no such lock. The lock ends as the last descriptor of this opening is closed, and so
-/// with the process.
+/// Takes the kernel's exclusive lock on the open file or directory `fd` (`flock`) without a wait. `false`: another opening
+/// of it holds the lock, or the kernel has no room for one more. `true` also where the file system knows no such lock, which
+/// then keeps nobody out. The lock ends as the last descriptor of this opening is closed, and so with its last process.
 #[napi]
-pub fn try_lock_file(fd: i32) -> Result<Option<bool>> {
-    use rustix::{fs::FlockOperation::NonBlockingLockExclusive, io::Errno};
-    if fd < 0 {
-        return Err(error("the lock needs an open file"));
+pub fn try_lock_file(fd: i32) -> Result<bool> {
+    // SAFETY: `flock` takes any number, and answers `EBADF` for one that is no open descriptor.
+    if unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return Ok(true);
     }
-    // SAFETY: the caller holds `fd` open over this call, which neither keeps nor closes it.
-    let file = unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) };
-    match rustix::fs::flock(file, NonBlockingLockExclusive) {
-        Ok(()) => Ok(Some(true)),
-        Err(Errno::WOULDBLOCK) => Ok(Some(false)),
-        Err(Errno::NOLCK | Errno::NOSYS | Errno::OPNOTSUPP) => Ok(None),
-        Err(_) => Err(error("the file cannot be locked")),
+    match std::io::Error::last_os_error().raw_os_error() {
+        Some(libc::EWOULDBLOCK | libc::ENOLCK) => Ok(false),
+        Some(libc::ENOSYS | libc::EOPNOTSUPP) => Ok(true),
+        _ => Err(error("the file cannot be locked")),
     }
 }
 

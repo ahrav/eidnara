@@ -3489,13 +3489,15 @@ serve versions 1 and 2 already.
     opening adds nothing that an earlier run or another Pi has added. It adds nothing to a file that does not end in the
     last entry that this Pi holds. Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the
     file has added" in `packages/pi-plugin/src/session-totals.test.ts`.
-  - **One Pi at a time looks at a session's file and adds to its totals (#1324).** It holds the kernel's lock on the file
-    (`flock`) from the look to the entry, by a call of the native package that the plugin loads for the daemon's channel.
-    The lock ends with its process, also by a kill, and a process that is stopped keeps it. Marks in Eidnara's directory,
-    a file for each process with its id and start, were built first and dropped: they cannot tell a process of another
-    container, or under another data home, that is stopped from one that is gone. A lock in a SQLite file was not taken:
-    the plugin binds no database of its own. A file system without such locks keeps no other Pi out, and the entry is
-    written all the same, since a token that is counted twice there is rarer than one that is never counted. Evidence:
+  - **One Pi at a time looks at a session's file and adds to its totals (#1324).** It holds the kernel's lock on the
+    file's directory (`flock`) from the look to the entry, by a call of the native package that the plugin loads for the
+    daemon's channel. The lock ends with its process, also by a kill, and a process that is stopped keeps it. The file
+    itself was locked first: a restore can put another in its place, one that takes nothing but appends cannot be opened
+    to write, and on an SMB mount the lock can keep out its own holder's reader. So the sessions of one directory take
+    turns, and one that finds no turn adds at its next end. Marks in Eidnara's directory, a file for each process with its
+    id and start, were built before that and dropped: they cannot tell a process of another container, or under another
+    data home, that is stopped from one that is gone. A lock in a SQLite file was not taken: the plugin binds no database
+    of its own. The lock reaches no second machine on a shared directory. Evidence:
     `packages/pi-plugin/src/session-totals.test.ts`, with the built addon.
   - **The counts of a session's summaries stand in the Memory Store, one for each daemon that made one (#1324).** In the
     daemon's memory they were lost at its stop and behind 256 other sessions, ahead of the time when Pi added them. They
