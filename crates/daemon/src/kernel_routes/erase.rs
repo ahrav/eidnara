@@ -143,25 +143,21 @@ fn readers(
     let terms = scope_id.map(|id| envelope.scope_terms(id)).transpose()?;
     let terms = terms.flatten().unwrap_or_default();
     let (root, digest) = (project.root(), project.digest());
+    let text = |root: &Path| root.to_string_lossy().into_owned();
     let Some(term) = terms.iter().find(|term| term.dimension == "entity") else {
-        return Ok(vec![(
-            root.to_string_lossy().into_owned(),
-            digest.to_owned(),
-        )]);
+        return Ok(vec![(text(root), digest.to_owned())]);
     };
-    let persons = term
-        .exact_value
-        .iter()
-        .chain(term.set_values.iter().flatten());
+    let persons = (term.exact_value.iter()).chain(term.set_values.iter().flatten());
     let of = |person: &String| {
-        let root = marked_root(root, person).to_string_lossy().into_owned();
-        (root, format!("{digest}:{person}"))
+        (
+            text(&marked_root(root, person)),
+            format!("{digest}:{person}"),
+        )
     };
-    let readers: Vec<_> = persons.map(of).collect();
+    let readers = Vec::from_iter(persons.map(of));
     // A term that names nobody tells no reader.
-    (!readers.is_empty())
-        .then_some(readers)
-        .ok_or(KernelError::InvalidInput)
+    let names = !readers.is_empty();
+    names.then_some(readers).ok_or(KernelError::InvalidInput)
 }
 
 /// What the erase of the decisions `rows` will owe, without those whose text was overwritten.

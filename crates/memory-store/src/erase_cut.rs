@@ -13,52 +13,36 @@ use crate::erased_words::ErasedWords;
 use crate::memory_reviewer_jobs::close_reserved_jobs_of_identity_tx;
 use crate::{
     Claim, HistorySummarizerDurableState, MemoryStore, MemoryStoreError, current_time_ms,
-    decompress_bytes, next_row_version, refuse_serde,
+    next_row_version, refuse_serde,
 };
 
 /// The columns of a session's rows that can hold words of what was said, by their table: those of a text, and those of a
-/// JSON text. [`cut_session`] treats `cache_state`, `tags`, `primer_candidates`, the claims and the packed rows by rules of
-/// their own. A note and the answer that told of it are the user's own and stay.
-pub(crate) const SESSION_TEXTS: [(&str, &[&str], &[&str]); 9] = [
+/// JSON text, with blanks between them. [`cut_session`] treats `cache_state`, `tags`, `primer_candidates`, the claims and
+/// the packed rows by rules of their own. A note and the answer that told of it are the user's own and stay.
+const SESSION_TEXTS: [(&str, &str, &str); 10] = [
     (
         "history_segments",
-        &[
-            "title",
-            "content",
-            "p2",
-            "p3",
-            "p4",
-            "start_date",
-            "end_date",
-            "episode_type",
-        ],
-        &[],
+        "title content p2 p3 p4 start_date end_date episode_type",
+        "",
     ),
-    ("history_segment_events", &["kind"], &["fields_json"]),
-    ("covered_system_messages", &["content"], &[]),
-    ("user_memory_candidates", &["content"], &[]),
+    ("history_segment_events", "kind", "fields_json"),
+    ("covered_system_messages", "content", ""),
+    ("user_memory_candidates", "content", ""),
     (
         "history_summarizer_side_channel_outbox",
-        &["last_error"],
-        &["payload_json"],
+        "last_error",
+        "payload_json",
     ),
-    ("user_hints", &["hint_text"], &[]),
-    ("channel1_appends", &["reminder_text"], &[]),
-    ("temporal_marks", &["marker_text"], &[]),
-    ("wrapup_commands", &["summary"], &[]),
+    ("user_hints", "hint_text", ""),
+    ("channel1_appends", "reminder_text", ""),
+    ("temporal_marks", "marker_text", ""),
+    ("wrapup_commands", "summary", ""),
+    (
+        "pass_trace",
+        "last_reject_error",
+        "first_divergence last_divergence scheduler_history scheduler_interesting_history",
+    ),
 ];
-
-/// The columns of `pass_trace`, as [`SESSION_TEXTS`] has them.
-const TRACE: (&str, &[&str], &[&str]) = (
-    "pass_trace",
-    &["last_reject_error"],
-    &[
-        "first_divergence",
-        "last_divergence",
-        "scheduler_history",
-        "scheduler_interesting_history",
-    ],
-);
 
 /// The tool under which the ledger of answered commands keeps what an erase still owes. No tool of the daemon has this name,
 /// and what ends the rows of a session's commands leaves these.
@@ -329,9 +313,14 @@ fn cut_session(
     }
     cut_state(tx, session, erased)?;
     cut_claims(tx, session, erased)?;
-    for (table, plain, json) in SESSION_TEXTS.into_iter().chain([TRACE]) {
-        let columns = plain.iter().map(|column| (column, "erased_cut"));
-        for (column, cut) in columns.chain(json.iter().map(|column| (column, "erased_cut_json"))) {
+    for (table, plain, json) in SESSION_TEXTS {
+        let plain = plain
+            .split_whitespace()
+            .map(|column| (column, "erased_cut"));
+        let json = json
+            .split_whitespace()
+            .map(|column| (column, "erased_cut_json"));
+        for (column, cut) in plain.chain(json) {
             let found = format!("{cut}(?2, {column})");
             // An archive is told from a summary by that word.
             let update = format!(
@@ -347,8 +336,6 @@ fn cut_session(
         // The normalized question is made of the other, and the two are compared.
         "DELETE FROM primer_candidates WHERE session_id = ?1
             AND (erased_cut(?2, question) IS NOT NULL OR erased_cut(?2, normalized_question) IS NOT NULL)",
-        // What an earlier release kept beside its summaries. Nothing reads it.
-        "DELETE FROM chunk_transcripts WHERE session_id = ?1 AND erased_cut_packed(?2, transcript_deflate) IS NOT NULL",
     ] {
         tx.execute_cached(take, params![session, texts])?;
     }
@@ -361,6 +348,9 @@ fn cut_session(
 fn cut_state(tx: &GuardedConn<'_>, session: &str, erased: &ErasedWords) -> rusqlite::Result<()> {
     let waiting = "DELETE FROM history_summarizer_pending_publications WHERE session_id = ?1";
     tx.execute_cached(waiting, [session])?;
+    // What an earlier release kept beside its summaries, packed. Nothing reads it, and each maintenance pass takes some.
+    let kept = "DELETE FROM chunk_transcripts WHERE session_id = ?1";
+    tx.execute_cached(kept, [session])?;
     let state = "SELECT core_state, meta, row_version FROM cache_state WHERE session_id = ?1";
     let state = tx.query_row(state, [session], |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?))
@@ -425,17 +415,11 @@ fn cut_claims(tx: &GuardedConn<'_>, session: &str, erased: &ErasedWords) -> rusq
     Ok(())
 }
 
-/// How the cell of an SQL function of the cut is stored.
-#[derive(Clone, Copy)]
-pub(crate) enum Cell {
-    Plain,
-    Json,
-    Packed,
-}
-
-/// `erased_cut(texts, cell)` and its siblings: the cell cut for the JSON array `texts`, whose matcher is kept until another
-/// comes, and NULL where nothing is found. A packed cell that does not unpack is found.
-pub(crate) fn erased_cut(kind: Cell) -> impl Fn(&Context<'_>) -> rusqlite::Result<Option<String>> {
+/// `erased_cut(texts, cell)` and `erased_cut_json`: the cell cut for the JSON array `texts`, whose matcher is kept until
+/// another comes, and NULL where nothing is found.
+pub(crate) fn erased_cut(
+    is_json: bool,
+) -> impl Fn(&Context<'_>) -> rusqlite::Result<Option<String>> {
     let last = Mutex::new(None::<(String, ErasedWords)>);
     move |context| {
         let (ValueRef::Text(cell) | ValueRef::Blob(cell)) = context.get_raw(1) else {
@@ -451,13 +435,10 @@ pub(crate) fn erased_cut(kind: Cell) -> impl Fn(&Context<'_>) -> rusqlite::Resul
         let Some((_, erased)) = last.as_ref() else {
             return Ok(None);
         };
-        Ok(match kind {
-            Cell::Plain => erased.cut(&String::from_utf8_lossy(cell)),
-            Cell::Json => erased.cut_json(&String::from_utf8_lossy(cell)),
-            Cell::Packed => match decompress_bytes(cell) {
-                Ok(text) => erased.cut(&String::from_utf8_lossy(&text)),
-                Err(_) => Some(String::new()),
-            },
+        let cell = String::from_utf8_lossy(cell);
+        Ok(match is_json {
+            true => erased.cut_json(&cell),
+            false => erased.cut(&cell),
         })
     }
 }
@@ -484,9 +465,9 @@ mod tests {
     ];
 
     fn searched() -> impl Iterator<Item = (&'static str, &'static str)> {
-        let tables = SESSION_TEXTS.into_iter().chain([TRACE]);
-        tables.flat_map(|(table, plain, json)| {
-            plain.iter().chain(json).map(move |column| (table, *column))
+        SESSION_TEXTS.into_iter().flat_map(|(table, plain, json)| {
+            let columns = plain.split_whitespace().chain(json.split_whitespace());
+            columns.map(move |column| (table, column))
         })
     }
 
@@ -631,10 +612,13 @@ mod tests {
                 .with_conn_for_test(|conn| conn.query_row(&sql, [], |row| row.get::<_, String>(0)))
                 .unwrap()
         };
-        assert_eq!(left("history_summarizer_pending_publications"), "elsewhere");
-        for table in ["chunk_transcripts", "primer_candidates"] {
-            assert_eq!(left(table), "elsewhere,kept", "{table}");
+        for table in [
+            "history_summarizer_pending_publications",
+            "chunk_transcripts",
+        ] {
+            assert_eq!(left(table), "elsewhere", "{table}");
         }
+        assert_eq!(left("primer_candidates"), "elsewhere,kept");
         let count = "SELECT token_count FROM tags WHERE session_id='said'";
         let count =
             store.with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get::<_, i64>(0)));

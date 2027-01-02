@@ -111,19 +111,14 @@ fn read(text: &str, escapes: bool) -> Option<(char, &str)> {
         return Some(reference(named).unwrap_or(('&', named)));
     }
     if first == '\\' && escapes {
-        let unit = |text: &str| {
-            let code = text.strip_prefix("\\u").and_then(|code| code.get(..4));
-            code.and_then(|code| u32::from_str_radix(code, 16).ok())
-        };
-        if let Some(high) = unit(text) {
-            // A character past the first 65,536 is written as a pair.
-            let pair = unit(&text[6..])
-                .filter(|low| (0xD800..0xDC00).contains(&high) && (0xDC00..0xE000).contains(low));
-            let (code, length) = match pair {
-                Some(low) => (0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00), 12),
-                None => (high, 6),
-            };
-            return Some((char::from_u32(code).unwrap_or(' '), &text[length..]));
+        // A character past the first 65,536 is written as a pair.
+        for length in [12, 6] {
+            let escape = text.get(..length).filter(|it| it.starts_with("\\u"));
+            let read = escape.and_then(|it| serde_json::from_str(&format!("\"{it}\"")).ok());
+            let read: String = read.unwrap_or_default();
+            if let (Some(one), 1) = (read.chars().next(), read.chars().count()) {
+                return Some((one, &text[length..]));
+            }
         }
         if let Some(rest) = behind.strip_prefix(['"', '\\', '/', 'b', 'f', 'n', 'r', 't']) {
             return Some(('\n', rest));

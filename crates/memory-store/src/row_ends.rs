@@ -75,7 +75,7 @@ const REVERT: RowEnd = Call("truncate_history_segments_for_revert");
 /// projects in which the prior key has a note.
 const DESCENT: RowEnd = Displaced("descend_lineage");
 /// What the erase of one memory runs over the sessions that were served it. It empties or takes the rows named here, those of
-/// a waiting summary always and the others where they hold its words; out of the rest it cuts the words, and they stand.
+/// a waiting summary and of a transcript always and the others where they hold its words; out of the rest it cuts the words, and they stand.
 const CUT: RowEnd = Call("cut_sessions");
 const SYNC: RowEnd = Displaced("apply_state_sync_by_route");
 const NEW_SEED: RowEnd = Displaced("authority_begin_prepare");
