@@ -16,9 +16,7 @@ concurrency:
 jobs:
   gate-record:
     name: gate record covers the head
-    if: >-
-      github.event_name == 'pull_request' &&
-      !github.event.pull_request.draft
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -35,6 +33,7 @@ jobs:
           bun-version: 1.3.14
 
       - name: Gate record
+        if: ${{ !github.event.pull_request.draft }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -43,7 +42,9 @@ jobs:
 
       - name: Taken sentences
         # `edited` reruns this too: a reason may be a line of the description.
+        # A draft gets the same list and does not fail by it.
         if: always()
+        continue-on-error: ${{ github.event.pull_request.draft }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
