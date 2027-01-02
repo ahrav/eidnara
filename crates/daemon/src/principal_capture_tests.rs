@@ -2322,7 +2322,7 @@ async fn a_word_of_hers_opens_the_session_on_her_own_routes_alone() {
         let answer = core.handle_memory_capture_return(test_route(route.0), &request);
         body(answer.await)["state"].clone()
     };
-    // How many of two messages are taken, the one with a time of ahead of the delete and the other with none. What a route
+    // Which of two messages are taken, the one with a time of ahead of the delete and the other with none. What a route
     // has queued goes again, since it keeps the session to that route's queue.
     let taken = async |route: Route| {
         let request = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": [
@@ -2331,18 +2331,22 @@ async fn a_word_of_hers_opens_the_session_on_her_own_routes_alone() {
         let answer = core.handle_memory_capture(test_route(route.0), &request);
         let answer = body(answer.await);
         assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+        let queued = rig.store.with_conn_for_test(|conn| {
+            let ids = "SELECT group_concat(message_id) FROM (SELECT message_id FROM memory_capture_jobs WHERE message_id<>'' ORDER BY rowid)";
+            conn.query_row(ids, [], |row| row.get::<_, Option<String>>(0))
+        });
         let gone = "DELETE FROM memory_capture_jobs WHERE message_id<>'';";
         rig.store.execute_tag_sql_for_test(gone).unwrap();
-        answer["jobs"].as_array().unwrap().len()
+        queued.unwrap().unwrap_or_default()
     };
     assert_eq!(
         [taken(ALICE).await, taken(nobody).await, taken(bob).await],
-        [0, 0, 1]
+        ["", "", "m1"]
     );
     assert_eq!(word(ALICE).await, "returned");
     assert_eq!(
         [taken(ALICE).await, taken(nobody).await, taken(bob).await],
-        [2, 0, 1]
+        ["m1,m2", "", "m1"]
     );
     assert_eq!(word(ALICE).await, "not_deleted");
     assert_eq!(
@@ -2351,8 +2355,44 @@ async fn a_word_of_hers_opens_the_session_on_her_own_routes_alone() {
     );
     assert_eq!(
         [taken(ALICE).await, taken(nobody).await, taken(bob).await],
-        [2, 2, 2]
+        ["m1,m2"; 3]
     );
+}
+
+/// Bob deleted his session, and alice deletes hers of the same id and project behind a restart. What bob said behind his own
+/// delete is taken, and what he said at its time is not. Of hers nothing is, whatever its time. Fails for a daemon that joins
+/// a mark of an earlier run to a deletion of somebody else.
+#[tokio::test]
+async fn a_deletion_of_hers_leaves_his_earlier_one_to_its_time() {
+    let rig = Rig::new().await;
+    let bob = (44, ALICE.1, BOB.2);
+    rig.open(bob);
+    let core = &rig.handler.core;
+    for route in [bob, ALICE] {
+        super::capture_consent_tests::forget_the_deletions(&rig.handler);
+        let request = json!({"method": "session.delete", "session_id": ALICE.1});
+        let deleted = core.handle_session_delete_value(test_route(route.0), &request);
+        assert_eq!(body(deleted.await)["ok"], true);
+    }
+    let marked = |route: Route| {
+        let queue = [rig.reader(route).reader_key()];
+        let marked = rig.store.session_deleted_at(ALICE.1, &queue);
+        marked.unwrap().unwrap()
+    };
+    for (route, jobs) in [(ALICE, 0), (bob, 1)] {
+        let at = |id: &str, at_ms: i64| json!({"id": id, "role": "user", "text": format!("{RULE} {id}"), "created_at_ms": at_ms});
+        let said = json!([at("at", marked(route)), at("later", marked(route) + 1)]);
+        let request = json!({"method": "memory.capture", "session_id": ALICE.1, "messages": said});
+        let answer = core.handle_memory_capture(test_route(route.0), &request);
+        let answer = body(answer.await);
+        assert_eq!(answer["state"], "accepted", "{route:?}: {answer}");
+        assert_eq!(answer["jobs"].as_array().unwrap().len(), jobs, "{route:?}");
+        let waiting = (rig.store)
+            .pending_memory_captures(&rig.reader(route).reader_key(), "pi", i64::MAX / 2)
+            .unwrap();
+        let ids = waiting.into_iter().map(|job| job.message_id);
+        assert_eq!(ids.collect::<Vec<_>>(), ["later"][..jobs], "{route:?}");
+    }
 }
 
 /// The status of a session counts what waits in the queue of its route, and dates it.

@@ -145,9 +145,11 @@ fn another_delete_ends(
     };
     let own = [own.reader().reader_key()];
     let ended = store.delete_session_of("ses", "no-notes", &own, asked, BTreeSet::new(), now_ms());
-    let projects = ended.unwrap().expect("its own session").projects;
+    let ended = ended.unwrap().expect("its own session");
+    let projects = ended.projects;
     let number = handler.source_capture.epoch() + 1;
     gate.insert("ses", number, projects.clone());
+    gate.close("ses", &ended.queues);
     handler.source_capture.count_deletion();
     handler.purge_session_state("ses", "session_delete", &projects);
 }

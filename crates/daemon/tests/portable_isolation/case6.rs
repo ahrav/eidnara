@@ -418,7 +418,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             for text in SAID.map(|(_, text)| text).into_iter().chain(["falcon"]) {
                 assert!(!answered.contains(text), "{id}: {text}: {answered}");
             }
-            apart.holds_its_marks_alone(&format!("the control 6.14: {id}"));
+            apart.holds_its_marks_alone(0, &format!("the control 6.14: {id}"));
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
 
             let second = Session::open(site, &globex, plugin, &id, None).await;

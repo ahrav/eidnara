@@ -3252,13 +3252,23 @@ async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refus
 
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
 /// route of another project offers under the same id behind it waits as any other, and the pass that shows its message
-/// durable queues it. A road that asks the list of deleted sessions by the id alone drops it there.
+/// durable queues it, also behind one that the deletion took, which is let go of. A road that asks the list of deleted
+/// sessions by the id alone drops it there, and one that ends at the taken message leaves it in the hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
-    let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let other = dir.path().join("other-project");
     std::fs::create_dir_all(&other).unwrap();
     bind(&handler, 8, &other, "opencode", &[VAULT]);
+    let taken = memory_store::memory_capture::CaptureSource {
+        project: &capture_key(&project),
+        harness: "opencode",
+        session_id: SESSION,
+        message_id: "taken",
+        role: "assistant",
+        text: "say",
+    };
+    store.enqueue_memory_capture(taken, now_ms()).unwrap();
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
     let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
     assert_eq!(deleted["ok"], true, "{deleted}");
@@ -3266,21 +3276,52 @@ async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
     // The first project's own later offer is kept out, held or not: the answer names no job, and nothing waits.
     assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
     assert_eq!(held(&handler, 7), [""; 0]);
-    assert_eq!(
-        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
-        0
-    );
-    assert_eq!(held(&handler, 8), ["m0"]);
+    let said = json!([assistant("taken", "say"), assistant("m0", "say")]);
+    assert_eq!(offer_on(&handler, 8, said).await, 0);
+    assert_eq!(held(&handler, 8), ["taken", "m0"]);
     handler.unbind_route(test_route(7));
-    let shown = shown_as(
-        "opencode",
-        &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
-    );
+    let shown = [
+        ("u0", "ask"),
+        ("taken", "step, say"),
+        ("u1", "ask"),
+        ("m0", "step, say"),
+        ("u2", "ask"),
+    ];
+    let shown = shown_as("opencode", &shown);
     source_capture_tests::pass_on(&handler, test_route(8), shown).await;
     settled(&handler).await;
-    // The mark of the deletion stands ahead of it, with no message id.
-    assert_eq!(queued(&dir), ["", "m0"]);
+    // The record of the taken message and the mark of the deletion stand ahead of it, with no message id.
+    assert_eq!(queued(&dir), ["", "", "m0"]);
     assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// Alice deletes her session, and a route of bob's holds what his agent said in his own of the same id and project. It was
+/// answered `accepted`, so no harness offers it again. It stays in his hold, and the pass that shows it durable queues it.
+/// What a route of hers holds goes. Fails for a deletion that empties the holds of a project.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deletion_of_hers_leaves_what_a_route_of_his_holds() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    handler.unbind_route(test_route(7));
+    for (route, person) in [(8, "alice"), (9, "bob")] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+        bound.config = keeping(listed(&[VAULT]));
+        bound.principal = Some(person.to_owned());
+        handler.bind_route(test_route(route), bound);
+        let mut said = assistant("m1", "say");
+        said["created_at_ms"] = json!(now_ms());
+        assert_eq!(offer_on(&handler, route, json!([said])).await, 0);
+        assert_eq!(held(&handler, route), ["m1"]);
+    }
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(8), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(held(&handler, 8), [""; 0]);
+    assert_eq!(held(&handler, 9), ["m1"]);
+    let shown = shown_as("opencode", &HELD_AND_SHOWN);
+    source_capture_tests::pass_on(&handler, test_route(9), shown).await;
+    settled(&handler).await;
+    let queued: Vec<String> = (queued(&dir).into_iter().filter(|id| !id.is_empty())).collect();
+    assert_eq!(queued, ["m1"]);
 }
 
 /// What a route's agent says behind the delete of its session is not held while the daemon knows the id. Once it knows the

@@ -39,7 +39,7 @@
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,7 +48,7 @@ use std::time::Instant;
 
 use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind};
 use kernel::applicability::EvalBudget;
-use memory_store::{BlockKind, OutputKind, ResultBlockKind, WireBlock};
+use memory_store::{BlockKind, DeletedSession, OutputKind, ResultBlockKind, WireBlock};
 use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -372,10 +372,11 @@ impl<'a> DeleteFence<'a> {
     }
 
     /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number` for
-    /// `projects`.
-    pub(crate) fn session_deleted(&mut self, number: u64, projects: BTreeSet<String>) {
+    /// the projects and the queues that the store gave.
+    pub(crate) fn session_deleted(&mut self, number: u64, ended: &DeletedSession) {
         if let Some(deleted) = &mut self.gate {
-            deleted.insert(self.session, number, projects);
+            deleted.insert(self.session, number, ended.projects.clone());
+            deleted.close(self.session, &ended.queues);
         }
     }
 }

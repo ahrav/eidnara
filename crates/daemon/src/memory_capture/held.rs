@@ -369,8 +369,8 @@ impl HandlerCore {
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
                 // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
                 let queues = &shown[0].queue.queues;
-                let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));
-                let Ok(keeps_out) = keeps_out.transpose() else {
+                let kept_out = read_from.map(|_| deleted.kept_out(&store, &session, queues));
+                let Ok(kept_out) = kept_out.transpose() else {
                     reportln!("daemon: memory capture could not read a deletion's mark; what a route holds waits for the next pass");
                     continue;
                 };
@@ -382,7 +382,8 @@ impl HandlerCore {
                     }
                     let said_at_ms = fragment.beside.said_at_ms;
                     let is_read = read_from.is_some_and(|from| from.takes(said_at_ms));
-                    let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
+                    let is_kept_out =
+                        (kept_out.as_ref()).is_some_and(|kept| kept.keeps_out(said_at_ms));
                     let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store) {
                             Ok(CaptureEnqueue::Full) => return,

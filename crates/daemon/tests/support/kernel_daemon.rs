@@ -525,7 +525,7 @@ pub fn commit_request(
     })
 }
 
-fn read_request(project: &Path, surface: &str, as_of: Option<i64>) -> Value {
+pub fn read_request(project: &Path, surface: &str, as_of: Option<i64>) -> Value {
     json!({
         "method": "kernel.read",
         "session_id": SESSION,

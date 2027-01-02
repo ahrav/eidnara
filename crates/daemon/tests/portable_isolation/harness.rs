@@ -294,54 +294,52 @@ impl<'a> Session<'a> {
 
     /// The queue's key of each mark that a `session.delete` left under the session's id, sorted.
     pub fn marks(&self) -> Vec<String> {
+        let left = self.left_by_deletes().into_iter();
+        let marks = left.filter(|(_, harness)| harness == "none");
+        marks.map(|(key, _)| key).collect()
+    }
+
+    /// The queue's key and the harness of each row that a `session.delete` left under the session's id, by the key: a mark,
+    /// whose harness is `none`, or the record of a message that it took, whose harness holds the word `taken` and the name
+    /// of the route that deleted.
+    fn left_by_deletes(&self) -> Vec<(String, String)> {
         let store = self.site.store(MEMORY_STORE);
         let read = || {
             let sql = format!(
-                "SELECT project FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} AND harness = 'none' \
-                 ORDER BY project"
+                "SELECT project, harness FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} \
+                 ORDER BY project, harness"
             );
             let mut statement = store.prepare(&sql)?;
-            let keys = statement.query_map([&self.id], |row| row.get(0))?;
-            keys.collect::<rusqlite::Result<_>>()
+            let rows = statement.query_map([&self.id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()
         };
         read().unwrap_or_else(|error| panic!("{}: the marks are not read: {error}", self.id))
-    }
-
-    /// How many records of messages that a `session.delete` took stand under the session's id. Each is a row as a mark is,
-    /// whose harness holds the word `taken` and the name of the route that deleted.
-    fn records(&self) -> usize {
-        let count = format!(
-            "SELECT COUNT(*) FROM memory_capture_jobs WHERE session_id = ?1 AND {IS_MARK} \
-             AND (harness = 'taken' OR harness LIKE 'taken:principal:%')"
-        );
-        let store = self.site.store(MEMORY_STORE);
-        let read = store.query_row(&count, [&self.id], |row| row.get::<_, u32>(0));
-        read.map(|records| records as usize)
-            .unwrap_or_else(|error| panic!("{}: the records are not read: {error}", self.id))
     }
 
     /// Holds what the store has under the session's id, behind a delete on this session's route alone, to the marks of
     /// that delete: one under the digest of the session's project and, where the route names a person, one under that
     /// person's key of the project, by the wire document's rule for a principal's term. Beside them stand the records of the
-    /// messages that the delete took, which hold no text. Any other row fails, and so does
-    /// a mark under another project or another person.
-    pub fn holds_its_marks_alone(&self, probe: &str) {
+    /// `taken` messages that the delete took from the session's own queue, under its own name. Any other row fails, and so
+    /// does a mark or a record under another project or another person.
+    pub fn holds_its_marks_alone(&self, taken: usize, probe: &str) {
         let mut rows = self.rows();
         let queue = rows.remove("memory_capture_jobs").unwrap_or_default();
         assert_eq!(rows, SessionRows::new(), "{probe}: {}", self.id);
-        let (digest, marks) = (
-            sha256_hex(self.project.as_os_str().as_bytes()),
-            self.marks(),
-        );
-        let left = marks.len() + self.records();
-        assert_eq!(queue.len(), left, "{probe}: {}: {queue:?}", self.id);
-        let persons = self.person.as_ref().map(|name| {
+        let left = self.left_by_deletes();
+        assert_eq!(queue.len(), left.len(), "{probe}: {}: {queue:?}", self.id);
+        let digest = sha256_hex(self.project.as_os_str().as_bytes());
+        let name = self.person.as_ref().map(|name| {
             let len = (name.len() as u64).to_be_bytes();
             let named = [&b"eidnara.principal.v1"[..], &len[..], name.as_bytes()].concat();
-            format!("{digest}:principal:{}", sha256_hex(&named))
+            format!(":principal:{}", sha256_hex(&named))
         });
-        let expected: Vec<String> = [Some(digest), persons].into_iter().flatten().collect();
-        assert_eq!(marks, expected, "{probe}: {}", self.id);
+        let nobodys = name.is_some().then(|| (digest.clone(), "none".to_owned()));
+        let name = name.unwrap_or_default();
+        let own = |harness: String| (format!("{digest}{name}"), harness);
+        let records = std::iter::repeat_n(own(format!("taken{name}")), taken);
+        let marks = nobodys.into_iter().chain([own("none".to_owned())]);
+        let expected: Vec<_> = marks.chain(records).collect();
+        assert_eq!(left, expected, "{probe}: {}", self.id);
     }
 
     /// The rows of the site's Memory Store that carry the session's id, the marks of its deletes among them, less the

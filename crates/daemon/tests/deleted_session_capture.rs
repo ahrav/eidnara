@@ -1,6 +1,7 @@
 //! A `memory.capture` request that the host has admitted before its session's deletion, and that the daemon reads
-//! only after it, stores nothing of the deleted session, and neither does a later one while that daemon runs. Behind a
-//! restart a session that comes back is captured by the times of its messages.
+//! only after it, stores nothing of the deleted session, and neither does a later one for as long as that daemon remembers
+//! the deletion. Behind a restart a session that comes back is captured by the times of its messages, without those that
+//! the deletion took. The user's word that it is back ends all of that at once.
 
 #![cfg(unix)]
 
@@ -14,7 +15,7 @@ use host_runtime::inbound_copy_gate::{INLINE_COPY_MAX_BYTES, hold_inbound_copies
 use serde_json::{Value, json};
 use support::direct_host::request_json;
 use support::in_process_host::{Host, watchdog};
-use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, whole_answer};
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, read_request, whole_answer};
 
 /// Starts the daemon for a Pi session over `data`, or over a new directory. With `user_tier` it reads the user's
 /// configuration of the process's environment.
@@ -83,7 +84,8 @@ async fn a_request_that_is_still_being_read_when_its_session_is_deleted_stores_n
 
 /// A message with no time is kept out by the deleted ids, which the daemon holds in memory alone, so it is captured once
 /// its session comes back under the old id behind a restart over the same store. One that the deletion took stays out then
-/// too. Fails for a daemon that goes by the ids and the times alone.
+/// too, and costs no message that comes behind it in the same request. Fails for a daemon that goes by the ids and the
+/// times alone, and for a hand-in that ends at the taken message.
 #[tokio::test]
 async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
     let start = |data| start_pi(data, false);
@@ -103,9 +105,12 @@ async fn a_session_that_comes_back_after_a_restart_is_captured_again() {
     assert_eq!(first.call(status.clone()).await["pending"], 0);
 
     let second = start(Some(first.shutdown_keeping_data().await)).await;
-    assert_eq!(second.call(taken).await, nothing);
-    let stored = second.call(offer).await;
-    assert_eq!(stored["jobs"].as_array().map(Vec::len), Some(1), "{stored}");
+    assert_eq!(second.call(taken.clone()).await, nothing);
+    let mut both = taken;
+    let messages = both["messages"].as_array_mut().unwrap();
+    messages.push(offer["messages"][0].clone());
+    let stored = second.call(both).await;
+    assert_eq!(stored["jobs"], json!(jobs_of(&second, &["again"])));
     assert_eq!(second.call(status).await["pending"], 1);
     second.shutdown().await;
 }
@@ -388,17 +393,17 @@ async fn a_message_deleted_in_one_folder_is_captured_in_no_other_and_the_session
     daemon.shutdown().await;
 }
 
-/// Two people share one session id in two folders of one data root. One deletes her session. His messages are another
-/// conversation's, and each that he had typed and types on is read for memory. Fails for a deletion that reaches the
-/// second session by its id, in the queue or behind it.
+/// Two sessions of one id stand in two folders of one data root, and the first is deleted. The messages of the second are
+/// another conversation's, and each that was typed there and is typed on is read for memory. Fails for a deletion that
+/// reaches the second session by its id, in the queue or behind it.
 #[tokio::test]
-async fn a_deletion_costs_another_persons_session_of_the_same_id_no_message() {
+async fn a_deletion_costs_another_folders_session_of_the_same_id_no_message() {
     let daemon = start_pi(None, false).await;
     let second = daemon.data_home().join("second");
     std::fs::create_dir_all(&second).unwrap();
-    let his = daemon.bind_root_as(31, &second, "pi").await;
+    let other = daemon.bind_root_as(31, &second, "pi").await;
     let typed = daemon
-        .call_on(his, capture("his-1", "Sort the headings by name."))
+        .call_on(other, capture("other-1", "Sort the headings by name."))
         .await;
     assert_eq!(typed["jobs"].as_array().map(Vec::len), Some(1), "{typed}");
     let delete = json!({"method": "session.delete", "session_id": SESSION});
@@ -407,11 +412,11 @@ async fn a_deletion_costs_another_persons_session_of_the_same_id_no_message() {
         json!({"ok": true, "deleted_rows": 0})
     );
     let typed = daemon
-        .call_on(his, capture("his-2", "Keep the list short."))
+        .call_on(other, capture("other-2", "Keep the list short."))
         .await;
     assert_eq!(typed["jobs"].as_array().map(Vec::len), Some(1), "{typed}");
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
-    assert_eq!(daemon.call_on(his, status).await["pending"], 2);
+    assert_eq!(daemon.call_on(other, status).await["pending"], 2);
     daemon.shutdown().await;
 }
 
@@ -453,13 +458,15 @@ async fn a_late_answer_stores_nothing_for_a_message_that_a_deletion_elsewhere_to
     let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL});
     let work = daemon.call_on(route, next).await;
     assert_eq!(work["state"], "work", "{work}");
+    let prompt = work["prompt"].as_str().unwrap();
+    assert!(prompt.contains("port 4321") && prompt.contains("headings"));
     // A pass of the first folder gives the session lineage there, by which its queue takes the message too. A deletion
     // that asked ahead of that pass has no proof of it, as here where the row is gone again.
     let store = daemon.memory_store().unwrap();
     let root = std::fs::canonicalize(daemon.project()).unwrap();
     let lineage = format!(
         "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('{SESSION}','{}',1);",
-        root.display()
+        root.display().to_string().replace('\'', "''")
     );
     store.execute_tag_sql_for_test(&lineage).unwrap();
     let taken = daemon.call(shared).await;
@@ -477,6 +484,20 @@ async fn a_late_answer_stores_nothing_for_a_message_that_a_deletion_elsewhere_to
     let submit = json!({"method": "memory.capture.submit", "session_id": SESSION,
         "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)});
     daemon.call_on(route, submit).await;
+    let store = daemon.memory_store().unwrap();
+    let completed = store.with_conn_for_test(|conn| {
+        let ids =
+            "SELECT group_concat(message_id) FROM memory_capture_jobs WHERE commit_seq IS NOT NULL";
+        conn.query_row(ids, [], |row| row.get::<_, String>(0))
+    });
+    assert_eq!(completed.unwrap(), "its-own");
+    drop(store);
+    let read = daemon
+        .call_on(route, read_request(&second, "explicit_search", None))
+        .await;
+    let read = read.to_string();
+    assert!(read.contains("Sort the headings by name."), "{read}");
+    assert!(!read.contains("4321"), "{read}");
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     let status = daemon.call_on(route, status).await;
     assert_eq!(

@@ -2383,12 +2383,18 @@ impl CaptureCheckpointMemo {
         }
     }
 
-    /// Forgets which fragments of the session the project's queue has, or has passed over, so that the next pass offers them
-    /// again. A checkpoint that is out keeps its epoch, since no deletion came behind it.
-    fn offer_again(&mut self, project: &str, session: &str) {
-        if let Some(memo) = self.sessions.get_mut(&session_in(project, session)) {
-            memo.seen.clear();
-            memo.order.clear();
+    /// Forgets which fragments of the session the queue of each project has, or has passed over, so that the next pass offers
+    /// them again: the word that ends a deletion ends its records in every project. A checkpoint that is out keeps its epoch,
+    /// since no deletion came behind it.
+    fn offer_again(&mut self, session: &str) {
+        for (kept, memo) in &mut self.sessions {
+            if kept
+                .split_once(':')
+                .is_some_and(|(_, kept)| kept == session)
+            {
+                memo.seen.clear();
+                memo.order.clear();
+            }
         }
     }
 
@@ -2627,18 +2633,17 @@ impl CaptureCheckpoint {
             let Some(read_from) = last_restore.floor(read_from) else {
                 return 0;
             };
-            let Ok(keeps_out) = deleted.keeps_out(&store, &session, &queues) else {
+            let Ok(kept_out) = deleted.kept_out(&store, &session, &queues) else {
                 reportln!("daemon: memory capture could not read a deletion's mark; the checkpoint waits for the next pass");
                 return 0;
             };
-            let is_closed = keeps_out(Some(i64::MAX));
             let mut accepted = Vec::with_capacity(fragments.len());
             let mut enqueued = 0;
             for fragment in fragments {
                 // What is passed over counts as taken, so no later pass offers it again. What the gate keeps out does not:
                 // it is judged anew once the gate names the session no more.
-                let is_kept_out = keeps_out(fragment.said_at_ms);
-                if is_kept_out && (is_closed || fragment.said_at_ms.is_none()) {
+                let is_kept_out = kept_out.keeps_out(fragment.said_at_ms);
+                if is_kept_out && kept_out.is_for_now(fragment.said_at_ms) {
                     continue;
                 }
                 if is_kept_out || !read_from.takes(fragment.said_at_ms) {
@@ -2978,11 +2983,11 @@ impl HandlerCore {
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
+            let Ok(kept_out) = deleted.kept_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
             };
             let mut offered =
-                (offered.filter(|(_, beside)| !keeps_out(beside.said_at_ms))).peekable();
+                (offered.filter(|(_, beside)| !kept_out.keeps_out(beside.said_at_ms))).peekable();
             if offered.peek().is_none() {
                 let mut answer = json!({"state":"accepted","jobs":[]});
                 if let CaptureWord::Yes { read_from, .. } = &word
@@ -3213,8 +3218,7 @@ impl HandlerCore {
             };
             let was_held = deleted.take_back(&session, &queues) || was_marked;
             if was_held {
-                (memo.lock().unwrap_or_else(PoisonError::into_inner))
-                    .offer_again(&capture_project(&binding), &session);
+                (memo.lock().unwrap_or_else(PoisonError::into_inner)).offer_again(&session);
             }
             let state = if was_held { "returned" } else { "not_deleted" };
             respond(json!({"state":state,"session_id":session}))
@@ -3243,9 +3247,8 @@ impl HandlerCore {
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so it is told neither that capture is on nor that nobody could tell. Which one that is hangs
     /// on the models that `looked` has found, as in each call of capture.
     ///
-    /// Behind a look it is `"deleted"` where the gate closes the session to all that is said from now on
-    /// ([`DeletedSessions::keeps_out`]), ahead of what the look found but for a no, and nothing where the mark of the
-    /// deletion cannot be read. The gate can wait for a writer, so it is asked off the workers, and for no status without a
+    /// Behind a look it is `"deleted"` in the place of these two where the gate closes the session to all that is said from now
+    /// on ([`DeletedSessions::kept_out`]), and nothing where the mark of the deletion cannot be read. The gate can wait for a writer, so it is asked off the workers, and for no status without a
     /// look, which a harness can ask for each second.
     pub(crate) async fn capture_says(
         &self,
@@ -3264,24 +3267,20 @@ impl HandlerCore {
         if store.refuses_capture_of(&binding.session, &project).ok()? {
             return Some("refused");
         }
-        let looked = looked?;
+        let says = match looked? {
+            CaptureWord::Yes { models, .. } if !models.hold_back(&config.session_keys) => "on",
+            CaptureWord::Unanswered if config.memory_auto_capture => "unanswered",
+            _ => return None,
+        };
         let (gate, store) = (Arc::clone(&self.capture_commit_gate), Arc::clone(store));
         let (session, queues) = (binding.session.clone(), capture_queues(binding));
         let is_closed = kernel_routes::blocking(move || {
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            let keeps_out = deleted.keeps_out(&store, &session, &queues);
-            keeps_out.map(|keeps_out| keeps_out(Some(i64::MAX)))
+            let kept_out = deleted.kept_out(&store, &session, &queues);
+            kept_out.map(|kept_out| kept_out.is_closed)
         });
-        if is_closed.await.ok()?.ok()? {
-            return Some("deleted");
-        }
-        match looked {
-            CaptureWord::Yes { models, .. } => {
-                (!models.hold_back(&config.session_keys)).then_some("on")
-            }
-            CaptureWord::Unanswered if config.memory_auto_capture => Some("unanswered"),
-            _ => None,
-        }
+        let is_closed = is_closed.await.ok()?.ok()?;
+        Some(if is_closed { "deleted" } else { says })
     }
 
     /// `waiting_messages` of `session.status`: what a session of this project and harness sends to a model once it asks

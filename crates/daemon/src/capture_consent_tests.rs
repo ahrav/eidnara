@@ -1216,9 +1216,10 @@ async fn a_status_tells_a_change_of_the_users_file_ahead_of_the_next_message() {
 }
 
 /// Nothing is taken of a deleted session while the daemon knows its id, so a status that the user asks for says that in a
-/// harness that has it open still, also where the user's file gives no answer, and off where the file says no. A status
+/// harness that has it open still, also where the user's file gives no answer. It is off where the file says no, and says
+/// nothing where the session has other keys than the daemon's or the store lost the word, as of any session. A status
 /// without a look says nothing of it. Once the daemon knows the id no more it calls capture on. Fails for a status that
-/// goes by the user's file alone.
+/// goes by the user's file alone, and for one that asks for the deletion ahead of the file or the keys.
 #[tokio::test]
 async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
     let (handler, store, _dir, project) = capturing().await;
@@ -1235,15 +1236,90 @@ async fn a_status_of_a_deleted_session_does_not_call_capture_on() {
     assert_eq!(ask(status.clone()).await["capture"], "deleted");
     let without_a_look = json!({"method": "session.status", "session_id": "ses"});
     assert_eq!(ask(without_a_look).await.get("capture"), None);
+    use crate::memory_capture::switch::CaptureWord;
     let binding = capture_binding(&project, "pi");
-    let unanswered = Some(crate::memory_capture::switch::CaptureWord::Unanswered);
-    let says = || handler.capture_says(unanswered.clone(), &store, &binding);
-    assert_eq!(says().await, Some("deleted"));
+    let mut other_keys = capture_binding(&project, "pi");
+    other_keys.config.keep_text_from_models();
+    other_keys.config.session_keys.held = true;
+    let says = async |word: CaptureWord, binding: &SessionBinding| {
+        handler.capture_says(Some(word), &store, binding).await
+    };
+    let yes = handler.capture_consent.word();
+    let no = CaptureWord::No { unread: false };
+    assert_eq!(
+        says(CaptureWord::Unanswered, &binding).await,
+        Some("deleted")
+    );
+    assert_eq!(says(CaptureWord::Failed, &binding).await, None);
+    assert_eq!(says(no, &binding).await, Some("off"));
+    assert_eq!(says(yes.clone(), &binding).await, Some("deleted"));
+    assert_eq!(says(yes, &other_keys).await, None);
     forget_the_deletions(&handler);
-    assert_eq!(says().await, Some("unanswered"));
+    assert_eq!(
+        says(CaptureWord::Unanswered, &binding).await,
+        Some("unanswered")
+    );
     assert_eq!(ask(status.clone()).await["capture"], "on");
+    ask(json!({"method": "session.delete", "session_id": "ses"})).await;
     handler.capture_yeses.store(0, SeqCst);
     assert_eq!(ask(status).await["capture"], "off");
+}
+
+/// The store lets a deletion's mark go behind 30 days. A daemon that has run since goes on taking nothing of the session,
+/// with a time or without one, and its status goes on saying so. Once it knows the id no more, both are taken. Fails for a
+/// daemon that keeps a dated message out by the store's mark alone.
+#[tokio::test]
+async fn a_daemon_that_outlasts_the_mark_keeps_the_deleted_session_out() {
+    let (handler, store, _dir, project) = capturing().await;
+    let ask = async |method: &str| {
+        let request = json!({"method": method, "session_id": "ses", "looks": true});
+        let answer = handler.dispatch_value_for_test(test_route(7), request);
+        tool_body(answer.await)
+    };
+    assert_eq!(ask("session.delete").await["ok"], true);
+    let (day, minute) = (86_400_000, 60_000);
+    let later = now_ms() + 31 * day;
+    for at in [later, later + 90 * minute] {
+        store.sweep_memory_captures(at).unwrap();
+    }
+    let marked = store.session_deleted_at("ses", &[capture_key(&project)]);
+    assert_eq!(marked.unwrap(), None);
+    let messages = [said("dated", Some(now_ms() + 1)), said("undated", None)];
+    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 0));
+    assert_eq!(ask("session.status").await["capture"], "deleted");
+    forget_the_deletions(&handler);
+    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 2));
+    assert_eq!(ask("session.status").await["capture"], "on");
+}
+
+/// A deletion took a message in one folder, and a pass of another one holds that message with a new one behind it. The new
+/// one alone is queued, and no later pass asks for either again. The user's word in the first folder opens both for the
+/// next pass of the second. Fails for a pass that ends at the taken message, and for a word that leaves what the passes of
+/// another folder count as taken.
+#[tokio::test]
+async fn a_pass_elsewhere_goes_on_behind_a_taken_message_and_offers_it_again_behind_the_word() {
+    let (handler, store, dir, project) = capturing().await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let pass = async |root: &Path, ids: &[&str]| {
+        let reply = (ids.iter()).map(|id| capture_ingress(id, "assistant", "Use port 4321.", 1));
+        let request = capture_transform_request(&reply.collect::<Vec<_>>());
+        let binding = capture_binding(root, "pi");
+        handler
+            .checkpoint_transform_sources(Arc::clone(&store), &binding, &request, 2)
+            .await
+    };
+    assert_eq!(pass(&project, &["m1"]).await, 1);
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let deleted = handler.dispatch_value_for_test(test_route(7), delete).await;
+    assert_eq!(tool_body(deleted)["ok"], true);
+    assert_eq!(pass(&other, &["m1", "m2"]).await, 2);
+    assert_eq!(queued_messages(&store), ["m2"]);
+    assert_eq!(pass(&other, &["m1", "m2"]).await, 0);
+    let word = answer(&handler, "memory.capture.return", json!({})).await;
+    assert_eq!(word["state"], "returned");
+    assert_eq!(pass(&other, &["m1", "m2"]).await, 2);
+    assert_eq!(queued_messages(&store), ["m2", "m1"]);
 }
 
 /// Empties the daemon's list of deleted sessions, as a restart does and as 4,096 later deletions do for one.
