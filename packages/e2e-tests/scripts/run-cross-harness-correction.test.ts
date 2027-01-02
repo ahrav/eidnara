@@ -49,6 +49,8 @@ interface Fault {
     keepsAt?: number;
     /** What the tool mode answers in place of `answer`. */
     tools?: (answer: Json, call: Call) => Json;
+    /** What the harness prints in place of a line of its stream, of which the model is not told. */
+    stream?: (line: string) => string;
     /** The tool server's first text block is no JSON. */
     torn?: true;
     /** The line that the host's task prints. */
@@ -194,7 +196,10 @@ async function run(fault: Fault = {}) {
             const { content } = (await asked.json()) as { content: Json[] };
             events.push({ message: { role: "assistant", content } });
             const { type, id, name, input } = content[0] as Json;
-            if (type !== "tool_use") return events.map((event) => JSON.stringify(event)).join("\n");
+            if (type !== "tool_use") {
+                const printed = events.map((event) => JSON.stringify(event));
+                return printed.map((line) => fault.stream?.(line) ?? line).join("\n");
+            }
             const tool = String(name).replace("mcp__eidnara__", "");
             if (tool === "ToolSearch")
                 offered.push(...input.query.slice("select:".length).split(","));
@@ -534,6 +539,12 @@ describe("the three runs in a scripted world", () => {
             "the write's answer",
         ],
         [
+            "the harness prints its Find without the reports that the model was given",
+            { stream: (line) => line.replace(/,\\"sources\\":\[.*?\]/, "") },
+            pluginFirst("FAILED at step 3"),
+            "the outcome and the pairs of the harness's Find: read [null",
+        ],
+        [
             "the harness's Find reports another source alone",
             {
                 tools: (answer, { name, by }) =>
@@ -726,12 +737,13 @@ describe("the three runs in a scripted world", () => {
         { sources: [] },
     ])("end at the first Find whose reports are %p, which no later one covers", async (reports) => {
         let finds = 0;
-        const { lines } = await run({
+        const { status, left, lines } = await run({
             tools: (answer, { name }) => {
                 finds += name === "memory_find" ? 1 : 0;
                 return name === "memory_find" && finds === 1 ? { ...answer, ...reports } : answer;
             },
         });
+        expect({ status, left }).toEqual({ status: 1, left: [] });
         expect(verdictsOf(lines)).toEqual(["FAILED at the setup", "passed", "passed"]);
         expect(lines.find((line) => line.startsWith("FAILED"))).toContain(
             "a Find reports no memory",
