@@ -7,7 +7,7 @@ import { createIsolatedEnv, MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { type HarnessHost, RustTestHarness } from "../src/rust-harness";
 import { noteFixtureRoot } from "../src/rust-runner/fixture-root";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { itKeepsEachPersonsWords, type Person } from "../src/two-people";
+import { itKeepsEachPersonsWords, type Person, type PersonSession } from "../src/two-people";
 
 const MODEL_REF = `mock-anthropic/${MOCK_MODEL_ID}`;
 
@@ -29,23 +29,27 @@ describe.skipIf(!rustPrereqs.ok)("two named people of one project in OpenCode", 
             servers.set(person, server);
             return server;
         };
+        const sessionOf = (server: RustTestHarness<HarnessHost>, id: string): PersonSession => ({
+            id,
+            mock: server.mock,
+            prompt: (text) => server.sendPrompt(id, text),
+            // The answer of the command ends its request, as an error whose text it is.
+            async list(page) {
+                const session = server.client.session as unknown as Command;
+                const command = "eidnara-memory-mark";
+                const body = { command, arguments: `list ${page}`, model: MODEL_REF };
+                const { error } = await session.command({ path: { id }, body });
+                return typeof error === "string" ? error : JSON.stringify(error);
+            },
+            async goOnWithoutName() {
+                await server.restart({ eidnaraConfig: userFile("nobody") });
+                return sessionOf(server, id);
+            },
+        });
         return {
             async open(person) {
                 const server = servers.get(person) ?? (await serve(person));
-                const id = await server.createSession();
-                return {
-                    id,
-                    mock: server.mock,
-                    prompt: (text) => server.sendPrompt(id, text),
-                    // The answer of the command ends its request, as an error whose text it is.
-                    async list(page) {
-                        const session = server.client.session as unknown as Command;
-                        const command = "eidnara-memory-mark";
-                        const body = { command, arguments: `list ${page}`, model: MODEL_REF };
-                        const { error } = await session.command({ path: { id }, body });
-                        return typeof error === "string" ? error : JSON.stringify(error);
-                    },
-                };
+                return sessionOf(server, await server.createSession());
             },
             close: () => disposeAll([...servers.values()]),
         };

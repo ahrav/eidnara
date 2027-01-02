@@ -1392,3 +1392,80 @@ async fn the_use_count_of_a_record_is_told_to_its_readers_alone() {
     }
     daemon.shutdown().await;
 }
+
+/// A session that alice's route served goes on, over a restart too, on a route that names nobody or bob, as where her name
+/// left her settings. Her agent's insert is asked for again there and does not say whose it is: nothing is written, and
+/// neither the project nor bob is given what was hers. An insert that says that its row is the project's is taken, and
+/// so is each insert of a session that no other principal's route served. What was applied ahead of her first pass
+/// replays.
+#[tokio::test]
+async fn an_insert_in_a_session_of_another_principal_has_to_say_that_it_is_the_projects() {
+    let mut daemon = KernelDaemon::start().await;
+    let taken = insert(of_the_tool(row("ahead", 1, "ahead of her name")));
+    {
+        let none = Reader::open(&daemon, 21, daemon.project(), "hers", None).await;
+        none.committed("ahead", vec![taken.clone()]).await;
+        let alice = Reader::open(&daemon, 22, daemon.project(), "hers", Some("alice")).await;
+        alice.pass().await;
+        let own = alone(of_the_tool(row("own", 1, "opens in the viewer")));
+        alice.committed("own", vec![insert(own)]).await;
+        let word = insert(of_the_tool(row("word", 1, "her word for the project")));
+        alice.committed("word", vec![word]).await;
+    }
+    for start in ["first", "second"] {
+        for (channel, name) in [(31, None), (32, Some("bob"))] {
+            let reader = Reader::open(&daemon, channel, daemon.project(), "hers", name).await;
+            let case = format!("{start} {name:?}");
+            let tip = daemon.tip();
+            let asked = of_the_tool(row(&format!("again-{case}"), 1, "opens in the viewer"));
+            let beside = json!({"op": "retire_decision", "object_id": "word"});
+            for operations in [
+                vec![insert(asked.clone())],
+                vec![insert(alone(asked.clone()))],
+                vec![beside, insert(asked.clone())],
+            ] {
+                let answer = reader.commit(&case, operations).await;
+                assert_eq!(answer, refused("principal_mismatch"), "{case}");
+            }
+            assert_eq!(daemon.tip(), tip, "{case}");
+            let replayed = reader.commit("ahead", vec![taken.clone()]).await;
+            // A receipt answers on a route of its own principal alone.
+            let expected = match name {
+                None => json!({"kind": "available"}),
+                Some(_) => json!({"kind": "invalid", "reason": "principal_mismatch"}),
+            };
+            assert_eq!(replayed["state"], expected, "{case}");
+            assert_eq!(daemon.tip(), tip, "{case}");
+            // The same key is free: the refusal left no receipt.
+            let mut shared = asked;
+            shared["principal_only"] = json!(false);
+            let id = shared["object_id"].as_str().unwrap().to_owned();
+            reader.committed(&case, vec![insert(shared)]).await;
+            let everybody = Reader::open(&daemon, 40, daemon.project(), "any", None).await;
+            let served = object_ids(&everybody.read(json!({})).await);
+            assert!(served.contains(&id) && !served.contains(&"own".to_owned()));
+            // A session of its own takes what does not say so.
+            let fresh = format!("fresh-{case}");
+            let other = Reader::open(&daemon, 41, daemon.project(), &fresh, name).await;
+            other.pass().await;
+            let plain = insert(of_the_tool(row(&fresh, 1, "of a session of its own")));
+            other.committed(&fresh, vec![plain]).await;
+            for route in [reader.route, everybody.route, other.route] {
+                daemon.handler().route_gone(route).await;
+            }
+        }
+        if start == "first" {
+            daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
+        }
+    }
+    let alice = Reader::open(&daemon, 50, daemon.project(), "hers", Some("alice")).await;
+    let back = alone(of_the_tool(row("back", 1, "her name is back")));
+    alice.committed("back", vec![insert(back)]).await;
+    let mut unstated = row("null", 1, "no boolean");
+    unstated["principal_only"] = Value::Null;
+    let request = commit_request(alice.root, "null", "null", vec![insert(unstated)]);
+    let request = merged(request, json!({"session_id": "hers"}));
+    let answer = daemon.outcome_on(alice.route, request).await;
+    assert!(matches!(answer, PreparedOutcome::Error { code, .. } if code == "invalid_params"));
+    daemon.shutdown().await;
+}

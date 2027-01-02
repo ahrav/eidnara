@@ -6203,7 +6203,7 @@ impl HandlerCore {
             self.session_lineage_on_another_root(session, root)
                 .then_some(false)
         });
-        if let Some(person) = project.principal_term() {
+        if let person @ Some(_) = project.principal_term() {
             // The store's marks refuse by themselves: behind a delete's rows this process holds the person's old mark for a while.
             let stored = refuses_person(&marks, person);
             marks.extend(self.process_marks(session));
@@ -6226,19 +6226,32 @@ impl HandlerCore {
         session: &str,
         person: &str,
     ) -> Result<(), PreparedOutcome> {
-        let (asked, id) = (Arc::clone(store), session.to_string());
-        let marks = kernel_routes::blocking(move || asked.session_lineage(&id, []));
-        let Ok(Ok((_, mut marks))) = marks.await else {
-            return Err(store_unavailable_error());
-        };
-        let stored = refuses_person(&marks, person);
-        marks.extend(self.process_marks(session));
-        if stored || refuses_person(&marks, person) {
-            return Err(cross_root_lineage_error());
+        match self.is_anothers(store, session, Some(person)).await {
+            None => return Err(store_unavailable_error()),
+            Some(true) => return Err(cross_root_lineage_error()),
+            Some(false) => {}
         }
         #[cfg(test)]
         self.at_step(&format!("lineage_asked:{session}"));
         Ok(())
+    }
+
+    /// Whether routes that name other persons than `person` served `session`, and none that names this one. With no
+    /// `person` it says whether a route that names anybody did. `None` where the store's marks cannot be read.
+    pub(crate) async fn is_anothers(
+        &self,
+        store: &Arc<MemoryStore>,
+        session: &str,
+        person: Option<&str>,
+    ) -> Option<bool> {
+        let (asked, id) = (Arc::clone(store), session.to_string());
+        let marks = kernel_routes::blocking(move || asked.session_lineage(&id, []));
+        let Ok(Ok((_, mut marks))) = marks.await else {
+            return None;
+        };
+        let stored = refuses_person(&marks, person);
+        marks.extend(self.process_marks(session));
+        Some(stored || refuses_person(&marks, person))
     }
 
     /// Whether any transform lineage exists for `session_id` under any root: an in-process root,
@@ -19728,9 +19741,9 @@ pub(crate) fn lineage_of(
 }
 
 /// The person's part of the lineage rule, by all marks that the store and this process hold of a session: any stand, on
-/// whatever root, and none is of the person whose term is `person`.
-fn refuses_person(marks: &[PathBuf], person: &str) -> bool {
-    !marks.is_empty() && marks.iter().all(|mark| marked_person(mark) != Some(person))
+/// whatever root, and none is of the person whose term is `person`. Of nobody there is no mark.
+fn refuses_person(marks: &[PathBuf], person: Option<&str>) -> bool {
+    !marks.is_empty() && marks.iter().all(|mark| marked_person(mark) != person)
 }
 
 /// The refusal for a session whose transform lineage is on another root alone, or that another person's route made, on whatever root.

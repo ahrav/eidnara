@@ -59,8 +59,10 @@
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
 //! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
 //! erase, while the newest committed window of the session holds a transient result that no message answers,
-//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
-//! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
+//! `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same
+//! name its commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt
+//! lookup. Behind it, an `insert_decision` without `principal_only: false` in a session that other principals' routes
+//! alone served answers `principal_mismatch`.
 //! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
 //! operator's orders from `cli`: an erase of a record or of the project, and an `archive_project`.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
@@ -373,9 +375,15 @@ struct DecisionRequest {
     sensitivity: Option<Sensitivity>,
     /// Whether the route's principal alone reads the row. It then stands under the principal's scope and applies to
     /// that principal; on a route that names none it is invalid input. A successor names it as its predecessor did,
-    /// since the kernel takes no successor under another scope.
-    #[serde(default)]
-    principal_only: bool,
+    /// since the kernel takes no successor under another scope. An absent member is `false`, but an insert in a
+    /// session of other principals has to state it ([`CommitPlan::goes_by_another`]).
+    #[serde(default, deserialize_with = "stated")]
+    principal_only: Option<bool>,
+}
+
+/// A boolean that is there, so that `null` is refused and an absent one stays `None`.
+fn stated<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
 }
 
 impl DecisionRequest {
@@ -548,6 +556,10 @@ struct CommitPlan {
     source_kind: String,
     classes: (SourceClass, TaintClass),
     project: ProjectBinding,
+    /// Whether the commit holds an insert that does not say that its row is the project's, in a session that other
+    /// principals' routes alone served ([`HandlerCore::is_anothers`]). What one of them had the agent keep can be asked
+    /// for again there, and the route's own reader, a person or the whole project, is not hers.
+    goes_by_another: bool,
     deadline: Duration,
     /// The caller as a dispute row records it: the derived classes and the
     /// reporting session, which names the serving record the row links. Each
@@ -567,6 +579,8 @@ pub(crate) enum CommitFailure {
     /// The store holds a scope under this project's reserved id whose terms
     /// name a different project.
     ScopeReserved,
+    /// An insert in a session of other principals does not say that its row is the project's.
+    PrincipalMismatch,
 }
 
 impl From<CommitFailure> for KernelOutcome {
@@ -586,6 +600,7 @@ impl From<CommitFailure> for KernelOutcome {
             CommitFailure::StorageConstraint => Self::invalid(InvalidReason::AlreadyExists),
             CommitFailure::RevisionNotAdvanced => Self::invalid(InvalidReason::RevisionNotAdvanced),
             CommitFailure::ScopeReserved => Self::invalid(InvalidReason::ScopeReserved),
+            CommitFailure::PrincipalMismatch => Self::invalid(InvalidReason::PrincipalMismatch),
         }
     }
 }
@@ -1321,7 +1336,7 @@ fn apply(
                 let (scope_id, attribution) = decision_scope(
                     envelope,
                     &plan.project,
-                    spec.principal_only,
+                    spec.principal_only.unwrap_or(false),
                     &mut scopes_ready,
                     &mut domains_ready,
                     refused,
@@ -1346,7 +1361,7 @@ fn apply(
                 let (scope_id, attribution) = decision_scope(
                     envelope,
                     &plan.project,
-                    spec.principal_only,
+                    spec.principal_only.unwrap_or(false),
                     &mut scopes_ready,
                     &mut domains_ready,
                     refused,
@@ -1396,7 +1411,7 @@ fn apply(
                                 // as a successor's names its own.
                                 let hers = plan.project.principal().is_some()
                                     && state.scope_id == Some(plan.project.reader_id());
-                                if spec.principal_only != hers {
+                                if spec.principal_only.unwrap_or(false) != hers {
                                     return Err(KernelError::InvalidInput);
                                 }
                                 (true, state.object.source_revision)
@@ -1528,6 +1543,10 @@ fn run(
         true,
         |envelope| {
             entered = true;
+            if plan.goes_by_another {
+                refused = Some(CommitFailure::PrincipalMismatch);
+                return Err(KernelError::Conflict);
+            }
             if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
                 let error = KernelError::AdmissionPolicy;
                 super::archive::refuse_write(envelope, plan.project.digest(), error)?;
@@ -1749,6 +1768,23 @@ impl HandlerCore {
                 "{OPERATION} intent.operation_key must not be blank"
             ));
         };
+        // Asked ahead of the commit and judged inside it, where a stored receipt answers first.
+        let goes_by_session = |operation: &Operation| match operation {
+            Operation::InsertDecision { spec } => spec.principal_only != Some(false),
+            _ => false,
+        };
+        let mut goes_by_another = false;
+        if !parsed.preview && parsed.operations.iter().any(goes_by_session) {
+            let person = scope.project.principal_term();
+            let asked = match self.store() {
+                Some(store) => self.is_anothers(&store, &session_id, person).await,
+                None => None,
+            };
+            let Some(is_anothers) = asked else {
+                return state_only(KernelError::Io.into());
+            };
+            goes_by_another = is_anothers;
+        }
         let deadline = parsed
             .deadline_ms
             .map_or(DEFAULT_DEADLINE, Duration::from_millis)
@@ -1768,6 +1804,7 @@ impl HandlerCore {
                 session_id,
             },
             project: scope.project,
+            goes_by_another,
             deadline,
         };
         let store = scope.store;

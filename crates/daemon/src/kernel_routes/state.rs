@@ -119,6 +119,9 @@ pub enum InvalidReason {
     /// The write stands in the model's answer to a result that the user lists as transient, and it would keep what the
     /// user keeps out (`crate::transient`).
     UnsupportedRetention,
+    /// The route's session was served on routes of other principals alone, and an `insert_decision` does not say that its
+    /// row is the project's (`docs/host-wire-protocol.md` Section 7.2).
+    PrincipalMismatch,
     /// A kernel outcome no `kernel.*` route can produce reached the mapping.
     Internal,
 }
@@ -198,6 +201,7 @@ pub(crate) const ALL_INVALID: &[InvalidReason] = &[
     InvalidReason::IngestionFailClosed,
     InvalidReason::ArtifactUnusable,
     InvalidReason::UnsupportedRetention,
+    InvalidReason::PrincipalMismatch,
     InvalidReason::Internal,
 ];
 
@@ -243,12 +247,13 @@ const _: () = {
             InvalidReason::IngestionFailClosed => 15,
             InvalidReason::ArtifactUnusable => 16,
             InvalidReason::UnsupportedRetention => 17,
-            InvalidReason::Internal => 18,
+            InvalidReason::PrincipalMismatch => 18,
+            InvalidReason::Internal => 19,
         }
     }
     assert!(ALL_UNAVAILABLE.len() == 7);
     assert!(ALL_CONFLICT.len() == 3);
-    assert!(ALL_INVALID.len() == 19);
+    assert!(ALL_INVALID.len() == 20);
     let mut index = 0;
     while index < ALL_UNAVAILABLE.len() {
         assert!(position_of_unavailable(ALL_UNAVAILABLE[index]) == index);

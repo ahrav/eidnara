@@ -1188,11 +1188,23 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isOwn) spec.principal_only = true;
         // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.
         const expectedPerson = args.forProject === true ? undefined : { name: owner };
-        const result = await client.commit({
-            ...createMutation,
-            operations: [{ op: "insert_decision", spec }],
-            ...(expectedPerson && { expectedPerson }),
-        });
+        const commit = () =>
+            client.commit({
+                ...createMutation,
+                operations: [{ op: "insert_decision", spec }],
+                ...(expectedPerson && { expectedPerson }),
+            });
+        let result = await commit();
+        // In a session that went by another name the daemon takes no create that does not state whom it is for. The word for the project is stated there alone, since it changes the digest of a create that was delivered without it; one that was delivered with it answers as a used key.
+        if (
+            args.forProject === true &&
+            ["invalid:principal_mismatch", "invalid:operation_key_reused"].includes(
+                stateKey(result.state),
+            )
+        ) {
+            spec.principal_only = false;
+            result = await commit();
+        }
         const isDiverged = stateKey(result.state) === "unavailable:snapshot_diverged";
         if (isDiverged && expectedPerson && client.person()?.name !== owner) return MOVED_ROUTE;
         const written = writtenMemory(client, spec);

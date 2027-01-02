@@ -3324,6 +3324,31 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         expect(stored?.payload.rationale).toBe("second run");
     });
 
+    // Rejects a create that is stored for the project, or for the person whom the route names now, in a session that went by another name: what was hers alone is theirs then. Rejects too a word for the project that is not passed on there, one that is sent where the daemon did not ask for it, and one that the tool gives by itself.
+    test.each([
+        ["nobody", null, "none"],
+        ["another person", { ...ALICE, name: "bob" }, true],
+    ] as const)("a create in a session that went by another name, on a route that names %s, writes nothing unless the call says that it is for the project", async (_, person, member) => {
+        const { client, kernel, answer, members } = route({ person });
+        kernel.servedAnother = true;
+        const live = kernel.liveRows().length;
+        for (const forProject of [undefined, false]) {
+            const said = await run(client, "create", { ...NOTE, forProject }, "call-1");
+            expect(said).toBe(
+                "Error: This session went by another name than it goes by now, so the call does not say whom the new memory is for, and nothing was written. Ask the user. Once the earlier name is back in their own file, and Pi is reloaded or OpenCode's server restarted, the same call keeps the memory for that person alone. With forProject: true it is kept for everybody in the project. In a new session it is kept as that session's name says.",
+            );
+        }
+        expect(members()).toEqual([member, member]);
+        expect(kernel.liveRows()).toHaveLength(live);
+        const shared = await answer("create", { ...NOTE, forProject: true }, "call-2");
+        expect(shared.outcome).toBe("applied");
+        expect(members().slice(2)).toEqual(["none", false]);
+        // The same call delivered again is this call's own memory.
+        const again = await answer("create", { ...NOTE, forProject: true }, "call-2");
+        expect(again).toMatchObject({ outcome: "already applied", objectId: shared.objectId });
+        expect(kernel.liveRows()).toHaveLength(live + 1);
+    });
+
     test("a create of her own that was not compared says so behind the words on its reader", async () => {
         const { answer, kernel } = route({});
         kernel.readTruncated = true;

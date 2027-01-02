@@ -59,6 +59,8 @@ export type Person = keyof typeof PEOPLE;
 export interface PersonSession extends RoadSession {
     /** What `/eidnara-memory-mark list <page>` shows in the session. */
     list(page: number): Promise<string>;
+    /** Goes on with the session behind a new start of the harness, whose user file names nobody by then. */
+    goOnWithoutName(): Promise<PersonSession>;
 }
 
 /** What the homes of a run are made on. */
@@ -161,13 +163,26 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
     const hers = await givenTo(later);
     await later.type(LAST);
     const nobody = await begin("nobody");
+    const unnamed = await givenTo(nobody);
+    const toldNobody = JSON.stringify(nobody.session.mock.requests().slice(nobody.before));
+    // Her name leaves her file, her session goes on, and the agent asks for her note again, without and with the word.
+    const without = await later.session.goOnWithoutName();
+    const askedAgain: { answer: string; isEverybodys: boolean }[] = [];
+    for (const more of [{}, { forProject: true }]) {
+        const input = { action: "create", category: "PROJECT_RULES", content: HELD.noted, ...more };
+        const answer = await model.call(without, "eidnara_memory", input);
+        const rows = await storedRows(host, nobody.identity);
+        const isEverybodys = rows.some(({ summary }) => summary === HELD.noted);
+        askedAgain.push({ answer, isEverybodys });
+    }
     return {
         first: { ...hers, offered: model.offered.get(LAST) },
         second: { ...his, offered: model.offered.get(said(HELD.second)) },
         new: { ...fresh, offered: model.offered.get(ASKED) },
-        unnamed: await givenTo(nobody),
+        unnamed,
         told: JSON.stringify(sent.map(({ body }) => body)),
-        toldNobody: JSON.stringify(nobody.session.mock.requests().slice(nobody.before)),
+        toldNobody,
+        askedAgain,
     };
 }
 
@@ -253,6 +268,15 @@ export function itKeepsEachPersonsWords(
         // Ahead of the new person's first message nothing is written for her.
         expect(run.new.offered).toEqual(expect.arrayContaining([HELD.nameless, HELD.fact]));
         expect(run.new.offered?.filter((text) => others.includes(text))).toEqual([]);
+    });
+
+    // Rejects a daemon that takes the note in her session as the project's once her name is gone, and a harness that drops the word.
+    it("keeps the first person's note hers where her name leaves her file and her session asks for it again", () => {
+        const [asked, withWord] = run.askedAgain;
+        expect(asked?.answer).toContain("This session went by another name than it goes by now");
+        expect(asked?.isEverybodys).toBe(false);
+        expect(withWord?.answer).toContain('"outcome":"applied"');
+        expect(withWord?.isEverybodys).toBe(true);
     });
 
     // Every request whole. A search repeats the token that it is asked for, so the sentences are looked for.

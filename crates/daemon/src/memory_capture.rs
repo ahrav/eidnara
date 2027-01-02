@@ -2961,7 +2961,7 @@ impl HandlerCore {
                     marks.extend(held_marks);
                     let person = reader.principal_term();
                     proven.unwrap_or(!is_elsewhere)
-                        && !person.is_some_and(|term| crate::refuses_person(&marks, term))
+                        && !person.is_some_and(|term| crate::refuses_person(&marks, Some(term)))
                 })
             };
             let is_anothers = tools.is_empty() && !is_served && !is_own();

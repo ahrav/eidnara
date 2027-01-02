@@ -445,6 +445,8 @@ export class FakeKernel {
     filteredReadRowCap: number | null = null;
     /** Runs after the client's read and before the commit's token check, standing in for a concurrent writer. */
     beforeCommit: (() => void) | null = null;
+    /** Whether routes of other names alone served the session: the daemon then takes no insert that does not say `principal_only: false`. */
+    servedAnother = false;
     /** The `scope_id` that a read serves for an object in place of its project's. */
     readonly scopeIds = new Map<string, string | null>();
 
@@ -866,6 +868,9 @@ export class FakeKernel {
         for (const operation of operations) {
             if (operation.op === "insert_decision") {
                 const spec = operation.spec as Record<string, unknown>;
+                if (this.servedAnother && spec.principal_only !== false) {
+                    return invalid("principal_mismatch");
+                }
                 // The registry's primary key refuses any held id, live or retired, this project's or another's.
                 if (view(spec.object_id as string)) return invalid("already_exists");
                 if (decisionIdHeld(spec)) return invalid("already_exists");

@@ -127,6 +127,10 @@
   },
   {
     "kind": "invalid",
+    "reason": "principal_mismatch"
+  },
+  {
+    "kind": "invalid",
     "reason": "internal"
   }
 ]

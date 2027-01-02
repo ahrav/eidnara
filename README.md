@@ -2439,7 +2439,10 @@ the name that you set reads as the misread name itself. What was captured before
 project. A message that still waits when you set, change or take out the name is read only by a session under the name,
 or none, that it was typed under: look at the count in `/eidnara-status` first. What the agent creates with
 `eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the project; one
-that it revises or merges stays with whom it was kept for; the tool's answer says which. A project's
+that it revises or merges stays with whom it was kept for; the tool's answer says which. In a session that Eidnara served under your
+name, it stores no new memory once you take the name out or set another, until the session goes by your name again,
+unless its call says that the memory is for the project: the answer says so, and a new session stores under the name, or
+none, that is set then. A project's
 `.eidnara/eidnara.jsonc` cannot set it. Where no name is in force and that file, or a file of yours that is not read
 and is no symbolic link, writes one, or where your name is a token that Eidnara does not know, such as `${NAME}`, Pi
 says so at a session's start, and the plugin's log and `eidnara doctor` hold the warning; while your own file cannot be

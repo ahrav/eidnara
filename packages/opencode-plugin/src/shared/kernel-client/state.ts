@@ -45,6 +45,7 @@ export const INVALID_REASONS = [
     "ingestion_fail_closed",
     "artifact_unusable",
     "unsupported_retention",
+    "principal_mismatch",
     "internal",
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
@@ -241,6 +242,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "invalid:unsupported_retention": {
         tool: "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+    },
+    "invalid:principal_mismatch": {
+        tool: "This session went by another name than it goes by now, so the call does not say whom the new memory is for, and nothing was written. Ask the user. Once the earlier name is back in their own file, and Pi is reloaded or OpenCode's server restarted, the same call keeps the memory for that person alone. With forProject: true it is kept for everybody in the project. In a new session it is kept as that session's name says.",
     },
     "invalid:internal": {
         tool: "Memory hit an internal error; see the plugin log.",
