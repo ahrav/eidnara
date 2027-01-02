@@ -78,12 +78,16 @@ pub const UNSTAGED_PAYLOAD_MANIFEST_DIGEST: &str =
 pub struct HostLimits {
     /// The host closes excess unauthenticated sockets without reading client bytes.
     pub max_handshakes: usize,
-    /// Connections of all clients together, beside those of `own_connections`. The two cannot exceed
-    /// [`crate::ring_transport::affordable_connections`], and the default is what that leaves.
+    /// Connections of all clients together, beside those of `own_connections` and `command_connections`. The three cannot
+    /// exceed [`crate::ring_transport::affordable_connections`], and the default is what that leaves.
     pub max_connections: usize,
     /// Connections that clients in the process of the host have for themselves ([`crate::Client::connect_own`]). No other
     /// client gets one, and with one or more of them such a client takes none of `max_connections`.
     pub own_connections: usize,
+    /// Connections that an operator's commands on one workspace have for themselves
+    /// ([`crate::Client::connect_command`]). No other client gets one, and with one or more of them such a command takes
+    /// none of `max_connections`. The default is two, so that one command that takes long holds up no other workspace's.
+    pub command_connections: usize,
     /// `max_routes` limits live routes across all connections and cannot exceed the `u16` channel namespace.
     /// namespace).
     pub max_routes: usize,
@@ -107,11 +111,13 @@ impl Default for HostLimits {
     fn default() -> Self {
         let connections =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
-        let own_connections = 1;
+        let (own_connections, command_connections) = (1, 2);
+        let kept = own_connections + command_connections;
         Self {
             max_handshakes: 32,
-            max_connections: connections.saturating_sub(own_connections).max(1),
+            max_connections: connections.saturating_sub(kept).max(1),
             own_connections,
+            command_connections,
             max_routes: 1024,
             max_pending_requests: 1024,
             max_handler_tasks: 256,
@@ -128,22 +134,17 @@ impl Default for HostLimits {
 }
 
 impl HostLimits {
-    /// The connections that can stand at once, those of the host's own process among them.
+    /// The connections that can stand at once, those of the host's own process and of an operator's commands among them.
     pub fn all_connections(&self) -> usize {
-        self.max_connections.saturating_add(self.own_connections)
+        self.max_connections
+            .saturating_add(self.own_connections)
+            .saturating_add(self.command_connections)
     }
 
     /// The connections of one holder at most ([`crate::ConnectionPlace`]): half of those of all clients, so that the other
     /// half is left to the others.
     pub fn connections_of_one_holder(&self) -> usize {
         self.max_connections.div_ceil(2)
-    }
-
-    /// The others that a frame's wait for a shared budget counts ([`HostTiming::budget_wait`]): each other connection that
-    /// can stand, and no more than one holder has. Each of them stalls it for the stall bound alone, so the time that is
-    /// counted on top covers nearly as many again.
-    pub(crate) fn stalled_others(&self) -> usize {
-        (self.all_connections() - 1).min(self.connections_of_one_holder())
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
@@ -181,7 +182,9 @@ impl HostLimits {
             return Err(ConfigError::LimitTooLarge {
                 name: "max_connections",
                 configured: self.max_connections,
-                maximum: affordable.saturating_sub(self.own_connections),
+                maximum: affordable
+                    .saturating_sub(self.own_connections)
+                    .saturating_sub(self.command_connections),
             });
         }
         if self.max_resident_bytes < MIN_RESIDENT_BYTES {
@@ -301,11 +304,17 @@ pub struct HostTiming {
 
 impl HostTiming {
     /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
-    /// share before its own connection is retired (protocol §7.6). Each of the `others` can hold
-    /// those bytes for the stall bound, one behind the other, and is then retired; where the frame
-    /// deadline is the shorter of the two, it ends a holder first. What the stall bound does not
+    /// share before its own connection is retired (protocol §7.6). Each other connection, but those kept
+    /// for an operator's commands, which lengthen the wait for nobody, counts as one that can hold
+    /// those bytes for the stall bound, one behind the other, and is then retired, up to as many as
+    /// one holder has; where the frame deadline is the shorter of the two, it ends a holder first. What the stall bound does not
     /// end, such as a handler that has not sent yet, has the frame deadline on top.
-    pub fn budget_wait(&self, others: usize) -> Duration {
+    pub fn budget_wait(&self, limits: &HostLimits) -> Duration {
+        let others = limits
+            .max_connections
+            .saturating_add(limits.own_connections)
+            .saturating_sub(1)
+            .min(limits.connections_of_one_holder());
         let others = u32::try_from(others).unwrap_or(u32::MAX);
         self.stall_bound
             .min(self.frame_deadline)
@@ -868,22 +877,23 @@ mod tests {
     }
 
     /// The wire document states what a frame waits for the bytes of a shared budget at most with the
-    /// defaults (Section 7.6): the stall bound once for each other connection, and the frame deadline. A
+    /// defaults (Section 7.6): the stall bound once for each other connection of a client and of the host itself, up to
+    /// those that one holder has, and the frame deadline. Those of an operator's commands do not count. A
     /// frame deadline below the stall bound ends a holder first, so it counts in its place.
     #[test]
     fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
         let mut timing = HostTiming::default();
-        let others = HostLimits::default().stalled_others();
-        let wait = timing.budget_wait(others);
+        let limits = HostLimits::default();
+        let wait = timing.budget_wait(&limits);
         assert_eq!(wait, Duration::from_secs(62));
         assert!(
             include_str!("../../../docs/host-wire-protocol.md").contains(&format!(
-                "{others} others, {} s with the defaults",
+                "With 16 others, {} s with the defaults",
                 wait.as_secs()
             ))
         );
         timing.frame_deadline = Duration::from_millis(100);
-        assert_eq!(timing.budget_wait(others), Duration::from_millis(1_700));
+        assert_eq!(timing.budget_wait(&limits), Duration::from_millis(1_700));
     }
 
     /// A host that waited for a place until its setup deadline would close the socket and say nothing.

@@ -455,6 +455,51 @@ async fn malformed_and_wrong_proof_handshakes_close_without_envelope_traffic() {
     host.shutdown_gracefully().await;
 }
 
+/// V58: a hello with `command` takes the place that the host keeps for an operator's commands, where the one of the
+/// clients is taken. Without it, with `false` and with a member or a role of another name a hello is a client's, and one
+/// with another value is no hello.
+#[tokio::test]
+async fn v58_a_hello_takes_a_place_of_the_commands_by_its_one_member_alone() {
+    use host_runtime::setup_socket::{SetupError, activate_client};
+    let host = TestHost::start_with(|config| {
+        config.limits.max_connections = 1;
+        config.limits.command_connections = 1;
+        config.timing.place_wait = Duration::from_millis(50);
+    })
+    .await;
+    let client = host_runtime::Client::connect(host.publication_path()).await;
+    let client = client.expect("the clients' one place");
+    let setup = async |said: &str| {
+        let said = serde_json::from_str(said).expect("the members of a hello");
+        let signed_in = RawClient::connect_setup_only_saying(&host.info, said).await;
+        let mut stream = signed_in?.into_stream();
+        let deadline = tokio::time::Instant::now() + BUDGET;
+        Ok::<_, String>(activate_client(&mut stream, deadline).await)
+    };
+    for said in [
+        r#"{"role":"client"}"#,
+        r#"{"role":"client","command":false}"#,
+        r#"{"role":"command"}"#,
+        r#"{"role":"client","commands":true}"#,
+    ] {
+        let answer = setup(said).await.expect("the proof exchange");
+        assert!(matches!(answer, Err(SetupError::Full)), "{said}");
+    }
+    for said in [
+        r#"{"role":"client","command":"true"}"#,
+        r#"{"role":"client","command":1}"#,
+    ] {
+        assert!(setup(said).await.is_err(), "{said} gets no server proof");
+    }
+    let answer = setup(r#"{"role":"client","command":true}"#).await;
+    assert!(
+        answer.expect("the proof exchange").is_ok(),
+        "the kept place"
+    );
+    client.close().await.expect("the client closes");
+    host.shutdown_gracefully().await;
+}
+
 /// Each structurally illegal frame retires its generation without an `Error` frame or resynchronization (protocol §6.3, AE2, V13-V15, V17, V42).
 #[tokio::test]
 async fn structural_corruption_is_rejected_before_dispatch() {
@@ -932,6 +977,67 @@ fn stored(at: usize, path_bytes: usize) -> StoredProject {
         memories: 1,
         ..StoredProject::default()
     }
+}
+
+/// V59: a connection of an operator's command opens the routes that the first component names, and no other component's.
+/// Of the channel-0 operations it has `host.status` and `host.shutdown` beside them. Each refusal is one terminal behind which the connection
+/// serves on, and no component is asked. A client's connection has every operation.
+#[tokio::test]
+async fn v59_a_command_opens_its_own_route_and_has_no_other_operation_but_the_status_and_the_stop()
+{
+    let (host, stubs) = projects_host(StubProjects::Unavailable, None).await;
+    let said = serde_json::json!({"role": "client", "command": true});
+    let mut command = RawClient::connect_saying(&host.info, said)
+        .await
+        .expect("a command");
+    for op in ["catalog.list", "host.projects"] {
+        let corr = command.control(&serde_json::json!({"op": op})).await;
+        let frame = command.frame_within(BUDGET).await.expect("a terminal");
+        assert_eq!(
+            (frame.ty, frame.corr),
+            (TY_ERROR, corr.expect("send")),
+            "{op}"
+        );
+        assert_eq!(frame.error_code(), "unsupported_operation", "{op}");
+    }
+    for (kind, module, harness) in [
+        ("tool_provider", "context", "opencode"),
+        ("tool_provider", "context", "pi"),
+        ("management_surface", "model_execution", "cli"),
+    ] {
+        let opened = command
+            .route_open_target(kind, module, "/workspace", harness, "s-1")
+            .await;
+        let refused = opened.expect_err("no route of a command");
+        assert!(
+            refused.contains("unsupported_operation"),
+            "{module} {harness}: {refused}"
+        );
+    }
+    assert_eq!(stubs.each_ref().map(StubComponent::bind_count), [0, 0, 0]);
+    assert_eq!(stubs[0].project_read_count(), 0);
+    let corr = command
+        .control(&serde_json::json!({"op": "host.status"}))
+        .await;
+    let frame = command.frame_within(BUDGET).await.expect("status");
+    assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr.expect("send")));
+    let opened = command
+        .route_open("context", "/workspace", "cli", "s-1")
+        .await;
+    opened.expect("the route of a command");
+    assert_eq!(stubs[0].bind_count(), 1);
+
+    let mut client = host.client().await;
+    let opened = client
+        .route_open("context", "/workspace", "opencode", "s-1")
+        .await;
+    opened.expect("a session's route on a client's connection");
+    projects_answer(&mut client).await;
+    let stop = serde_json::json!({"op": "host.shutdown"});
+    let corr = command.control(&stop).await;
+    let frame = command.frame_within(BUDGET).await.expect("the stop");
+    assert_eq!((frame.ty, frame.corr), (TY_RESPONSE, corr.expect("send")));
+    host.shutdown().await.expect("the host stops");
 }
 
 /// V57: the first projects that fit 65,536 bytes, in the order of their digests, with the count of the others.

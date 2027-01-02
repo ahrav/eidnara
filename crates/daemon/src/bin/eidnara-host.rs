@@ -1143,6 +1143,19 @@ fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     }
 }
 
+/// The gateway library's configuration of an operator's command on one workspace, for the daemon at `connection_file`.
+/// Where the command waits for its turn among others, it says so once to a person at a terminal. Into a file or a pipe it
+/// writes no such line, since a program that reads it there finds the outcome in the first one.
+fn command_config(connection_file: PathBuf) -> portable_gateway::GatewayConfig {
+    portable_gateway::GatewayConfig::new(connection_file).with_told_of_a_wait(|| {
+        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            errln!(
+                "eidnara-host: the daemon has no free place for this command now; waiting for one, for up to a minute"
+            );
+        }
+    })
+}
+
 /// Prints `line` whole on standard output, as one line of JSON with the members in the order that its type gives them.
 fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
     let line = serde_json::to_string(line)?;
@@ -1175,7 +1188,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1222,7 +1235,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1265,7 +1278,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1290,7 +1303,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1314,7 +1327,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = command_config(connection_file);
         let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
@@ -1361,7 +1374,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
             return 1;
         }
     };
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let config = command_config(connection_file);
     let written = runtime.block_on(statement.seed(&config, &managed));
     runtime.shutdown_background();
     let written = match written {
@@ -1913,17 +1926,37 @@ enum Unconnected {
     Failed,
 }
 
+/// Whose place at the daemon a lifecycle command takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// A client's, as `start` does, since it tells a terminal whether there is one for it.
+    Client,
+    /// One that the daemon keeps for an operator's commands, as `stop` and `restart` do, so that no row of clients keeps
+    /// them out. Where such commands hold each of those it is a client's.
+    Command,
+}
+
 /// `connect_by` authenticates the daemon named by the publication at `path` before `deadline`. When `daemon` is `Some(id)`, the published daemon ID must match `id` before dialing.
 async fn connect_by(
     path: &Path,
     deadline: Instant,
     daemon: Option<u128>,
+    place: Place,
 ) -> Result<Client, Unconnected> {
     let deadline = tokio::time::Instant::from_std(deadline);
     let named = |info: &ConnectionInfo| {
         daemon.is_none_or(|daemon| u128::from_be_bytes(info.daemon_id) == daemon)
     };
-    match tokio::time::timeout_at(deadline, Client::connect_accepting(path, named)).await {
+    let connected = async {
+        if place == Place::Command {
+            match Client::connect_command(path, named, Duration::ZERO).await {
+                Err(error) if error.is_daemon_full() => {}
+                connected => return connected,
+            }
+        }
+        Client::connect_accepting(path, named).await
+    };
+    match tokio::time::timeout_at(deadline, connected).await {
         Ok(Ok(client)) => Ok(client),
         Ok(Err(error)) if error.code() == "handshake_timeout" => Err(Unconnected::Unanswered),
         Ok(Err(error)) if error.is_daemon_full() => Err(Unconnected::Full),
@@ -1983,6 +2016,7 @@ impl Runtime {
         publication: &Path,
         deadline: Instant,
         daemon: Option<u128>,
+        place: Place,
     ) -> Result<(String, u128), Unconnected> {
         if deadline <= Instant::now() {
             return Err(Unconnected::Failed);
@@ -1990,7 +2024,7 @@ impl Runtime {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             // `client.close()` uses `CLOSE_GRACE`, runs after the answer is saved and cannot change it.
-            let client = connect_by(&path, deadline, daemon).await?;
+            let client = connect_by(&path, deadline, daemon, place).await?;
             let answered = (
                 client.daemon_ver().to_owned(),
                 u128::from_be_bytes(client.daemon_id()),
@@ -2015,7 +2049,7 @@ impl Runtime {
         self.inner.block_on(async move {
             // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
-            let client = connect_by(&path, deadline, None)
+            let client = connect_by(&path, deadline, None, Place::Command)
                 .await
                 .map_err(|why| match why {
                     Unconnected::Unanswered => SHUTDOWN_UNANSWERED,
@@ -2491,7 +2525,7 @@ fn start_phase(
             .filter(|observed| observed.state == LifecycleState::Running)
             .and_then(|observed| recorded_daemon(&observed));
         let proven = dialed.and_then(|daemon| {
-            match runtime.authenticate(&publication, deadline, Some(daemon)) {
+            match runtime.authenticate(&publication, deadline, Some(daemon), Place::Client) {
                 Ok((daemon_ver, _)) => Some((daemon, Some(daemon_ver))),
                 Err(Unconnected::Full) => Some((daemon, None)),
                 Err(_) => None,
@@ -3448,7 +3482,7 @@ fn cmd_start(
             #[cfg(feature = "test-support")]
             test_gate("EIDNARA_START_JOIN_GATE");
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let answer = runtime.authenticate(&publication, auth_deadline, None);
+            let answer = runtime.authenticate(&publication, auth_deadline, None, Place::Client);
             let (daemon_ver, daemon_id) = match answer {
                 Ok(answered) => answered,
                 Err(why) => {
@@ -3801,7 +3835,7 @@ fn cmd_restart(
             }
         };
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-        match runtime.authenticate(&publication, auth_deadline, None) {
+        match runtime.authenticate(&publication, auth_deadline, None, Place::Command) {
             Ok(_) => match serve::credential_identity_key(&publication) {
                 Ok(read) => Some(read),
                 Err(_) => {
@@ -5896,7 +5930,7 @@ mod tests {
 
         let asked = Instant::now();
         assert_eq!(
-            runtime.authenticate(&publication, asked + own, None),
+            runtime.authenticate(&publication, asked + own, None, Place::Client),
             Err(Unconnected::Unanswered)
         );
         assert_eq!(
@@ -5910,7 +5944,7 @@ mod tests {
         );
 
         assert_eq!(
-            runtime.authenticate(&publication, Instant::now(), None),
+            runtime.authenticate(&publication, Instant::now(), None, Place::Client),
             Err(Unconnected::Failed)
         );
         assert_eq!(
@@ -5921,7 +5955,7 @@ mod tests {
         std::fs::remove_file(&socket).expect("the setup socket is removed");
         let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
         assert_eq!(
-            runtime.authenticate(&publication, ample(), None),
+            runtime.authenticate(&publication, ample(), None, Place::Client),
             Err(Unconnected::Failed)
         );
         assert_eq!(

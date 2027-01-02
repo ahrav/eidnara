@@ -746,9 +746,8 @@ fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
     );
 }
 
-/// The portable contract's section on the default branch's build names the number of this daemon's connections, and one
-/// less for a host's gateways, since a stop by command connects too. A changed bound fails here, beside the two
-/// sentences to change.
+/// The portable contract's section on the default branch's build names the numbers of this daemon's connections, in all
+/// and for one workspace, and has a host bind as many gateways. A changed bound fails here, beside the sentences to change.
 #[test]
 fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
     let document = include_str!("../../../docs/portable-contract.md");
@@ -763,7 +762,7 @@ fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
     for stated in [
         "Thirty-two connections for the daemon's clients",
         "at most sixteen of them for one workspace",
-        "binds at most thirty-one gateways at a time",
+        "binds at most thirty-two gateways at a time",
     ] {
         assert!(later.contains(stated), "{stated}");
     }

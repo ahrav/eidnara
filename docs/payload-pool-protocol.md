@@ -276,10 +276,12 @@ process lifetime. Storage whose release is unproved is never refunded.
 
 One connection commits 191,668,296 bytes: two mappings of 95,825,920 bytes and
 two ledgers of 8,228 bytes (187 blocks at 44 bytes). The host uses a fixed
-ceiling of 6 GiB (`MAX_RING_COMMITTED_BYTES` in
-`crates/host-runtime/src/ring_transport.rs`), which affords 33. One of them is
-for clients in the host's own process (`own_connections`), so the default and
-maximum `max_connections` is 32. All 33 commit 6,325,053,768 bytes.
+ceiling of 6,400 MiB (`MAX_RING_COMMITTED_BYTES` in
+`crates/host-runtime/src/ring_transport.rs`), which affords 35. One place is for
+clients in its own process (`own_connections`), two are reserved for the listed
+workspace commands of an operator and for seeding (`command_connections`, Section
+7.7 of `docs/host-wire-protocol.md`), and the default and maximum `max_connections` is 32.
+All 35 commit 6,708,390,360 bytes.
 
 Blocks are backed on first touch. Pages are never returned to the kernel, so
 resident bytes grow toward the connection's charge over its lifetime. The free
@@ -290,8 +292,10 @@ how many blocks of a class were in use at once, in each direction, as well as on
 the size of their bodies. The ceiling is the most that could become resident,
 not what is. Quarantined charges count against the same ceiling. Sixteen
 quarantined connections leave no room for another client until one of their
-charges refunds or the process restarts. The room of the host's own process is
-counted apart, so none of them takes it.
+charges refunds or the process restarts. The room of the host's own process and
+that of an operator's commands are each counted apart, so none of them takes
+either, and two quarantined ones of such commands leave no room for a third
+command.
 
 ## 10. Source-access contract
 

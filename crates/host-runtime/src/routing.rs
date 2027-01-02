@@ -487,6 +487,7 @@ mod tests {
             )),
             next_ping_corr: AtomicU64::new(1),
             place: Default::default(),
+            is_command: false,
         })
     }
 

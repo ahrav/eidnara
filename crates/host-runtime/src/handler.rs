@@ -576,6 +576,12 @@ impl CancelSignal {
 }
 
 impl RequestCtx {
+    /// Whether the connection's hello said that an operator's command on one workspace connects. The handler serves such a
+    /// request only where the command has a use for it.
+    pub fn is_command(&self) -> bool {
+        self.stream.generation.is_command
+    }
+
     /// The future resolves when the host requests cancellation.
     /// The request may still complete because the host's first-terminal-wins arbiter selects the outcome.
     pub fn cancelled(&self) -> impl Future<Output = ()> + Send + '_ {
@@ -854,6 +860,13 @@ pub trait HostHandler: Send + Sync + 'static {
         None
     }
 
+    /// Whether a connection whose hello says that an operator's command on one workspace connects may open a route at
+    /// `target` as `identity`. The host asks this ahead of the bind, and refuses such a connection each other request of
+    /// its own but `host.status` and `host.shutdown`. The default opens none.
+    fn opens_for_command(&self, _target: &RouteTarget, _identity: &RouteIdentity) -> bool {
+        false
+    }
+
     fn bind(
         &self,
         route: RouteHandle,
@@ -914,6 +927,7 @@ pub(crate) mod tests {
             )),
             next_ping_corr: 1.into(),
             place: Default::default(),
+            is_command: false,
         });
         let route = RouteHandle {
             channel: 1,

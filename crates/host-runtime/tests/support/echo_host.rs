@@ -11,6 +11,14 @@ pub struct EchoHandler;
 pub const ECHO_MODULE_ID: &str = "perf-echo";
 
 impl host_runtime::HostHandler for EchoHandler {
+    fn opens_for_command(
+        &self,
+        _target: &host_runtime::RouteTarget,
+        _identity: &host_runtime::RouteIdentity,
+    ) -> bool {
+        true
+    }
+
     fn manifests(&self) -> Vec<host_runtime::ManifestSnapshot> {
         vec![host_runtime::ManifestSnapshot {
             module_id: ECHO_MODULE_ID.to_owned(),

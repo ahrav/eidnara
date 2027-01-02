@@ -77,8 +77,8 @@ fn ended(word: &str, taken: bool) -> String {
 impl WorkspaceExport {
     /// Reads the workspace's memory over a route of its own, makes the file, readable by its owner alone, and hands `tell`
     /// the operator's JSON line behind it. The error is the operator's line for every other end, `tell`'s failure among
-    /// them, and then this call takes its file back, or the line says that one may remain. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// them, and then this call takes its file back, or the line says that one may remain. The connection is as
+    /// that of [`RecordErase::send`](crate::RecordErase::send).
     ///
     /// # Panics
     ///

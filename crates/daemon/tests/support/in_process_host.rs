@@ -24,6 +24,10 @@ struct Hosted {
 }
 
 impl HostHandler for Hosted {
+    fn opens_for_command(&self, _target: &RouteTarget, identity: &RouteIdentity) -> bool {
+        host_runtime::PrimaryComponent::opens_for_command(self.daemon.handler(), identity)
+    }
+
     fn manifests(&self) -> Vec<ManifestSnapshot> {
         vec![CompositeComponent::manifest(self.daemon.handler())]
     }

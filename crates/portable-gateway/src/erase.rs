@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::delete::{DEADLINE_MS, names_another, refused_another};
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{self, Cause, Failure, Wire};
+use crate::route::{self, Cause, Failure};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
@@ -44,8 +44,9 @@ impl RecordErase {
     /// `done` or `pending` of an applied erase. The error is the operator's line for every other end: it says whether
     /// this call wrote nothing or its outcome is unknown, and settles nothing of an earlier call's. It holds
     /// none of the erase's values; a reason of the daemon's stands in it only where it is a word and no such value. The same erase is the same
-    /// request on each call, so the daemon applies it once and answers anew. The connection is as a [`seed`](crate::seed)
-    /// call's: a busy connect is tried again, and the return starts the connection's end.
+    /// request on each call, so the daemon applies it once and answers anew. The connection is one of those
+    /// that the daemon keeps for an operator's commands, for which the call waits up to a minute while others hold them, and
+    /// the return starts its end.
     ///
     /// # Panics
     ///
@@ -68,8 +69,7 @@ impl RecordErase {
             None => Identity::of(&bind),
         };
         let identity = identity.map_err(|_| refused(&Refusal::MalformedRequest))?;
-        let daemon = Wire::new(config.connection_file());
-        let (route, root) = route::open(&daemon, config, &identity).await.map_err(
+        let (route, root) = route::open_command(config, &identity).await.map_err(
             |(refusal, cause)| match cause {
                 Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
                 _ => refused(&refusal),

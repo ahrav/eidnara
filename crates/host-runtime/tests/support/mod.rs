@@ -473,6 +473,10 @@ impl HostHandler for TestHandler {
         }
     }
 
+    fn opens_for_command(&self, _target: &RouteTarget, _identity: &RouteIdentity) -> bool {
+        true
+    }
+
     /// Counts each connection for the project root of its first route.
     async fn bind_compared(
         &self,
@@ -889,6 +893,7 @@ impl TestHost {
                 max_resident_bytes: host_runtime::config::MIN_RESIDENT_BYTES * 2,
                 // The tests count the capacity of `max_connections` exactly.
                 own_connections: 0,
+                command_connections: 0,
                 ..Default::default()
             },
             ..Default::default()
@@ -1148,6 +1153,10 @@ impl CompositeComponent for StubComponent {
 }
 
 impl PrimaryComponent for StubComponent {
+    fn opens_for_command(&self, identity: &RouteIdentity) -> bool {
+        identity.harness == "cli"
+    }
+
     async fn projects(&self, deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
         self.project_reads.fetch_add(1, Ordering::SeqCst);
         *self.project_deadline.lock().expect("deadline lock") = Some(deadline);

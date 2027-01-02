@@ -23,7 +23,7 @@ use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, 
 use crate::handler::HostHandler;
 use crate::panic_boundary::redact;
 use crate::places::ConnectionPlace;
-use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
+use crate::ring_transport::{Places, PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
@@ -110,6 +110,9 @@ pub struct GenerationCore {
     pub next_ping_corr: std::sync::atomic::AtomicU64,
     /// The connection's place among those of its holder, once a route has named one.
     pub(crate) place: ConnectionPlace,
+    /// Whether the hello said that an operator's command connects, which bounds what the connection may ask for
+    /// ([`HostHandler::opens_for_command`], [`crate::RequestCtx::is_command`]).
+    pub is_command: bool,
 }
 
 /// Runs one accepted setup socket to completion: authenticate, transfer the
@@ -117,7 +120,8 @@ pub struct GenerationCore {
 /// peer-lifetime evidence while application frames use the ring.
 ///
 /// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity comes
-/// free within `place_wait`, the peer gets the message that says so in place of the descriptors.
+/// free within `place_wait`, or at once for an operator's command, the peer gets the message that says so in place of the
+/// descriptors.
 ///
 /// This task owns the setup socket and ring candidate together. Any setup
 /// failure or unexpected socket closure retires that exact ring generation.
@@ -145,19 +149,27 @@ pub async fn run_connection<H: HostHandler>(
     // Authenticated capacity is acquired before the generation is published. A connection that ends gives its permit
     // back behind its close, and the memory of its rings once its peer has let go of them, so the last place can be free
     // a moment later than its client knows. A start check dials and closes right ahead of the connection that stays.
-    // The process keeps places for its own clients, so that its runs and the terminals take none from each other.
-    let is_own = shared.limits.own_connections > 0 && peer.is_own();
-    let permits = if is_own {
-        &shared.own_permits
+    // The process keeps places for its own clients and for an operator's commands, so that its runs, those commands and the
+    // terminals take none from each other.
+    let places = if shared.limits.own_connections > 0 && peer.is_own() {
+        Places::Own
+    } else if shared.limits.command_connections > 0 && peer.is_command() {
+        Places::Commands
     } else {
-        &shared.connection_permits
+        Places::Clients
+    };
+    let (permits, permit_by) = match places {
+        Places::Own => (&shared.own_permits, place_deadline),
+        // It asks again by itself. A row of commands that waited here would hold every slot in which a client signs in.
+        Places::Commands => (&shared.command_permits, Instant::now()),
+        Places::Clients => (&shared.connection_permits, place_deadline),
     };
     let permit = match permits.clone().try_acquire_owned() {
         Ok(permit) => Some(permit),
         Err(_) => tokio::select! {
             // Every place comes free behind a stop, so nobody is told of a full daemon then.
             () = shared.shutdown.cancelled() => return,
-            waited = timeout_at(place_deadline, permits.clone().acquire_owned()) => {
+            waited = timeout_at(permit_by, permits.clone().acquire_owned()) => {
                 waited.ok().and_then(Result::ok)
             }
         },
@@ -178,7 +190,7 @@ pub async fn run_connection<H: HostHandler>(
     let held = crate::ring_transport::HeldEgress {
         egress: shared.egress_budget.clone(),
         bound: shared.timing.stall_bound,
-        budget_wait: shared.timing.budget_wait(shared.limits.stalled_others()),
+        budget_wait: shared.timing.budget_wait(&shared.limits),
     };
     let mut prepared = tokio::task::spawn_blocking(move || {
         let room_by = place_deadline.into_std();
@@ -188,7 +200,7 @@ pub async fn run_connection<H: HostHandler>(
             frame_deadline,
             Some(held),
             room_by,
-            is_own,
+            places,
         )
     });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.
@@ -242,12 +254,19 @@ pub async fn run_connection<H: HostHandler>(
     shared.ring.record_activation();
 
     let io_task = AbortOnDropHandle::new(shared.tracker.spawn(io));
-    let place = match is_own {
-        true => ConnectionPlace::default(),
-        false => ConnectionPlace::among(&shared.holders, shared.timing.place_wait),
+    // A command and a run of the host's own take no place of the clients, which are those that the holders share.
+    let place = match places {
+        Places::Clients => ConnectionPlace::among(&shared.holders, shared.timing.place_wait),
+        Places::Own | Places::Commands => ConnectionPlace::default(),
     };
-    let (root, read) = (root.clone(), read_cancel.clone());
-    let generation = new_generation(&shared, root, read, sender, place.clone());
+    let generation = new_generation(
+        &shared,
+        root.clone(),
+        read_cancel.clone(),
+        sender,
+        place.clone(),
+        peer.is_command(),
+    );
     let peer_gen = Arc::clone(&generation);
     let peer_read_cancel = read_cancel.clone();
     let peer_ring = Arc::clone(&shared.ring);
@@ -297,6 +316,7 @@ fn new_generation<H: HostHandler>(
     read_cancel: CancellationToken,
     writer: FrameSender,
     place: ConnectionPlace,
+    is_command: bool,
 ) -> Arc<GenerationCore> {
     Arc::new(GenerationCore {
         id: shared.gen_counter.fetch_add(1, Ordering::SeqCst),
@@ -314,6 +334,7 @@ fn new_generation<H: HostHandler>(
         )),
         next_ping_corr: std::sync::atomic::AtomicU64::new(1),
         place,
+        is_command,
     })
 }
 
@@ -633,6 +654,23 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
+    let is_open_to_a_command = match &action {
+        ControlAction::HostStatus | ControlAction::HostShutdown | ControlAction::Reject { .. } => {
+            true
+        }
+        ControlAction::RouteOpen { target, identity } => {
+            shared.handler.opens_for_command(target, identity)
+        }
+        _ => false,
+    };
+    let action = if generation.is_command && !is_open_to_a_command {
+        ControlAction::Reject {
+            code: crate::control::CODE_UNSUPPORTED_OPERATION,
+            message: "not open to an operator's command".to_owned(),
+        }
+    } else {
+        action
+    };
     // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
@@ -1133,6 +1171,7 @@ mod tests {
             )),
             next_ping_corr: std::sync::atomic::AtomicU64::new(1),
             place: Default::default(),
+            is_command: false,
         };
 
         discard_unregistered_generation(&generation);

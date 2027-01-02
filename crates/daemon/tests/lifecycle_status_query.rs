@@ -1378,27 +1378,77 @@ fn assert_full((code, result, elapsed): (i32, Value, Duration)) -> Value {
     result
 }
 
-/// A `stop` at a daemon whose connections are all taken says so and stops nothing.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn stop_says_that_each_connection_of_the_daemon_is_taken() {
-    let mut host = TestHost::start("healthy").await;
-    let clients = take_each_connection(host.root.path()).await;
-    assert_full(host.run("stop"));
-    assert_standing(&mut host);
-    drop(clients);
+/// Takes each place that the daemon at `root` keeps for an operator's commands.
+async fn take_each_place_of_a_command(root: &Path) -> Vec<host_runtime::Client> {
+    let mut commands = Vec::new();
+    for _ in 0..host_runtime::HostLimits::default().command_connections {
+        let path = publication_at(root);
+        let command = host_runtime::Client::connect_command(path, |_| true, Duration::ZERO).await;
+        commands.push(command.expect("a place of a command"));
+    }
+    commands
 }
 
-/// So do `start`, which a terminal runs ahead of its first message, and `restart`, with both effects false. Gated as
-/// the other tests of the two.
+/// A `stop` at a daemon whose clients hold all of their connections stops it. Where the places of an operator's commands
+/// are taken, it takes a client's. Where those are taken too it says so and stops nothing. Fails for a `stop` that has the
+/// one kind of place alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_gets_through_until_each_connection_of_the_daemon_is_taken() {
+    let mut host = TestHost::start("healthy").await;
+    let root = host.root.path().to_owned();
+    let commands = take_each_place_of_a_command(&root).await;
+    let clients = take_each_connection(&root).await;
+    assert_full(host.run("stop"));
+    assert_standing(&mut host);
+    drop(commands);
+    let (code, result, _) = host.run("stop");
+    assert_eq!(
+        (code, &result["reason"]),
+        (0, &"stopped".into()),
+        "{result}"
+    );
+    drop(clients);
+
+    let host = TestHost::start("healthy").await;
+    let commands = take_each_place_of_a_command(host.root.path()).await;
+    let (code, result, _) = host.run("stop");
+    assert_eq!(
+        (code, &result["reason"]),
+        (0, &"stopped".into()),
+        "{result}"
+    );
+    drop(commands);
+}
+
+/// `start`, which a terminal runs ahead of its first message, says that the clients hold each of their connections, though
+/// there is a place for a command. `restart` says so where a command has none either, with both effects false, and gets
+/// through where one has. Gated as the other tests of the two.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn start_and_restart_say_that_each_connection_of_the_daemon_is_taken() {
+async fn start_says_that_each_connection_is_taken_and_restart_gets_through_until_then() {
     let mut host = TestHost::start("healthy").await;
-    let clients = take_each_connection(host.root.path()).await;
+    let root = host.root.path().to_owned();
+    let clients = take_each_connection(&root).await;
     assert_full(host.run("start"));
+    let commands = take_each_place_of_a_command(&root).await;
     assert_no_effects(&assert_full(restart_with_dev_payload(&host)));
     assert_standing(&mut host);
+    drop(commands);
+
+    let publication = publication_at(&root);
+    let _started = Killed(&root, || {
+        Some(host_runtime::read_connection_file(&publication).ok()?.pid)
+    });
+    let payload = DevPayload::new();
+    let env = [DevPayload::ENV, ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")];
+    let (code, result, _) = run_with(&root, &payload.restart(), &env);
+    assert_eq!(
+        (code, &result["reason"]),
+        (0, &"started".into()),
+        "{result}"
+    );
     drop(clients);
+    assert_eq!(host.run("stop").1["reason"], "stopped");
 }
 
 /// A `start` whose own daemon has no connection left by the time that it asks leaves that daemon to those who took

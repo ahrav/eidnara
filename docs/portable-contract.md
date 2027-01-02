@@ -2047,16 +2047,27 @@ says so.
 - Thirty-two connections for the daemon's clients, in place of the five of the section above, at most sixteen of them for
   one workspace, so that the gateways of one workspace leave sixteen to the others. A connection counts for the workspace
   of its gateway's first Bind until it ends, whatever that gateway reaches behind it. A Bind past the sixteen of its
-  workspace waits for one of these as the next point says, and then answers `daemon_busy`. A host that stops its daemon by
-  command keeps one connection free for that, so it binds at most thirty-one gateways at a time, in place of four.
+  workspace waits for one of these as the next item says, and then answers `daemon_busy`; where four others of that
+  workspace wait already, it answers so within a moment. A host binds at most thirty-two gateways at a time, in place of
+  four, and keeps no connection free for a `stop` or a `restart`: the item behind the next one gives these places of
+  their own.
 - A wait for a connection, where the pinned build does not wait. Where every connection is in use, the daemon waits
-  for one that is given back until one second after it accepted the connect. So one connection that is kept free
-  serves a `restart` too, which connects twice in a row: this replaces the two connections that the section above and
-  [Deployment](#deployment), the section below, keep free for a `restart`. A Bind sent right after another gateway's
+  for one that is given back until one second after it accepted the connect. A Bind sent right after another gateway's
   close is bound where that connection is given back within the second and no other client takes it first, in place of
   the shorter time that the section above gives. A Bind that gets no connection within that second is answered after
   the window for a further attempt has passed, so its first attempt is its only one. It answers `daemon_busy`, or
   `daemon_unreachable` where the machine is so slow that the connect passes the internal client's bound first.
+- Two places for an operator's commands beside those thirty-two connections, where the pinned build counts such a command
+  among its five: each act of the host command `workspace`, each seeding run, and the host command's `stop` and
+  `restart` take one of the two and none of the thirty-two. So they run while the daemon's clients hold all of theirs,
+  whosever these are. Where other such commands hold both, a `workspace` act and a seeding run try again for up to a
+  minute. A `workspace` act is then refused with `daemon_busy` and a seeding run with `daemon_unreachable`, and neither
+  has written anything. A `stop` and a `restart` take one of the clients' connections there. Where those are taken too,
+  they stop nothing and answer the state `running`, the reason `connections_full` and the remediation
+  `close_a_terminal`: let such a command end, or end a gateway or close a terminal, of whichever workspace, and send it
+  again. `status` and `start` take one of the clients', and `start` answers by the same three words where it gets none.
+  This replaces the one connection, and the two for a `restart`, that the section above and [Deployment](#deployment), the
+  section below, have a host keep free.
 - The group's write bit alone is no reason to refuse a directory on the way to the data root, or the root itself,
   where its group is the user's private one. This is an exception to the owner-and-mode rule in
   [Deployment](#deployment); it does not relax that section's rules for following a link. A group is private for this
@@ -2071,20 +2082,43 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory and for
   `host_references`, for each by itself, so a Find over several of them can count up to the bound in each.
+- A bound on how long an `end` waits on the deadlines of the lines ahead of it, where the section on [End](#end)
+  promises none. This build answers a Find, a Read, a `write` or a `capture` `unavailable`, with no call to the
+  daemon, where it waited longer than its deadline and the client's grace of 250 milliseconds, as
+  [How a request is checked](#how-a-request-is-checked) allows, unless a check answers it first, as an `offer` is
+  refused with `unsupported_use` for the `source` of a part. A line that is taken up ahead of that has its whole
+  deadline, and the gateway gives the daemon no longer for it. So behind such lines alone the last of them has run out
+  of its own time at most twice the longest of their deadlines and that grace once, 10,250 milliseconds where each
+  deadline is 5,000, behind the gateway's read of the `end`. The figure bounds when that happens, by the gateway's own
+  clock and where it gets to run, and not what the daemon is given for all of them. What the gateway does itself
+  stands outside it, with no bound: its work on the lines, the writing of their answers, and a Bind, a `reach` or
+  another `end` ahead, the release of what that `end` ended included. It holds while the host reads the answers, since
+  a gateway whose output is full waits, and while the gateway serves on: where a line ahead finds the daemon lost, the
+  `end` has no answer, as that section gives. The gateway holds at most 1,024 lines ahead of its work. Their bytes,
+  without the line feeds, count as 1 MiB together at most, a longer line within the line bound as the whole of that,
+  and one over the line bound, which is discarded, as one byte. It reads one line more, which waits for room. It reads
+  an `end` behind those, and this time begins, only as it takes up the lines ahead.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
-- In a store that this build alone wrote, a page of a version 2 Find that searches both a workspace's shared records
-  and records kept for the binding's principal can pass over entries of the whole store, in place of the release 1
-  rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
-  can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
-  roughly how many entries the store holds and that others were written, and neither whose they are nor what they
-  hold. A Find for a principal for whom no such record was ever written, and one under version 1, scans as the section
-  above states, but for one case. Where records of their own were ever written for more than 511 principals of one
-  workspace, or for two or more and no shared record ever was, a page of such a Find too can pass over entries of the
-  whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
-  above says, that records of their own were written for principals of that workspace, and neither for which principals
-  nor what the records hold.
+- In a store that this build alone wrote, a page of a version 2 Find on a binding whose principal holds records of its
+  own, a reference of `host_references` among them, tests the text of the workspace's shared records and of that
+  principal's own records, counts those records alone, and passes over no record of another workspace or of another
+  principal. Beside those records a page reads two things that others wrote, and no text of either: the short entries
+  of the scopes of its own workspace, which are one for its shared records and one for each principal that holds
+  records of its own, and the index entries of one commit, the newest at or before the page's position, whoever wrote
+  it. So a Find's time can grow with the number of those principals and with the size of that one commit. A Find for
+  a principal for whom no such record was ever written, and one under version 1, scans as the section above states,
+  with the same two reads. Where more than 512 scopes may name the binding's project or hold no project term, the
+  build keeps no list of them, as the section above states; a workspace's shared records, once one was ever written,
+  are one such scope, and each of its principals with records of its own is one. Each page of a Find of that
+  workspace then reads short entries of every scope that the store holds, so its time can grow with the number of
+  scopes, and it passes over no record of another all the same. In a store written otherwise a page steps over the
+  records of every workspace, and reads no text of another's, in two cases: where three or more scopes can name the
+  binding's project for the binding, in place of the second such scope of the section above; and where it finds a record
+  out of the order of its commits. A Find's time can then grow with the whole store. Where its time grows with what
+  others wrote, a caller may tell from it roughly how many such principals, scopes or records there are, and neither
+  whose they are nor what they hold.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
@@ -2217,6 +2251,8 @@ says so.
 - Automatic memory capture can write a record from a message the user typed only after it accepts an extraction answer
   for that message. Until capture writes that record, no Find or Read serves it, and no answer of this build's gateway
   reports that a message is waiting to be read for memory.
+- A Read whose first lookup shows that there is no record, no live head, or a head hidden on explicit search sends the
+  daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
 - The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
   memory that the product captured as work in progress of the user's own and that a later statement of the user ended

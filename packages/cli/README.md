@@ -407,9 +407,12 @@ A script that needs the daemon's own report looks in `checks` for
 A daemon that works can miss the question too, when it is busy or when its
 clients hold all thirty-two of its connections. Run the command again, and check
 whether your sessions still get answers from Eidnara. If they do, close one
-harness and try once more. `start`, `stop` and `restart` name the second case:
-they answer `connections_full` with remediation `close_a_terminal`, and change
-nothing.
+harness and try once more. `start` names the second case: it answers
+`connections_full` with remediation `close_a_terminal`, and changes nothing. Close
+a harness then, of this project or of another one. `stop` and `restart` have a
+place beside those of the harnesses, so they get through. They answer as `start`
+does only where two `eidnara-host workspace` commands run as well, and then the
+end of one of these is enough.
 
 At its start the daemon raises its own limit on open files to what thirty-two
 connections need. Where the hard limit of the shell that started it is lower,

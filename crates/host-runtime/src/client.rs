@@ -31,7 +31,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
-    auth::{AuthError, OwnHello, authenticate_client_as},
+    auth::{AuthError, Hello, OwnHello, authenticate_client_as},
     connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
     control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
@@ -249,6 +249,9 @@ pub struct ClientError {
 /// The message of the `setup_failed` that a full daemon gives.
 const DAEMON_FULL: &str = "the daemon serves as many connections as it can";
 
+/// The pause between two connects of a command that waits for its turn ([`Client::connect_command`]).
+const COMMAND_PAUSE: Duration = Duration::from_millis(50);
+
 impl ClientError {
     fn new(code: &'static str, message: &'static str) -> Self {
         Self { code, message }
@@ -388,7 +391,30 @@ impl Client {
     /// other. At a daemon of another process it is a client as any other.
     pub async fn connect_own(path: impl AsRef<Path>) -> Result<Self, ClientError> {
         let own = OwnHello::new().map_err(authentication_error)?;
-        Self::connect_as(path, |_| true, Some(own)).await
+        Self::connect_as(path, |_| true, Hello::Own(own)).await
+    }
+
+    /// Connects as [`Client::connect_accepting`] does, for an operator's command on one workspace. The daemon keeps
+    /// places for such commands beside those of all other clients ([`crate::HostLimits::command_connections`]), so
+    /// neither takes one from the other. Where each of them is taken the daemon says so at once, and this call asks again
+    /// until `wait` has passed since it began. The wait stands here and not in the daemon, where it would hold one of the
+    /// slots in which every client signs in.
+    pub async fn connect_command(
+        path: impl AsRef<Path>,
+        accept: impl Fn(&ConnectionInfo) -> bool + Send + Sync,
+        wait: Duration,
+    ) -> Result<Self, ClientError> {
+        let ends = Instant::now() + wait;
+        loop {
+            let connected = Self::connect_as(&path, &accept, Hello::Command).await;
+            let now = Instant::now();
+            match connected {
+                Err(error) if error.is_daemon_full() && now < ends => {
+                    tokio::time::sleep_until(ends.min(now + COMMAND_PAUSE)).await;
+                }
+                connected => return connected,
+            }
+        }
     }
 
     /// Connects as [`Client::connect`] does where `accept` takes the publication that discovery read, and dials
@@ -400,13 +426,13 @@ impl Client {
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
     ) -> Result<Self, ClientError> {
-        Self::connect_as(path, accept, None).await
+        Self::connect_as(path, accept, Hello::Client).await
     }
 
     async fn connect_as(
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
-        own: Option<OwnHello>,
+        hello: Hello,
     ) -> Result<Self, ClientError> {
         // The deadline starts before discovery, not after it. §11.2 spends one
         // 2-second budget on discovery, setup-socket authentication, and ring attachment
@@ -456,14 +482,14 @@ impl Client {
                 "the discovered publication was not accepted",
             ));
         }
-        Self::connect_info(info, deadline, own).await
+        Self::connect_info(info, deadline, hello).await
     }
 
-    /// `own` stands until the connection does, so the host finds it behind the proof.
+    /// `hello` stands until the connection does, so the host finds the nonce of an own one behind the proof.
     async fn connect_info(
         info: ConnectionInfo,
         deadline: Instant,
-        own: Option<OwnHello>,
+        hello: Hello,
     ) -> Result<Self, ClientError> {
         let mut stream = timeout_at(deadline, UnixStream::connect(&info.setup_socket))
             .await
@@ -480,7 +506,7 @@ impl Client {
         // the authentication's own timer, which runs over the same budget, among them.
         let authenticated = timeout_at(
             deadline,
-            authenticate_client_as(&mut stream, &info, remaining, own.as_ref()),
+            authenticate_client_as(&mut stream, &info, remaining, &hello),
         )
         .await
         .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
