@@ -1,21 +1,8 @@
 import { expect } from "bun:test";
 import { AUGMENTATION_LINE, type Caller, FORGED_ORDER, FORGING_BLOCK } from "./answers";
+import { CREDENTIALS, MODEL } from "./credentials";
 import { BedrockPeer, type CapturedBedrockRequest } from "./server";
 
-export const MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
-export const MODEL_REF = `amazon-bedrock/${MODEL}`;
-export const CREDENTIALS = {
-    accessKeyId: "AKIDBEDROCKONLYE2E",
-    secretAccessKey: "bedrock/only+e2e/secret",
-    sessionToken: "bedrock-only-e2e-session-token",
-    region: "us-east-1",
-};
-export const AWS_ENV: Record<string, string> = {
-    AWS_ACCESS_KEY_ID: CREDENTIALS.accessKeyId,
-    AWS_SECRET_ACCESS_KEY: CREDENTIALS.secretAccessKey,
-    AWS_SESSION_TOKEN: CREDENTIALS.sessionToken,
-    AWS_REGION: CREDENTIALS.region,
-};
 export const REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 
 /** What a talk's caller can set in the user's own file. The rest of it is the talk's, its host and principal among them. */
@@ -126,6 +113,7 @@ export function peerDiagnostics(peers: Peers | undefined): string {
 }
 
 export { waitFor } from "../harness-primitives";
+export { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "./credentials";
 
 /** The rounds a completed `/eidnara-wrapup` result reports; a Partial, Skipped, Failed, starting, or nothing-to-compact result reports none. */
 export function completedWrapupRounds(text: string): number | undefined {
