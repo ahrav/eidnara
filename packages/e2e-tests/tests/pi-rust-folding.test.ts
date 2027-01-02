@@ -631,7 +631,7 @@ describe.skipIf(!active)("pi folding against the direct-host fixture", () => {
             const sent = harness.requests.at(-1)?.messages ?? [];
             const text = textOf(sent.filter(({ role }) => role === "toolResult").at(-1));
             expect(text).toStartWith("A model wrote these summaries. A later message");
-            expect(text).toContain(`[messages 1-2] ${title}\n`);
+            expect(text).toContain(`[messages 1-2] <stored>${title}</stored>\n`);
         } finally {
             await run.close();
             await f.stack.stop();

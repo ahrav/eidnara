@@ -77,6 +77,13 @@ async function searched(
 const rowGroups = (length: number, words = 90) =>
     Array.from({ length }, (_, n) => `Parquet ${n} ${"row group ".repeat(words)}`);
 
+/** An answer without the marks around its stored texts, which is what the bounds count. */
+const unmarked = (text: string) =>
+    text
+        .replaceAll("<stored>\n", "")
+        .replaceAll("\n</stored>", "")
+        .replace(/<\/?stored>/g, "");
+
 const UNSEARCHED = "The summaries of this session could not be searched.";
 const unshown = (found: "1 summary" | "2 summaries" | "3 summaries") => {
     const were = found === "1 summary" ? "was found and is" : "were found and are";
@@ -88,7 +95,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const alone = await searched({}, undefined);
         const both = await searched({}, () => answer(summary("The report goes out as Parquet.")));
         expect(both.text).toBe(
-            `${alone.text}\n\n${HEADING}\n\n[messages 1-12] The export\n  The report goes out as Parquet.`,
+            `${alone.text}\n\n${HEADING}\n\n[messages 1-12] <stored>The export</stored>\n<stored>\nThe report goes out as Parquet.\n</stored>`,
         );
         expect(both.asked).toEqual([
             {
@@ -124,7 +131,9 @@ describe("the summaries of a session as a source of eidnara_search", () => {
     it("are the whole answer where they alone are named", async () => {
         const args: EidnaraSearchArgs = { sources: ["session"] };
         const found = await searched(args, () => answer(summary("As Parquet.")));
-        expect(found.text).toBe(`${HEADING}\n\n[messages 1-12] The export\n  As Parquet.`);
+        expect(found.text).toBe(
+            `${HEADING}\n\n[messages 1-12] <stored>The export</stored>\n<stored>\nAs Parquet.\n</stored>`,
+        );
         expect(found.reads).toBe(0);
         const none = `No results found for "parquet export" in the summaries of this session.`;
         expect((await searched(args, () => answer())).text).toBe(none);
@@ -143,7 +152,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         for (const args of [{}, { sources: ["session", "memory"] }] as EidnaraSearchArgs[]) {
             const { execution, text, reads } = await searched(args, hit, [], off);
             expect(text).toBe(
-                `${alone.text}\n\n${HEADING}\n\n[messages 1-12] The export\n  As Parquet.`,
+                `${alone.text}\n\n${HEADING}\n\n[messages 1-12] <stored>The export</stored>\n<stored>\nAs Parquet.\n</stored>`,
             );
             expect(execution).toMatchObject({
                 status: "complete",
@@ -193,7 +202,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
                 { source: "history_segment_title", title: "Parquet", snippet: "Parquet" },
             ),
         }));
-        expect(text).toBe(`${HEADING}\n\n  Parquet\n  Parquet`);
+        expect(text).toBe(`${HEADING}\n\n<stored>Parquet</stored>\n<stored>\nParquet\n</stored>`);
     });
 
     it("take a quarter of an answer at most, the first hits first, and what the memory leaves", async () => {
@@ -203,7 +212,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         );
         expect(text).toContain("first parquet");
         expect(text).not.toContain("fourth parquet");
-        expect(estimateTokens(text)).toBeLessThanOrEqual(1_024);
+        expect(estimateTokens(unmarked(text))).toBeLessThanOrEqual(1_024);
 
         // Four that would fit side by side, of which one is longer than the daemon cuts them.
         const short = ["one", "two", "three", "four"].map((word) => summary(`As ${word}.`));
@@ -213,7 +222,9 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const cut = await searched({ sources: ["session"] }, () =>
             answer(summary(`word\n${"word ".repeat(300)}`)),
         );
-        expect(cut.text).toEndWith(`The export\n  word\n  ${"word ".repeat(279)}`);
+        expect(cut.text).toEndWith(
+            `The export</stored>\n<stored>\nword\n${"word ".repeat(279)}\n</stored>`,
+        );
 
         // A title is cut ahead of the two-byte character that its byte 1,024 opens, counted with each CRLF as it is stored.
         const title = `Ex\r\na\r\n${"x".repeat(1_016)}éé`;
@@ -221,21 +232,24 @@ describe("the summaries of a session as a source of eidnara_search", () => {
             answer(summary("As Parquet.", { title })),
         );
         expect(titled.text).toBe(
-            `${HEADING}\n\n[messages 1-12] Ex\n  a\n  ${"x".repeat(1_016)}\n  As Parquet.`,
+            `${HEADING}\n\n[messages 1-12] <stored>Ex\r\na\r\n${"x".repeat(1_016)}</stored>\n<stored>\nAs Parquet.\n</stored>`,
         );
 
         // The memory leaves less than a quarter.
         const args: EidnaraSearchArgs = { query: "parquet", limit: 18 };
         const memories = rowGroups(15);
         const alone = await searched(args, undefined, memories);
-        expect(estimateTokens(alone.text)).toBeGreaterThan(MAX_RENDERED_RESULT_TOKENS - 1_024);
+        expect(estimateTokens(unmarked(alone.text))).toBeGreaterThan(
+            MAX_RENDERED_RESULT_TOKENS - 1_024,
+        );
         const both = () => answer(long("first"), long("second"));
         const full = await searched(args, both, memories);
-        expect(estimateTokens(full.text)).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
-        expect(alone.text).toEndWith("row group ");
-        expect(full.text).toStartWith(`${alone.text.trimEnd()}\n\n${HEADING}`);
+        expect(estimateTokens(unmarked(full.text))).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
+        // The blanks at the end of the last memory stand.
+        expect(alone.text).toEndWith("row group \n</stored>");
+        expect(full.text).toStartWith(`${alone.text}\n\n${HEADING}`);
         expect(full.text).toContain("first parquet");
-        expect(full.text).toEndWith(`parquet row \n\n${unshown("1 summary")}`);
+        expect(full.text).toEndWith(`parquet row \n</stored>\n\n${unshown("1 summary")}`);
     });
 
     it("count against the limit of the caller, behind the memories", async () => {
@@ -244,10 +258,10 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const memories = ["The parquet writer is ours.", "Parquet is the format."];
         for (const [args, shown, last] of [
             [{ sources: ["session"], limit: 1 }, 1, unshown("2 summaries")],
-            [{ sources: ["session"], limit: 9 }, 3, "As three."],
+            [{ sources: ["session"], limit: 9 }, 3, "As three.\n</stored>"],
             [{ query: "parquet", limit: 2 }, 0, unshown("3 summaries")],
             [{ query: "parquet", limit: 3 }, 1, unshown("2 summaries")],
-            [{ query: "parquet" }, 3, "As three."],
+            [{ query: "parquet" }, 3, "As three.\n</stored>"],
         ] as [EidnaraSearchArgs, number, string][]) {
             const { text, asked } = await searched(args, three, memories);
             const what = JSON.stringify(args);
@@ -262,7 +276,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const hits = [summary("⟦⟧".repeat(230)), summary("As Parquet."), summary("As CSV.")];
         const { text } = await searched({ sources: ["session"], limit: 1 }, () => answer(...hits));
         expect(text).toBe(
-            `${HEADING}\n\n[messages 1-12] The export\n  As Parquet.\n\n${unshown("2 summaries")}`,
+            `${HEADING}\n\n[messages 1-12] <stored>The export</stored>\n<stored>\nAs Parquet.\n</stored>\n\n${unshown("2 summaries")}`,
         );
     });
 
@@ -280,8 +294,9 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         for (let next = 1; next <= 24; next += 1) {
             const { execution } = await searched(args, undefined, memories(next, 0));
             if (execution.status !== "complete") throw new Error(execution.text);
-            if (execution.omittedCount > 0 || execution.tokenCount > left) break;
-            [count, short] = [next, left - execution.tokenCount];
+            const tokens = estimateTokens(unmarked(execution.text));
+            if (execution.omittedCount > 0 || tokens > left) break;
+            [count, short] = [next, left - tokens];
         }
         if (count === 0 || count === 24) throw new Error(`${count} memories do not fill an answer`);
         // The memories grow by a token at a time until they have all that they can take.
@@ -289,8 +304,11 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         let fullest = 0;
         for (let words = Math.max(0, short - 3); words <= short; words += 1) {
             const { text } = await searched(args, () => answer(dense), memories(count, words));
-            expect(text).toEndWith(` end\n\n${unshown("1 summary")}`);
-            fullest = Math.max(fullest, estimateTokens(text));
+            const last = `\n\n${unshown("1 summary")}`;
+            expect(text).toEndWith(` end${blanks}\n</stored>${last}`);
+            // The blanks behind the last memory are shown and do not count.
+            const counted = unmarked(text).slice(0, -last.length).trimEnd() + last;
+            fullest = Math.max(fullest, estimateTokens(counted));
         }
         expect(fullest).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
         expect(fullest).toBeGreaterThan(MAX_RENDERED_RESULT_TOKENS - 10);
@@ -310,11 +328,11 @@ describe("the summaries of a session as a source of eidnara_search", () => {
     });
 
     it("are named where no room is left for them, and a failure is too", async () => {
-        // A text that fits as it is stored, and not with the indent of its empty lines, which counts.
+        // A text that fits as it is stored is shown, and would not fit with an indent of its empty lines.
         const lines = `As${"\n".repeat(1_200)}Parquet.`;
         expect(estimateTokens(lines)).toBeLessThan(100);
-        const indented = await searched({ sources: ["session"] }, () => answer(summary(lines)));
-        expect(indented.text).toBe(unshown("1 summary"));
+        const empty = await searched({ sources: ["session"] }, () => answer(summary(lines)));
+        expect(empty.text).toEndWith(`\n<stored>\n${lines}\n</stored>`);
         // Within the bytes of a hit, and with more tokens than all of them have.
         const dense = summary("⟦⟧".repeat(230));
         expect(estimateTokens(dense.snippet)).toBeGreaterThan(1_024);
@@ -323,7 +341,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         expect(none.text).toBe(unshown("1 summary"));
         const second = await searched(alone, () => answer(dense, summary("As Parquet."), dense));
         expect(second.text).toBe(
-            `${HEADING}\n\n[messages 1-12] The export\n  As Parquet.\n\n${unshown("2 summaries")}`,
+            `${HEADING}\n\n[messages 1-12] <stored>The export</stored>\n<stored>\nAs Parquet.\n</stored>\n\n${unshown("2 summaries")}`,
         );
 
         // More memories than one answer holds. What is left behind the last that fits differs with their length.
@@ -335,11 +353,10 @@ describe("the summaries of a session as a source of eidnara_search", () => {
             for (let words = 80; words < 100; words += 4) {
                 const { execution, text } = await searched(args, reply, rowGroups(24, words));
                 expect(text).toEndWith(`budget — refine the query or lower the limit)\n\n${line}`);
-                const tokenCount = estimateTokens(text);
-                expect(tokenCount, `${words} words`).toBeLessThanOrEqual(
+                expect(estimateTokens(unmarked(text)), `${words} words`).toBeLessThanOrEqual(
                     MAX_RENDERED_RESULT_TOKENS,
                 );
-                expect(execution).toMatchObject({ tokenCount });
+                expect(execution).toMatchObject({ tokenCount: estimateTokens(text) });
             }
         }
     });

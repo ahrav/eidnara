@@ -9,7 +9,7 @@ export const MAX_QUERY_ATOMS = 16;
 export const DEFAULT_SEARCH_RESULT_LIMIT = 10;
 /** The fused route serves at most 32 entries. */
 export const MAX_SEARCH_RESULT_LIMIT = 32;
-/** The text of `searchProjectLead` comes on top of this budget. */
+/** The text of `searchProjectLead`, the marks around the stored texts and the words behind a cut one come on top of this budget. */
 export const MAX_RENDERED_RESULT_TOKENS = 4096;
 /** Renderers must apply the 1024-byte field limit before tokenization or compression. */
 export const MAX_RENDER_FIELD_BYTES = 1024;
@@ -18,41 +18,53 @@ export function boundDynamicField(text: string): string {
     return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES);
 }
 
-/** The end of a field that the memory tool cut, and of a memory's stored text that the search cut. */
+/** The end of a field that the memory tool cut, and what the search says behind a memory's stored text that it cut. */
 export const TRUNCATION_MARKER = "… [truncated]";
 
 /**
- * A text that `eidnara_memory` `get` returns, in one field. A longer one ends in the marker and the
- * words that name that read by `readId`, or in the marker alone where the id leaves no room for the
- * words, and where `readId` is absent. White space ahead of the cut is left out, so the marker stands
- * on the last line that the head has more than white space on.
+ * How an answer of the search writes a stored text, which is already cut to its bound: `within` a line of the tool's, or on
+ * `lines` of its own. `behind` is what the tool says behind a field.
  */
-export function boundStoredText(text: string, readId: string | undefined): string {
-    if (boundDynamicField(text) === text) return text;
-    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${readId} reads more of it)`;
-    const isNamed =
-        readId !== undefined && Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES;
-    const end = isNamed ? named : TRUNCATION_MARKER;
-    const head = truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
-    return head.replace(/[\s\u0085]+$/, "") + end;
+export interface FieldForm {
+    within(text: string): string;
+    lines(text: string): string;
+    behind(words: string): string;
 }
 
-/** Unicode's ends of a line: CRLF, which is one, LF, CR, VT, FF, NEL, LS and PS. */
-const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
+/** The form that the token bounds count: the stored texts and the tool's other words, so that no result gives way to a mark. */
+export const COUNTED: FieldForm = {
+    within: (text) => text,
+    lines: (text) => text,
+    behind: () => "",
+};
 
 /**
- * Text from outside the tool, already cut to its bound, with `end` for each of its line ends. By default each further
- * line stands two spaces in, so that only the answer's own lines open at the first column. The caller writes what
- * stands ahead of the first line: two spaces, or the answer's own words.
+ * The form in which a part of an answer is shown: each stored text as it is stored, between two marks. `counted` is that
+ * part in the form {@link COUNTED}. The marks are the first pair of which it holds neither, in any case and with white
+ * space in it or not, so no text from outside the tool opens a field or ends one.
  */
-export function continueLines(text: string, end: "\n  " | " " = "\n  "): string {
-    return text.replace(LINE_END, end);
+export function shownForm(counted: string): FieldForm {
+    let name = "stored";
+    for (let n = 2; new RegExp(`<\\s*(?:/\\s*)?${name}\\s*>`, "i").test(counted); n += 1) {
+        name = `stored-${n}`;
+    }
+    const marks = [`<${name}>`, `</${name}>`];
+    return {
+        within: (text) => (text === "" ? "" : marks.join(text)),
+        lines: (text) => marks.join(`\n${text}\n`),
+        behind: (words) => words,
+    };
+}
+
+/** `text` with a space for each of its line ends, by Unicode: CRLF, which is one, LF, CR, VT, FF, NEL, LS and PS. */
+export function onOneLine(text: string): string {
+    return text.replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " ");
 }
 
 export function renderAntiMemoryWarningLine(args: {
     trigger: string;
     rejectedStrategy: string;
-    rejectionReason: string;
+    rejectionReason: string | null;
     saferAlternative: string | null | undefined;
     boundField: (text: string) => string;
     citation?: string;
@@ -65,10 +77,14 @@ export function renderAntiMemoryWarningLine(args: {
         boundedAlternative.length > 0 ? ` Safer alternative: ${boundedAlternative}.` : "";
     const citation = args.citation ? ` (see ${args.citation})` : "";
     const trigger = args.boundField(args.trigger);
+    const reason =
+        args.rejectionReason === null
+            ? `stored anti-memory payload is unparseable${args.isStale ? "" : "; the approach stays rejected"}`
+            : args.boundField(args.rejectionReason);
     const advice = args.isStale
         ? `The rejection no longer applies${trigger ? ` to ${trigger}` : ""}.`
         : `Verify before proceeding: confirm the rejection no longer applies to ${trigger}.`;
-    return `⚠ Previously rejected: ${args.boundField(args.rejectedStrategy)}. Reason: ${args.boundField(args.rejectionReason)}.${alternative} ${advice}${citation}`;
+    return `⚠ Previously rejected: ${args.boundField(args.rejectedStrategy)}. Reason: ${reason}.${alternative} ${advice}${citation}`;
 }
 
 export type QueryBoundsViolation = "bytes" | "tokens" | "atoms";

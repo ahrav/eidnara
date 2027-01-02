@@ -382,10 +382,10 @@ describe("createEidnaraSearchTools", () => {
         const tools = createEidnaraSearchTools(harness.deps);
         const result = await tools.eidnara_search.execute({ query: "redis cache" }, toolContext());
         expect(result).toContain("[1] [anti-memory warning]");
-        expect(result).toContain("⚠ Previously rejected: Use Redis.");
-        expect(result).toContain("Safer alternative: Use the embedded store.");
+        expect(result).toContain("⚠ Previously rejected: <stored>Use Redis</stored>.");
+        expect(result).toContain("Safer alternative: <stored>Use the embedded store</stored>.");
         expect(result).toContain(`(see ${OBJECT_A})`);
-        expect(result).toContain("Rationale: Redis needs a network hop.");
+        expect(result).toContain("Rationale: <stored>Redis needs a network hop.</stored>");
     });
 
     it("notes a truncated memory read so partial hits do not read as a complete search", async () => {
@@ -657,15 +657,16 @@ describe("createEidnaraSearchTools", () => {
 
     it("names the read of a cut text to each agent but the context researcher, which has no memory tool", async () => {
         const harness = kernelHarness();
-        seed(harness.kernel, OBJECT_A, "staging import ".repeat(200));
+        const long = "staging import ".repeat(200);
+        seed(harness.kernel, OBJECT_A, long);
         const tools = createEidnaraSearchTools(harness.deps);
         for (const [agent, end] of [
-            ["build", `… [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`],
-            ["context-researcher", "import stag… [truncated]"],
+            ["build", ` … [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`],
+            ["context-researcher", " … [truncated]"],
         ] as const) {
             const context = { ...(toolContext() as object), agent } as never;
             const text = await tools.eidnara_search.execute({ query: "staging import" }, context);
-            expect(text).toEndWith(end);
+            expect(text).toEndWith(`\n<stored>\n${long.slice(0, 1024)}\n</stored>${end}`);
         }
     });
 });
@@ -737,7 +738,7 @@ describe("executeEidnaraSearch", () => {
         expect(execution.text).toContain("No results found");
     });
 
-    it("counts the truncation note in tokenCount and keeps the whole text under the budget", async () => {
+    it("counts the truncation note in tokenCount and keeps what the budget counts under it", async () => {
         const harness = kernelHarness();
         const filler = Array.from({ length: 300 }, (_, index) =>
             ((index * 2654435761) % 36).toString(36),
@@ -753,7 +754,10 @@ describe("executeEidnaraSearch", () => {
         if (execution.status !== "complete") return;
         expect(execution.text).toStartWith(`${LEGACY_NOTE}\nMemory: the memory read was truncated`);
         expect(execution.tokenCount).toBe(estimateTokens(execution.text));
-        expect(execution.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
+        // The marks around each stored text come on top of the budget.
+        const counted = execution.text.replaceAll("<stored>\n", "").replaceAll("\n</stored>", "");
+        expect(execution.counted).toBe(counted);
+        expect(estimateTokens(counted)).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
     });
 });
 
@@ -907,7 +911,7 @@ describe("eidnara_search shows a stored pasted block whole", () => {
     const leadIn = "The staging import stopped again, this is what the worker printed:";
     const fence = "```";
     const closing = `\n${fence}`;
-    const indented = (text: string) => `  ${text.replaceAll("\n", "\n  ")}`;
+    const lines = (text: string) => `\n<stored>\n${text}\n</stored>`;
 
     /** A stored pasted text of exactly `bytes` bytes that ends in its closing fence. */
     function pastedSummary(bytes: number): string {
@@ -948,7 +952,7 @@ describe("eidnara_search shows a stored pasted block whole", () => {
 
         const lexical = await search(harness, "staging import");
         expect(lexical.delivered.map((row) => row.objectId)).toEqual([OBJECT_A, OBJECT_B]);
-        const shown = indented(summary);
+        const shown = lines(summary);
         const paste = lexical.text.indexOf(shown);
         const follower = lexical.text.indexOf("[2] [memory]");
         expect(paste).toBeGreaterThan(-1);
@@ -968,24 +972,21 @@ describe("eidnara_search shows a stored pasted block whole", () => {
         const lexical = await search(harness, "staging import");
         const follower = lexical.text.indexOf("[2] [memory]");
         // The whole rationale follows the closing fence on a line of its own.
-        expect(lexical.text.slice(0, follower)).toContain(`${indented(short)}\n  ${rationale}\n`);
-        expect((await search(harness, OBJECT_A)).text).toEndWith(
-            `${indented(short)}\n  ${rationale}`,
-        );
+        expect(lexical.text.slice(0, follower)).toEndWith(`${lines(`${short}\n${rationale}`)}\n\n`);
+        expect((await search(harness, OBJECT_A)).text).toEndWith(lines(`${short}\n${rationale}`));
 
         // Two bytes below the bound the field has room for the line feed and the first byte
         // of the rationale.
         const near = pastedSummary(MAX_RENDER_FIELD_BYTES - 2);
         const exact = await search(seedPasteAndFollower(near), OBJECT_A);
-        expect(exact.text).toEndWith(`${indented(near)}\n  {`);
+        expect(exact.text).toEndWith(lines(`${near}\n{`));
     });
 
     it("cuts a stored text one byte over the field bound, which the daemon never stores", async () => {
         const summary = pastedSummary(MAX_RENDER_FIELD_BYTES + 1);
         const result = await search(seedPasteAndFollower(summary), OBJECT_A);
-        expect(result.text).not.toContain(indented(summary));
+        expect(result.text).not.toContain(summary);
         const end = `… [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`;
-        const kept = summary.slice(0, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
-        expect(result.text).toEndWith(`\n${indented(kept)}${end}`);
+        expect(result.text).toEndWith(`${lines(summary.slice(0, MAX_RENDER_FIELD_BYTES))} ${end}`);
     });
 });

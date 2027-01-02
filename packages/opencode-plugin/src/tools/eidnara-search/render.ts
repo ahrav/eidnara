@@ -2,7 +2,7 @@
  * This module renders explicit `eidnara_search` output under a token budget.
  *
  * The renderer bounds each dynamic result field to `MAX_RENDER_FIELD_BYTES` of valid UTF-8 before tokenization, and
- * indents the further lines of a stored text behind that cut, outside the bound.
+ * shows what the cut leaves of a stored text as it is stored, between two marks outside the bound.
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
@@ -12,12 +12,15 @@ import { FINDING_CATEGORY } from "../eidnara-memory/constants";
 import {
     binarySearchLargestFit,
     boundDynamicField,
-    boundStoredText,
-    continueLines,
+    COUNTED,
+    type FieldForm,
     isWellFormed,
     MAX_RENDER_FIELD_BYTES,
     MAX_RENDERED_RESULT_TOKENS,
+    onOneLine,
     renderAntiMemoryWarningLine,
+    shownForm,
+    TRUNCATION_MARKER,
 } from "./bounds";
 import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
@@ -26,13 +29,13 @@ import {
     type KernelMemorySearchResult,
 } from "./kernel-memory-search";
 
-export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string {
+function renderAntiMemoryWarning(result: AntiMemorySearchResult, form: FieldForm): string {
     return renderAntiMemoryWarningLine({
         trigger: result.trigger,
         rejectedStrategy: result.rejectedStrategy,
         rejectionReason: result.rejectionReason,
         saferAlternative: result.saferAlternative,
-        boundField: (text) => continueLines(boundDynamicField(text)),
+        boundField: (text) => form.within(boundDynamicField(text)),
         citation: contestMemoryId(result.objectId),
         isStale: result.policyLabel === "stale",
     });
@@ -52,8 +55,21 @@ function readIdOf(objectId: string): string | undefined {
     return isWhole && objectId.trim() === objectId ? shown : undefined;
 }
 
-function formatResult(result: KernelMemorySearchResult, index: number, hasGet: boolean): string {
+function formatResult(
+    result: KernelMemorySearchResult,
+    index: number,
+    hasGet: boolean,
+    form: FieldForm,
+): string {
     const readId = hasGet ? readIdOf(result.objectId) : undefined;
+    /** What stands behind the field of `text`: where that is cut, that it is and, where the caller has one, the read of the rest. */
+    const cutOf = (text: string) =>
+        boundDynamicField(text) === text
+            ? ""
+            : form.behind(
+                  ` ${TRUNCATION_MARKER}${readId === undefined ? "" : ` (eidnara_memory get ${readId} reads more of it)`}`,
+              );
+    const fieldOf = (text: string) => form.within(boundDynamicField(text)) + cutOf(text);
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
     const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
@@ -62,18 +78,15 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
             ? ` status=${boundDynamicField(result.policyLabel)}`
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
-        const rationale = result.rationale
-            ? `\nRationale: ${continueLines(boundStoredText(result.rationale, readId))}`
-            : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        const rationale = result.rationale ? `\nRationale: ${fieldOf(result.rationale)}` : "";
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result, form)}${rationale}`;
     }
-    // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
+    // Nothing is said of a cut in the rationale behind a stored text that fits: a captured memory's is a record, which most results cut.
     const isFinding = result.category === FINDING_CATEGORY;
-    const stored = boundStoredText(result.content, readId);
     const content =
-        stored === result.content && result.rationale && !isFinding
-            ? boundDynamicField(`${stored}\n${result.rationale.slice(0, MAX_RENDER_FIELD_BYTES)}`)
-            : stored;
+        result.rationale && !isFinding
+            ? `${result.content}\n${result.rationale.slice(0, MAX_RENDER_FIELD_BYTES)}`
+            : result.content;
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
     // The contest renders on its own line, so a long statement keeps the contesting memory's id and excerpt. The excerpt is bounded and quoted where it is made, so it renders whole with its closing quotation mark.
@@ -81,9 +94,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
     const evidence =
-        isFinding && result.rationale
-            ? `\nEvidence: ${continueLines(boundStoredText(result.rationale, readId))}`
-            : "";
+        isFinding && result.rationale ? `\nEvidence: ${fieldOf(result.rationale)}` : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
@@ -95,7 +106,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${form.lines(boundDynamicField(content))}${cutOf(result.content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
@@ -138,13 +149,9 @@ function separatedTokens(section: string, newlineTokens: number): number | null 
     return headTokens + estimateTokens(`${section.slice(head)}\n`) + newlineTokens;
 }
 
-/** `kept` result blocks render, followed by the omission notice when `kept` is below the result count. */
-interface Fit {
-    kept: number;
-    tokenCount: number;
-}
-
 /**
+ * How many blocks fit, followed by the omission notice where some do not.
+ *
  * Sums per-section counts, which equal the assembled count because every section after the lead
  * starts with non-whitespace. The scan stops at the first block that overflows the budget, since
  * no longer candidate and no full text can fit after it. Each kept block adds more tokens than the
@@ -157,7 +164,7 @@ function fitBySections(
     blockAt: (index: number) => string,
     noticeFor: (omitted: number) => string,
     budget: number,
-): Fit | null {
+): number | null {
     const newlineTokens = estimateTokens("\n");
     let used = 0;
     for (const section of head) {
@@ -177,52 +184,41 @@ function fitBySections(
     if (prefix.length === total) {
         const last = blockAt(total - 1);
         if (!isWellFormed(last)) return null;
-        const tokenCount = used + estimateTokens(last);
-        if (tokenCount <= budget) return { kept: total, tokenCount };
+        if (used + estimateTokens(last) <= budget) return total;
     }
     for (let kept = prefix.length - 1; kept >= 1; kept -= 1) {
-        const tokenCount = (prefix[kept] as number) + estimateTokens(noticeFor(total - kept));
-        if (tokenCount <= budget) return { kept, tokenCount };
+        const notice = estimateTokens(noticeFor(total - kept));
+        if ((prefix[kept] as number) + notice <= budget) return kept;
     }
-    return { kept: 0, tokenCount: (prefix[0] as number) + estimateTokens(noticeFor(total)) };
+    return 0;
 }
 
 /** Text up to this many UTF-16 code units is counted whole first: memory text averages more than 3 code units per token, so such text usually fits. */
 const WHOLE_TEXT_UNITS = 3 * MAX_RENDERED_RESULT_TOKENS;
 
-/** Counts the full text in one pass when it is short enough to fit. The result is `null` when the text is longer than `WHOLE_TEXT_UNITS` or its count exceeds the budget. */
-function fitWhole(
+/** Whether the full text fits, counted in one pass. `false` also where it is longer than `WHOLE_TEXT_UNITS`. */
+function fitsWhole(
     head: readonly string[],
     total: number,
     blockAt: (index: number) => string,
     budget: number,
-): { text: string; tokenCount: number } | null {
+): boolean {
     const sections = [...head];
     let units = 0;
     for (const section of head) units += section.length;
     for (let index = 0; index < total; index += 1) {
         const block = blockAt(index);
         units += block.length;
-        if (units > WHOLE_TEXT_UNITS) return null;
+        if (units > WHOLE_TEXT_UNITS) return false;
         sections.push(block);
     }
-    const text = assemble(sections);
-    const tokenCount = estimateTokens(text);
-    return tokenCount <= budget ? { text, tokenCount } : null;
+    return estimateTokens(assemble(sections)) <= budget;
 }
 
 /** Counts each assembled candidate whole: the full text, then a binary search over kept prefixes. */
-function fitByText(total: number, count: (kept: number) => number, budget: number): Fit {
-    const fullTokens = count(total);
-    if (fullTokens <= budget) return { kept: total, tokenCount: fullTokens };
-    let fit: Fit = { kept: 0, tokenCount: -1 };
-    binarySearchLargestFit(total - 2, (index) => {
-        const tokenCount = count(index + 1);
-        if (tokenCount > budget) return false;
-        fit = { kept: index + 1, tokenCount };
-        return true;
-    });
-    return fit.tokenCount < 0 ? { kept: 0, tokenCount: count(0) } : fit;
+function fitByText(total: number, count: (kept: number) => number, budget: number): number {
+    if (count(total) <= budget) return total;
+    return binarySearchLargestFit(total - 2, (index) => count(index + 1) <= budget) + 1;
 }
 
 export type ExplicitDeliveryReason = "delivered" | "empty-results" | "packer-empty";
@@ -231,6 +227,8 @@ export type ExplicitDeliveryReason = "delivered" | "empty-results" | "packer-emp
  * */
 export interface PackedSearchResults {
     text: string;
+    /** `text` in the form that the budget counts ({@link COUNTED}). */
+    counted: string;
     delivered: KernelMemorySearchResult[];
     tokenCount: number;
     omittedCount: number;
@@ -243,9 +241,9 @@ export interface PackedSearchResults {
  * A miss names `projectRoot`, whose memories were searched.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
- * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
- * `preamble` and all rendered result content. A caller without `eidnara_memory` passes `hasGet` as
- * false, and a cut text then names no read.
+ * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. The marks around the stored
+ * texts and the words behind a cut one do not. `tokenCount` is that of `text`, all of them included. A
+ * caller without `eidnara_memory` passes `hasGet` as false, and a cut text then names no read.
  */
 export function packSearchResults(
     query: string,
@@ -255,7 +253,7 @@ export function packSearchResults(
     budget = MAX_RENDERED_RESULT_TOKENS,
     hasGet = true,
 ): PackedSearchResults {
-    const boundedQuery = continueLines(boundDynamicField(query), " ");
+    const boundedQuery = onOneLine(boundDynamicField(query));
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
         const text = assemble([
@@ -264,6 +262,7 @@ export function packSearchResults(
         ]);
         return {
             text,
+            counted: text,
             delivered: [],
             tokenCount: estimateTokens(text),
             omittedCount: 0,
@@ -274,36 +273,33 @@ export function packSearchResults(
     const header = `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundedQuery}":`;
     const noticeFor = (omitted: number) =>
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
+    const blockAt = (index: number, form: FieldForm): string =>
+        formatResult(results[index] as KernelMemorySearchResult, index + 1, hasGet, form);
     const blocks: string[] = [];
-    const blockAt = (index: number): string => {
-        const result = results[index] as KernelMemorySearchResult;
-        blocks[index] ??= formatResult(result, index + 1, hasGet);
+    const countedAt = (index: number): string => {
+        blocks[index] ??= blockAt(index, COUNTED);
         return blocks[index];
     };
-    const sectionsFor = (kept: number): string[] => {
-        const sections = [...lead, header];
-        for (let index = 0; index < kept; index += 1) sections.push(blockAt(index));
-        if (kept < results.length) sections.push(noticeFor(results.length - kept));
-        return sections;
+    const head = [...lead, header];
+    const total = results.length;
+    const textFor = (kept: number, at: (index: number) => string): string => {
+        const shown = results.slice(0, kept).map((_, index) => at(index));
+        return assemble([...head, ...shown, ...(kept < total ? [noticeFor(total - kept)] : [])]);
     };
-    const whole = fitWhole([...lead, header], results.length, blockAt, budget);
-    if (whole) {
-        return {
-            text: whole.text,
-            delivered: [...results],
-            tokenCount: whole.tokenCount,
-            omittedCount: 0,
-            reason: "delivered",
-        };
-    }
-    const fit =
-        fitBySections([...lead, header], results.length, blockAt, noticeFor, budget) ??
-        fitByText(results.length, (kept) => estimateTokens(assemble(sectionsFor(kept))), budget);
+    const countedFor = (kept: number) => textFor(kept, countedAt);
+    const kept = fitsWhole(head, total, countedAt, budget)
+        ? total
+        : (fitBySections(head, total, countedAt, noticeFor, budget) ??
+          fitByText(total, (most) => estimateTokens(countedFor(most)), budget));
+    const counted = countedFor(kept);
+    const form = shownForm(counted);
+    const text = textFor(kept, (index) => blockAt(index, form));
     return {
-        text: assemble(sectionsFor(fit.kept)),
-        delivered: results.slice(0, fit.kept),
-        tokenCount: fit.tokenCount,
-        omittedCount: results.length - fit.kept,
-        reason: fit.kept === 0 ? "packer-empty" : "delivered",
+        text,
+        counted,
+        delivered: results.slice(0, kept),
+        tokenCount: estimateTokens(text),
+        omittedCount: total - kept,
+        reason: kept === 0 ? "packer-empty" : "delivered",
     };
 }

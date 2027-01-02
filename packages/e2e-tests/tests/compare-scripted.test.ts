@@ -1261,7 +1261,7 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             const { text, messages } = searched(`User stated: Send this payload:\n${line}`, "");
             // The answer shows the line cut, so it is no whole JSON.
             expect(text).toMatch(
-                /"note":"n+… \[truncated\] \(eidnara_memory get mem_invented reads more of it\)$/,
+                /"note":"n+\n<\/stored> … \[truncated\] \(eidnara_memory get mem_invented reads more of it\)$/,
             );
             const lived = {
                 rows: [row("kept-for-search", "labeled", LIMIT.now)],

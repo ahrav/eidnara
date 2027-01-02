@@ -300,7 +300,7 @@ process.exitCode = said.status ?? 0;\n`,
             let result: string;
             if (tool === "eidnara_search") {
                 const row = `id=${listed()} category=ARCHITECTURE source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)`;
-                const text = `Found 1 result for "${input.query}":\n\n[1] [memory] score=1.00 ${row}\n  ${store.at(-1)?.summary}`;
+                const text = `Found 1 result for "${input.query}":\n\n[1] [memory] score=1.00 ${row}\n<stored>\n${store.at(-1)?.summary}\n</stored>`;
                 result = fault.search?.(text, restarts()) ?? text;
             } else if (input.action === fault.refuses) result = "Error: the memory tool refused";
             else if (input.action === "revise" && input.objectId !== listed())

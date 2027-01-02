@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import type { FieldForm } from "@eidnara/opencode/tools/eidnara-search/bounds";
 import { memoryResultFromRow } from "@eidnara/opencode/tools/eidnara-search/kernel-memory-search";
 import { packSearchResults } from "@eidnara/opencode/tools/eidnara-search/render";
 import { renderSummaries } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
@@ -310,11 +311,9 @@ describe("storedAndLeftOut", () => {
                 "/invented",
                 "Memory: a note of the search's own.",
             ).text;
-        const summaries = renderSummaries(
-            ["[messages 1-2] A title\nA summary.", "Another summary."],
-            900,
-            1,
-        );
+        const hit = (form: FieldForm) =>
+            `[messages 1-2] ${form.within("A title")}\n${form.lines("A summary.")}`;
+        const summaries = renderSummaries([hit, () => "Another summary."], 900, 1);
         const view = { objectId: "mem_invented", category: "PROJECT_RULES", labeled: true };
         const memories = [
             {
@@ -347,10 +346,12 @@ describe("storedAndLeftOut", () => {
         ];
         const ofTask = [
             "A result.",
-            "A title\nA summary.",
+            "A title",
+            "A summary.",
             "A read by id.\nIts second line.",
             "Another read by id.",
-            "A title\nA summary.",
+            "A title",
+            "A summary.",
         ];
         const arm = armOf({ ...PAGE, block_left_out: ["b"] }, { messages });
         expect(await memoryStages(arm, "0:0", 0, "An invented prompt.")).toEqual({
@@ -449,7 +450,9 @@ describe("storedAndLeftOut", () => {
                 "Work.",
                 "A finding.",
                 "What shows it.",
-                "⚠ Previously rejected: A rejected one. Reason: a reason. Verify before proceeding: confirm the rejection no longer applies to a trigger. (see mem_e)",
+                "A rejected one",
+                "a reason",
+                "a trigger",
                 "Why.",
             ].join("\n"),
         });
@@ -495,10 +498,8 @@ describe("storedAndLeftOut", () => {
         };
         const { lead: _, ...plain } = record;
         const long = (word: string, times = 190) => `User stated: ${`${word} `.repeat(times)}end.`;
-        const end = "… [truncated] (eidnara_memory get mem_a reads more of it)";
-        const cut = (text: string) => text.slice(0, 1024 - Buffer.byteLength(end)).trim();
+        const cut = (text: string) => text.slice(0, 1024).trim();
         // The product cuts a text at 1024 bytes: here behind a line that is no record's, and here in a text with none.
-        // Each line end of a text counts three bytes in an answer, so with these lines ahead of it a text that was cut is of the bound's length also without the words at its end.
         const steps = "of it\n".repeat(30);
         const parts = `User stated: Its parts are\n${steps}{"retries":\n30111} ${"part ".repeat(200)}`;
         const own = `User stated: Send ${"w".repeat(966)}\n{"retries":30111} to the ledger.`;
@@ -539,7 +540,7 @@ describe("storedAndLeftOut", () => {
                     "User stated: Split.",
                     JSON.stringify({ ...plain, quote: "Indent\u2028with tabs." }),
                 ),
-                "User stated: Split.\nIndent with tabs.",
+                "User stated: Split.\nIndent\u2028with tabs.",
             ],
             [
                 captured('User stated: Keep\n{"retries":30111}', JSON.stringify(record)),
@@ -558,10 +559,10 @@ describe("storedAndLeftOut", () => {
                 `${long("told", 175)}\nIndent with tabs, always.`,
             ],
             ...rewritten,
-            // The product cut this text where its line ends had two bytes each, and the answer shows each as a line break.
+            // The product cut this text where its line ends had two bytes each, and the answer shows each as it is stored.
             [
                 captured(lines.join("\r\n"), JSON.stringify(record)),
-                `${lines.join("\n")}\nFor the style guide:\nIndent with tabs, always.`,
+                `${lines.join("\r\n")}\nFor the style guide:\nIndent with tabs, always.`,
             ],
             [
                 captured("User stated: Revised.", "An agent's reason for the revision."),
@@ -571,7 +572,7 @@ describe("storedAndLeftOut", () => {
                 captured('User stated: The payload is\n{"retries":30111,"source":"ledger"}', ""),
                 'User stated: The payload is\n{"retries":30111,"source":"ledger"}',
             ],
-            // This text is whole, of 1017 bytes, and the answer shows it with the bound's 1024.
+            // This text is whole, of 1017 bytes.
             [captured(own, ""), own],
             // A memory's own line of JSON that runs past the bound is no record of capture, and stays as it is shown.
             [captured(payload, ""), cut(payload)],
@@ -581,7 +582,7 @@ describe("storedAndLeftOut", () => {
             [captured(two, ""), cut(two)],
             [captured(parts, ""), cut(parts)],
             [captured(long("plain"), ""), cut(long("plain"))],
-            // A line's own spaces stay behind the two that the product puts ahead of it.
+            // A line's own spaces stay.
             [captured("User stated: Run\n    make  test", ""), "User stated: Run\n    make  test"],
             // The daemon writes a record with no space in it, so a line that begins otherwise is none.
             [
@@ -611,22 +612,20 @@ describe("storedAndLeftOut", () => {
         expect(answers.map(({ omittedCount }) => omittedCount)).toEqual([0, 0, 0]);
         expect(cases.length).toBeLessThanOrEqual(24);
         const text = answers.map((answer) => answer.text).join("\n\n");
-        // The product stands each line two spaces in, and writes a line end inside a text as a line break.
-        expect(text).toContain('"quote":"Indent\n  with tabs.",');
-        expect(text).toContain(`\n  ${own.replace("\n", "\n  ")}\n\n[`);
+        // The product shows a text as it is stored between two marks, a line end inside it too.
+        expect(text).toContain('"quote":"Indent\u2028with tabs.",');
+        expect(text).toContain(`\n<stored>\n${own}\n</stored>\n\n[`);
         // Four answers hold the record cut: inside its quotation behind its lead, ahead of both, and twice behind both.
         const opens = '{"anchor":"head_unavailable","citation":"descriptor_not_found",';
-        expect(text).toContain(`word end.\n  ${opens}"lead":"For \\"tabs\\":","message":`);
+        expect(text).toContain(`word end.\n${opens}"lead":"For \\"tabs\\":","message":`);
         expect(text).toContain('"quote":"Indent with tabs, \n');
-        expect(text).toMatch(/term end\.\n {2}\{"anchor":"head_unavailable","citation":"[a-z_]+\n/);
+        expect(text).toMatch(/term end\.\n\{"anchor":"head_unavailable","citation":"[a-z_]+\n/);
+        expect(text).toMatch(/wörd end\.\n\{.*"quote":"Indent with tabs, always\.","ses.*[^}]\n/);
         expect(text).toMatch(
-            /wörd end\.\n {2}\{.*"quote":"Indent with tabs, always\.","ses.*[^}]\n/,
-        );
-        expect(text).toMatch(
-            /told end\.\n {2}\{"lifetime":.*"quote":"Indent with tabs, always\.","rec.*[^}]\n/,
+            /told end\.\n\{"lifetime":.*"quote":"Indent with tabs, always\.","rec.*[^}]\n/,
         );
         expect(text.match(/"stands_alone":true/g)).toHaveLength(4);
-        expect(text.endsWith('"model":"a-model","quote":"😀')).toBe(true);
+        expect(text.endsWith('"model":"a-model","quote":"😀\n</stored>')).toBe(true);
         const messages = [
             { role: "user", content: [{ text: "An invented prompt." }] },
             ...answers.flatMap((answer, toolUseId) => [

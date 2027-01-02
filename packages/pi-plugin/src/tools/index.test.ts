@@ -120,8 +120,8 @@ describe("registerEidnaraTools", () => {
 
     const BOTH = ["eidnara_search", "eidnara_memory"];
     const CUT_ID = `mem_${"a".repeat(32)}`;
-    const NAMED = `… [truncated] (eidnara_memory get ${CUT_ID} reads more of it)`;
-    const ALONE = "import stag… [truncated]";
+    const NAMED = `\n</stored> … [truncated] (eidnara_memory get ${CUT_ID} reads more of it)`;
+    const ALONE = "\n</stored> … [truncated]";
 
     async function searchesInPi(
         tools: string[],
@@ -235,7 +235,11 @@ describe("registerEidnaraTools", () => {
                 { sessionId: "ses", projectRoot: "/folds", query: "gate", limit: 3 },
             ]);
             const none = 'No results found for "gate" in the summaries of this session.';
-            expect(texts).toEqual([none, expect.stringContaining("  Gate\n  It opens."), none]);
+            expect(texts).toEqual([
+                none,
+                expect.stringContaining("<stored>Gate</stored>\n<stored>\nIt opens.\n</stored>"),
+                none,
+            ]);
             isGone = true;
             const ctx = { cwd: "/folds", sessionManager: { getSessionId: () => "ses" } };
             const args = { query: "gate", sources: ["session"] };

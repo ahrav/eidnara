@@ -13,6 +13,8 @@ import { ROUTE_MAX_SELECTORS, ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } fro
 
 const ctx = { sessionID: "ses-route", directory: "/tmp/eidnara-route" };
 const id = (n: number) => `mem_${String(n).padStart(32, "0")}`;
+/** The lines of an answer on which a stored text stands. */
+const lines = (text: string) => `<stored>\n${text}\n</stored>`.split("\n");
 
 type Entry = {
     object?: string;
@@ -1043,7 +1045,7 @@ describe("eidnara_search through the fused route", () => {
             "Memory: the fused ranking was truncated at the route's result bound.",
         );
         expect(execution.text).toContain("[anti-memory warning]");
-        expect(execution.text).toContain("Previously rejected: Use Redis.");
+        expect(execution.text).toContain("Previously rejected: <stored>Use Redis</stored>.");
     });
 
     it("names every bound a degraded lane stopped at", async () => {
@@ -1262,21 +1264,20 @@ describe("eidnara_search through the fused route", () => {
                 });
             // The fallback puts the newest of equal rank first, which is the last one seeded.
             expect(shown).toEqual([
-                [`${id(1)} PASTED_TEXT`, "  The nightly import stops at queue 1."],
+                [`${id(1)} PASTED_TEXT`, ...lines("The nightly import stops at queue 1.")],
                 [
                     `${id(2)} CONSTRAINTS`,
-                    "  The nightly import stops at queue 2.",
-                    "  agreed in review",
+                    ...lines("The nightly import stops at queue 2.\nagreed in review"),
                 ],
                 [
                     `${id(3)} FINDING`,
-                    "  The nightly import stops at queue 3.",
-                    "Evidence: src/queue.rs:41 returns AttemptsExhausted",
+                    ...lines("The nightly import stops at queue 3."),
+                    "Evidence: <stored>src/queue.rs:41 returns AttemptsExhausted</stored>",
                 ],
                 [
                     `${id(4)} FINDING`,
-                    "  The nightly import stops at queue 4.",
-                    "Evidence: cargo test -p importer fails",
+                    ...lines("The nightly import stops at queue 4."),
+                    "Evidence: <stored>cargo test -p importer fails</stored>",
                 ],
             ]);
             // The plugins' own scan ranks the evidence as well: a word that it alone holds finds its finding and no other row.
@@ -1324,8 +1325,8 @@ describe("eidnara_search through the fused route", () => {
                 expect(header).not.toContain("lifetime=");
                 expect(header).not.toContain(" source=");
                 expect(body).toEqual([
-                    "  User stated: The nightly import stops.",
-                    `Evidence: ${evidence}`,
+                    ...lines("User stated: The nightly import stops."),
+                    `Evidence: <stored>${evidence}</stored>`,
                 ]);
                 // The list of memories takes its marks from these members of the same result.
                 for (const mark of ["work", "changedBy", "contestedBy"]) {
@@ -1347,7 +1348,7 @@ describe("eidnara_search through the fused route", () => {
                 fallback ? { kind: "terminal", terminal: "disabled" } : fused([{ object: id(1) }]);
             const { text } = await run({ query: "nightly import" });
             const block = text.split("\n\n").find((part) => part.includes(` id=${id(1)} `));
-            expect(block?.split("\n").slice(1)).toEqual(["  The nightly import stops."]);
+            expect(block?.split("\n").slice(1)).toEqual(lines("The nightly import stops."));
         }
     });
 
@@ -1429,23 +1430,13 @@ describe("eidnara_search through the fused route", () => {
         ];
         const contest = { memory: id(2), stated_seq: 1 };
         const oneLine = JSON.stringify({ source: "memory_capture", contested_by: contest });
-        // The same record over several lines, with a line end in a string: each of its lines is shown two spaces in.
+        // The same record over several lines, with a line end in a string: it is shown with the line ends that are stored.
         const several = `{\r\n"source":"memory_capture",\r\n"quote":"300\u2028clients",\r\n"contested_by":${JSON.stringify(contest)}}`;
         const cases = routes.flatMap((routeReply) => [
-            { routeReply, rationale: oneLine, shown: [oneLine] },
-            {
-                routeReply,
-                rationale: several,
-                shown: [
-                    "{",
-                    '"source":"memory_capture",',
-                    '"quote":"300',
-                    'clients",',
-                    `"contested_by":{"memory":"${id(2)}","stated_seq":1}}`,
-                ],
-            },
+            { routeReply, rationale: oneLine },
+            { routeReply, rationale: several },
         ]);
-        for (const { routeReply, rationale, shown } of cases) {
+        for (const { routeReply, rationale } of cases) {
             const { kernel, run } = harness();
             kernel.seedDecision({
                 object_id: id(2),
@@ -1473,11 +1464,9 @@ describe("eidnara_search through the fused route", () => {
             const linesOf = (n: number) =>
                 blocks.find(([header]) => header?.includes(` id=${id(n)} `))?.slice(1);
             expect(linesOf(1)).toEqual(
-                ["User stated: The gateway admits at most 300 clients.", ...shown].map(
-                    (line) => `  ${line}`,
-                ),
+                lines(`User stated: The gateway admits at most 300 clients.\n${rationale}`),
             );
-            expect(linesOf(2)).toEqual(pasted.split("\n").map((line) => `  ${line}`));
+            expect(linesOf(2)).toEqual(lines(pasted));
         }
     });
 
@@ -1673,21 +1662,21 @@ describe("eidnara_search through the fused route", () => {
             const execution = await run({ query: "cargo test failed" });
             if (execution.status !== "complete") throw new Error(execution.text);
             expect(execution.prePack.map((result) => result.objectId)).toEqual([id(1)]);
-            const lines = execution.text.split("\n");
-            const header = lines.findIndex((line) => line.includes(` id=${id(1)} `));
-            expect(lines[header]).toContain(" category=TOOL_FAILURE ");
-            expect(lines[header]).not.toContain(" source=");
-            expect(lines[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
-            expect(lines[header]).toEndWith(
+            const shown = execution.text.split("\n");
+            const header = shown.findIndex((line) => line.includes(` id=${id(1)} `));
+            expect(shown[header]).toContain(" category=TOOL_FAILURE ");
+            expect(shown[header]).not.toContain(" source=");
+            expect(shown[header]).toContain(` match=${fallback ? "lexical" : "fused"}`);
+            expect(shown[header]).toEndWith(
                 ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
             );
             // The first line states the outcome and the resolution, and the last kept line is whole.
-            expect(lines[header + 1]).toBe(`  ${outcome}${resolved}`);
-            expect(lines[header + 2]).toBe("  Command: cargo test [arguments left out]");
+            expect(shown[header + 2]).toBe(`${outcome}${resolved}`);
+            expect(shown[header + 3]).toBe("Command: cargo test [arguments left out]");
             // The tool renders the first 1,024 bytes of the summary, a line break, and the
             // rationale together. The fixture is ASCII, so a character is a byte.
-            expect(lines.slice(header + 1).join("\n")).toBe(
-                `  ${`${summary}\n${rationale}`.slice(0, 1024).replaceAll("\n", "\n  ")}`,
+            expect(shown.slice(header + 1)).toEqual(
+                lines(`${summary}\n${rationale}`.slice(0, 1024)),
             );
         }
     });

@@ -19,6 +19,6 @@ export const EIDNARA_SEARCH_DESCRIPTION = `Your long-term recall for this projec
 
 Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (\`mem_<32hex>\`) resolves those memories directly; a numeric id is ordinary search text.
 
-${LABELED_RESULT_NOTE} Stored text stands two spaces in or behind this tool's own words, so every line that opens at the first column opens with words of this tool.
+${LABELED_RESULT_NOTE} Stored text stands as it is stored between \`<stored>\` and \`</stored>\` or, where an answer holds one of these itself, between a numbered pair such as \`<stored-2>\` and \`</stored-2>\`, so every line that opens outside such a pair opens with words of this tool.
 
 Sources: memory — project memories served by the memory daemon; session — summaries of this session's earlier messages, also those that have left your context. A lagging or absent daemon is reported in the result.`;

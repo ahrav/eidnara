@@ -130,7 +130,8 @@ describe("what the plugin's search answered", () => {
     const miss = `No results found for "${WORDS}" in the memories of /work/quay.`;
     const withheld =
         "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
-    const summary = "A model wrote these summaries.\n\n[messages 1-4] The harbor\n  ";
+    const summary = (text: string) =>
+        `A model wrote these summaries.\n\n[messages 1-4] <stored>The harbor</stored>\n<stored>\n${text}\n</stored>`;
     const DENSE =
         "Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\n\n";
     const one = `Found 1 result for "${WORDS}":\n\n[1] `;
@@ -149,8 +150,8 @@ describe("what the plugin's search answered", () => {
             [false, true, false],
         ],
         ["nothing, behind a note", `§7§ ${DENSE}${miss}`, [false, true, false]],
-        ["a summary with a word", `${miss}\n\n${summary}a Lantern hangs`, [true, false, false]],
-        ["another summary", `${miss}\n\n${summary}a rope`, [false, false, false]],
+        ["a summary with a word", `${miss}\n\n${summary("a Lantern hangs")}`, [true, false, false]],
+        ["another summary", `${miss}\n\n${summary("a rope")}`, [false, false, false]],
         ["a memory of just the words", `${one}${WORDS}`, [true, false, false]],
         ["another memory", `${one}it was truncated`, [false, false, false]],
         [

@@ -154,7 +154,7 @@ describe("memoryResultFromRow", () => {
         if (result.source !== "anti_memory") return;
         expect(result.rejectedStrategy).toBe("free-form text without labeled anti-memory fields");
         expect(result.trigger).toBe("");
-        expect(result.rejectionReason).toContain("unparseable");
+        expect(result.rejectionReason).toBeNull();
         expect(result.saferAlternative).toBeNull();
         expect(result.matchType).toBe("lexical");
     });
@@ -741,7 +741,7 @@ describe("a contested statement in explicit search", () => {
         await resolveContests({ client: fromRows(rows).client, results: hits, rows, asOf: null });
         const packed = packSearchResults("gateway client limit", hits, "/repo");
         expect(packed.text).toContain(
-            `  ${statement}\n  ${rationale}\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
+            `<stored>\n${statement}\n${rationale}\n</stored>\nContested by ${OBJECT_B}: ${JSON.stringify(observation)}`,
         );
         expect(packed.text.match(/Contested by /g)).toHaveLength(1);
         expect(rationale).not.toContain("500");
@@ -774,8 +774,10 @@ describe("a contested statement in explicit search", () => {
                 });
                 expect(packSearchResults("q", [hit], "/repo").text.split("\n").slice(2)).toEqual([
                     `[1] [memory] score=1.00 id=${OBJECT_A} category=CONFIG_VALUES match=exact${tag}`,
-                    `  ${statement}`,
-                    `  ${rationale}`,
+                    "<stored>",
+                    statement,
+                    rationale,
+                    "</stored>",
                     ...contest,
                 ]);
             }
@@ -2176,8 +2178,8 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
                 disposition,
             });
         expect(await blocksOf(kernel, "backup")).toEqual([
-            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The backup runs at night.`,
-            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n  The backup runs at night.`,
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n<stored>\nThe backup runs at night.\n</stored>`,
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES source=eidnara_memory match=lexical trust=[stale] (marked stale: it no longer holds)\n<stored>\nThe backup runs at night.\n</stored>`,
         ]);
     });
 
@@ -2306,11 +2308,11 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         const kept = "status=labeled (kept for search; no line of its own in <project-memory>)";
         const ended = "status=stale (marked stale: it no longer holds)";
         expect(await blocksOf(kernel, "session caching")).toEqual([
-            `${head(1, "b")} ${kept}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. Verify before proceeding: confirm the rejection no longer applies to session caching. (see ${id("b")})`,
-            `${head(2, "a")} ${kept}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id("a")})`,
-            `${head(3, "e")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. The rejection no longer applies to session caching. (see ${id("e")})`,
-            `${head(4, "d")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. The rejection no longer applies to session caching. (see ${id("d")})`,
-            `${head(5, "c")} ${ended}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
+            `${head(1, "b")} ${kept}\n⚠ Previously rejected: <stored>Redis</stored>. Reason: <stored>it creates split ownership</stored>. Safer alternative: <stored>use SQLite</stored>. Verify before proceeding: confirm the rejection no longer applies to <stored>session caching</stored>. (see ${id("b")})`,
+            `${head(2, "a")} ${kept}\n⚠ Previously rejected: <stored>Redis for session caching.</stored>. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id("a")})`,
+            `${head(3, "e")} ${ended}\n⚠ Previously rejected: <stored>Redis</stored>. Reason: <stored>it creates split ownership</stored>. The rejection no longer applies to <stored>session caching</stored>. (see ${id("e")})`,
+            `${head(4, "d")} ${ended}\n⚠ Previously rejected: <stored>Redis</stored>. Reason: <stored>it creates split ownership</stored>. Safer alternative: <stored>use SQLite</stored>. The rejection no longer applies to <stored>session caching</stored>. (see ${id("d")})`,
+            `${head(5, "c")} ${ended}\n⚠ Previously rejected: <stored>Redis for session caching.</stored>. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
         ]);
     });
 

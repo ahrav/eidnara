@@ -94,7 +94,8 @@ export interface AntiMemorySearchResult {
     normalizedHash: string;
     trigger: string;
     rejectedStrategy: string;
-    rejectionReason: string;
+    /** `null` where the stored summary is unparseable, which the warning says in its place. */
+    rejectionReason: string | null;
     saferAlternative: string | null;
     /** Decision rationale served alongside the anti-memory summary; lexical ranking scores it, so renderers that show ranked text include it. */
     rationale?: string;
@@ -528,9 +529,7 @@ export function memoryResultFromRow(
             normalizedHash: digest,
             trigger: payload?.trigger ?? "",
             rejectedStrategy: payload?.rejectedStrategy ?? decision.payload.summary,
-            rejectionReason:
-                payload?.rejectionReason ??
-                `stored anti-memory payload is unparseable${policyLabel === "stale" ? "" : "; the approach stays rejected"}`,
+            rejectionReason: payload?.rejectionReason ?? null,
             saferAlternative: payload?.saferAlternative ?? null,
             // `rowText` ranks the rationale, so the warning carries it too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),

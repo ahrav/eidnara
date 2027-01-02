@@ -281,7 +281,7 @@ async function findByPlugin(session: PluginSession, text: string) {
     const query = { query: QUERY, sources: ["memory"] };
     const { result, sent } = await session.call("eidnara_search", query);
     const rows = [
-        ...result.matchAll(/^\[\d+\] \[memory\] .* id=(mem_[0-9a-f]{32}) .*\n {2}(.*)$/gm),
+        ...result.matchAll(/^\[\d+\] \[memory\] .* id=(mem_[0-9a-f]{32}) .*\n<stored>\n(.*)$/gm),
     ];
     expectEqual(
         "the texts of the plugin's search",

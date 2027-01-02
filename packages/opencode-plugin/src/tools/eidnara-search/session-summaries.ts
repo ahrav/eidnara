@@ -6,7 +6,7 @@
 import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../../shared/logger";
 import { estimateTokens } from "../../shared/token-estimator";
-import { boundDynamicField, continueLines, truncateUtf8Bytes } from "./bounds";
+import { boundDynamicField, COUNTED, type FieldForm, shownForm, truncateUtf8Bytes } from "./bounds";
 
 export interface SummariesRequest {
     sessionId: string;
@@ -52,8 +52,11 @@ function record(value: unknown): Record<string, unknown> | undefined {
         : undefined;
 }
 
-/** Each hit of the daemon's answer as a block of text. Throws where the answer is none. */
-function hitsOf(response: unknown): string[] {
+/** A hit as a block of text. */
+type Hit = (form: FieldForm) => string;
+
+/** Each hit of the daemon's answer. Throws where the answer is none. */
+function hitsOf(response: unknown): Hit[] {
     const outer = record(response);
     const answer = record(outer?.result) ?? outer;
     const part = Array.isArray(answer?.content) ? record(answer.content[0]) : undefined;
@@ -65,15 +68,16 @@ function hitsOf(response: unknown): string[] {
         const { source, title, snippet, messages } = record(entry) ?? {};
         if (typeof source !== "string" || !source.startsWith("history_segment_")) return [];
         if (typeof title !== "string" || typeof snippet !== "string") return [];
-        const range = Array.isArray(messages) ? `[messages ${messages.join("-")}] ` : "  ";
+        const range = Array.isArray(messages) ? `[messages ${messages.join("-")}] ` : "";
         return [
-            `${range}${continueLines(boundDynamicField(title))}\n  ${continueLines(truncateUtf8Bytes(snippet, MAX_SUMMARY_BYTES))}`,
+            (form: FieldForm) =>
+                `${range}${form.within(boundDynamicField(title))}\n${form.lines(truncateUtf8Bytes(snippet, MAX_SUMMARY_BYTES))}`,
         ];
     });
 }
 
 /** What a search of the summaries gave: its hits, the best first, or that it failed, with what to do where the start check knows it. */
-export type FoundSummaries = readonly string[] | { readonly hasFailed: true; advice?: string };
+export type FoundSummaries = readonly Hit[] | { readonly hasFailed: true; advice?: string };
 
 /**
  * Never rejects: the results of the memory stand without this part. What a failure says can hold a path or a secret, so
@@ -109,21 +113,21 @@ export function leastTokens(found: FoundSummaries): number {
 }
 
 /**
- * At most `places` of what is `found`, in at most `room` tokens, under a heading, and a line for the hits that find no
- * place there. One that is too long takes none from a shorter one behind it. Empty where nothing is found.
+ * At most `places` of what is `found`, in at most `room` tokens in the form {@link COUNTED}, under a heading, and a line for
+ * the hits that find no place there. One that is too long takes none from a shorter one behind it. Empty where nothing is found.
  */
 export function renderSummaries(found: FoundSummaries, room: number, places: number): string {
     if ("hasFailed" in found) return UNSEARCHED;
     const most = Math.min(room, MAX_SUMMARIES_TOKENS);
-    const textOf = (shown: readonly string[]) => {
-        const parts = shown.length > 0 ? [HEADING, ...shown] : [];
-        const left = found.length - shown.length;
+    const textOf = (hits: readonly Hit[], form: FieldForm) => {
+        const parts = hits.length > 0 ? [HEADING, ...hits.map((hit) => hit(form))] : [];
+        const left = found.length - hits.length;
         return [...parts, ...(left > 0 ? [unshown(left)] : [])].join("\n\n");
     };
-    let shown: string[] = [];
+    let kept: Hit[] = [];
     for (const hit of found) {
-        const more = [...shown, hit];
-        if (more.length <= places && estimateTokens(textOf(more)) <= most) shown = more;
+        const more = [...kept, hit];
+        if (more.length <= places && estimateTokens(textOf(more, COUNTED)) <= most) kept = more;
     }
-    return textOf(shown);
+    return textOf(kept, shownForm(textOf(kept, COUNTED)));
 }

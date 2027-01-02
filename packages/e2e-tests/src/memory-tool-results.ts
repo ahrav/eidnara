@@ -5,11 +5,9 @@ export function createdId(resultText: string): string {
     return id;
 }
 
-/** The header line and the body line, without its indent, of `objectId`'s row in an `eidnara_search` result text, or `null` when the result holds no such row. */
+/** The header line of `objectId`'s row in an `eidnara_search` result text and the first line of its stored text, which stands behind the line of the mark; or `null` when the result holds no such row. */
 export function rowFor(result: string, objectId: string): { header: string; body: string } | null {
     const lines = result.split("\n");
     const at = lines.findIndex((line) => line.includes(` id=${objectId} `));
-    return at < 0
-        ? null
-        : { header: lines[at] ?? "", body: lines[at + 1]?.replace(/^ {2}/, "") ?? "" };
+    return at < 0 ? null : { header: lines[at] ?? "", body: lines[at + 2] ?? "" };
 }

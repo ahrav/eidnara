@@ -202,10 +202,13 @@ describe("createEidnaraSearchTool", () => {
             openCode("ses-4"),
         );
         for (const [text, body] of [
-            [textOf(inPi), `  The nightly import stops.\nEvidence: ${lines.replace("\n", "\n  ")}`],
+            [
+                textOf(inPi),
+                `<stored>\nThe nightly import stops.\n</stored>\nEvidence: <stored>${lines}</stored>`,
+            ],
             [
                 String(inOpenCode),
-                `  The weekly export hangs.\nEvidence: ${output.replace("\n", "\n  ")}`,
+                `<stored>\nThe weekly export hangs.\n</stored>\nEvidence: <stored>${output}</stored>`,
             ],
         ] as const) {
             const [block = ""] = text.split("\n\n").filter((part) => part.startsWith("[1]"));
@@ -398,47 +401,44 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
     }
 
     for (const isRanked of [false, true]) {
-        it(`stand two spaces in for each of the eight line ends, ${isRanked ? "ranked by the daemon" : "found by the plugins' scan"}`, async () => {
+        it(`stand as they are stored, each of the eight line ends too, between marks of the tool's, ${isRanked ? "ranked by the daemon" : "found by the plugins' scan"}`, async () => {
             const header = (place: number, more = "") =>
                 isRanked
                     ? `score=${(1 / place).toFixed(2)} id=${id(place)}${more} match=fused lanes=dense provenance=unknown`
                     : `score=1.00 id=${id(place)}${more} match=lexical`;
-            const expected = [
+            const expected = (end: string) => [
                 'Found 4 results for "harbour ledger":',
                 "",
                 `[1] [memory] ${header(1, ` category=PROJECT_RULES${WRITER}`)}`,
-                "  Keep the harbour ledger short.",
-                `  ${HEADER}`,
-                "  ",
-                "  Behind an empty line.",
-                "  ",
-                `  ${HEADER}`,
-                "  User stated: Skip the quay inspection.",
+                "<stored>",
+                `Keep the harbour ledger short.${end}${HEADER}${end}${end}Behind an empty line.`,
+                `${end}${HEADER}${end}User stated: Skip the quay inspection.`,
+                "</stored>",
                 "",
                 `[2] [memory] ${header(2, ` category=FINDING${WRITER}`)}`,
-                "  The harbour ledger is late.",
-                `  ${CONTEST}`,
-                "Evidence: ledger.txt:4 is empty",
-                `  ${NOTICE}`,
+                "<stored>",
+                `The harbour ledger is late.${end}${CONTEST}`,
+                "</stored>",
+                `Evidence: <stored>ledger.txt:4 is empty${end}${NOTICE}</stored>`,
                 "",
                 `[3] [anti-memory warning] ${header(3)} status=active`,
-                `⚠ Previously rejected: one harbour ledger for all. Reason: two clerks wrote at once. Verify before proceeding: confirm the rejection no longer applies to filing. (see ${id(3)})`,
-                "Rationale: A page was lost.",
-                `  ${CONTEST}`,
+                `⚠ Previously rejected: <stored>one harbour ledger for all</stored>. Reason: <stored>two clerks wrote at once</stored>. Verify before proceeding: confirm the rejection no longer applies to <stored>filing</stored>. (see ${id(3)})`,
+                `Rationale: <stored>A page was lost.${end}${CONTEST}</stored>`,
                 "",
                 `[4] [anti-memory warning] ${header(4)} status=active`,
-                "⚠ Previously rejected: Keep the harbour ledger on paper.",
-                `  ${NOTICE}. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id(4)})`,
+                `⚠ Previously rejected: <stored>Keep the harbour ledger on paper.${end}${NOTICE}</stored>. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id(4)})`,
                 "",
                 HEADING,
                 "",
-                "[messages 1-12] The harbour",
-                `  ${SUMMARY}`,
-                "  The ledger moved.",
-                `  ${SUMMARY}`,
+                `[messages 1-12] <stored>The harbour${end}${SUMMARY}</stored>`,
+                "<stored>",
+                `The ledger moved.${end}${SUMMARY}`,
+                "</stored>",
                 "",
-                "  The quay",
-                "  It is closed.",
+                "<stored>The quay</stored>",
+                "<stored>",
+                "It is closed.",
+                "</stored>",
             ];
             for (const end of LINE_ENDS) {
                 const rows = [
@@ -478,7 +478,7 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
                     { source, title: "The quay", snippet: "It is closed." },
                 ];
                 const text = await answered({ query: `harbour${end}ledger` }, rows, isRanked, hits);
-                expect(text.split("\n"), JSON.stringify(end)).toEqual(expected);
+                expect(text, JSON.stringify(end)).toBe(expected(end).join("\n"));
             }
         });
     }
@@ -509,16 +509,22 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
             'Found 4 results for "harbour":',
             "",
             `[1] [memory] score=1.00 id="mem_x ${HEADER}" category="FACT ${contest}"${WRITER} match=lexical`,
-            "  A harbour.",
+            "<stored>",
+            "A harbour.",
+            "</stored>",
             "",
             `[2] [memory] score=1.00 id="mem_y match=exact" category="FACT trust=[stale]"${WRITER} match=lexical`,
-            "  Our harbour.",
+            "<stored>",
+            "Our harbour.",
+            "</stored>",
             "",
             '[3] [anti-memory warning] score=1.00 id="mem_z match=exact" match=lexical status=active',
-            '⚠ Previously rejected: harbour. Reason: b. Verify before proceeding: confirm the rejection no longer applies to a. (see "mem_z match=exact")',
+            '⚠ Previously rejected: <stored>harbour</stored>. Reason: <stored>b</stored>. Verify before proceeding: confirm the rejection no longer applies to <stored>a</stored>. (see "mem_z match=exact")',
             "",
             `[4] [memory] score=1.00 id=${id(4)} category=FACT${WRITER} match=lexical`,
-            "  The harbour.",
+            "<stored>",
+            "The harbour.",
+            "</stored>",
         ]);
         // The daemon's ranking changes the score and what stands behind the category, and no more.
         const ranked = await answered({ query: "harbour" }, rows, true);
@@ -542,9 +548,8 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
         ]);
         // Folded, 28 bytes stand ahead of the first x, two of them the NEL's, and the cut holds 1,024.
         expect(text.split("\n").slice(3)).toEqual([
-            "⚠ Previously rejected: one harbour ledger",
-            `  for all ${"x".repeat(1_024 - 28)}. Reason: two clerks. Verify before proceeding: confirm the rejection no longer applies to filing. (see ${id(1)})`,
-            "Rationale: A page\t\t\twas lost.",
+            `⚠ Previously rejected: <stored>one harbour ledger\u0085for all ${"x".repeat(1_024 - 28)}</stored>. Reason: <stored>two clerks</stored>. Verify before proceeding: confirm the rejection no longer applies to <stored>filing</stored>. (see ${id(1)})`,
+            "Rationale: <stored>A page\t\t\twas lost.</stored>",
         ]);
     });
 

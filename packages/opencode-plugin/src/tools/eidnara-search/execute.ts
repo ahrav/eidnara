@@ -21,11 +21,11 @@ import { searchProjectLead } from "../../shared/memory-project";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
-    continueLines,
     describeQueryBoundsViolation,
     type ExplicitQueryPreparation,
     MAX_RENDERED_RESULT_TOKENS,
     normalizeSearchResultLimit,
+    onOneLine,
 } from "./bounds";
 import { SEARCH_SOURCES } from "./constants";
 import {
@@ -102,7 +102,7 @@ function invalidSourcesError(sources: unknown): string | null {
                     ? JSON.stringify(boundDynamicField(source))
                     : boundDynamicField(JSON.stringify(source) ?? String(source)),
             )
-            .map((source) => continueLines(source, " "));
+            .map(onOneLine);
         const elided = unknown.length - echoed.length;
         const more = elided > 0 ? `, and ${elided} more` : "";
         return `Error: unknown source${unknown.length === 1 ? "" : "s"}: ${echoed.join(", ")}${more}. Supported sources: ${[...VALID_SOURCES].join(", ")}.`;
@@ -128,6 +128,8 @@ export type EidnaraSearchExecution =
     | {
           status: "complete";
           text: string;
+          /** What the memories have of `text`, without the project lead, in the form that the token bound counts. */
+          counted: string;
           prePack: KernelMemorySearchResult[];
           delivered: KernelMemorySearchResult[];
           tokenCount: number;
@@ -142,6 +144,7 @@ const RESULTS_WITHHELD =
 /** What an answer without a memory in it says of the memories. */
 const NO_MEMORIES = {
     status: "complete",
+    counted: "",
     prePack: [],
     delivered: [],
     omittedCount: 0,
@@ -234,6 +237,7 @@ export async function executeEidnaraSearch(
         return {
             status: "complete",
             text: packed.text,
+            counted: packed.counted,
             prePack: results,
             delivered: packed.delivered,
             tokenCount: packed.tokenCount,
@@ -258,7 +262,7 @@ export async function executeEidnaraSearch(
         try {
             // Blanks at its end would grow into more tokens with the blank line.
             const ahead = execution.text.trimEnd();
-            const budgeted = estimateTokens(isRefused ? ahead : ahead.slice(lead.length));
+            const budgeted = estimateTokens(isRefused ? ahead : execution.counted.trimEnd());
             const room = MAX_RENDERED_RESULT_TOKENS - budgeted - SEPARATOR_TOKENS;
             const memories = isRefused || !namesLimit ? 0 : execution.delivered.length;
             const text = `${ahead}\n\n${renderSummaries(found, room, places - memories)}`;
@@ -278,7 +282,7 @@ export async function executeEidnaraSearch(
             const text = !asks("session")
                 ? "No results found: no source was named, so nothing was searched."
                 : found.length === 0
-                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.${withheld}`
+                  ? `No results found for "${onOneLine(boundDynamicField(query))}" in the summaries of this session.${withheld}`
                   : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
             return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
         } catch (error) {

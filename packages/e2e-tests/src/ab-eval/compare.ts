@@ -406,22 +406,10 @@ export function retrievalStage(
 const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
 
 /**
- * What stands in a search's answer around a text of a memory or a summary, by the forms in which the product writes it: the
- * head of a result or of the summaries, what a record says of a memory, what is left out, and that the summaries failed.
+ * A text of a memory or a summary in a search's answer, as it is stored between the product's two marks, which stand on
+ * lines of their own or within one; and the words of the memory that contests one, which its own line quotes.
  */
-const FRAME = new RegExp(
-    [
-        /^\[\d+\] \[(?:memory|anti-memory warning)\] score=.*$/,
-        /^\(\d+ results? omitted to fit the output budget .*\)$/,
-        /^(?:Ended|Changed \((?:replaced|moot)\)) by mem[\w-]+$|^Changed \((?:replaced|moot)\)$/,
-        /^Contested by mem[\w-]+(?::|$)|^(?:Evidence|Rationale): |^\[messages [\d-]+\] /,
-        /^A model wrote these summaries\. .*$|^\(\d+ summar(?:y|ies) of this session .*\)$/,
-        /^The summaries of this session could not be searched\.$/,
-    ]
-        .map(({ source }) => source)
-        .join("|"),
-    "m",
-);
+const FOUND_TEXT = /<(stored(?:-\d+)?)>(\n?)([\s\S]*?)\2<\/\1>|^Contested by mem[\w-]+: (.*)$/gm;
 
 /** The texts of the memories in the answer to a read by id, or none where it is no whole answer. */
 function textsOf(answer: string): string[] {
@@ -441,9 +429,6 @@ function parsed(json: string): unknown {
     }
 }
 
-/** The search's own words at the end of a stored text that it cut (`boundStoredText` of the plugins). A copy, which changes with them. */
-const CUT_END = /… \[truncated\](?: \(eidnara_memory get .+ reads more of it\))?(?=\n*$)/;
-
 /**
  * How a record of capture opens: with the member that stands first where the daemon writes a record's members in their
  * order, which is `anchor` for a memory that capture wrote and one of the others for a sentence that a session review
@@ -452,35 +437,25 @@ const CUT_END = /… \[truncated\](?: \(eidnara_memory get .+ reads more of it\)
 const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":/;
 
 /**
- * A text of a search's answer as the memory or the summary has it. The product stands each of its lines two spaces in,
- * under its head or its first line, and writes capture's own record as JSON behind a captured memory's text: from the
- * last line that begins as an object to the text's end, which is one line unless the record holds a line end that JSON
- * leaves as it is. Of the record this keeps the words that a person wrote, its `lead` and its `quote`, and none of its
- * names or fixed values. The product cuts a text at its bound, and a record that it cut is no whole JSON: of one line
+ * A text of a search's answer without the names and the fixed values of capture's own record, which the product writes as
+ * JSON of one line behind a captured memory's text: of that line this keeps the words that a person wrote, the record's
+ * `lead` and its `quote`. The product cuts a text at its bound, and a record that it cut is no whole JSON: of a last line
  * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
- * where they are whole, and nothing else. That length is counted with three bytes for each line end, and behind the
- * search's own words at the end of a stored text that it cut, which go first. So such a text is as a rule shorter than
- * the bound here, and a memory's own last line of that kind stays in it; it is dropped where the line ends make up for
- * the words, and in a whole text that counts so many bytes. Every other text stands as the answer shows it, a memory's
- * own JSON with it, whole or cut.
+ * where they are whole, and nothing else. A cut can leave three bytes fewer than the bound, ahead of a character that it
+ * would have split. Every other text stands as the answer shows it, a memory's own JSON with it, whole or cut.
  */
-function ownWords(answered: string): string {
-    const shown = answered.replace(CUT_END, "");
-    const text = shown.replace(/^ {2}/gm, "");
-    const lines = text.trimEnd().split("\n");
-    const at = lines.map((line) => line.startsWith('{"')).lastIndexOf(true);
-    const last = lines.slice(at);
-    const record = parsed(last.join(" ")) as Record<string, unknown> | undefined;
-    // The answer shows each line end of a text as a line break and two spaces: three bytes, the most that a line end
-    // has. So this length is no less than that of the text as the product cut it, and a cut can leave three bytes
-    // fewer than the bound, ahead of a character that it would have split.
-    const stored = shown.replace(/^\n {2}|\n+$/g, "");
-    const isLong = Buffer.byteLength(stored) >= MAX_RENDER_FIELD_BYTES - 3;
-    const isCut = last.length === 1 && isLong && RECORD_OPENS.test(last[0] ?? "");
-    if (at < 0 || (record ? record.source !== "memory_capture" : !isCut)) return text;
-    const whole = (last[0] ?? "").matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
+function ownWords(text: string): string {
+    const at = text.lastIndexOf("\n") + 1;
+    const last = text.slice(at);
+    const record = parsed(last) as Record<string, unknown> | undefined;
+    const isCut = Buffer.byteLength(text) >= MAX_RENDER_FIELD_BYTES - 3 && RECORD_OPENS.test(last);
+    if (!last.startsWith('{"') || (record ? record.source !== "memory_capture" : !isCut))
+        return text;
+    const whole = last.matchAll(/"(?:lead|quote)":("(?:[^"\\]|\\.)*")/g);
     const said = record ? [record.lead, record.quote] : [...whole].map(([, json]) => parsed(json));
-    return [...lines.slice(0, at), ...said].filter((line) => typeof line === "string").join("\n");
+    return [text.slice(0, Math.max(at - 1, 0)), ...said]
+        .filter((line) => typeof line === "string")
+        .join("\n");
 }
 
 /**
@@ -493,7 +468,10 @@ function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = "
     const calls = turnExchanges(messages, promptAt(messages, prompt));
     const read = calls.flatMap(({ name, input, output }) => {
         const answer = unwrapped(output);
-        if (name === "eidnara_search") return answer.split(FRAME).slice(1).map(ownWords);
+        if (name === "eidnara_search") {
+            const texts = answer.matchAll(FOUND_TEXT);
+            return [...texts].map(([, , , stored, quoted = ""]) => ownWords(stored ?? quoted));
+        }
         const isGet = (input as { action?: unknown } | null)?.action === "get";
         return name === "eidnara_memory" && isGet ? textsOf(answer) : [];
     });
