@@ -779,8 +779,10 @@ pub enum Refusal {
     WriteIdReused,
     RecordProtected,
     /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`, or, on a binding that
-    /// has answered `reached`, a part of `assistant` states no `source`. No part is taken in. [`crate::Part::source`] has
-    /// what a host states there, and which part it leaves out.
+    /// has answered `reached`, a part of `assistant` states no `source`, for both of which [`crate::Part::source`] has what a
+    /// host states there and which part it leaves out. Or the user has named a tool whose results the provider keeps nowhere:
+    /// then the host leaves out each part of `assistant`, whatever its source. The word does not tell which it is. This send
+    /// took in no part, and it leaves open whether an earlier one of the same parts that answered `unavailable` did.
     UnsupportedUse,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
     /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write` and the one of
@@ -1292,7 +1294,8 @@ pub enum CaptureBody {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum CaptureOutcome {
-    /// The offer was acknowledged. The answer does not say which parts were queued or what, if anything, will be kept.
+    /// The provider has taken in each part but one of `tool` that it keeps nothing of, now or when the part was first handed
+    /// in, and keeps it until its work is done or given up. The answer does not say what, if anything, the work will yield.
     Accepted,
     /// The provider hands this binding no work now, which says nothing of whether every part was read.
     Idle,
@@ -1304,8 +1307,10 @@ pub enum CaptureOutcome {
     /// no effect.
     Expired,
     /// The binding does not allow the `capture`, or the `source` that a part of its `offer` names; or capture is turned off; or a
-    /// part was said no later than what changed the user's settings, turned capture on or restored the workspace. An `offer` or
-    /// a `result` that is so answered takes no effect, and a `work` can have finished the commit of an earlier result.
+    /// part that the provider would keep was said no later than what changed the user's settings, turned capture on, restored
+    /// the workspace or deleted the host session. An `offer` or a `result` that is so answered takes no effect, and leaves open
+    /// whether an earlier send did. The `result` leaves its lease as it stood, so the host keeps it and sends it again while
+    /// the lease lasts. A `work` can have finished the commit of an earlier result.
     Denied,
     /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends
     /// the same one again under a new request id, on a binding of the same store, workspace, principal and host session,

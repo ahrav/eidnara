@@ -1111,9 +1111,10 @@ impl<D: Daemon> Gateway<D> {
     /// Otherwise each form is at most one step of the daemon's capture queue, on the route of Bind's own workspace, within
     /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages
     /// of that role, and keeps nothing of a part of `tool` or of white space alone; one with no other
-    /// part is `accepted` with no call. The daemon queues all of them or, where one was said no later than what turned capture
-    /// on or changed the user's file, none, and then answers `disabled`. Where the user lists a tool whose results are kept
-    /// nowhere it queues none beside one of `assistant`, and the `offer` is refused with `unsupported_use`.
+    /// part is `accepted` with no call. The daemon queues none of them and answers `disabled` where one was said no later than
+    /// what turned capture on, changed the user's file, restored the workspace or deleted the session, and where no stamp dates
+    /// what turned capture on, than its own first look behind that. Behind those, where the user lists a tool whose results are
+    /// kept nowhere, it queues none beside one of `assistant`, and the `offer` is refused with `unsupported_use`.
     /// A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
     /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, whether it hands an
     /// output or an outcome back, and `expired`

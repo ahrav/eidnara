@@ -347,12 +347,16 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     /// When the part was said, by the clock of the machine on which the gateway runs: whole milliseconds since
-    /// 1970-01-01T00:00:00Z, at most [`MAX_SAID_AT_MS`]. Where that is not behind the last change of the user's settings, the
-    /// time at which capture came on again and the workspace's last restore, a provider takes in no part of the `offer`.
+    /// 1970-01-01T00:00:00Z, at most [`MAX_SAID_AT_MS`]. The host states the earliest time that it can be, and leaves a part out
+    /// whose time it cannot bound: a provider cannot tell a time that is too late from a true one. Where this, or the arrival
+    /// of the `offer` if that is earlier, is not behind the last change of the user's settings, the time at which capture came
+    /// on again, the workspace's last restore and the host session's last deletion, and the provider would keep the part, it
+    /// takes in no part of the `offer`. A provider may also go by it for which of two statements of the user was made later.
     pub said_at_ms: u64,
     pub text: String,
     /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
-    /// provider refuses one of `assistant` on a binding that has answered `reached`. Where a part of `assistant` or of `tool`
+    /// provider refuses one of `assistant` on a binding that has answered `reached`. Whatever a part of `assistant` states here,
+    /// it is refused where the user has named a tool whose results the provider keeps nowhere. Where a part of `assistant` or of `tool`
     /// gives or restates text that the host session read through an alias, or the host cannot rule that out, the host names
     /// that alias or leaves the part out, under every binding of that session and behind an `end` of the alias too. A
     /// provider judges the source that a part names and not where its text came from: it takes in no part that names a

@@ -545,6 +545,7 @@ pub(crate) async fn answer<D: Daemon>(
             Ok(Answered { form, ..answered })
         }
         Ok(Request::Capture(request)) => {
+            // The wall time that was taken beside the instant dates no part: the daemon dates an `offer` by its own clock.
             let received = start(request.deadline_ms).at;
             let answer = gateway.capture(&request, received).await;
             let outcome = match &answer.body {

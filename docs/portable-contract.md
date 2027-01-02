@@ -158,9 +158,9 @@ principal's name the provider would not keep, or could not name again, as they w
 A `capture` answers `denied` for an unknown handle, for a `capture` before Bind and where step 4 fails. That answer is
 decided from the binding and the operation alone, before any part, queue or lease is read, and the capture takes no
 effect: it is the same answer, but for the request id, whatever else the request holds and whatever was handed in
-before. The section on Capture gives two further `denied`: one for capture that is turned off, and one for the `source`
-of a part, which is decided from the binding and the source's name alone. An archived workspace gives another, as the
-section on what a build serves describes.
+before. The section on Capture gives three further `denied`: one for capture that is turned off, one for a part that was
+said too early, and one for the `source` of a part, which is decided from the binding and the source's name alone. An
+archived workspace gives another, as the section on what a build serves describes.
 
 The refusal echoes the request id when the line yielded one: the line parses as one object with one member,
 whatever its name, that member's value is an object, the member names of both objects are text, and the value
@@ -188,7 +188,8 @@ longer than its deadline and the client's grace: a client that keeps the client 
 provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
 suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
 provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
-move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
+move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts. Of an `offer`,
+[Capture](#capture) gives the readings of that clock that decide whether a part was said too early.
 
 The deadline ends no check: a request that fails a check answers `malformed_request` or `denied` however much of
 its budget is spent, and so does an `offer` that [Capture](#capture) answers `denied` or refuses with `unsupported_use`
@@ -251,7 +252,9 @@ capability lists it.
   branch's build serves gives for that build.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
-  sessions.
+  sessions. A host that lists `capture` keeps this name over its own restarts, or keeps each name under which an `offer`
+  was `accepted` and no `idle` has followed a `work`, and binds under each again: no binding of another name is handed
+  the parts, and no answer to one tells that they wait.
 - `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
   trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
@@ -1218,8 +1221,9 @@ yielded one, and either `outcome`, which is `accepted` for an `offer`, `idle` or
 
 `offer` holds `parts`, a list of 1 to 32 objects. A part holds `id`, a string of 1 to 128 bytes that no other part of
 the request holds, `by`, `said_at_ms`, a whole number from 0 to 2^53-1, and `text`, a string of at least 1 byte; the
-texts of one `offer` hold at most 65,536 bytes together. It can answer `accepted`: the offer was acknowledged, and the
-answer does not say which parts were queued or what, if anything, will be kept. An `offer` that answers `unavailable`
+texts of one `offer` hold at most 65,536 bytes together. It can answer `accepted`: the provider has taken in each part but
+one of `tool` that it keeps nothing of, now or when the part was first handed in, and keeps it until its work is done or
+given up. The answer does not say what, if anything, that work will yield. An `offer` that answers `unavailable`
 may have handed in all of its parts, some or none.
 
 `by` is the host's statement of who made the part: `user`, `assistant` or `tool`. `user` says that the user typed the
@@ -1230,7 +1234,10 @@ of a part of `tool`.
 
 `said_at_ms` is the host's statement of when the part was said, in milliseconds since 1970-01-01T00:00:00Z by the clock
 of the machine on which the gateway runs. For a part of `user` that is when the user typed the text, and not when the
-host hands it in. A host that knows the time only within bounds states the earliest.
+host hands it in. A host that knows the time only within bounds states the earliest, and one that knows no bound leaves
+the part out: the provider cannot tell a time that is too late from a true one. Where two statements of the user come from
+two host sessions, a provider may go by this time for which was made later, so a time that is stated too early can leave
+an older statement standing over the one that corrects it.
 
 A part handed in again in the same store and under the same workspace, principal and host session with equal `id`, `by`
 and `text` takes no further effect, from any binding of those three in that store and after a restart of the host, the
@@ -1241,11 +1248,15 @@ Another `said_at_ms` makes it none.
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
 a store or a queue holds. A `result` refused because capture is off stores no output and leaves its lease as it stood. A
 host hands in no part it knows was said while capture was turned off, even after capture is on again. What the user's
-settings kept out as it was said is not read later either. So a provider that keeps parts holds the `said_at_ms` of each
-one that it would keep to three times: that of the last change of the user's settings, whatever changed, that at which
-capture came on again and that of the last restore of the workspace from an archive, each as far as it knows it. Where a
-part was said at or before one of them, the `offer` answers `denied` and no part of it is taken in. It holds no part to
-the time at which the `offer` arrives.
+settings kept out as it was said is not read later either. So a provider that keeps parts dates each one that it would
+keep by the earlier of two times: its `said_at_ms`, and the time by the system clock at which the provider takes the
+`offer` in. A stated time ahead of that clock shows that the clock was set back since, and so does not show what the part
+was said behind. The provider holds that date to four times, each as far as it knows it: that of the last change of the
+user's settings, whatever changed, that at which capture came on again, that of the last restore of the workspace from an
+archive and that of the last deletion of the host session in the provider. Where a part was said at or before one of them,
+the `offer` answers `denied` and no part of it is taken in. Where nothing dates the change that turned capture on again,
+the time at which the provider first found it on stands for that change, by the same clock, and that can be while it
+serves the `offer`.
 
 `work` holds no member. It answers `idle`, which says that the provider hands this binding no work now and nothing of
 whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes that names this lease and is new with
@@ -1295,10 +1306,11 @@ part comes from no other source, it names `memory`. An `offer` with a part whose
 a source that Bind's `sources` does not list, that an `end` has ended or that the build does not serve, answers
 `denied`. Else an `offer` with a part whose `source` has another class than `durable` in Bind's answer, or, under a
 binding that has answered `reached`, with a part of `assistant` that states no `source`, is refused with
-`unsupported_use`. So is one with a part of `assistant` where the user has named a tool whose results the provider keeps
-nowhere, since nothing shows the provider whether that part gives what the tool answered. Each is decided from the
-binding, the part's `by` and the source's name alone, and no part of the `offer` is taken in. Else a part with no
-`source` is kept as content of `memory` is.
+`unsupported_use`. Each of these is decided from the binding, the part's `by` and the source's name alone. An `offer` with
+a part of `assistant` that holds more than white space is refused so too where the user has named a tool whose results the
+provider keeps nowhere, since nothing shows the provider whether that part gives what the tool answered. That is decided
+behind each `denied` of this section and within the request's budget, past which the answer is `unavailable`. No part of
+an `offer` that is refused is taken in. Else a part with no `source` is kept as content of `memory` is.
 
 ## Keys and revisions
 
@@ -1385,7 +1397,7 @@ the item on a correction gives. Where the build protects a record that a `captur
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. From this answer on, also behind an `end` of its last alias, each part of `assistant` that is handed in under this binding states its `source` by the rule in [Capture](#capture), which also says which part names an alias or is left out. |
 | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stood under the key once the provider had judged it. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. An `end` of `host_references` retires no reference: on a later binding of the same store, workspace identity and principal that reaches the memory and serves Find of the source, a reference that still stands can be found without another hand-in. Under a binding that still stands, the rule in [Capture](#capture) on the `source` of a part of `assistant` holds on. |
-| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, one that an `end` has ended or one that begins `host_`, and other entries are left, send a `reach` without it. For a name that begins `host_` no new Bind changes the answer: reach that workspace by an alias of another form, and bind a new gateway first where Bind's `sources` lists none for it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source or was made while memory was off, the host has ended the source, the binding's workspace is archived, or the `refer` is one that the section on references has the provider refuse; no `reach` makes the write allowed, and a new binding neither lifts an archive nor has the provider take such a `refer`. Against this row's first words, the last `refer`, `correct` or `retire` of a key that the host still wants and that is `denied` because memory was off or the workspace was archived is still owed. No answer of this contract names that cause or tells that it has ended, so the host sends it again, under a new request id and with the same `write_id`, form, pair and content, order or fields, on a later binding of the same store, workspace identity and principal, when it learns of the end in another way or at times of its own choosing. For a `write`, a Find or a Read of `host_references` under a Bind of version 2 that a host sent and whose answer lists no capability for it, no new Bind of that build changes the answer. Where the same write was sent before and answered `unavailable`, this `denied` leaves open whether that send took effect. For `host_records`, neither Read nor `write` is served and a new binding changes nothing: the host reads or writes its own record through its own access. For a `capture`: the binding does not serve capture, capture is turned off, its workspace is archived, a part was said at or before one of the three times that the section on Capture names, or a part names an alias or a `source` that Bind's `sources` does not list, that an `end` has ended or that the build does not serve. A `reach` changes none of these, and a new Bind does not lift an archive. While capture is turned off a new Bind is answered the same; bind again once the user has turned it on. Where a part of the `offer` states an alias or another `source` that this row names, hand that part to no capture, and send the other parts, if any are left, in a new `offer` without it: none of them was taken in. Do the same with a part that was said too early. No answer tells which part that was, or that it was for its time; where the host cannot tell, it hands the parts in one to an `offer`, and those that are `denied` to no capture. |
+| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, one that an `end` has ended or one that begins `host_`, and other entries are left, send a `reach` without it. For a name that begins `host_` no new Bind changes the answer: reach that workspace by an alias of another form, and bind a new gateway first where Bind's `sources` lists none for it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source or was made while memory was off, the host has ended the source, the binding's workspace is archived, or the `refer` is one that the section on references has the provider refuse; no `reach` makes the write allowed, and a new binding neither lifts an archive nor has the provider take such a `refer`. Against this row's first words, the last `refer`, `correct` or `retire` of a key that the host still wants and that is `denied` because memory was off or the workspace was archived is still owed. No answer of this contract names that cause or tells that it has ended, so the host sends it again, under a new request id and with the same `write_id`, form, pair and content, order or fields, on a later binding of the same store, workspace identity and principal, when it learns of the end in another way or at times of its own choosing. For a `write`, a Find or a Read of `host_references` under a Bind of version 2 that a host sent and whose answer lists no capability for it, no new Bind of that build changes the answer. Where the same write was sent before and answered `unavailable`, this `denied` leaves open whether that send took effect. For `host_records`, neither Read nor `write` is served and a new binding changes nothing: the host reads or writes its own record through its own access. For a `capture`: the binding does not serve capture, capture is turned off, its workspace is archived, a part was said at or before one of the four times that the section on Capture names, or a part names an alias or a `source` that Bind's `sources` does not list, that an `end` has ended or that the build does not serve. A `reach` changes none of these, and a new Bind does not lift an archive. While capture is turned off a new Bind is answered the same; bind again once the user has turned it on. Against this row's first words, a `result` that is `denied` left its lease as it stood, and did not lengthen it: keep the output or the outcome and send the same `result` again, under a new request id, on this binding or another of the same store, workspace, principal and host session that was made while capture was on, until it is `taken` or `expired` or `lease_ms` has run out since the `work`. Where a part of the `offer` states an alias or another `source` that this row names, hand that part to no capture, and send the other parts, if any are left, in a new `offer` without it: this send took none of them in. Do the same with a part that was said too early. No one answer tells which part that was, or that it was for its time. Where the host cannot tell, it makes one new Bind of the same workspace, principal and host session, since a binding that was made while capture was off denies every part for its life. There it hands the parts in one to an `offer`, each with its own `said_at_ms`, and those that are `denied` to no capture. Where the same parts were sent before and answered `unavailable`, this `denied` leaves open whether that send took some in, so the host goes on asking for `work`. |
 | `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. Under version 2, where the Find named a source that takes candidates and carried no `candidates` member, resending it without the member cannot search that source: send the candidates, or send `"candidates":[]` if the host has no record to rank. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair, content, `order` and `fields`, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For `host_references` a resend is judged against what stands then, and a `retire` sent again keeps its `order`, so it takes out no reference handed in above that `order`. A new `refer` of the key, at its higher `order`, waits for no earlier `retire`, and once it answers `written`, `changed` or `missing`, an earlier `retire` whose outcome is unknown needs no resend. Ahead of a `retire` of `host_references`, send each `refer` of its key whose outcome is unknown again under the retry bound above, with its pair, order and fields unchanged, and defer the `retire` unless each such `refer` answers `written`, `changed`, `missing` or `denied` on a binding of the same store, workspace identity and principal; behind a `denied`, send the `retire` on that same binding, and where it is `denied` as well, begin again with the `refer` on a later binding: a `retire` alone does not bar a `refer` for which the provider knows no order or whose order is above the last one it knows. A `denied` on the repeated `refer` does not tell whether the provider knows its order: also behind a `retire` that is then answered, an earlier send of that `refer` can still take effect. The host keeps the key on its list, and where a later Find names it and the host's own fetch shows that the record is gone or that the access has ended, it retires the pair that the Find names, with the `order` of its newest hand-in of the key, by this row. No answer names the store: a host holds a binding to be of the same store only where it launched the gateway under the same data root as the first. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. An `offer` answers `unavailable` too where the parts that wait have met a bound, which the section on what a build serves states: where parts of this host session wait, ask for `work` and hand back its results ahead of sending the `offer` again. An `offer` that is sent again on a binding that has answered `reached` states the `source` of each part of `assistant`, as the client rule on a pending `capture` gives. |
 | an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
@@ -1401,12 +1413,12 @@ the item on a correction gives. Where the build protects a record that a `captur
 | `daemon_busy` | Bind, `reach` | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
 | `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
 | `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
-| `accepted` | `capture` | The offer was acknowledged; ask for `work`. |
+| `accepted` | `capture` | The parts are taken in, and the host need not hold them for another send. Ask for `work` under this host session until `idle`; a later binding of another host session is handed none of these parts. |
 | `idle` | `capture` | No work now; ask again after the next `offer`, or later. |
 | `work` | `capture` | Run the piece and hand back a `result` under its `work_id` within `lease_ms`. |
 | `taken` | `capture` | The result closed the lease; ask for `work` again. |
 | `expired` | `capture` | Drop the result; ask for `work` again. |
-| `unsupported_use` | `capture` | Not retryable: where a required `source` is missing, state it on the parts that may be handed in; leave out each part that may not, and send the resulting `offer` if any part is left. |
+| `unsupported_use` | `capture` | Not retryable: where a required `source` is missing, state it on the parts that may be handed in; leave out each part that may not, and send the resulting `offer` if any part is left. Where each part states a `source` that may be handed in, or needs none, the user has named a tool whose results are kept nowhere: leave out each part of `assistant`, whatever its `source`, on this binding, and hand in what the model says once the user has taken the tool off the list on a binding made behind that. This send took in no part, and where the same parts were sent before and answered `unavailable` it leaves open whether that send did. |
 | an unknown refusal | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
@@ -1661,6 +1673,11 @@ A version 2 Find shares one deadline across all requested sources. Searching mor
 a source can report `unavailable` if too little of the shared budget remains to read its first page, even when it would
 answer alone. Timing can reflect the work needed for the binding's own sources; the shared deadline does not remove the
 timing limits and disclosures described above for other workspaces in the same store.
+
+The contract promises no bound on the time of a `work`. A provider chooses the records of `memory` that a piece holds from
+those of the binding's workspace, and it may read past the ones that it keeps for other principals to do so. So the time of
+a `work` can grow with them, and a host can tell from it roughly how many records the workspace's memory holds under names
+that its own binding does not see.
 
 The contract promises no bound on the time of a `write`. It can wait while the store takes another write, of this
 workspace or of another, or while the provider does work of its own on the store, and that wait can pass the deadline.
@@ -2130,13 +2147,21 @@ says so.
   setting is gone. Whether Bind came before or during the archive, a `capture`
   that finds its workspace is archived answers `denied` without ending a lease; restore lifts only that refusal.
   Neither Bind nor an answer to a `capture` tells the host when capture was turned
-  off or came on again. The three times to which the build holds each part are the last change of the user's file or of a
-  link on the way to it, whatever changed, with a margin of 20 milliseconds, and of a second more where the file system
-  keeps whole seconds alone; the time capture came on again; and the bound project's last restore from an archive. Behind
-  a clock that was set back ahead of one of them an `offer` is `denied` until its parts are said later than that. The
-  build keeps nothing of a part of `tool`. A part of white space alone holds nothing to read, so its work is done with
-  the `accepted`. While the user's file lists a tool under `retention.transient_tools` as Bind reads it, or the build
-  cannot read that list, an `offer` with a part of `assistant` is refused with `unsupported_use`. As a rule the build
+  off or came on again. An `offer` that is `denied` for the time that a part states tells that the latest of the four times
+  is no earlier, and not which of them it is. The four times to which the build holds each part are the last change of the
+  user's file or of a link on the way to it, whatever changed, with a margin of 20 milliseconds, and of a second more where
+  the file system keeps whole seconds alone; the time capture came on again; the bound project's last restore from an
+  archive; and the last deletion of the session that the gateway derives. Nothing dates the change that turned capture on
+  again where the user's file was taken away, or where an `eidnara.jsonc` that said no gave its place to an
+  `eidnara.json`. Until the daemon has opened the store that keeps the restores, a `capture` answers `unavailable` or
+  `idle`, and `denied` where the user's file turns capture off. Behind
+  a clock that was set back ahead of one of the four times an `offer` is `denied` until that clock has passed it. The
+  build keeps nothing of a part of `tool`. It compares the texts of two parts as it stores them, with each secret that its
+  scanner finds masked, so a part that differs from an earlier one in such a secret alone is the earlier one to it, whose
+  stored text is the same. A part of white space alone holds nothing to read, so its work is done with
+  the `accepted`. Where the user's file lists a tool under `retention.transient_tools`, or holds a list there that the
+  build cannot read, as Bind read it or as it stands at the `offer`, an `offer` with a part of `assistant` that holds more
+  than white space is refused with `unsupported_use`. As a rule the build
   makes one piece of work of the parts that wait, with at most 32 parts and 65,536 bytes of their texts in a piece;
   the user's file can ask for further readings. What a `capture` stores is a record of scope `principal`, kept for the
   binding's principal: no binding of another principal and no binding of version 1 finds or reads it.
@@ -2408,7 +2433,8 @@ says so.
   and otherwise it is answered from its stored receipt, as Sections 7.16 and 7.17 of `docs/host-wire-protocol.md` give.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
-  that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
+  that it reads holds none, and how many messages and parts of an `offer` wait there to be read for memory, under every
+  principal and host session; it is not an operation of this contract, prints no text or key of a memory and names no
   principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
   each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
   lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
