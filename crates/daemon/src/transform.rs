@@ -7372,10 +7372,13 @@ fn same_block_tags(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
 /// beside a text is in the fingerprint of the text, so a change of it alone counts as one of the text.
 fn reads_the_same(stored: &[BlockIdentity], own: &[BlockIdentity]) -> bool {
     fn read(blocks: &[BlockIdentity]) -> impl Iterator<Item = &BlockIdentity> {
-        const UNREAD: [&str; 3] = ["opaque", "reasoning", "redacted_reasoning"];
-        (blocks.iter()).filter(|block| !UNREAD.contains(&block.kind_tag.as_str()))
+        (blocks.iter()).filter(|block| !is_unread_kind(&block.kind_tag))
     }
     show_no_change(read(stored), read(own))
+}
+
+fn is_unread_kind(kind: &str) -> bool {
+    ["opaque", "reasoning", "redacted_reasoning"].contains(&kind)
 }
 
 /// [`shows_no_change`] for each block of two messages.
@@ -7592,7 +7595,10 @@ fn enforce_block_identity(
         let Some(stored) = stored_identities.get(mid) else {
             continue;
         };
-        if stored == vector {
+        // A block that lost a line tells of an edit by what is left of it.
+        let edited = |index: usize| req.transient_answers.is_edited(mid, index);
+        let is_edited = (0..vector.len()).any(edited);
+        if stored == vector && !is_edited {
             continue;
         }
         // The digest of a transient block shows an edit from a stored digest. It is for this comparison alone.
@@ -7604,11 +7610,14 @@ fn enforce_block_identity(
         }
         let own = &own;
         let changed = |index: usize| match (stored.get(index), own.get(index)) {
-            (Some(stored), Some(own)) => !shows_no_change(stored, own),
+            (Some(stored), Some(own)) => !shows_no_change(stored, own) || edited(index),
             (stored, own) => stored.is_some() || own.is_some(),
         };
-        let is_changed = !show_no_change(stored.iter(), own.iter());
-        if is_changed && trailing_blank_identity_replays_stored(req, core, mid, stored) {
+        let is_changed = is_edited || !show_no_change(stored.iter(), own.iter());
+        if is_changed
+            && !is_edited
+            && trailing_blank_identity_replays_stored(req, core, mid, stored)
+        {
             if !is_provisional
                 && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
                     == Some(mid.as_str())
@@ -7656,7 +7665,9 @@ fn enforce_block_identity(
             let outdated = core.frozen_units.iter().filter(is_outdated);
             outdated_units.extend(outdated.map(|unit| unit.key.clone()));
         }
-        let is_edit = !reads_the_same(stored, own);
+        let is_read = |index: usize| !is_unread_kind(&vector[index].kind_tag);
+        let is_edit = !reads_the_same(stored, own)
+            || (0..vector.len()).any(|index| edited(index) && is_read(index));
         if is_provisional {
             edited_provisional = is_edit.then(|| mid.clone());
             continue;

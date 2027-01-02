@@ -16,15 +16,6 @@ pub use opencode::MessageV2Json;
 pub(crate) use opencode::{decode_opencode, encode_opencode, encode_opencode_with_session};
 pub use sidecar::{DecodeSidecar, DecodedHarnessMessages, ExtractedBoundary};
 
-/// The end of a path to which a harness saves a long result: OpenCode below its data directory, and Pi, for a shell, a
-/// server's tool or a script, in the temporary directory.
-pub(crate) const SAVED_RESULT: &str = r"/opencode/tool-output/tool_[0-9A-Za-z]+|/pi-(?:bash|powershell|mcp|codemode)-[0-9a-f]{16}\.[0-9a-z]+";
-
-/// The words with which a harness names such a file in the result itself, as Pi's `[... Full output: <path>]` and OpenCode's
-/// `Full output saved to: <path>`.
-pub(crate) const SAVED_NOTICE: &str =
-    r"[Ff]ull (?:output|content)(?::| saved to:?) (?<path>/[^\n]*)";
-
 /// Whether `row`, a native row of the window of `profile`, is a summary that the harness made itself.
 pub(crate) fn is_harness_summary(profile: SerializerProfile, row: &serde_json::Value) -> bool {
     match profile {

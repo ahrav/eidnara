@@ -3014,7 +3014,7 @@ async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_
     assert!(found_behind(user, &[VAULT]).await.contains(kept));
     let of_task = found_behind(task.clone(), &[VAULT]).await;
     assert!(of_task.contains(beside));
-    assert!(!of_task.iter().any(|place| place.ends_with(": it")));
+    assert!(!of_task.contains(kept));
     assert_eq!(found_behind(task, &[VAULT, "task"]).await, BTreeSet::new());
 }
 

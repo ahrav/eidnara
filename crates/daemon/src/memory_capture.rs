@@ -44,7 +44,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::hash::BuildHasher;
 use std::ops::Range;
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::{
@@ -64,7 +64,6 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::repeated_lines::{self, CUT_LINE, Cuts, Lines};
 use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
@@ -2425,11 +2424,6 @@ impl Drop for MemoPin {
 /// The whole text of a message with a fragment to store, shared by its fragments.
 struct PendingText {
     text: String,
-    /// Where each of the message's texts ends in it.
-    ends: Vec<usize>,
-    /// What is cut out of it ([`crate::repeated_lines`]), and where that stands once it was looked for.
-    repeated: Option<Arc<Cuts>>,
-    places: OnceLock<Vec<Range<usize>>>,
     // Dropped with the text, after the store owns its bytes.
     _charge: ByteCharge,
 }
@@ -2439,41 +2433,20 @@ impl PendingText {
     fn of(
         message: &crate::wire::IngressMessage,
         bytes: usize,
-        repeated: Option<&Arc<Cuts>>,
         reserve: &dyn ResidentReserve,
     ) -> Option<Arc<Self>> {
-        let beside = repeated.map_or(0, |cuts| repeated_lines::heap_bytes_of(cuts));
-        let charge = reserve.try_reserve(Self::retained_bytes(bytes) + beside)?;
-        let (mut text, mut ends) = (String::with_capacity(bytes), Vec::new());
+        let charge = reserve.try_reserve(Self::retained_bytes(bytes))?;
+        let mut text = String::with_capacity(bytes);
         for (index, block) in native_texts(message).enumerate() {
             if index > 0 {
                 text.push('\n');
             }
             text.push_str(block);
-            ends.push(text.len());
         }
         Some(Arc::new(Self {
             text,
-            ends,
-            repeated: repeated.cloned(),
-            places: OnceLock::new(),
             _charge: charge,
         }))
-    }
-
-    fn places(&self) -> &[Range<usize>] {
-        let cuts = self.repeated.as_ref().map(|cuts| cuts.values().flatten());
-        // Each text by itself, since one that is withheld whole is cut to its end.
-        let find = |cuts| {
-            let (lines, mut behind) = (Lines::of_cuts(cuts), 0);
-            let places = self.ends.iter().flat_map(|end| {
-                let from = std::mem::replace(&mut behind, end + 1);
-                let places = lines.places_in(&self.text[from..*end]).into_iter();
-                places.map(move |place| from + place.start..from + place.end)
-            });
-            places.collect()
-        };
-        (self.places).get_or_init(|| cuts.map_or(Vec::new(), find))
     }
 
     /// Bytes one retained text costs: its own struct with the `Arc`'s counts, its
@@ -2635,8 +2608,6 @@ impl CaptureCheckpoint {
                 ..
             } = &pin;
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
-            // Ahead of the gate, and once for all parts of a message.
-            fragments.iter().for_each(|fragment| _ = fragment.source.places());
             let kept = session_in(&project, &session);
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion.
@@ -2665,12 +2636,6 @@ impl CaptureCheckpoint {
                     continue;
                 }
                 enqueued += 1;
-                let (whole, range) = (&fragment.source.text, fragment.range.clone());
-                let text = repeated_lines::without(fragment.source.places(), whole, range.clone());
-                if fragment.source.repeated.is_some() && text.trim() == CUT_LINE {
-                    accepted.push(fragment.digest);
-                    continue;
-                }
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
                         project: &project,
@@ -2678,9 +2643,9 @@ impl CaptureCheckpoint {
                         session_id: &session,
                         message_id: &fragment.id,
                         role: &fragment.role,
-                        text: &text,
+                        text: &fragment.source.text[fragment.range.clone()],
                     },
-                    BesideFragment::of(whole, range),
+                    BesideFragment::of(&fragment.source.text, fragment.range.clone()),
                     fragment.said_at_ms,
                     now_ms(),
                 ) {
@@ -2804,10 +2769,9 @@ impl HandlerCore {
                     unseen.push((id.to_owned(), range, digest, charge));
                     Ok(())
                 });
-                let repeated = request.transient_answers.cuts_of(&message.mid);
                 let source = match streamed {
                     Ok(()) if unseen.is_empty() => continue,
-                    Ok(()) => PendingText::of(message, offset, repeated, reserve),
+                    Ok(()) => PendingText::of(message, offset, reserve),
                     Err(_) => None,
                 };
                 let Some(source) = source else {
@@ -3041,27 +3005,22 @@ impl HandlerCore {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
                 };
-            let shown = {
-                let mut hold = lock_hold(&hold);
-                if withholds {
-                    offered = hold.sort(channel, &tools, &budget, offered);
-                }
-                hold.shown()
-            };
+            if withholds {
+                offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
+            }
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
-                match offered.enqueue(&store, &shown) {
-                    Ok(None) => {}
-                    Ok(Some(CaptureEnqueue::Accepted { job_id, .. })) => accepted.push(job_id),
-                    Ok(Some(CaptureEnqueue::Full)) => {
+                match offered.enqueue(&store) {
+                    Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
+                    Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
-                    Ok(Some(CaptureEnqueue::ProjectMismatch)) => {
+                    Ok(CaptureEnqueue::ProjectMismatch) => {
                         // Each further message goes to the store as well, which keeps a record of what it refuses. What it
                         // says of one changes nothing in the answer.
                         for further in rest {
-                            let _ = further.enqueue(&store, &shown);
+                            let _ = further.enqueue(&store);
                         }
                         return respond(json!({"state":"project_mismatch","accepted":accepted}));
                     }

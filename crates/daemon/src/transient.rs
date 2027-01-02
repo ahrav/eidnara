@@ -23,27 +23,25 @@
 //! session's state says that a pass has withheld something ([`ModuleMeta::has_withheld`]). A word that stands for want of a
 //! readable list alone has a mark ([`BlockIdentity::unread_list`]), by which it is let go of behind the repair.
 //!
-//! A line of a transient result that comes back behind it, word for word, is cut out of what is kept ([`repeated_lines`]).
+//! A line of a transient result that comes back behind it, word for word, is cut out of the stored history and of what the summarizer is shown ([`repeated_lines`]).
 
 use std::borrow::Cow;
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta, TagRow};
-use regex::Regex;
+use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
 use serde_json::Value;
 
 use crate::codec;
 use crate::healing::SerializerProfile;
 use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
-use crate::repeated_lines::{self, Cuts, Lines, Look, Looked, strings, texts_of};
+use crate::repeated_lines::{self, Cuts, Look, Looked, texts_of};
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
 use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
-use crate::wire::{BlockKind, IngressMessage, WireBlock, split_block_id};
+use crate::wire::{BlockKind, IngressMessage, WireBlock};
 
 /// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
 pub(crate) use kernel::TRANSIENT_DIGEST;
@@ -267,6 +265,9 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) is_reset: bool,
 }
 
+/// The word that is stored of each block of a message that lost a line, and whether the block was changed since the last one.
+type Words = BTreeMap<usize, (String, bool)>;
+
 /// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
@@ -280,6 +281,8 @@ pub(crate) struct TransientAnswers {
     not_ended: Arc<BTreeSet<String>>,
     /// What repeats a line of a transient result ahead of it, by the id of the message. No such block is withheld.
     repeats: Arc<BTreeMap<String, Arc<Cuts>>>,
+    /// The word that is stored of each such block, and whether the block was changed since the last one.
+    told: Arc<BTreeMap<String, Words>>,
     /// What the pass's look found, for the passes behind it.
     pub(crate) looked: Arc<Looked>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
@@ -312,14 +315,21 @@ impl TransientAnswers {
         last: LastWindow<'_>,
     ) -> Self {
         let none = Looked::new();
-        let (no, rows) = (|_: &str| false, || -> &[TagRow] { &[] });
         let sums = BTreeSet::new();
         Self::walk(
-            messages, native, tools, known, last, &none, &no, &rows, None, sums,
+            messages,
+            native,
+            tools,
+            known,
+            last,
+            &none,
+            &|_| false,
+            None,
+            sums,
         )
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window. `looked` is what the look of the session's last pass in this process found, and `history` gives the session's tag rows, which it reads when it is asked first. `summaries` are the ids of the harness's own, each of which is withheld whole, under each list that the walk is given.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window. `looked` is what the look of the session's last pass in this process found. `summaries` are the ids of the harness's own, each of which is withheld whole, under each list that the walk is given.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     #[allow(clippy::too_many_arguments)]
@@ -331,7 +341,6 @@ impl TransientAnswers {
         last: LastWindow<'_>,
         looked: &'w Looked,
         waits: &dyn Fn(&str) -> bool,
-        history: &'w dyn Fn() -> &'w [TagRow],
         read: Option<&TransientTools>,
         summaries: BTreeSet<String>,
     ) -> Self {
@@ -354,30 +363,16 @@ impl TransientAnswers {
         let rows: BTreeMap<_, _> = rows.flatten().collect();
         let (tools, takes_each_copy) = (read.unwrap_or(tools), read.is_some());
         let mut bringing: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
-        // The files to which the harness saved a transient result so far, those of the results that are kept, and the texts in the arguments of each call.
-        let (mut copies, mut kept_copies) = (BTreeSet::new(), BTreeSet::new());
-        let mut arguments: BTreeMap<&str, (usize, Vec<&str>)> = BTreeMap::new();
-        let mut look = Look::new(looked, history);
-        // A kept result that has left the window names a file by the harness's last notice in its stored text. A tool can print such a notice too, and then that file is kept.
-        let has_named = |path: &str| {
-            history().iter().any(|row| {
-                let text = String::from_utf8_lossy(&row.source_bytes);
-                let has_left = split_block_id(&row.block_id)
-                    .is_some_and(|(mid, _)| !messages.iter().any(|message| message.mid == mid));
-                row.kind == "tool_result"
-                    && has_left
-                    && noticed_copy(&text).is_some_and(|copy| is_path(path, copy))
-            })
-        };
-        let mut repeats = BTreeMap::new();
+        // The files to which the harness saved a transient result so far, and whether each call names one.
+        let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
+        let mut look = Look::new(looked);
+        let (mut repeats, mut told) = (BTreeMap::new(), BTreeMap::new());
         // A line that was cut for want of a readable list alone comes back behind the repair where the window begins as it did
         // then and no result that stays withheld stands ahead. Else nobody can tell of which result the line is.
         let begins_as_before = last.begins_whole(messages);
         let lets_a_cut_go = !tools.is_unread() && (takes_each_copy || begins_as_before);
         let is_cut = |is_first: bool| {
-            move |at: &BlockIdentity| {
-                at.byte_fingerprint == REPEATS && !(at.unread_list && lets_a_cut_go && is_first)
-            }
+            move |at: &BlockIdentity| is_a_cut(at) && !(at.unread_list && lets_a_cut_go && is_first)
         };
         // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
         let mut step = usize::from(last.begins_whole(messages));
@@ -392,8 +387,9 @@ impl TransientAnswers {
             let content = message.ck.content();
             let row = rows.get(&*message.mid).copied();
             step += usize::from(std::mem::take(&mut has_ended));
+            let has_held = stored.iter().any(is_held);
             // A block that came behind the stored ones goes by the last of them.
-            let newest = stored.last().filter(|_| !stored.iter().any(is_held));
+            let newest = stored.last().filter(|_| !has_held);
             let marked = |at: usize| stored.get(at).or(newest).is_some_and(|one| one.unread_list);
             // Of a message that has lost a part, as far as the kinds of its blocks tell, nobody can say which result is gone. So nothing in it lets an answer go, and the next step is as one behind a call without a result.
             let is_all = line_up(content, stored);
@@ -410,7 +406,7 @@ impl TransientAnswers {
             let is_line = content.iter().any(|block| block.shell_output.is_some());
             let said = if is_line { &[] } else { stored };
             let mut withheld = withheld_before(content, said);
-            let mut cuts = Cuts::new();
+            let mut lost = Lost::of(&look, &message.mid, content, stored);
             withheld.retain(|index| !takes_each_copy || !marked(*index));
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
@@ -449,8 +445,6 @@ impl TransientAnswers {
                     withheld.insert(index);
                     copies.extend(saved_copies(row, Default::default()));
                     look.pass_by(texts_of(block));
-                } else if block.shell_output.is_some() {
-                    kept_copies.extend(own_copy(row, Default::default(), SHELL_TOOL));
                 }
                 if block.shell_output.is_some() && lets_go(index, block) && own() {
                     freed = freed.max(step);
@@ -479,21 +473,17 @@ impl TransientAnswers {
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
                     let part = (call, content[..index].iter().filter(is_same).count());
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
-                    // One that was withheld for want of a readable list alone was never kept.
-                    let is_unkept =
-                        is_new || marked(index) && stored.get(index).is_some_and(is_the_word);
+                    // So is one that stands in the place of another.
+                    let is_as_new = || {
+                        is_new
+                            || !stored
+                                .get(index)
+                                .is_some_and(|at| is_a_word(at) || is_kept(at))
+                    };
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
-                    let mut texts = Vec::new();
-                    match row.and_then(|row| codec::opencode::input(row, part)) {
-                        Some(input) => strings(input, &mut texts),
-                        None => texts.extend(arguments.get(call).iter().flat_map(|given| &given.1)),
-                    }
-                    let is_named = |copy: &&str| texts.iter().any(|text| text.contains(copy));
-                    let names_one = copies.iter().any(is_named);
-                    // No result of the session tells whose a saved file is that a subagent was handed.
-                    let is_of_another = |(path, _): (&str, &str)| {
-                        let is_it = |copy: &&str| is_path(path, copy);
-                        !kept_copies.iter().any(is_it) && !has_named(path)
+                    let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
+                        Some(input) => copies.iter().any(|copy| holds(input, copy)),
+                        None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
                     let report = reporting_session(row, part);
                     // The model can be shown another text than the error.
@@ -503,32 +493,22 @@ impl TransientAnswers {
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let brings_one = names_one
-                        || (is_known && was_kept_as(is_held, content, stored, index))
-                        || (is_new && report.is_some_and(waits))
-                        || (is_unkept
-                            && !tools.is_empty()
-                            && saved_results(&texts).any(is_of_another));
+                        || (is_known && has_held && was_withheld(content, stored, index))
+                        || (report.is_some_and(waits) && is_as_new());
                     // A call that names the file of its own result has read no earlier one.
                     if takes_its_copy() {
                         copies.extend(saved_copies(row, part));
                     }
                     if is_known && !brings_one {
-                        kept_copies.extend(own_copy(row, part, tool_name));
                         // A `question` holds what the person typed, and the output of a command that she ran is hers.
                         if tool_name != QUESTION_TOOL && !commands.contains(&message.mid) {
-                            let was_cut =
-                                was_kept_as(is_cut(look.is_first()), content, stored, index);
-                            let found = look.cuts((&message.mid, index), &shown, was_cut);
-                            cuts.extend(found.map(|found| (index, found)));
-                        }
-                    } else {
-                        copies.extend(saved_copies(row, part));
-                        if report.is_some() {
-                            copies.extend(saved_results(&texts_of(block)).map(|(_, name)| name));
+                            let is_cut = is_cut(look.is_first());
+                            lost.look_at(&mut look, (&message.mid, index), (&shown, block), is_cut);
                         }
                     }
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
+                        copies.extend(saved_copies(row, part));
                     }
                     if brings_one && !is_of_an_answer {
                         let calls = bringing.entry(message.mid.clone()).or_default();
@@ -536,6 +516,7 @@ impl TransientAnswers {
                     }
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
+                        copies.extend(saved_copies(row, part));
                         look.pass_by(shown);
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
@@ -570,9 +551,8 @@ impl TransientAnswers {
                     withheld.insert(index);
                 }
                 if is_the_models && !withheld.contains(&index) {
-                    let was_cut = was_kept_as(is_cut(look.is_first()), content, stored, index);
-                    let found = look.cuts((&message.mid, index), &texts_of(block), was_cut);
-                    cuts.extend(found.map(|found| (index, found)));
+                    let (texts, is_cut) = (texts_of(block), is_cut(look.is_first()));
+                    lost.look_at(&mut look, (&message.mid, index), (&texts, block), is_cut);
                 }
                 is_behind |= withheld.contains(&index);
                 if let BlockKind::ToolCall { id, name, .. } = kind
@@ -582,11 +562,9 @@ impl TransientAnswers {
                 }
                 if let BlockKind::ToolCall { id, input, .. } = kind {
                     // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
-                    let given = arguments.entry(execution_id(block, id)).or_default();
-                    if given.0 != at {
-                        *given = (at, Vec::new());
-                    }
-                    strings(input, &mut given.1);
+                    let names_one = copies.iter().any(|copy| holds(input, copy));
+                    let named = naming.entry(execution_id(block, id)).or_insert((at, false));
+                    *named = (at, names_one || *named == (at, true));
                     let answered_by = (step + 1) * usize::from(ends(index));
                     open.push((Some(execution_id(block, id)), answered_by));
                 }
@@ -602,8 +580,9 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), withheld);
             }
             // A summary of the harness's own is withheld whole.
-            if !cuts.is_empty() && !summaries.contains(&message.mid) {
-                repeats.insert(message.mid.clone(), Arc::new(cuts));
+            if !lost.cuts.is_empty() && !summaries.contains(&message.mid) {
+                repeats.insert(message.mid.clone(), Arc::new(lost.cuts));
+                told.insert(message.mid.clone(), lost.words);
             }
             // The stored wait ends with the result that it was for, unless a result of that step is gone.
             // By the kinds of its calls and results alone: one in the place of another is not told, and a text or a mark that
@@ -627,7 +606,7 @@ impl TransientAnswers {
             let (read, stored) = (tools.as_read(), known.clone());
             let (part, summaries) = (Some(&read), summaries.clone());
             let staying = Self::walk(
-                messages, native, tools, known, last, looked, waits, history, part, summaries,
+                messages, native, tools, known, last, looked, waits, part, summaries,
             );
             Arc::new(Unread {
                 read,
@@ -643,6 +622,7 @@ impl TransientAnswers {
             summaries: Arc::new(summaries),
             not_ended: Arc::new(not_ended),
             repeats: Arc::new(repeats),
+            told: Arc::new(told),
             // What a list that cannot be read has cut is not remembered: it can come back.
             looked: match &unread {
                 Some(unread) if tools.is_unread() => Arc::clone(&unread.staying.looked),
@@ -668,8 +648,8 @@ impl TransientAnswers {
         let stored = unread.stored.get(mid).map_or(&[][..], Vec::as_slice);
         for (index, identity) in identities.iter_mut().enumerate() {
             let stays = match content.get(index) {
-                Some(_) if identity.byte_fingerprint == REPEATS => {
-                    let is_new = !stored.iter().any(|at| at.byte_fingerprint == REPEATS);
+                Some(_) if is_a_cut(identity) => {
+                    let is_new = !stored.iter().any(is_a_cut);
                     !(unread.is_now && (is_new || unread.begins_as_before))
                         || unread.staying.hold(mid, index)
                         || unread.staying.is_cut(mid, index)
@@ -725,9 +705,6 @@ impl TransientAnswers {
         let native = request.native_messages.as_deref().unwrap_or_default();
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
-        let rows = OnceCell::new();
-        let read = || store.load_tags_for_session(&request.session_id);
-        let history = || rows.get_or_init(read).as_deref().unwrap_or_default();
         // Each walk of the pass is told the same of one session.
         let asked = std::cell::RefCell::new(BTreeMap::new());
         let waits =
@@ -738,15 +715,12 @@ impl TransientAnswers {
             Some(codec::native_id(profile, row, tools)?.into_owned())
         });
         let (summaries, messages) = (summaries.collect(), &request.messages);
-        let answers = Self::walk(
-            messages, native, tools, &known, last, looked, &waits, &history, None, summaries,
-        );
-        // What was asked of rows that could not be read was answered for none.
-        rows.into_inner().transpose()?;
-        Ok(answers)
+        Ok(Self::walk(
+            messages, native, tools, &known, last, looked, &waits, None, summaries,
+        ))
     }
 
-    /// The rows of `window`, OpenCode's or Pi's, without the harness's own summaries, without the lines of a transient result that a message repeats and without what the model said in the answers, and how many rows hold something else that is withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
+    /// The rows of `window`, OpenCode's or Pi's, without the harness's own summaries and without what the model said in the answers, and how many rows hold something else that is withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
@@ -769,27 +743,9 @@ impl TransientAnswers {
         });
         answers += all - window.len();
         for row in &mut window {
-            let Some(mid) = id_of(row) else {
+            let Some(mid) = id_of(row).filter(|mid| self.include(mid)) else {
                 continue;
             };
-            if let Some(cuts) = self.cuts_of(&mid) {
-                // What a part is known by stays, or a listed tool's would not be known any more.
-                const SAID: [&str; 4] = ["/text", "/thinking", "/arguments", "/state"];
-                let lines = Lines::of_cuts(cuts.values().flatten());
-                let row = Arc::make_mut(row);
-                for said in ["/parts", "/message/content"] {
-                    let parts = row.pointer_mut(said).and_then(Value::as_array_mut);
-                    for part in parts.into_iter().flatten() {
-                        // The part of a `question` holds what the person typed.
-                        if part["type"] != "tool" || part["tool"] != QUESTION_TOOL {
-                            lines.cut_out_of(part, &SAID);
-                        }
-                    }
-                }
-            }
-            if !self.include(&mid) {
-                continue;
-            }
             // No source is made of a shell line of Pi, so none is left out. A row with parts is OpenCode's, whatever else it
             // holds.
             let role = row.pointer("/message/role").and_then(Value::as_str);
@@ -850,8 +806,12 @@ impl TransientAnswers {
         };
         let calls = self.bringing.values().flat_map(BTreeMap::values);
         let ids = self.bringing.keys().chain(calls.clone());
+        // Beside its cuts a block has a word of 47 bytes, and its message's id stands here twice.
         let of_repeat = |(mid, cuts): (&String, &Arc<Cuts>)| {
-            mid.capacity() + ARC_ALLOCATION_OVERHEAD_BYTES + repeated_lines::heap_bytes_of(cuts)
+            2 * mid.capacity()
+                + cuts.len() * 128
+                + ARC_ALLOCATION_OVERHEAD_BYTES
+                + repeated_lines::heap_bytes_of(cuts)
         };
         let mids = self.not_ended.iter().chain(&*self.summaries);
         6 * ARC_ALLOCATION_OVERHEAD_BYTES
@@ -883,6 +843,17 @@ impl TransientAnswers {
     /// What a reader cuts out of what it keeps of the message `mid`, where a block of it repeats a line of a transient result.
     pub(crate) fn cuts_of(&self, mid: &str) -> Option<&Arc<Cuts>> {
         self.repeats.get(mid)
+    }
+
+    /// The word that is stored of the block at `index` of the message `mid`, where it lost a line.
+    pub(crate) fn word_of(&self, mid: &str, index: usize) -> Option<&(String, bool)> {
+        self.told.get(mid)?.get(&index)
+    }
+
+    /// Whether that block was changed since a pass stored its word.
+    pub(crate) fn is_edited(&self, mid: &str, index: usize) -> bool {
+        self.word_of(mid, index)
+            .is_some_and(|(_, is_edited)| *is_edited)
     }
 
     /// Whether the block at `index` of the message `mid` repeats such a line.
@@ -1041,20 +1012,92 @@ fn line_up(content: &[WireBlock], stored: &[BlockIdentity]) -> bool {
 
 /// Whether `stored` holds a word in the place of a digest: what it stands for tells of a transient result.
 pub(crate) fn is_a_word(stored: &BlockIdentity) -> bool {
-    is_the_word(stored) || stored.byte_fingerprint == REPEATS
+    is_the_word(stored) || is_a_cut(stored)
 }
 
-/// Whether a pass has `stored` the block at `index` of `content` under one of the words that `is_one` takes. Where a block was taken out or put in since, it is one that the word of any of its kind there can be of.
-fn was_kept_as(
-    is_one: impl Fn(&BlockIdentity) -> bool,
-    content: &[WireBlock],
-    stored: &[BlockIdentity],
-    index: usize,
-) -> bool {
-    let kind = content[index].kind().tag();
-    let is_one = |at: &BlockIdentity| at.kind_tag == kind && is_one(at);
-    stored.iter().any(is_one)
-        && (stored.get(index).is_some_and(is_one) || !line_up(content, stored))
+/// Whether `stored` is of a block that lost a line.
+fn is_a_cut(stored: &BlockIdentity) -> bool {
+    stored.byte_fingerprint.starts_with(REPEATS)
+}
+
+/// What the blocks of one message have lost, by the words that a pass has stored of them.
+struct Lost<'s> {
+    cuts: Cuts,
+    words: Words,
+    stored: &'s [BlockIdentity],
+    /// Those of a block whose place this process knows, by that place.
+    placed: BTreeMap<usize, &'s BlockIdentity>,
+    /// Those of another process, by the place where the block stood then.
+    unplaced: BTreeMap<usize, &'s BlockIdentity>,
+}
+
+impl<'s> Lost<'s> {
+    fn of(look: &Look<'_>, mid: &str, content: &[WireBlock], stored: &'s [BlockIdentity]) -> Self {
+        let (mut placed, mut unplaced) = (BTreeMap::new(), BTreeMap::new());
+        for (index, one) in stored.iter().enumerate().filter(|(_, one)| is_a_cut(one)) {
+            match look.place_of((mid, index), content) {
+                Some(place) => placed.insert(place, one),
+                None => unplaced.insert(index, one),
+            };
+        }
+        Self {
+            cuts: Cuts::new(),
+            words: Words::new(),
+            stored,
+            placed,
+            unplaced,
+        }
+    }
+
+    /// Takes in what is cut out of the block at `place`, which holds these texts.
+    fn look_at<'w>(
+        &mut self,
+        look: &mut Look<'w>,
+        place: (&str, usize),
+        (texts, block): (&[&'w str], &WireBlock),
+        is_cut: impl Fn(&BlockIdentity) -> bool,
+    ) {
+        let word = self.word_of(place.1, block, is_cut);
+        let Some(found) = look.cuts(place, (texts, Some(block)), word) else {
+            return;
+        };
+        if found.is_all {
+            self.unplaced.remove(&place.1);
+        }
+        self.words.insert(place.1, (found.word, found.is_edited));
+        self.cuts.insert(place.1, found.cuts);
+    }
+
+    /// The one that the `block` at `index` can have, where it `is_cut`. Where no process knows its place, a block that is not
+    /// known to have been kept whole can be the one that lost the line.
+    fn word_of(
+        &self,
+        index: usize,
+        block: &WireBlock,
+        is_cut: impl Fn(&BlockIdentity) -> bool,
+    ) -> Option<&'s str> {
+        let is_one = |one: &&BlockIdentity| one.kind_tag == block.kind().tag() && is_cut(one);
+        let own = self.placed.get(&index).or(self.unplaced.get(&index));
+        let others = || {
+            let mut others = self.unplaced.values().copied().filter(is_one).peekable();
+            others.peek()?;
+            let digest = crate::wire::block_digest(block);
+            let was_kept =
+                (self.stored.get(index)).is_some_and(|own| own.byte_fingerprint == digest);
+            others.next().filter(|_| !was_kept)
+        };
+        let word = own.copied().filter(is_one).or_else(others);
+        word.map(|one| &*one.byte_fingerprint)
+    }
+}
+
+/// Whether a pass has `stored` the fixed word of the result at `index` of `content`, without the mark of an unreadable list. Where a block was taken out or put in since, it is one that the word of any result there can be of.
+fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -> bool {
+    let is_one = |at: &BlockIdentity| at.kind_tag == "tool_result" && is_held(at);
+    match line_up(content, stored) {
+        true => stored.get(index).is_some_and(is_one),
+        false => stored.iter().any(is_one),
+    }
 }
 
 /// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
@@ -1088,45 +1131,20 @@ fn reporting_session<'r>(row: Option<&'r Value>, call: (&str, usize)) -> Option<
     codec::opencode::reporting_session(row?, call)
 }
 
-/// Where `texts` hold a path to which a harness saves a long result: the text up to the end of the path, and the path's end.
-fn saved_results<'t>(texts: &[&'t str]) -> impl Iterator<Item = (&'t str, &'t str)> {
-    static SAVED: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(codec::SAVED_RESULT).expect("a pattern"));
-    texts.iter().flat_map(|text| {
-        let found = SAVED.find_iter(text);
-        found.map(|name| (&text[..name.end()], name.as_str()))
-    })
-}
-
-/// Whether the path at the end of `text` is `copy`, and no longer one that ends so.
-fn is_path(text: &str, copy: &str) -> bool {
-    let begins_one = |one: char| one.is_whitespace() || "\"'`=(<[{,;:".contains(one);
-    let ahead = text.strip_suffix(copy);
-    ahead.is_some_and(|ahead| ahead.is_empty() || ahead.ends_with(begins_one))
-}
-
-/// The file that the harness's last notice in `text` names as that of the whole result.
-fn noticed_copy(text: &str) -> Option<&str> {
-    static NOTICE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(codec::SAVED_NOTICE).expect("a pattern"));
-    let path = NOTICE.captures_iter(text).last()?.name("path")?.as_str();
-    saved_results(&[path]).next().map(|(path, _)| path)
-}
-
-/// The file to which the harness saved the result of `call` in `row`, or a shell line's, by its own record. Pi's shell tool
-/// names it in the text alone behind a timeout or an abort. Another tool's text can quote such a notice, and names none.
-fn own_copy<'r>(row: Option<&'r Value>, call: (&str, usize), tool_name: &str) -> Option<&'r str> {
-    let pis = row.filter(|row| row.get("parts").is_none());
-    let pis = pis.and_then(|row| row.get("message"));
-    let is_noticed = pis.is_some_and(|pis| codec::pi::recorded_copy(pis).is_none());
-    let own = saved_copies(row, call).pop();
-    own.filter(|_| !is_noticed || tool_name == SHELL_TOOL)
+/// Whether a text of a call's `arguments` holds `path`.
+fn holds(arguments: &Value, path: &str) -> bool {
+    match arguments {
+        Value::String(text) => text.contains(path),
+        Value::Array(items) => items.iter().any(|item| holds(item, path)),
+        Value::Object(fields) => fields.values().any(|value| holds(value, path)),
+        _ => false,
+    }
 }
 
 /// Whether the message `mid`, whose `row` is one of Pi with a text and no block, repeats a line.
 fn repeats_bare(look: &mut Look<'_>, mid: &str, row: Option<&Value>) -> bool {
     let text = row.and_then(|row| row.pointer("/message/content")?.as_str());
-    (look.cuts((mid, 0), &[text.unwrap_or_default()], false)).is_some()
+    (look.cuts((mid, 0), (&[text.unwrap_or_default()], None), None)).is_some()
 }
 
 /// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message. A row with parts is OpenCode's, whatever else it holds.

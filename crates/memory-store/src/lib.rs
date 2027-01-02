@@ -5921,7 +5921,7 @@ fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::R
     tx.execute(
         "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
              SELECT 1 FROM json_each(identities)
-              WHERE json_extract(value, '$.byte_fingerprint') IN ('transient', 'transient-line')
+              WHERE json_extract(value, '$.byte_fingerprint') GLOB 'transient*'
                  OR json_extract(value, '$.unread_list'))",
         params![session_id],
     )?;
@@ -10473,7 +10473,7 @@ impl MemoryStore {
                 "SELECT meta FROM cache_state WHERE session_id = ?1
                     AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1
                         AND NOT EXISTS (SELECT 1 FROM json_each(identities)
-                            WHERE json_extract(value, '$.byte_fingerprint') IN ('transient', 'transient-line')))
+                            WHERE json_extract(value, '$.byte_fingerprint') GLOB 'transient*'))
                     AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
             )?
             .query_row(params![session_id], |row| row.get::<_, String>(0))

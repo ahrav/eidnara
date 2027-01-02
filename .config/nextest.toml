@@ -49,12 +49,6 @@ slow-timeout = { period = "60s", terminate-after = 6 }
 filter = 'binary_id(daemon::portable_gateway) & test(/^at_the_daemons_bound_/)'
 threads-required = 'num-test-threads'
 
-# A cut that looks through a text once for each of its lines or places ends as a failure here instead of taking the
-# runner's memory or its hours. The test takes about two seconds.
-[[profile.default.overrides]]
-filter = 'test(=tests::transient_repeat_tests::many_lines_are_cut_in_one_scan)'
-slow-timeout = { period = "30s", terminate-after = 2 }
-
 # Each of these tests asks for work behind an outcome inside the one or two seconds for which the daemon holds the piece
 # back, by the wall clock. Beside other tests the ask can come behind them, and alone that is less likely and not ruled out.
 [[profile.default.overrides]]
