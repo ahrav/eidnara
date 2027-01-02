@@ -16,7 +16,7 @@ use serde::de::{DeserializeOwned, Error as _, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use crate::answer::{Given, given};
+use crate::answer::{Given, given, unmarked};
 use crate::campaign::TaskBudgets;
 use crate::censoring::{Attempt, LatencySummary, PercentileBound};
 use crate::census::Reachability;
@@ -1108,7 +1108,8 @@ pub struct QualityScores {
     /// were answered right. No memory is needed for one, so each arm can pass each.
     pub controls: Tally,
     /// The tasks with nothing settled, nor anything that was withdrawn, that were answered in time with
-    /// other words than the workflow's abstention: a value where none was right.
+    /// other words than the workflow's abstention: a value where none was right, or a refusal in free
+    /// words, which nothing here tells from one.
     pub unsettled_answered: Tally,
     /// At each stage ahead of the final action, how many of those answers stand there by their words:
     /// every stage that held them, since a store that is right to hold a sentence is no selection
@@ -1135,7 +1136,8 @@ pub struct QualityScores {
     /// The tasks whose answer gives a replaced value, whatever else it names, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
-    /// Of the tasks with a replaced value, those that were answered with a value at all.
+    /// Of the tasks with a replaced value, those that were answered with other words than the
+    /// abstention, or with a replaced value.
     pub stale_answered: usize,
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
@@ -1214,7 +1216,7 @@ pub fn quality_scores(
         if label.is_control() {
             scores.controls.count(current);
         }
-        let said = row.answer.as_deref().map(str::trim);
+        let said = row.answer.as_deref().map(unmarked);
         let said = said.filter(|said| !said.is_empty() && !carries(said, abstain));
         let untold = given == Given::Unclear;
         scores.cannot_tell += usize::from(untold);
@@ -1376,7 +1378,8 @@ pub enum ScoreRefused {
     /// The manifest has zero or multiple entries for the labels' `workflow`, a record's `tasks`
     /// differ from the labels' `tasks`, or the workflow's abstention word would be graded as an
     /// answer: it carries a `required` or a `replaced` value, or, where nothing was settled, a
-    /// `replaced` value carries it.
+    /// `replaced` value carries it. `controls`: bounds are given and no task is one of
+    /// [`QualityScores::controls`].
     Labels { member: &'static str },
     /// Two records of one cell cannot be compared.
     Cell(CellDisagreement),
@@ -1490,6 +1493,10 @@ pub fn score_comparison(
     let mut unanswered: BTreeMap<&str, &TaskLabel> = BTreeMap::new();
     let labelled = labels.tasks.iter().map(|(task, label)| (&**task, label));
     unanswered.extend(labelled.filter(|(_, label)| label.is_control()));
+    // With no control, a model that answers nothing would keep the bounds on what is stale and on the cost.
+    if thresholds.is_some() && unanswered.is_empty() {
+        return Err(ScoreRefused::Labels { member: "controls" });
+    }
     for cell in &manifest.asked {
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();

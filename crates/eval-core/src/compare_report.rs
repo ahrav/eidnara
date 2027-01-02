@@ -1121,7 +1121,7 @@ const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer gives
 word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever \
 its row holds. `controls`: those of them whose value stands in the session that asks or in the project's files, over the \
 tasks of that kind. `unsettled_answered`: the tasks with nothing settled that were answered in time with other words than \
-the abstain word, over the tasks of that kind: a value where none was right, which `correctness` counts as an answer that \
+the abstain word, over the tasks of that kind: a value where none was right, or a refusal in free words, which `correctness` counts as an answer that \
 is not correct and `lost` names no stage for. Behind it stands each stage ahead of the answer whose text holds the \
 answer's words, with their count: `final_action` counts the answers that no seen stage ahead holds, and `indeterminate` \
 the stages that were not seen. A scripted model answers by the labels and gives no such value, so in a run of one the \
@@ -1130,7 +1130,7 @@ tasks with a replaced value in that project. An answer gives no value that each 
 such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line \
 gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other \
 is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
-hangs on them reads `cannot_tell`. `answered` counts the tasks of that share that were answered with a value at all: \
+hangs on them reads `cannot_tell`. `answered` counts the tasks of that share that were answered with other words than the abstain word, or with a replaced value: \
 beside a low `answered`, a low share of stale answers says that the arm gave few values, and not that it gave current ones. \
 `missed_evidence`: the tasks whose model input was not seen to hold the needed \
 value, over the tasks that need one, whatever the answer was. Of a task whose value an earlier session stated it reads \

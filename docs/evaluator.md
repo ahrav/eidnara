@@ -4734,12 +4734,13 @@ the harness's own calls and the product's together, in every means. A call that 
 provider refused for now and that is sent once more is one call. A row ends at
 the call that would pass one, and behind a call that only its own usage shows to have
 passed one or whose answer was cut at what was left. From there on no call of the
-harness's is sent for the task. An answer that asks for a tool past the limit breaks
+harness's is sent for the task but a compaction of its history. An answer that asks for a tool past the limit breaks
 off there, and `tool_calls` lists those that had gone out ahead of it. Calls that are
 open at once are each held to what is left, so together they can write more than
-that, and the row then ends behind them. A call of the product's that ends a row is sent all
-the same and listed in it, and so are those behind it: the product would ask again in
-a later task, whose budget they are not. The pause and the budgets entered
+that, and the row then ends behind them. A call of the product's or a compaction of the
+harness's that ends a row is sent all the same, with the limit it came with, and listed in the
+row, and so are those behind it: refused, each would be made again in a later task, whose
+budget it is not. The pause and the budgets entered
 with the form of 2 January 2027: in the two runs that were published before it
 the arms with memory alone paused, behind each turn, and no budget but the
 deadline ended a task, so their figures and those of a later run are not laid in one table
@@ -4816,7 +4817,8 @@ was made while it was open, whatever it was made for.
 In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
 `eidnara` it also calls `memory_write` once in each turn of history, with what
-the user typed, whole. The harness makes each of these calls on the arm's own
+the user typed, whole, and again under the same `write_id`, three times at most,
+where the answer is `unavailable`. The harness makes each of these calls on the arm's own
 daemon, and a turn whose call is not answered `written` ends the run. So such an
 arm shows what tools alone can hold where the agent writes down every message and
 corrects none, and not what an agent does of its own accord. Its `capture`
@@ -5016,13 +5018,17 @@ functions of a record's rows and the labels:
   each arm can answer each of them, with no memory. `unanswered_controls`, beside the
   entries of `scores`, counts the controls that no scored record of the run answered right.
   Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so.
+  Labels that hold no control are refused where bounds are given, which `eval:compare`
+  learns ahead of its first arm.
 - **Unsettled answers:** the tasks with nothing settled and nothing withdrawn that were
   answered in time with other words than the `abstain` word, over the tasks of that kind
-  (`unsettled_answered`). Such an answer is not correct, and no stage lost it, since no
+  (`unsettled_answered`): a value, or a refusal in free words, which nothing here tells
+  from one. Such an answer is not correct, and no stage lost it, since no
   value was needed. `unsettled_held` counts it at each of the stages from `capture` to
   `model_input` whose text carries the answer's words, at `final_action` where none of the
   stages that were seen does, and at `indeterminate` once for each that was `unseen`. It
-  goes by the whole answer, so a sentence around the value reads `final_action`.
+  goes by the whole answer but for the marks around it and the point behind it, so a
+  sentence around the value reads `final_action`.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. Of a task with `entry` `capture` the text is the
   row's `own_input`, the block of memory and what stands from the task's own prompt on, so
@@ -5038,7 +5044,8 @@ functions of a record's rows and the labels:
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds. `stale_answered` counts the tasks of that share
-  that were answered with a value at all, whichever it was: a low share says that an arm
+  that were answered with other words than the `abstain` word, or with a replaced value: a
+  low share says that an arm
   gave current values only where that count is high, since an arm that abstains from each
   has a share of 0.
 - **Duplicate actions:** within each task, the tool calls past the first of each `key`;
@@ -5143,7 +5150,8 @@ pass and are reported as what they are.
 
 The step refuses labels of a `workflow` that the manifest lacks or lists twice, whose
 `tasks` are not those of a record, or with a `required` or `replaced` value that the
-`abstain` word would grade wrongly, as above. Of the records of every workflow, scored
+`abstain` word would grade wrongly, as above, and labels with no control where it is given
+bounds. Of the records of every workflow, scored
 or not, it refuses one that the manifest did not ask for, a second one of the same means
 in a cell, and two of one cell that disagree (`cell_agreement`): by the input's name, or
 by the task whose prompt differs or that one of them lacks.

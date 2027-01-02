@@ -1722,6 +1722,15 @@ fn a_value_where_nothing_was_settled_is_counted_at_every_stage_that_held_it() {
     };
     assert_eq!(scores.unsettled_held, held);
     assert_eq!(scores.correctness, of(1, 8));
+    // A model writes the value that memory served with marks around it, as the task's own rule takes it.
+    for answer in ["64081.", "**64081**", " `64081`. ", "“64081.”\n"] {
+        let mut marked = row(answer);
+        marked.stages.retrieval = text("the size of one mailer batch file is 64081");
+        let held = fresh(vec![(marked, nothing())]).unsettled_held;
+        assert_eq!((held.retrieval, held.final_action), (1, 0), "{answer}");
+    }
+    let bare_marks = fresh(vec![(row("**.**"), nothing())]);
+    assert_eq!(bare_marks.unsettled_answered, of(0, 1));
 }
 
 /// Rejects a stale share that says nothing of an arm that gave no value, and a count that leaves out a
@@ -1757,16 +1766,16 @@ fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
     use BoundDirection::{AtLeast, AtMost};
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    let bound = |direction| ThresholdBound {
+        score: ComparisonScore::StaleAnswers,
+        means: MemoryMeans::Eidnara,
+        age: ProjectAge::Fresh,
+        against: None,
+        direction,
+        value: ratio(1, 2),
+    };
     let judged = |run: &Run, direction| {
-        let bound = ThresholdBound {
-            score: ComparisonScore::StaleAnswers,
-            means: MemoryMeans::Eidnara,
-            age: ProjectAge::Fresh,
-            against: None,
-            direction,
-            value: ratio(1, 2),
-        };
-        let scores = run.score(Some(bound)).unwrap();
+        let scores = run.score(Some(bound(direction))).unwrap();
         let verdict = scores.verdicts.unwrap().quality["bound"];
         (scores.unanswered_controls, verdict)
     };
@@ -1788,6 +1797,13 @@ fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
     run.records[1].rows[3].censored = None;
     assert_eq!(judged(&run, AtMost), (0, Met));
     assert_eq!(controls(&run), [of(0, 1), of(1, 1)]);
+    // With no such task in the labels nothing holds the reader to an answer, so no bound is judged.
+    for label in run.labels.tasks.values_mut() {
+        label.entry = ComparisonStage::Capture;
+    }
+    let refused = run.score(Some(bound(AtMost)));
+    assert_eq!(refused, Err(ScoreRefused::Labels { member: "controls" }));
+    assert_eq!(run.score(None).unwrap().unanswered_controls, 0);
 }
 
 /// Rejects a share that takes what an earlier task's search left in the request for evidence that reached
