@@ -367,6 +367,39 @@ describe("the connection of one process", () => {
         return { ended, end };
     }
 
+    // Rejects a pump that lays the limits into its call for work as it makes the call: the route opens behind that, and
+    // OpenCode can say its providers meanwhile, so the daemon would be told a limit that stands no more.
+    test("sends a call for capture work with the limits that stand once its route has opened", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            let limits: Record<string, number> | undefined = { openai: 100 };
+            const sent: unknown[] = [];
+            const { client } = servingClient({
+                routeOpen: async () => {
+                    limits = { openai: 30_000 };
+                    return new RouteHandle(7, 1);
+                },
+                request: async (_route: RouteHandle, body: object) => {
+                    sent.push(JSON.parse(JSON.stringify(body)));
+                    // The second call finds none, and its body has no such member.
+                    limits = undefined;
+                    return { state: sent.length < 2 ? "pending" : "ready" };
+                },
+            });
+            bring(asClient(client));
+            const scope = { sessionId: "s", projectRoot: tmpdir(), requestTimeouts: () => limits };
+            const noWork = async (): Promise<never> => {
+                throw new Error("no work is issued");
+            };
+            const opened = transport();
+            await flushMemoryCapture(opened, scope, noWork);
+            await flushMemoryCapture(opened, scope, noWork);
+            // The transport sends the root by its physical path.
+            const project_root = realpathSync(tmpdir());
+            const next = { method: "memory.capture.next", session_id: "s", project_root };
+            expect(sent).toEqual([{ ...next, provider_timeouts_ms: { openai: 30_000 } }, next]);
+        });
+    });
+
     test("is one for all its transports, whatever time the call that dials has left", async () => {
         await overOneFile(async ({ transport, dials, answer }) => {
             const client = asClient(clientOf(daemonId));

@@ -851,6 +851,16 @@ jobs:
           cargo +1.98 nextest run --profile ci --workspace
           --all-features --locked --test '[l-p]*'
 
+      - name: The last release's suite on this build
+        # The release's crates stand at a commit that the checkout lacks.
+        if: ${{ !cancelled() }}
+        run: |
+          known=crates/daemon/tests/portable_build/last_release/known.json
+          git fetch --depth 1 origin "$(jq -er .commit "$known")"
+          cargo +1.98 nextest run --profile ci --workspace \
+            --all-features --locked --test portable_build \
+            --run-ignored only -E 'test(/^last_release::/)'
+
       - name: Kernel storage-exhaustion staging cells
         # Shard 2 runs these, and the landing gate has no such step.
         if: >-
@@ -1064,6 +1074,12 @@ jobs:
             backend::ring::miri::descriptor_copy_races_a_concurrent_slot_rewrite
             backend::ring::miri::completion_cell_publication_is_monotonic
             backend::ring::miri::lifecycle_snapshot_sees_a_write_made_through_the_raw_page
+            backend::ring::miri::an_armed_wait_is_rung_after_stopped_signals_ran_on_under_its_drains
+            backend::ring::miri::a_wait_armed_at_the_last_generation_is_rung
+            backend::ring::miri::a_peer_that_clears_markers_without_end_is_quarantined
+            backend::ring::miri::an_expired_wait_leaves_the_event_that_no_token_announced
+            backend::ring::miri::a_reserve_wait_ends_after_a_stopped_signal_ran_on_under_its_drain
+            backend::ring::miri::parked_ends_exchange_every_frame_and_lose_no_wake
           )
           for witness in "${witnesses[@]}"; do
             grep -Fq "test $witness ... ok" miri.log || {
@@ -1159,6 +1175,7 @@ jobs:
           witnesses=(
             two_process_exchange_holds_a_reuses_b_and_wakes_on_return
             two_process_descriptor_consumption_wakes_a_parked_producer_without_a_return
+            two_process_stream_delivers_every_frame_whole_and_in_order
           )
           for witness in "${witnesses[@]}"; do
             grep -Fq "test $witness ... ok" two-process.log || {

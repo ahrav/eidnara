@@ -14,10 +14,17 @@
  * where both clients gave the expected answers and 1 otherwise. Of an answer it prints the contract's members alone,
  * and a handle is none of them. `EIDNARA_E2E_REFERENCE_CLIENT_BIN` names another reference client than the built one.
  *
+ * With `--table` it runs a table in the place of the case: for each kind of answer and for the longest records, the line
+ * that a host of its own gateway is given, the texts that the harness's model is given, read from the model's own
+ * requests, and each difference. It then exits 0 where the model was given each of those lines whole, and each record's
+ * text as it was written, but for the record past the harness's own bound, which is printed and not judged.
+ *
  * The run stands in one temporary directory. It is removed at the end, but for the daemon's data root where no stop
  * of the daemon is confirmed: the script then names that directory.
  */
 
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
     existsSync,
     mkdirSync,
@@ -29,6 +36,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { isDeepStrictEqual } from "node:util";
 import {
     dataRootFitsSetupSocket,
@@ -474,6 +482,234 @@ async function harnessAnswers(
     return answers;
 }
 
+/** Every text of the result of the call `id`, in order, and behind them a word of ours where it is marked as an error. */
+export function textsOf(messages: unknown, id: string): string[] {
+    const { content = [], is_error } =
+        blocks(messages).find(({ tool_use_id }) => tool_use_id === id) ?? {};
+    const texts =
+        typeof content === "string" ? [content] : content.map(({ text, type }) => text ?? type);
+    return is_error ? [...texts, "MARKED AS AN ERROR"] : texts;
+}
+
+/**
+ * The model's answer to one request of a run of `calls`: the first that has no result yet, behind the loading call where
+ * the harness holds the two tools back, or a text behind the last.
+ */
+export function nextCall(
+    { messages, tools }: Record<string, unknown>,
+    calls: Call[],
+): MockResponse {
+    const waits = ({ id }: Call) => !blocks(messages).some(({ tool_use_id }) => tool_use_id === id);
+    const offered = ((tools ?? []) as { name?: string }[]).map(({ name }) => name);
+    const loads = offered.includes(LOAD_CALL.name) ? [LOAD_CALL] : [];
+    const next = (offered.includes(FIND) && offered.includes(READ) ? calls : loads).find(waits);
+    const usage = { input_tokens: 1, output_tokens: 1 };
+    if (next === undefined) return { text: "Done.", usage };
+    return { content: [{ type: "tool_use", ...next }], stop_reason: "tool_use", usage };
+}
+
+/**
+ * Whether the model was given the native host's line in the first text of a result, and what stood beside it or instead:
+ * the next steps, which that text holds as a member, and each text behind it that repeats none of them.
+ */
+export function difference(native: string, [line = "", ...behind]: string[]) {
+    const given = parsed({ find: line, read: line }, NEXT_STEPS) as Answers;
+    const same = isDeepStrictEqual(given, parsed({ find: native, read: native }));
+    const steps: string[] = same ? (JSON.parse(line)[NEXT_STEPS] ?? []) : [line, ...behind];
+    const more = behind.filter((text) => !steps.includes(text)).map((text) => `BESIDE IT: ${text}`);
+    const named = same ? [...steps, ...more] : ["NOT GIVEN", ...steps];
+    return { same, named: named.map((it) => it.slice(0, 110).replace(/\s+/g, " ")) };
+}
+
+/**
+ * The table's line for `row`, and whether the row holds: the model was given the native host's line, that line has the
+ * word that `row` begins with, and its `content` is what was `written`, since both sides can be given one cut text.
+ */
+export function tableRow(row: string, native: string, texts: string[], written?: object) {
+    const { same, named } = difference(native, texts);
+    const isWhole = same && isDeepStrictEqual(JSON.parse(texts[0] ?? "").content, written);
+    if (same && !isWhole) named.unshift("NOT THE TEXT WRITTEN");
+    const { outcome, refusal, sources, results } = JSON.parse(native);
+    const word: string = outcome ?? refusal ?? `${sources[0].outcome}, ${results.length} results`;
+    const given = `${word}, ${Buffer.byteLength(native)} bytes`;
+    const line = `| ${[row, given, isWhole ? "yes" : "NO", named.join("; ")].join(" | ")} |`;
+    return { line, held: isWhole && row.startsWith(word) };
+}
+
+/** The texts that the model was given for the call `id`: those in the first of its requests that holds the result. */
+export function givenFor(id: string, requests: unknown[]): string[] {
+    const texts = requests.map((messages) => textsOf(messages, id));
+    return texts.find((given) => given.length > 0) ?? [];
+}
+
+/**
+ * The pair of a record that a `write` of `form` stores. The write is sent again as it was while it answers
+ * `unavailable`, as it does while the store opens behind the Bind.
+ */
+export async function writtenPair(
+    ask: (operation: string, body: object) => Promise<string>,
+    form: object,
+) {
+    const body = { source: "memory", write_id: crypto.randomUUID(), ...form };
+    const decided = async () => {
+        const answer = JSON.parse(await ask("write", body));
+        return answer.outcome === "unavailable" ? undefined : answer;
+    };
+    const answer = await waitFor("a write of the table", decided, SEED_MS, () => "");
+    const { outcome, key, revision } = answer;
+    if (outcome !== "written") throw new Error(`a write answered ${JSON.stringify(answer)}`);
+    return { key, revision };
+}
+
+/** A host's own gateway over lines, started with `options` and bound by `bind`, and what it is given for a request. */
+async function nativeHost(launcher: string, dataRoot: string, bind: string, ...options: string[]) {
+    const env = { XDG_DATA_HOME: dataRoot };
+    const gateway = spawn(launcher, ["gateway", ...options], { env });
+    const lines = createInterface({ input: gateway.stdout })[Symbol.asyncIterator]();
+    let sent = 0;
+    const ask = async (operation: string, body: object): Promise<string> => {
+        // An id of its own for each send, of one length, so that no row's bytes turn on how many went ahead.
+        const request_id = `n${String(++sent).padStart(5, "0")}`;
+        const request = { [operation]: { ...body, request_id } };
+        gateway.stdin.write(`${JSON.stringify(request)}\n`);
+        const late = Bun.sleep(SEED_MS).then(() => ({ value: undefined }));
+        const { value } = await Promise.race([lines.next(), late]);
+        if (typeof value !== "string") throw new Error("the native gateway gave no answer");
+        return value;
+    };
+    const bound = async () => JSON.parse(await ask("bind", JSON.parse(bind))).handle;
+    const handle: string = await waitFor("the native Bind", bound, SEED_MS, () => "");
+    const own = { handle, deadline_ms: 5_000 };
+    return {
+        ask: (operation: string, body: object) => ask(operation, { ...own, ...body }),
+        end: () => gateway.stdin.end(),
+    };
+}
+
+type Env = Awaited<ReturnType<typeof install>>;
+
+/** What the model of one headless run is given for each of `calls`, by its own requests; `ahead` runs as it makes the first. */
+async function modelIsGiven(env: Env, run: string, calls: Call[], ahead = () => {}) {
+    const endpoint = new MockProvider();
+    endpoint.addMatcher((body) => {
+        const answer = nextCall(body, calls);
+        if (isDeepStrictEqual(answer.content, [{ type: "tool_use", ...calls[0] }])) ahead();
+        return answer;
+    });
+    const { baseURL } = await endpoint.start();
+    await output(["bash", "-c", `${run} --setting-sources local`], join(env.HOME, "project"), {
+        ...env,
+        ANTHROPIC_BASE_URL: baseURL,
+        ANTHROPIC_API_KEY: `placeholder-${crypto.randomUUID()}`,
+    }).finally(() => endpoint.stop());
+    const requests = endpoint.requests().map(({ body }) => body.messages);
+    return calls.map(({ id }) => givenFor(id, requests));
+}
+
+const TABLE_BIND = `{"request_id":"launch","versions":[1,2],"workspace":"table","principal":"me","host_session":"table","sources":["memory"],"operations":["find","read","write"]}`;
+/** The most bytes of text that a `write` stores, and those of the import, whose commit holds under 1 MiB. */
+const WRITE_BYTES = 131_072;
+const IMPORT_BYTES = 1_000_000;
+const filled = (bytes: number, text: string) => text.padEnd(bytes, " plain words of a record.");
+
+/** A file as `workspace export` writes one, of one live record. */
+function exported({ summary, rationale }: { summary: string; rationale: string }): string {
+    const texts = `"summary":"${summary}","rationale":"${rationale}"`;
+    const ahead = `{"form":"eidnara-workspace-memory","version":1,"workspace":"project:${"0".repeat(64)}"}
+{"object_id":"mem_table","decision_id":"dec_table","revision":0,"lineage":"eidnara_memory","source_kind":"assistant","category":"DECISION","sensitivity":"normal",${texts},"state":"live"}
+`;
+    return `${ahead}{"lines":1,"sha256":"${createHash("sha256").update(ahead).digest("hex")}"}\n`;
+}
+
+/**
+ * An operation of the contract and its members, but for those that a host's gateway sets for itself, and the `content`
+ * that was written where the answer is to hold it.
+ */
+type Ask = readonly [operation: string, input: object, written?: object];
+
+/**
+ * Prints the table and returns whether the model was given each line of the native host's whole. The row of the import,
+ * which is past the harness's own bound, is printed and not judged, and each row begins with the word that the native
+ * host is to be given. The daemon is stopped behind it.
+ */
+async function table(host: PayloadHost, launcher: string, dataRoot: string, env: Env) {
+    const values = { "data root": dataRoot, "eidnara-host": launcher, bind: TABLE_BIND };
+    const { register, run } = readmeCommands(values);
+    const project = join(env.HOME, "project");
+    await output(["bash", "-c", register], project, env);
+    const native = await nativeHost(launcher, dataRoot, TABLE_BIND);
+    const write = (form: object) => writtenPair(native.ask, form);
+    const memory = (summary: string, rationale = "") => ({
+        content: { category: "DECISION", summary, rationale },
+    });
+    const harbor = memory("a harbor opens");
+    const kept = await write({ put: harbor });
+    const before = await write({ put: memory("a lantern stands") });
+    await write({ put: memory("a lantern hangs") });
+    await write({ correct: { ...before, ...memory("a lantern stands lit") } });
+    const gone = await write({ put: memory("a meadow") });
+    await write({ retire: gone });
+    const rest = WRITE_BYTES - "DECISION".length - "a glacier".length;
+    const glacier = memory("a glacier", filled(rest, ""));
+    const longest = await write({ put: glacier });
+    const orchard = memory(filled(IMPORT_BYTES / 2, "an orchard"), filled(IMPORT_BYTES / 2, ""));
+    const file = join(env.HOME, "memory");
+    writeFileSync(file, exported(orchard.content));
+    const act = ["workspace", "import", "--workspace", "table", "--operator", "me", "--from", file];
+    await output([launcher, ...act], project, { XDG_DATA_HOME: dataRoot });
+
+    const find = (query: string) => ["find", { query, sources: ["memory"], limit: 8 }] as const;
+    const read = (pair: object, { content }: { content?: object } = {}): Ask => {
+        return ["read", { source: "memory", ...pair }, content];
+    };
+    const imported = firstResult(await native.ask(...find("orchard"))) ?? {};
+    console.log("| row | the native host is given | the model the same | beside it, or instead |");
+    console.log("|---|---|---|---|");
+    const show = (row: string, line: string, texts: string[], written?: object) => {
+        const shown = tableRow(row, line, texts, written);
+        console.log(shown.line);
+        return shown.held;
+    };
+    const asked = async (rows: Record<string, Ask>, from = native, ahead?: () => void) => {
+        const calls = Object.entries(rows).map(([id, [operation, input]]) => {
+            return { id: id.replace(/\W/g, "-"), name: operation === "find" ? FIND : READ, input };
+        });
+        const given = await modelIsGiven(env, run, calls, ahead);
+        for (const [at, [row, ask]] of Object.entries(rows).entries())
+            held.push(show(row, await from.ask(ask[0], ask[1]), given[at] ?? [], ask[2]));
+    };
+    const held: boolean[] = [];
+    await asked({
+        "complete, 1 results: a match": find("harbor"),
+        content: read(kept, harbor),
+        "complete, 0 results: no match": find("zebra"),
+        denied: read({ ...kept, source: "other" }),
+        changed: read(before),
+        missing: read(gone),
+    });
+    for (const time of [1, 2, 3])
+        await asked({ [`content: the longest write, run ${time}`]: read(longest, glacier) });
+    const past = [{ id: "past", name: READ, input: imported }];
+    const [given = []] = await modelIsGiven(env, run, past);
+    const line = await native.ask("read", { source: "memory", ...imported });
+    const isShown = tableRow("content", line, [line], orchard.content).held;
+    const row = isShown ? "content: an import past the bound" : "NOTHING SHOWN of the import";
+    show(row, line, given, orchard.content);
+    held.push(isShown);
+
+    await output(["claude", "mcp", "remove", "eidnara", "--scope", "local"], project, env);
+    await output(["bash", "-c", `${register} --scan-bound 1`], project, env);
+    const bounded = await nativeHost(launcher, dataRoot, TABLE_BIND, "--scan-bound", "1");
+    await asked({ "partial, 1 results": find("lantern") }, bounded);
+    bounded.end();
+    let stopped: Promise<void> | undefined;
+    await asked({ unavailable: read(kept) }, native, () => {
+        stopped = host.stop();
+    });
+    await stopped;
+    return held.every(Boolean);
+}
+
 async function main(): Promise<boolean> {
     const payload = resolve(
         process.env[PAYLOAD_DIR_ENV] ?? join(REPO_ROOT, "packages", PAYLOAD_PACKAGE),
@@ -487,6 +723,10 @@ async function main(): Promise<boolean> {
     const launcher = join(payload, "payload/bin/eidnara-host");
     const digest = payloadManifestDigest(payload);
     console.log(`build: payload-manifest digest ${digest} (SHA-256 without the final newline)`);
+    const isTheBuild = () => {
+        if (payloadManifestDigest(payload) !== digest)
+            throw new Error("the payload was built anew during the run");
+    };
 
     const test = roundTripCase();
     const parent = realpathSync(tmpdir());
@@ -507,6 +747,12 @@ async function main(): Promise<boolean> {
         const env = await install(home, commands.version);
         mkdirSync(dataRoot, { mode: 0o700 });
         host = PayloadHost.start(dataRoot, payload);
+        if (process.argv.includes("--table")) {
+            const held = await table(host, launcher, dataRoot, env);
+            host = undefined;
+            isTheBuild();
+            return held;
+        }
         const { object_id: key, revision } = await seed(host, launcher, dataRoot, test);
         const expected = expectedAnswers(test, key, revision);
         const harness = await harnessAnswers(env, commands, test, {
@@ -522,8 +768,7 @@ async function main(): Promise<boolean> {
         if (lines.length !== 3 || find === undefined || read === undefined)
             throw new Error(`the reference client wrote ${lines.length} lines in place of 3`);
         const reference = { find, read };
-        if (payloadManifestDigest(payload) !== digest)
-            throw new Error("the payload was built anew during the run");
+        isTheBuild();
 
         for (const name of ["find", "read"] as const) {
             const { request_id, ...answer } = expected[name];

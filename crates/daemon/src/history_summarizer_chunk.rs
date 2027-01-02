@@ -1034,6 +1034,7 @@ impl AssembledHistorySummarizerFiring {
             summarizer_run: None,
             presented_token_budget: self.token_budget,
             configured_token_budget: self.configured_token_budget,
+            provider_timeouts: Default::default(),
             trigger,
         }
     }
@@ -3552,6 +3553,7 @@ mod tests {
             chunk_head: None,
             failures,
             overruns,
+            held_short: None,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[
                 "prov/model".to_string()
             ]),
