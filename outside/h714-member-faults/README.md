@@ -104,3 +104,5 @@ shorter line reads `out_of_range` or `no_operation`). `runs/prototype-fourth-com
 (`eidnara-host` sha256 `4ae99d35...3b1a`): it logs each as the first commit with the one-line patch did, and answers
 each as the tip. `cost/cost-any-length.tsv` is what the refusal of a line of 64,557 bytes and of 4,162,6xx bytes costs
 it against the tip. The first three commits stand without the fourth.
+`release-1-on-tip/tools-long.in` is two refused calls of the tool mode whose query holds 70,000 bytes, with the log
+and the sentences of the tip and of the fourth commit beside it: the fourth commit tells such a call its argument.

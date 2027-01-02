@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"launch","outcome":"bound","mapped":false,"data_root":"/data/tsw/tmp/h714.j24V1d/td","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"},{"candidates":true,"operations":["find"],"retention":"transient","source":"host_records"},{"operations":["find","write"],"retention":"reference","source":"host_references"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"malformed_request","fault":{"what":"missing_member"}}
+{"event":"answered","request_id":"call-2","outcome":"malformed_request","fault":{"what":"wrong_type"}}
+{"event":"input_ended"}
