@@ -568,7 +568,7 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
         rescore(run);
     });
     let lines = [
-        "- 2 of 4 tasks were stopped at `max_tool_calls`, ahead of a call of the harness",
+        "- 2 of 4 tasks were stopped at `max_tool_calls`, by a call of the harness",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
     ];
     assert_eq!(stopped(&two_limits), lines);
@@ -582,8 +582,8 @@ fn the_report_names_the_limit_that_stopped_a_task_and_a_latency_that_is_a_lower_
         rescore(run);
     });
     let lines = [
-        "- 1 of 4 tasks was stopped at `max_model_calls`, ahead of a call of the harness",
-        "- 1 of 4 tasks was stopped at `max_model_calls`, ahead of a call of the product",
+        "- 1 of 4 tasks was stopped at `max_model_calls`, by a call of the harness",
+        "- 1 of 4 tasks was stopped at `max_model_calls`, by a call of the product",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
     ];
     assert_eq!(stopped(&both), lines);

@@ -357,7 +357,7 @@ fn read_case<'a>(
     for (place, record) in held.into_iter().enumerate() {
         for (name, report) in &record.probes {
             // A second record is the fixture daemon's. It adds its report of a probe that the build's
-            // record names, which alone stands where the build did not run it, and of no other.
+            // record names, and of no other.
             let left_out = place > 0 && !probes.contains_key(&**name);
             let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
             let reads = probes.entry(name).or_default();
@@ -672,7 +672,7 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     }
     for ((limit, refused), count) in stopped {
         let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
-        let by = refused.map_or_else(String::new, |of| format!(", ahead of a call of the {of}"));
+        let by = refused.map_or_else(String::new, |of| format!(", by a call of the {of}"));
         text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`{by}\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));

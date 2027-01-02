@@ -236,8 +236,8 @@ Eidnara stored a memory, the state of the daemon's fused search route, and what 
 product's calls behind it, with their tokens. It names each arm's directory under `arms/` as `place` too: a harness prints
 its working directory into its requests, so that directory's name states neither the arm's age nor its means.
 An OpenCode arm runs with npm offline for its whole life: its first start fetches nothing from the registry and can install only what npm's cache already holds, and a task's own `npm` or `npx` command reads npm's cache alone, which a Pi arm's does not. The member is npm's own setting: a command's own word on it overrides it, and where the caller's npm user and global configuration name one file it does nothing.
-A task's turn is stopped at its deadline and recorded as censored, and it ends ahead of a call that would pass another of
-its budgets, whoever's call it is. The test removes what the driver leaves.
+A task's turn is stopped at its deadline and recorded as censored, and it ends at a call that passes another of its
+budgets or would, whoever's call it is. The test removes what the driver leaves.
 A comparison of record is run by `eval:compare`, below.
 
 ## Prerequisites and skipping
@@ -659,14 +659,16 @@ list of its own.
 Each arm is held to the same inputs. Ahead of each task every arm pauses for the same ten seconds where the run has the
 production search route, with its session open, and the report says of each arm how long its sessions stood open and how
 much of that were the driver's pauses. The budgets of a task (`budget` in the inputs) are over the calls of the harness and
-those of the product together: the gateways refuse the call that would pass one, the task ends there, is not correct, and its
+those of the product together: the gateways send no call that would pass one, the task ends there, or behind a call that only its
+usage shows to have passed it, is not correct, and its
 row and the report say which budget it was and whose call. A call counts by an estimate from its bytes until its usage
 arrives, and the estimate lies above the provider's count as a rule. In the two runs published ahead of 2 January 2027 the
 arms with memory alone paused, behind each turn, and no budget but the deadline ended a task, so lay their figures beside
 those of a later run only with that word.
 
-A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
-without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
+A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`,
+for probe 5.17 of the isolation set. Without one the command refuses the run ahead of its start, as it does without the
+sandbox; `docs/evaluator.md` has the two commands that the host has to answer.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a

@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import {
+    appendFileSync,
     chmodSync,
     existsSync,
     mkdirSync,
@@ -42,7 +43,7 @@ import {
 } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
 import { readJsonl } from "../src/ab-eval/results";
-import { launcher } from "../src/ab-eval/sandbox";
+import { launcher, otherUserAvailable } from "../src/ab-eval/sandbox";
 import { COMPARE_FLAGS } from "../src/ab-eval/usage";
 import { type Given, main } from "./eval-compare";
 
@@ -116,6 +117,7 @@ describe("eval:compare", () => {
             },
             platform: () => ({ ok: true, target: "linux-x64-gnu" }),
             isSandboxed: () => true,
+            hasOtherUser: () => true,
             ...change,
         });
     /** The arguments of a run of record. */
@@ -247,23 +249,62 @@ describe("eval:compare", () => {
             `eval:compare: a run of record needs \`--cause\`: this workflow was started 1 times before, last at ${first.started_at}, and that start ended so: ${ended.end}. Nothing was started.`,
         ]);
         expectUntouched();
-        // One that is stopped from outside leaves no end, and a trial needs no cause.
+        // One that ends by a fault of its own says so, and a trial needs no cause.
         const stop = (of: Start) => {
             if (of.env?.PORTABLE_ISOLATION_RECORD) throw new Error("an invented stop");
             return planting(of);
         };
         expect(await command([], { live, start: stop })).toBe(1);
+        // One that is stopped from outside leaves no end.
+        const journal = `${given.files.workflow}.starts.jsonl`;
+        const other = { started_at: "2026-01-02T03:04:05.000Z", cause: "another's" };
+        appendFileSync(journal, `${JSON.stringify(other)}\n`);
         out = join(root, "runs/three");
         expect(await command(ofRecord(), { live })).toBe(1);
-        const [one, two, three, ...more] = startsOf(out);
+        const [one, two, three, four, ...more] = startsOf(out);
         expect(more).toEqual([]);
         expect(one).toEqual(ended);
         expect(two).toMatchObject({
             cause: "not stated",
-            end: "no end was written: it was stopped from outside, or it still runs",
+            end: "eval:compare: an invented stop",
         });
         expect("kind" in two).toBe(false);
-        expect(three).toMatchObject({ cause: "an invented cause", end: lacks });
+        expect(three.end).toBe("no end was written: it was stopped from outside, or it still runs");
+        expect(four).toMatchObject({ cause: "an invented cause", end: lacks });
+    });
+
+    it("sees a start that began while it was made ready or while it ran", async () => {
+        const journal = `${given.files.workflow}.starts.jsonl`;
+        const begin = (cause: string) => {
+            const other = { started_at: `2026-01-02T03:04:0${cause.length % 10}.000Z`, cause };
+            appendFileSync(journal, `${JSON.stringify(other)}\n`);
+        };
+        const during = (of: Start) => {
+            if (isScoring(of) && started.length === 0) begin("first");
+            if (of.env?.PORTABLE_ISOLATION_RECORD) begin("second");
+            return planting(of);
+        };
+        // With no cause stated the run of record is refused ahead of its first arm.
+        const live = async ({ dir, stated, onManifest }: Comparison) => {
+            mkdirSync(join(dir, "records"), { recursive: true });
+            const path = join(dir, "records/manifest.json");
+            writeFileSync(path, JSON.stringify({ starts: stated?.starts }));
+            onManifest?.();
+            return [report("none", {})];
+        };
+        expect(await command(ofRecord().slice(0, -2), { live, start: during })).toBe(1);
+        expect(heard).toEqual([expect.stringContaining("was started 1 times before")]);
+        expect(started.length).toBe(1);
+        rmSync(journal);
+        out = join(root, "runs/with-others");
+        started = [];
+        await command(ofRecord(), { live, start: during });
+        const { starts } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(starts.map(({ cause }: { cause: string }) => cause)).toEqual([
+            "first",
+            "second",
+            "an invented cause",
+        ]);
     });
 
     it("says that a checkout with a change was not clean, and runs the trial", async () => {
@@ -322,6 +363,20 @@ describe("eval:compare", () => {
         );
     });
 
+    it("is not whole where a case left no record of the build, whatever the target's status was", async () => {
+        const some = (of: Start) => {
+            const status = planting(of);
+            const records = of.env?.PORTABLE_ISOLATION_RECORD;
+            if (records) for (const at of [2, 6]) rmSync(join(records, `case-${at}-build.json`));
+            return status;
+        };
+        expect(await command([], { start: some })).toBe(1);
+        const line = "the isolation set is not whole: no case-2-build.json, case-6-build.json";
+        expect(heard).toEqual([line]);
+        const { starts } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(starts.at(-1).end).toBe(line);
+    });
+
     it("hands the thresholds on by path, and takes no value of them or of the labels", async () => {
         const thresholds = join(root, "thresholds.json");
         // Neither is JSON, so a command that read one for its form would end here.
@@ -367,8 +422,26 @@ describe("eval:compare", () => {
                 ofRecord(),
                 { isSandboxed: undefined },
             );
+            // So is one with no second user, with one whom it does not reach, and with a name for this user or for root.
+            const second =
+                "a run of record needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER` and reached by `sudo -n -u`, for probe 5.17 of the isolation set";
+            const ids = {
+                absent: undefined,
+                unreached: "exit 1",
+                own: `echo ${process.getuid?.()}`,
+                root: "echo 0",
+            };
+            for (const [user, script] of Object.entries(ids)) {
+                if (script) process.env.PORTABLE_ISOLATION_OTHER_USER = user;
+                writeFileSync(sudo, `#!/bin/sh\n${script ?? "echo 4242"}\n`);
+                await refusal(second, ofRecord(), { hasOtherUser: undefined });
+            }
+            writeFileSync(sudo, '#!/bin/sh\n[ "$*" = "-n -u invented env id -u" ] && echo 4242\n');
+            process.env.PORTABLE_ISOLATION_OTHER_USER = "invented";
+            expect(otherUserAvailable()).toBe(true);
         } finally {
             launcher.path = path;
+            delete process.env.PORTABLE_ISOLATION_OTHER_USER;
         }
         await refusal(
             "a run of record needs `--payload-manifest`, the path of a built payload's manifest, for the production search route",
@@ -858,7 +931,9 @@ describe("eval:compare", () => {
             process.env.PATH = before.PATH;
             delete process.env.PORTABLE_ISOLATION_DAEMON;
         }
-        expect(heard).toEqual(["the isolation target ended with 1"]);
+        const [ended, absent, ...more] = heard;
+        expect([ended, more]).toEqual(["the isolation target ended with 1", []]);
+        expect(absent?.match(/case-\d-build/g)?.length).toBe(6);
         expect(readFileSync(said, "utf8")).toBe(`build ${join(out, "isolation")}\n`);
     });
 

@@ -41,6 +41,7 @@ export interface Given {
     runner?: () => Promise<string>;
     repo?: string;
     isSandboxed?: () => boolean;
+    hasOtherUser?: () => boolean;
     platform?: typeof checkPlatform;
 }
 
@@ -143,6 +144,10 @@ function checkRecord(asked: Asked, harnesses: files.HarnessFile[], isClean: bool
     const { repo = REPO_ROOT, isSandboxed = sandbox.sandboxAvailable } = given;
     if (!isSandboxed())
         refuse("the sandbox (passwordless `sudo` that can create mount and PID namespaces)");
+    if (!(given.hasOtherUser ?? sandbox.otherUserAvailable)())
+        refuse(
+            "a second system user, named in `PORTABLE_ISOLATION_OTHER_USER` and reached by `sudo -n -u`, for probe 5.17 of the isolation set",
+        );
     if (!asked.payloadManifest)
         refuse(
             "`--payload-manifest`, the path of a built payload's manifest, for the production search route",
@@ -232,15 +237,22 @@ function lineOf(error: unknown): string {
 /** Runs the command for `argv` and returns its exit status. What ends it ahead of the manifest is one line. */
 export async function main(argv: readonly string[], given: Given = {}): Promise<number> {
     if (usage.answersHelp(argv, usage.COMPARE_USAGE)) return 0;
+    const begun: Begun = {};
     try {
-        return await run(parseCompareArgs(argv), given);
+        return await run(parseCompareArgs(argv), given, begun);
     } catch (error) {
         console.error(lineOf(error));
+        begun.close?.(lineOf(error));
         return 1;
     }
 }
 
-async function run(asked: Asked, given: Given): Promise<number> {
+/** Writes the end of this start into the workflow's journal, once its beginning stands there. */
+interface Begun {
+    close?: (end: string) => void;
+}
+
+async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
     const { kind, out, payloadManifest, fixtureBin, means, releaseFixture } = asked;
     const { repo = REPO_ROOT, start = started, live = driver.compare } = given;
     const harnesses = asked.harnesses.map((path) => readAs(path, files.parseHarness));
@@ -268,12 +280,16 @@ async function run(asked: Asked, given: Given): Promise<number> {
     });
     const journal = `${realpathSync(asked.workflow)}.starts.jsonl`;
     accessSync(dirname(journal), constants.W_OK);
-    const earlier = startsIn(journal);
-    const last = earlier.at(-1);
-    if (kind && last && !asked.cause)
-        refuse(
-            `\`--cause\`: this workflow was started ${earlier.length} times before, last at ${last.started_at}, and that start ended so: ${last.end}`,
-        );
+    const startsBefore = () => {
+        const earlier = startsIn(journal);
+        const last = earlier.at(-1);
+        if (kind && last && !asked.cause)
+            refuse(
+                `\`--cause\`: this workflow was started ${earlier.length} times before, last at ${last.started_at}, and that start ended so: ${last.end}`,
+            );
+        return earlier;
+    };
+    const earlier = startsBefore();
     const checkout = checkoutOf(repo);
     if (isUsedRunDir(out))
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
@@ -357,16 +373,19 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const begun: RunStart = {
         started_at: new Date().toISOString(),
         kind,
-        cause: asked.cause || (last ? "not stated" : "the first start"),
+        cause: asked.cause || (earlier.length > 0 ? "not stated" : "the first start"),
     };
     const { started_at } = begun;
     const onManifest = () => {
         const scratch = mkdtempSync(join(out, "first-scoring-"));
         const status = score(join(scratch, "scores.json"));
         rmSync(scratch, { recursive: true });
+        // Another start can have begun while this one was made ready.
+        if (status === 0) startsBefore();
         first = status;
         if (first) fail("the scoring step refused");
         addStart(journal, begun);
+        opened.close = (end) => addStart(journal, { started_at, end });
     };
     const reports = await live({
         ...comparison,
@@ -400,6 +419,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         // A full disk can end the arm and then these. No step starts beside a registry that is not this run's copy.
         if (!broken) throw error;
         for (const line of [lineOf(error), broken]) console.error(line);
+        opened.close?.([broken, lineOf(error)].join("; "));
         return 1;
     }
     const lacks = usage.endLines(
@@ -432,7 +452,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // A run that has not passed the first scoring has no line in the journal.
     if (first === 0) {
         const path = join(out, "records/manifest.json");
-        const starts = [...earlier, { ...begun, end: how() }];
+        const others = startsIn(journal).filter((of) => of.started_at !== started_at);
+        const starts = [...others, { ...begun, end: how() }];
         publishJsonAtomically({ ...JSON.parse(readFileSync(path, "utf8")), starts }, path);
     }
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
@@ -444,8 +465,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // The report's step has said why on its own line.
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");
-    const end = status ? `a step ended with ${status}` : how();
-    if (first === 0) addStart(journal, { started_at, end });
+    opened.close?.(status ? `a step ended with ${status}` : how());
     for (const line of lacks) console.log(line);
     if (broken) console.error(broken);
     return status || Number(lacks.length > 0 || broken !== "");

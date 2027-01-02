@@ -258,3 +258,13 @@ export function sandboxAvailable(): boolean {
     );
     return probe.status === 0;
 }
+
+/** Whether `PORTABLE_ISOLATION_OTHER_USER` names a user beside this one and root, whom `sudo` reaches as probe 5.17 does. */
+export function otherUserAvailable(): boolean {
+    const { PORTABLE_ISOLATION_OTHER_USER: user } = process.env;
+    if (!user) return false;
+    const env = { ...process.env, PATH: launcher.path };
+    const asked = spawnSync("sudo", ["-n", "-u", user, "env", "id", "-u"], { env });
+    const id = asked.stdout?.toString().trim();
+    return asked.status === 0 && !["", "0", String(process.getuid?.())].includes(id);
+}
