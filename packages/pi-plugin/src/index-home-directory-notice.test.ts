@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -90,6 +90,48 @@ afterEach(() => {
     __test.clearPiEidnaraActive();
     __test.resetHomeDirectoryNotice();
     for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe("Pi's notice of a release below the floor", () => {
+    // Rejects an extension that says nothing of the release, as where setup was cancelled for it, and one that says it at
+    // each start or on a release that reaches the floor.
+    it("names the release that Eidnara needs and the update, once, in a session with a UI", async () => {
+        isolateUserConfig();
+        const cwd = tempDir("eidnara-pi-older-");
+        const pi = tempDir("eidnara-pi-release-");
+        mkdirSync(join(pi, "dist/bundle"), { recursive: true });
+        writeFileSync(join(pi, "dist/bundle/cli.js"), "");
+        symlinkSync(join(pi, "dist/bundle/cli.js"), join(cwd, "pi"));
+        const script = process.argv[1] as string;
+        const older = (notices: Array<[string, string]>) =>
+            notices.filter(([text]) => text.includes(" is older than "));
+        process.argv[1] = join(cwd, "pi");
+        try {
+            for (const version of ["1.8.0", "1.7.0"]) {
+                const manifest = { name: "@earendil-works/pi-coding-agent", version };
+                writeFileSync(join(pi, "package.json"), JSON.stringify(manifest));
+                // As in a process of its own.
+                delete (globalThis as Record<symbol, unknown>)[
+                    Symbol.for("eidnara.pi.factory-seen")
+                ];
+                const handlers = await sessionStartHandlers();
+                const print = { hasUI: false, mode: "print" };
+                expect(older(await startSession(handlers, cwd, print))).toEqual([]);
+                expect(older(await startSession(handlers, cwd, { failNotify: true }))).toHaveLength(
+                    version === "1.7.0" ? 1 : 0,
+                );
+                const told = older(await startSession(handlers, cwd));
+                const text =
+                    /^Eidnara needs a later Pi\. Pi 1\.7\.0 is older than required 1\.8\.0, .* Run `pi update` /;
+                expect(told).toEqual(
+                    version === "1.7.0" ? [[expect.stringMatching(text), "warning"]] : [],
+                );
+                expect(older(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
+            }
+        } finally {
+            process.argv[1] = script;
+        }
+    });
 });
 
 describe("Pi's notice of a summarizer that is turned off", () => {

@@ -25,3 +25,16 @@ export function compareVersionStrings(a: string, b: string): number {
     if (right.pre === null) return -1;
     return left.pre < right.pre ? -1 : 1;
 }
+
+/**
+ * The lowest Pi release that Eidnara is made for. It is the floor of the
+ * `@earendil-works/pi-coding-agent` peer range that `@eidnara/pi` declares;
+ * `pi-helpers.test.ts` of the CLI fails when the two drift apart.
+ */
+export const PI_MINIMUM_VERSION = "1.8.0";
+
+/** What the doctor and a session of Pi say of a release below the floor; `undefined` of any other. */
+export function olderPiText(version: string): string | undefined {
+    if (compareVersionStrings(version, PI_MINIMUM_VERSION) >= 0) return undefined;
+    return `Pi ${version} is older than required ${PI_MINIMUM_VERSION}, the floor of the \`@earendil-works/pi-coding-agent\` range @eidnara/pi declares; older hosts may not load the extension. Run \`pi update\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`).`;
+}

@@ -14,10 +14,11 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
+import { PI_MINIMUM_VERSION } from "@eidnara/opencode/shared/version";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { installedPluginEntry } from "../adapters/opencode";
@@ -26,7 +27,7 @@ import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import { MissingPackageError } from "../lib/installed-package";
 import { getSharedUserConfigPath } from "../lib/paths";
 import * as piHelpers from "../lib/pi-helpers";
-import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
+import { installedPiPackage } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { proposeEidnaraConfig, runSetup, type SetupEnvironment } from "./setup-pi";
 
@@ -2112,9 +2113,39 @@ describe("runSetup", () => {
         const log = prompts.messages.join("\n");
         expect(log).toContain(message);
         if (forbidden !== null) expect(log).not.toContain(forbidden);
-        expect(log).toContain("outro:Setup cancelled");
+        expect(log).toMatch(/outro:Setup cancelled: [^.]+\.$/);
         expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(false);
         expect(existsSync(join(agentDir, "settings.json"))).toBe(false);
+    });
+
+    // Rejects a cancel that leaves a person with "cancelled" alone while the package that `pi install` registered runs on.
+    it("says behind a cancel on an older Pi that a registered package loads all the same, and what takes it out", async () => {
+        const root = realpathSync(makeTempRoot());
+        const agentDir = join(root, ".pi", "agent");
+        setConfigEnv(root, agentDir);
+        const registered = join(root, "an install", "pi");
+        mkdirSync(registered, { recursive: true });
+        writeFileSync(join(registered, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+        mkdirSync(agentDir, { recursive: true });
+        const settings = JSON.stringify({ packages: [relative(agentDir, registered)] });
+        writeFileSync(join(agentDir, "settings.json"), settings);
+        const env: SetupEnvironment = {
+            detectPiBinary: () => ({ path: "/usr/local/bin/pi", source: "path" }),
+            getPiVersion: () => "1.7.0",
+            getAvailableModels: () => [],
+            paths: {
+                getPiAgentConfigDir: () => agentDir,
+                getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
+            },
+        };
+        const prompts = new MockPrompts({ confirms: [false] });
+
+        expect(await runSetup({ prompts, env })).toBe(1);
+        expect(prompts.messages.at(-1)).toBe(
+            `outro:Setup cancelled: upgrade Pi and try again. This Pi loads Eidnara all the same, and while capture is on, what is said in it waits in Eidnara's store. To take Eidnara out of Pi, run \`pi remove '${registered}'\`.`,
+        );
+        expect(readFileSync(join(agentDir, "settings.json"), "utf-8")).toBe(settings);
     });
 
     it("continues setup when Pi version is below 1.8.0 and user opts in", async () => {

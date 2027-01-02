@@ -161,6 +161,7 @@ import {
     summarizerOffNotice,
     tellSummarizerOff,
 } from "@eidnara/opencode/shared/summarizer-off-notice";
+import { olderPiText } from "@eidnara/opencode/shared/version";
 import { noWindowNotice, windowUnderFloor } from "@eidnara/opencode/shared/window-geometry";
 import { eidnaraMemoryActions } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { calledModels, listedForSession } from "./called-models";
@@ -187,6 +188,7 @@ import {
     untoldGoneSessions,
 } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
+import { runningPiRelease } from "./running-pi";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
 import { stripStreamedTags } from "./stream-tag-strip";
@@ -765,6 +767,12 @@ const PI_MEMORY_TOOL_BACK_NOTICE_SHOWN = Symbol.for("eidnara.pi.memory-tool-back
 
 /** Returns `true` once every hook, tool, and command is registered; `false` when configuration disables the runtime. */
 async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean): Promise<boolean> {
+    const older = olderPiText(runningPiRelease() ?? "");
+    if (older !== undefined && firstFactoryRun) {
+        warn(older);
+        const notice = `Eidnara needs a later Pi. ${older}`;
+        pendingStartNotices.push({ notice, saysNoDaemon: false });
+    }
     // The boot project affects only initial config loading and logging.
     // Identity and path resolution use `ctx.cwd` for each hook and command, so cwd switches follow the active project without reloading config.
     // Project config lives at `<root>/.eidnara/`, so a nested start directory resolves to the checkout root the daemon routes also bind.

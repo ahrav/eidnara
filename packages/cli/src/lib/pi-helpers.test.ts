@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { PI_MINIMUM_VERSION } from "@eidnara/opencode/shared/version";
 import { PI_INSTALLERS_LAUNCHER } from "./__tests__/pi-installer-launcher";
 import { childPathWithLauncherDir } from "./command-invocation";
 import {
@@ -24,7 +25,6 @@ import {
     getPiNodeProgram,
     getPiVersion,
     installedPiPackage,
-    PI_MINIMUM_VERSION,
     parseModelListOutput,
     piEntrypoint,
 } from "./pi-helpers";

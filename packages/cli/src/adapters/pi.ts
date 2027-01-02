@@ -105,6 +105,8 @@ function readPackages(file: string): {
 export interface PiPackagePreview {
     ok: boolean;
     message: string;
+    /** Where Pi loads the package from by the settings as they stand. */
+    loaded?: string;
     /** No `@eidnara/pi` lies beside this CLI, and no entry loads one from elsewhere. */
     packageMissing?: boolean;
     /** Pi loads nothing from the settings as they stand, so no entry in them would help. */
@@ -119,7 +121,8 @@ export function previewPiPackageEntry(
     try {
         const { packages } = readPackages(resolveLinkTarget(settingsPath));
         const plan = planPiPackages(packages, settingsPath, packageDir);
-        return { ok: true, message: describePlan(plan, settingsPath, false) };
+        const { loaded } = plan;
+        return { ok: true, message: describePlan(plan, settingsPath, false), loaded };
     } catch (error) {
         return {
             ok: false,

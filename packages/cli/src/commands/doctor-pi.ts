@@ -27,8 +27,8 @@ import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
-import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
+import { olderPiText, PI_MINIMUM_VERSION } from "@eidnara/opencode/shared/version";
 import { loadPiConfig, loadPiConfigDetailed, unreadProjectFileNotice } from "@eidnara/pi/config";
 
 import { ensurePiPackageEntry } from "../adapters/pi";
@@ -54,10 +54,10 @@ import {
     eidnaraPiPackageEntry,
     getPiVersion,
     installedPiPackage,
-    PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
     type PiBinaryInfo,
     type PiPackageEntry,
+    piRemoveCommand,
 } from "../lib/pi-helpers";
 import {
     fetchedPi,
@@ -73,7 +73,6 @@ import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { standaloneVersion } from "../lib/semver";
 import { missingLevelNotice } from "../lib/standing-researcher";
 import { escapeControls, printableBlock, printableLine } from "../lib/terminal-text";
-import { compareVersionStrings } from "../lib/version";
 import {
     keylessModelNotice,
     uncallableModelWarning,
@@ -351,6 +350,7 @@ async function runHealthChecks(options: {
         // that is nothing but a version counts, so a warning that quotes some
         // other tool's version cannot pass as Pi's.
         const version = standaloneVersion(output);
+        const older = version === null ? undefined : olderPiText(version);
         if (output === null) {
             repairPlan.hostSupported = false;
             add(results, "fail", `Pi CLI was found at ${pi.path} but could not be executed`);
@@ -361,14 +361,10 @@ async function runHealthChecks(options: {
                 "fail",
                 `Pi CLI at ${pi.path} printed unrecognized version output: ${describeVersionOutput(output)}`,
             );
-        } else if (compareVersionStrings(version, PI_MINIMUM_VERSION) < 0) {
+        } else if (older !== undefined) {
             repairPlan.hostSupported = false;
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
-            add(
-                results,
-                "fail",
-                `Pi ${version} is older than required ${PI_MINIMUM_VERSION}, the floor of the \`@earendil-works/pi-coding-agent\` range ${PI_PACKAGE_NAME} declares; older hosts may not load the extension. Run \`pi update\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`).`,
-            );
+            add(results, "fail", older);
         } else {
             add(results, "pass", `Pi ${version} detected at ${pi.path}`);
             add(results, "pass", `Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
@@ -421,10 +417,9 @@ async function runHealthChecks(options: {
                 const other = otherInstall(loaded.where, options.deps.installedPiPackage);
                 if (other && !Object.hasOwn(Object(entry), "extensions")) {
                     const shown = escapeControls(loaded.where);
-                    const plain = /^[\w@./-]+$/.test(shown);
-                    const remove = `with \`pi remove ${plain ? shown : shellQuote(shown)}\``;
-                    const out = shown === loaded.where ? remove : "of packages[]";
-                    // `pi remove` matches the entry's path as text, so the line names that one and not the real path.
+                    const remove = piRemoveCommand(loaded.where);
+                    const out = remove ? `with \`${remove}\`` : "of packages[]";
+                    // `pi remove` resolves the entry and its argument, and no link of either, so the line names the entry's own directory.
                     add(
                         results,
                         "warn",

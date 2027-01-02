@@ -9,6 +9,7 @@ import {
 } from "@eidnara/opencode/shared/harness-provider-map";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "@eidnara/opencode/shared/setup-answers";
+import { compareVersionStrings, PI_MINIMUM_VERSION } from "@eidnara/opencode/shared/version";
 import { ensurePiPackageEntry, previewPiPackageEntry } from "../adapters/pi";
 import type { PluginEntryResult } from "../adapters/types";
 import {
@@ -26,8 +27,8 @@ import {
     detectPiBinary,
     getAvailableModels,
     getPiVersion,
-    PI_MINIMUM_VERSION,
     PI_PACKAGE_NAME,
+    piRemoveCommand,
 } from "../lib/pi-helpers";
 import { offerPi, type RunnerSteps, runnerSteps } from "../lib/pi-runner";
 import type { PromptIO } from "../lib/prompts";
@@ -47,7 +48,6 @@ import {
     type UserConfig,
     writeUserConfig,
 } from "../lib/user-config";
-import { compareVersionStrings } from "../lib/version";
 import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 export interface SetupEnvironment {
@@ -89,6 +89,14 @@ const versionWarning = (version: string): string =>
     `${PI_PACKAGE_NAME} declares \`@earendil-works/pi-coding-agent\` ^${PI_MINIMUM_VERSION} as its peer range, ` +
     `so older Pi installs may not load this extension.\n` +
     `Run \`pi update --self\` (or \`npm install -g @earendil-works/pi-coding-agent@latest\`) before continuing.`;
+
+/** What stands behind a cancel where the package was registered ahead of setup, as the README has it. */
+function stillLoads(where: string | undefined): string {
+    if (where === undefined) return "";
+    const remove = piRemoveCommand(where);
+    const how = remove ? `run \`${remove}\`` : "delete its entry from packages[] in Pi's settings";
+    return ` This Pi loads Eidnara all the same, and while capture is on, what is said in it waits in Eidnara's store. To take Eidnara out of Pi, ${how}.`;
+}
 
 async function getDefaultPrompts(): Promise<PromptIO> {
     const { promptIO } = await import("../lib/prompts");
@@ -315,7 +323,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
             // A non-zero code keeps the dispatcher from printing next steps after nothing was written.
             prompts.outro(
                 version !== null
-                    ? "Setup cancelled: upgrade Pi and try again."
+                    ? `Setup cancelled: upgrade Pi and try again.${stillLoads(found.loaded)}`
                     : "Setup cancelled: check the Pi installation and try again.",
             );
             return 1;

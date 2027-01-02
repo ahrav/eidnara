@@ -238,6 +238,7 @@ describe("PiAdapter settings safety", () => {
         writeFileSync(settingsPath, JSON.stringify({ packages: ["checkout", ...packages] }));
         expect(previewPiPackageEntry(settingsPath, missing)).toEqual({
             ok: true,
+            loaded: checkout,
             message: `would remove npm:@eidnara/pi beside ${checkout} in ${settingsPath}`,
         });
     });

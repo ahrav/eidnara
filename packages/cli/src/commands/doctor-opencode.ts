@@ -42,6 +42,7 @@ import { doctorProjectLines, noProjectWarning } from "@eidnara/opencode/shared/m
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
+import { compareVersionStrings } from "@eidnara/opencode/shared/version";
 import { parse } from "comment-json";
 import {
     isDevPathPluginEntry,
@@ -81,7 +82,6 @@ import {
 } from "../lib/prompts";
 import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
-import { compareVersionStrings } from "../lib/version";
 import {
     keylessModelNotice,
     uncallableModelWarning,

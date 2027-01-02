@@ -12,6 +12,7 @@ import {
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import {
     type CommandInvocation,
     getCommandInvocation,
@@ -20,6 +21,7 @@ import {
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
 import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
+import { escapeControls } from "./terminal-text";
 
 export interface PiBinaryInfo {
     path: string;
@@ -109,6 +111,12 @@ function unreadPackageEntry(where: string): PiPackageEntry | null {
             ? { state: "gone", where }
             : { state: "inaccessible", where, code };
     }
+}
+
+/** What takes the entry of the package at `where` out of Pi's settings. `undefined` for a path that no line can show as it is. */
+export function piRemoveCommand(where: string): string | undefined {
+    if (escapeControls(where) !== where) return undefined;
+    return `pi remove ${/^[\w@./-]+$/.test(where) ? where : shellQuote(where)}`;
 }
 
 /** The `@eidnara/pi` package directory installed beside this CLI, the source setup and doctor register. */
@@ -331,10 +339,3 @@ export function getAvailableModels(piPath: string): string[] {
         return [];
     }
 }
-
-/**
- * The lowest Pi release the CLI certifies. It is the floor of the
- * `@earendil-works/pi-coding-agent` peer range that `@eidnara/pi` declares;
- * `pi-helpers.test.ts` fails when the two drift apart.
- */
-export const PI_MINIMUM_VERSION = "1.8.0";

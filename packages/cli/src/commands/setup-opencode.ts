@@ -31,6 +31,7 @@ import {
 } from "@eidnara/opencode/shared/jsonc-edit";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { compareVersionStrings } from "@eidnara/opencode/shared/version";
 import { stringify as stringifyJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import {
@@ -76,7 +77,6 @@ import {
     type UserConfig,
     writeUserConfig,
 } from "../lib/user-config";
-import { compareVersionStrings } from "../lib/version";
 import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction";
 
 const PLUGIN_NAME = "@eidnara/opencode";
