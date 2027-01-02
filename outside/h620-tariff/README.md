@@ -85,3 +85,15 @@ H620_CLIENT=<another target>/debug/examples/client_filter H620_SCRATCH=<director
   `eidnara-2026.12.29` (in a worktree) and at the tip (on this branch, at the file's end), and what each run printed.
   An alias that begins `host_` is answered `reached` at the tag and `denied` at the tip; the test holds it to `reached`
   and so fails on this branch.
+
+## What the fourth commit added
+
+- `out/readme-since-release-1/`, `out/wire-since-release-1/`: the README and the wire page with `contract-release-1`
+  on file.
+- `release-1-reader/`: two builds side by side, the pinned build of release 1 and a build of the tip's source, each
+  under a data root, a home and a configuration directory of the seat's own. `runs.sh` with `runs.out` holds nine
+  places where a reader of release 1's README or wire page meets something else at the tip; `project-link.sh` with
+  `project-link.out` holds a mapped Bind whose project's own file is a link with a missing target; `ask.sh` sends one
+  Bind and one Find to a gateway. The tip's payload was built by the README's Install block with the eight locked
+  inputs taken from the release `eidnara-2026.12.29` and checked against the lock, and `bun run inputs:fetch` was
+  not run.

@@ -1,0 +1,64 @@
+## 0. the builds
+release 1: eidnara-host 0.1.0 (eidnara-host/0.1.0) 
+the tip: eidnara-host 0.1.0 (eidnara-host/0.1.0) sha256: e72ea68e7c0535009f2315d51dbac01716425b9d264b273465d05f92e6cad37b 
+release 1, seeded: {"object_id":"mem_384b27833573462496a468255e12c00a","revision":1}
+the tip, seeded: {"object_id":"mem_233b3abaeb988e0634f386621d9b0bbf","revision":1}
+## 1 to 3. the user's file and the memory that a gateway's binding reaches
+no file, release 1: finds the memory (exit 0)
+no file, the tip: finds the memory (exit 0)
+a link whose target is missing, release 1: finds the memory (exit 0)
+a link whose target is missing, the tip: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": false } }, release 1: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory": { "enabled": false } }, the tip: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "memory.enabled": false }, release 1: finds the memory (exit 0)
+{ "memory.enabled": false }, the tip: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "Memory.Enabled": false }, release 1: finds the memory (exit 0)
+{ "Memory.Enabled": false }, the tip: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "enabled": false }, release 1: finds the memory (exit 0)
+{ "enabled": false }, the tip: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+{ "colour": "blue" }, release 1: finds the memory (exit 0)
+{ "colour": "blue" }, the tip: finds the memory (exit 0)
+no file again, release 1: finds the memory (exit 0)
+no file again, the tip: finds the memory (exit 0)
+the tip's log on the link: 2027-01-02T04:18:42Z daemon: config warning: configuration unresolved (config file <room>/c2/config/eidnara/eidnara.jsonc could not be read (No such file or directory (os error 2)); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in 
+## 4. a secret of a shape that the scan knows, and one of a shape that it does not
+release 1, seeded: {"object_id":"mem_335d435d7266d6a6eb1562dba013bc94","revision":1}
+release 1, seeded: {"object_id":"mem_ac389cc58a4047ab8fdee039fead5a30","revision":1}
+release 1, read back: "summary":"the staging login is password=<REDACTED:password> for the admin"
+release 1, read back: "summary":"the cellar code is vx-9931-amber-lantern"
+the tip, seeded: {"object_id":"mem_368eba8dc047692c643687804c0b4eda","revision":1}
+the tip, seeded: {"object_id":"mem_7c41a5add74c0aec5135af15bce68e27","revision":1}
+the tip, read back: "summary":"the staging login is password=<REDACTED:password> for the admin"
+the tip, read back: "summary":"the cellar code is vx-9931-amber-lantern"
+## 5. a directory above the data root that its owner closed (mode 000)
+release 1, mode before: 0
+release 1, start: "ok":true,"state":"running","reason":"started","remediation":null
+release 1, mode after: 700
+the tip, mode before: 0
+the tip, start: "ok":false,"state":"unavailable","reason":"data_dir_insecure","remediation":"secure_data_directory"
+the tip, standard error: eidnara-host: data_dir_insecure: permission denied on this directory or on its parent: <room>/w041838-2/p
+the tip, mode after: 0
+## 6. one memory erased
+release 1, files under the data root that hold the text, before: 1
+release 1: eidnara-host: unknown command
+release 1: usage: eidnara-host <command>
+release 1: 
+release 1, files under the data root that hold the text, after: 1; a Find for it: finds the memory (exit 0)
+the tip, files under the data root that hold the text, before: 1
+the tip: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+the tip: eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored his
+the tip, files under the data root that hold the text, after: 0; a Find for it: reference_client: the Find named no result (exit 1); the source reports "outcome":"complete","freshness":"current"
+## 7. how many gateways one daemon binds at a time
+release 1: 7 gateways started, 5 bound, 2 answered {"request_id":"b-1","refusal":"daemon_busy"}
+the tip: 18 gateways started, 16 bound, 2 answered {"request_id":"b-1","refusal":"daemon_busy"}
+## 8. a data root whose group may write it (umask 002)
+release 1, start: "ok":false,"state":"unavailable","reason":"data_dir_insecure","remediation":"secure_data_directory"
+release 1, standard error: eidnara-host: refusing insecure managed directory ancestor at <room>/u041838-1: wrong type, owner, mode, or link count
+the tip, start: "ok":true,"state":"running","reason":"started","remediation":null
+## 9. a gateway of one build and a daemon of the other
+the gateway of release 1 on the tip's daemon: {"request_id":"c1","version":1,"handle":"38c0e630f4b4a2d850f780dd84a18ec38ee2779f4d341b107f5d84413928074b","capabilities ... 2 content line(s)
+the gateway of the tip on release 1's daemon:
+  {"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"another_build","duration_us":2674,"wait_us":361}
+  {"event":"another_build","message":"the daemon under this data root is of another build: close every harness of that build, stop it and start this build's"}
+  {"request_id":"c1","refusal":"daemon_unreachable"}
+  {"event":"input_ended"}
