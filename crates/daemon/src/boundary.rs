@@ -110,7 +110,7 @@ pub struct BoundaryBlock<'a> {
     /// Reusing the measurement avoids repeated token estimation for unchanged tails.
     pub original_token_count: usize,
     pub rendered: Option<String>,
-    /// The result of a transient tool, a block of a transient answer, or a transient shell line of the user's (`crate::transient`): a call of an answer is counted by its tool's name, beside the answer's text too, and a text of the user's is counted as it is shown, without the cleaning of what a host puts into the user's words.
+    /// The result of a transient tool, a block of a transient answer, or a transient shell line of the user's (`crate::transient`): a call of an answer is counted by its tool's name, beside the answer's text too, and a text of the user's, a shell line or one beside a given file, is counted as it is shown, and is not cleaned here.
     /// The flag takes nothing out. Who builds the block gives it a null input, the text that is shown for it and the outcome that is shown.
     pub withheld: bool,
     /// Ignored user text mirrors OpenCode text parts marked `ignored`.

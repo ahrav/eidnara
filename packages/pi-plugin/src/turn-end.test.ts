@@ -621,6 +621,58 @@ it("a_prompt_that_waits_behind_an_offer_with_no_answer_goes_to_the_project_that_
     }
 });
 
+// Rejects a project that a stopped turn leaves standing for the one behind it.
+it("a_stopped_turn_leaves_the_project_of_its_held_back_prompt_to_no_later_turn", async () => {
+    const pi = await openPi();
+    pi.endWait.forMs = 5;
+    const checkpoints = heldCheckpoints(true);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await type(pi, "two", false);
+    const stopped = { ...pi.ctx, signal: AbortSignal.abort() };
+    await pi.emit("context", { type: "context", messages: messagesOf(pi) }, stopped);
+    await pi.emit("agent_end", {}, stopped);
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    await type(pi, "three", false);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    for (let n = 0; n < 3; n += 1) {
+        await eventually(() => checkpoints.length > n);
+        checkpoints[n]?.end.resolve({ state: "accepted" });
+    }
+    expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
+        [outer, ["one"]],
+        [outer, ["two"]],
+        [pi.ctx.cwd, ["three"]],
+    ]);
+});
+
+// Rejects a later prompt of the turn that takes the held-back one to its own project.
+it("two_prompts_of_one_turn_go_to_the_project_that_it_began_in_where_the_first_was_held_back", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    const outer = pi.ctx.cwd;
+    pi.ctx.cwd = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(pi.ctx.cwd);
+    pi.branch.splice(0);
+    await type(pi, "one");
+    await pi.emit("agent_end");
+    await type(pi, "two");
+    mkdirSync(join(pi.ctx.cwd, ".git"));
+    await type(pi, "three");
+    await pi.emit("agent_end");
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]).toMatchObject({ root: outer, ids: ["two", "three"] });
+});
+
 // Rejects a prompt that is offered at its turn's end alone for good, once one turn was silent.
 it("a_prompt_is_offered_ahead_of_its_answer_again_once_the_checkpoint_of_a_silent_turn_has_ended", async () => {
     const pi = await openPi();
@@ -631,9 +683,11 @@ it("a_prompt_is_offered_ahead_of_its_answer_again_once_the_checkpoint_of_a_silen
     checkpoints[0]?.end.resolve({ state: "accepted" });
     await eventually(() => checkpoints.drain.mock.calls.length > 0);
     await Bun.sleep(0);
+    pi.ctx.cwd = join(pi.ctx.cwd, "other");
+    mkdirSync(join(pi.ctx.cwd, ".git"), { recursive: true });
     await type(pi, "second");
     await eventually(() => checkpoints.length === 2);
-    expect(checkpoints[1]?.ids).toEqual(["second"]);
+    expect(checkpoints[1]).toMatchObject({ root: pi.ctx.cwd, ids: ["second"] });
 });
 
 it("a_second_turn_starts_no_second_checkpoint", async () => {
