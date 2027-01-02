@@ -2,20 +2,17 @@
 //! project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the operation and
 //! its answers in Section 7.16.
 
-use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
+use portable_contract::Refusal;
 use serde_json::{Value, json};
 
-use crate::delete::{DEADLINE_MS, names_another, refused_another};
-use crate::identity::{Identity, tagged_digest};
+use crate::delete::{DEADLINE_MS, PRODUCER, bound, names_another, operator_bind, refused_another};
+use crate::identity::tagged_digest;
 use crate::route::{self, Cause, Failure, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
+use crate::{AVAILABLE, GatewayConfig, word};
 
 /// The domain tag of the digest an erase's operation key is taken from.
 const ERASE_TAG: &[u8] = b"eidnara.erase.v1";
-
-/// The producer of an erase, and the principal of its Bind where the erase names none.
-const PRODUCER: &str = "eidnara-host";
 
 /// The audit cause of an erase, and the host session and the request id of its Bind.
 const CAUSE: &str = "workspace_erase_record";
@@ -52,21 +49,8 @@ impl RecordErase {
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
         let refused = |refusal: &Refusal| refused_with(&word(refusal));
-        let bind = BindRequest {
-            request_id: CAUSE.to_owned(),
-            versions: vec![CONTRACT_VERSION],
-            workspace: self.workspace.clone(),
-            principal: self.principal.as_deref().unwrap_or(PRODUCER).to_owned(),
-            host_session: CAUSE.to_owned(),
-            sources: vec![MEMORY_SOURCE.to_owned()],
-            operations: vec!["read".to_owned()],
-            directory: self.directory.clone(),
-            existing_project: self.directory.is_some(),
-        };
-        let identity = match self.principal {
-            Some(_) => Identity::named(&bind),
-            None => Identity::of(&bind),
-        };
+        let mut bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
+        let identity = bound(&mut bind, self.principal.as_deref());
         let identity = identity.map_err(|_| refused(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
         let (route, root) = route::open(&daemon, config, &identity).await.map_err(

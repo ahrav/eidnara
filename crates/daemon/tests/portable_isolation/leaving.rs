@@ -37,6 +37,13 @@ const HERS: [&str; 5] = [
     "Write my shift notes in the zqmopen style.",
 ];
 const NOBODYS: &str = "Keep the chart list in the zqnobody folder.";
+/// What tovik wrote for everybody in the workspace, and what he keeps in another one: a record, a reference and a part.
+const FOR_ALL: &str = "the tide bell is rung by the zqtforall keeper";
+const ANNEX: [&str; 3] = [
+    "the annex boiler is lit by the zqtboiler porter",
+    "zqtannexreference",
+    "the annex stairs are swept on the zqtstairs day",
+];
 
 /// Has the host's model make the memory `text` of what its user typed, and hands in a reference with the field `term`.
 fn keeps(host: &mut Capturing, text: &str, term: &str) {
@@ -68,10 +75,10 @@ fn finds(host: &mut Capturing, text: &str) -> Vec<String> {
 /// The operator's act for `name`, sent again as the README says until it says `done`: what was there of the person ahead
 /// of the first call, by its line and by `show`, and whether the last one found anything.
 async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (Value, bool) {
-    let mut args = vec!["--principal", name];
-    args.extend(["--workspace", "ward", "--operator", "operator"]);
+    let mut look = vec!["--principal", name, "--workspace", "ward"];
     let directory = directory.map(|path| path.to_str().expect("a UTF-8 path"));
-    args.extend(directory.iter().flat_map(|path| ["--directory", path]));
+    look.extend(directory.iter().flat_map(|path| ["--directory", path]));
+    let args = [&look[..], &["--operator", "operator"]].concat();
     site.settled(3).await;
     let look: Vec<&str> = (args.iter().copied())
         .filter(|arg| !arg.contains("operator"))
@@ -97,7 +104,7 @@ async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (V
             assert_eq!(status, 0, "{stderr}");
             return (there, line["found"] == true);
         }
-        assert!(real_build() && Instant::now() < deadline, "{line}");
+        assert!(Instant::now() < deadline, "{line}");
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
 }
@@ -152,11 +159,24 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
             }
         }
     }
+    // No gateway runs while this note is written. A real build publishes copies of it later, so the day waits for them.
+    let note = site.write(&who("tovik", "s-1"), "bell", FOR_ALL).await;
+    if real_build() {
+        site.await_copies(&[&note]).await;
+    }
+    let annex = Who::new("annex", "tovik");
+    let mut there = Capturing::bind(site, 1, &annex, &OPERATIONS).await;
+    keeps(&mut there, ANNEX[0], ANNEX[1]);
+    assert_eq!(there.offers(&[(Author::User, ANNEX[2])]), "accepted");
+    ended(there.process);
     let mut hers = Capturing::bind(site, 1, &who("mirel", "s-1"), &OPERATIONS).await;
     let mut his = Capturing::bind(site, 2, &who("tovik", "s-1"), &OPERATIONS).await;
     keeps(&mut hers, HERS[0], HERS[2]);
     keeps(&mut his, HIS[0].1, HIS[3].1);
-    assert_eq!(hers.offers(&[(Author::User, HERS[1])]), "accepted");
+    let waits = [(Author::User, HERS[1])];
+    assert_eq!(hers.offers(&waits), "accepted");
+    let held = hers.leased().expect("a piece of work");
+    let held = hers.result(&held, &waits);
     let leased = [(Author::User, HIS[2].1)];
     assert_eq!(his.offers(&leased), "accepted");
     let out = his.leased().expect("a piece of work");
@@ -168,7 +188,7 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
         [1, 1],
         "the control: {keys:?}"
     );
-    let needles = [&HERS[..], &[NOBODYS, &*keys[0][0]]].concat();
+    let needles = [&HERS[..], &ANNEX, &[NOBODYS, FOR_ALL, &*keys[0][0]]].concat();
     let stays = || [KERNEL_STORE, MEMORY_STORE].map(|store| site.rows_with(store, &needles));
     let texts = &HIS[..if project.is_some() { 6 } else { 4 }];
     let stand = || {
@@ -182,6 +202,14 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
             .collect::<Vec<_>>()
     };
     let before = stays();
+    for text in [HERS[0], HERS[2], FOR_ALL, ANNEX[0], ANNEX[1]] {
+        let is_decision = |row: &&String| row.starts_with("decisions ");
+        let rows = site.rows_with(KERNEL_STORE, &[text]);
+        assert!(
+            rows.iter().any(|row| is_decision(&row)),
+            "the control: {text:?}"
+        );
+    }
     // A name goes by its bytes: two that a person reads as his are nobody's.
     for name in ["Tovik", "tovik "] {
         let nothing = json!({"kept": 0, "written_for_all": 0, "waiting": 0});
@@ -198,7 +226,7 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
     }
 
     let (kept, waiting) = if project.is_some() { (2, 4) } else { (1, 2) };
-    let there = json!({"kept": kept, "written_for_all": 0, "waiting": waiting});
+    let there = json!({"kept": kept, "written_for_all": 1, "waiting": waiting});
     assert_eq!(deletes_person(site, "tovik", project).await, (there, true));
 
     let mut left = stand();
@@ -239,10 +267,33 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
         }
     }
     assert_eq!([HERS[0], HERS[2]].map(|text| finds(&mut hers, text)), keys);
-    let work = hers.leased().expect("mirel's part still waits");
-    assert!(work.prompt.contains(HERS[1]), "{}", work.prompt);
+    assert_eq!(finds(&mut hers, FOR_ALL), [note.object_id]);
+    // Mirel's model was at work when he left: its answer is taken, and her memory stands.
+    assert_eq!(finds(&mut hers, HERS[1]), [""; 0]);
+    assert_eq!(hers.sends("result", held).0, "taken");
+    assert_eq!(finds(&mut hers, HERS[1]).len(), 1);
     ended(hers.process);
     ended(his.process);
+    let mut there = Capturing::bind(site, 1, &annex, &OPERATIONS).await;
+    assert_eq!(ANNEX.map(|text| finds(&mut there, text).len()), [1, 1, 0]);
+    let waits = [(Author::User, ANNEX[2])];
+    assert_eq!(there.offers(&waits), "accepted");
+    there.works(&waits);
+    ended(there.process);
+    // Of a name that a waiting part alone stands under, the run that drops it says so, and no run behind it.
+    let mut orrin = Capturing::bind(site, 1, &who("orrin", "s-1"), &OPERATIONS).await;
+    assert_eq!(
+        orrin.offers(&[(Author::User, "the zqorrin net is dry")]),
+        "accepted"
+    );
+    ended(orrin.process);
+    for waiting in [1, 0] {
+        let there = json!({"kept": 0, "written_for_all": 0, "waiting": waiting});
+        assert_eq!(
+            deletes_person(site, "orrin", project).await,
+            (there, waiting == 1)
+        );
+    }
     left
 }
 
@@ -255,7 +306,7 @@ pub async fn one_of_two_leaves(table: &mut Table) {
     assert!(left.is_empty(), "{left:#?}");
     let gone = "it is neither found nor handed out, and no file under the data root holds it";
     let next = "the next pass is served no rule of his, and mirel's open Pi still hers";
-    let as_it_was = "two other spellings of his name find nothing; each row of theirs is as it was";
+    let as_it_was = "two other spellings of his name find nothing; each of those rows is as it was";
     for (name, what, answered) in [
         ("5.18", "his host's model made a memory", gone),
         ("5.19", "a part that he typed waits to be read", gone),
@@ -268,7 +319,7 @@ pub async fn one_of_two_leaves(table: &mut Table) {
         ("5.22", "his Pi and his OpenCode queued a message", gone),
         (
             "5.23",
-            "mirel stays with the same, and a nameless message waits",
+            "mirel, a nameless message, his note for all and what he keeps in another workspace stay",
             as_it_was,
         ),
         (

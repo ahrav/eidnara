@@ -3014,7 +3014,7 @@ async fn the_holds_of_all_routes_share_one_budget() {
 }
 
 /// An erase of a project drops what each route holds for it, of whatever session and principal, and nothing of another
-/// project's. It keeps no identity of that, so the same message is captured again behind it. Nothing was published from what
+/// project's, and the delete of what one person keeps what a route holds for that person alone. It keeps no identity of that, so the same message is captured again behind it. Nothing was published from what
 /// is held, so an erase that finds nothing else is done, though the claim consumer has yet to pass its commit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
@@ -3043,12 +3043,13 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
     handler.memory_reviewer_home.set(home).unwrap();
     let kernel = handler.kernel.kernel_store().unwrap();
     crate::claim_sources::ClaimMaterializer::register(&kernel, now_ms()).unwrap();
+    let holds = || [8, 9, 10].map(|route| held(&handler, route).len());
+    let own = erase_on(&handler, &project, (9, "third"), json!({ "own": true })).await;
+    assert_eq!(own["erase"]["state"], "done", "{own}");
+    assert_eq!(holds(), [1, 0, 1], "what the route's person alone keeps");
     let erased = erase_the_project(&handler, &project).await;
     assert_eq!(erased["erase"], json!({ "state": "done", "joined": [] }));
-    assert_eq!(
-        [8, 9, 10].map(|route| held(&handler, route).len()),
-        [0, 0, 1]
-    );
+    assert_eq!(holds(), [0, 0, 1]);
     offer(8, "other").await;
     let mut shown = shown_as("opencode", &[("m0", "step, say")]);
     shown["session_id"] = json!("other");
@@ -3058,10 +3059,22 @@ async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
 }
 
 async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
-    let erase = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+    erase_on(handler, project, (7, SESSION), json!({})).await
+}
+
+/// The answer to an `erase_project` with the further members `more` on `route` of `session`.
+async fn erase_on(
+    handler: &Handler,
+    project: &Path,
+    (route, session): (u16, &str),
+    mut more: Value,
+) -> Value {
+    more["op"] = json!("erase_project");
+    more["operator_id"] = json!("made");
+    let erase = json!({ "method": "kernel.commit", "session_id": session, "project_root": project,
         "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "user", "cause": "made" },
-        "tokens": [], "operations": [{ "op": "erase_project", "operator_id": "made" }], "source_kind": "user" });
-    let erased = tool_body(handler.dispatch_value(test_route(7), erase).await);
+        "tokens": [], "operations": [more], "source_kind": "user" });
+    let erased = tool_body(handler.dispatch_value(test_route(route), erase).await);
     assert_eq!(erased["state"]["kind"], "available", "{erased}");
     erased
 }

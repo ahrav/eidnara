@@ -1113,7 +1113,8 @@ impl Site {
         data_files::rows_holding(&self.store(file), needle)
     }
 
-    /// Each row of the store `file` that holds one of `needles` in a text, whole, behind its table's name.
+    /// Each row of the store `file` that holds one of `needles` in a text or in a blob's bytes, whole, behind its table's
+    /// name.
     pub fn rows_with(&self, file: &str, needles: &[&str]) -> BTreeSet<String> {
         let store = self.store(file);
         let mut held = BTreeSet::new();
@@ -1125,9 +1126,17 @@ impl Site {
             while let Some(row) = rows.next().expect("a row") {
                 let cells = (0..columns).map(|at| row.get::<_, rusqlite::types::Value>(at));
                 let cells = cells.collect::<rusqlite::Result<Vec<_>>>();
-                let row = format!("{table} {:?}", cells.expect("a row's cells"));
-                if needles.iter().any(|needle| row.contains(needle)) {
-                    held.insert(row);
+                let cells = cells.expect("a row's cells");
+                let holds = |cell: &rusqlite::types::Value| {
+                    let text = match cell {
+                        rusqlite::types::Value::Text(text) => text.into(),
+                        rusqlite::types::Value::Blob(bytes) => String::from_utf8_lossy(bytes),
+                        _ => return false,
+                    };
+                    needles.iter().any(|needle| text.contains(needle))
+                };
+                if cells.iter().any(holds) {
+                    held.insert(format!("{table} {cells:?}"));
                 }
             }
         }
@@ -1366,8 +1375,8 @@ fn registry(text: &'static str) -> Vec<Finding> {
 /// evaluator's report says with them what stands behind its count of prohibited retention. [`Files`] is the search of the
 /// data root, which also reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
 /// The report says of each look that it comes right behind its act, but for 5.11 and 6.29, which look behind one further
-/// call, for those whose erase is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12 and 6.34) and for
-/// 1.30, which looks again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
+/// call, for those whose erase or delete is sent again for up to a minute on a build (1.22, 1.29, 1.30, 5.8, 5.12, 5.18 to
+/// 5.22, 5.24 and 6.34) and for 1.30, 5.18 to 5.22 and 5.24, which look again later: a further probe of which that is untrue changes that sentence, `HOW_THEY_LOOKED` of
 /// `crates/eval-core/src/compare_report.rs`.
 const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 28] = [
     ("1.12", &[Rows]),

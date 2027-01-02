@@ -43,6 +43,11 @@ pub(super) const RETAINED_BYTES_BOUND: u64 =
 const COMPACT_CAPTURE_REFERENCES: bool = true;
 
 type LeaseKey = (String, String);
+/// The queue and the session of a source whose links are held.
+type LinkOf = (String, String);
+/// What [`NativeCaptureState::erases_of`] answers: how often a project or a record was erased, and how often what the
+/// person of one queue keeps.
+pub(super) type Erases = (u64, u64);
 
 /// The ids held at most of each member of an answer, over all sessions, and the dropped links.
 const MAX_HELD_IDS: usize = 64;
@@ -58,11 +63,13 @@ pub(crate) struct NativeCaptureState {
     /// The memories a session is to be told of, oldest first, until the
     /// session where one was named ends a drain.
     held: std::collections::VecDeque<HeldId>,
-    /// The links that the last parse of a source dropped, each behind the source's row and its session, given by
-    /// [`session_in`], until it commits.
-    pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
-    /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
-    pub(super) erases: u64,
+    /// The links that the last parse of a source dropped, each behind the source's row, its queue and its session, until
+    /// it commits.
+    pub(super) unlinked: std::collections::VecDeque<(i64, LinkOf, Unlinked)>,
+    /// How often an erase of a project or of a record dropped starts, and how often the delete of what one person keeps
+    /// did in that person's queue. A publication reads both ahead of its commit ([`Self::hold`]).
+    erases: u64,
+    persons_erases: HashMap<String, u64>,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
     /// Runs in each claim before it looks for work.
@@ -131,7 +138,13 @@ impl NativeCaptureState {
     /// go.
     pub(super) fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
         self.unlinked.retain(|held| held.0 != job.rowid);
-        let of_job = |link| (job.rowid, session_in(&job.project, &job.session_id), link);
+        let of_job = |link| {
+            (
+                job.rowid,
+                (job.project.clone(), job.session_id.clone()),
+                link,
+            )
+        };
         self.unlinked.extend(links.into_iter().map(of_job));
         let over = self.unlinked.len().saturating_sub(MAX_HELD_IDS);
         self.unlinked.drain(..over);
@@ -141,7 +154,8 @@ impl NativeCaptureState {
     /// already waits for the session is held once, with the start of the sentence that was
     /// committed last. An erase that ran since `erases` was read can have overwritten that
     /// sentence, so its start is left out.
-    pub(super) fn hold(&mut self, job: &CaptureJob, told: Vec<NamedMemory>, erases: u64) {
+    pub(super) fn hold(&mut self, job: &CaptureJob, told: Vec<NamedMemory>, erases: Erases) {
+        let is_erased = erases != self.erases_of(&job.project);
         for NamedMemory {
             member,
             memory,
@@ -155,7 +169,7 @@ impl NativeCaptureState {
                 session: job.session_id.clone(),
                 memory,
                 row,
-                start: start.filter(|_| erases == self.erases),
+                start: start.filter(|_| !is_erased),
                 is_logged: false,
             };
             let mut held = self.held.iter_mut();
@@ -227,13 +241,24 @@ impl NativeCaptureState {
         respond(answer)
     }
 
+    /// The erases so far that can have overwritten a sentence of `queue`.
+    pub(super) fn erases_of(&self, queue: &str) -> Erases {
+        let persons = self.persons_erases.get(queue);
+        (self.erases, persons.copied().unwrap_or_default())
+    }
+
     /// Drops the start held for a repeat of `project`, those of each principal among them, or of the one principal whose
     /// queue `project` names, where `is_erased` says of the rejected memory, or of the row that
     /// holds the repeat, that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
-        self.erases += 1;
-        // A held link does not say what project its quotation is of, so an erase takes them all.
-        self.unlinked.clear();
+        if queue_project(project) == project {
+            self.erases += 1;
+            // A held link does not say what project its quotation is of, so an erase takes them all.
+            self.unlinked.clear();
+        } else {
+            *self.persons_erases.entry(project.to_owned()).or_default() += 1;
+            self.unlinked.retain(|(_, (queue, _), _)| queue != project);
+        }
         for repeat in &mut self.held {
             let queue = &repeat.key.0;
             if queue == project || queue.split(':').next() == Some(project) {
@@ -250,7 +275,7 @@ impl NativeCaptureState {
             let session = session_in(project, session_id);
             self.readings.forget_session(&session);
             self.unanswered.forget_session(&session);
-            self.unlinked.retain(|held| held.1 != session);
+            (self.unlinked).retain(|(_, (queue, id), _)| session_in(queue, id) != session);
             self.held
                 .retain(|held| session_in(&held.key.0, &held.session) != session);
         }

@@ -1603,7 +1603,9 @@ fn run_and_settle(
     if is_lower_hex(digest, 64) {
         let ordered = match order {
             Order::EraseRecord(object_id) => json!(object_id),
-            Order::EraseProject { own } => own.then_some("own").into(),
+            // An object, since the erase of a record gives a string here, and its id can be any.
+            Order::EraseProject { own: true } => json!({"own": true}),
+            Order::EraseProject { own: false } => Value::Null,
             Order::SetArchived(archived) => json!(archived),
         };
         *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());

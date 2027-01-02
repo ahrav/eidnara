@@ -2488,6 +2488,23 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// How many sources wait in the queue that `reader` names, of every harness, with a frozen plan and without. As
+    /// [`Self::abandon_captures_of_project`] finds them it reads the rows and no index. `stop` ends the wait for the
+    /// connection and the running statement.
+    pub fn waiting_of_reader(
+        &self,
+        reader: &str,
+        deadline: Instant,
+        stop: impl Fn() -> bool + Send + 'static,
+    ) -> Result<i64, MemoryStoreError> {
+        let sql = "SELECT COUNT(*) FROM memory_capture_jobs NOT INDEXED WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+        self.inner
+            .with_conn_interruptible(deadline, stop, |conn| {
+                conn.query_row(sql, [reader], |row| row.get(0))
+            })
+            .map_err(Into::into)
+    }
+
     /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
     /// with [`StoreError::Deadline`] at `deadline`; a lock of SQLite's can outlast it. The pending index lists the sources,
     /// and each row that it lists says itself whose it is and that it waits. No text is read. A person's mark on a root is
@@ -7212,8 +7229,9 @@ mod tests {
 
     /// The rows say what waits and since when, and no index. A row that the pending index lists under a time ahead of the
     /// archive, one that it does not list, and one that the project's index lists as finished are found, and since the entry
-    /// does not fit its row the restore fails and changes nothing. Rejects an act that trusts either index: it ends well,
-    /// and the message keeps its text and can be handed out behind it.
+    /// does not fit its row the restore fails and changes nothing. The count of what waits for one reader finds them too.
+    /// Rejects an act that trusts either index: it ends well, and the message keeps its text and can be handed out behind
+    /// it; and a count that trusts one.
     #[test]
     fn a_restore_ends_well_over_no_row_that_a_damaged_index_hides() {
         let listed_earlier =
@@ -7248,6 +7266,8 @@ mod tests {
             let project = source("").project;
             let restored = store.abandon_captures_of_project(project, act, 12, deadline, &|| false);
             assert!(restored.is_err(), "{index}: {hidden}");
+            let counted = store.waiting_of_reader(project, deadline, || false);
+            assert_eq!(counted.unwrap(), 2, "{index}: {hidden}");
             let waits = "SELECT COUNT(*) FROM memory_capture_jobs NOT INDEXED
                          WHERE abandoned_at_ms IS NULL AND text<>''";
             let waits: i64 = store
@@ -7255,6 +7275,31 @@ mod tests {
                 .unwrap();
             assert_eq!(waits, 2, "{index}: {hidden}");
         }
+    }
+
+    /// The count of what waits for one reader ends with its stop while another call holds the connection.
+    #[test]
+    fn a_count_of_what_waits_ends_with_its_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let (held, holds) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let store = &store;
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(move || {
+                let hold = |_: &GuardedConn<'_>| {
+                    held.send(()).unwrap();
+                    let _ = released.recv();
+                    Ok(())
+                };
+                store.with_conn_for_test(hold).unwrap();
+            });
+            holds.recv().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(600);
+            let counted = store.waiting_of_reader("/project", deadline, || true);
+            assert!(!holder.is_finished() && counted.is_err(), "{counted:?}");
+            release.send(()).unwrap();
+        });
     }
 
     /// A delete takes each source that waits, whatever its row gives for a time. Rejects one that compares the time.

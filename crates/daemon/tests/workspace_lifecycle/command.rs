@@ -427,7 +427,8 @@ async fn a_delete_takes_a_principals_statement_that_an_erase_left() {
 /// of the workspace's. Her note goes with its text; the statement keeps its text and stays live, and the shared record is
 /// read as before, with the label that the statement gives it. A second shared record rests on a statement of alice's: an
 /// erase that names nobody does not read that statement and is refused with nothing written, and one that names her takes
-/// the record and leaves her statement. Her statement, named as the key, is refused by its kind where the command names
+/// the record and leaves her statement. The delete of what is kept for her takes that statement, and a third shared record
+/// that rests on it keeps its text, and is read with the label that it had ahead of the approval. Her statement, named as the key, is refused by its kind where the command names
 /// her, and is a key never written where it names nobody or another principal. The state is laid through the Kernel,
 /// since capture writes a statement under the scope of its memory.
 #[tokio::test]
@@ -439,7 +440,8 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
     let hers = own_note(&daemon, ALICE, &prose("hers", 12)).await.object_id;
     let bob = ("workspace-a", "bob");
     let unapproved = read_as(&root, bob, "shared");
-    let request = commit(&project, "second", vec![insert("second", "second")]);
+    let further = vec![insert("second", "second"), insert("third", "third")];
+    let request = commit(&project, "second", further);
     let answer = send(&daemon, &project, request).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
     let said = prose("said", 12);
@@ -459,6 +461,7 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
             ("shared", "statement"),
             (&*hers, "statement"),
             ("second", "her-statement"),
+            ("third", "her-statement"),
         ] {
             super::route::approve(envelope, id, statement)?;
         }
@@ -495,7 +498,7 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
         assert_gone(&root, &texts);
         assert_eq!(payload(&root, &hers), marker());
         assert_eq!(payload(&root, "statement")["summary"], said);
-        assert_eq!(live(), "her-statement,second,shared,statement");
+        assert_eq!(live(), "her-statement,second,shared,statement,third");
         assert_eq!(read_as(&root, bob, "shared"), shared);
     }
 
@@ -506,7 +509,24 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
     assert_eq!(erase_in(&root, &named, "second"), applied(0, done()));
     assert_gone(&root, &texts);
     assert_eq!(payload(&root, "her-statement")["summary"], her_words);
-    assert_eq!(live(), "her-statement,shared,statement");
+    assert_eq!(live(), "her-statement,shared,statement,third");
+
+    let approved = read_as(&root, bob, "third");
+    let args = [&named[..], &["--operator", OPERATOR]].concat();
+    let (status, _, stderr) = ended(super::support::gateway_process::workspace_command(
+        &root,
+        "delete-person",
+        &args,
+    ));
+    assert_eq!(status, 0, "{stderr}");
+    assert_eq!(payload(&root, "her-statement"), marker());
+    assert_eq!(live(), "shared,statement,third");
+    assert_eq!(read_as(&root, bob, "shared"), shared);
+    let behind = read_as(&root, bob, "third");
+    assert_eq!(behind["content"], approved["content"]);
+    let [behind, approved, unapproved] =
+        [&behind, &approved, &unapproved].map(|read| &read["provenance"]["label"]);
+    assert_eq!((behind == unapproved, behind == approved), (true, false));
     daemon.shutdown();
 }
 

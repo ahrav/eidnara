@@ -1064,7 +1064,7 @@ async fn evidence_that_a_live_observation_cites_keeps_the_delete_pending() {
 
 /// Each refusal of the request's shape writes nothing and is given ahead of the receipt, also under a key that a
 /// delete has spent. The receipt of an erase under the same key and digest answers for no delete, and that of the delete
-/// of what one person keeps for none of the project. That delete is refused on a route that names nobody, where one that
+/// of what one person keeps for none of the project and for no erase of a record, one whose id is `own` among them. That delete is refused on a route that names nobody, where one that
 /// fell back to the project would take everybody's.
 #[tokio::test]
 async fn a_delete_is_refused_ahead_of_the_receipt() {
@@ -1132,6 +1132,25 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
         let answer = daemon.call_on(his, request).await;
         assert_eq!(state_reason(&answer), reason, "{answer}");
         assert_eq!(left(daemon.data_home()), 1);
+    }
+    let mut kept = vec![insert("own", "own"), insert("beside", "beside")];
+    for operation in &mut kept {
+        operation["spec"]["principal_only"] = json!(true);
+    }
+    let asks = |key, operations| commit_request(daemon.project(), key, key, operations);
+    erased(&daemon.call_on(his, asks("kept", kept)).await);
+    for (key, operations) in [
+        ("record-first", [erase("own"), own_delete()]),
+        ("person-first", [own_delete(), erase("own")]),
+    ] {
+        let [first, second] = operations.map(|operation| asks(key, vec![operation]));
+        erased(&daemon.call_on(his, first).await);
+        let (tip, beside) = (daemon.tip(), payload(daemon.data_home(), "beside"));
+        let reused = daemon.call_on(his, second).await;
+        assert_eq!(state_reason(&reused), Some("operation_key_reused"), "{key}");
+        let stands = (daemon.tip(), payload(daemon.data_home(), "beside"));
+        assert_eq!(stands, (tip, beside), "{key}");
+        assert_eq!(stands.1 == marker(), key == "person-first");
     }
     let longest = write(&daemon, "longest", vec![by(&"o".repeat(512))]).await;
     assert_eq!(longest["erase"], done());
@@ -1779,7 +1798,7 @@ fn the_delete_for_one_person_needs_a_name_and_says_it_again() {
     std::fs::create_dir(&below).expect("a directory below its root");
     let (checkout, below) = (checkout.display(), below.to_str().expect("a UTF-8 path"));
     let inside = format!(
-        "delete refused: {below} is inside {checkout}, and the delete would take all memory of {checkout}, as far as it is kept for that person alone; give that folder if you mean it; nothing was written; the person was \"jose\\u{{301}}\" in \"{below}\""
+        "delete refused: {below} is inside {checkout}, and the delete would take all memory of {checkout}, as far as it is kept for that person alone; give that folder if you mean it; nothing was written; the person was \"jose\\u{{301}}\" in {below:?}"
     );
     let unreached = "delete refused with daemon_unreachable; nothing was written; the person was \"tovik \" in \"ward\"";
     for (args, reason) in [
@@ -1946,56 +1965,6 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
         })
     );
 
-    // For one person the count comes ahead of the delete, and where none comes nothing is deleted.
-    {
-        let args = [
-            "--workspace",
-            "w",
-            "--principal",
-            "zebrine",
-            "--operator",
-            "o",
-        ];
-        let run = || ended_under(&root, workspace_command(&root, "delete-person", &args));
-        let whose = "the person was \"zebrine\" in \"w\"\n";
-        let refused =
-            "eidnara-host workspace: delete refused with unrecognized_answer; nothing was written";
-        assert_eq!(run(), (1, String::new(), format!("{refused}; {whose}")));
-        let person = json!({"kept": 3, "waiting": 1, "written_for_all": 2});
-        let count = json!({
-            "state": {"kind": "available"}, "memories": 9, "kept_for_one_principal": 5,
-            "archive": {"state": "open"}, "principal": person,
-        });
-        (host.answers.lock().unwrap()).insert("kernel.project.show", count);
-        *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
-        let (status, stdout, stderr) = run();
-        let mut whole = pending("claim_artifacts");
-        whole["person"] = person;
-        assert_eq!((status, super::command::printed(&stdout)), (1, whole));
-        let counts = "as the run began, memories kept for that person alone: 3, memories that the person wrote for the whole workspace: 2, messages that waited: 1";
-        let said = format!(
-            "eidnara-host workspace: {SOON}; {}; {counts}; {whose}",
-            PENDING.trim_end()
-        );
-        assert_eq!(stderr, said);
-        let requests = std::mem::take(&mut *host.requests.lock().unwrap());
-        let methods = requests
-            .iter()
-            .map(|request| request["method"].as_str().unwrap());
-        let methods: Vec<&str> = methods.collect();
-        assert_eq!(
-            methods,
-            [
-                "kernel.project.show",
-                "kernel.project.show",
-                "kernel.commit"
-            ]
-        );
-        let operation = json!([{"op": "erase_project", "operator_id": "o", "own": true}]);
-        assert_eq!(requests[2]["operations"], operation);
-        assert_eq!(requests[2]["intent"]["cause"], "workspace_delete_person");
-    }
-
     // An archive and a restore go through the same sender and end each in the act's own word.
     for act in ["archive", "restore"] {
         let unknown = |words: &str| {
@@ -2041,6 +2010,136 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             assert_eq!(ended, (1, String::new(), line));
         }
     }
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
+}
+
+/// The delete for one person against a host that answers as told. The count comes ahead of it, and an answer that gives no
+/// three numbers ends the command with no delete sent: no object, no `principal`, one without a number and one with a
+/// negative one. The three alone are printed, and `show` with no name prints none. An answer to the delete that does not
+/// say whether anything was found leaves the outcome unknown. Each other line is compared whole, and the library sends
+/// nothing for an order that names a person for another act, or none for this one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_found() {
+    let root = private_dir();
+    let root = std::fs::canonicalize(root.path()).expect("the root resolves");
+    let host = Scripted::answering(Value::Null);
+    let wire = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(wire)).await;
+    let args = [
+        "--workspace",
+        "w",
+        "--principal",
+        "zebrine",
+        "--operator",
+        "o",
+    ];
+    let run = || ended_under(&root, workspace_command(&root, "delete-person", &args));
+    let whose = "the person was \"zebrine\" in \"w\"\n";
+    let counted = |answer: Value| {
+        (host.answers.lock().unwrap()).insert("kernel.project.show", answer);
+    };
+    let count = |person: Value| {
+        json!({
+            "state": {"kind": "available"}, "memories": 9, "kept_for_one_principal": 5,
+            "archive": {"state": "open"}, "principal": person,
+        })
+    };
+    let refused = "delete refused with unrecognized_answer; nothing was written";
+    for answer in [
+        json!([]),
+        count(Value::Null),
+        count(json!({"kept": 3, "waiting": 1})),
+        count(json!({"kept": -3, "waiting": 1, "written_for_all": 2})),
+    ] {
+        counted(answer);
+        let said = format!("eidnara-host workspace: {refused}; {whose}");
+        assert_eq!(run(), (1, String::new(), said));
+    }
+    let sent = std::mem::take(&mut *host.requests.lock().unwrap());
+    let is_count = |sent: &Value| sent["method"] == "kernel.project.show" && sent["own"] == true;
+    assert!(sent.len() == 4 && sent.iter().all(is_count), "{sent:?}");
+
+    let person = json!({"kept": 3, "waiting": 1, "written_for_all": 2});
+    let mut further = person.clone();
+    further["text"] = json!("further");
+    counted(count(further));
+    let (_, shown, _) = ended_under(&root, workspace_command(&root, "show", &args[..2]));
+    assert!(!shown.contains("\"person\""), "{shown}");
+    let answers = |erase: &Value| {
+        *host.answer.lock().unwrap() = Ok(json!({
+            "state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
+            "known_as_of": 7, "tokens": [], "merged": [], "erase": erase,
+        }));
+    };
+    for erase in [done(), pending("claim_artifacts")] {
+        answers(&erase);
+        let (status, stdout, stderr) = run();
+        let unknown = "eidnara-host workspace: delete outcome unknown (unrecognized_answer: ";
+        assert_eq!((status, &*stdout), (1, ""), "{stderr}");
+        assert!(stderr.starts_with(unknown), "{stderr}");
+    }
+    let applied = "the delete is applied to what is kept for that person alone and to what waited under that name; it does not reach what that person wrote for the whole workspace, what a host or a harness that still runs under that name hands in from now on, or what a delete of the whole workspace's memory leaves, such as the stored history and prompt text of a session";
+    let nothing = "this run found nothing under that name: no message waited, and the store holds no memory, reference or other record of it, live or erased; where no earlier run took what there was, look at how the host or the user file writes the name";
+    let counts = "as the run began, memories kept for that person alone: 3, memories that the person wrote for the whole workspace: 2, waiting messages, a long one by its parts: 1";
+    let left = format!("{SOON}; {}", PENDING.trim_end());
+    let again = format!(
+        "run the same command again to take what is left; {}",
+        PENDING.trim_end()
+    );
+    for (mut erase, found, status, said) in [
+        (done(), Some(true), 0, applied.to_owned()),
+        (done(), Some(false), 0, format!("{nothing}; {applied}")),
+        (pending("claim_artifacts"), Some(true), 1, left),
+        (pending("records"), None, 1, again),
+    ] {
+        if let Some(found) = found {
+            erase["found"] = json!(found);
+        }
+        answers(&erase);
+        erase["person"] = person.clone();
+        let (code, stdout, stderr) = run();
+        assert_eq!((code, printed(&stdout)), (status, erase));
+        assert_eq!(
+            stderr,
+            format!("eidnara-host workspace: {said}; {counts}; {whose}")
+        );
+    }
+    let sent = std::mem::take(&mut *host.requests.lock().unwrap());
+    let last = sent.last().expect("a delete");
+    let operation = json!([{"op": "erase_project", "operator_id": "o", "own": true}]);
+    assert_eq!(last["operations"], operation);
+    assert_eq!(last["intent"]["cause"], "workspace_delete_person");
+
+    let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
+    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+    let config = portable_gateway::GatewayConfig::new(publication);
+    let routes = host.routes.lock().unwrap().len();
+    use portable_gateway::MemoryAct;
+    for (act, principal) in [
+        (MemoryAct::Delete, Some("zebrine")),
+        (MemoryAct::Archive, Some("zebrine")),
+        (MemoryAct::Restore, Some("zebrine")),
+        (MemoryAct::DeletePerson, None),
+    ] {
+        let order = portable_gateway::MemoryOrder {
+            act,
+            workspace: "w".to_owned(),
+            directory: None,
+            principal: principal.map(str::to_owned),
+            operator: "o".to_owned(),
+        };
+        let refused = order.send(&config).await.map(|(_, done)| done).unwrap_err();
+        assert!(
+            refused.contains("refused with malformed_request"),
+            "{refused}"
+        );
+    }
+    assert_eq!(
+        host.routes.lock().unwrap().len(),
+        routes,
+        "a route was opened"
+    );
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

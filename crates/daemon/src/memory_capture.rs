@@ -3727,7 +3727,7 @@ impl CaptureWork {
         }
         let mut reasons = Vec::new();
         let native = self.native.lock().expect("native capture leases mutex");
-        let erases = native.erases;
+        let erases = native.erases_of(&job.project);
         let links = native.unlinked.iter().filter(|held| held.0 == job.rowid);
         let unlinked: Vec<_> = links.map(|held| held.2.clone()).collect();
         drop(native);
@@ -19009,7 +19009,7 @@ mod tests {
                 row: String::new(),
                 start: None,
             });
-            state.hold(&job("job-a"), repeated.collect(), 0);
+            state.hold(&job("job-a"), repeated.collect(), (0, 0));
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
     }
@@ -19027,7 +19027,7 @@ mod tests {
                     row: String::new(),
                     start: None,
                 };
-                state.hold(&job("job-a"), vec![named], 0);
+                state.hold(&job("job-a"), vec![named], (0, 0));
             };
             hold(&mut state, "rejected_repeats", "waits");
             let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
@@ -19073,6 +19073,38 @@ mod tests {
         // An erase drops the quotations.
         state.drop_starts("another project", |_| false);
         assert!(held(&state).is_empty());
+    }
+
+    /// The delete of what one person keeps takes the links and the starts of that person's queue alone. A publication that
+    /// it overtook holds no start for that person's session, and holds one for another person's and for nobody's.
+    #[test]
+    fn a_persons_delete_leaves_what_is_held_for_others() {
+        let mut state = native::NativeCaptureState::default();
+        let queues = ["p:principal:a", "p:principal:b", "p"];
+        let source = |rowid: usize| CaptureJob {
+            rowid: rowid as i64,
+            project: queues[rowid].to_owned(),
+            ..job("job-a")
+        };
+        for rowid in 0..3 {
+            let link = ("Use tabs.".to_owned(), "m".to_owned());
+            state.hold_unlinked(&source(rowid), vec![link]);
+        }
+        let read = [0, 1, 2].map(|rowid| state.erases_of(queues[rowid]));
+        state.drop_starts(queues[0], |_| true);
+        let links: Vec<i64> = state.unlinked.iter().map(|held| held.0).collect();
+        assert_eq!(links, [1, 2]);
+        for (rowid, erases) in read.into_iter().enumerate() {
+            let named = NamedMemory {
+                member: "rejected_repeats",
+                memory: format!("mem-{rowid}"),
+                row: String::new(),
+                start: Some("Use tabs.".to_owned()),
+            };
+            state.hold(&source(rowid), vec![named], erases);
+            let held = state.held_starts_for_test().len();
+            assert_eq!(held, rowid, "behind {}", queues[rowid]);
+        }
     }
 
     /// The records of one text are read in batches, so a rejected statement is

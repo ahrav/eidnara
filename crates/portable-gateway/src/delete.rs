@@ -15,8 +15,8 @@ use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
-/// The producer of an order and of an import's commits, and the principal of the Bind that [`operator_bind`] gives an
-/// operator's act.
+/// The producer of an order, of an erase and of an import's commits, and the principal of the Bind that [`operator_bind`]
+/// gives an operator's act.
 pub(crate) const PRODUCER: &str = "eidnara-host";
 
 /// The request's `deadline_ms`, an erase's too, behind which the daemon starts no batch and nothing of what follows the
@@ -92,7 +92,11 @@ impl MemoryAct {
                 let erase = &answer["erase"];
                 let done = erase["state"] == "done";
                 let pending = erase["state"] == "pending" && erase["cause"].is_string();
-                let whole = (done || pending) && nothing(&erase["joined"]);
+                // What a person's delete found is unread where its deadline ended it.
+                let found = self == Self::Delete
+                    || erase["found"].is_boolean()
+                    || erase["cause"] == "records";
+                let whole = (done || pending) && found && nothing(&erase["joined"]);
                 whole.then(|| Ok((Settled::Erase(erase.clone()), done)))
             }
             (Self::Archive, Some(Some((_, at)))) => {
@@ -145,7 +149,7 @@ pub struct MemoryOrder {
     /// follows to another directory than a Bind does.
     pub directory: Option<String>,
     /// The person that a [`MemoryAct::DeletePerson`] is for, by the name that the host gives in Bind or that the user file
-    /// sets, in 1 to 256 bytes with no NUL: the order's route names it. The daemon refuses that act where none is named.
+    /// sets, in 1 to 256 bytes with no NUL: the order's route names it. That act needs it, and every other is refused with one.
     pub principal: Option<String>,
     /// Who ordered it, in 1 to 512 bytes that are not all blank. The daemon stores it with an archive, a restore and each
     /// memory that a delete takes; where a delete takes messages alone, only the operation key's digest holds it.
@@ -165,6 +169,10 @@ impl MemoryOrder {
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
         let act = self.act;
+        // An order that names a person for any other act, or none for this one, can have meant another act than it says.
+        if self.principal.is_some() != (act == MemoryAct::DeletePerson) {
+            return Err(refused_with(act.word(), &word(&Refusal::MalformedRequest)));
+        }
         let words = (act.word(), act.cause(), act.does());
         let (directory, principal) = (self.directory.as_deref(), self.principal.as_deref());
         let route = open_for(config, words, &self.workspace, directory, principal).await?;

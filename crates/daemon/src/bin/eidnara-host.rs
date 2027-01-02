@@ -1228,7 +1228,7 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
         }
         Some("records") => "run the same command again to take what is left",
         Some("search_projection") => {
-            "rebuild search as the README says, then run the same command again"
+            "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again"
         }
         _ => "run the same command again",
     })
@@ -1268,7 +1268,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             ["kept", "written_for_all", "waiting"].map(|count| &person[count]);
         let said = match order.act {
             MemoryAct::DeletePerson => format!(
-                "{said}; as the run began, memories kept for that person alone: {kept}, memories that the person wrote for the whole workspace: {written}, messages that waited: {waiting}"
+                "{said}; as the run began, memories kept for that person alone: {kept}, memories that the person wrote for the whole workspace: {written}, waiting messages, a long one by its parts: {waiting}"
             ),
             _ => said.to_owned(),
         };
@@ -1292,7 +1292,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 }
 
 const PERSON_DELETED: &str = "the delete is applied to what is kept for that person alone and to what waited under that name; it does not reach what that person wrote for the whole workspace, what a host or a harness that still runs under that name hands in from now on, or what a delete of the whole workspace's memory leaves, such as the stored history and prompt text of a session";
-const NOTHING_FOUND: &str = "this run found nothing that is or was kept under that name: where no earlier run took it, look at how the host or the user file writes the name";
+const NOTHING_FOUND: &str = "this run found nothing under that name: no message waited, and the store holds no memory, reference or other record of it, live or erased; where no earlier run took what there was, look at how the host or the user file writes the name";
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
@@ -1485,11 +1485,11 @@ usage: eidnara-host <command>
   workspace delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>
       (erases what one workspace keeps for that principal alone, for a person who leaves: the memories, the
        references that a host handed in, and what waits under that name to be read for memory)
-      (prints a line as delete-memory does; its found is false where nothing was kept under that name)
+      (prints a line as delete-memory does; its found is false where it found nothing under that name)
   workspace show --workspace <id> [--directory <dir>] [--principal <name>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
       (--principal also counts the memories kept for that principal alone, those that the principal wrote for
-       the whole workspace, and the messages that wait under that name)
+       the whole workspace, and the messages that wait under that name, a long one by its parts)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
@@ -4209,7 +4209,7 @@ mod tests {
             ("records", "run the same command again to take what is left"),
             (
                 "search_projection",
-                "rebuild search as the README says, then run the same command again",
+                "this command starts no rebuild of search: run `eidnara-host search rebuild`, wait until `eidnara-host search status` reads `admitted` and `current`, and then run the same command again",
             ),
             ("a_later_cause", "run the same command again"),
         ] {

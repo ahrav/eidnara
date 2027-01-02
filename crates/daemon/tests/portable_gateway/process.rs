@@ -1333,7 +1333,7 @@ fn help_exits_0_with_the_usage_in_lines() {
   workspace delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>
       (erases what one workspace keeps for that principal alone, for a person who leaves: the memories, the
        references that a host handed in, and what waits under that name to be read for memory)
-      (prints a line as delete-memory does; its found is false where nothing was kept under that name)
+      (prints a line as delete-memory does; its found is false where it found nothing under that name)
 ";
     assert!(usage.contains(person), "{usage}");
     let archive = "

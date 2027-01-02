@@ -71,7 +71,7 @@ pub async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, i
 
 /// 32 memories of the workspace, one of them corrected and one rejected, and 8 that two persons keep. Beside them stand
 /// one person's retired memory, a row of another domain that she keeps and one that the workspace has, a memory that she
-/// wrote for the workspace, and another workspace's memory. With a person's name the line counts that person's too. Both
+/// wrote for the workspace, one of those that was retired and one that somebody else corrected, and another workspace's memory. With a person's name the line counts that person's too. Both
 /// streams are compared whole, so neither holds a text, a key or a name.
 ///
 /// Rejects a count through a Find, which returns 32 results at most and no rejected one; a count on one principal's
@@ -101,10 +101,15 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     }
     other[0]["spec"]["principal_only"] = json!(true);
     other.push(retire_decision("hers5"));
-    other.push(insert("for-all", "forall"));
+    other.extend(["for-all", "ended", "first"].map(|id| insert(id, &id.replace('-', ""))));
     let request = commit(&project, "other", other);
     let answer = send_as(&daemon, &project, Some("alice"), request).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    let ends = vec![
+        retire_decision("ended"),
+        supersede("first", "newer", 2, &prose("newer", 12)),
+    ];
+    put(&daemon, &project, "ends", ends).await;
     let elsewhere = unmapped_root("workspace-b");
     put(&daemon, &elsewhere, "theirs", written(ids("theirs", 1))).await;
     let latest = "SELECT disposition FROM admission_decisions WHERE subject_object_id='shared1'
@@ -113,7 +118,7 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     assert_eq!(latest, "rejected");
 
     let line = |person: &str| {
-        format!("{{\"memories\":41,\"kept_for_one_person\":8,{person}\"state\":\"open\"}}\n")
+        format!("{{\"memories\":42,\"kept_for_one_person\":8,{person}\"state\":\"open\"}}\n")
     };
     assert_eq!(
         show_in(&root, &["--workspace", "workspace-a"]),

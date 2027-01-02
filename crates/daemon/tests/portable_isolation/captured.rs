@@ -59,7 +59,11 @@ impl Capturing {
     /// The piece that a `work` hands out, or none where it is `idle`.
     pub(super) fn leased(&mut self) -> Option<LeasedWork> {
         let (outcome, work) = self.sends("work", json!({}));
-        (outcome != "idle").then(|| serde_json::from_value(work).expect("leased work"))
+        if outcome == "idle" {
+            return None;
+        }
+        assert_eq!(outcome, "work", "{work}");
+        Some(serde_json::from_value(work).expect("leased work"))
     }
 
     /// Takes the work and hands back what a model that quotes `quotes` as the user's words would answer, each from the last

@@ -3,14 +3,15 @@
 //!
 //! `docs/host-wire-protocol.md` states the method and its answer in Section 7.19.
 
-use std::sync::Arc;
+use std::time::Instant;
 
 use kernel::KernelError;
-use memory_store::MemoryStore;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{InvalidReason, KernelOutcome, kernel_response, read_unit, state_only};
+use super::{
+    InvalidReason, KernelOutcome, READ_BUDGET_HORIZON, kernel_response, read_unit, state_only,
+};
 use crate::HandlerCore;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::dispatch::PreparedOutcome;
@@ -49,10 +50,16 @@ impl HandlerCore {
         read_unit(entry.runner, move |budget| {
             let reader = &scope.project;
             let person = (reader.principal_term().zip(reader.principal())).filter(|_| own);
-            let queued =
-                |store: Arc<MemoryStore>| store.memory_capture_status(&reader.reader_key());
-            let queue = messages.and_then(|store| queued(store).ok());
-            if own && queue.is_none() {
+            // Ahead of the Kernel's snapshot: a message that becomes a memory between the two reads is counted twice, and never
+            // left out.
+            let (stop, deadline) = (budget.clone(), budget.deadline());
+            let deadline = deadline.unwrap_or_else(|| Instant::now() + READ_BUDGET_HORIZON);
+            let waiting = messages.and_then(|store| {
+                let stop = move || stop.is_exhausted();
+                let waiting = store.waiting_of_reader(&reader.reader_key(), deadline, stop);
+                waiting.ok()
+            });
+            if own && waiting.is_none() {
                 return state_only(KernelOutcome::from(KernelError::Io));
             }
             let counted = scope.store.preview_within_budget(budget, |preview| {
@@ -68,11 +75,11 @@ impl HandlerCore {
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
                     });
-                    if let Some(queue) = queue {
+                    if let Some(waiting) = waiting {
                         answer["principal"] = json!({
                             "kept": count.kept_for_person,
                             "written_for_all": count.written_by_person,
-                            "waiting": queue.pending,
+                            "waiting": waiting,
                         });
                     }
                     kernel_response(&KernelOutcome::Available, answer)

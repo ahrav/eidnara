@@ -90,13 +90,17 @@ pub(crate) async fn counted(route: &Route, own: bool) -> Result<(Held, Option<Va
     if own {
         body["own"] = json!(true);
     }
-    let mut answer = route.request(&body).await;
-    let person = answer.as_mut().map(|answer| answer["principal"].take());
-    let person = person.ok().filter(Value::is_object);
+    let answer = route.request(&body).await;
+    let count = |name| answer.as_ref().ok()?["principal"][name].as_u64();
+    let counts = ["kept", "written_for_all", "waiting"].map(count);
     let held = held(answer)?;
-    if own && person.is_none() {
-        return Err("unrecognized_answer".to_owned());
-    }
+    let person = match counts {
+        _ if !own => None,
+        [Some(kept), Some(written), Some(waiting)] => {
+            Some(json!({"kept": kept, "written_for_all": written, "waiting": waiting}))
+        }
+        _ => return Err("unrecognized_answer".to_owned()),
+    };
     Ok((held, person))
 }
 

@@ -414,12 +414,13 @@ fn a_batch_of_one_entity_takes_its_rows_alone() {
                 exact_value: Some(value.to_owned()),
                 ..Default::default()
             };
-            let mut scope = branch_scope(name);
+            // Behind the project's own scope, by which a batch is ordered first.
+            let mut scope = branch_scope(&format!("scope-z-{name}"));
             scope.terms = [("project", project.digest()), ("entity", name)]
                 .map(term)
                 .into();
             envelope.insert_scope(scope)?;
-            let scope_id = Some(name.to_owned());
+            let scope_id = Some(format!("scope-z-{name}"));
             envelope.insert_decision(DecisionSpec {
                 scope_id,
                 ..decision(at)
@@ -436,6 +437,10 @@ fn a_batch_of_one_entity_takes_its_rows_alone() {
         });
         batch.unwrap();
         assert_eq!(count_of(&store, &project), Ok((301, 1)));
+        let ended = "SELECT group_concat(object_id) FROM decisions WHERE invalidated_commit_seq IS NOT NULL";
+        let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let ended: String = raw.query_row(ended, [], |row| row.get(0)).unwrap();
+        assert_eq!(ended, "decision-object-300", "{key}");
     }
 }
 
