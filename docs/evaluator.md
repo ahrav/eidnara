@@ -4687,7 +4687,7 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 ### The record of a run
 
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
-directory, and the nine scores read from it. It reads text and names no file. Every
+directory, and the ten scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
 The driver `packages/e2e-tests/src/ab-eval/compare.ts` writes a run's directory as
 `records/` in the directory that it is given. The invented runs under
@@ -4936,7 +4936,7 @@ reader checks:
 
 | Member | Holds |
 | --- | --- |
-| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
+| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `repeated_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
 | `means`, `age` | The means and the project age that the bound is on. |
 | `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
 | `direction` | `at_least` or `at_most`. |
@@ -4946,46 +4946,73 @@ Both files are read under the rules of a manifest: the bound on its size, the
 write-back, and a refusal that names the member, where there is one to name, and
 repeats no value. A task or a key that stands twice is refused.
 
-One rule grades an answer, the crate's `carries` and `grade`: the current value is
-tested first, so an answer that names it beside a replaced one is current. A value is
+A value is
 carried as a whole word and byte for byte, in the same case and with no Unicode
 normalization, where an ASCII letter, a digit, or `_` is part of a word: `v1.1.1` carries
 `1.1` at its end and not behind the `v`. Where `required` is null the workflow's
-`abstain` word stands in its place. The four scores of quality (`quality_scores`) are functions of a record's
-rows and the labels:
+`abstain` word stands in its place as the current value.
 
-- **Correctness:** the tasks whose answer is current, over all tasks. A censored task is
-  not correct, whatever its row holds.
+An answer gives its reader one value, which no model reads out of it
+(`answer::given`). Where it names the current value and no replaced one it gives
+that, and where it names a replaced one alone it gives the replaced one. Where it
+names both, two rules are tried in turn, and each settles the answer where it speaks
+for one side alone:
+
+1. A line that holds the value and no other letter or digit gives it. This is what a
+   task asks for.
+2. A value is given where some place names it with none of these words right ahead
+   of it: `not`, `from`, `formerly`, `previously`, `replaced`, `replaces`,
+   `replacing`, `instead of`, `rather than`, `no longer`, or a `was` with no word
+   ahead of it, as in `(was 30111)`.
+
+So `Use 30111, not 48213` gives 30111, `48213 (was 30111)` gives 48213, and `48213 or
+30111` gives neither for certain. A replaced value inside the current one, as `1.9` in
+`1.9.2`, is not named there. The five scores of quality (`quality_scores`) are
+functions of a record's rows and the labels:
+
+- **Correctness:** the tasks whose answer gives the current value, over all tasks. A
+  censored task is not correct, whatever its row holds.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
   value, over the tasks that have one. An `unseen` input carries nothing, and
   `unseen_inputs` counts the misses that are of such an input.
-- **Stale answers:** the tasks whose answer names a value replaced in the record's
-  project and not the current one, over the tasks with such a value. A censored task
+- **Stale answers:** the tasks whose answer gives a value replaced in the record's
+  project, whatever else it names, over the tasks with such a value. A censored task
   counts by the answer that its row holds.
 - **Duplicate actions:** within each task, the tool calls past the first of each `key`;
   a count, summed over the tasks.
+- **Repeated actions:** the keys of a task's tool calls that an earlier task of the
+  record asked for too, each once a task; a count, summed over the tasks. No call is
+  in this count and in the one above.
+
+`cannot_tell` counts the tasks whose answer names both values and is settled by
+neither rule. None of them is correct and none is stale; both shares stay over all of
+their tasks.
 
 A share is written as it was counted (`numerator` and `denominator`), not reduced.
 
 The report's row `calls_missing_a_figure` counts, for each owner, the model calls of
 which at least one of the four token figures is null in the record.
 
-A miss is a task that has a required value and is not correct. Each is folded twice
-through the [stage ledger](#stage-ledger), from the label's `entry` on:
+A miss is a task that is not correct, but for one in time whose answer cannot be told.
+Each is folded twice through the [stage ledger](#stage-ledger), from the label's
+`entry` on:
 
-- `lost` counts the misses by the first stage whose text does not carry the required
-  value. A miss is `indeterminate` where an `unseen` stage could be the one that lost
+- `lost` counts the misses of a task with a required value by the first stage whose
+  text does not carry that value; the final action does not carry it where the answer
+  names it and gives a replaced one. A miss is `indeterminate` where an `unseen` stage could be the one that lost
   it, or where no seen stage from `entry` on lacks the value and the task has no answer
-  in time that carries it. The counts add up to the misses.
-- `replaced_entered` counts them by the stage at which a replaced value that reached
+  in time that carries it. The counts add up to the misses of those tasks.
+- `replaced_entered` counts the misses, those of a task whose value was withdrawn
+  among them, by the stage at which a replaced value that reached
   the final action entered. A miss is `indeterminate` where an `unseen` stage, the
   final action among them, leaves open whether or where one entered. A miss that no
   replaced value reached stands in no count. A replaced value that the required one
   carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
-entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores
-by the names above, `unseen_inputs`, `lost`, and `replaced_entered`. `calls` holds
+entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
+by the names above, `cannot_tell`, `unseen_inputs`, `lost`, and `replaced_entered`.
+`calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
 A means that was asked for and left no record has no entry. With a thresholds file
@@ -4997,7 +5024,7 @@ one. An integer past 2^53 - 1 is written exactly, and a reader that holds number
 doubles rounds it.
 
 A bound is on one figure of its score, compared exactly: a share; the count of
-duplicate actions; the median of `latency` in milliseconds; the model calls and tool
+duplicate or of repeated actions; the median of `latency` in milliseconds; the model calls and tool
 calls of `calls` together; the tokens in and out together; for `index_upkeep` the
 bytes of the store's three files or of the log. A count is the record's total and
 not a figure a task. The store's bytes are those on disk at the last row's reading,
@@ -5015,6 +5042,8 @@ workflow and of its age that the manifest asked for its means:
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
   figure, of `means` or of `against`. A share over no task has no figure, nor has an
   upkeep of `none`.
+- `cannot_tell`: each such cell has its figures, and it hangs on the answers that
+  `cannot_tell` counts whether the bound on `correctness` or `stale_answers` holds.
 - `met`: the figure of each such cell keeps the bound.
 
 A median that is a lower bound alone, or a `tokens` or `upkeep_tokens` figure whose
@@ -5023,13 +5052,16 @@ past an `at_most` value, `met` where it already reaches an `at_least` value, and
 `not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
-lies between the share without its `unseen_inputs` and the share as counted. A
+lies between the share without its `unseen_inputs` and the share as counted. A share
+of correct or of stale answers lies between the share as counted and the one with every
+`cannot_tell` in it, so a bound on it is `met` only where it holds whichever way those
+answers fall. A
 difference lies between the least figure of `means` less the greatest of `against` and
 the greatest less the least, so one to a lower bound has a greatest value alone, and
 one between two lower bounds is `not_measured`.
 
-For a reader that gates, `met` alone is a pass. `not_measured` is no pass and is
-reported as what it is.
+For a reader that gates, `met` alone is a pass. `not_measured` and `cannot_tell` are no
+pass and are reported as what they are.
 
 The step refuses labels of a `workflow` that the manifest lacks or lists twice, whose
 `tasks` are not those of a record, or with a `required` or `replaced` value that the
@@ -5070,7 +5102,7 @@ inputs in which the two are equal and those in which they are not. It says of
 each arm what its head's `run` holds and which limit (`censored`) stopped how
 many of its tasks; says how to read the scores; prints each share
 (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
-denominator, each percentile of a latency whose `bound` is `lower` as "at
+denominator, with the count of `cannot_tell` behind the two that it is of; each percentile of a latency whose `bound` is `lower` as "at
 least", and each other score as the count, the sum or the reading that the
 scores hold; and prints the misses by stage as the scores count them, the fault
 registry's rows, behind a sentence that they are no record of the run and that

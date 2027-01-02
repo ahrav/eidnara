@@ -454,7 +454,8 @@ fn the_report_says_what_each_arm_lived() {
         rescore(run);
     });
     // The harness's four answers of the fresh project were all correct: one is gone, one was late.
-    assert!(planted.contains("| correctness | 2/4 | 2/4 |"), "{planted}");
+    let correct = "| correctness | 2/4, cannot_tell 0 | 2/4, cannot_tell 0 |";
+    assert!(planted.contains(correct), "{planted}");
     let fresh = under(&planted, FRESH);
     let other_form =
         "the daemon reported denominator 2, numerator 1, of (none), state later; the fused route";
@@ -667,8 +668,10 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // Eidnara's four tasks: the replaced port, the abstention where nothing was settled, no answer
     // in time, and the colour that its prompt states.
     assert_eq!(row("means"), "| means | keyed | eidnara |");
-    assert_eq!(row("correctness"), "| correctness | 3/4 | 2/4 |");
-    assert_eq!(row("stale_answers"), "| stale_answers | 0/2 | 1/2 |");
+    let correct = "| correctness | 3/4, cannot_tell 0 | 2/4, cannot_tell 0 |";
+    assert_eq!(row("correctness"), correct);
+    let stale = "| stale_answers | 0/2, cannot_tell 0 | 1/2, cannot_tell 0 |";
+    assert_eq!(row("stale_answers"), stale);
     let missed = "| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |";
     assert_eq!(row("missed_evidence"), missed);
     assert_eq!(row("duplicate_actions"), "| duplicate_actions | 1 | 0 |");
@@ -685,6 +688,21 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let fresh = under(&text, "### invented-harness, fresh");
     let unmetered = "| calls_missing_a_figure | harness 0, product 0 | harness 1, product 1 |";
     assert!(fresh.contains(&unmetered), "{fresh:?}");
+    // An answer that names both values and settles neither stands beside both shares, and a bound that hangs on it has
+    // that word in its own place.
+    let untold = text_of(|run| {
+        run.records[2].rows[0].answer = Some("48213 or 30111".to_string());
+        rescore(run);
+        let verdicts = run.scores.verdicts.as_mut().unwrap();
+        *verdicts.quality.get_mut("answers").unwrap() = ThresholdVerdict::CannotTell;
+    });
+    for row in [
+        "| correctness | 2/4, cannot_tell 0 | 3/4, cannot_tell 1 |",
+        "| stale_answers | 0/1, cannot_tell 0 | 0/1, cannot_tell 1 |",
+        "tokens not_met), quality (answers cannot_tell, stale_when_aged met)",
+    ] {
+        assert!(untold.contains(row), "{row}: {untold}");
+    }
     for missing in 0..4 {
         let text = text_of(|run| {
             let call = &mut run.records[1].rows[0].model_calls[0];
@@ -701,7 +719,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     }
     // The scores of an arm, its three names apart, and the count beside them, with the count of
     // unseen inputs in the row of the share that it is of.
-    assert_eq!(scores.len(), 2 + 12);
+    assert_eq!(scores.len(), 2 + 13);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \

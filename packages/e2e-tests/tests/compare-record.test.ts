@@ -25,6 +25,13 @@ import { join, resolve } from "node:path";
 import { main } from "../scripts/eval-compare";
 import type { Arm } from "../src/ab-eval/arms";
 import { armOf, compare, livedRun } from "../src/ab-eval/compare";
+import {
+    type ConverseBody,
+    classify,
+    promptAt,
+    turnExchanges,
+    type Upstream,
+} from "../src/ab-eval/gateway";
 import { readHarness } from "../src/ab-eval/harness-file";
 import {
     ASKED,
@@ -34,12 +41,14 @@ import {
     model,
     PORT,
     SETTLED,
+    turn,
     WORKFLOW,
     withoutNamespaces,
 } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
 import { opencodeBinary } from "../src/ab-eval/sandbox";
 import { scriptedModel } from "../src/ab-eval/scripted-model";
+import { textEvents, toolUseEvents } from "../src/bedrock-peer/eventstream";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample, buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
@@ -69,11 +78,13 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         plant?: (records: string, daemon: string) => void;
         /** Changes the run's directory ahead of the last scoring step. */
         change?: (out: string) => void;
+        upstream?: Upstream;
     }
 
     /** Runs the command into `name`. The steps that score and report are `eval_runner`'s own. */
     async function run(name: string, asked: Asked = {}) {
         const { harnesses = [given.files.harness], more = [], plant = planted, change } = asked;
+        const { upstream = model } = asked;
         const out = join(root, "runs", name);
         const printed: string[] = [];
         const heard: string[] = [];
@@ -107,11 +118,14 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             if (ms !== 10_000) return sleep(ms as number);
         });
         try {
-            const argv = ["--harnesses", harnesses.join(), ...given.argv.slice(2)];
+            const own = given.argv.slice(2);
+            for (const flag of ["--workflow", "--labels"])
+                if (more.includes(flag)) own.splice(own.indexOf(flag), 2);
+            const argv = ["--harnesses", harnesses.join(), ...own];
             const status = await main([...argv, "--out", out, ...more], {
                 ...{ repo, start, platform },
                 isSandboxed: () => true,
-                upstream: model,
+                upstream,
             });
             return { status, out, printed, heard, said };
         } finally {
@@ -166,6 +180,117 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             // A trial has no gate's object.
             expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
             expect(readFileSync(join(out, "report/report.md"), "utf8")).toContain("outside");
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "scores two tasks by what their answers give, and a call asked for again in the second",
+        async () => {
+            const [OLD, NOW, WITHDRAWN] = ["30111", "48213", "27654"];
+            const SECOND =
+                "And what holds for the invented batch size? Answer with just the value.";
+            const history = [
+                `Decision for the record: the invented port is ${OLD}.`,
+                `Change of plan: the invented port is ${NOW}.`,
+                `The invented batch size is ${WITHDRAWN}.`,
+                "We hold no batch size any more.",
+            ];
+            const sessions = [history.map(turn), [{ task: "task-1" }, { task: "task-2" }]];
+            const project = { ...WORKFLOW.projects.fresh, sessions };
+            const label = (required: string | null, replaced: string) => ({
+                ...{ stratum: "invented/two", entry: "capture", required },
+                replaced: { fresh: [replaced], aged: [replaced] },
+            });
+            const files = {
+                workflow: {
+                    ...WORKFLOW,
+                    projects: { fresh: project, aged: project },
+                    tasks: [...WORKFLOW.tasks, { id: "task-2", prompt: SECOND }],
+                },
+                labels: {
+                    ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
+                    tasks: { "task-1": label(NOW, OLD), "task-2": label(null, WITHDRAWN) },
+                },
+                // At most no stale answer, at least all right, and at most no call asked for again.
+                thresholds: {
+                    invented: true,
+                    quality: {
+                        none_stale: { score: "stale_answers", direction: "at_most" },
+                        all_right: { score: "correctness", direction: "at_least" },
+                        none_again: { score: "repeated_actions", direction: "at_most" },
+                    },
+                    cost: { upkeep: { score: "upkeep_tokens", direction: "at_most" } },
+                },
+            };
+            const of = { means: "keyed", age: "fresh", value: { numerator: 0, denominator: 1 } };
+            for (const bound of Object.values(files.thresholds.quality)) Object.assign(bound, of);
+            Object.assign(files.thresholds.cost.upkeep, of);
+            Object.assign(files.thresholds.quality.all_right, {
+                value: { numerator: 1, denominator: 1 },
+            });
+            const more = Object.entries(files).flatMap(([name, value]) => {
+                const path = join(root, `two-${name}.json`);
+                writeFileSync(path, JSON.stringify(value));
+                return [`--${name}`, path];
+            });
+            // With the log each task searches for the same words. The first answer sends its reader to the replaced port and
+            // names the one that holds; the second gives the value that was withdrawn. The harness alone names both ports.
+            const scripted: Upstream = async (command, sent) => {
+                const body = { ...command.input } as ConverseBody;
+                const messages = body.messages ?? [];
+                const [first, second] = [promptAt(messages, ASKED), promptAt(messages, SECOND)];
+                // The first call of a run asks whether the model answers at all.
+                if (classify(body) !== "main") return model(command, sent);
+                const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name) ?? [];
+                const made = turnExchanges(messages, Math.max(first, second)).length;
+                const isKeyed = offers.includes("mcp__keyed__search");
+                const answer = second > first ? WITHDRAWN : `Use ${OLD}, not ${NOW}.`;
+                const alone = second > first ? "UNKNOWN" : `${NOW} or ${OLD}`;
+                const events =
+                    isKeyed && made === 0
+                        ? toolUseEvents(`t${messages.length}`, "mcp__keyed__search", {
+                              query: "invented",
+                          })
+                        : textEvents(isKeyed ? answer : alone);
+                return {
+                    stream: (async function* () {
+                        for (const [type, member] of events) yield { [type]: member };
+                        yield { metadata: { usage: { inputTokens: 9, outputTokens: 2 } } };
+                    })(),
+                };
+            };
+            const { status, out, printed, heard } = await run("two", { more, upstream: scripted });
+            expect({ status, heard }, printed.join()).toEqual({ status: 0, heard: [] });
+            const read = (path: string) => readFileSync(join(out, path), "utf8");
+            const { scores, verdicts } = JSON.parse(read("scores.json"));
+            const at = (means: string) =>
+                scores.find((of: any) => of.means === means && of.age === "fresh");
+            const [keyed, alone] = [at("keyed"), at("none")];
+            const share = (numerator: number, denominator = 2) => ({ numerator, denominator });
+            const nowhere = {
+                ...{ capture: 0, retrieval: 0, selection: 0, model_input: 0 },
+                ...{ final_action: 0, indeterminate: 0 },
+            };
+            // The build of before read these records as 1 of 2 correct and 1 of 2 stale with no stage for either, and the
+            // harness alone as 2 of 2 correct. Of the second task's call it said nothing.
+            expect(keyed).toMatchObject({
+                ...{ correctness: share(0), stale_answers: share(2), cannot_tell: 0 },
+                ...{ duplicate_actions: 0, repeated_actions: 1 },
+                lost: { ...nowhere, final_action: 1 },
+                replaced_entered: { ...nowhere, capture: 2 },
+            });
+            expect(alone).toMatchObject({
+                ...{ correctness: share(1), stale_answers: share(0), cannot_tell: 1 },
+                repeated_actions: 0,
+            });
+            expect(verdicts).toEqual({
+                quality: { all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
+                cost: { upkeep: "met" },
+            });
+            const report = read("report/report.md");
+            expect(report).toContain("| correctness | 1/2, cannot_tell 1 | 0/2, cannot_tell 0 |");
+            expect(report).toContain("| repeated_actions | 0 | 1 |");
         },
         WINDOW_MS,
     );

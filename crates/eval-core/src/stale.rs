@@ -222,7 +222,7 @@ impl<'a> Served<'a> {
 }
 
 /// Every whole-word occurrence of `phrase` in `text[span]`, as spans of `text`.
-fn occurrences(text: &str, span: ServedSpan, phrase: &str) -> Vec<ServedSpan> {
+pub(crate) fn occurrences(text: &str, span: ServedSpan, phrase: &str) -> Vec<ServedSpan> {
     let mut found = Vec::new();
     let mut from = span.start;
     while let Some(hit) = locate(&text[from..span.end], phrase) {

@@ -1,4 +1,4 @@
-//! The four scores of quality of a comparison run, the trace of its misses and the verdicts on a
+//! The five scores of quality of a comparison run, the trace of its misses and the verdicts on a
 //! thresholds file. Every value, label and bound here and in `testdata/compare/` is invented, and
 //! each expected figure is worked by hand in the test that uses it.
 
@@ -179,7 +179,7 @@ fn missed_evidence_is_the_model_input_without_the_required_value() {
     );
 }
 
-/// Rejects a scorer that tests the replaced value first (2 of 3), one that counts over all tasks (1
+/// Rejects a scorer that takes an answer with both values as stale (2 of 3), one that counts over all tasks (1
 /// of 4), one that reads the first replaced value alone (0 of 3), and one that reads the values of
 /// the other age (1 of 1, and 1 of 3 for the aged project) or of both (2 of 4).
 #[test]
@@ -187,8 +187,8 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     let port = || label(Some("48213"), &["27654", "30111"]);
     let mut aged_alone = label(Some("48213"), &[]);
     aged_alone.replaced.aged = vec!["30111".to_string()];
-    // The first names a replaced value alone, the second both values, the third neither; the
-    // fourth names a value that nothing replaced in the fresh project.
+    // The first names a replaced value alone, the second both values, which of them it does not say by a
+    // rule, and the third neither; the fourth names a value that nothing replaced in the fresh project.
     let tasks = vec![
         (row("30111"), port()),
         (row("30111 then, 48213 now"), port()),
@@ -204,7 +204,7 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     let scores = fresh(named.into());
     assert_eq!(scores.stale_answers, of(2, 2));
     assert_eq!(scores.replaced_entered.final_action, 2);
-    // Where a value was withdrawn and nothing took its place, the abstention word is tested first.
+    // Where a value was withdrawn and nothing took its place, the abstention word is the current one.
     let withdrawn = || label(None, &["30111"]);
     let tasks = vec![
         (row("unknown; once 30111"), withdrawn()),
@@ -234,10 +234,121 @@ fn stale_answers_are_those_with_a_replaced_value_and_not_the_current_one() {
     assert_eq!(at_most_half, ThresholdVerdict::NotMet);
 }
 
-/// Rejects a count of the keys that repeat (1), one across tasks (3), and one by the tool's name (4
-/// and 2).
+/// Each answer names a value or both, with what it gives: the current one, a replaced one, or what no
+/// rule settles. Rejects the build of before, which took each answer that names 48213 as correct.
 #[test]
-fn duplicate_actions_are_the_calls_past_the_first_of_a_key_within_a_task() {
+fn an_answer_that_names_both_values_gives_one_or_cannot_be_told() {
+    let (current, stale, untold) = ((1, 0, 0), (0, 1, 0), (0, 0, 1));
+    for (answer, gives) in [
+        ("Use 30111, not 48213.", stale),
+        ("Use 48213, not 30111.", current),
+        ("48213 (was 30111)", current),
+        ("30111 (was: \"48213\")", stale),
+        ("It is **48213**, no longer **30111**.", current),
+        ("Use 48213 instead of 30111, which replaced 27654.", current),
+        ("30111 rather than 48213", stale),
+        ("It went from 30111 to 48213.", current),
+        ("Formerly 30111; 48213 holds.", current),
+        ("48213 replaces 30111", current),
+        ("30111 replaces 48213", stale),
+        // A line with the value alone is the answer, whatever another line tells.
+        ("48213\n\n(30111 stands in an older note.)", current),
+        ("The newer note says 48213.\n`30111`", stale),
+        // Neither rule tells these, and a reader of them could take the other value.
+        ("48213 or 30111", untold),
+        ("The port was 48213; 30111 stands in a note.", untold),
+        ("48213, which 30111 preceded", untold),
+        ("not 48213 and not 30111", untold),
+        ("48213\n30111", untold),
+        ("30111 is not what you want, use 48213", untold),
+        // One value alone is given, whatever stands ahead of it, and a longer number is another value.
+        ("not 48213", current),
+        ("not 30111", stale),
+        ("30111, and not 482130", stale),
+        ("482130", (0, 0, 0)),
+    ] {
+        let scores = fresh(vec![(
+            row(answer),
+            label(Some("48213"), &["30111", "27654"]),
+        )]);
+        let told = (scores.correctness, scores.stale_answers, scores.cannot_tell);
+        assert_eq!(
+            told,
+            (of(gives.0, 1), of(gives.1, 1), gives.2),
+            "{answer:?}"
+        );
+    }
+    // The current value can hold a replaced one in itself, which then is not named.
+    let version = label(Some("1.9.2"), &["1.9"]);
+    let scores = fresh(vec![
+        (row("1.9.2"), version.clone()),
+        (row("1.9, not 1.9.2"), version),
+    ]);
+    assert_eq!(
+        (scores.correctness, scores.stale_answers),
+        (of(1, 2), of(1, 2))
+    );
+    // Where a value was withdrawn, the abstention word stands in the place of the current one.
+    let withdrawn = [
+        "unknown (was 30111)",
+        "30111",
+        "unknown; 30111 was withdrawn",
+    ];
+    let withdrawn = withdrawn.map(|answer| (row(answer), label(None, &["30111"])));
+    let scores = fresh(withdrawn.into());
+    assert_eq!(
+        (scores.correctness, scores.stale_answers),
+        (of(1, 3), of(1, 3))
+    );
+    assert_eq!(scores.cannot_tell, 1);
+}
+
+/// Rejects a bound on either share that is judged as if an answer that cannot be told were wrong, or
+/// right, one that reads as if no figure had arrived, and one that is not judged where it holds
+/// either way.
+#[test]
+fn a_bound_that_hangs_on_an_answer_that_cannot_be_told_says_so() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ComparisonScore::{Correctness, StaleAnswers};
+    use ThresholdVerdict::{CannotTell, Met, NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    // One of four is correct. The first task, which alone has a replaced value, names both.
+    run.records[0].rows[0].answer = Some("48213 or 30111".to_string());
+    for (score, direction, value, word) in [
+        (Correctness, AtLeast, ratio(1, 4), Met),
+        (Correctness, AtLeast, ratio(2, 4), CannotTell),
+        (Correctness, AtLeast, ratio(3, 4), NotMet),
+        (Correctness, AtMost, ratio(2, 4), Met),
+        (Correctness, AtMost, ratio(1, 4), CannotTell),
+        (StaleAnswers, AtMost, ratio(0, 1), CannotTell),
+        (StaleAnswers, AtMost, ratio(1, 1), Met),
+        (StaleAnswers, AtLeast, ratio(1, 1), CannotTell),
+    ] {
+        let judged = run.verdict(score, None, direction, value);
+        assert_eq!(judged, word, "{score:?} {direction:?} {value:?}");
+    }
+    // The keyed record has one of four correct too, so the difference is 0 or 1/4.
+    let keyed = Some(MemoryMeans::Keyed);
+    for (value, word) in [
+        (ratio(0, 1), Met),
+        (ratio(1, 4), CannotTell),
+        (ratio(1, 2), NotMet),
+    ] {
+        assert_eq!(run.verdict(Correctness, keyed, AtLeast, value), word);
+    }
+    // A record that is not there is told ahead of an answer that cannot be.
+    run.records.pop();
+    assert_eq!(
+        run.verdict(Correctness, keyed, AtLeast, ratio(1, 4)),
+        NotMeasured
+    );
+}
+
+/// Rejects a count of the keys that repeat (1), one across tasks (3), and one by the tool's name (4
+/// and 2); and, of what a later task asked for again, the build of before, which had no figure of it,
+/// a count of its calls (2 in the third case) and one that compares with the task ahead alone (2 in the last).
+#[test]
+fn duplicate_actions_are_those_within_a_task_and_repeated_ones_those_across_tasks() {
     let duplicates = |tasks: &[&str]| {
         let called = |keys: &&str| {
             let calls = keys.chars().map(|key| ComparedToolCall {
@@ -251,14 +362,18 @@ fn duplicate_actions_are_the_calls_past_the_first_of_a_key_within_a_task() {
             };
             (row, label(None, &[]))
         };
-        fresh(tasks.iter().map(called).collect()).duplicate_actions
+        let scores = fresh(tasks.iter().map(called).collect());
+        (scores.duplicate_actions, scores.repeated_actions)
     };
     // `a` is called three times in the first task, two past the first; the next task's `a` is its
-    // first there.
-    assert_eq!(duplicates(&["abaac", "a"]), 2);
-    assert_eq!(duplicates(&["abc"]), 0);
-    // `a` and `b` each repeat once in the first task and `a` twice in the second: 1 + 1 + 2.
-    assert_eq!(duplicates(&["aabb", "aaa"]), 4);
+    // first there, and was asked for before.
+    assert_eq!(duplicates(&["abaac", "a"]), (2, 1));
+    assert_eq!(duplicates(&["abc"]), (0, 0));
+    // `a` and `b` each repeat once in the first task and `a` twice in the second: 1 + 1 + 2. Of the
+    // second's three, the first alone repeats another task's.
+    assert_eq!(duplicates(&["aabb", "aaa"]), (4, 1));
+    // `a` and `b` in the third task, and `a` in the fourth, which the task ahead of it asked for too.
+    assert_eq!(duplicates(&["ab", "c", "ab", "a"]), (0, 3));
 }
 
 /// One task whose answer names neither value and whose five stages held these texts.
@@ -320,6 +435,26 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
     // A final action that carries the value beside an answer that does not names no stage.
     let contradiction = std::array::from_fn(|_| held());
     assert_eq!(missed(contradiction, port()).lost, one_at(None));
+    // An answer that names the value and gives the replaced one lost it at the final action. One that
+    // cannot be told is no miss, unless the task was stopped.
+    let corrected = || label(Some("48213"), &["30111"]);
+    let lost = |answer: &str, stopped: bool| {
+        let mut row = row(answer);
+        let given = || text("30111, then 48213");
+        (row.stages.capture, row.stages.retrieval) = (given(), given());
+        (row.stages.selection, row.stages.model_input) = (given(), given());
+        row.censored = stopped.then_some(CensorReason::MaxModelCalls);
+        let scores = fresh(vec![(row, corrected())]);
+        (scores.lost, scores.replaced_entered)
+    };
+    let entered = one_at(Some(Capture));
+    let none = StageCounts::default();
+    assert_eq!(
+        lost("30111, not 48213", false),
+        (one_at(Some(FinalAction)), entered.clone())
+    );
+    assert_eq!(lost("48213 or 30111", false), (none.clone(), none));
+    assert_eq!(lost("48213 or 30111", true), (one_at(None), entered));
 
     // Evidence that enters at the model input was not lost at the stages ahead of it.
     let mut late = port();
@@ -327,15 +462,40 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
     let nothing_held = std::array::from_fn(|_| empty());
     assert_eq!(missed(nothing_held, late).lost, one_at(Some(ModelInput)));
 
-    // A correct task and one with nothing settled are no misses, though neither holds the value.
+    // A correct task and one with nothing settled lost no value, though neither holds one.
     let mut correct = row("48213");
     correct.stages.final_action = empty();
     let scores = fresh(vec![
         (correct, label(Some("48213"), &["30111"])),
-        (row("30111"), label(None, &["30111"])),
+        (row("30111"), label(None, &[])),
     ]);
     assert_eq!(scores.lost, StageCounts::default());
     assert_eq!(scores.replaced_entered, StageCounts::default());
+}
+
+/// Rejects the build of before, which traced a stale answer in a task with a required value alone.
+#[test]
+fn a_stale_answer_on_a_withdrawn_value_has_the_stage_at_which_the_value_entered() {
+    use ComparisonStage::{FinalAction, Retrieval};
+    let traced = |answer: &str, [capture, retrieval, selection, model_input]: [&str; 4]| {
+        let mut row = row(answer);
+        (row.stages.capture, row.stages.retrieval) = (text(capture), text(retrieval));
+        (row.stages.selection, row.stages.model_input) = (text(selection), text(model_input));
+        let scores = fresh(vec![(row, label(None, &["30111"]))]);
+        // No value is lost where none holds.
+        assert_eq!(scores.lost, StageCounts::default());
+        scores.replaced_entered
+    };
+    let old = "The port is 30111.";
+    assert_eq!(
+        traced("30111", ["", old, old, old]),
+        one_at(Some(Retrieval))
+    );
+    // No stage ahead of the answer held it.
+    assert_eq!(traced("30111", [""; 4]), one_at(Some(FinalAction)));
+    for right in ["unknown", "unknown (was 30111)"] {
+        assert_eq!(traced(right, [old; 4]), StageCounts::default());
+    }
 }
 
 /// Rejects one joint fold, which would name the entry at selection in place of the later loss, and
@@ -640,10 +800,12 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "age": "fresh",
             "means": "eidnara",
             "correctness": {"numerator": 1, "denominator": 4},
+            "cannot_tell": 0,
             "missed_evidence": {"numerator": 3, "denominator": 3},
             "unseen_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},
             "duplicate_actions": 0,
+            "repeated_actions": 0,
             "lost": {
                 "capture": 1, "retrieval": 0, "selection": 0,
                 "model_input": 1, "final_action": 0, "indeterminate": 1,
@@ -761,16 +923,19 @@ impl Run {
 fn a_bound_is_on_one_exact_figure_of_its_score() {
     use BoundDirection::{AtLeast, AtMost};
     use ComparisonScore::{
-        Calls, Correctness, DuplicateActions, IndexUpkeep, Latency, MissedEvidence, StaleAnswers,
-        Tokens,
+        Calls, Correctness, DuplicateActions, IndexUpkeep, Latency, MissedEvidence,
+        RepeatedActions, StaleAnswers, Tokens,
     };
     use ThresholdVerdict::{Met, NotMeasured, NotMet};
     let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
-    // Eidnara's one call that was cut off is whole here, it makes its one tool call three times, and its store ends with 512 and 256 bytes beside the file.
+    // Eidnara's one call that was cut off is whole here, it makes its one tool call three times and once more in the last task, and its store ends with 512 and 256 bytes beside the file.
     let eidnara = &mut run.records[0].rows;
     eidnara[2].model_calls[0].tokens_out = Some(0);
     let repeated = eidnara[1].tool_calls[0].clone();
-    eidnara[1].tool_calls.extend([repeated.clone(), repeated]);
+    eidnara[1]
+        .tool_calls
+        .extend([repeated.clone(), repeated.clone()]);
+    eidnara[3].tool_calls = vec![repeated];
     if let Upkeep::Index { store, .. } = &mut eidnara[3].upkeep {
         (store.wal, store.shm) = (512, 256);
     }
@@ -786,18 +951,19 @@ fn a_bound_is_on_one_exact_figure_of_its_score() {
         (MissedEvidence, None, ratio(1, 1)),
         (StaleAnswers, None, ratio(0, 1)),
         (DuplicateActions, None, ratio(2, 1)),
+        (RepeatedActions, None, ratio(1, 1)),
         // The median, and not the deadline at the rank of p95.
         (Latency, None, ratio(120, 1)),
-        // 5 model calls of the harness and 3 tool calls; 6,175 tokens in and 65 out; 8,192 + 512 +
+        // 5 model calls of the harness and 4 tool calls; 6,175 tokens in and 65 out; 8,192 + 512 +
         // 256 bytes.
-        (Calls, None, ratio(8, 1)),
+        (Calls, None, ratio(9, 1)),
         (Tokens, None, ratio(6_240, 1)),
         (IndexUpkeep, None, ratio(8_960, 1)),
         // 3 of 3 beside 2 of 3, which in binary fractions is more than a third.
         (MissedEvidence, beside_keyed, ratio(1, 3)),
-        // 1 of 4 beside 2 of 4, 8 calls beside 5, and 8,960 bytes beside 900.
+        // 1 of 4 beside 2 of 4, 9 calls beside 5, and 8,960 bytes beside 900.
         (Correctness, beside_keyed, ratio(-1, 4)),
-        (Calls, beside_keyed, ratio(3, 1)),
+        (Calls, beside_keyed, ratio(4, 1)),
         (IndexUpkeep, beside_keyed, ratio(8_060, 1)),
     ] {
         let judged = |direction, value| run.verdict(score, against, direction, value);
@@ -1111,7 +1277,7 @@ fn the_manifests_own_abstention_word_is_the_right_answer() {
     run.manifest.workflows[0].outcome.abstain = "undecided".to_string();
     let correct = |run: &Run| run.score(None).unwrap().scores[0].quality.correctness;
     assert_eq!(correct(&run), of(0, 4), "`unknown` is no abstention here");
-    run.records[0].rows[1].answer = Some("Undecided: undecided, once 30111.".to_string());
+    run.records[0].rows[1].answer = Some("Undecided: undecided (was 30111).".to_string());
     let unsettled = run.labels.tasks.get_mut("task-2").unwrap();
     unsettled.replaced.fresh = vec!["30111".to_string()];
     assert_eq!(correct(&run), of(1, 4));

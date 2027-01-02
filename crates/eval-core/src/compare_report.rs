@@ -760,8 +760,8 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &row("means");
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
-        let scores = named
-            .filter(|name| !["harness", "age", "means", "unseen_inputs"].contains(&name.as_str()));
+        let aside = ["harness", "age", "means", "unseen_inputs", "cannot_tell"];
+        let scores = named.filter(|name| !aside.contains(&name.as_str()));
         text.extend(scores.map(|name| row(name)));
     }
     text += "\n### Fault cases\n\n";
@@ -800,10 +800,17 @@ fn scores_of((record, scores): &Arm) -> Value {
     let quality = &scores.quality;
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
     let missed = share(quality.missed_evidence);
-    written["correctness"] = json!(share(quality.correctness));
+    let untold = |tally| {
+        json!(format!(
+            "{}, cannot_tell {}",
+            share(tally),
+            quality.cannot_tell
+        ))
+    };
+    written["correctness"] = untold(quality.correctness);
     written["missed_evidence"] =
         json!(format!("{missed}, unseen_inputs {}", quality.unseen_inputs));
-    written["stale_answers"] = json!(share(quality.stale_answers));
+    written["stale_answers"] = untold(quality.stale_answers);
     written["latency"] = json!(latency_text(&scores.latency));
     written["calls_missing_a_figure"] = json!({ "harness": harness, "product": product });
     written
@@ -1032,21 +1039,24 @@ processor time inside the harness is in no figure.";
 
 /// Restates the rules of [`crate::compare::quality_scores`] and of [`scores_of`], which
 /// `docs/evaluator.md` holds under 'The scoring of a run'. A change of a rule changes this text.
-const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer holds the current value, or the abstain \
-word where nothing was settled, over all tasks; a task that was stopped is not correct, whatever its row holds. \
-`missed_evidence`: the tasks whose model input was not seen to hold the needed value, over the tasks that need one, \
-whatever the answer was; `unseen_inputs` counts those among them whose input was not seen at all. `stale_answers`: \
-the tasks whose answer names a replaced value and neither the current one nor, where nothing was settled, the \
-abstain word, over the tasks with a replaced value in that project. `duplicate_actions`: the tool calls asked for \
-again within one task, past the first of each key, summed over the tasks. `lost`: each task that needed a value and \
-was not correct, at the first stage that lacks the value, counting from the stage where the task's evidence enters; \
-`indeterminate` where no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks \
-a token figure. `docs/evaluator.md` defines each under 'The scoring of a run'.";
+const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer gives the current value, or the abstain \
+word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever \
+its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
+tasks with a replaced value in that project. An answer that names both gives the one that stands alone in a line; \
+where that settles nothing, it gives the one that is named somewhere with no word such as `not`, `instead of`, \
+`formerly` or `(was` right ahead of it, if the other never is. `cannot_tell` counts the answers that neither rule \
+settles: none of them is correct or stale, and a bound that hangs on them reads `cannot_tell`. `missed_evidence`: \
+the tasks whose model input was not seen to hold the needed value, over the tasks that need one, whatever the answer \
+was; `unseen_inputs` counts those among them whose input was not seen at all. `duplicate_actions`: the tool calls \
+asked for again within one task, past the first of each key, summed over the tasks. `repeated_actions`: the keys \
+that a task asked for and an earlier task of the arm had asked for too, summed over the tasks. `lost`: each task \
+that needed a value and missed it, at the first stage that lacks the value, counting from the stage where the task's \
+evidence enters, and at the final action where the answer names it and gives a replaced one; `indeterminate` where \
+no seen stage settles it. `calls_missing_a_figure`: the model calls of which the record lacks a token figure. \
+`docs/evaluator.md` defines each under 'The scoring of a run'.";
 
 /// What the same rules leave out, and the counts that are another's.
-const WHAT_NO_SCORE_COUNTS: &str = "An answer that names both a replaced value and the current one counts as correct \
-where no limit stopped its task, and no figure says how often a request held both. A tool call that an earlier task \
-asked for too is in `calls`, and `duplicate_actions` does not count it for that: it counts within one task alone. \
+const WHAT_NO_SCORE_COUNTS: &str = "No figure says how often a request held both a replaced value and the current one. \
 `duplicate_effects` is another count: it comes from the isolation cases. Under `index_upkeep`, `wal` is the size of \
 the write-ahead logs at the last task. A checkpoint can change it, so a difference in `wal` between two arms is no \
 measure of work done.";
