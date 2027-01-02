@@ -38,6 +38,8 @@ pub struct SessionKey {
     pub project_root: std::path::PathBuf,
     pub harness: Harness,
     pub session: String,
+    /// The person that the route names. The routes that name none share their sessions.
+    pub principal: Option<String>,
 }
 
 impl std::fmt::Debug for SessionKey {
@@ -46,6 +48,7 @@ impl std::fmt::Debug for SessionKey {
             .field("project_root_len", &self.project_root.as_os_str().len())
             .field("harness", &self.harness)
             .field("session_len", &self.session.len())
+            .field("principal_len", &self.principal.as_ref().map(String::len))
             .finish()
     }
 }
@@ -57,6 +60,7 @@ impl SessionKey {
             .as_os_str()
             .len()
             .saturating_add(self.session.len())
+            .saturating_add(self.principal.as_ref().map_or(0, String::len))
             .saturating_mul(SESSION_IDENTITY_COPIES)
             .saturating_add(KEY_META_OVERHEAD_BYTES)
     }

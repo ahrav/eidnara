@@ -17,6 +17,7 @@ import {
 } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
+import { NEW_STORE_TITLE } from "../shared/notice-limit";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine, noWindowLine } from "../shared/window-geometry";
@@ -113,6 +114,7 @@ function showConfigWarningsOnMount(
 function showToast(
     api: TuiPluginApi,
     input: {
+        title?: string;
         message: string;
         variant: "info" | "warning" | "error" | "success";
         durationOverrideMs?: number;
@@ -127,6 +129,7 @@ function showToast(
         return false;
     }
     api.ui.toast({
+        title: input.title,
         message: input.message,
         variant: input.variant,
         duration,
@@ -1227,6 +1230,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
             const p = n.payload;
             const message = String(p.message ?? "");
             const shown = showToast(api, {
+                title: p.title === `⚠️ ${NEW_STORE_TITLE}` ? p.title : undefined,
                 message,
                 variant: (p.variant as "info" | "warning" | "error" | "success") ?? "info",
                 durationOverrideMs:
