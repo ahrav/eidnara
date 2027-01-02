@@ -21,6 +21,7 @@ use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
 use super::memory_off::{checkout, end, user_tier};
+use super::process::started;
 use super::reach::{reach_of, without_id};
 use super::support::direct_host::request_json;
 use super::support::in_process_host::Host as InProcess;
@@ -569,6 +570,169 @@ async fn an_offer_sent_again_behind_a_reach_states_its_sources_and_queues_each_p
     assert_eq!(host.word(stated).await, "accepted");
     assert_eq!(own(), [kite, lamp]);
     assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+}
+
+/// The document that the contract's page shows as an `output`, whole.
+fn shown_output() -> Value {
+    let page = include_str!("../../../../docs/portable-contract.md");
+    let (_, section) = (page.split_once("### The document of an `output`\n")).expect("the section");
+    let (_, shown) = section.split_once("```json\n").expect("the example");
+    let (shown, _) = shown.split_once("```").expect("the example's end");
+    serde_json::from_str(shown).expect("a JSON document")
+}
+
+/// The output that the contract's page shows, and each row of its table: what is handed back is `taken`, what the row says is
+/// stored and no more, and the log of `eidnara-host gateway` names the rule by which the rest was not used, or none where
+/// nothing was left out. The line of the `result` is held whole, so it holds no byte of an output. The case file of the
+/// suite hands back the same document. Rejects a log that says `taken` alone, and a page whose example or table is not the
+/// build's.
+#[tokio::test]
+async fn the_log_of_a_result_names_the_rule_by_which_its_output_was_not_used() {
+    let whole = shown_output();
+    let case =
+        include_str!("../../../portable-conformance/fixtures-version-3/capture-whole-output.json");
+    let case: Value = serde_json::from_str(case).expect("a case");
+    assert_eq!(
+        case["steps"][4]["capture"]["form"]["result"]["output"],
+        whole
+    );
+    // The output with this member of the object at the place, or without it where the value is null.
+    let with = |place: &str, member: &str, value: Value| {
+        let mut output = whole.clone();
+        let object = output.pointer_mut(place).and_then(Value::as_object_mut);
+        let object = object.expect("an object");
+        object.remove(member);
+        object.extend((!value.is_null()).then(|| (member.to_owned(), value)));
+        output.to_string()
+    };
+    let all = |member: &str, value: Value| with("", member, value);
+    let first = |member: &str, value: Value| with("/decisions/0", member, value);
+    let memory = |member: &str, value: Value| with("/decisions/0/memories/0", member, value);
+    let (one, two) = (&whole["decisions"][0], &whole["decisions"][1]);
+    let decided = |decisions: &[&Value]| all("decisions", json!(decisions));
+    let [mut stranger, said] = [one.clone(), one["memories"][0].clone()];
+    stranger["message_id"] = json!("source_9");
+    let mut many = vec![said.clone(); 64];
+    for (number, memory) in many.iter_mut().enumerate() {
+        memory["content"] = json!(number.to_string());
+    }
+    let (long, lower) = (
+        "f".repeat(2_049),
+        said["quote"].as_str().unwrap().to_lowercase(),
+    );
+    let [both, second, none] = [[1, 1], [0, 1], [0, 0]];
+    let cases = [
+        (whole.to_string(), "", both),
+        (format!("```json\n{whole}\n```"), "", both),
+        (decided(&[two, one]), "", both),
+        (decided(&[one, two, &stranger]), "", both),
+        (memory("speaker", json!(null)), "", both),
+        (memory("lifetime", json!(null)), "", both),
+        (memory("replaces", json!("no-such-memory")), "", both),
+        (first("memories", json!([])), "", second),
+        (first("message_id", json!("t-1")), "unknown_source", none),
+        (decided(&[one, one]), "unknown_source", none),
+        (decided(&[two]), "source_missing", second),
+        (decided(&[one, one, two]), "bounds", none),
+        (first("memories", json!(many)), "bounds", none),
+        (memory("category", json!("DECISION")), "category", second),
+        (memory("content", json!(" ")), "content", second),
+        (memory("content", json!(long)), "content", second),
+        (first("memories", json!([said, said])), "content", second),
+        (memory("quote", json!(" ")), "quotation", second),
+        (memory("quote", json!(lower)), "quotation", second),
+        (first("memories", json!(null)), "schema", second),
+        (memory("category", json!(null)), "schema", second),
+        (memory("speaker", json!("model")), "schema", second),
+        (memory("lifetime", json!("forever")), "schema", second),
+        (memory("unknown", json!(1)), "schema", second),
+        (first("message_id", json!(null)), "schema", none),
+        (all("version", json!(null)), "schema", none),
+        (all("version", json!(2)), "schema", none),
+        (format!("Here it is: {whole}"), "schema", none),
+    ];
+    let daemon = Daemon::start().await;
+    let quote = |of: &Value| of["memories"][0]["quote"].as_str().unwrap().to_owned();
+    let (asked, reported) = (quote(one), quote(two));
+    for (at, (output, rule, stored)) in cases.into_iter().enumerate() {
+        let mut process = started(&daemon, &[]).await;
+        let workspace = format!("ws-{at}");
+        let bound = process.exchange(&json!({"bind": bind_of([&workspace, "p-1", "s-1"])}));
+        let handle = bound["handle"].as_str().expect("a handle").to_owned();
+        let mut capture =
+            |form: Value| process.exchange(&json!({"capture": capture_of(&handle, form)}));
+        let parts = [("t-1", "user", &*asked), ("t-2", "assistant", &*reported)];
+        assert_eq!(capture(offer_of(&parts))["outcome"], "accepted");
+        let leased = capture(work());
+        let work_id = leased["work_id"].as_str().expect("a lease");
+        let taken = capture(result_of(work_id, &output));
+        assert_eq!(
+            taken,
+            json!({"request_id": "c-1", "outcome": "taken"}),
+            "{output}"
+        );
+        let found = ["harbor", "lantern"].map(|word| {
+            let found = process.exchange(&json!({"find": find_request(&handle, word, 8)}));
+            found["results"].as_array().expect("results").len()
+        });
+        assert_eq!(found, stored, "{output}");
+        let (status, _, log) = process.finish();
+        assert_eq!(status, 0, "{log}");
+        let mut notes = log
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("JSON"));
+        let mut note = notes
+            .find(|note| note["outcome"] == "taken")
+            .expect("the result's line");
+        for time in ["duration_us", "wait_us"] {
+            assert!(note[time].take().is_u64(), "{log}");
+        }
+        let mut logged = json!({"event": "answered", "request_id": "c-1", "outcome": "taken", "duration_us": null, "wait_us": null});
+        if !rule.is_empty() {
+            logged["unused"] = json!(rule);
+        }
+        assert_eq!(note, logged, "{output}");
+    }
+}
+
+/// A host names its part in the place of the `prompt`'s message three times, and the part rests. Handed in again it is
+/// `accepted` and makes no work; the same text under another `id` is worked at once; and a start of the daemon ends the
+/// rest of the first. The shorter wait between two leases of a part is ended by the test's own step, so the rest alone is
+/// seen. Rejects a build on which one of the two roads that the contract's page names is none.
+#[tokio::test]
+async fn another_id_for_the_text_and_a_start_of_the_daemon_end_the_rest_of_a_part() {
+    let mut daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let host = Host::bind(&daemon, names).await;
+    let (first, again) = ([("t-1", "user", KITE)], [("t-1-again", "user", KITE)]);
+    assert_eq!(host.offer(&first).await, "accepted");
+    let end_waits = || {
+        let due = "UPDATE memory_capture_jobs SET retry_at_ms = 0";
+        queue_of(&root).execute(due, []).unwrap();
+    };
+    for _ in 0..3 {
+        end_waits();
+        let leased = host.work().await;
+        let output = extraction_of(&leased, &[KITE]).replace("source_1", "t-1");
+        let taken = host.word(result_of(&leased.work_id, &output)).await;
+        assert_eq!(taken, "taken");
+    }
+    end_waits();
+    assert_eq!(failures(&root), [3]);
+    assert_eq!(host.offer(&first).await, "accepted");
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.offer(&again).await, "accepted");
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE]);
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(host.word(work()).await, "idle");
+    daemon.fixture.kill();
+    host.gateway.close().await;
+    let daemon = Daemon::start_over(daemon._state).await;
+    let host = Host::bind(&daemon, names).await;
+    assert_eq!(sources(&host.work().await), [KITE]);
 }
 
 /// With 8,192 sources waiting under other projects, an `offer` answers `unavailable` and nothing beside the word, and so

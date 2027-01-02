@@ -1156,6 +1156,17 @@ impl<D: Daemon> Gateway<D> {
         request: &CaptureRequest,
         received: std::time::Instant,
     ) -> CaptureAnswer {
+        self.capture_with_unused(request, received, &mut None).await
+    }
+
+    /// [`Gateway::capture`] for a caller that logs: `unused` takes the word of the rule by which the daemon did not use the
+    /// output of a `result` that is `taken`, or a part of it.
+    pub(crate) async fn capture_with_unused(
+        &self,
+        request: &CaptureRequest,
+        received: std::time::Instant,
+        unused: &mut Option<String>,
+    ) -> CaptureAnswer {
         let binding = self.binding(&request.handle).ok();
         let is_unfit = binding.is_some_and(|it| request.unfit(it.version).is_some());
         let served = binding.and_then(|binding| {
@@ -1171,7 +1182,8 @@ impl<D: Daemon> Gateway<D> {
             Some((_, Some(unkept))) => unkept,
             Some((source, None)) => {
                 let (daemon, clock, met) = (&self.daemon, &self.clock, &self.met);
-                match capture::capture(daemon, source.route, clock, met, request, received).await {
+                let route = source.route;
+                match capture::capture(daemon, route, clock, met, request, received, unused).await {
                     Ok(outcome) => CaptureBody::Answered(outcome),
                     Err(refusal) => CaptureBody::Refused { refusal },
                 }

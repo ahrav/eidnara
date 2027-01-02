@@ -48,7 +48,7 @@ use portable_contract::{
     WriteOutcome, WriteRequest, choose_version, decode_request, expired, has_rules_of_2,
     query_terms, rank,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::case::{
     CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, Quotation, REACH_WORD, Speaker, lacking_inference,
@@ -469,15 +469,16 @@ impl ScriptedProvider {
             return Ok(CaptureOutcome::Expired);
         };
         self.store.leases.remove(workspace);
-        let answer: Vec<Quotation> = match &result.result {
+        let output = match &result.result {
             WorkResult::Output(output) => serde_json::from_str(output).unwrap_or_default(),
-            WorkResult::Outcome(WorkOutcome::Refused) => Vec::new(),
+            WorkResult::Outcome(WorkOutcome::Refused) => Value::Null,
             WorkResult::Outcome(WorkOutcome::Cancelled | WorkOutcome::Failed) => {
                 return Ok(CaptureOutcome::Taken);
             }
         };
         let start = self.store.worked.insert(of.clone(), end).unwrap_or(0);
         let piece = &self.store.parts[of][start..end];
+        let answer = quotations(output, piece);
         let summaries = answer.iter().filter_map(|entry| summary(piece, entry));
         for summary in summaries.collect::<Vec<_>>() {
             let content = MemoryContent {
@@ -914,6 +915,24 @@ impl Store {
         self.references.insert(of, next);
         WriteOutcome::Written { key, revision }
     }
+}
+
+/// What an output quotes: the list that [`SYSTEM`] asks for, or the memories of the document that the contract's section on
+/// Capture gives, whose `message_id` counts the parts of the piece from `source_1`.
+fn quotations(output: Value, piece: &[Part]) -> Vec<Quotation> {
+    let named = piece.iter().enumerate().flat_map(|(at, part)| {
+        let id = format!("source_{}", at + 1);
+        let decisions = output["decisions"].as_array().into_iter().flatten();
+        let own = decisions.filter(move |of| of["message_id"] == id.as_str());
+        let memories = own.flat_map(|of| of["memories"].as_array()).flatten();
+        memories.map(|of| {
+            let speaker = of["speaker"].as_str().unwrap_or("other");
+            json!({"id": part.id, "quote": of["quote"], "speaker": speaker})
+        })
+    });
+    let named = named.collect();
+    let entries = if output.is_array() { output } else { named };
+    serde_json::from_value(entries).unwrap_or_default()
 }
 
 /// The summary of a quotation that stands in a part of the piece, and `None` for one that stands in none, holds no

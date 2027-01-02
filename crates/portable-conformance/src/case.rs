@@ -647,6 +647,10 @@ pub enum CaptureCallForm {
         /// What the host's model answers of the piece.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answer: Vec<Quotation>,
+        /// The output word for word, in the form that the build of this source asks for, in the place of what `answer` has the
+        /// stand-in write.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<Value>,
         /// The word that the host hands back in the place of what its model answers.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<WorkOutcome>,
@@ -3588,18 +3592,25 @@ impl CaptureCall {
                 return Err(format!("{piece:?} is declared twice"));
             }
             CaptureCallForm::Result {
-                outcome: Some(_),
+                outcome,
                 answer,
+                output,
                 ..
-            } if !answer.is_empty() => {
+            } if u8::from(outcome.is_some())
+                + u8::from(!answer.is_empty())
+                + u8::from(output.is_some())
+                > 1 =>
+            {
                 return Err(
-                    "a `result` hands back an outcome or what the model answers, not both".into(),
+                    "a `result` hands back an outcome, an output or what the model answers, and one alone".into(),
                 );
             }
             CaptureCallForm::Result {
                 piece: Some(piece), ..
             } => (declared.pieces.get(piece).cloned()).ok_or_else(|| undeclared(piece))?,
-            CaptureCallForm::Result { answer, .. } if !answer.is_empty() => {
+            CaptureCallForm::Result { answer, output, .. }
+                if !answer.is_empty() || output.is_some() =>
+            {
                 return Err("a `result` that names no piece answers nothing of one".into());
             }
             _ => None,

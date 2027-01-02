@@ -1325,6 +1325,46 @@ provider keeps nowhere, since nothing shows the provider whether that part gives
 behind each `denied` of this section and within the request's budget, past which the answer is `unavailable`. No part of
 an `offer` that is refused is taken in. Else a part with no `source` is kept as content of `memory` is.
 
+### The document of an `output`
+
+What an `output` holds is the provider's to ask for, and `system` asks the host's model for it. A host that gives its model
+`system` and `prompt` and hands the model's text back has nothing to do here. This section is for one that writes, checks or
+tests an `output` itself. The default branch's build asks for the document below, and
+[its own section](#what-the-default-branchs-build-serves) says what may stand around it. A `system` that asks for another
+form, as that of a further reading which the user's file can turn on, goes ahead of this section.
+
+The `prompt` is a JSON object there. Its `messages` holds an object for each part of the piece, with `id`, `role` and `text`,
+and its `existing_memories` the stored memories that stand beside them, each with an `id`.
+
+```json
+{"version": 1, "decisions": [
+  {"message_id": "source_1", "memories": [
+    {"category": "PROJECT_RULES", "content": "The harbor relay is never restarted by hand.",
+     "quote": "Never restart the harbor relay by hand.", "speaker": "user", "lifetime": "lasting"}]},
+  {"message_id": "source_2", "memories": [
+    {"category": "CONFIG_VALUES", "content": "The lantern service listens on port 4321.",
+     "quote": "The lantern service listens on port 4321."}]}]}
+```
+
+| Member | What it holds | Required | What is not used where it does not |
+| --- | --- | --- | --- |
+| `version` | The number 1 | yes | the whole output |
+| `decisions` | One object for each message of the `prompt`, in any order, with at most 64 memories in all | yes | a message that has no object; the whole output where there are more objects than messages, two for one message, or more memories |
+| `message_id`, in each of these | The `id` of the message in the `prompt`, as `source_1`, and never the `id` of the part | yes | the whole output; the object alone where each message has one of its own beside it |
+| `memories`, beside it | A list, which is empty where the message holds nothing to keep | yes | the message |
+| `category`, in each memory | `PROJECT_RULES`, `ARCHITECTURE`, `CONSTRAINTS`, `CONFIG_VALUES` or `NAMING`, and no other text, where the `category` of a `write` is any text of 1 to 256 bytes that is not white space alone | yes | the message |
+| `content` | The fact in the model's words: 1 to 2,048 bytes, not white space alone, and no second memory of the message with the same `category` and `content` | yes | the message |
+| `quote` | The words of that message which state the fact, letter for letter: 1 to 2,048 bytes, not white space alone. They are what is stored, and not `content` | yes | the message; behind its second, fifth and eighth counted failure, as a rule, the memory alone where another one of the message quotes it exactly |
+| `speaker` | `user` where the user speaks for themselves in each of these words, else `other` | no; without it no statement is stored as the user's own | the message |
+| `lifetime` | `lasting`, `unsettled`, `current_work`, `request` or `status`, as `system` describes them | no | the message |
+| `replaces`, `duplicate_of`, and the lists `also_replaces` and `contests` | The `id` of a memory of `existing_memories`, or a list of such | no | the link alone; the message where an earlier one of the output has replaced the same memory |
+
+A member that the table does not name can cost the object that holds it, which is the whole output or the message. What is
+not used is stored nowhere, the rest of the output is used, and the `result` answers `taken` all the same. A message that is
+not used is a counted failure of its part, which comes again as the section on the build gives. The log of that build's
+gateway names the first rule that was broken, as the README's section on
+[the gateway](../README.md#the-contract-releases-pinned-build) describes.
+
 ## Keys and revisions
 
 A key names one record of one source. Within one store, no two records of `memory` share a key; the keys of
@@ -2220,7 +2260,8 @@ says so.
   extraction output counts, and so does a `refused` behind an extraction, and a `cancelled`, a `failed` and a lease that
   lapses without a `result` do not. The wait before a part is handed out again for extraction grows with each time it was
   handed out, from one second to 128 seconds; behind a counted failure or a `failed` the part can rest for up to six
-  hours. A start of the daemon ends such a rest, and the same part handed in again does not. An `output` is usable
+  hours. A start of the daemon ends such a rest, and the same part handed in again does not. The same text under another
+  `id` is a part of its own, which waits for no rest of the first. An `output` is usable
   only where it is the JSON document that `system` asks for, alone or inside one code fence, with nothing but white
   space ahead of it and behind it; the fence is a first line of exactly three backticks, bare or with `json` directly
   behind them, that ends in a line feed, and a closing three backticks, and the build takes no other. The part can

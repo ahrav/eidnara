@@ -787,6 +787,30 @@ struct MessageDecision {
     memories: Vec<CapturedMemory>,
 }
 
+const OUT_OF_BOUNDS: &str = "capture output exceeds its decision bounds";
+const UNKNOWN_SOURCE: &str = "capture output names an unknown or duplicate source";
+const SOURCE_MISSING: &str = "capture output omits a source message";
+const UNKNOWN_CATEGORY: &str =
+    "capture category must be PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, or NAMING";
+const REPEATED: &str = "capture output repeats a memory in one source";
+const NO_CONTENT: &str = "capture memory content must be nonempty and at most 2048 bytes";
+const MISQUOTED: &str = "capture memory must quote its source exactly in at most 2048 bytes";
+
+/// The word by which a contract host's gateway logs `reason`, for which an output or a part of it was not used.
+fn unused_rule(reason: &str) -> &'static str {
+    match reason {
+        OUT_OF_BOUNDS => "bounds",
+        UNKNOWN_SOURCE => "unknown_source",
+        SOURCE_MISSING => "source_missing",
+        UNKNOWN_CATEGORY => "category",
+        REPEATED | NO_CONTENT => "content",
+        MISQUOTED => "quotation",
+        // Each other reason is of the document's form, or of a memory that the output names as replaced or repeated.
+        _ if reason.starts_with("capture output") => "schema",
+        _ => "link",
+    }
+}
+
 /// A parsed response in source order, independent of the model's output order.
 /// Empty lists are explicit no-memory decisions, not failed requests.
 #[derive(Clone)]
@@ -800,6 +824,8 @@ pub struct CapturedMessage {
     /// evidence for the widening of the source's cut quotations and are
     /// stored nowhere.
     pub evidence: Vec<CapturedMemory>,
+    /// Whether a last attempt dropped memories that misquote the message.
+    dropped_misquotes: bool,
     /// The further targets the release of unsupported targets dropped for an
     /// earlier source's claim, each after the replacement it was named beside.
     pub given_way: Vec<(String, String)>,
@@ -992,7 +1018,7 @@ fn parse_capture_batch(
         })
         .sum();
     if rows.len() > messages.len() || proposed > MAX_CAPTURE_MEMORIES {
-        return Err("capture output exceeds its decision bounds");
+        return Err(OUT_OF_BOUNDS);
     }
     // The read statements that join as proposals of their own share what
     // the extractor's answer left of the batch's allowance.
@@ -1004,7 +1030,7 @@ fn parse_capture_batch(
             .and_then(Value::as_str)
             .ok_or("capture output has no source id")?;
         if !messages.iter().any(|message| message.id == id) || !ids.insert(id) {
-            return Err("capture output names an unknown or duplicate source");
+            return Err(UNKNOWN_SOURCE);
         }
     }
     // One target may be superseded once per batch, whichever source claims it.
@@ -1019,7 +1045,7 @@ fn parse_capture_batch(
                 .find(|row| {
                     row.get("message_id").and_then(Value::as_str) == Some(message.id.as_str())
                 })
-                .ok_or("capture output omits a source message")?;
+                .ok_or(SOURCE_MISSING)?;
             // Only a statement reading judges that a quotation stands alone
             // and names its lead, and only the daemon names the statement it
             // was typed before, so those members of an extractor's answer
@@ -1049,12 +1075,10 @@ fn parse_capture_batch(
                 let mut distinct = BTreeSet::new();
                 for memory in memories {
                     if !MEMORY_CATEGORY_ORDER.contains(&memory.category.as_str()) {
-                        return Err(
-                            "capture category must be PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, or NAMING",
-                        );
+                        return Err(UNKNOWN_CATEGORY);
                     }
                     if !distinct.insert((memory.category.as_str(), memory.content.as_str())) {
-                        return Err("capture output repeats a memory in one source");
+                        return Err(REPEATED);
                     }
                 }
                 Ok(())
@@ -1068,6 +1092,7 @@ fn parse_capture_batch(
             // its third or sixth recorded failure, or is abandoned at its
             // ninth.
             let mut misquoted: Vec<CapturedMemory> = Vec::new();
+            let mut dropped_misquotes = false;
             if last_attempt(index) {
                 distinct_in_category(&decision.memories)?;
                 let exact = |memory: &CapturedMemory| {
@@ -1095,6 +1120,7 @@ fn parse_capture_batch(
                     let (exact, dropped): (Vec<_>, Vec<_>) =
                         decision.memories.drain(..).partition(|memory| exact(memory));
                     decision.memories = exact;
+                    dropped_misquotes = true;
                     reportln!(
                         "daemon: native memory capture dropped {} memories that misquote their source",
                         dropped.len()
@@ -1125,7 +1151,7 @@ fn parse_capture_batch(
                 .iter()
                 .any(|memory| memory.quote.len() > MAX_CAPTURE_MEMORY_BYTES)
             {
-                return Err("capture memory must quote its source exactly in at most 2048 bytes");
+                return Err(MISQUOTED);
             }
             distinct_in_category(&decision.memories)?;
             // The words a reading attributes to another source are speaker
@@ -1270,6 +1296,7 @@ fn parse_capture_batch(
                 source_id: message.id.clone(),
                 memories: decision.memories,
                 evidence,
+                dropped_misquotes,
                 given_way,
                 repeated_parts,
                 unlinked,
@@ -1971,13 +1998,13 @@ fn validate_capture_memories(
     let prose = Prose::of(&source.text);
     for memory in memories {
         if memory.content.trim().is_empty() || memory.content.len() > MAX_CAPTURE_MEMORY_BYTES {
-            return Err("capture memory content must be nonempty and at most 2048 bytes");
+            return Err(NO_CONTENT);
         }
         if memory.quote.trim().is_empty()
             || memory.quote.len() > MAX_CAPTURE_MEMORY_BYTES
             || !source.text.contains(&memory.quote)
         {
-            return Err("capture memory must quote its source exactly in at most 2048 bytes");
+            return Err(MISQUOTED);
         }
         if memory.replaces.is_some() && source.role != CaptureRole::User {
             return Err("only user statements may replace captured memories");

@@ -1,0 +1,13 @@
+{
+  "name": "the output that a host hands back, word for word, is the document that the build's `system` asks for, with the ids of the `prompt` and not those of the parts: the statement of the user's part is stored as the user's own, and that of the assistant's is not",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "t-1", "by": "user", "said_at_ms": 9007199254740991, "text": "Never restart the harbor relay by hand."}, {"id": "t-2", "by": "assistant", "said_at_ms": 9007199254740991, "text": "The lantern service listens on port 4321."}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "turn"}}, "expect": "work"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "turn", "output": {"version": 1, "decisions": [{"message_id": "source_1", "memories": [{"category": "PROJECT_RULES", "content": "The harbor relay is never restarted by hand.", "quote": "Never restart the harbor relay by hand.", "speaker": "user", "lifetime": "lasting"}]}, {"message_id": "source_2", "memories": [{"category": "CONFIG_VALUES", "content": "The lantern service listens on port 4321.", "quote": "The lantern service listens on port 4321."}]}]}}}, "expect": "taken"}},
+    {"find": {"gateway": "g", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "lantern", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

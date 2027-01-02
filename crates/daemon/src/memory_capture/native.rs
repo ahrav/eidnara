@@ -1903,6 +1903,7 @@ impl CaptureWork {
         counted: Option<Call>,
     ) -> PreparedOutcome {
         let now = now_ms();
+        let mut unused = None;
         match plan.kind {
             // A reading that answered, or whose model failed, is settled:
             // the reply is `processed`, and the next work is another
@@ -1911,15 +1912,17 @@ impl CaptureWork {
             // leaves the reading to be issued again, and the reply is
             // `pending`.
             PlanKind::Reading => {
-                return respond(match self.record_reading(&plan, output, error, counted) {
-                    Ok(true) => json!({"state":"processed"}),
+                let settled = self.record_reading(&plan, output, error, counted, &mut unused);
+                return respond(match settled {
+                    Ok(true) => self.processed(unused),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
                 });
             }
             PlanKind::Changes => {
-                return respond(match self.record_changes(&plan, output, error, counted) {
-                    Ok(true) => json!({"state":"processed"}),
+                let settled = self.record_changes(&plan, output, error, counted, &mut unused);
+                return respond(match settled {
+                    Ok(true) => self.processed(unused),
                     Ok(false) => json!({"state":"pending"}),
                     Err(_) => json!({"state":"store_failed"}),
                 });
@@ -1957,11 +1960,11 @@ impl CaptureWork {
         }
         // An unrecorded store error would leave these jobs immediately eligible again.
         let jobs = plan.jobs.clone();
-        match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements, counted)
-        {
+        let output = output.unwrap_or_default();
+        match self.accept_native_output(plan, output, now, settlements, counted, &mut unused) {
             Ok(answered) => {
                 self.end_doubtful_rests(&answered, now);
-                respond(json!({"state":"processed"}))
+                respond(self.processed(unused))
             }
             Err(code) => {
                 reportln!("daemon: native memory capture submission failed: {code}");
@@ -1971,6 +1974,16 @@ impl CaptureWork {
                 respond(json!({"state":"pending"}))
             }
         }
+    }
+
+    /// The reply to a submit that settled its lease. A contract host's alone says by which rule its output, or a part of
+    /// that, was `unused`, for the log of its gateway.
+    fn processed(&self, unused: Option<&'static str>) -> Value {
+        let mut answer = json!({"state":"processed"});
+        if let Some(rule) = unused.filter(|_| self.runs_its_own) {
+            answer["unused"] = json!(rule);
+        }
+        answer
     }
 
     /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
@@ -2070,6 +2083,7 @@ impl CaptureWork {
         output: Option<&str>,
         error: Option<&str>,
         counted: Option<Call>,
+        unused: &mut Option<&'static str>,
     ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
             return Ok(true);
@@ -2078,6 +2092,7 @@ impl CaptureWork {
             (Some(output), _) => super::reading::parse_reading(output, &job.text)
                 .inspect_err(|reason| {
                     reportln!("daemon: statement reading rejected: {reason}");
+                    *unused = Some("schema");
                     refuse(counted);
                 })
                 .unwrap_or_default(),
@@ -2112,6 +2127,7 @@ impl CaptureWork {
         output: Option<&str>,
         error: Option<&str>,
         counted: Option<Call>,
+        unused: &mut Option<&'static str>,
     ) -> Result<bool, MemoryStoreError> {
         let Some(job) = plan.jobs.first() else {
             return Ok(true);
@@ -2120,6 +2136,7 @@ impl CaptureWork {
             (Some(output), _) => super::reading::parse_changes(output, &job.text, &plan.existing)
                 .inspect_err(|reason| {
                     reportln!("daemon: change reading rejected: {reason}");
+                    *unused = Some("schema");
                     refuse(counted);
                 })
                 .unwrap_or_default(),
@@ -2545,7 +2562,8 @@ impl CaptureWork {
         )))
     }
 
-    /// Returns the rows of the sources that the answer could be read for.
+    /// Returns the rows of the sources that the answer could be read for. `unused` takes the rule by which the first thing
+    /// of it that was not used was none to use.
     fn accept_native_output(
         &self,
         mut plan: NativePlan,
@@ -2553,6 +2571,7 @@ impl CaptureWork {
         now: i64,
         settlements: &JobSettlements,
         counted: Option<Call>,
+        unused: &mut Option<&'static str>,
     ) -> Result<Vec<i64>, &'static str> {
         // The queue is read as it stands at the answer: a message can have entered or left it since the claim.
         for rows in std::iter::once(&mut plan.existing).chain(&mut plan.withheld) {
@@ -2583,9 +2602,15 @@ impl CaptureWork {
                 refuse(counted);
                 reportln!("daemon: native memory capture output rejected: {reason}");
                 self.failed(&plan.jobs, "extraction_failed", now)?;
+                *unused = Some(super::unused_rule(reason));
                 return Ok(Vec::new());
             }
         };
+        let first = decisions.iter().find_map(|decision| match decision {
+            Ok(decision) => decision.dropped_misquotes.then_some(super::MISQUOTED),
+            Err(reason) => Some(*reason),
+        });
+        *unused = first.map(super::unused_rule);
         let answered: Vec<i64> = (plan.jobs.iter().zip(&decisions))
             .filter(|(_, decision)| decision.is_ok())
             .map(|(job, _)| job.rowid)
@@ -2595,7 +2620,9 @@ impl CaptureWork {
         }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
-        self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)?;
+        if self.freeze_and_publish(&plan, &proses, decisions, &head, settlements, now)? {
+            unused.get_or_insert("store");
+        }
         Ok(answered)
     }
 
@@ -2607,6 +2634,7 @@ impl CaptureWork {
     /// keeps its own contest or retirement, and a contest it held as the first
     /// to name a target is stored nowhere. The batch shares one budget; a plan
     /// the budget does not reach stays frozen for the next drain's plan window.
+    /// Returns whether the store refused the plan of a source.
     fn freeze_and_publish(
         &self,
         plan: &NativePlan,
@@ -2615,7 +2643,7 @@ impl CaptureWork {
         head: &FrozenHead,
         settlements: &JobSettlements,
         now: i64,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         // Each source's memories are settled first, then the batch's
         // contests across sources, and only then is any plan frozen. A
         // source whose further target an earlier source's claim holds is
@@ -3029,6 +3057,7 @@ impl CaptureWork {
         // the sources behind it are still frozen, with no publication, and the
         // error is returned last, for the caller to record on each of them.
         let mut failed = None;
+        let mut is_refused = false;
         while !waiting.is_empty() {
             let next = next_source(
                 &waiting, &gave_way, &repeats, &claims, &restores, &committed,
@@ -3295,6 +3324,7 @@ impl CaptureWork {
                 Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_)) => {
                     reportln!("daemon: native memory capture plan refused by the store");
                     self.failed(std::slice::from_ref(&job), "extraction_failed", now)?;
+                    is_refused = true;
                     continue;
                 }
                 Err(_) => return Err("store_failed"),
@@ -3369,7 +3399,7 @@ impl CaptureWork {
                 }
             }
         }
-        failed.map_or(Ok(()), Err)
+        failed.map_or(Ok(is_refused), Err)
     }
 }
 

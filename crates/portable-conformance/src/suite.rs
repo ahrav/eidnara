@@ -24,7 +24,7 @@ use portable_contract::{
     choose_version, decode_answer, decode_request, has_rules_of_2,
 };
 use serde::Serialize;
-use serde_json::Map;
+use serde_json::{Map, Value};
 
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
@@ -1262,6 +1262,7 @@ impl Run<'_> {
             CaptureCallForm::Result {
                 piece: Some(piece),
                 answer,
+                output,
                 ..
             } => {
                 let work = &state.pieces[piece];
@@ -1269,7 +1270,10 @@ impl Run<'_> {
                 if !answer.is_empty() && !answer.iter().any(|of| holds(work, &of.quote)) {
                     return Err(format!("the piece {piece:?} holds none of the quotations"));
                 }
-                let output = self.provider.infer(work, answer).map_err(failed)?;
+                let output = match output {
+                    Some(document) => document.to_string(),
+                    None => self.provider.infer(work, answer).map_err(failed)?,
+                };
                 if output.len() > MAX_WORK_OUTPUT_BYTES {
                     return Err("the stand-in's output is past the contract's bound".into());
                 }
@@ -1374,12 +1378,12 @@ impl Run<'_> {
                 state.pieces.extend(piece.clone().map(|of| (of, work)));
             }
             (
-                CaptureCallForm::Result { answer, .. },
+                CaptureCallForm::Result { answer, output, .. },
                 CaptureBody::Answered(CaptureOutcome::Taken),
             ) => {
-                let quotes = answer.iter();
-                let quotes = quotes.map(|of| (names[0].clone(), of.quote.clone()));
-                state.quoted.extend(quotes);
+                let quotes = answer.iter().map(|of| of.quote.clone());
+                let quotes = quotes.chain(output.as_ref().map(Value::to_string));
+                (state.quoted).extend(quotes.map(|text| (names[0].clone(), text)));
             }
             _ => {}
         }

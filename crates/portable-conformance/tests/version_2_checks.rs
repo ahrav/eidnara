@@ -1906,12 +1906,31 @@ fn a_work_and_a_result_expect_only_a_word_that_some_build_answers_them_with() {
             &json!({"result": {"outcome": "failed"}}),
             "expired unavailable",
         ),
-        // A `result` hands back an outcome or an output.
+        // A `result` hands back an outcome or an output, which the case writes whole or quotes, and which is of a piece.
         (
             leased.to_vec(),
             "g",
             &json!({"result": {"piece": "kite", "outcome": "failed", "answer": quote}}),
             "",
+        ),
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {"piece": "kite", "outcome": "failed", "output": {}}}),
+            "",
+        ),
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {"piece": "kite", "answer": quote, "output": {}}}),
+            "",
+        ),
+        (leased.to_vec(), "g", &json!({"result": {"output": {}}}), ""),
+        (
+            leased.to_vec(),
+            "g",
+            &json!({"result": {"piece": "kite", "output": {}}}),
+            "taken unavailable",
         ),
         (
             and(&[close, bound("h", "s", "p")]),

@@ -41,7 +41,8 @@ pub(crate) fn unkept(classes: impl IntoIterator<Item = Option<Retention>>) -> Op
 /// Answers `request`, which its binding allows, within the budget that starts at `received`. An `offer` with no part to
 /// queue is `accepted`, and a `result` whose `work_id` has not the form of a lease of the daemon's is `expired`, each with
 /// no call. A refusal is the daemon's word that it kept no part, since it cannot tell whether one of `assistant` gives what
-/// a tool answered whose results the user has it keep nowhere.
+/// a tool answered whose results the user has it keep nowhere. `unused` takes its word for the rule by which an output, or a
+/// part of it, was not used.
 pub(crate) async fn capture<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -49,6 +50,7 @@ pub(crate) async fn capture<D: Daemon>(
     met: &Met,
     request: &CaptureRequest,
     received: Instant,
+    unused: &mut Option<String>,
 ) -> Result<CaptureOutcome, Refusal> {
     let budget = Budget::starting(received, request.deadline_ms, clock, met);
     let Some(budget) = budget.filter(|budget| !budget.left().is_zero()) else {
@@ -91,7 +93,10 @@ pub(crate) async fn capture<D: Daemon>(
         // `unavailable` is the contract's one word for a step that took no effect and for one that may have.
         Err(CallFailed::Answered | CallFailed::InvalidParams) => None,
     };
-    let outcome = answer.and_then(|answer| answer.outcome(step));
+    let outcome = answer.and_then(|mut answer| {
+        *unused = answer.unused.take();
+        answer.outcome(step)
+    });
     outcome.unwrap_or(Ok(CaptureOutcome::Unavailable))
 }
 
@@ -141,6 +146,7 @@ struct StepAnswer {
     /// Whether the daemon dropped a submit since an earlier one under its lease is still being settled.
     #[serde(default)]
     settling: bool,
+    unused: Option<String>,
 }
 
 impl StepAnswer {

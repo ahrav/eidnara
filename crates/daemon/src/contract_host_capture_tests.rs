@@ -681,6 +681,102 @@ async fn a_hosts_extraction_carries_no_reading_that_the_user_turned_off() {
     }
 }
 
+/// Alone here: the answer to a host's submit names the rule by which a thing of its output was not used, where the gateway's
+/// own test does not reach the rule: a reading and a change reading that are no document, a memory that a last attempt
+/// drops alone, a replacement that an earlier message of the piece took, and a record that the store refuses. An answer
+/// that was used whole names none, and neither does a plugin's that was not used at all.
+#[tokio::test]
+async fn an_answer_names_the_rule_by_which_a_hosts_output_was_not_used() {
+    let used = json!({"state": "processed"});
+    let unused = |rule: &str| json!({"state": "processed", "unused": rule});
+    // One decision for each of the messages, with the memories of these words.
+    let said = |decisions: &[&[&str]], replaced: Option<&Value>| {
+        let memory = |quote: &&str| {
+            let mut memory = said_by_the_user(quote)[0].take();
+            memory["replaces"] = json!(replaced);
+            memory
+        };
+        let decision = |(at, quotes): (usize, &&[&str])| {
+            let memories: Vec<Value> = quotes.iter().map(memory).collect();
+            json!({"message_id": format!("source_{}", at + 1), "memories": memories})
+        };
+        let decisions: Vec<Value> = decisions.iter().enumerate().map(decision).collect();
+        json!({"version": 1, "decisions": decisions})
+    };
+    let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    binding.config.statement_reading = reads_statements();
+    users_file(&handler, [named(&[], &reads_statements())]);
+    let host = Host::bind(&handler, 7, binding);
+    let step = async |system: &str, output: Value, answer: &Value| {
+        let work = host.work().await;
+        assert_eq!(work["system"], system);
+        assert_eq!(host.answer(&work, &output).await, *answer, "{output}");
+    };
+    let no_document = || json!("no document");
+    let schema = unused("schema");
+    host.offer("m1", "user", STATED).await;
+    step(STATEMENT_READING_SYSTEM_PROMPT, no_document(), &schema).await;
+    step(CAPTURE_SYSTEM_PROMPT, said(&[&[STATED]], None), &used).await;
+    let later = ["Use port 4322 for staging.", "Use port 4323 for staging."];
+    for text in later {
+        host.offer(text, "user", text).await;
+        let none = json!({"statements": []});
+        step(STATEMENT_READING_SYSTEM_PROMPT, none, &used).await;
+        step(STATEMENT_CHANGE_SYSTEM_PROMPT, no_document(), &schema).await;
+    }
+    let work = host.work().await;
+    let target = &prompt_of(&work)["existing_memories"][0]["id"];
+    let both = said(&[&later[..1], &later[1..]], Some(target));
+    assert_eq!(host.answer(&work, &both).await, unused("link"));
+    let stored = ["User stated: Use port 4322 for staging."];
+    assert_eq!(summaries(&handler, &project), stored);
+
+    // The store's scan finds a key in the words behind the first letter, and none in the whole text.
+    let keyed = ["NAKIA", "IOSFODNN7ABCDEFG opens the gate."].concat();
+    let (host, misquoted) = (OBSERVATIONAL_HARNESS, "Use Port 4321.");
+    for (harness, role, failures, text, quotes, answer, stored) in [
+        (
+            host,
+            "user",
+            2,
+            STATED,
+            &[STATED, misquoted][..],
+            unused("quotation"),
+            &[STATED_BY_THE_USER][..],
+        ),
+        (
+            host,
+            "assistant",
+            0,
+            &keyed,
+            &[&keyed[1..]],
+            unused("store"),
+            &[],
+        ),
+        ("pi", "user", 0, STATED, &[misquoted], used, &[]),
+    ] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+        host.offer("m1", role, text).await;
+        sql(
+            &store,
+            &format!("UPDATE memory_capture_jobs SET failures={failures}"),
+        );
+        let work = host.work().await;
+        assert_eq!(
+            host.answer(&work, &said(&[quotes], None)).await,
+            answer,
+            "{harness}: {quotes:?}"
+        );
+        assert_eq!(
+            summaries(&handler, &project),
+            stored,
+            "{harness}: {quotes:?}"
+        );
+    }
+}
+
 /// Alone here: a user's own file with `history_summarizer.disable` leaves a host no extraction, be the key there at the
 /// claim or come while the work is made ready. The checkpoint is taken and its text waits, with no attempt counted, and a key
 /// that is there at the claim has it write nothing. A file

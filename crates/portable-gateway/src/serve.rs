@@ -67,7 +67,8 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
 /// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
-/// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
+/// the line of a `refer` or a `retire` of `host_references`, which is that word, `unused` on the line of a `result` whose
+/// output the daemon did not use, or a part of it, which is its word for the rule that the output broke, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -417,6 +418,8 @@ pub(crate) struct Answered {
     cause: Option<Cause>,
     /// The form of a `write` of `host_references`, where it is one of that source.
     form: Option<&'static str>,
+    /// The rule by which the daemon did not use the output of a `result`, or a part of it.
+    unused: Option<String>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -434,6 +437,7 @@ impl Answered {
             fault: None,
             cause: None,
             form: None,
+            unused: None,
             mapped: None,
         })
     }
@@ -553,7 +557,9 @@ pub(crate) async fn answer<D: Daemon>(
         Ok(Request::Capture(request)) => {
             // The wall time that was taken beside the instant dates no part: the daemon dates an `offer` by its own clock.
             let received = start(request.deadline_ms).at;
-            let answer = gateway.capture(&request, received).await;
+            let mut unused = None;
+            let answer = gateway.capture_with_unused(&request, received, &mut unused);
+            let answer = answer.await;
             let outcome = match &answer.body {
                 CaptureBody::Refused { refusal } => word(refusal),
                 CaptureBody::Answered(outcome) => word(outcome),
@@ -561,7 +567,11 @@ pub(crate) async fn answer<D: Daemon>(
             let binding = gateway.binding(&request.handle).ok();
             let fault = binding.and_then(|it| request.unfit(it.version()));
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { fault, ..answered })
+            Ok(Answered {
+                fault,
+                unused,
+                ..answered
+            })
         }
         Ok(Request::Bind(request)) => {
             let mut cause = None;
@@ -619,6 +629,8 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     form: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    unused: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
@@ -639,6 +651,7 @@ impl<'a> Note<'a> {
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             form: answered.form,
+            unused: answered.unused.as_deref(),
             fault: answered.fault,
             cause: answered.cause,
             duration_us: Some(micros(took)),
@@ -654,6 +667,7 @@ impl<'a> Note<'a> {
             request_id: None,
             outcome: None,
             form: None,
+            unused: None,
             fault: None,
             cause: None,
             duration_us: None,
