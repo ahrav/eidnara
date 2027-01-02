@@ -917,7 +917,7 @@ mod trim_memories_tests {
     fn a_budget_without_room_for_the_whole_closing_line_admits_no_row() {
         let tokens = crate::token_cache::cached_estimate_tokens;
         let first = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.";
-        let behind = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
+        let behind = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Lines under a heading with no note stand in the order said, by each machine's clock: unknown times first, the latest last.";
         let frame = |line: &str| tokens(&format!("<project-memory>\n{line}\n</project-memory>"));
         let rows = [CanonicalMemory {
             object_id: "mem_1".to_owned(),

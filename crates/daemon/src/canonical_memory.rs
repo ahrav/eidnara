@@ -4781,8 +4781,8 @@ mod tests {
              The lines above are a partial record of this project's sessions: they hold what was said or recorded there, \
              and conventions kept in the repository's files stay in those files. Where a line above and a file of the \
              project disagree, neither outranks the other: tell the user of the disagreement before you act on either. \
-             Within a heading without a note the lines stand in the order of the messages in which the user said them, by \
-             each machine's clock, the latest last; those with no known time come first.\n\
+             Lines under a heading with no note stand in the order said, by each machine's clock: \
+             unknown times first, the latest last.\n\
              </project-memory>"
         );
     }
@@ -5089,7 +5089,7 @@ mod tests {
             rows.collect()
         };
         let (own, others) = (entries("own", 60, 8), entries("other", 120, 40));
-        let budget = 1_390.0;
+        let budget = 1_377.0;
         let mut common = snapshot_of(&others, budget);
         let passed_over = [ids(&own), vec!["own-not-asked".to_owned()]].concat();
         Arc::make_mut(&mut common.candidates).own = passed_over;

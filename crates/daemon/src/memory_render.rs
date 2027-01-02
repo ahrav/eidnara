@@ -452,10 +452,10 @@ fn render_block_of(
 
 /// The last line of a delivered `<project-memory>` block, before its closing
 /// tag.
-pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
+pub(crate) const PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Lines under a heading with no note stand in the order said, by each machine's clock: unknown times first, the latest last.";
 
 /// The sentences of that line behind its first, which both notes hold.
-pub(crate) const SENTENCES_BEHIND_FIRST: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first.";
+pub(crate) const SENTENCES_BEHIND_FIRST: &str = "Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Lines under a heading with no note stand in the order said, by each machine's clock: unknown times first, the latest last.";
 
 /// The sentence that ends the last line of a block whose lines give when the user said them.
 pub(crate) const TIMES_SENTENCE: &str = "A time in brackets behind a User stated line's handle is when the user made it, or when a host handed it in, by that machine's clock, and two machines' clocks can differ: of two such lines that cannot both hold, the later one is the user's newer word.";
@@ -463,7 +463,7 @@ pub(crate) const TIMES_SENTENCE: &str = "A time in brackets behind a User stated
 /// The note of a delivered block whose lines open with their numbers
 /// ([`RowHandle::Number`]): [`PROJECT_MEMORY_NOTE`] and a sentence that says
 /// a number is no memory id and where an entry's id is.
-pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Within a heading without a note the lines stand in the order of the messages in which the user said them, by each machine's clock, the latest last; those with no known time come first. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
+pub(crate) const NUMBERED_PROJECT_MEMORY_NOTE: &str = "The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either. Lines under a heading with no note stand in the order said, by each machine's clock: unknown times first, the latest last. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.";
 
 /// The note a delivered block ends with under `handle`.
 pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
@@ -1063,9 +1063,9 @@ mod tests {
                     they hold what was said or recorded there, and conventions kept in the \
                     repository's files stay in those files. Where a line above and a file of \
                     the project disagree, neither outranks the other: tell the user of the \
-                    disagreement before you act on either. Within a heading without a note the \
-                    lines stand in the order of the messages in which the user said them, by \
-                    each machine's clock, the latest last; those with no known time come first.";
+                    disagreement before you act on either. Lines under a heading with no note \
+                    stand in the order said, by each machine's clock: unknown times first, the \
+                    latest last.";
         let delivered = render_delivered_memory_block(&rows);
         assert_eq!(
             delivered,
