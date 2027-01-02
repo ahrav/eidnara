@@ -455,6 +455,7 @@ fn a_place_that_does_not_fit_its_text_names_no_answer() {
         &[(89, 57)],
         &[(1, 0)],
         &[(60, 70), (57, 89)],
+        &[(0, 145), (0, 145)],
         &[],
     ] {
         let places = misfit
@@ -587,6 +588,20 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
         ["s1", "s302"],
         "the tool's line, shown by its outer lines, and the rule"
     );
+    // The last answer needs room for itself alone: a budget that holds the cut's notice and the rule's line, with four
+    // tokens to spare, keeps the rule with its marker. A cut that sets room aside for a note behind the last answer
+    // leaves the rule out and withdraws its marker.
+    let parts = json!([policy(&[RULE]), read(2), read(3), read(4)]);
+    let messages: Vec<_> = (session_of("assistant", parts).into_iter().map(Arc::new)).collect();
+    let blocks = crate::wire::project_messages(&messages).unwrap().blocks;
+    let mut last = build_history_summarizer_chunk(&messages, &blocks, 2, 400, 100);
+    let line = format!("\n[2] U: «s2»{RULE}");
+    let budget = estimate_tokens(HISTORY_SUMMARIZER_TRUNCATION_MARKER) + estimate_tokens(&line) + 4;
+    let presented = presented_input(&mut last, budget);
+    assert!(
+        presented.ends_with(&line) && estimate_tokens(&presented) <= budget,
+        "{presented}"
+    );
     // A budget with no room for a note is cut as any text is: nothing stands behind the cut that the budget does not hold.
     let mut tiny = build_history_summarizer_chunk(&messages, &blocks, 2, 500, 100);
     let plain = truncate_history_summarizer_input_if_needed(&tiny.text, 12);
@@ -686,9 +701,14 @@ fn the_identity_of_a_result_tells_a_typed_answer_from_the_same_words_chosen() {
     };
     let (chosen, typed) = (identity(&["merge", "rebase"]), identity(&["merge, rebase"]));
     assert_eq!(chosen.byte_fingerprint, typed.byte_fingerprint);
-    assert_eq!(
-        (chosen.typed.is_some(), typed.typed.is_some()),
-        (false, true)
+    // The result of the tool that a person types into holds the member with nothing in it where nobody typed, and a
+    // digest where somebody did: the step from the one to the other is a change of this build's row.
+    assert_eq!(chosen.typed.as_deref(), Some(""));
+    assert!(
+        typed
+            .typed
+            .as_ref()
+            .is_some_and(|digest| digest.len() == 64)
     );
     assert_ne!(chosen, typed);
     // The same answer is the same identity, and the places are in it: an answer typed beside a chosen one is another.
@@ -697,13 +717,24 @@ fn the_identity_of_a_result_tells_a_typed_answer_from_the_same_words_chosen() {
         identity(&["merge", "x"]).typed,
         identity(&["x", "merge"]).typed
     );
-    // A row that an older build stored holds no such member, and reads as one where nobody typed.
-    let stored = serde_json::to_string(&chosen).unwrap();
+    // A row that an older build stored holds no such member: it is written without one and read as it was written. The
+    // result of another tool has none either, and the call that stands ahead of the result.
+    let earlier = BlockIdentity {
+        typed: None,
+        ..chosen.clone()
+    };
+    let stored = serde_json::to_string(&earlier).unwrap();
     assert!(!stored.contains("typed"), "{stored}");
     assert_eq!(
         serde_json::from_str::<BlockIdentity>(&stored).unwrap(),
-        chosen
+        earlier
     );
+    let mut read = policy(&[]);
+    read["tool"] = json!("read");
+    let messages: Vec<_> = (session(read).into_iter().map(Arc::new)).collect();
+    let projection = crate::wire::project_messages(&messages).unwrap();
+    let of_a_read = &projection.identity_by_mid[&messages[1].mid];
+    assert_eq!([&of_a_read[0].typed, &of_a_read[1].typed], [&None, &None]);
 }
 
 /// Behind a full table no marker parts one answer from the next, so each stands on a line of its own: two answers that
@@ -791,14 +822,22 @@ fn behind_a_full_table_each_answer_stands_on_a_line_of_its_own() {
 
 /// The fingerprint of a chunk tells a result with a typed answer from the same bytes with none. Such a result is shown
 /// on two lines, which no earlier build did, so a firing of an earlier build is not taken up again over it: its output
-/// cites another table of markers. A fingerprint of the ids, the kinds and the sizes alone is the same for both.
+/// cites another table of markers. A fingerprint of the ids, the kinds and the sizes alone is the same for both. Under
+/// a list that names the tool the result is shown on its one line, and the fingerprint says nothing of its answer.
 #[test]
 fn the_fingerprint_of_a_chunk_counts_a_typed_answer() {
-    let kinds = |given: &[&str]| -> Vec<String> {
-        let snapshot = built(session(policy(given)), 10_000).snapshot;
+    let kinds = |given: &[&str], listed: &[&str]| -> Vec<String> {
+        let messages: Vec<_> = (session(policy(given)).into_iter().map(Arc::new)).collect();
+        let listed = json!({ "retention": { "transient_tools": listed } });
+        let tools = crate::transient::TransientTools::read(Some(&listed)).unwrap();
+        let window = crate::wire::MessageProjection::new(&messages);
+        let blocks = window.project(&tools).unwrap().blocks;
+        let snapshot = build_history_summarizer_chunk(&messages, &blocks, 1, 10_000, 100).snapshot;
         snapshot.into_iter().map(|item| item.kind).collect()
     };
-    let (chosen, typed) = (kinds(&["merge", "rebase"]), kinds(&["merge, rebase"]));
-    assert_eq!(chosen, ["text", "tool_call", "tool_result", "text"]);
-    assert_eq!(typed, ["text", "tool_call", "tool_result typed", "text"]);
+    let plain = ["text", "tool_call", "tool_result", "text"];
+    assert_eq!(kinds(&["merge", "rebase"], &[]), plain);
+    assert_eq!(kinds(&["merge, rebase"], &["question"]), plain);
+    let typed = ["text", "tool_call", "tool_result typed", "text"];
+    assert_eq!(kinds(&["merge, rebase"], &[]), typed);
 }

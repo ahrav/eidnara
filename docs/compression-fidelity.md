@@ -342,15 +342,18 @@ takes an answers' line, each answer stands behind the cut on a line of its own w
 its marker. A line without a marker holds `[an answer that this prompt has no room for]`, or that note with their
 count, in the place of a run of answers that the budget has no room for, and
 `[more answers of the user's that this prompt has no room for]` closes the lines where a line has no room for its note.
-An answer is kept only where a note behind it still has room, so the lines fit the budget; a budget with no room for a
+An answer is kept where a note for what stands behind it still has room, if anything stands behind it, so the lines fit
+the budget and the last answer needs room for itself alone; a budget with no room for a
 note cuts the text as it cuts any. An option that the person chose stays in the tool's output, and so does an
 answer whose record is not whole. Where the route's list names `question`, the result shows neither the output nor the
 answer; where the result is withheld for another reason, the tool's line says so and the answers stand on their line
 all the same. The identity by which a fold knows its selection again (`BlockIdentity::typed`) holds a digest of the
 answers' places, and of their words too where the result is withheld for another reason than the list, so a fold
-publishes nothing once either changes under it; of a listed tool's answer it holds nothing. Such a change counts as an
-edit of the message, which takes a fold that no request has held yet, but where the stored identity names nothing
-typed: a row of an earlier build names none either. The chunk's fingerprint counts a result with a typed answer, so a
+publishes nothing once either changes under it; of a listed tool's answer it holds nothing. A result of `question`
+holds the member with nothing in it where nobody typed, so a change in either direction counts as an edit of the
+message, which takes a fold that no request has held yet. A row of an earlier build holds no such member and shows no
+edit, and neither does a tool that comes to be listed: listing removes nothing that was stored before. The chunk's
+fingerprint counts a result with a typed answer, so a
 firing of an earlier build, which showed no such line, is not taken up again over one.
 The boundary shows and counts the output as the tool printed it.
 

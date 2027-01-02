@@ -5527,7 +5527,8 @@ async fn a_fold_publishes_nothing_once_what_was_typed_into_its_result_changes() 
         turn.rows[1]["parts"] = part(after);
         source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
         producer.block_output.store(false, Ordering::SeqCst);
-        producer.notify.notify_waiters();
+        // A permit wakes the producer also where it has not come to wait yet.
+        producer.notify.notify_one();
         wait_for_idle(&store).await;
         settled(&handler).await;
         let counters = store

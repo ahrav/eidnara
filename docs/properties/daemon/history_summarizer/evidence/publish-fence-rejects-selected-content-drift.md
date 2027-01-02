@@ -229,9 +229,11 @@ Dependencies:
   since such an answer is shown. Two options chosen and the same words typed as one answer are the same bytes of
   output and two entries, and an answer that changes at its length inside a withheld result is another entry. The pass
   that meets either stores the new entry, beside a late blank that a frozen decision strips too, and the commit of a
-  fold that was shown the old one is rejected. Where the stored entry named something typed, the change is an edit of
-  the message, so a fold that no request has held goes as well. Where it named nothing typed, the pass counts no edit:
-  an entry that an earlier build stored has no such member and reads as one where nobody typed. Of a listed tool's
+  fold that was shown the old one is rejected. The entry of a result of `question` holds the member with nothing in it
+  where nobody typed, so a change in either direction is an edit of the message, and a fold that no request has held
+  goes as well. An entry that an earlier build stored has no such member, and the pass counts no edit over it; a tool
+  that comes to be listed shows no change of what was typed either, since listing removes nothing stored before. Of a
+  listed tool's
   answer the entry holds nothing, and the summarizer was shown nothing of it. A firing of an earlier build is not taken
   up again over a result with a typed answer: the chunk's fingerprint counts such a result
   (`crates/daemon/src/history_summarizer_typed_answers_tests.rs#the_fingerprint_of_a_chunk_counts_a_typed_answer`).

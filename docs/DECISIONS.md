@@ -724,7 +724,7 @@ repository.
   an option of its question counts as chosen for the summarizer too, since the record does not say which the user
   typed. A harness's own summary row names no answer, and neither does a part that bears a plugin's sign (a `synthetic`
   or an `ignored` that is not `false`, or a marker with a kind): the fold, the daemon's capture and the plugin's reader
-  pass over it alike, so nothing that a plugin made is offered or shown as hers. A record names each of its typed
+  pass over such a part alike, so nothing that a plugin made is offered or shown as hers. A record names each of its typed
   answers: a bound of 64 answers stood here while the reader built an id for each, and went with a reader that walks
   the record's sentence and allocates nothing for an answer, so that a decode stays inside the charge of the record's
   bytes (`crates/daemon/tests/derivation_charge.rs`: 50,000 answers of one byte peak at 1,202,221 bytes of 3,616,041,
@@ -732,12 +732,15 @@ repository.
   shows its output whole goes by the output's own size, as for any tool; where the marks would take a whole output past
   its 2,000 bytes, the answers' places stand empty, and an output that is shown by its outer lines keeps its lines, so
   those are the tool's own. At the prompt's last cut each answer stands on a line of its own where the budget has room
-  for it, and a note that counts them stands for a run of answers that it has no room for; the lines fit the budget.
+  for it, and a note that counts them stands for a run of answers that it has no room for; the lines fit the budget,
+  and the last answer needs room for itself alone.
   The stored identity of the result holds a digest of the answers' places (`BlockIdentity::typed`), and of their words
   too where the result is withheld for another reason than the list, so that a fold which was shown one answer
   publishes nothing once the record names another; of a listed tool's answer it holds nothing, as the README promises
-  of such a result. Such a change is an edit of the message for a fold that no request has held, unless the stored
-  identity names nothing typed, as a row of an earlier build does. The chunk's fingerprint counts a result with a typed
+  of such a result. A result of `question` holds the member with nothing in it where nobody typed, so a change in
+  either direction is an edit of the message for a fold that no request has held. Two things are none: a row of an
+  earlier build, which holds no member, and a tool that comes to be listed, since listing removes nothing that was
+  stored before. The chunk's fingerprint counts a result with a typed
   answer, so a firing of an earlier build is not taken up again over one.
 - Evidence: the shared cases in `packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json`, which
   both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by

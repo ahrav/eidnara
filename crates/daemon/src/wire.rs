@@ -200,17 +200,23 @@ impl FlatBlock {
         }
     }
 
-    /// What the block's identity holds of the answers that a person typed into it ([`WireBlock::typed_answers`]): a digest of their places, and of their words too where the block is withheld though no list names its tool, since its own digest is then the fixed word. Nothing where nobody typed, and for a tool that the user lists, of whose answer nothing is kept.
+    /// What the block's identity holds of the answers that a person typed into it ([`WireBlock::typed_answers`]): a digest of their places, and of their words too where the block is withheld though no list names its tool, since its own digest is then the fixed word. A result of the tool that a person types into holds the member with nothing in it where nobody typed, so that the step from no answer to one is a change of this build's row, and a row without the member is an earlier build's. Nothing for any other block, and for a tool that the user lists, of whose answer nothing is kept.
     pub(crate) fn typed_digest(&self) -> Option<String> {
-        let places = (self.wire.typed_answers.as_deref()).filter(|_| !self.listed)?;
-        let BlockKind::ToolResult { output, .. } = self.wire.kind() else {
+        let BlockKind::ToolResult {
+            output, tool_name, ..
+        } = self.wire.kind()
+        else {
             return None;
+        };
+        let Some(places) = self.wire.typed_answers.as_deref() else {
+            let is_asked = tool_name == crate::tool_vocabulary::QUESTION_TOOL;
+            return (is_asked && !self.listed).then(String::new);
         };
         let output = crate::transform::tool_output_text(output).filter(|_| self.transient);
         let words: Vec<_> = (places.iter())
             .map(|place| output?.get(place.clone()))
             .collect();
-        Some(fingerprint(&format!("{places:?}{words:?}")))
+        (!self.listed).then(|| fingerprint(&format!("{places:?}{words:?}")))
     }
 
     /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line or a text beside a given file, whose tag row keeps [`Self::line_without_output`].

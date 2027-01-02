@@ -7418,6 +7418,7 @@ fn trailing_blank_identity_replays_stored(
     core: &CoreState,
     mid: &str,
     stored: &[BlockIdentity],
+    own: &[BlockIdentity],
 ) -> bool {
     let Some(profile) = SerializerProfile::parse(&req.serializer_profile) else {
         return false;
@@ -7440,7 +7441,14 @@ fn trailing_blank_identity_replays_stored(
     project_messages(std::slice::from_ref(&normalized))
         .ok()
         .and_then(|projection| projection.identity_by_mid.get(mid).cloned())
-        .is_some_and(|own| show_no_change(stored.iter(), own.iter()))
+        .is_some_and(|mut reprojected| {
+            // A message that is projected alone knows nothing of what is withheld, which the member for what was typed
+            // goes by: this pass's own stands in its place.
+            for (reprojected, own) in reprojected.iter_mut().zip(own) {
+                reprojected.typed.clone_from(&own.typed);
+            }
+            show_no_change(stored.iter(), reprojected.iter())
+        })
 }
 
 struct WindowIdentities {
@@ -7604,6 +7612,10 @@ fn enforce_block_identity(
         for (index, block) in own.iter_mut().enumerate() {
             if let Some(withheld) = withheld.get(&(mid.as_str(), index)) {
                 block.byte_fingerprint = wire::fingerprint_digest(&withheld.content_hash);
+                // Of a listed tool's result nothing that was typed is kept, so the list shows no change of it: what was stored before stays.
+                if withheld.listed {
+                    block.typed = stored.get(index).and_then(|stored| stored.typed.clone());
+                }
             }
         }
         let own = &own;
@@ -7612,7 +7624,7 @@ fn enforce_block_identity(
             (stored, own) => stored.is_some() || own.is_some(),
         };
         let is_changed = !show_no_change(stored.iter(), own.iter());
-        if is_changed && trailing_blank_identity_replays_stored(req, core, mid, stored) {
+        if is_changed && trailing_blank_identity_replays_stored(req, core, mid, stored, own) {
             if !is_provisional
                 && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
                     == Some(mid.as_str())
@@ -25640,10 +25652,11 @@ pub(crate) mod tests {
     }
 
     /// What was typed into a result counts as the message's text does, for a fold that no request has held yet. Where the
-    /// record comes to name as chosen what stood as typed, at the same bytes of output, or another place as typed, the
-    /// fold goes and its messages stay in the request: its summary gives her words that are none of hers. A daemon that
-    /// compares the digests of the bytes alone keeps the fold. Where nobody had typed and somebody has by the next
-    /// pass, the fold stays, since a row of an earlier build reads so too.
+    /// record comes to name as chosen what stood as typed, at the same bytes of output, or another place as typed, or as
+    /// typed what stood as chosen, the fold goes and its messages stay in the request: its summary gives the words to
+    /// the other side. A daemon that compares the digests of the bytes alone keeps the fold. Two things are no such
+    /// change, and the fold stays: a row that an earlier build stored, which holds no member for what was typed, and a
+    /// tool that comes to be listed, since listing removes nothing that was stored before.
     #[test]
     fn what_was_typed_and_is_chosen_now_takes_a_fold_that_no_request_has_held() {
         let live = |typed: Option<std::ops::Range<usize>>| -> Vec<IngressMessage> {
@@ -25657,31 +25670,53 @@ pub(crate) mod tests {
             }
             messages
         };
-        for (before, after, kept) in [
-            (Some(0..13), None, 0),
-            (Some(0..13), Some(0..13), 1),
-            (Some(0..13), Some(0..5), 0),
-            (None, Some(0..13), 1),
+        let listed = json!({ "retention": { "transient_tools": ["question"] } });
+        let listed = TransientTools::read(Some(&listed)).unwrap();
+        let typed = Some(0..13);
+        for (name, before, after, kept) in [
+            ("typed, then chosen", typed.clone(), None, 0),
+            ("typed as it was", typed.clone(), typed.clone(), 1),
+            ("another place", typed.clone(), Some(0..5), 0),
+            ("chosen, then typed", None, typed.clone(), 0),
+            ("an earlier build's row", None, typed.clone(), 1),
+            ("listed since", typed.clone(), typed.clone(), 1),
         ] {
-            let label = format!("{before:?} {after:?}");
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
-            let pass = |typed| run(&s, &req("ses", "cfg0", live(typed)), &spine());
-            assert_eq!(pass(before).boundary_id, "", "{label}");
+            let pass = |typed, tools: &TransientTools| {
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.transient_tools = tools;
+                transform(&s, &req("ses", "cfg0", live(typed)), &ctx).unwrap()
+            };
+            assert_eq!(
+                pass(before, TransientTools::none()).boundary_id,
+                "",
+                "{name}"
+            );
+            if name == "an earlier build's row" {
+                let mut row = s.all_block_identities_for_test("ses")["answer"].clone();
+                assert_eq!(row[0].typed.take().as_deref(), Some(""), "{name}");
+                s.upsert_block_identities_for_test("ses", [("answer".to_owned(), row)]);
+            }
             s.append_history_segments("ses", &[comp(1, 1, 3, "answer", "S1")])
                 .unwrap();
             s.arm_soft_refresh("ses").unwrap();
-            let served = pass(after);
+            let tools = if name == "listed since" {
+                &listed
+            } else {
+                TransientTools::none()
+            };
+            let served = pass(after, tools);
             assert_eq!(
                 s.load_history_segments("ses").unwrap().len(),
                 kept,
-                "{label}"
+                "{name}"
             );
             let covered = [0, 3][kept];
             assert_eq!(
                 tail_ids(&served),
                 ["a", "ask", "answer", "d", "e"][covered..],
-                "{label}"
+                "{name}"
             );
         }
     }
@@ -26148,11 +26183,20 @@ pub(crate) mod tests {
                 json!({ "role": "assistant", "content": content, "meta": { "harness_id": mid } });
             serde_json::from_value(json!({ "mid": mid, "ordinal": number + 1, "ck": ck })).unwrap()
         };
-        let pass = |answers: Vec<IngressMessage>, tools: &TransientTools| {
+        let pass_in = |session: &str, answers: Vec<IngressMessage>, tools: &TransientTools| {
             let mut messages = vec![item("u0", 1, "start")];
             messages.extend(answers);
-            let mut request = profile_req(SerializerProfile::OpencodeAiSdk, "ses", "cfg", messages);
+            let mut request =
+                profile_req(SerializerProfile::OpencodeAiSdk, session, "cfg", messages);
             request.provider_id = Some("anthropic".to_string());
+            // In the session `held`, what an earlier pass withheld stays so by its stored word, as the handler has it.
+            if session == "held" {
+                let known = s.all_block_identities_for_test(session);
+                let meta = s.load(session).unwrap().meta;
+                let last = crate::transient::LastWindow::of(&meta);
+                request.transient_answers =
+                    TransientAnswers::of(&request.messages, &[], tools, &known, last);
+            }
             let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
             ctx.transient_tools = tools;
             let served = transform(&s, &request, &ctx).unwrap();
@@ -26161,6 +26205,7 @@ pub(crate) mod tests {
             let first = served.messages().iter().find(is_first);
             first.map(|served| served.canonical_bytes().to_vec())
         };
+        let pass = |answers, tools: &TransientTools| pass_in("ses", answers, tools);
         let (every, none) = (TransientTools::every(), TransientTools::none());
         pass(vec![], &every);
         let served = pass(vec![answer(1, false)], &every);
@@ -26187,15 +26232,6 @@ pub(crate) mod tests {
                 "{step}"
             );
         }
-        // What a later pass finds typed into the result stands in the identity beside a late blank too, under a list
-        // that stays as it is: a run that was shown nothing typed there finds another identity at its commit.
-        assert_eq!(pass(vec![answer(1, false), answer(2, false)], none), served);
-        let mut typed = answer(1, true);
-        let place = 0..5;
-        typed.ck.content_mut()[2].typed_answers = Some(Box::new(vec![place]));
-        assert_eq!(pass(vec![typed, answer(2, false)], none), served);
-        let identity = &s.all_block_identities_for_test("ses")["a1"];
-        assert_eq!((identity.len(), identity[2].typed.is_some()), (3, true));
         // A list that names the tool again behind one that could not be read takes the mark away beside a late blank too.
         let named = &s.all_block_identities_for_test("ses")["a1"];
         let mut unread = named.clone();
@@ -26212,6 +26248,36 @@ pub(crate) mod tests {
                 .map(|(one, other)| block_identity_hash_prefix(one, other))
         });
         assert_eq!(prefixes[0], prefixes[1]);
+        // What a later pass finds typed into the result stands in the identity beside a late blank too, under a list
+        // that stays as it is: a run that was shown nothing typed there finds another identity at its commit.
+        assert_eq!(pass(vec![answer(1, false), answer(2, false)], none), served);
+        let typed = |is_late_blank: bool| {
+            let mut typed = answer(1, is_late_blank);
+            let place = 0..5;
+            typed.ck.content_mut()[2].typed_answers = Some(Box::new(vec![place]));
+            typed
+        };
+        assert_eq!(pass(vec![typed(true), answer(2, false)], none), served);
+        let identity = &s.all_block_identities_for_test("ses")["a1"];
+        assert_eq!((identity.len(), identity[2].typed.is_some()), (3, true));
+        // A result that stays withheld once its tool is off a list that named it holds the answer's words in its
+        // member, which a message that is projected alone knows nothing of. A late blank beside it is no edit all the
+        // same: the strip stays, and the row with it. A check that takes the member of the message projected alone
+        // lets both go.
+        let vault = json!({ "retention": { "transient_tools": ["vault"] } });
+        let vault = TransientTools::read(Some(&vault)).unwrap();
+        pass_in("held", vec![], &vault);
+        let served = pass_in("held", vec![typed(false)], &vault);
+        let beside = |is_late_blank| vec![typed(is_late_blank), answer(2, false)];
+        assert_eq!(pass_in("held", beside(true), &vault), served);
+        assert_eq!(pass_in("held", beside(false), none), served);
+        let held = s.all_block_identities_for_test("held")["a1"].clone();
+        assert_eq!(held[2].byte_fingerprint, TRANSIENT_DIGEST);
+        assert_eq!((held.len(), held[2].typed.is_some()), (3, true));
+        assert_eq!(pass_in("held", beside(true), none), served);
+        let strip = frozen_trailing_blank_decision(&s.load("held").unwrap().core, "a1");
+        assert_eq!(strip, Some(FrozenTrailingBlankDecision::Strip));
+        assert_eq!(s.all_block_identities_for_test("held")["a1"], held);
     }
 
     /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of

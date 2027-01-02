@@ -701,7 +701,12 @@ fn build_chunk<'a>(
         .map(|block| ChunkSnapshotOwnedItem {
             id: block.id.clone(),
             // A result with what a person typed into it is shown on two lines, which no earlier build did: the word ends a firing of such a build at its fingerprint, where it would be taken up again over another table of markers.
-            kind: block.kind_tag.clone() + block.typed_digest().map_or("", |_| " typed"),
+            kind: block.kind_tag.clone()
+                + if block.wire.typed_answers.is_some() && !block.listed {
+                    " typed"
+                } else {
+                    ""
+                },
             byte_len: block.kept(&block.bytes).len(),
         })
         .collect();
@@ -1683,7 +1688,7 @@ fn typed_answers<'a>(block: &&'a FlatBlock, ahead: usize) -> Option<(Vec<&'a str
     let whole = crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES;
     let marks: usize = (1..=answers.len()).map(|number| mark(number).len()).sum();
     let typed: usize = answers.iter().map(|(_, answer)| answer.len()).sum();
-    let is_bare = text.len() <= whole && text.len() - typed + marks > whole;
+    let is_bare = text.len() <= whole && text.len().saturating_sub(typed) + marks > whole;
     let (mut shown, mut from) = (String::with_capacity(text.len()), 0);
     for (number, (place, answer)) in (1..).zip(&answers) {
         let lines = answer.matches('\n').count() * usize::from(text.len() > whole);
@@ -1871,19 +1876,26 @@ pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: us
         };
         let typed: Vec<_> = built.typed_lines.iter().filter_map(place).collect();
         if typed.iter().any(|line| line.end > kept(&truncated)) {
-            // Each answer stands behind the cut on a line of its own where the budget has room for it, with its marker. A note stands for a run of answers that it has no room for and counts them, so that a mark's number still finds its answer. An answer is kept only where a note behind it still has room, so the lines fit the budget; a line that has no room for its note is left out, and one note more says so.
+            // Each answer stands behind the cut on a line of its own where the budget has room for it, with its marker. A note stands for a run of answers that it has no room for and counts them, so that a mark's number still finds its answer. An answer is kept where a note for what stands behind it still has room, if anything stands behind it, so the lines fit the budget and the last answer needs room for itself alone; a line that has no room for its note is left out, and one note more says so.
             let note = estimate_tokens(&left_out(100)) + 8;
-            let closing = estimate_tokens(marker) + estimate_tokens(LEFT_OUT_LINES);
-            let mut room = token_budget.saturating_sub(closing);
+            let pieces = |line: &str| line.matches(" / \u{ab}").count() + 1;
+            let mut later: usize =
+                (typed.iter().map(|line| pieces(&built.text[line.clone()]))).sum();
+            let closing = estimate_tokens(LEFT_OUT_LINES) * usize::from(typed.len() > 1);
+            let mut room = token_budget.saturating_sub(estimate_tokens(marker) + closing);
             let mut fit = |line: &std::ops::Range<usize>| -> Option<String> {
                 let line = &built.text[line.clone()];
                 let (lead, answers) =
                     line.split_at(line.find("U: ").map_or(line.len(), |at| at + 3));
-                (note <= room).then_some(())?;
+                later -= pieces(line);
                 let (mut shown, mut run) = (String::new(), 0);
                 for (at, answer) in answers.split(" / \u{ab}").enumerate() {
                     let cost = estimate_tokens(lead) + estimate_tokens(answer) + 2;
-                    let is_kept = cost + note <= room;
+                    let follows = later + pieces(line) - at > 1;
+                    let is_kept = cost + note * usize::from(follows) <= room;
+                    if !is_kept && run == 0 && room < note {
+                        return None;
+                    }
                     if is_kept && run > 0 {
                         shown = shown + lead + &left_out(std::mem::take(&mut run));
                     }
