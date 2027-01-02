@@ -245,10 +245,13 @@ clearing `O_NONBLOCK` cannot make the local end block.
 Waiters arm by generation, recheck, drain the coalesced token, recheck, then
 block. Each recheck covers the event, the generation, and the waiter's own
 `parked` value: a signal that bumped the generation before the waiter read it
-can clear `parked` afterwards, and no later signal would then ring for it.
-Signalers bump the generation, clear `parked`, and send one token only
+can clear `parked` afterwards, and no later signal would then ring for it. Such
+a waiter arms anew. A ring on which it has to do so more often than the pool has
+descriptors and blocks is quarantined. A wait that expires looks for its event
+once more. Signalers bump the generation, clear `parked`, and send one token only
 when a waiter was parked. A zero-length read means the peer closed its end and
-quarantines the local handle; `EPIPE` on send likewise. Doorbell EOF proves the
+quarantines the local handle; `EPIPE` on send likewise, except on a lease's
+return, which reports it as section 7 says. Doorbell EOF proves the
 peer closed its doorbell holders, not that it unmapped the pool.
 
 ## 9. Quarantine, retirement, and accounting

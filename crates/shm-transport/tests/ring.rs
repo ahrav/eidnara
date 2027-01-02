@@ -473,7 +473,8 @@ fn ring_child_exchange() {
 }
 
 const STREAM_FRAMES: u64 = 20_000;
-/// Longest wait for one frame of the stream, far above what a busy machine adds to it.
+/// Longest wait for one frame of the stream: a limit of this test and not of the ring, far
+/// above what a busy machine adds to a step.
 const STREAM_WAIT: Duration = Duration::from_secs(60);
 
 /// Body of stream frame `sequence`: the sequence in every eight bytes, so one word left from
@@ -502,19 +503,20 @@ fn two_process_stream_delivers_every_frame_whole_and_in_order() {
     let mut command = child_command("ring_child_stream");
     command.stdin(Stdio::piped());
     let fds = export_attachment(&mut command, "TO_CHILD", to_child.attachment().unwrap());
-    let mut child = ChildGuard(Some(command.spawn().unwrap()));
-    let hold = child.0.as_mut().unwrap().stdin.take().unwrap();
+    let child = ChildGuard(Some(command.spawn().unwrap()));
     drop(fds);
     for sequence in 0..STREAM_FRAMES {
         let body = stream_body(sequence);
         let header = body_header(body.len()).unwrap();
+        let limit = Instant::now() + STREAM_WAIT;
         let mut reservation = to_child
-            .reserve_until(body.len(), header, Instant::now() + STREAM_WAIT)
+            .reserve_until(body.len(), header, limit)
             .unwrap_or_else(|error| panic!("frame {sequence}: {error}"));
+        assert!(Instant::now() < limit, "no return woke frame {sequence}");
         reservation.write(&body).unwrap();
         reservation.commit(body.len()).unwrap();
     }
-    drop(hold);
+    // This closes the pipe that the child waits on, behind the last signal.
     let output = child.into_inner().wait_with_output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
@@ -539,7 +541,9 @@ fn ring_child_stream() {
     let (returns, returned) = std::sync::mpsc::channel::<PayloadLease>();
     let worker = std::thread::spawn(move || returned.iter().for_each(drop));
     for sequence in 0..STREAM_FRAMES {
-        let lease = receive(&from_parent, Instant::now() + STREAM_WAIT);
+        let limit = Instant::now() + STREAM_WAIT;
+        let lease = receive(&from_parent, limit);
+        assert!(Instant::now() < limit, "frame {sequence} woke nobody");
         assert!(
             lease.to_vec().unwrap() == stream_body(sequence),
             "frame {sequence} holds other bytes"
