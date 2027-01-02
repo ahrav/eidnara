@@ -6980,7 +6980,7 @@ fn apply_once(
         req,
         &built_output.messages,
         is_provider_prefix_mutation_pass,
-        makes_own_cuts,
+        (makes_own_cuts, ctx.agent_drops_alone),
     );
     if !new_merged_reasoning_units.is_empty() {
         core.frozen_units.extend(new_merged_reasoning_units);
@@ -13994,7 +13994,7 @@ fn new_merged_reasoning_strip_units(
     req: &TransformIngress<'_>,
     rendered_messages: &[ServedMessage],
     can_mutate_provider_prefix: bool,
-    makes_own_cuts: bool,
+    (makes_own_cuts, agent_drops_alone): (bool, bool),
 ) -> Vec<FrozenUnit> {
     if !can_mutate_provider_prefix {
         return Vec::new();
@@ -14006,6 +14006,8 @@ fn new_merged_reasoning_strip_units(
     let live: Vec<_> = req.projection.live_messages().collect();
     // A pass without cuts of its own strips only what a drop of the agent's made adjacent: the output between the two
     // steps is gone, and the provider would refuse the turn that they make together. A step of text alone keeps them joined.
+    // With the user's `false` a message that stands behind another with no output between them is repaired however
+    // they came to stand so, as without the key; a step that still holds its output keeps its reasoning.
     let came_behind_output: HashSet<&str> = live
         .windows(2)
         .filter(|pair| !makes_own_cuts && pair[0].ck.content().iter().any(is_output))
@@ -14024,7 +14026,8 @@ fn new_merged_reasoning_strip_units(
         let first_assistant_in_run = rendered.role == "assistant" && !prev_assistant;
         if let Some(mid) = rendered.meta.harness_id.as_deref() {
             let key = format!("strip:merged_reasoning:{mid}");
-            is_joined = !first_assistant_in_run && (is_joined || came_behind_output.contains(mid));
+            let needs_a_drop = agent_drops_alone && !came_behind_output.contains(mid);
+            is_joined = !first_assistant_in_run && (is_joined || !needs_a_drop);
             if (makes_own_cuts || is_joined) && !existing_keys.contains(key.as_str()) {
                 let mut candidate = rendered.clone().into_message();
                 let mutation_exempt = mutation_exempt_mid == Some(mid);

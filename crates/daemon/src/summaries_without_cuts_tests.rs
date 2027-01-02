@@ -255,18 +255,32 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
 /// and the next request holds the run's summary for what it covers. Rejects a build that makes no summary with `false`.
 #[tokio::test(flavor = "current_thread")]
 async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
-    for edits in [None, Some(false)] {
-        let mut config = default_test_config();
-        config.compaction_edits = edits;
-        let (handler, _store, _dir, project) = handler_with_store(Arc::default(), config.clone());
-        super::fold_authority_handler_tests::bind_with(&handler, &project, 7, config);
-        let request = || request_with_usage(big_messages(), 70_000, 100_000);
-        let first = call_transform_request(&handler, request()).await;
-        let fired = first["history_summarizer"]["fired"] == true;
-        join_transform_firing(&handler).await;
-        let next = call_transform_request(&handler, request()).await["messages"].to_string();
-        let texts = ["autonomous summary", "message 1 word", "message 80 word"];
-        let held = texts.map(|text| next.contains(text));
-        assert_eq!((fired, held), (true, [true, false, true]), "{edits:?}");
+    for (profile, harness) in [("pi", PI_HARNESS), ("opencode-aisdk", OPENCODE_HARNESS)] {
+        for edits in [None, Some(false)] {
+            let mut config = default_test_config();
+            config.compaction_edits = edits;
+            let (handler, _store, _dir, project) =
+                handler_with_store(Arc::default(), config.clone());
+            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
+            bound.config = config;
+            handler.bind_route(test_route(7), bound);
+            let request = || {
+                let mut request = request_with_usage(big_messages(), 70_000, 100_000);
+                request["serializer_profile"] = json!(profile);
+                request
+            };
+            let first = call_transform_request(&handler, request()).await;
+            let fired = first["history_summarizer"]["fired"] == true;
+            join_transform_firing(&handler).await;
+            let next = call_transform_request(&handler, request()).await;
+            let next = next["native_messages"].to_string();
+            let texts = ["autonomous summary", "message 1 word", "message 80 word"];
+            let held = texts.map(|text| next.contains(text));
+            assert_eq!(
+                (fired, held),
+                (true, [true, false, true]),
+                "{profile} {edits:?}"
+            );
+        }
     }
 }

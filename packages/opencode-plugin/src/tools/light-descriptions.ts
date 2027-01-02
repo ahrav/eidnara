@@ -7,12 +7,11 @@ const UNTIL_A_PAUSE =
 
 /**
  * Either description of `eidnara_reduce` for a session without summaries, where a full window alone releases nothing
- * unless a summary that Eidnara made of the session still stands, and where a released output leaves with its call.
+ * unless a summary that Eidnara made of the session still stands.
  */
 export const untilAPause = (description: string): string =>
     description
         .replace(/It stays fully visible to you until context space .*? if not\./, UNTIL_A_PAUSE)
-        .replace(/ becomes a .*?placeholder/, " leaves with its call, and nothing takes its place")
         .replace(", so content stays visible until space is needed.", `. ${UNTIL_A_PAUSE}`);
 
 export const EIDNARA_NOTE_LIGHT_DESCRIPTION = `For eidnara_note users, write saves, read lists, update changes, and dismiss retires future session notes. In \`<new-notes>\` the characters \`&\`, \`<\` and \`>\` are shown as \`&amp;\`, \`&lt;\` and \`&gt;\`; write them plainly in an \`update\`. No evaluator ships with this plugin: Rust refuses writes and updates that set or change surface_condition unless an external host registered a live evaluator. A scheduled-wake integration may accept a conditioned write as a plain note with scheduling guidance; conditioned updates remain refused.`;

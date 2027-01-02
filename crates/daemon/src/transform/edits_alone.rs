@@ -280,13 +280,17 @@ fn a_drop_between_two_steps_takes_the_later_ones_reasoning_and_no_other_steps_lo
     assert_eq!(content_of(&passes[2], "marked"), left(marked));
     let behind = [vec![text("behind"), text("")], read("behind", false)].concat();
     assert_eq!(content_of(&passes[2], "behind"), left(behind));
-    // With the user's `false` and under the eviction's band the same drop joins the two steps, and takes the same.
+    // With the user's `false` and under the eviction's band the same drop joins the two steps and takes the same. The
+    // repair of messages that stand beside each other as they came stays too, as without the key.
     let dir = tempfile::tempdir().unwrap();
     let limit_alone = self::store(dir.path());
     (limit_alone.append_pending_agent_drops("ses", &drops, 1)).unwrap();
     let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = true;
     let joined = served_at(&limit_alone, &messages, &[(7, 70_000)], set);
-    assert_eq!(joined[0].messages, passes[2].messages);
+    let repaired = named(&["marked", "behind", "its neighbor", "behind it"]);
+    assert_eq!(changed(&joined[0], &messages), repaired);
+    let behind = |pass| content_of(pass, "behind");
+    assert_eq!(behind(&joined[0]), behind(&passes[2]));
 }
 
 /// A call and its output in the message of one step, as OpenCode keeps them.
@@ -359,9 +363,10 @@ fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
 
 /// The user's `compaction.edits` at `false` in a session that Eidnara summarizes. Under pressure, where a pass without
 /// the key cuts every message of the window but its short end, each is served as it came until the agent marks it or a
-/// summary covers it. From 85 percent of the window on the pass still evicts tool output, and cuts nothing else. Rejects
+/// summary covers it, but for the reasoning of a message that stands behind another assistant message with no output
+/// between them: that repair is no cut. From 85 percent of the window on the pass still evicts tool output. Rejects
 /// a build that makes a cut by any rule of its own there, one that evicts from 95 percent alone or not at all, one that
-/// holds the agent's drops back, and one that takes the reasoning of a step which no drop has joined to another.
+/// holds the agent's drops back, and one that leaves the two neighbours both their reasoning.
 #[test]
 fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_other_cut() {
     let threshold = std::cell::Cell::new(65);
@@ -385,12 +390,13 @@ fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_oth
     assert_eq!(cut(&earlier, &under_pressure[..2], false), own_cuts[..2]);
     assert_eq!(cut(&earlier, &under_pressure[2..], true), own_cuts[1..2]);
     let kept = store(kept.path());
-    assert_eq!(cut(&kept, &under_pressure, true), vec![named(&[]); 3]);
+    let repaired = named(&["merged"]);
+    assert_eq!(cut(&kept, &under_pressure, true), vec![repaired.clone(); 3]);
 
     // What the agent marked still leaves, as in any session that Eidnara serves.
     let marked = ["built#0", "log#0"].map(str::to_string);
     kept.append_pending_agent_drops("ses", &marked, 1).unwrap();
-    let dropped = named(&["built", "log"]);
+    let dropped = &named(&["built", "log"]) | &repaired;
     assert_eq!(cut(&kept, &[(21, 70_000)], true), vec![dropped.clone()]);
 
     // A summary takes the six messages that it covers, and the rest is as it was.
@@ -401,12 +407,16 @@ fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_oth
 
     // The eviction goes by tier and age, as without the key: the look at the notes, then the log of the build, which is
     // enough. No text, image or reasoning goes with them. Over a threshold of 90 it begins at 92 percent.
-    let evicted = named(&["listed", "notes", "built", "log"]);
+    let evicted = &named(&["listed", "notes", "built", "log"]) | &repaired;
     for (over, nearly_full) in [(65, 86_000), (65, 96_000), (90, 92_000)] {
         threshold.set(over);
         let under = (over + 1) * 1_000;
         let dir = tempfile::tempdir().unwrap();
         let cuts = cut(&store(dir.path()), &[(0, under), (7, nearly_full)], true);
-        assert_eq!(cuts, vec![named(&[]), evicted.clone()], "{nearly_full}");
+        assert_eq!(
+            cuts,
+            vec![repaired.clone(), evicted.clone()],
+            "{nearly_full}"
+        );
     }
 }

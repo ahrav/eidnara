@@ -403,10 +403,7 @@ describe("createToolRegistry — compaction-off mode (#266 S4)", () => {
             );
             expect(folding.startsWith(before.replace(/\. $/, ""))).toBe(true);
             expect(behind.length).toBeGreaterThan(100);
-            // A released output leaves with its call there, where a folding session puts a placeholder.
-            const [kept, rest] = behind.split(" leaves with its call, and nothing takes its place");
-            const placeholder = preset === "full" ? "a short placeholder" : "a placeholder";
-            expect(folding.endsWith(`${kept} becomes ${placeholder}${rest}`)).toBe(true);
+            expect(folding.endsWith(behind)).toBe(true);
         }
     });
 

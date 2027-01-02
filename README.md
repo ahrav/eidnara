@@ -241,8 +241,10 @@ sessions, and a long session keeps working inside its context window where the h
   Eidnara changes. With `compaction.edits` set to `true` in your own file, the agent keeps `eidnara_reduce` where
   Eidnara makes no summary, and the harness's own compaction stays the one that summarizes. A marked output leaves the
   request, with its call, at the first request behind a pause longer than `cache_ttl` (five minutes as shipped), once
-  it is no longer among the twenty newest tagged pieces. A window that fills brings no cut there: the harness's own
-  compaction makes the room. The output of a step that was reasoning and tool calls alone stays.
+  it is no longer among the newest tagged pieces that `protected_tags` keeps (20 as shipped). A window that fills
+  brings no cut there, since the harness's own compaction makes the room, unless a summary that Eidnara made of the
+  session still stands: then a full window releases it too. The output of a step that was reasoning and tool calls
+  alone stays.
   Set to `false`, the key is about a session that Eidnara does summarize: it turns Eidnara's own cuts off there, as
   the end of this paragraph says.
   In OpenCode, setup turned that compaction off while Eidnara folded: run
@@ -259,18 +261,22 @@ sessions, and a long session keeps working inside its context window where the h
   `"eidnara_reduce": "deny"` behind its `"*"` in its place. Where an agent of yours allows or asks for the tool again
   in its own entry, the tags stay in every session of your own.
   In both harnesses Eidnara still makes its own cuts then: an old tool output reads `[dropped]`, and the input of an
-  old call can be shortened. `compaction.edits` written `false` stops these cuts too.
+  old call can be shortened. `compaction.edits` written `false` stops these cuts too, but for the eviction near the
+  model's limit that the next lines tell of.
   To have the summaries without Eidnara's own cuts, set `compaction.edits` to `false` in your own file; it holds from
   the next start of the harness on. In a session that Eidnara summarizes, old tool output, a large image, old
   reasoning, a `<system-reminder>` of an older message and a spent call of `eidnara_reduce` then stay in the request
-  until a summary covers them, and `terse_text_compression` shortens nothing, except where a request nears the model's
-  limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old
-  tool output out, since the request would be refused otherwise. What the agent marks with `eidnara_reduce` still
-  leaves; take the tool out as above to have the summaries alone. Where a drop takes the output from between two steps,
-  the later step loses its reasoning. A cut that was made before stays as it is. With `false` a request is rewritten
-  less often, and one thing waits for a rewrite: behind a start of Eidnara's daemon, the pieces of earlier summaries
-  that it can put beside the first message you type come with the next summary, not with that message. Not written,
-  the key leaves Eidnara's own cuts on, and so does `true`.
+  until a summary covers them, and `terse_text_compression` shortens nothing, except where the session nears the
+  model's limit: once an answer reports 85 percent of the window or more (or two points over a higher threshold of
+  yours), Eidnara still takes old tool output out and can shorten the input of an old call, so that the session does
+  not run into the limit. What the agent marks with `eidnara_reduce` still leaves; take the tool out as above to have
+  the summaries alone. In OpenCode with a model of provider `anthropic`, a step that comes to stand directly behind
+  another, as where a drop takes the output from between them, loses its reasoning unless it is the session's newest
+  answer: the provider can refuse two runs of reasoning in one turn. A cut that was made before stays as it is. With
+  `false` a request is rewritten less often, and one thing waits for a rewrite: behind a start of Eidnara's daemon,
+  the pieces of earlier summaries that it can put beside the first message you type come with the next rewrite of the
+  request's front, which a summary, a pause longer than `cache_ttl` or a change of the render configuration brings.
+  Not written, the key leaves Eidnara's own cuts on, and so does `true`.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, counted
   behind the room that is kept for the model's answer. With a window of 200,000 and 50,000 kept for the answer that is
   some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary can start well before a session has
@@ -2488,8 +2494,8 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` at `true`, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself. To keep the summaries and take the agent's drops out, use the harness's own switch, two rows below |
-| `compaction.edits` | unset | three states, read from your own file alone, and a project's file cannot set it. `true` offers `eidnara_reduce` in a session that Eidnara does not summarize. `false` turns Eidnara's own cuts off in a session that it summarizes, from the next start of the harness on: old tool output, images and reasoning then stay in a request until a summary covers them or the agent marks the output with `eidnara_reduce`, except where a request nears the model's limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old tool output out, since the request would be refused otherwise; where a drop takes the output from between two steps, the later step loses its reasoning. Not written, Eidnara makes its own cuts where it summarizes. A `false` that you wrote while it was the default changed nothing then and holds these cuts back now; take the key out to keep them |
-| `pi --exclude-tools eidnara_reduce`; in OpenCode's configuration `"tools": { "eidnara_reduce": false }` | not set | the harness's own switch, no key of Eidnara's: the summaries without the agent's drops. Eidnara then summarizes as before and writes none of its tags into a request. It still makes its own cuts of old tool output, which `compaction.edits` at `false` turns off |
+| `compaction.edits` | unset | three states, read from your own file alone, and a project's file cannot set it. `true` offers `eidnara_reduce` in a session that Eidnara does not summarize. `false` turns Eidnara's own cuts off in a session that it summarizes, from the next start of the harness on: old tool output, images and reasoning then stay in a request until a summary covers them or the agent marks the output with `eidnara_reduce`, except where the session nears the model's limit: once an answer reports 85 percent of the window or more (or two points over a higher threshold of yours) Eidnara still takes old tool output out, so that the session does not run into the limit; in OpenCode with a model of provider `anthropic`, a step that comes to stand directly behind another loses its reasoning. Not written, Eidnara makes its own cuts where it summarizes. A `false` that you wrote while it was the default changed nothing then and holds these cuts back now; take the key out to keep them |
+| `pi --exclude-tools eidnara_reduce`; in OpenCode's configuration `"tools": { "eidnara_reduce": false }` | not set | the harness's own switch, no key of Eidnara's: the summaries without the agent's drops. Eidnara then summarizes as before and writes none of its tags into a request. It still makes its own cuts of old tool output, which `compaction.edits` at `false` turns off but for the eviction near the model's limit |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
