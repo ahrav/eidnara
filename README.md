@@ -2868,9 +2868,10 @@ shows the summary calls counted for this session and, for the project, the sorti
 that harnesses reported after reading messages for memory. There is no row for a kind with no counted call.
 
 The counts of a session's summaries stand in the daemon's store until the session is deleted there; the other counts
-stay in the running daemon. A stored count holds calls and tokens, the time at which it began, a random number for the
-daemon that made it, the session's id, a digest of the project's path, the harness, and the names of the models but for
-one that looks like a secret or is over 512 bytes; it holds no text of a message. The status does not count direct
+stay in the running daemon. A stored count holds calls and tokens, the time at which it began or, where the clock was set
+back, one just behind the latest count's, a random number for the daemon that made it, the session's id, a digest of the
+project's path, the harness, and the names of its first 64 models but for one that looks like a secret or is over 512
+bytes; it holds no text of a message. The status does not count direct
 reviews under an owner's recorded approval or the other calls that your harness makes itself, such as `/eidnara-aug`. In
 Pi the status is a dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 

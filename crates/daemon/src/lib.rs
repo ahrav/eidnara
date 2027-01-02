@@ -16623,7 +16623,7 @@ impl CompositeComponent for Handler {
         }
         // A task admitted before the cancel can still start a store job, so the task join comes first.
         self.tasks.wait().await;
-        // No later summary or status of this daemon offers the store a count that it refused.
+        // Nothing later in this daemon offers the store a count that it refused.
         self.model_usage.write();
         kernel_routes::store_jobs_ended().await;
         // An owner that did not drain stays bound, with its selection, projection connection, and kernel lease live; the rest of the component is still released, and the outcome is reported so the composite does not take the primary as cleanly shut down.
@@ -55984,6 +55984,7 @@ mod tests {
             released.recv_timeout(Duration::from_secs(40)).unwrap();
         });
         held.await.unwrap();
+        let began = now_ms();
         let wrapup = tokio::time::timeout(
             Duration::from_secs(30),
             handler.dispatch_value(
@@ -55992,6 +55993,7 @@ mod tests {
             ),
         )
         .await;
+        let ended = now_ms();
         release.send(()).unwrap();
         writer.await.unwrap();
         let wrapup =
@@ -56001,7 +56003,10 @@ mod tests {
         assert!(!store.load_history_segments("ses").unwrap().is_empty());
         let shown = status().await;
         let since_ms = &shown["model_usage"]["session"][0]["since_ms"];
-        assert!(since_ms.is_i64(), "{shown}");
+        assert!(
+            (began..=ended).contains(&since_ms.as_i64().unwrap()),
+            "{shown}"
+        );
         assert_eq!(
             shown["model_usage"]["session"],
             json!([{
@@ -56200,8 +56205,8 @@ mod tests {
             assert!(!store.load_history_segments("ses").unwrap().is_empty());
             if is_locked {
                 let_go
-                    .try_recv()
-                    .expect("the count waited for the other connection");
+                    .recv_timeout(Duration::from_secs(30))
+                    .expect("the other connection held the store");
             }
             store
                 .execute_tag_sql_for_test("DROP TRIGGER refuses")

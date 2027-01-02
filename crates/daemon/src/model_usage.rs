@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use host_runtime::model_execution::usage::{
@@ -124,7 +125,7 @@ pub(crate) struct Status {
     since_ms: i64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     session: Vec<Row>,
-    /// The store could not give the session's counts.
+    /// The store could not give the session's counts, or has not taken each.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     session_unread: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -221,8 +222,7 @@ struct State {
     /// Oldest observed account first. A status read or an unsent run does not touch it.
     accounts: Vec<Account>,
     partial_projects: bool,
-    /// What the store has not taken yet, the oldest first. No firing begins while it takes no write, so these are of runs
-    /// that were live then.
+    /// What the store has not taken yet, the oldest first. No firing begins while it takes no write at all.
     unwritten: Vec<Summary>,
 }
 
@@ -245,15 +245,25 @@ impl State {
         identity
     }
 
-    /// Offers the store what it has not taken, up to the first that it refuses.
+    /// Offers the store what it has not taken. Behind one that it refuses the same count's later ones wait, and those of
+    /// other counts do not. Only where the refusal came behind a wait, as for another connection's lock, all wait: each
+    /// would wait as long.
     fn write(&mut self) {
-        while let Some(next) = self.unwritten.first() {
-            if let Err(error) = next.write(self.daemon) {
-                reportln!("daemon: a count of summaries waits for the store: {error}");
-                return;
+        let mut refused: Vec<SummaryScope> = Vec::new();
+        let mut is_locked = false;
+        self.unwritten.retain(|next| {
+            if is_locked || refused.contains(&next.scope) {
+                return true;
             }
-            self.unwritten.remove(0);
-        }
+            let began = Instant::now();
+            let Err(error) = next.write(self.daemon) else {
+                return false;
+            };
+            reportln!("daemon: a count of summaries waits for the store: {error}");
+            is_locked = began.elapsed() >= Duration::from_secs(1);
+            refused.push(next.scope.clone());
+            true
+        });
     }
 
     fn observed(
@@ -379,10 +389,14 @@ impl ModelUsage {
         Deleting(self.state.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Offers the store once more what it has not taken, as the daemon ends.
+    /// Offers the store once more what it has not taken, as the daemon ends. What it refuses now is lost, and the log says so.
     pub(crate) fn write(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.write();
+        if !state.unwritten.is_empty() {
+            let lost = state.unwritten.len();
+            reportln!("daemon: {lost} counts of summaries are lost: the store did not take them");
+        }
     }
 
     pub(crate) fn status(&self, store: &MemoryStore, binding: &SessionBinding) -> Option<Status> {
@@ -398,11 +412,12 @@ impl ModelUsage {
                 shown(account.rows.clone(), account.since_ms)
             });
         let since_ms = state.since_ms;
+        let waits = state.unwritten.iter().any(|run| run.scope == *scope);
         drop(state);
         let counts = store.summary_counts(scope).inspect_err(|error| {
             reportln!("daemon: the counts of a session's summaries not read: {error}");
         });
-        let session_unread = counts.is_err();
+        let session_unread = waits || counts.is_err();
         let session: Vec<_> = (counts.unwrap_or_default().into_iter())
             .flat_map(|count| shown(count.rows, Some(count.since_ms)))
             .collect();
@@ -511,9 +526,9 @@ impl PendingCall {
             scope, kind, model, ..
         } = state.pending.swap_remove(pos);
         let counted = match scope {
-            Scope::Project(project) => {
-                Counted::Project(state.observed(project, kind, usage, now_ms)?)
-            }
+            Scope::Project(project) => state
+                .observed(project, kind, usage, now_ms)
+                .map(Counted::Project),
             Scope::Session(scope) => {
                 let store = self.store?;
                 let run = |change| Summary {
@@ -524,12 +539,12 @@ impl PendingCall {
                     change,
                 };
                 state.unwritten.push(run(Change::Run(usage)));
-                state.write();
-                Counted::Session(Box::new(run(Change::Refusal)))
+                Some(Counted::Session(Box::new(run(Change::Refusal))))
             }
         };
+        state.write();
         Some(Call {
-            counted,
+            counted: counted?,
             state: self.state,
             kind,
         })
@@ -870,7 +885,8 @@ mod tests {
         count("a", 7, 5).refuse();
         let late = count("a", 11, 6);
         count("deleted", 1, 6).refuse();
-        assert!(rig.rows("root", "pi", "a").is_null());
+        let told = json!(rig.usage.read(&rig.store, &of("root", "pi", "a")));
+        assert_eq!(told, json!({ "since_ms": 1, "session_unread": true }));
         takes(true);
         rig.delete("deleted", &["root"]);
         for _ in 0..2 {
@@ -879,6 +895,11 @@ mod tests {
         }
         takes(false);
         late.refuse();
+        let told = json!(rig.usage.read(&rig.store, &of("root", "pi", "a")));
+        assert_eq!(
+            told,
+            json!({ "since_ms": 1, "session": [row("a/model", 5, 2, 1, 18)], "session_unread": true })
+        );
         count("b", 3, 8);
         takes(true);
         count("b", 4, 9);
@@ -891,45 +912,108 @@ mod tests {
             rig.rows("root", "pi", "b"),
             json!([row("a/model", 8, 2, 0, 7)])
         );
-        takes(false);
-        count("c", 5, 10);
-        takes(true);
-        rig.usage.write();
-        let counted = rig
-            .store
-            .summary_counts::<Row>(&of("root", "pi", "c"))
-            .unwrap();
-        assert_eq!(counted[0].rows[0].calls, 1);
+        for is_a_projects in [false, true] {
+            takes(false);
+            count("c", 5, 10);
+            takes(true);
+            if is_a_projects {
+                let sorting = rig.usage.prepare_project("root", ProjectKind::Sorting);
+                sorting.unwrap().observe_at(None, 11).unwrap();
+            } else {
+                rig.usage.write();
+            }
+            let counted = rig.store.summary_counts::<Row>(&of("root", "pi", "c"));
+            let calls = counted.unwrap()[0].rows[0].calls;
+            assert_eq!(calls, 1 + u64::from(is_a_projects));
+        }
     }
 
-    /// Counts that cannot be read are told as that, and not as none. The next run begins anew in their place, and no
-    /// other count of the session id waits behind them.
+    /// The count of one session that the store refuses each time holds up no other's: each of those is in the store as
+    /// its run has settled. Fails for a daemon that writes what waits in order up to the first refusal.
+    #[test]
+    fn a_count_that_is_refused_each_time_holds_up_no_other_session() {
+        let rig = rig(LIMITS);
+        let refuses =
+            "CREATE TRIGGER refuses BEFORE INSERT ON cache_state WHEN instr(NEW.session_id, 'bad')
+            BEGIN SELECT RAISE(ABORT, 'not this one'); END";
+        rig.store.execute_tag_sql_for_test(refuses).unwrap();
+        for (session, now_ms) in [("bad", 5), ("good", 6), ("bad", 7), ("good", 8)] {
+            let run = rig.summary("root", "pi", session).unwrap();
+            run.observe_at(Some(tally(7)), now_ms).unwrap();
+        }
+        let counted = |session| {
+            let scope = of("root", "pi", session);
+            let counts = rig.store.summary_counts::<Row>(&scope).unwrap();
+            counts.first().map(|count| count.rows[0].calls)
+        };
+        assert_eq!([counted("bad"), counted("good")], [None, Some(2)]);
+        let allows = "DROP TRIGGER refuses";
+        rig.store.execute_tag_sql_for_test(allows).unwrap();
+        rig.usage.write();
+        assert_eq!([counted("bad"), counted("good")], [Some(2); 2]);
+    }
+
+    /// While another connection holds the store's lock, one write waits for it and not one for each session whose count
+    /// waits. Fails for a daemon that offers each session's in turn, where three would take 15 seconds.
+    #[test]
+    fn a_locked_store_makes_one_count_wait_and_not_each() {
+        let rig = rig(LIMITS);
+        let sql = |sql: &str| rig.store.execute_tag_sql_for_test(sql).unwrap();
+        sql(
+            "CREATE TRIGGER refuses BEFORE INSERT ON cache_state BEGIN SELECT RAISE(ABORT, 'full'); END",
+        );
+        for session in ["a", "b", "c"] {
+            let run = rig.summary("root", "pi", session).unwrap();
+            run.observe_at(None, 5).unwrap();
+        }
+        sql("DROP TRIGGER refuses");
+        let file = rig.store.with_conn_for_test(|conn| {
+            let file = "SELECT file FROM pragma_database_list WHERE name = 'main'";
+            conn.query_row(file, [], |row| row.get::<_, String>(0))
+        });
+        let other = rusqlite::Connection::open(file.unwrap()).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let began = Instant::now();
+        rig.usage.write();
+        assert!(began.elapsed() < Duration::from_secs(10));
+        other.execute_batch("ROLLBACK").unwrap();
+        for session in ["a", "b", "c"] {
+            assert_eq!(rig.rows("root", "pi", session)[0]["calls"], 1);
+        }
+    }
+
+    /// Counts that cannot be read are told as that, and not as none, whether they are cut short, hold a word where a number
+    /// belongs or are no text. The next run begins anew in their place, and no other count of the session id waits behind
+    /// them.
     #[test]
     fn counts_that_cannot_be_read_are_told_and_begun_anew() {
-        let rig = rig(LIMITS);
-        let count = |project: &str, now_ms| {
-            let run = rig.summary(project, "pi", "s").unwrap();
-            let run = run.fork("a/model").unwrap();
-            run.observe_at(Some(tally(7)), now_ms).unwrap();
-        };
-        count("root", 5);
-        let damage =
-            "UPDATE cache_state SET meta = '{\"latest_ms\":5,' WHERE meta LIKE '%latest_ms%'";
-        rig.store.execute_tag_sql_for_test(damage).unwrap();
-        let scope = of("root", "pi", "s");
-        let told = json!(rig.usage.read(&rig.store, &scope));
-        assert_eq!(told, json!({ "since_ms": 1, "session_unread": true }));
-        count("other", 6);
-        assert_eq!(
-            rig.rows("other", "pi", "s"),
-            json!([row("a/model", 6, 1, 0, 7)])
-        );
-        count("root", 9);
-        let told = json!(rig.usage.read(&rig.store, &scope));
-        assert_eq!(
-            told,
-            json!({ "since_ms": 1, "session": [row("a/model", 9, 1, 0, 7)] })
-        );
+        for damage in [
+            r#"'{"latest_ms":5,'"#,
+            r#"'{"latest_ms":"unknown","counts":[]}'"#,
+            "x'ff00'",
+        ] {
+            let rig = rig(LIMITS);
+            let count = |project: &str, now_ms| {
+                let run = rig.summary(project, "pi", "s").unwrap();
+                let run = run.fork("a/model").unwrap();
+                run.observe_at(Some(tally(7)), now_ms).unwrap();
+            };
+            count("root", 5);
+            let sql =
+                format!("UPDATE cache_state SET meta = {damage} WHERE meta LIKE '%latest_ms%'");
+            rig.store.execute_tag_sql_for_test(&sql).unwrap();
+            let scope = of("root", "pi", "s");
+            let told = json!(rig.usage.read(&rig.store, &scope));
+            let unread = json!({ "since_ms": 1, "session_unread": true });
+            assert_eq!(told, unread, "{damage}");
+            count("other", 6);
+            let other = rig.rows("other", "pi", "s");
+            assert_eq!(other, json!([row("a/model", 6, 1, 0, 7)]), "{damage}");
+            count("root", 9);
+            let told = json!(rig.usage.read(&rig.store, &scope));
+            let anew = json!({ "since_ms": 1, "session": [row("a/model", 9, 1, 0, 7)] });
+            assert_eq!(told, anew, "{damage}");
+        }
     }
 
     #[test]
@@ -1001,7 +1085,10 @@ mod tests {
         let second = count("b/second", 11);
         // Ahead of the 64th model, so that no room among the named is what keeps them out.
         count("custom/m/password=hunter-two", 100);
-        count(&"m".repeat(FAILED_MODEL_MAX_BYTES + 1), 1000);
+        count(
+            &format!("overlong/{}", "m".repeat(FAILED_MODEL_MAX_BYTES)),
+            1000,
+        );
         let later: Vec<_> = (3..=64).map(|at| format!("later/{at}")).collect();
         for model in &later {
             count(model, 1);
@@ -1017,9 +1104,7 @@ mod tests {
         rows.push(rest);
         assert_eq!(rig.rows("root", "pi", "s"), json!(rows));
         assert!(holds(&rig, "a/first") && holds(&rig, "later/64"));
-        assert!(
-            !holds(&rig, "hunter") && !holds(&rig, "custom/m") && !holds(&rig, &"m".repeat(32))
-        );
+        assert!(!holds(&rig, "hunter") && !holds(&rig, "custom/m") && !holds(&rig, "overlong"));
 
         let sorting = rig.usage.prepare_project("root", ProjectKind::Sorting);
         let attempt = sorting.unwrap().fork("a/first").unwrap();

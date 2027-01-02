@@ -134,7 +134,9 @@ export function modelUsageLines(status: unknown, isProjectKnown: boolean): strin
         );
     const lines = [
         ...(usage.session_unread === true
-            ? ["- Summaries of this session: their counts could not be read."]
+            ? [
+                  "- Summaries of this session: some can be missing here, since their store did not answer.",
+              ]
             : []),
         ...all(usage.session, " of this session"),
         ...(isProjectKnown ? all(usage.project, ", for the whole project") : []),

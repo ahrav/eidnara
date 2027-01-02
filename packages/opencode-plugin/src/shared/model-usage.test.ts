@@ -69,6 +69,8 @@ describe("the model calls of Eidnara", () => {
             { ...SUMMARIES, kind, refused: 0, since_ms: began },
         ];
         const [later, earlier] = [since_ms + 86_400_000, since_ms - 86_400_000];
+        expect(timeOf(later)).toContain("2025");
+        expect(timeOf(later)).not.toBe(timeOf(earlier));
         const [first, ...more] = linesOf({ since_ms, project: own("sorting", later) });
         expect(first).toStartWith("- Sorting of memories, for the whole project: 14 calls, ");
         expect(more).toHaveLength(1);
@@ -120,10 +122,14 @@ describe("the model calls of Eidnara", () => {
     });
 
     // Rejects a status that passes a count by that the daemon could not read.
-    it("say that the counts of a session's summaries could not be read", () => {
-        expect(linesOf({ since_ms: 1, session_unread: true })).toEqual([
-            "- Summaries of this session: their counts could not be read.",
-        ]);
+    it("say that the counts of a session's summaries could not be read, or not each was taken", () => {
+        const unread =
+            "- Summaries of this session: some can be missing here, since their store did not answer.";
+        expect(linesOf({ since_ms: 1, session_unread: true })).toEqual([unread]);
+        const session = [{ ...SUMMARIES, refused: 0 }];
+        const [first, second] = linesOf({ since_ms: 1, session_unread: true, session });
+        expect(first).toBe(unread);
+        expect(second).toStartWith("- Summaries of this session: 14 calls, ");
     });
 
     it("are not spoken of where the daemon gives none or has made no call", () => {
