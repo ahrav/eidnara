@@ -15,10 +15,14 @@ import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/sche
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { reduceTakenAwayBy } from "./hooks/context/eidnara-reduce-availability";
+import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
+    addBoundedSession,
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    recordSession,
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
@@ -39,6 +43,7 @@ import {
     showTuiToast,
     type TuiToast,
 } from "./hooks/context/send-session-notification";
+import { deletionRoots } from "./hooks/context/session-directory";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -74,9 +79,9 @@ import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
-import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
+import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
-import { settleDeletions } from "./shared/session-deletions";
+import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -201,6 +206,16 @@ function routeToast(message: string): TuiToast {
         duration: LONG_NOTICE_DURATION_MS,
     };
 }
+
+/** OpenCode 1.19.6 runs what the first matches in a command's text, and writes the second ahead of what it read of an MCP resource. */
+const SHELL_LINE = /!`[^`]+`/;
+const READS_RESOURCE = "Reading MCP resource: ";
+/** What a person is told of each: she gave it beside a listed tool, and `retention.transient_tools` does not reach it. */
+const KEPT_TITLE = "⚠️ Eidnara keeps this text";
+const SHELL_LINE_KEPT =
+    "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
+const RESOURCE_KEPT =
+    "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -384,6 +399,7 @@ const server: Plugin = async (ctx) => {
     const tools = createToolRegistry({
         directory: ctx.directory,
         named: liveSessionState.namedDirectoryBySession,
+        pinned: liveSessionState.sessionDirectoryBySession,
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
@@ -494,6 +510,33 @@ const server: Plugin = async (ctx) => {
         const show = () => tellSummarizerOff(offNotice.shown, showSummarizerOff);
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
+    /** OpenCode's configuration as its `config` hook was handed it: a command's template is read there as it runs. */
+    let hostConfig: Parameters<NonNullable<Hooks["config"]>>[0] | undefined;
+    const toldKept = new Set<string>();
+    const loggedKept = new Set<string>();
+    /** Says `message` where `isGiven`, while the list names a tool or cannot be read: once in the log, and in the session's
+     * terminal until one has taken it. It holds nothing of what was given, and a notice that fails holds no prompt back. */
+    const tellKept = (sessionId: string, message: string, isGiven: () => unknown): void => {
+        try {
+            const told = `${sessionId} ${message}`;
+            const isOff = !eidnara || !loadedPluginConfig.withholdsResults;
+            if (isOff || toldKept.has(told) || !isGiven()) return;
+            addBoundedSession(toldKept, told);
+            if (!loggedKept.has(told)) log.warn(`[eidnara] ${message}`);
+            addBoundedSession(loggedKept, told);
+            const lasts = { variant: "warning", duration: LONG_NOTICE_DURATION_MS } as const;
+            const toast = { title: KEPT_TITLE, message, ...lasts };
+            // A terminal without Eidnara's part names no session, and OpenCode's own toast reaches it.
+            const show = () =>
+                (notifySession("toast", toast, sessionId) && holdScreen(toast.duration)) ||
+                (!isTuiConnected() && showHostToast(ctx.client, toast));
+            // One that no terminal took is tried again at the next such message.
+            void inTurn(ctx.client, atItsTurn, show).then((took) => took || toldKept.delete(told));
+        } catch {
+            // Nothing of what was thrown is logged: it can quote what was given.
+            log.warn("[eidnara] a notice of what the list does not reach was not shown");
+        }
+    };
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
@@ -563,12 +606,28 @@ const server: Plugin = async (ctx) => {
     };
 
     liveInstances += 1;
+    /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
+     * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
+     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
+     * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
+     * session is noted as any other, whatever the user's file says of the home now, and at the home's own root where that
+     * is a checkout: it can have been stored while the file allowed it. */
+    const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
+        const session = type === "session.deleted" ? getEventSession(properties) : null;
+        // The hook hears no deletion that names no session.
+        if (!session?.id) return;
+        const named = new Map<string, string>();
+        const deps = { directory: ctx.directory, withHome: true, namedDirectoryBySession: named };
+        recordSession(deps, session.id, session);
+        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
+    };
     return {
         tool: tools,
         dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
             },
@@ -605,11 +664,20 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
+            tellKept(input.sessionID, SHELL_LINE_KEPT, () => {
+                // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
+                if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
+                const template = hostConfig?.command?.[input.command]?.template;
+                return SHELL_LINE.test(`${template} ${input.arguments}`);
+            });
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
+            const isRead = (part: (typeof output.parts)[number]) =>
+                part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
+            tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {
@@ -622,6 +690,7 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },
         config: async (config) => {
+            hostConfig = config;
             try {
                 if (pluginConfig.enabled !== true) {
                     return;
@@ -666,6 +735,10 @@ const server: Plugin = async (ctx) => {
                 const agentConfig = { ...(config.agent ?? {}) } as NonNullable<typeof config.agent>;
                 const agentConfigRecord = agentConfig as Record<string, Record<string, unknown>>;
                 const internalAgentIds = registrations.map((registration) => registration.id);
+                // Judged once, at the first request that asks: this hook and those of the plugins behind it still change the object.
+                let takenAway: boolean | undefined;
+                liveSessionState.isReduceTakenAway = () =>
+                    (takenAway ??= reduceTakenAwayBy(config, internalAgentIds));
                 for (const reg of registrations) {
                     if (typeof reg.prompt !== "string" || reg.prompt.length === 0) {
                         log(

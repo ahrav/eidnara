@@ -385,32 +385,183 @@ under a heading that says that no model has sorted them yet and that they can ho
 
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
-versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2026-12-31 for the
-close of the campaign's cycle 83 on 2026-12-30, the newest cycle whose every ticket has landed, with `main` at
-48b334984 (D24, D135).
+versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-02 for the
+close of the campaign's cycle 112 on the same day, the newest cycle whose every ticket has landed, with `main` at
+a5dcd7c42 (D24, D135, D136, D138, D140, D143).
 
 What stands:
 
 - Contract release 1, tag `contract-release-1`: Bind, Find and Read behind a trusted gateway, with shared case files, a
   reference client, a conformance suite and a pinned build that installs.
 - The gateway's tool mode on `main`, which release 1 does not have: a harness that can only call tools reaches Find and
-  Read through it.
+  Read through it and, since #2080, `write` where its launch's binding takes one.
 - Version 2 beside version 1 on `main`: a host adds the memory of further workspaces to a binding (`reach`) and ends a
   binding or a part of it (`end`); an answer says who can read a memory, and whom it applies to where the store
   names one; a record that is one person's own is served to a binding of that person's name alone, and the name is no
   password.
 - On `main`, through a gateway outside the tool mode: one Find ranks memory together with the records that a host
   sends with it, and reports on each source apart. The pinned build of release 1 and the tool mode take no such records.
-- On `main`: a user lists tools whose results are not to be kept.
-- On `main`: one memory can be erased, a project's memory deleted, and a workspace's memory written to a file.
-- A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a revoked
-  membership and identical names against each other, also on the daemon of a real build, where the probes that need a
-  model or source capture do not run.
+  The example `live_question` asks one question over the memory and a service that changes meanwhile, and reads each
+  result again before it prints it.
+- On `main`, on a version 2 binding that lists `write` and `memory`: a caller records a memory, corrects one or retires
+  one. A memory recorded so is an assistant's statement: a search finds it, and Pi and OpenCode give it no line of its
+  own in the block that opens a session.
+- On `main`, on a version 2 binding that lists `capture`, `infer` and `memory`, through a gateway outside the tool mode:
+  a host hands in what its session said, runs the model that reads it and hands the output back. What is kept is kept
+  for the binding's principal alone. Where its model refused, was cancelled or failed, the host hands back the member
+  `outcome` with that word in the output's place, and the build stores no record from that piece of work (#2195).
+- On `main`, on a version 2 binding that lists `write`, `find` and `host_references`, through a gateway outside the tool
+  mode: a host hands in a key, a revision and a few fields of a record of its own once, and a later Find under the same
+  principal can name the record. The store is handed no more of the record than these.
+- On `main`: a user lists tools whose results are not to be kept. In Pi, a command that the user runs with `!` counts as
+  `bash` there.
+- On `main`: one memory can be erased, a project's memory deleted, and a workspace's memory written to a file and read
+  from it into another data root.
+- On `main`: `eidnara projects` shows, from a shell, up to 256 projects of a data root with the count of memories stored
+  and of captured texts that wait to be read in each. It prints no text of a memory.
+- On `main`: where the memory block of a session had taken back a rule stated in it, the block can say what became of
+  that rule once it has changed, also from another session.
+- A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a membership
+  that is revoked, and identical names against each other. The fifth case also revokes while a Find is at work, and the
+  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, and every probe runs there,
+  5.17 only where a second system user is named for it.
 - A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
 
-What is in work: the contract's `write`, its `capture`, and a source that keeps a pointer to a host's record and none of
-its text, each of which the document states and no build serves yet; reading a workspace's memory into another
-data root; the last roads by which two projects or two people of one data root can meet; and a first comparison of
-record with a support matrix behind it, before which no further feature is turned on by default.
+What `main` serves beyond that since f140f2182, at which cycle 93 closed, each with the pull request that brought it:
+
+- The public contract and its gateway:
+  - A `retire` of a host's reference names `order`, the host's count of its hand-ins up to which it retires. Without
+    it the `retire` is refused with `malformed_request`, and one that is sent again or lands late takes out no newer
+    hand-in (#2721).
+  - A part of an `offer` may name its `source`. Where that source has another class than `durable`, the `offer` is
+    refused with the new word `unsupported_use`, and no part of it is taken in (#2706).
+  - The contract's document says what this build does with a host's `capture`, that a store restored from a backup is
+    outside both versions, and that no answer names the store (#2711, #2734).
+  - Where the daemon under a data root is of another build, the gateway's line says to close every harness of that
+    build first (#2696).
+- Memory in Pi and OpenCode:
+  - An OpenCode session in a folder below a checkout's root has the checkout's memory, as a Pi session there has. A
+    folder for which Eidnara already holds something goes on by its own key (#2497).
+  - A session that is deleted in OpenCode while the plugin is loaded and switched off is deleted from the store once
+    OpenCode runs with Eidnara on again over the same data (#2727).
+  - With a screen and no named daemon, the first Pi that opens behind a session's deletion says so and reads nothing
+    that waits until a message comes behind the notice (#2715). `/eidnara-forget` shows a person with a name no
+    deleted session that another name alone noted (#2741).
+  - Where a `principal` that a person wrote is not in force, or stands as a token that nothing replaced, Pi says so at
+    a session's start, and the plugins' lists of warnings and `eidnara doctor` say so for both harnesses (#2676). They
+    also name an `eidnara.json` that stands unread beside an `eidnara.jsonc` (#2708).
+  - A memory that the agent stores again in the same category and the same words is not stored twice: the answer is
+    `already stored` and names the one that stands. A memory whose words hold a value that Eidnara masks is stored at
+    each call (#2720).
+  - The files that a named person's message named are listed in her later sessions alone (#2732).
+  - In OpenCode, an extraction that met no provider, or that OpenCode records as aborted, counts as none of the nine
+    failures that give a message up (#2726, #2731).
+  - The block that `/eidnara-aug` adds says in its first line that the user did not type it, nothing inside it can end
+    it early, and its researcher is offered `eidnara_search` alone (#2736).
+  - A run of Pi's model child is one request at the provider (#2549). The daemon's two memory reviews wait five and
+    then ten seconds behind a send that the host classed as transient, and send again (#2661). An embedding job whose
+    worker ended while it was queued fails with the retryable code (#2698).
+  - The README's steps for turning Eidnara off, taking it out, updating it and going back, and its words on what a
+    start of the daemon needs of the machine, are set to what the build does (#2696, #2707, #2692).
+- Retention:
+  - In Pi, the output of a script that called a listed tool is kept as little as that tool's own result. On a route
+    that lists any tool, so is the output of a script whose record of calls is not complete (#2714).
+  - One command, `bun packages/e2e-tests/scripts/run-retention-scan.ts`, runs sessions of Pi and of OpenCode and ends
+    with 0 only where a listed tool's result stands in no file, file name or SQLite cell that Eidnara wrote below a
+    session's directory, in the forms that the run lists (#2709).
+- Workspaces:
+  - `eidnara-host workspace import` under another workspace or project gives each memory a key of the workspace that
+    receives it, the same at every import of that file there. The file's first line names its workspace, and a key
+    that a host kept from before does not name the record there (#2723).
+- Tests:
+  - The comparison's report says which isolation probes looked for what an erase or a delete leaves, and in which
+    places, and gives two numbers of disclosures. A failed isolation target leaves no gate object (#2722).
+  - Two new probes of the first isolation case hold what the contract says an erase does not reach (#2699). Eleven
+    probes are asked again in the deployment that the contract asks of a host. One of these askings, 5.17, runs only
+    where a second system user is named, and a run of record needs one (#2729).
+  - Two stores that differ in hidden records alone have to give the same answers (#2694). The test runs in shard 2 of
+    the Rust tests: a pull request that changes none of those tests' inputs skips the shard, and for the campaign's
+    branches the landing gate runs it on the tree that lands. One command shows a decision recorded in one harness,
+    found and corrected in another behind a restart (#2704).
+  - Tests, their fixtures and the shards of CI alone: #2695, #2697, #2700, #2701, #2703, #2705, #2710, #2712, #2716,
+    #2717, #2718, #2719, #2724, #2725, #2730, #2733 and #2738. #2713 also names the licence of `@eidnara/shm-native`.
+
+What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each with the pull request that brought it:
+
+- The public contract and its gateway:
+  - Once a `reach` has mapped a binding, also behind the `end` of its last alias, a host states the `source` of each
+    part of `assistant` that it hands in. Without it the `offer` is refused with `unsupported_use`, or answers
+    `denied` where another part names an alias or a source that the binding does not list, and no part of it is taken in
+    (#2742).
+  - Find and Read label `outdated` work of the user's own that a later statement ended, and a statement of the user's
+    that a later one replaced or made moot, where memory capture recorded the change (#2759). They read `inferred`
+    before.
+  - The tool mode's `memory_write` says behind `written` for whom the write is (#2745).
+  - A source of a Find whose time ends behind the second read of its heads reports `partial` and no longer `complete`
+    (#2756), and the time of a Find tells less of a hidden record's words (#2769).
+  - The contract's document says what a host does whose budget is spent or whose model takes less than a piece, and how
+    large a piece of this build can be (#2779).
+  - For a client's author: the suite holds a leased piece that a client's program hands on to the one that its gateway
+    sent (#2743), the README says what a pass through a program does not show (#2772), and two more shared cases stand
+    as case files. Three of those files pause the store, and a provider that cannot do so fails them (#2754). The
+    example `live_question` asks again where a record is gone from a full list (#2762).
+- Memory in Pi and OpenCode:
+  - A rejected approach that the agent stores again is stored once (#2780).
+  - `/eidnara-memory-mark drop-waiting` also takes a message whose memory is written and not saved yet, so its count can
+    be higher than the one in `/eidnara-status` (#2755).
+  - A session that names a person lists the files that sessions under that name noted, and no others. The plugins keep a
+    log for each data home that a launch names, and `eidnara doctor` prints its path (#2782).
+  - With ranked search, an expired rejected approach takes no place in an answer (#2766).
+  - Where two checkouts' first notes name one project at one time, one of the two is bound to it (#2751). A call on a
+    session that became another person's while it ran answers with nothing that it read before (#2740).
+  - In a new summary, a lift of a constraint that the daemon refused reads as unconfirmed (#2735). The summarizer is
+    told which words in a user's message nobody typed, where a record shows it (#2737).
+  - An agent's drop of the user's answer to the `question` tool is refused, and a drop of one result takes no other
+    exchange under the same call id (#2739).
+  - Where OpenCode's own configuration turns `eidnara_reduce` off for every agent, its tags leave the requests too
+    (#2746).
+  - Each message that the daemon writes for OpenCode has an id and a creation time, so a plugin behind Eidnara that asks
+    for the two keeps the summary (#2776).
+  - A summary's run ends two minutes behind the close of its session's last route, where the session has not asked
+    again, and no call to sort memories begins for a project that nobody has open (#2786).
+  - Pi's footer and `/session` hold what Eidnara's readings and summaries took, with the exceptions that the README
+    names (#2794).
+  - The memory block lists no unread document where the path of the project's root now resolves to another
+    path (#2787).
+  - The README's table names each tool and what waits in the store, setup's last line says what waits where no
+    summarizer model is named, and the comparison's figures stand in the README (#2789).
+- Retention:
+  - What was withheld in a session stays withheld once no tool is listed, but for the output of a `!` line in Pi, a file
+    given with a message and an answer typed into OpenCode's `question`. What only an unreadable list withheld is taken
+    up again behind the repair, where the repaired list does not name its tool (#2664).
+  - With `read` listed, of a file that a person gives with her message its name and its size are kept, with the limits
+    that the README names (#2770). With any tool listed, a summary that Pi or OpenCode made itself is kept by its size
+    alone (#2781).
+  - While a tool is listed or the list cannot be read, a person is told, as a rule once in a session each, of three
+    things that the list does not reach: in OpenCode the output of a shell line in a command's text and a resource of an
+    MCP server named with `@`, and in Pi a file beside piped input (#2793).
+  - In Pi, no script can call `eidnara_memory` or `eidnara_note` any more (#2763).
+  - A captured message that no memory cites and no memory review holds ends at its 30 days, also on a home with the
+    search index (#2758).
+  - A text that an operator's erase or delete, or a host's `refer` or `retire`, overwrote while a reader held the Kernel
+    store's log leaves the store's file at a later maintenance pass, with no command (#2768, #2796).
+- Workspaces:
+  - `eidnara-host workspace import` writes nothing where it would store a memory of the workspace without an author that
+    the file gives and the daemon would store, unless `--drop-unnamed-authors` stands in the command (#2790).
+  - The `workspace` commands refuse a name `project:` and a digest, as `eidnara projects` prints one for a project with
+    no kept path, where no `--directory` stands beside it, and beside one each but `show` refuses another project's.
+    `show --directory` prints the folder's own (#2791).
+- Tests and tools:
+  - `eval:compare --plan` refuses a harness, a means or a list of tools that the run of the same arguments refuses
+    (#2798). The retention scan holds all its sessions to one build of its fixture (#2771).
+  - Inside the Kernel's store, a stored length below zero is an error and no longer reads as 0 (#2775).
+  - Tests, their fixtures and the limits of CI alone: #2747, #2748, #2750, #2752, #2753, #2757, #2764, #2765, #2767,
+    #2773, #2777, #2778, #2785, #2788 and #2797.
+
+What is in work: the last roads by which two projects or two people of one data root can
+meet, #2582 among them; and a support matrix behind the report of the comparison of record, before which no further
+feature is turned on by default. That comparison ran on 2026-12-31 in Pi 1.10.0 and on 2027-01-01 in Pi 1.10.0 and
+OpenCode 1.19.6, and its report is published:
+[`evaluation-2027.01.02`](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02).
 
 What waits: the contract's `select`, `summarize` and `edit`, which it names and of which it defines no request (#2126).

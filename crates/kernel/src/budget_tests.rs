@@ -255,6 +255,75 @@ fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
+/// A maintenance pass that a reader holds back at its truncating checkpoint ends within 30 s and leaves the log,
+/// and the pass puts the writer's wait back as it found it: behind a checkpoint that was held back, behind one that
+/// ran, and behind one whose statement failed. Rejects a try on the writer's own wait of a minute, and a pass that
+/// leaves its own wait on the writer, also where the statement's error would come ahead of the restore.
+#[cfg(feature = "test-support")]
+#[test]
+fn a_maintenance_pass_waits_its_own_time_for_a_reader_and_restores_the_writers() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let timeout = Duration::from_secs(60);
+    store.writer.lock().unwrap().busy_timeout(timeout).unwrap();
+    let reader = Connection::open(&store.db_path).unwrap();
+    let rows = "BEGIN; SELECT COUNT(*) FROM commit_log";
+    reader.execute_batch(rows).unwrap();
+    let log = || {
+        fs::metadata(suffix_path(&store.db_path, "-wal"))
+            .unwrap()
+            .len()
+    };
+    let writers = || busy_timeout(&store.writer.lock().unwrap());
+    let started = Instant::now();
+    store.run_staging_maintenance(0).unwrap();
+    assert!(started.elapsed() < timeout / 2);
+    assert!(log() > 0, "the reader did not hold the try back");
+    assert_eq!(writers(), 60_000);
+    drop(reader);
+    store.run_staging_maintenance(0).unwrap();
+    assert_eq!((log(), writers()), (0, 60_000));
+    store.owe_log_truncation();
+    let denied = Arc::new(AtomicBool::new(false));
+    let observed = Arc::clone(&denied);
+    let writer = store.writer.lock().unwrap();
+    writer
+        .authorizer(Some(move |context: AuthContext<'_>| {
+            let checkpoint = "wal_checkpoint";
+            if matches!(context.action, AuthAction::Pragma { pragma_name, .. } if pragma_name == checkpoint) {
+                observed.store(true, Ordering::Release);
+                return Authorization::Deny;
+            }
+            Authorization::Allow
+        }))
+        .unwrap();
+    drop(writer);
+    store.run_staging_maintenance(0).unwrap();
+    assert!(denied.load(Ordering::Acquire), "no checkpoint was tried");
+    assert_eq!(writers(), 60_000);
+}
+
+/// The truncation that the store owes is cleared while the writer is held: at the step behind the clearing the writer
+/// is not free and nothing is owed, so a commit that overwrites behind the truncation marks behind the clearing too.
+/// Rejects a clearing behind the writer's release, which could take such a commit's mark with it.
+#[cfg(feature = "test-support")]
+#[test]
+fn the_owed_truncation_is_cleared_while_the_writer_is_held() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(KernelStore::open(root.path()).unwrap());
+    let (probe, seen) = (Arc::downgrade(&store), Arc::new(AtomicBool::new(false)));
+    let saw = Arc::clone(&seen);
+    store.on_storage_step_for_test(crate::ArtifactStorageStep::LogTruncated, move || {
+        let store = probe.upgrade().unwrap();
+        let held = matches!(store.writer.try_lock(), Err(TryLockError::WouldBlock));
+        saw.store(held && !store.owes_log_truncation(), Ordering::Release);
+        None
+    });
+    store.run_staging_maintenance(0).unwrap();
+    assert!(seen.load(Ordering::Acquire));
+}
+
 #[test]
 fn a_stop_after_begin_rolls_back_and_restores_the_admitted_writer_timeout() {
     use rusqlite::hooks::{AuthAction, AuthContext, Authorization, TransactionOperation};
