@@ -3,6 +3,7 @@
  * harnesses. No fixture stands in for the daemon: a harness starts the one of its own install, by its own environment.
  * What a daemon stored is read from its file, since the daemon of one release need not answer the client of another.
  */
+
 import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
 import { constants, cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -12,6 +13,7 @@ import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "./bedrock-peer/scenario"
 import type { BedrockPeer } from "./bedrock-peer/server";
 import type { TlsFront } from "./bedrock-peer/tls-front";
 import { createIsolatedEnv, spawnOpencode, userEidnaraConfigPath } from "./opencode-runner/spawn";
+import { PAYLOAD_PACKAGE } from "./payload-package";
 import { PiRpcClient } from "./pi-runner/rpc-client";
 import { PiScreen } from "./pi-runner/screen";
 import {
@@ -21,7 +23,7 @@ import {
     writeConfigs,
 } from "./pi-runner/spawn";
 
-const PACKAGES = ["cli", "host-linux-x64-gnu", "opencode", "pi", "shm-native"];
+const PACKAGES = ["cli", PAYLOAD_PACKAGE, "opencode", "pi", "shm-native"];
 const TURN_MS = 300_000;
 const COMMAND_MS = 120_000;
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+
 /**
  * Shows that a value which a tool returned and the model's first answer repeated, and no later text, stands in no byte
  * that Eidnara wrote below a session's directory, in the forms that the run lists, where the user's own file lists the
@@ -22,7 +23,7 @@
  *     cargo +1.98 build -p daemon --bin eidnara-host --locked
  *     bun run inputs:fetch && bun run payload:dev
  *
- * The last two lines build the payload, in `packages/host-linux-x64-gnu`. The run takes it from there, or from the
+ * The last two lines build the payload, in its package below `packages/`. The run takes it from there, or from the
  * directory that `EIDNARA_E2E_PAYLOAD_DIR` names. `opencode` and `node` on `PATH` have to be the pinned ones. The first
  * run of a machine installs the pinned Pi from the package registry; no session calls an address but the loopback.
  *
@@ -38,6 +39,7 @@ import {
     ensurePiInstall,
     requireStartedOpencode,
 } from "../src/bedrock-peer/harness-runtime";
+import { PAYLOAD_PACKAGE } from "../src/payload-package";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { HARNESSES, linesOf, PREAMBLE, type Shown, verdictOf } from "../src/retention-report";
 import { runSession, type SessionOptions } from "../src/retention-sessions";
@@ -63,7 +65,7 @@ function makeOwn(): string {
 /** The manifest of the built payload, or `undefined` where none is built. One that the environment names has to be. */
 function payloadManifest(): string | undefined {
     const named = process.env[PAYLOAD_DIR_ENV];
-    const dir = resolve(named || join(import.meta.dir, "../../host-linux-x64-gnu"));
+    const dir = resolve(named || join(import.meta.dir, "../..", PAYLOAD_PACKAGE));
     const missing = missingPayloadFiles(dir);
     if (missing.length === 0) return join(dir, "payload-manifest.json");
     if (named || !missing.includes("payload-manifest.json"))

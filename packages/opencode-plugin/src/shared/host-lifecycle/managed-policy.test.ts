@@ -465,7 +465,11 @@ describe("managed payload discovery", () => {
         try {
             // The payload directory exists but carries no manifest, so resolution succeeds and verification is the first stage to fail.
             mkdirSync(
-                join(external, "node_modules", ...hostRelease.packages.payloads[0].split("/")),
+                join(
+                    external,
+                    "node_modules",
+                    ...hostRelease.platforms.supported[0].package.split("/"),
+                ),
                 {
                     recursive: true,
                 },

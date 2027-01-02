@@ -11,7 +11,7 @@ import {
     coordinationDirPath,
     managedSubtreePath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import lock from "../../../release/production-inputs.lock.json";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import {
     ensurePiInstall,
     piClosureEntrypoint,
@@ -55,6 +55,10 @@ const LOG_CHARACTERS = 8_192;
 let install: InstalledPackages;
 /** The `pi` of an install by npm. Bun lays the one of the workspace with links, and the plugin offers the daemon no such install. */
 let piCommand: string;
+
+/** The digest of the closure that the lock names first for `harness`. */
+const digestOf = (harness: "opencode" | "pi") =>
+    lockedHarnessClosures(harness)[0]?.manifest_sha256 ?? "none";
 
 /** A data root and a repository that every harness of one block shares, and the daemon one of them starts there. */
 class Root {
@@ -268,14 +272,14 @@ describe.skipIf(!PAYLOAD_DIR)("a daemon that a harness starts from its own insta
                 const started = await root.startWith(first);
                 const ocId = await root.remember(first, OC_MEMORY, FIRST_START_MS);
                 const held = root.selection();
-                expect(held.opencode).toBe(lock.harnesses.opencode.closure.sha256);
+                expect(held.opencode).toBe(digestOf("opencode"));
                 expect(held).not.toHaveProperty("pi");
                 expect(root.brought()).toEqual({});
 
                 const pi = await root.openPi();
                 const piId = await root.remember(pi, PI_MEMORY, JOIN_MS);
                 // Pi's start came ahead of its first tool call, and brought the daemon what it runs Pi's summaries with.
-                expect(root.brought()).toEqual({ pi: lock.harnesses.pi.closure.sha256 });
+                expect(root.brought()).toEqual({ pi: digestOf("pi") });
                 expect(await finds(pi, ocId, OC_MEMORY)).toBe(true);
 
                 const second = await root.openOpenCode();
@@ -302,13 +306,13 @@ describe.skipIf(!PAYLOAD_DIR)("a daemon that a harness starts from its own insta
                 const started = await root.startWith(pi);
                 const piId = await root.remember(pi, PI_MEMORY, FIRST_START_MS);
                 const held = root.selection();
-                expect(held.pi).toBe(lock.harnesses.pi.closure.sha256);
+                expect(held.pi).toBe(digestOf("pi"));
                 expect(held).not.toHaveProperty("opencode");
 
                 const oc = await root.openOpenCode();
                 const ocId = await root.remember(oc, OC_MEMORY, JOIN_MS);
                 expect(root.brought()).toEqual({
-                    opencode: lock.harnesses.opencode.closure.sha256,
+                    opencode: digestOf("opencode"),
                 });
                 expect(await finds(oc, piId, PI_MEMORY)).toBe(true);
                 expect(await finds(pi, ocId, OC_MEMORY)).toBe(true);

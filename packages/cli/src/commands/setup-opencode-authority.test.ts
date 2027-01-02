@@ -22,8 +22,8 @@ import { foldAuthorityOf } from "@eidnara/opencode/config/fold-authority";
 import { detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
 import { getDataDir } from "@eidnara/opencode/shared/data-path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { parse as parseJsonc } from "comment-json";
-import productionInputs from "../../../../release/production-inputs.lock.json";
 import * as opencodeAdapter from "../adapters/opencode";
 import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
 import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
@@ -287,7 +287,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
 
     it("asks nothing about another OpenCode where the daemon has its copy of the pinned one from before", async () => {
         reportVersion("99.0.0");
-        const { sha256 } = productionInputs.harnesses.opencode.closure;
+        const sha256 = lockedHarnessClosures("opencode")[0]?.manifest_sha256 ?? "";
         const copy = join(managedSubtreePath(getDataDir()), "harness-closures", sha256);
         mkdirSync(copy, { recursive: true });
         writeFileSync(join(copy, "manifest.json"), "{}");

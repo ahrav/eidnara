@@ -296,7 +296,7 @@ describe("eval:compare", () => {
             ["--kind", "held_out"],
         );
         const detail = "unsupported operating system";
-        await refusal(`this host is not Linux x64 gnu (${detail})`, [], {
+        await refusal(`this host is not linux-x64-gnu (${detail})`, [], {
             platform: () => ({ ok: false, reason: "unsupported_platform", detail }),
         });
         // A file that the checkout ignores leaves `git status` empty.
@@ -1067,7 +1067,7 @@ describe("eval:compare", () => {
         return [run.status, run.stderr];
     };
 
-    // The script itself asks this host what it is, and starts nothing on another than Linux x64 gnu.
+    // The script itself asks this host what it is, and starts nothing on one that is not supported.
     const here = it.skipIf(!checkPlatform().ok);
 
     here(

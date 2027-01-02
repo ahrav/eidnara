@@ -37,7 +37,6 @@ import {
 } from "./managed-policy";
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
-    aggregateForTarget,
     configLocationEnv,
     HostLifecyclePolicy,
     OBSERVATION_HARD_BUDGET_MS,
@@ -1646,10 +1645,6 @@ describe("native invocation mapping", () => {
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
-
-    test("each qualified target gets the aggregate it was qualified for", () => {
-        expect(aggregateForTarget("linux-x64-gnu")).toBe(OUTER_AGGREGATE_MS);
-    });
 
     test("an explicit aggregate still overrides the platform default", async () => {
         // The override is what every other test in this file relies on, so it

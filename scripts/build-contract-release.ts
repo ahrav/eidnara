@@ -37,8 +37,8 @@ import { isRecord } from "./host-inputs";
  * the release check in `crates/portable-conformance/tests/release.rs` names the right value where one is stale.
  */
 export const RELEASE_MANIFEST = "release/contract-release.json";
-export const BUILD_FILE = "release/contract-build-linux-x64-gnu.tar.xz.b32";
-const RUST_TARGET = "x86_64-unknown-linux-gnu";
+export const BUILD_FILE = `release/contract-build-${PAYLOAD_TARGET.target}.tar.xz.b32`;
+const RUST_TARGET = PAYLOAD_TARGET.rust_target;
 const WORKFLOW = ".github/workflows/ci.yml";
 const SCAN = 'grep -I -i -z -E -e "$TOKENS" >/dev/null; then';
 /** The archive's one top directory, which is the payload directory the launcher starts with. */

@@ -29,27 +29,8 @@ pub fn production_inputs_lock_sha256() -> &'static str {
     })
 }
 
-/// `(harness, canonical manifest digest, manifest JSON)` for every qualified closure, in the lock's order: the first
-/// of each harness, then its `also_qualified`.
-pub const QUALIFIED_HARNESS_CLOSURES: &[(&str, &str, &str)] = &[
-    (
-        "opencode",
-        "e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390",
-        include_str!("../../../release/harness-closures/opencode-linux-x64-1.19.6.json"),
-    ),
-    (
-        "pi",
-        "285c8a7ba623724392db6d3a2582e0f2f3082495f5dfc8d45d18cbb549314f72",
-        include_str!("../../../release/harness-closures/pi-linux-x64-1.10.0-node-24.24.0.json"),
-    ),
-    (
-        "pi",
-        "e7863d2655eec9c876afb9a67e9f99c272df71f5217d3440c15ed30976775a29",
-        include_str!("../../../release/harness-closures/pi-linux-x64-1.11.0-node-24.24.0.json"),
-    ),
-    (
-        "pi",
-        "216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555",
-        include_str!("../../../release/harness-closures/pi-linux-x64-1.12.0-node-24.24.0.json"),
-    ),
-];
+/// `(harness, canonical manifest digest, manifest JSON)` for every closure that the lock qualifies on this build's
+/// platform, in the lock's order: the first of each harness, then its `also_qualified`. `build.rs` writes the list, which
+/// is empty on a platform that is not supported.
+pub const QUALIFIED_HARNESS_CLOSURES: &[(&str, &str, &str)] =
+    include!(concat!(env!("OUT_DIR"), "/harness_closures.rs"));
