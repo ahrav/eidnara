@@ -27,7 +27,7 @@ import {
 } from "./build-host-payload";
 import { buildForFloor, type Env, run } from "./floor-build";
 import { isRecord } from "./host-inputs";
-import { PLATFORMS } from "./platform-table";
+import { type Platform, PLATFORMS } from "./platform-table";
 
 /**
  * The manifest of the portable contract's release. This script writes `path`, `sha256`, `launcher` and `payload_dir` of its
@@ -35,11 +35,10 @@ import { PLATFORMS } from "./platform-table";
  * the release check in `crates/portable-conformance/tests/release.rs` names the right value where one is stale.
  */
 export const RELEASE_MANIFEST = "release/contract-release.json";
-export const BUILD_FILE: string = JSON.parse(readFileSync(join(import.meta.dir, "..", RELEASE_MANIFEST), "utf8")).build.path;
-/** The platform of that one build, whichever machine makes it. */
-const PLATFORM =
-    PLATFORMS.find(({ target }) => BUILD_FILE === `release/contract-build-${target}.tar.xz.b32`) ??
-    fail(`${RELEASE_MANIFEST}: build.path names no supported platform`);
+const buildFileOf = ({ target }: Platform): string => `release/contract-build-${target}.tar.xz.b32`;
+/** The platform of the contract's one pinned build, whichever machine makes it: the table's first until a pin names one. */
+const PLATFORM = PLATFORMS.find((row) => buildFileOf(row) === pinnedPath()) ?? (PLATFORMS[0] as Platform);
+export const BUILD_FILE = buildFileOf(PLATFORM);
 const WORKFLOW = ".github/workflows/ci.yml";
 const SCAN = 'grep -I -i -z -E -e "$TOKENS" >/dev/null; then';
 /** The archive's one top directory, which is the payload directory the launcher starts with. */
@@ -54,6 +53,15 @@ export interface ContractBuild {
     glibc: Record<string, string>;
     /** The versions of the tools that the script does not hold to one version and that can change the bytes. */
     tools: string[];
+}
+
+/** What the release names as its build. `writeRelease` tells what is wrong with a file that cannot be read here. */
+function pinnedPath(): unknown {
+    try {
+        return JSON.parse(readFileSync(join(import.meta.dir, "..", RELEASE_MANIFEST), "utf8")).build.path;
+    } catch {
+        return undefined;
+    }
 }
 
 function fail(message: string): never {

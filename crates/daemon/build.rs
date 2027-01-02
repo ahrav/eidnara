@@ -9,21 +9,12 @@ fn main() {
         let text = |key: &str| row[key].as_str().expect("the row names it").to_owned();
         let (target, package) = (text("target"), text("package"));
         platform = format!("Some(Platform {{ target: {target:?}, package: {package:?} }})");
-        let harnesses = lock["harnesses"].as_object().expect("the lock's harnesses");
-        for (harness, first) in harnesses {
-            let also = first["also_qualified"].as_array().into_iter().flatten();
-            let own = &lock["platforms"][&target]["closures"][harness];
-            for release in std::iter::once(first).chain(also) {
-                let closure = &own[release["version"].as_str().expect("the release's version")];
-                if closure["qualified"] != true {
-                    continue;
-                }
-                let digest = closure["sha256"].as_str().expect("the closure's digest");
-                let manifest = closure["manifest_path"].as_str();
-                let manifest = manifest.and_then(|path| path.strip_prefix("release/"));
-                let path = platform_table::release_path(manifest.expect("a path in release/"));
-                closures += &format!("({harness:?}, {digest:?}, include_str!({path:?})),\n");
-            }
+        for [harness, digest, manifest] in platform_table::qualified_closures(&lock, &target) {
+            let manifest = manifest
+                .strip_prefix("release/")
+                .expect("a path in release/");
+            let path = platform_table::release_path(manifest);
+            closures += &format!("({harness:?}, {digest:?}, include_str!({path:?})),\n");
         }
     }
     let out = std::env::var("OUT_DIR").expect("OUT_DIR");

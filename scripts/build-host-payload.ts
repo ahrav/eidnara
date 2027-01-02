@@ -33,6 +33,8 @@ function fail(message: string): never {
 
 export const LAUNCHER_PATH = "payload/bin/eidnara-host";
 export const ADDON_PATH = "payload/native/shm_native.node";
+/** Where the daemon loads ONNX Runtime from: `DEFERRED_ORT` in `crates/host-runtime/src/generation.rs`. */
+export const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
 export const MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
 
 const RELEASE_CONTRACT_PATH = "release/host-release.json";
@@ -101,6 +103,7 @@ export interface ReleasePlatform {
 export interface ReleaseContract {
     release: { id: string; version: string };
     platforms: { supported: ReleasePlatform[] };
+    packages: { payloads: string[] };
 }
 
 export interface ReleaseContext {
@@ -198,6 +201,14 @@ function asContract(value: unknown): ReleaseContract {
             fail(`${where}: malformed platforms.supported entry`);
         }
     }
+    const packages = value.packages;
+    if (
+        !isRecord(packages) ||
+        !Array.isArray(packages.payloads) ||
+        !packages.payloads.every((name) => typeof name === "string")
+    ) {
+        fail(`${where}: packages.payloads must be an array of strings`);
+    }
     // SAFETY: every field `ReleaseContract` declares was type-checked above.
     return value as unknown as ReleaseContract;
 }
@@ -217,6 +228,9 @@ export function loadReleaseContext(rootDir: string, platform: Platform = OWN_PLA
     if (platformRow(contract, platform.target).package !== platform.package) {
         fail(`${RELEASE_CONTRACT_PATH}: the package of ${platform.target} must be ${platform.package}`);
     }
+    if (!contract.packages.payloads.includes(platform.package)) {
+        fail(`${RELEASE_CONTRACT_PATH}: packages.payloads must include ${platform.package}`);
+    }
     const packageJsonPath = `${packageDir(platform)}/package.json`;
     const pkg = readJson(rootDir, packageJsonPath);
     if (!isRecord(pkg) || pkg.version !== contract.release.version) {
@@ -226,8 +240,8 @@ export function loadReleaseContext(rootDir: string, platform: Platform = OWN_PLA
     }
     const inputs = lockedInputs(rootDir, platform.target);
     const { local_embeddings } = platformRow(contract, platform.target);
-    if (local_embeddings === "certified_cpu" && !inputs.some(({ key }) => key === "ort_runtime")) {
-        fail(`${PRODUCTION_INPUTS_LOCK_PATH}: ${platform.target} has ${local_embeddings} embeddings and no ort_runtime`);
+    if (local_embeddings === "certified_cpu" && !inputs.some((input) => input.payload_path === ORT_LIBRARY)) {
+        fail(`${PRODUCTION_INPUTS_LOCK_PATH}: ${platform.target} has ${local_embeddings} embeddings and no ${ORT_LIBRARY}`);
     }
     return { contract, contractSha256, lockSha256, platform, inputs };
 }

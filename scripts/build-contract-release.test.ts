@@ -60,9 +60,6 @@ function clearOfCargoConfig(dir: string): boolean {
     return dir === dirname(dir) || clearOfCargoConfig(dirname(dir));
 }
 
-/** The platform of the build that this checkout pins. */
-const pinned = BUILD_FILE.replace(/^release\/contract-build-|\.tar\.xz\.b32$/g, "");
-
 describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
     let tmp: string;
     let root: string;
@@ -92,7 +89,7 @@ describe.skipIf(process.platform !== "linux")("build-contract-release", () => {
     };
 
     /** Pins the release's build to `platform`, as the release manifest's `build.path` does. */
-    const pinTo = ({ target }: Pick<Platform, "target">) => {
+    const pinTo = ({ target }: Platform) => {
         const file = join(root, RELEASE_MANIFEST);
         const manifest = JSON.parse(readFileSync(file, "utf8"));
         manifest.build.path = `release/contract-build-${target}.tar.xz.b32`;
@@ -352,7 +349,16 @@ chmod 700 "$out/eidnara-host"`,
 
     test("the script writes the release and reports its sizes, and --check builds again, compares and writes nothing", () => {
         sound();
-        const files = [pinTo({ target: pinned }), join(root, RELEASE_MANIFEST)];
+        // A release that has no pin yet, and one whose pin names no build.
+        const release = JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8"));
+        for (const build of [undefined, { ...release.build, path: "stale" }]) {
+            writeFileSync(join(root, RELEASE_MANIFEST), JSON.stringify({ ...release, build }));
+            const pinned = script();
+            expect([pinned.status, pinned.stderr]).toEqual([0, ""]);
+            expect(JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8")).build.path).toBe(BUILD_FILE);
+        }
+
+        const files = [join(root, BUILD_FILE), join(root, RELEASE_MANIFEST)];
         // A rename gives a path another inode, so an equal file written anew shows too.
         const state = () => [readdirSync(join(root, "release")), ...files.map((file) => [readFileSync(file, "utf8"), statSync(file).ino])];
 

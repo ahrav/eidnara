@@ -29,6 +29,33 @@ pub fn emit_cfg() -> Option<Value> {
     Some(row)
 }
 
+/// The closures that `lock` calls qualified for `target`, each as its harness, its digest and the path of its manifest: the
+/// first release of each harness, then its `also_qualified`. A platform without a block for a harness has none of it, as
+/// while its closures are made. One with a block says of each release whether it is qualified.
+pub fn qualified_closures(lock: &Value, target: &str) -> Vec<[String; 3]> {
+    let mut closures = Vec::new();
+    let harnesses = lock["harnesses"].as_object();
+    for (harness, first) in harnesses.expect("the lock names its harnesses") {
+        let Some(own) = lock["platforms"][target]["closures"].get(harness) else {
+            continue;
+        };
+        let also = first["also_qualified"].as_array().into_iter().flatten();
+        for release in std::iter::once(first).chain(also) {
+            let version = release["version"].as_str().expect("a release's version");
+            let closure = &own[version];
+            let lacks = |what: &str| -> ! {
+                panic!("the lock has no {what} of {harness} {version} on {target}")
+            };
+            if !(closure["qualified"].as_bool()).unwrap_or_else(|| lacks("qualified")) {
+                continue;
+            }
+            let text = |key| closure[key].as_str().unwrap_or_else(|| lacks(key));
+            closures.push([harness, text("sha256"), text("manifest_path")].map(str::to_owned));
+        }
+    }
+    closures
+}
+
 /// The row of `contract` for the Rust target `triple`.
 fn row_for(contract: &Value, triple: &str) -> Option<Value> {
     contract["platforms"]["supported"]
@@ -42,6 +69,46 @@ fn row_for(contract: &Value, triple: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A lock with two platforms, of which the second has one closure that is not qualified.
+    fn lock() -> Value {
+        let closure = |name: &str, qualified: bool| serde_json::json!({"qualified": qualified, "sha256": name, "manifest_path": format!("release/{name}.json")});
+        serde_json::json!({
+            "harnesses": {
+                "opencode": {"version": "1"},
+                "pi": {"version": "2", "also_qualified": [{"version": "1"}, {"version": "3"}]},
+            },
+            "platforms": {
+                "a": {"closures": {}},
+                "b": {"closures": {
+                    "opencode": {"1": closure("o1", true)},
+                    "pi": {"1": closure("p1", true), "2": closure("p2", true), "3": closure("p3", false)},
+                }},
+            },
+        })
+    }
+
+    /// The order is the lock's and not that of the versions, and a closure that is not qualified stays out.
+    #[test]
+    fn a_platform_has_its_own_qualified_closures_in_the_locks_order() {
+        let digests = |target| -> Vec<String> {
+            let closures = qualified_closures(&lock(), target);
+            closures.into_iter().map(|[_, digest, _]| digest).collect()
+        };
+        assert_eq!(digests("b"), ["o1", "p2", "p1"]);
+        assert!(digests("a").is_empty());
+        let [harness, _, manifest] = &qualified_closures(&lock(), "b")[1];
+        assert_eq!([harness, manifest], ["pi", "release/p2.json"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "the lock has no qualified of pi 1 on b")]
+    fn a_release_without_a_closure_stops_the_build() {
+        let mut lock = lock();
+        let pi = &mut lock["platforms"]["b"]["closures"]["pi"];
+        pi.as_object_mut().unwrap().remove("1");
+        qualified_closures(&lock, "b");
+    }
 
     /// A lookup that takes the first row, or that compares the processor alone, fails on the targets beside the one.
     #[test]

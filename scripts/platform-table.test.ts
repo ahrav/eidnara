@@ -48,8 +48,10 @@ function strays(files: readonly string[], textOf: (path: string) => string): str
 }
 
 describe("platforms.supported is the one list of platforms", () => {
-    const files = spawnSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 })
-        .stdout.split("\n")
+    // Names come as they are and not quoted, and from this checkout's own index.
+    const env = { PATH: process.env.PATH };
+    const files = spawnSync("git", ["ls-files", "-z"], { cwd: ROOT, env, encoding: "utf8", maxBuffer: 1 << 26 })
+        .stdout.split("\0")
         .filter((path) => path !== "" && existsSync(join(ROOT, path)));
 
     test("no other file of the product names a platform", () => {
