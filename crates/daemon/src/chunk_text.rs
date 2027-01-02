@@ -729,7 +729,7 @@ const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,
-    parts: &[(String, Option<(&str, usize)>)],
+    parts: &[(String, Option<(impl AsRef<str>, usize)>)],
 ) -> Vec<std::ops::Range<usize>> {
     if role != "user" || crate::codec::pi::is_reserved_id(mid) {
         return Vec::new();
@@ -740,7 +740,9 @@ pub(crate) fn user_text_ranges(
         let escaped = crate::history_summarizer_chunk::escape_native(text);
         let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
         // Typed whole, the part's text is this block already cleaned and normalized.
-        if let Some((native, typed_bytes)) = *source
+        if let Some((native, typed_bytes)) = source
+            .as_ref()
+            .map(|(native, bytes)| (native.as_ref(), *bytes))
             && typed_bytes <= MAX_USER_PROSE_BYTES
             && (if typed_bytes == native.len() {
                 is_user_written(text)

@@ -622,7 +622,8 @@ and seed and starts nothing. Run reports stay outside the repository.
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
 `records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
-are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `docs/evaluator.md` defines
+each score and says how a miss is counted by its stage under "Comparison of memory means".
 
 Among files, the isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a
 harness or a plugin and does not see a text in base64, in a compressed log or among the terms of a search index.
@@ -632,7 +633,8 @@ which it hands to the scoring step by path and does not open, and an output dire
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
 The form of
 the file of inputs is `GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
-turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
+turns and the probes and starts nothing; where the run would refuse a harness for a means, or the inputs for their tools, the
+plan ends with the same line and prints no cell. No command writes a workflow file or its labels file: `splitPair`
 (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
 pair.
 
@@ -641,8 +643,13 @@ for the production search route, on a checkout that is not clean, with a harness
 a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read, or
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
-Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
-It also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
+A run with Eidnara, its memory on or off, needs `opencode` 1.19.6, the pinned `node` and `npm` on PATH, also where the one
+harness is Pi. Every run, a trial too, needs the release `direct_host_fixture`:
+`cargo build -p daemon --example direct_host_fixture --features direct-host-fixture --locked --release`. Ahead of a run of
+record, build it at the commit that the manifest will name. Ahead of
+`bun run payload:release`, which makes the payload and its manifest, build the program that it packs:
+`cargo build -p daemon --bin eidnara-host --locked --release`.
+A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
 without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the

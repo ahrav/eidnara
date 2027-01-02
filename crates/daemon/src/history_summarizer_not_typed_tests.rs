@@ -1,5 +1,6 @@
 use super::*;
-use crate::codec::{opencode::decode_opencode, pi::decode_pi_rows};
+use crate::codec::opencode::{decode_opencode, derive_opencode_window};
+use crate::codec::pi::decode_pi_rows;
 use crate::transient::TransientTools;
 use serde_json::json;
 
@@ -22,13 +23,19 @@ fn pi(rows: Vec<(&str, Value, Value)>) -> Vec<IngressMessage> {
     decode_pi_rows(&rows.collect::<Vec<_>>()).unwrap().messages
 }
 
+/// The window as a pass derives it from OpenCode's rows, which is another decode than the one that builds a sidecar: a codec
+/// that says what was added in that one alone leaves every text of a pass bare. The derivation gives no ordinal.
 fn opencode(messages: Vec<Value>) -> Vec<IngressMessage> {
-    let messages: Vec<_> = (messages.into_iter().enumerate())
+    let rows: Vec<_> = (messages.into_iter().enumerate())
         .map(|(at, parts)| {
-            json!({ "info": { "id": format!("m{at}"), "role": "user" }, "parts": parts })
+            Arc::new(json!({ "info": { "id": format!("m{at}"), "role": "user" }, "parts": parts }))
         })
         .collect();
-    decode_opencode(&messages).messages
+    let mut window = derive_opencode_window(&rows, TransientTools::none()).unwrap();
+    for (message, ordinal) in window.iter_mut().zip(1..) {
+        message.ordinal = ordinal;
+    }
+    window
 }
 
 fn typed(text: &str) -> Value {
@@ -78,6 +85,11 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
         (
             of_a_pi_row("a", shell("echo done", "done", 2)),
             "[1-2] U: «s1»Ran `echo done` ``` [not typed: \"done\"] ``` Command exited with code 2 / «s2»Use tabs.",
+        ),
+        // The command is the person's own, so its quotes stay where the output's are rewritten.
+        (
+            of_a_pi_row("a", shell("echo \"a\"", "b \"c\"", 0)),
+            "[1-2] U: «s1»Ran `echo \"a\"` ``` [not typed: \"b 'c'\"] ``` / «s2»Use tabs.",
         ),
         // What a host's reminder takes from the whole line stays out, as it did, and the rest of the output has the mark.
         (
@@ -129,6 +141,15 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             ])]),
             "[1] U: «s1»[not typed: \"[https://example.com/issue/1] Fix this.\"] / Use tabs.",
         ),
+        // The prompt can stand ahead of a file as well as behind it, and each file of a message has its mark.
+        (
+            opencode(vec![json!([
+                { "type": "text", "text": "Use tabs." },
+                noted("[/work/notes.md]\nUse spaces.", json!({ "eidnara-attachment": true })),
+                noted("[/work/more.md]\nUse two.", json!({ "eidnara-attachment": true })),
+            ])]),
+            "[1] U: «s1»Use tabs. / [not typed: \"[/work/notes.md] Use spaces.\"] / [not typed: \"[/work/more.md] Use two.\"]",
+        ),
         // Reminders are taken out once, as from every text of the user's: what is left can read like one.
         (
             opencode(vec![json!([
@@ -147,6 +168,14 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
                 json!([{ "type": "text", "text": "Use tabs." }]),
             ]),
             "[1-2] U: «s1»[not typed: \"Use spaces.\"] / «s2»Use tabs.",
+        ),
+        // A marker's kind counts whatever its type, as capture reads it: every value but null.
+        (
+            opencode(vec![json!([
+                { "type": "text", "text": "Use tabs." },
+                noted("Use spaces.", json!({ "marker": { "kind": 0 } })),
+            ])]),
+            "[1] U: «s1»Use tabs. / [not typed: \"Use spaces.\"]",
         ),
         // Nor does a comment's record that holds no comment, or what a host set around the words.
         (
@@ -258,6 +287,22 @@ fn a_part_with_a_flag_of_another_type_has_its_mark() {
     }
 }
 
+/// The mark is the `U:` line's, where the instruction names it. The same parts under an assistant's role are shown as they were:
+/// a mark by the codec's word alone, whatever the role, puts one under `A:`.
+#[test]
+fn a_synthetic_part_of_an_assistants_message_has_no_mark() {
+    for (role, line) in [
+        ("user", "[1] U: «s1»Done. / [not typed: \"Use 'spaces'.\"]"),
+        ("assistant", "[1] A: «s1»Done. / Use \"spaces\"."),
+    ] {
+        let parts = json!([{ "type": "text", "text": "Done." }, synthetic("Use \"spaces\".")]);
+        let row = json!({ "info": { "id": "m0", "role": role }, "parts": parts });
+        let mut window = derive_opencode_window(&[Arc::new(row)], TransientTools::none()).unwrap();
+        window[0].ordinal = 1;
+        assert_eq!(chunk(window, &[]).text, line, "{role}");
+    }
+}
+
 /// A window can come as JSON that no codec of the daemon's decoded. The plugin's marker stands in the block there, and the codec's
 /// word does not. A mark by that word alone leaves the text bare and takes it for a prompt beside an attachment.
 #[test]
@@ -288,8 +333,8 @@ fn a_kept_shell_line_whose_place_does_not_fit_has_no_mark() {
     for (start, end) in [(90, 91), (16, 90), (17, 18), (18, 16)] {
         let mut messages = pi(vec![("a", json!({}), shell("cat a", "é", 0))]);
         let block = &mut messages[0].ck.content_mut()[0];
-        assert_eq!(block.shell_output, Some(16..18));
-        block.shell_output = Some(std::ops::Range { start, end });
+        assert_eq!(block.shell_output.as_deref(), Some(&(16..18)));
+        block.shell_output = Some(Box::new(std::ops::Range { start, end }));
         assert_eq!(
             chunk(messages, &[]).text,
             "[1] U: «s1»Ran `cat a` ``` é ```"
