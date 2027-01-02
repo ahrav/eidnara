@@ -272,15 +272,16 @@ fn speaks_of(key: &str, words: &str) -> bool {
 /// claim whose value is the user's words in the span it cites
 /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
 /// dropped, and so is the claim of a refused lift, which stores no value for
-/// its key: a claim whose anchor reads as a `Lifted` status line and is not
-/// kept, and a claim under the key of a `Lifted` line of its segment's `p1`
-/// that does not keep that key's `Lifted` line as its anchor. A lift is stored
-/// with what the user said around the words it cites ([`said`]). One whose
-/// words do not speak of its key ([`speaks_of`]) proves nothing and is no
-/// claim of the segment. Lifts of one key that cite different messages stay
-/// beside each other, and of two that cite one message the one on the earlier
-/// `Lifted` line. Each
-/// segment then keeps the last claim per key, or its lifts, and the first
+/// its key: a claim that offers a `Lifted` status line as its anchor, and one
+/// under the key of a `Lifted` line of its segment's `p1`, unless it keeps
+/// the `Lifted` line of its own key as its anchor. A claim on another key's
+/// line stays, without that anchor, where a line of `p1` that is no `Lifted`
+/// line states its value too. A lift is stored with what the user said around
+/// the words it cites ([`said`]), and one whose words do not speak of its key
+/// ([`speaks_of`]) proves nothing and is no claim of the segment. Lifts of one
+/// key that cite different messages stay beside each other, and of two that
+/// cite one message the one on the earlier `Lifted` line. Each segment then
+/// keeps the last claim per key, or its lifts, and the first
 /// [`CLAIMS_PER_SEGMENT`] of those, in emitted order; a claim's position is
 /// its index. Returns the claims per segment, aligned with `segments`, the lifts
 /// per segment whose words do not speak of their key, and the counts.
@@ -331,9 +332,9 @@ pub fn check_claim_set(
         let anchor = candidate.anchor.clone().filter(|anchor| {
             !anchor.is_empty() && anchor.len() <= CLAIM_ANCHOR_MAX_BYTES && p1.contains(anchor)
         });
-        // A `Lifted` line's anchor retires a constraint line at render, so it stays only as a
-        // whole `Lifted` line of `p1`, with or without its bullet, on a claim whose value lies in
-        // text a user wrote inside the cited span.
+        // A `Lifted` line's anchor has the claim's words told beside a constraint at render, so it stays
+        // only as a whole `Lifted` line of `p1`, with or without its bullet, on a claim whose value lies
+        // in text a user wrote inside the cited span.
         let user_words = || {
             frozen.user_text.iter().find_map(|text| {
                 let cited = citation.start.max(text.start)..citation.end.min(text.end);
@@ -347,29 +348,40 @@ pub fn check_claim_set(
                     && user_words().is_some()
                     && crate::history_open_items::lifted_line_of(p1, anchor).is_some())
         });
-        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line and does
-        // not keep it, and one under the key of a `Lifted` line of `p1` that is not that lift's
-        // evidence. Stored, it would list the words it cites, a tool's output among them, as the
-        // current value of the constraint's key.
+        // The claim of a refused lift is dropped whole: one that offers a `Lifted` line, of another
+        // key too, and one under the key of a `Lifted` line of `p1`, unless it keeps its own key's
+        // line. Stored, it would list the words it cites, a tool's output among them, as the
+        // current value of the constraint's key. A claim on another key's line loses the anchor and
+        // stays where a further line states its value. A right value that none states goes with it.
         let lifts_key = |line: &str| {
             let lifted = crate::history_open_items::Status::Lifted;
             crate::history_open_items::status_line(line) == Some((lifted, candidate.key.as_str()))
         };
         let offered = candidate.anchor.as_deref();
-        if (anchor.is_none() && offered.is_some_and(crate::history_open_items::is_lifted_line))
-            || (p1.lines().any(lifts_key) && !anchor.as_deref().is_some_and(lifts_key))
-        {
+        let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
+        // Within a longer word or number, as `80` in `8080` or in `80.5`, the value is not stated.
+        let states_value = |line: &str| {
+            !crate::history_open_items::is_lifted_line(line)
+                && line.match_indices(value).any(|(at, _)| {
+                    let behind = line[at + value.len()..].trim_start_matches(['.', '-']);
+                    !line[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
+                        && !behind.starts_with(char::is_alphanumeric)
+                })
+        };
+        let is_restated = || anchor.is_some() && p1.lines().any(states_value);
+        let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);
+        if !keeps_own_lift && (p1.lines().any(lifts_key) || (offers_lift && !is_restated())) {
             continue;
         }
-        let is_lift = anchor.as_deref().is_some_and(lifts_key);
-        let words = is_lift.then(user_words).flatten();
+        let anchor = anchor.filter(|_| keeps_own_lift || !offers_lift);
+        let words = keeps_own_lift.then(user_words).flatten();
         let claim = memory_store::Claim {
             key: candidate.key.clone(),
             value: words.unwrap_or_else(|| value.to_string()),
             ordinal: frozen.ordinal as i64,
             anchor,
         };
-        if is_lift && !speaks_of(&claim.key, value) {
+        if keeps_own_lift && !speaks_of(&claim.key, value) {
             unproved[index].push(claim);
             continue;
         }
@@ -381,10 +393,10 @@ pub fn check_claim_set(
             crate::history_open_items::lifted_line_of(p1, claim.anchor.as_deref()?)
         };
         let is_replaced = |kept: &memory_store::Claim| {
-            kept.key == claim.key && (!is_lift || kept.ordinal == claim.ordinal)
+            kept.key == claim.key && (!keeps_own_lift || kept.ordinal == claim.ordinal)
         };
         let claims = &mut per_segment[index];
-        let outranks = |kept| is_lift && is_replaced(kept) && place(kept) < place(&claim);
+        let outranks = |kept| keeps_own_lift && is_replaced(kept) && place(kept) < place(&claim);
         if claims.iter().any(outranks) {
             continue;
         }

@@ -935,6 +935,63 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
     assert_eq!(history[2][2].matches("Unconfirmed lift (").count(), 2);
 }
 
+/// The user's lift stands beside the constraint. In the next fold three claims cite words that she typed and anchor on the
+/// whole `Lifted` line of a further key, which a claim of its own confirms or does not. One under the constraint's key,
+/// whose value the line alone states, and one under the key of an ordinary claim ahead of it store nothing. A daemon that
+/// stores either takes her lift from beside the constraint, or puts a value that the line never justified in the place of
+/// the ordinary claim's. The value of the third stands on another line too, so the claim is stored, and never with the anchor. A
+/// fourth one's value stands there within longer words alone.
+#[test]
+fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
+    let mut messages = session_with_a_tools_lift();
+    messages.push(user(10, &format!("Once more: {LIFT}.")));
+    let (first, second) = (chunk_of(&messages, 5, 7), chunk_of(&messages, 7, 11));
+    let line = "Lifted (notes.open-bugs): All of these notes are read.";
+    let unconfirmed = "Unconfirmed lift (notes.open-bugs): All of these notes are read.";
+    let (read, typed) = ("I read the notes file", cite(&second, 10, LIFT));
+    let p1 = |line: &str| {
+        format!("{line}\n{read} for each pull request: re-own, disown, ownpull, own.5.")
+    };
+    let claims = [
+        claim("baseline.state", &cite(&second, 9, read), read, read),
+        claim("policy.baseline-fixes", &typed, "of these", line),
+        claim("baseline.state", &typed, LIFT, line),
+        claim("notes.unit", &typed, "pull request", line),
+        claim("notes.part", &typed, "own", line),
+        claim("notes.open-bugs", &typed, LIFT, line),
+    ];
+    let words = format!("the user said \"Once more: {LIFT}.\"");
+    let proved = format!("{line} ({words})");
+    for (offered, stored_line) in [(5, unconfirmed), (6, &*proved)] {
+        let mut stored = constraint_then_other_work(&messages);
+        let segment = segment_xml(5, 6, [LIFTED_LINE, LIFTED_LINE, LIFTED_LINE, ""]);
+        let lift = lift_claim(&first, 5, LIFTED_LINE);
+        fold(&mut stored, &output(&[segment], &[lift], 7), &first);
+        let segment = segment_xml(7, 10, [&p1(line), &p1(line), &p1(line), ""]);
+        let text = output(&[segment], &claims[..offered], 11);
+        let row = fold(&mut stored, &text, &second).remove(0);
+        let kept: Vec<_> = (row.claims.iter())
+            .map(|claim| {
+                (
+                    &*claim.key,
+                    &*claim.value,
+                    claim.ordinal,
+                    claim.anchor.as_deref(),
+                )
+            })
+            .collect();
+        let expected = [
+            ("baseline.state", read, 9, Some(read)),
+            ("notes.unit", "pull request", 10, None),
+            ("notes.open-bugs", &words, 10, Some(line)),
+        ];
+        assert_eq!(kept, expected[..offered - 3]);
+        assert_eq!(row.p1, Some(p1(stored_line)));
+        let listed = format!("\n[corrections: policy.baseline-fixes = {HER_LIFT} @5]");
+        assert!(rendered_tiers(&stored)[0][0].ends_with(&listed));
+    }
+}
+
 /// One segment holds a lift the user typed, the constraint set again, and a second `Lifted` line
 /// of the key in other words, with a claim that cites a tool's output or with none, beside a lift
 /// of another key. The line her claim anchors on keeps its form and its claim, in either order.
@@ -1072,22 +1129,23 @@ fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
     let free = "Lifted (Policy.BaselineFixes): The no-fixes rule is lifted.";
     let free_line = format!("{free}\nI opened two pull requests.");
     assert_eq!(lifted(&free_line, 6, free), (None, 1));
-    // The claim cites her words under another key than its anchor's. It is stored, and loses the
-    // anchor as its line is worded anew.
-    assert_eq!(lifted(&free_line, 5, free), (Some(String::new()), 1));
-    // A `Lifted` anchor that `p1` does not hold, and one a byte past the anchor's bound that it
-    // holds, beside no `Lifted` line of the claim's key: the anchor alone refuses the claim. One
-    // of 200 bytes does not.
+    // The claim cites her words under another key than its anchor's, and the line is in `p1` or is
+    // not: beside no `Lifted` line of the claim's key, the anchor alone refuses the claim.
+    assert_eq!(lifted(&free_line, 5, free), (None, 1));
     let absent = "Lifted (Policy.BaselineFixes): Not in the text.";
     assert_eq!(lifted(&free_line, 5, absent), (None, 1));
+    // A further line that states the value keeps the claim of the one and not the claim of the other.
+    let restated = format!("{free_line}\nI will {LIFT}.");
+    assert_eq!(lifted(&restated, 5, free), (Some(String::new()), 1));
+    assert_eq!(lifted(&restated, 5, absent), (None, 1));
+    // An anchor of 200 bytes is kept, and one a byte past the bound refuses the claim.
     let sized = |bytes: usize| {
-        let filled = "x".repeat(bytes - 34);
-        format!("Lifted (Policy.BaselineFixes): é{filled}.\nI went on.")
+        let filled = "x".repeat(bytes - 35);
+        format!("Lifted (policy.baseline-fixes): é{filled}.")
     };
     let (whole, long) = (sized(200), sized(201));
-    let stored = (Some(String::new()), 1);
-    assert_eq!(lifted(&whole, 5, whole.lines().next().unwrap()), stored);
-    assert_eq!(lifted(&long, 5, long.lines().next().unwrap()), (None, 1));
+    assert_eq!(lifted(&whole, 5, &whole), (Some(whole.clone()), 0));
+    assert_eq!(lifted(&long, 5, &long), (None, 1));
 }
 
 /// A `Lifted` line beside its whole claim keeps its form. Behind an answer with no claims block,
