@@ -204,6 +204,9 @@ describe("the paths that an arm keeps", () => {
         const [first, ...shared] = sandboxKeep(spec, "/invented/arm", own);
         expect(first).toBe("/invented/arm");
         expect(shared).toEqual([CHECKOUT, ...own.slice(0, 3)]);
+        // With Eidnara's tools it keeps no program of another harness's, which its task could then find.
+        const byTools = { ...spec, memory: "eidnara" as const };
+        expect(sandboxKeep(byTools, "/invented/arm", own)).toEqual([first as string, ...shared]);
     });
 
     it("are held by what a link among them names", () => {

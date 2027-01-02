@@ -108,7 +108,7 @@ export function deliveredToken(haystack: string, token: string | undefined): boo
 }
 
 /** HTTP status a ConverseStream exception member would have carried as a rejected request. */
-const STREAM_EXCEPTION_STATUS: Record<string, number> = {
+export const STREAM_EXCEPTION_STATUS: Record<string, number> = {
     throttlingException: 429,
     validationException: 400,
     serviceUnavailableException: 503,
@@ -137,6 +137,7 @@ export interface ConverseBody {
     system?: Array<Record<string, unknown>>;
     messages?: Array<{ role: string; content: Array<Record<string, unknown>> }>;
     toolConfig?: {
+        toolChoice?: unknown;
         tools?: Array<{
             toolSpec?: {
                 name: string;

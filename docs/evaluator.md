@@ -4789,8 +4789,9 @@ In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
 `eidnara` it also calls `memory_write` once in each turn of history, with what
 the user typed, whole. The harness makes each of these calls on the arm's own
-daemon. So such an arm shows what tools alone can hold where the agent writes
-down every message, and not what an agent does of its own accord. Its `capture`
+daemon, and a turn whose call is not answered `written` ends the run. So such an
+arm shows what tools alone can hold where the agent writes down every message and
+corrects none, and not what an agent does of its own accord. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
 and its reads gave; and `selection` those of the reads that the request shows,
 of an earlier task too. A record that the model itself corrected keeps its first

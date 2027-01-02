@@ -515,7 +515,8 @@ fn the_report_says_what_each_arm_lived() {
         by_tools[1],
         "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent of the history \
          called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold \
-         where the agent writes down every message: the best case of that road and not its ordinary one."
+         where the agent writes down every message, and corrects none that an earlier one left: the best case of \
+         that road for what is kept, and not its ordinary one."
     );
     assert!(
         by_tools[2].starts_with("- stored memories: "),

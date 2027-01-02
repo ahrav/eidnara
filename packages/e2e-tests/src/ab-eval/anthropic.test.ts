@@ -13,6 +13,10 @@ const tool = (name: string, properties: object = {}) => ({
 const ASKED = {
     model: "invented.model/v1",
     max_tokens: 900,
+    temperature: 1,
+    top_p: 0.5,
+    stop_sequences: ["END"],
+    tool_choice: { type: "tool", name: "Read" },
     stream: true,
     thinking: { type: "adaptive" },
     metadata: { user_id: "invented" },
@@ -105,9 +109,15 @@ describe("a request in the form of anthropic-messages", () => {
             {
                 modelId: "invented.model/v1",
                 system: [{ text: "You are an invented agent." }, POINT],
-                inferenceConfig: { maxTokens: 900 },
+                inferenceConfig: {
+                    maxTokens: 900,
+                    temperature: 1,
+                    topP: 0.5,
+                    stopSequences: ["END"],
+                },
                 toolConfig: {
                     tools: [spec("Bash", { command: {} }), spec("Read", { file_path: {} }), POINT],
+                    toolChoice: { tool: { name: "Read" } },
                 },
                 messages: [
                     {
@@ -227,7 +237,20 @@ describe("a request in the form of anthropic-messages", () => {
     it("is refused in the harness's own form, and recorded with the reason", async () => {
         const model = saying(textEvents("Done."));
         const image = [{ role: "user", content: [{ type: "image", source: {} }] }];
+        const server = { type: "invented_server_tool", name: "invented" };
         for (const [body, windowTokens, status, named] of [
+            [
+                { ...ASKED, tools: [server] },
+                undefined,
+                404,
+                "no place for a tool invented_server_tool",
+            ],
+            [
+                { ...ASKED, tool_choice: { type: "none" } },
+                undefined,
+                404,
+                "no place for a choice none",
+            ],
             [{ ...ASKED, messages: image }, undefined, 404, "no place for a block image"],
             [{ ...ASKED, stream: false }, undefined, 404, "in a stream alone"],
             [ASKED, 10, 400, "prompt is too long"],
@@ -241,14 +264,15 @@ describe("a request in the form of anthropic-messages", () => {
             expect(refused.records[0]?.error).toContain(named);
             expect(refused.sent).toEqual([]);
         }
-        const broken = saying([["validationException", { message: "an invented end" }]]);
-        const { events } = await answered(ASKED, broken);
-        expect(events[0]).toEqual([
-            "error",
-            {
-                type: "error",
-                error: { type: "invalid_request_error", message: "an invented end" },
-            },
-        ]);
+        // A harness asks again behind a busy provider, and not behind a request that it refused.
+        for (const [exception, type] of [
+            ["validationException", "invalid_request_error"],
+            ["throttlingException", "rate_limit_error"],
+            ["internalServerException", "api_error"],
+        ] as const) {
+            const message = "an invented end";
+            const { events } = await answered(ASKED, saying([[exception, { message }]]));
+            expect(events[0]).toEqual(["error", { type: "error", error: { type, message } }]);
+        }
     });
 });

@@ -1146,6 +1146,7 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
     let root = "";
     let proxied = () => {};
     let reports: ArmReport[] = [];
+    let given: Comparison;
 
     /** Searches once, reads each record that the search named, and answers with the port that the request then shows. */
     const finding: Upstream = async (command, sent) => {
@@ -1193,7 +1194,7 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
             ...PROJECT,
             sessions: [[turn(FIRST)], [turn(SETTLED)], [turn(HERE), { task: "task-1" }]],
         };
-        reports = await compare({
+        given = {
             workflow: { ...INVENTED_WORKFLOW, projects: { fresh: project, aged: project } },
             harnesses: [parseHarness(JSON.stringify(file))],
             means: ["none", "eidnara", "eidnara_off"],
@@ -1202,8 +1203,36 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
             fixtureBin: await buildDirectHostFixture(),
             gatewayBin: await hostBinary(),
             dir: join(root, "run"),
-        });
+        };
+        reports = await compare(given);
     }, BUILDING_MS);
+
+    it("ends at the first message that its tool did not write down", async () => {
+        // A server of the same three tools, whose store is away.
+        const away = join(root, "away");
+        writeFileSync(
+            away,
+            `#!/usr/bin/env bun
+const TOOLS = ["memory_find", "memory_read", "memory_write"].map((name) => ({ name }));
+const text = JSON.stringify({ request_id: "invented", outcome: "unavailable" });
+for await (const line of console) {
+    const { id, method } = JSON.parse(line);
+    const result = method === "tools/list" ? { tools: TOOLS } : { content: [{ type: "text", text }] };
+    console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+}
+`,
+        );
+        chmodSync(away, 0o755);
+        const change = {
+            means: ["eidnara" as const],
+            gatewayBin: away,
+            dir: join(root, "away-run"),
+        };
+        await expect(compare({ ...given, ...change })).rejects.toThrow(
+            'history turn 0:0 was not written down: {"request_id":"invented","outcome":"unavailable"}',
+        );
+        expect(existsSync(join(root, "away-run/records/outside-fresh-eidnara.jsonl"))).toBe(false);
+    }, 120_000);
 
     afterAll(() => {
         proxied();

@@ -840,6 +840,9 @@ async function workTurn(
     // The script answers an agent alone. A harness whose requests are not known as one's would hear the model instead.
     if (!arm.main.mainTurn(id))
         throw new Error(`history turn ${id} reached no request of the agent`);
+    const { output = "" } = arm.main.mainTurn(id)?.exchanges.at(-1) ?? {};
+    if (own.length > 0 && !output.includes('"outcome":"written"'))
+        throw new Error(`history turn ${id} was not written down: ${output.slice(0, 200)}`);
     arm.logTurn({ ...at, user, answer });
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
     const sum = (of: "requestBytes" | "estimatedInputTokens") =>
