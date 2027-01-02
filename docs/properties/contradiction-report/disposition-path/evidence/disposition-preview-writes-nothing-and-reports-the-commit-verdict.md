@@ -10,7 +10,7 @@ and re-anchored at the #1162 branch tip after its base merge.
 `CommitRequest.preview` doc: "Judges each disposition operation without
 writing: no commit-log row, no receipt, and no token check" (`commit.rs:
 122-125`). The TypeScript command's confirmation decision rests on the
-preview's verdict (`memory-mark-command.ts:413-461`). Lens: protocol
+preview's verdict (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`). Lens: protocol
 contracts and idempotency.
 
 ## Evidence trail

@@ -559,7 +559,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `preview: true` is a request field
 (`commit.rs:143`); the TypeScript command always previews first
-(`memory-mark-command.ts:450`).
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
 visibility, in-request ordering, denials and refusals, and the changed-
@@ -599,7 +599,7 @@ event SEP objectId`, followed at the PR A tip by the evidence flags
 command callers pass it in (in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
 `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`). A user's command given again
 under a recorded identity is judged anew under a fresh one
-(`memory-mark-command.ts:451-462`), so replay serves the client's reissue, the
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
 Exercised: partial - `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules` covers replay, reused key,
@@ -703,7 +703,7 @@ intent;
 asks confirmation at most once and only when `!confirmed`, and either
 `visibility_changes` or the session names a person and the memory is the
 project's (#2618); answers `unchanged` without a question or a commit where a
-mark that cites no evidence, and has no lost send of its own open, would leave
+mark that cites no evidence, and has no send of its own open, would leave
 the disposition as it is; commits nothing after that preview denied it, a
 decline, or cancellation; and reports `outcome_unknown` when the commit's
 verdict list does not answer the sent operation. For `explicit_reject` and
@@ -712,7 +712,7 @@ no commit uses; without a verdict on both the mark goes on as if it had none.
 Check: `always` - for one invocation, with `previewBody` the preview that
 carries the commit's operation key: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
-evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:428-436`),
+evidence_id?, evidence_ref?}]` (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`),
 `previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
@@ -858,7 +858,7 @@ Required faults and enabling state: a disposition commit from the command
 (`actor = user:opencode | user:pi`; `cause` is the command line
 `commandLine(args)`, `/eidnara-memory-mark <event> <object_id>` followed
 at the PR A tip by `--evidence <id>` and `--path <path>@<oid>` when
-present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:441`); a `cause` carrying
+present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`); a `cause` carrying
 a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.

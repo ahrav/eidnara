@@ -1,9 +1,9 @@
 /**
  * OpenCode and Pi share the host-owned `/eidnara-memory-mark` command. It names a
  * kernel `EventKind`, never a target disposition: the kernel's fixed table
- * decides the resulting state. The daemon previews the event first; the harness
- * asks for confirmation only when a serving surface would display a different
- * state after the event, or when a named person marks a memory of the project's.
+ * decides the resulting state. The daemon previews the event first; the
+ * harness asks for confirmation only when a serving surface would display a
+ * different state after the event, or a named person marks a project's memory.
  *
  * A dispute (`mark_disputed` or `contradict`) cites evidence: `--evidence <id>`
  * names a live Kernel evidence id, sent byte for byte, and `--path <path>@<oid>`
@@ -382,15 +382,19 @@ function outcomeUnknown(state: MemoryState): boolean {
     return state.kind === "unavailable" && state.reason === "outcome_unknown";
 }
 
+/** Whether a send of this line from this process has no verdict: one that was lost, or one under way. */
+function hasOpenSend(input: MemoryMarkInput): boolean {
+    const key = unsettledKey(input);
+    return unsettledCommits.has(key) || commitsUnderWay.includes(key);
+}
+
 /** `runMemoryMarkCommand` checks `unsettledCommits` and `commitsUnderWay` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can begin or lose its answer during the wait. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     // Each judgment and the commit go by the arguments of now, whatever the caller makes of them meanwhile.
     const outcome = await judgeMark({ ...input, args: structuredClone(input.args) });
     const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
-    const key = unsettledKey(input);
-    const isOpen = unsettledCommits.has(key) || commitsUnderWay.includes(key);
     // A commit that is only under way tells the tool nothing: its `open` stands for a send that was lost, or a receipt that was seen.
-    return isDone || !isOpen || !input.repeats ? outcome : { open: "sent", ...outcome };
+    return isDone || !hasOpenSend(input) || !input.repeats ? outcome : { open: "sent", ...outcome };
 }
 
 type MarkIntent = Omit<MarkCommit, "operations"> & { sourceKind: "user" | "assistant" };
@@ -481,9 +485,9 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
         wayBack = await judgeBehind(input, intent, operation, preview.previous_disposition);
-        // Evidence can be new to a memory that has the disposition already, and an open earlier send is settled by its commit alone.
+        // Evidence can be new to a memory that has the disposition already, and an open send of this line is settled by a commit alone.
         const recordsNothingNew =
-            repeated || (unsettled === undefined && !DISPUTE_EVENTS.includes(args.event));
+            repeated || !(hasOpenSend(input) || DISPUTE_EVENTS.includes(args.event));
         if (recordsNothingNew && preview.disposition === preview.previous_disposition) {
             return { kind: "unchanged", result: preview, ...wayBack };
         }
@@ -506,6 +510,9 @@ async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<Memory
             const isGone = () => input.isCancelled?.() || input.signal?.aborted;
             const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
             if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
+            // The reads behind the preview can have opened the route under another name, which the question would mix with the first.
+            if (client.person()?.name !== previewedAs)
+                return refused("preview", unavailable("snapshot_diverged"), earlier);
             if (!input.confirm)
                 return { kind: "needs_confirmation", preview, listed, ...wayBack, ...open };
             const question = formatMemoryMarkConfirmation(preview, listed, wayBack);

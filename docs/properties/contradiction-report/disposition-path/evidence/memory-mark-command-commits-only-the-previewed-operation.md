@@ -16,9 +16,9 @@ today.
 
 - One operation: `const operation: DispositionOperation = {op:
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
-  when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
-  memory-mark-command.ts:428-435`); both calls send `operations:
-  [operation]` with the same `intent` object (`:436-444`, `:450`,
+  when the user gave them (PR A)
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`); both calls send `operations:
+  [operation]` with the same `intent` object (same function, and
   `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
@@ -26,7 +26,7 @@ today.
   `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
-  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:437` and `:442`).
+  `sourceKind` defaults to `"user"` (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
 - Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
   sends one more preview, `[operation, mark_stale]`, under a key that nothing
   commits, once the mark's own preview denied nothing. Its verdicts decide the
@@ -48,7 +48,7 @@ today.
   either `visibility_changes` or `readReach` answered, which it does where the
   session names a person and its read serves the memory as the project's (#2618,
   `packages/opencode-plugin/src/shared/memory-list.ts#projectMemoryReach`), asked
-  once; ahead of it a mark that cites no evidence, has no lost send of its own
+  once; ahead of it a mark that cites no evidence, has no send of its own
   open and would leave the disposition as it is returns `unchanged`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`).
 - `isCancelled` is checked before the commit

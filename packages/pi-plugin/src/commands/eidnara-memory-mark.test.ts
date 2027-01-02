@@ -391,6 +391,16 @@ describe("Pi /eidnara-memory-mark", () => {
             const applied = await h.run("mark_stale mem_note");
             expect(applied.text).toStartWith("## Eidnara Memory: Applied\n");
             expect(h.kernel.receipts.size).toBe(1);
+            // The declined line, the confirmed one and its commit go under the key that one applied at once had before marks of this kind asked.
+            const keys = h.transport.calls
+                .filter(({ method }) => method === "kernel.commit")
+                .map(
+                    ({ body }) =>
+                        (body as { intent: { operation_key: string } }).intent.operation_key,
+                );
+            expect(keys).toEqual(
+                Array(3).fill("f54be81fe2bd22802daf8a07e41c9a224fcd3057e78c7bc77afa65a84c55f6b7"),
+            );
             // A note that another session has marked already.
             h.kernel.seedDecision({ ...note, object_id: "mem_marked", disposition: "stale" });
             const again = await h.run("mark_stale mem_marked");

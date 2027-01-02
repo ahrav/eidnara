@@ -1609,6 +1609,18 @@ describe("createEidnaraCommandHandler", () => {
                     "Eidnara Memory: Applied\n",
                 );
                 expect(kernel.receipts.size).toBe(1);
+                // The asking line, the confirmed one and its commit go under the key that one applied at once had before marks of this kind asked.
+                const keys = transport.calls
+                    .filter(({ method }) => method === "kernel.commit")
+                    .map(
+                        ({ body }) =>
+                            (body as { intent: { operation_key: string } }).intent.operation_key,
+                    );
+                expect(keys).toEqual(
+                    Array(3).fill(
+                        "8fa9f0b7745ffd976465ce94a4454c4848c778b579bdff0ea713b8c8869c4c3c",
+                    ),
+                );
                 // Another session of hers, and the note has the mark.
                 const again = await answerOf(run(COMMAND, "ses-later", `mark_stale ${RULE}`));
                 expect(again).toStartWith(

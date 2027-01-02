@@ -1868,34 +1868,76 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
     }
 
     // Rejects an answer that commits nothing: the first send would still land, behind the way back too, and reject the memory again.
-    test("the line given again settles its first send, also where another session has made the mark", async () => {
+    test.each([
+        "ahead of it",
+        "while it is judged",
+        "behind it",
+    ])("the line given again settles its first send, lost %s, also where another session has made the mark", async (lost) => {
         const h = harness();
         h.kernel.seedApproval("approval-1", PROJECT);
         const rule = h.kernel.objects.get("mem_labeled");
         if (rule) rule.approval_object_id = "approval-1";
-        const from = (session: string, event: MemoryMarkArgs["event"]) => {
+        const one = `ses-one, lost ${lost}`;
+        const give = (
+            transport: FakeKernelTransport,
+            session: string,
+            event: MemoryMarkArgs["event"],
+            readReach?: () => Promise<undefined>,
+        ) => {
             const mark = args(event, "mem_labeled", true);
             return runMemoryMarkCommand({
-                client: h.client,
+                client: new KernelClient({
+                    transport,
+                    enabled: true,
+                    sessionId: session,
+                    projectRoot: PROJECT,
+                }),
                 operationId: memoryMarkOperationId(session, mark),
                 repeats: true,
                 actor: "user:test",
                 args: mark,
+                ...(readReach ? { readReach } : {}),
             });
         };
-        const { answersCome, land } = hold(h);
-        expect(await from("ses-one", "explicit_reject")).toMatchObject({ open: "sent" });
-        answersCome();
-        await from("ses-two", "explicit_reject");
-        await from("ses-one", "explicit_reject");
-        await from("ses-one", "mark_stale");
-        await land();
-        expect(rule?.disposition).toBe("stale");
-        expect(await from("ses-one", "explicit_reject")).toMatchObject({
+        // The first send reaches the daemon at `land` alone, and its loss is told at `lose`.
+        const losing = new FakeKernelTransport(h.kernel);
+        const call = losing.call.bind(losing);
+        const sent = Promise.withResolvers<() => Promise<unknown>>();
+        const told = Promise.withResolvers<void>();
+        losing.call = async (request) => {
+            if ((request.body as { preview?: boolean }).preview) return call(request);
+            sent.resolve(() => call(request));
+            await told.promise;
+            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        };
+        const first = give(losing, one, "explicit_reject");
+        const land = await sent.promise;
+        const lose = async () => {
+            told.resolve();
+            expect(await first).toMatchObject({ kind: "refused", open: "sent" });
+            return undefined;
+        };
+        if (lost === "ahead of it") await lose();
+        const applied = (previous_disposition: string) => ({
             kind: "applied",
             replayed: false,
+            result: { previous_disposition },
         });
+        const meanwhile = lost === "while it is judged" ? lose : undefined;
+        expect(await give(h.transport, "ses-two", "explicit_reject")).toMatchObject(
+            applied("active"),
+        );
+        expect(await give(h.transport, one, "explicit_reject", meanwhile)).toMatchObject(
+            applied("rejected"),
+        );
+        expect(h.kernel.receipts.size).toBe(2);
+        expect(await give(h.transport, one, "mark_stale")).toMatchObject(applied("rejected"));
+        await land();
+        expect(rule?.disposition).toBe("stale");
+        expect(h.kernel.receipts.size).toBe(3);
+        expect(await give(h.transport, one, "explicit_reject")).toMatchObject(applied("stale"));
         expect(rule?.disposition).toBe("rejected");
+        if (lost === "behind it") await lose();
     });
 
     for (const step of ["preview", "commit"] as const) {
@@ -2487,6 +2529,46 @@ test("a mark is not sent under another name than the one that its question was a
         const isSame = later === asked;
         expect(outcome.kind).toBe(isSame ? "applied" : "refused");
         expect(h.kernel.receipts.size).toBe(isSame ? 1 : 0);
+    }
+});
+
+test("a mark is not asked about where a read of its question opened the route under another name", async () => {
+    const mark = args("mark_stale", "mem_labeled");
+    for (const moves of ["reach", "listed", "none"] as const) {
+        for (const hasDialog of [true, false]) {
+            const h = harness();
+            h.transport.person = ALICE;
+            const read = (what: typeof moves, text: string) => async () => {
+                if (moves === what) h.transport.person = { ...ALICE, name: "bob" };
+                return text;
+            };
+            const questions: string[] = [];
+            const confirm = async (_: DispositionPreview, question: string) => {
+                questions.push(question);
+                return false;
+            };
+            const outcome = await runMemoryMarkCommand({
+                client: h.client,
+                operationId: memoryMarkOperationId(SESSION, mark),
+                actor: "user:test",
+                args: mark,
+                readReach: read("reach", ALICE_REACH),
+                readListed: read("listed", "- mem_labeled"),
+                ...(hasDialog ? { confirm } : {}),
+            });
+            expect(h.kernel.receipts.size).toBe(0);
+            if (moves === "none") {
+                expect(outcome.kind).toBe(hasDialog ? "declined" : "needs_confirmation");
+                expect(questions).toHaveLength(hasDialog ? 1 : 0);
+                continue;
+            }
+            expect(outcome).toEqual({
+                kind: "refused",
+                step: "preview",
+                state: { kind: "unavailable", reason: "snapshot_diverged" },
+            });
+            expect(questions).toEqual([]);
+        }
     }
 });
 
