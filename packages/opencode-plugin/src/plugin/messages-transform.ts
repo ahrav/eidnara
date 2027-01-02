@@ -55,7 +55,7 @@ export function createMessagesTransformHandler(args: {
         }
         const first = readOwnDataProperty(readOwnDataProperty(output, "messages"), "0");
         const session = readOwnDataProperty(readOwnDataProperty(first, "info"), "sessionID");
-        const id = typeof session === "string" ? session : undefined;
+        const id = typeof session === "string" && session !== "" ? session : undefined;
         const goesOut = args.withholdsResults ? noteRequest(id) : undefined;
         const eidnara = args.getEidnara ? args.getEidnara() : args.eidnara;
         try {

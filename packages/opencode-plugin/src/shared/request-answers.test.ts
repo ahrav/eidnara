@@ -68,7 +68,11 @@ describe("what a write says of the results that its step answers", () => {
         // Each stands in the message that the harness gives an id, and one that repeats its call is not told.
         const told = (...names: string[]) =>
             said([step(), ...names.map((name, at) => result(name, { id: `m${at}` }))])?.results;
-        expect(told("read", "question", "TodoWrite", "Question")).toEqual(["m0#0", "m3#0"]);
+        expect(told("read", "question", "TodoWrite", "bash", "Question")).toEqual([
+            "m0#0",
+            "m3#0",
+            "m4#0",
+        ]);
         // One of OpenCode's messages can hold several, over its steps, and a call that still runs has none.
         const parts = ["vault", "bash", "runs:ledger", "read"].flatMap(
             (name) => open([name]).parts,
@@ -418,7 +422,7 @@ describe("what a write says", () => {
         expect(await answersAt("ses", undefined, () => own)).toEqual(untold);
         let reads = 0;
         // OpenCode's client can answer an error in the place of the messages.
-        for (const end of [refuses, () => undefined]) {
+        for (const end of [refuses, () => undefined, () => [...own, null], () => [asked]]) {
             reads = 0;
             const second = () => (reads++ === 0 ? end() : own);
             expect((await answersAt("ses", "c1", second)).tools).toEqual(["vault"]);

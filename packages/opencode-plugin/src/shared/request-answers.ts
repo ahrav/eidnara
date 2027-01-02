@@ -56,7 +56,7 @@ export interface Result {
 }
 /**
  * What the model said in one step, or what came between two: `isStep` where the model said something and ended. `calls` are
- * the ids of its calls, and `results` what came behind it.
+ * the ids of its calls, and `results` what the next step answers of it, beside each that it has answered itself.
  */
 export type Stretch = { isStep: boolean; calls: unknown[]; results: Result[] };
 
@@ -282,7 +282,7 @@ export function forgetRequest(sessionId: string): void {
 
 /**
  * What a write says that the call `callId` of `sessionId` makes: the results ahead of the call's step in the harness's own
- * messages, which `read` reads, a second time where it fails, and in the request that stands as the call begins. Where
+ * messages, which `read` reads, a second time where they do not tell, and in the request that stands as the call begins. Where
  * neither can be read, nobody can tell, and it says so.
  */
 export async function answersAt(
@@ -292,14 +292,15 @@ export async function answersAt(
 ): Promise<Answers> {
     // Ahead of the wait, in which the user can stop the turn and send the next request.
     const sent = noted.get(sessionId)?.answers;
-    const reading = async (): Promise<unknown[]> => {
+    const reading = async (): Promise<Answers> => {
         const rows = await read();
-        return Array.isArray(rows) ? rows : Promise.reject(new Error("no messages"));
+        const own = Array.isArray(rows) && callId ? waitingIn(rows, callId) : undefined;
+        // One that holds no such call, or more than messages, is no read of it.
+        return own ?? Promise.reject(new Error("no such call"));
     };
-    const messages = await reading()
+    const own = await reading()
         .catch(reading)
         .catch(() => undefined);
-    const own = messages && callId ? waitingIn(messages, callId) : undefined;
     // Another plugin can have taken a part out of the request, and then a place there is none in what the daemon has stored.
     return own && sent ? union(own, { ...sent, results: [] }) : (own ?? sent ?? UNTOLD);
 }

@@ -84,7 +84,7 @@ describe("what a request leaves for the writes of its step", () => {
             },
             enumerable: true,
         });
-        for (const row of [planted, null, { parts: [] }]) {
+        for (const row of [planted, null, { parts: [] }, { info: { sessionID: "" }, parts: [] }]) {
             await handler({}, givenOutput());
             const messages = [row as unknown as Message];
             expect(await handler({}, { messages })).toBe(messages);
