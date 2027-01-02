@@ -807,7 +807,7 @@ pub struct ConfigCache {
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
-    /// The lines on a list that cannot be read in the last load of a route, which the log has, and the stamp of the user's file that it read.
+    /// The lines on a list that cannot be read in the last load of a route, which the log has, and the stamp of the user's file that the cache held behind it. A file that does not parse has none.
     told_list: (Vec<String>, Option<FileStamp>),
     /// The cache of the routes' loads, in the one of the looks that are taken again and again ([`Self::look`]). Those looks leave the line on the user's file to the routes.
     pub(crate) routes: Option<Arc<Mutex<Self>>>,
@@ -1045,7 +1045,7 @@ impl SourceIdentity {
 /// The last merge with the identities of every file it read. A load that
 /// answers from the tiers it was merged from, by the same identities, is
 /// served from it while the guidance override keeps its identity, with its
-/// warnings emitted again. The project tier's path
+/// warnings given again. The project tier's path
 /// lies below its project root, so it also names the root, and that of `checkout` names the checkout's.
 #[derive(Debug, Clone)]
 struct MergedConfig {
@@ -1180,7 +1180,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`, with what the checkout that holds it turns off.
-    /// Warnings go to stderr, behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then, and without a review where that opt-out was one of the review ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
+    /// Warnings go to stderr, the one on a list that cannot be read once ([`Self::drop_a_told_list`]), behind a line on the user's file where its read changes [`Self::user_line`]. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock. A tier that cannot be ordered against the one admitted beside the load is read again ([`Admitted::takes_in`]), and the load answers its last read, with memory off where the file of an opt-out that it or a load beside it had read is gone by then, and without a review where that opt-out was one of the review ([`Self::misses_given_up`]). That ends once the tier's files stand still, and has no bound of its own. For a root that holds no entry it is one reread ([`ConfigCache::unheld_absence`]). Only these loads let a held document stand in for its missing file ([`Admitted::misses_file`]).
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -1192,7 +1192,7 @@ impl ConfigCache {
         effective
     }
 
-    /// Leaves one line on a list that cannot be read for each state of the user's file, where each load of a route brings it again. A file that was written anew, and one that could be read in between, is told of again.
+    /// Leaves one line on a list that cannot be read for each state of the user's file, where each load of a route brings it again. A file that was written anew is told of again where it still parses, and any file whose list could be read in between. Loads that are in flight together can tell of one state twice, or of the newer one alone.
     fn drop_a_told_list(&mut self, warnings: &mut Vec<String>) {
         let lines = warnings.iter().filter(|it| transient::is_unread_line(it));
         let now = (lines.cloned().collect(), self.user.stamp.clone());

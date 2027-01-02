@@ -1090,6 +1090,10 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     );
     assert_ne!(refused.admission, config::ConfigAdmission::Admitted);
     assert_eq!(refused.transient_tools, listed(&[VAULT, "ledger"]));
+    // With no key of its own the refused file lists no tool, and the list of the version accepted last stands.
+    let keyless = load(r#"{ "compaction": { "enabled": "no" } }"#);
+    assert_ne!(keyless.admission, config::ConfigAdmission::Admitted);
+    assert_eq!(keyless.transient_tools, listed(&[VAULT]));
     let beside = |name| {
         let mut tools = listed(&[name]);
         tools.add(&TransientTools::every());

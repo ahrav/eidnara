@@ -116,6 +116,19 @@ let starts = 0;
 const onList = (calls: string[][]) => calls.filter(([text]) => text?.includes(UNREAD));
 
 describe("a Pi session whose list of transient tools cannot be read", () => {
+    // Rejects a session that loses the line where its project's file is refused behind a good start, and a loader that gives
+    // it beside a refusal of the user's own file alone.
+    it("says so in a session of a checkout whose own file is refused", async () => {
+        const { checkout, userFile } = processUnder({ retention: { transient_tools: "read" } });
+        const { start } = await runtimeIn(checkout);
+        const refused = newCheckout();
+        mkdirSync(join(refused, ".eidnara"));
+        writeFileSync(join(refused, ".eidnara", "eidnara.jsonc"), '{ "no_such_key": 1 }');
+        const notice = [`Eidnara config warning: ${unreadList(userFile, NO_ARRAY)}`, "warning"];
+        expect(onList(await start({ cwd: refused }))).toEqual([notice]);
+        expect(onList(await start())).toEqual([]);
+    });
+
     // Rejects a notice at each session's start, one without an interface, also on a stream, a mark set ahead of the call,
     // and a mark of one session, of one runtime or of one evaluation of the module.
     it("says so once in a process, in the first session with an interface that can show it", async () => {
@@ -284,19 +297,27 @@ it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", as
     write({ principal: "mirel" });
     const named = await runtimeIn(checkout, evaluatedAgain, "reload");
     expect(onName(await named.start())).toEqual([]);
-    // The line on the user's list stands ahead of the one that is taken out, and stays.
-    write({ retention: { transient_tools: "read" } });
-    again.resetLoggedPiConfigDirs();
-    const logged = spyOn(loggerModule, "log").mockImplementation(() => undefined);
-    try {
-        expect(onName(await named.start({ cwd: later }))).toEqual([]);
-        const lines = logged.mock.calls.map(([line]) => String(line));
-        expect(lines.filter((line) => /principal|config loaded from/.test(line))).toEqual([
-            expect.stringContaining(`config loaded from: ${later}`),
-        ]);
-        expect(lines.filter((line) => line.includes(UNREAD))).toHaveLength(1);
-    } finally {
-        logged.mockRestore();
+    // The line on the user's list stands ahead of the one that is taken out, and stays. Each load is of a checkout of its own.
+    for (const [settings, unread] of [
+        [{}, 0],
+        [{ retention: { transient_tools: "read" } }, 1],
+    ] as const) {
+        const other = newCheckout();
+        mkdirSync(join(other, ".eidnara"));
+        writeFileSync(join(other, ".eidnara", "eidnara.jsonc"), '{ "principal": "tovik" }');
+        write(settings);
+        again.resetLoggedPiConfigDirs();
+        const logged = spyOn(loggerModule, "log").mockImplementation(() => undefined);
+        try {
+            expect(onName(await named.start({ cwd: other }))).toEqual([]);
+            const lines = logged.mock.calls.map(([line]) => String(line));
+            expect(lines.filter((line) => /principal|config loaded from/.test(line))).toEqual([
+                expect.stringContaining(`config loaded from: ${other}`),
+            ]);
+            expect(lines.filter((line) => line.includes(UNREAD))).toHaveLength(unread);
+        } finally {
+            logged.mockRestore();
+        }
     }
     write({ principal: "$USER" });
     const literal = await runtimeIn(checkout, evaluatedAgain, "reload");
