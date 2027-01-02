@@ -1,0 +1,16 @@
+$ eidnara-host start -> exit 0 running/started
+capture offer {"id":"m1","by":"user","text":"Always begin a branch name with the word harrowgate."} -> {"request_id":"A-2","outcome":"accepted"}
+the daemon (pid 725170) is ended by SIGKILL. store.db 4096 bytes sha256 f1c1d714b195aa17…; store.db-wal 803432 bytes sha256 47cb39ea304a5aa6…; files under the data root that hold "harrowgate": 1 (store.db-wal)
+the log holds 195 frames; the order: the first read of frame 190 at offset 778712 answers zeros once
+$ eidnara-host start -> exit 0 running/started
+the library: pread of eidnara/context/store.db-wal 4120 bytes off=778712;plan=1 answered zeros
+$ eidnara-host status -> running/healthy readiness.storage:warn/storage_starting
+on disk: store.db 4096 bytes sha256 f1c1d714b195aa17…; store.db-wal 803432 bytes sha256 47cb39ea304a5aa6…; files under the data root that hold "harrowgate": 1 (store.db-wal)
+the host session comes back: work -> a piece of 1 message; result -> {"request_id":"L-4","outcome":"taken"}; work -> {"request_id":"L-12","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
+the daemon's log since that start, lines that name a store or capture: ["2027-01-02T11:59:42Z daemon: store open attempt failed: store: storage backend: <root>/data/eidnara/context/store.db: the log read at the open is not the log read at the inspection; trying again for up to 60s","2027-01-02T11:59:42Z daemon: store opened after 0.31s","2027-01-02T11:59:43Z daemon: source capture memory decisions: decisions_source_capture_off (1)","2027-01-02T11:59:43Z daemon: source capture memory decisions: decisions_head_unavailable (1)"]
+$ eidnara-host stop -> exit 0 stopped/stopped
+$ eidnara-host start (no read is changed from here on) -> exit 0 running/started; status -> running/healthy
+the host session comes back: work -> {"request_id":"B-9","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
+on disk: store.db 712704 bytes sha256 8240bfdaf74515ec…; store.db-wal 4152 bytes sha256 e707cd85bbfdd073…; files under the data root that hold "harrowgate": 1 (kernel/kernel.sqlite)
+the same offer handed in again -> {"request_id":"C-2","outcome":"accepted"}
+the host session asks: work -> {"request_id":"D-9","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
