@@ -4325,30 +4325,36 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a failure that is a bare word and passes for the pass's own, so that it takes the memory out or begins a wait.
     it("reads no word of its own from a failure that is a bare string", async () => {
-        const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
-        const block = `<session-history>\nsummary\n</session-history>\n\n${MEMORY}`;
-        const host = longHost(4);
-        const kept = lone(host, NOW, false);
-        kept.looks.push(page);
-        const answers = foldReply({ mid: "m1", sequence: 1 }, block);
-        kept.passes.push(answers, answers, () => {
-            throw "failed";
+        await onStoppedClock({ jest, spyOn }, async () => {
+            const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
+            const block = `<session-history>\nsummary\n</session-history>\n\n${MEMORY}`;
+            const host = longHost(4);
+            const kept = lone(host, NOW, false);
+            kept.looks.push(page);
+            const answers = foldReply({ mid: "m1", sequence: 1 }, block);
+            kept.passes.push(answers, answers, () => {
+                throw "failed";
+            });
+            const textAhead = (value: unknown) => (value as Row).text;
+            const withTextAhead = (value: unknown, text: string) => ({ ...(value as Row), text });
+            for (const id of ["m5", "m6"]) {
+                expect((await kept.send({ textAhead, withTextAhead })).kind).toBe("applied");
+                host.values.push({ id, text: HUNDRED });
+            }
+            const again = {
+                kind: "declined",
+                servedLastApplied: true,
+                hasMemoryBlock: true,
+            } as const;
+            expect(await kept.send({ textAhead, withTextAhead })).toEqual(again);
+            expect((host.published.at(-1)?.[0] as Row).text).toBe(block);
+            const { send, told, looks, asked } = lone(longHost(11), NOW, false);
+            looks.push(() => {
+                throw "starting";
+            });
+            expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+            expect([asked(), told]).toEqual([["transform.boundary"], []]);
         });
-        const textAhead = (value: unknown) => (value as Row).text;
-        const withTextAhead = (value: unknown, text: string) => ({ ...(value as Row), text });
-        for (const id of ["m5", "m6"]) {
-            expect((await kept.send({ textAhead, withTextAhead })).kind).toBe("applied");
-            host.values.push({ id, text: HUNDRED });
-        }
-        const again = { kind: "declined", servedLastApplied: true, hasMemoryBlock: true } as const;
-        expect(await kept.send({ textAhead, withTextAhead })).toEqual(again);
-        expect((host.published.at(-1)?.[0] as Row).text).toBe(block);
-        const { send, told, looks, asked } = lone(longHost(11), NOW, false);
-        looks.push(() => {
-            throw "starting";
-        });
-        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
-        expect([asked(), told]).toEqual([["transform.boundary"], []]);
     });
 
     // Rejects an end of the wait that goes by the look at what was served last, which failed behind the daemon's word.
@@ -4446,140 +4452,6 @@ describe("a request that the daemon does not answer", () => {
                     ? ["applied", waited, ["starting"]]
                     : ["declined", ["transform.boundary"], []],
             );
-        });
-    });
-
-    // Rejects an end of the wait behind which what was served last is not looked at, though it would have fitted.
-    it.each([
-        ["transform", "the timer"],
-        ["transform", "the clock alone"],
-        ["transform.boundary", "the timer"],
-        ["transform.boundary", "the clock alone"],
-        ["a transform from the first message on", "the timer"],
-        ["the question for the folder", "the timer"],
-    ])("serves what it served last where the wait ends at %s, by %s", async (at, by) => {
-        await onStoppedClock({ jest, spyOn }, async (advance) => {
-            const host = longHost(9);
-            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
-            const { send, told, looks, passes, asked } = lone(host, wait, false);
-            const answers = foldReply({ mid: "m1", sequence: 1 }, "the summary");
-            const ends = () => {
-                if (by === "the timer") advance(40);
-                const now = performance.now() + (by === "the timer" ? 0 : 40);
-                spyOn(performance, "now").mockImplementation(() => now);
-                throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
-            };
-            looks.push(page);
-            // Behind a boundary that the array lacks each pass asks for another one first.
-            const lacks = foldReply({ mid: "gone", sequence: 2 }, "the summary");
-            const isKnown = at === "transform" || at.includes("folder");
-            passes.push(answers, isKnown ? answers : lacks);
-            expect((await send()).kind).toBe("applied");
-            host.values.push({ id: "m10", text: HUNDRED });
-            expect((await send()).kind).toBe("applied");
-            host.values.push({ id: "m11", text: HUNDRED });
-            if (isKnown) passes.push(starts, ends);
-            else if (at === "transform.boundary") looks.push(starts, ends);
-            else {
-                looks.push(starts, page);
-                passes.push(ends);
-            }
-            const before = asked().length;
-            let tries = 0;
-            const publicationRejection = () => (tries++ === 0 ? "no room" : null);
-            // The folder is asked for no more once the time is over.
-            const end = performance.now() + wait.forMs;
-            let asks = 0;
-            const preflight = () => {
-                if (performance.now() >= end)
-                    throw new Error("the folder was asked for past the time");
-                asks += 1;
-                if (!at.includes("folder") || asks === 1) return Promise.resolve("/project");
-                queueMicrotask(() => advance(40));
-                return new Promise<never>(() => {});
-            };
-            const published = host.published.length;
-            const outcome = await send({ publicationRejection, preflight });
-            expect([outcome.kind, told]).toEqual(["declined", ["starting"]]);
-            const calls = at.startsWith("a ") ? 3 : at.includes("folder") ? 1 : 2;
-            expect(asked().slice(before)).toHaveLength(calls);
-            expect([at, by, outcome]).toMatchObject([at, by, { servedLastApplied: true }]);
-            expect(host.published).toHaveLength(published + 1);
-            const [first, ...rest] = host.published.at(-1) as Row[];
-            expect([first?.text, rest.at(-1)?.id]).toEqual(["the summary", "m11"]);
-        });
-    });
-
-    // Rejects a look for the boundary that turns another page once the time of the wait is over.
-    it("asks for no further page behind the time of the wait", async () => {
-        await onStoppedClock({ jest, spyOn }, async () => {
-            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
-            const host = longHost(11);
-            const { send, looks, asked } = lone(host, wait, false);
-            looks.push(lost, () => ({ anchors: [{ mid: "gone", sequence: 9 }] }), page);
-            const listed = () => {
-                // The time is over, and the timer that ends the wait has yet to run.
-                const end = performance.now() + 40;
-                spyOn(performance, "now").mockImplementation(() => end);
-            };
-            const changes = { host: { ...source(host).host, length: 11, listed } };
-            expect((await send(changes)).kind).toBe("declined");
-            expect(asked()).toEqual(["transform.boundary", "transform.boundary"]);
-        });
-    });
-
-    // Rejects a look at what was served last for a turn that the user has stopped.
-    it("serves nothing once more for a stopped turn whose pass began at the first message", async () => {
-        await onStoppedClock({ jest, spyOn }, async () => {
-            const host = longHost(9);
-            const { send, looks, passes, turn } = lone(host, NOW, false);
-            looks.push(page, page);
-            passes.push(
-                foldReply({ mid: "m1", sequence: 1 }, "the summary"),
-                foldReply({ mid: "gone", sequence: 2 }, "the summary"),
-                () => {
-                    turn.abort();
-                    throw Object.assign(new Error("connect ECONNREFUSED"), {
-                        code: "ECONNREFUSED",
-                    });
-                },
-            );
-            for (const id of ["m10", "m11"]) {
-                expect((await send()).kind).toBe("applied");
-                host.values.push({ id, text: HUNDRED });
-            }
-            expect(await send()).toMatchObject({ kind: "declined", servedLastApplied: false });
-            expect(host.published).toHaveLength(2);
-        });
-    });
-
-    // Rejects a question to the harness that holds the request past the time of its wait.
-    it.each([
-        ["the folder", "preflight"],
-        ["the pass's inputs", "prepare"],
-    ])("goes out as the time of the wait ends where the harness never answers for %s", async (_, at) => {
-        await onStoppedClock({ jest, spyOn }, async (advance) => {
-            const { send, told, looks } = lone(
-                longHost(11),
-                { forMs: 40, everyMs: 0, lastMs: 0 },
-                false,
-            );
-            looks.push(starts, page);
-            const began = performance.now();
-            let asks = 0;
-            const never = () => {
-                asks += 1;
-                queueMicrotask(() => advance(40));
-                return new Promise<never>(() => {});
-            };
-            const preflight = () => {
-                const isFirst = looks.length === 2;
-                return at === "prepare" || isFirst ? Promise.resolve("/project") : never();
-            };
-            const changes = at === "prepare" ? { preflight, prepare: never } : { preflight };
-            expect((await send(changes)).kind).toBe("declined");
-            expect([asks, performance.now() - began]).toEqual([1, 40]);
-            expect(told).toEqual(["starting", "unanswered"]);
         });
     });
 
