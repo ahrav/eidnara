@@ -1269,6 +1269,130 @@ mod through_the_handler {
         daemon.shutdown().await;
     }
 
+    /// While B writes: one memory of B's every 200 ms, none of which holds A's word, and A asks its question forty
+    /// times, once with three memories of B's in the root and once with 2,048 that hold A's word. Counted: what A's
+    /// lexical lane said each time, in a quiet root and under B's writes.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_running_daemon_answers_ones_question_while_the_neighbour_writes() {
+        let volume: usize = std::env::var("H712_VOLUME")
+            .ok()
+            .map_or(3, |volume| volume.parse().unwrap());
+        let daemon = converged_daemon().await;
+        let project = daemon.project().to_owned();
+        let own = [
+            (
+                "a-d1",
+                "deploy only behind a green build of the main branch",
+            ),
+            ("a-d2", "deploy notes go to the release channel first"),
+            (
+                "a-d3",
+                "never deploy on a friday afternoon without the release owner",
+            ),
+        ]
+        .iter()
+        .map(|(id, text)| insert(id, "PROJECT_RULES", text, "kept"))
+        .collect();
+        let created = daemon.commit("create", own).await;
+        assert_eq!(created["state"]["kind"], "available", "{created}");
+        daemon.handler().resume_claim_sources_for_test();
+        let wait = Duration::from_secs(60);
+        asked_until(&daemon, None, &project, "deploy", wait, |answer: &Value| {
+            served(answer).len() == 6
+        })
+        .await;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, route) = neighbour(&daemon, &dir).await;
+        let rows = (0..volume)
+            .map(|n| (format!("b-deploy-{n}"), format!("deploy {n}")))
+            .collect();
+        neighbour_writes(&daemon, route, &root, "b", rows).await;
+        asked_until(
+            &daemon,
+            Some(route),
+            &root,
+            "deploy",
+            Duration::from_secs(600),
+            |answer: &Value| !served(answer).is_empty(),
+        )
+        .await;
+        // Let the index settle: forty seconds are enough for 2,048 memories in the runs above.
+        tokio::time::sleep(Duration::from_secs(if volume > 100 { 60 } else { 10 })).await;
+        let tally = |answers: &[Value]| -> std::collections::BTreeMap<String, usize> {
+            let mut counts = std::collections::BTreeMap::new();
+            for answer in answers {
+                let key = if answer["kind"] == "fused" {
+                    format!(
+                        "lexical {} with {} of A's rows",
+                        answer["lanes"]["lexical"],
+                        served(answer).len()
+                    )
+                } else {
+                    format!(
+                        "terminal {} reason {}",
+                        answer["terminal"], answer["reason"]
+                    )
+                };
+                *counts.entry(key).or_insert(0) += 1;
+            }
+            counts
+        };
+        let ((quiet, quiet_took), (busy, busy_took)) = {
+            let ask_forty = || async {
+                let mut answers = Vec::new();
+                let started = Instant::now();
+                for _ in 0..40 {
+                    answers.push(body(daemon.outcome(request(&project, "deploy")).await));
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                (answers, started.elapsed())
+            };
+            let quiet = ask_forty().await;
+            let writes = async {
+                let mut written = 0;
+                let started = Instant::now();
+                // B writes until A's forty questions are through, and for two minutes at most.
+                while started.elapsed() < Duration::from_secs(120) {
+                    let operations = vec![memory(
+                        &format!("b-note-{written}"),
+                        &format!("granite survey {written}"),
+                    )];
+                    let key = format!("steady-{written}");
+                    let answer = daemon
+                        .call_on(route, commit_request(&root, &key, &key, operations))
+                        .await;
+                    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+                    written += 1;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                written
+            };
+            let asked = ask_forty();
+            tokio::pin!(writes);
+            tokio::pin!(asked);
+            let busy = tokio::select! {
+                result = &mut asked => result,
+                _ = &mut writes => panic!("A's forty questions took more than two minutes"),
+            };
+            (quiet, busy)
+        };
+        println!(
+            "RESULT steady, {volume} memories of B's in the root, quiet, 40 questions in {quiet_took:.1?}: {:?}",
+            tally(&quiet)
+        );
+        println!(
+            "RESULT steady, {volume} memories of B's in the root, B writing one memory every 200 ms, 40 questions in \
+             {busy_took:.1?}: {:?}",
+            tally(&busy)
+        );
+        assert_eq!(
+            tally(&quiet),
+            tally(&busy),
+            "B's writes changed what A's questions were answered"
+        );
+        daemon.shutdown().await;
+    }
+
     /// The delete's road: B retires the three memories again. A's answer is then the one it had before B wrote, to
     /// the last digit, so nothing of B's retired rows stays in what A is answered.
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
