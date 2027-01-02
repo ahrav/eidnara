@@ -7,6 +7,7 @@ export {
     type CommitOperation,
     type CommitResult,
     ConnectionIdentityChangedError,
+    DaemonFullError,
     type DecisionSpecInput,
     type DispositionOperation,
     deriveObjectId,

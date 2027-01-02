@@ -382,6 +382,12 @@ describe("createKernelTransport full lane translation", () => {
             "Memory is unavailable because the daemon is not running.",
         ];
         const internal = ["invalid:internal", INTERNAL];
+        const full = [
+            "unavailable:connections_full",
+            "Memory is unavailable here because Eidnara serves as many terminals as it can, of this project or in all; " +
+                "nothing was written. Closing another terminal, one of this project first, makes room.",
+        ];
+        const ofTheProject = new HostCallError("terminal", "made up", "connections_full");
         const named = (name: string, code: string) =>
             Object.assign(new Error("made up"), { name, code });
         for (const [error, today] of [
@@ -389,6 +395,21 @@ describe("createKernelTransport full lane translation", () => {
             [Object.assign(new Error("made up"), { code: "EBUSY" }), internal],
             [named("MadeUpError", "EBUSY"), internal],
             [named("ModuleLaneFullError", "EIO"), internal],
+            // A daemon without a place: by the route, by the dial, and in the pause behind either.
+            [ofTheProject, full],
+            [
+                new Error(
+                    "shared-memory setup failed: the daemon serves as many connections as it can",
+                ),
+                full,
+            ],
+            [
+                Object.assign(new Error("made up"), {
+                    code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+                    behind: ofTheProject,
+                }),
+                full,
+            ],
             // The two further errors of a call out of place.
             [new HostCallError("not_sent", "made up", "ring_full"), absent],
             [

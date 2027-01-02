@@ -49,12 +49,13 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `connections_full`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, that it has no connection for this process, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
     | "daemon_silent"
+    | "connections_full"
     | "deadline_passed"
     | "lane_full"
     | "outcome_unknown";
@@ -170,6 +171,9 @@ export const MEMORY_STATE_GUIDANCE = {
     "unavailable:daemon_silent": {
         tool: "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
     },
+    "unavailable:connections_full": {
+        tool: "Memory is unavailable here because Eidnara serves as many terminals as it can, of this project or in all; nothing was written. Closing another terminal, one of this project first, makes room.",
+    },
     "unavailable:deadline_passed": {
         tool: "The daemon did not answer in time; nothing was written.",
     },
@@ -283,6 +287,7 @@ export const abstained = (lag: LagFacts): MemoryState => ({ kind: "abstained", .
 export const UNSENT_WRITE_STATES: ReadonlySet<string> = new Set<StateKey>([
     "unavailable:lane_full",
     "unavailable:daemon_silent",
+    "unavailable:connections_full",
     "unavailable:deadline_passed",
 ]);
 

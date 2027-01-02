@@ -84,7 +84,7 @@ pub struct HostLimits {
     /// Connections that clients in the process of the host have for themselves ([`crate::Client::connect_own`]). No other
     /// client gets one, and with one or more of them such a client takes none of `max_connections`.
     pub own_connections: usize,
-    /// Connections that an operator's commands on one workspace have for themselves
+    /// Connections that an operator's commands on one workspace, and a stop or restart by command, have for themselves
     /// ([`crate::Client::connect_command`]). No other client gets one, and with one or more of them such a command takes
     /// none of `max_connections`. The default is two, so that one command that takes long holds up no other workspace's.
     pub command_connections: usize,

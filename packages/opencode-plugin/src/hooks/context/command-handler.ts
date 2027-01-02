@@ -815,8 +815,13 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     try {
                         deps.answeredRoot?.(sessionId);
                     } catch (error) {
-                        const isStarting = answersLater(error) === "starting";
-                        const state = isStarting ? "store_starting" : "daemon_absent";
+                        const later = answersLater(error);
+                        const state =
+                            later === "starting"
+                                ? "store_starting"
+                                : later === "full"
+                                  ? "connections_full"
+                                  : "daemon_absent";
                         const isRefused = unconfirmedDaemonOf(error) !== undefined;
                         const reason = isRefused ? "daemon_unconfirmed" : state;
                         return memoryListReply(unreadList(unavailable(reason)));

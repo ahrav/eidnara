@@ -70,7 +70,7 @@ const ERROR_CLASSES = [
     ...["StaleRouteHandleError", "ProducerError", "DecodeError", "InboundFrameError"],
     ...["BootstrapError", "NativeLaunchError", "ContractViolation", "ReadinessProbeControlError"],
     ...["WaiterDetachedError", "StorageProbeDaemonMismatchError", "StoreLifecycleError"],
-    ...["LaneFullError", "ModuleLaneFullError"],
+    ...["LaneFullError", "ModuleLaneFullError", "DaemonFullError"],
     ...["NativeCaptureError", "CaptureBudgetExceeded", "SourceRejected", "PassDeclined"],
     ...["AwsSourceError", "ProjectIdentityError", "UnknownConfigKeyError", "MemoryInputError"],
     "UnusablePrincipalError",

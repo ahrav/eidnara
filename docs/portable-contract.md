@@ -444,8 +444,8 @@ evolution gives.
 | `unsupported_version` | the request's versions and the build's share none |
 | `directory_unresolved` | the statement maps the workspace, and the directory does not resolve to a project the gateway may bind: its path does not resolve, its real path is no directory or is not UTF-8, its real path or its project root is the home directory's real path, or, once the route to the daemon stands, its project root differs from the one resolved first |
 | `reserved_path_present` | the workspace is unmapped, and anything stands at `/proc/eidnara-workspace` |
-| `daemon_unreachable` | the gateway cannot reach a running daemon, or a running daemon did not open the route, or, except in release 1, the gateway found the running daemon to be of another build and asked it for no route |
-| `daemon_busy` | a running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the connection the daemon granted, unless that setup runs past the time limit of the connect, which answers `daemon_unreachable` |
+| `daemon_unreachable` | the gateway cannot reach a running daemon, or a running daemon did not open the route for another reason than that of `daemon_busy`, or, except in release 1, the gateway found the running daemon to be of another build and asked it for no route |
+| `daemon_busy` | a running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the connection the daemon granted, unless that setup runs past the time limit of the connect, which answers `daemon_unreachable`; except in release 1 also because the workspace has as many connections as one may have |
 
 A gateway process holds one binding. A second Bind is refused with `already_bound` and leaves the first binding
 serving. A gateway whose binding an `end` has ended takes no further binding: a Bind behind it is refused with

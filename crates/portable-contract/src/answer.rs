@@ -772,7 +772,7 @@ pub enum Refusal {
     /// A running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every
     /// connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the
     /// connection the daemon granted, unless that setup runs past the time limit of the connect, which answers
-    /// `daemon_unreachable`.
+    /// `daemon_unreachable`; except in release 1 also because the workspace has as many connections as one may have.
     DaemonBusy,
     /// On a `write` alone: an earlier write under its `write_id` took effect, and this one is another, or the text of the
     /// record that the earlier one wrote has been erased. This one takes no effect.

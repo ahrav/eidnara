@@ -105,6 +105,12 @@ export class LaneFullError extends Error {
     override readonly message = "module transport queue is full";
 }
 
+/** Thrown by a transport whose daemon has no connection for this process. Nothing was sent. */
+export class DaemonFullError extends Error {
+    override readonly name = "DaemonFullError";
+    override readonly message = "the daemon serves as many connections as it can";
+}
+
 export type Surface = "auto_inject" | "auto_search" | "explicit_search";
 export type SourceKind = "assistant" | "model" | "memory_classifier" | "user";
 
@@ -641,6 +647,8 @@ export class KernelClient {
                 if (error instanceof LaneFullError) {
                     return failed(this.logged(unavailable("lane_full"), method, error));
                 }
+                if (error instanceof DaemonFullError)
+                    return failed(unavailable("connections_full"));
                 return failed(this.internal(method, error));
             }
         }

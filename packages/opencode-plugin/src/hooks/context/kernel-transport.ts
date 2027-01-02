@@ -9,6 +9,7 @@ import { HostCallError, isHostCallError } from "../../shared/host-client";
 import { lstatConnectionPublication } from "../../shared/host-lifecycle/paths";
 import {
     ConnectionIdentityChangedError,
+    DaemonFullError,
     KernelClient,
     type KernelClientResolver,
     type KernelTransport,
@@ -21,6 +22,7 @@ import {
 } from "../../shared/kernel-client";
 import { isRecord } from "../../shared/record-type-guard";
 import {
+    answersLater,
     HostModuleTransport,
     isLaneFull,
     isModuleTransportGenerationChangedResult,
@@ -101,6 +103,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
                 const reason = storeLifecycleReason(error);
                 if (reason !== undefined) throw new StoreLifecycleError(reason);
                 if (isLaneFull(error)) throw new LaneFullError();
+                if (answersLater(error) === "full") throw new DaemonFullError();
                 throw error;
             }
             if (isModuleTransportGenerationChangedResult(result)) {

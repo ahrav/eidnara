@@ -690,7 +690,7 @@ async fn daemon_restart_discards_old_rings_and_accepts_fresh_client() {
 }
 
 /// Every connection that the default limits admit serves a request while the others are open, one more is refused, and
-/// a closed one makes room. Two of an operator's commands stand beside the sixteen of the clients, and a third is refused.
+/// a closed one makes room. Two of an operator's commands stand beside those of the clients, and a third is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn thirty_two_connections_serve_side_by_side_and_one_more_is_refused() {
     let _serial = serial_failure_test().await;
