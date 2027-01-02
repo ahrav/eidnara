@@ -13,12 +13,14 @@ import {
     livedRun,
     type Means,
     marksOf,
+    ownInput,
     type RecordHead,
     type RecordRow,
     recordText,
     shareOut,
     turned,
 } from "./compare";
+import type { ConverseBody } from "./gateway";
 import { type HarnessFile, readHarness } from "./harness-file";
 import type { WorkflowTurn } from "./workflow";
 
@@ -135,6 +137,28 @@ describe("recordText", () => {
             [[undefined, 40, 60], { index: { product_calls: 2 } }],
             [[undefined, 70], "none"],
         ]);
+    });
+
+    it("reads as a task's own input nothing that an earlier task's last call brought, also in one message with its prompt", () => {
+        const PROMPT = "Which port?";
+        const result = (text: string) => ({ toolResult: { toolUseId: "t", content: [{ text }] } });
+        const call = {
+            role: "assistant",
+            content: [{ toolUse: { toolUseId: "t", name: "s", input: {} } }],
+        };
+        const user = (...content: object[]) => ({ role: "user", content });
+        const own = (...messages: object[]) =>
+            ownInput({ messages } as unknown as ConverseBody, PROMPT) as { text: string };
+        // The task ahead was stopped behind its search, and the harness sends the result with the next prompt.
+        const joined = [
+            user({ text: "Which host?" }),
+            call,
+            user(result("It is 48213."), { text: PROMPT }),
+        ];
+        expect(own(...joined).text).not.toContain("48213");
+        expect(own(...joined, call, user(result("It is 48213."))).text).toContain("48213");
+        expect(own(user({ text: PROMPT }, result("It is 48213."))).text).toContain("48213");
+        expect(own(user({ text: "Another prompt." }))).toHaveProperty("unseen");
     });
 
     it("takes from each search of the product's what its result says of the route", () => {

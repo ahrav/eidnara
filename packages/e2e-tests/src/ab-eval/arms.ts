@@ -336,6 +336,11 @@ export abstract class Arm {
         return [];
     }
 
+    /** The names under which the harness shows its model the tools of the server that the arm gives it, where its file names them. */
+    serverTools(): string[] {
+        return [];
+    }
+
     keyedTools(): string[] {
         const tools = ["lookup", "search"] as const;
         return tools.map((tool) => keyedToolName(this.spec.harness, tool));

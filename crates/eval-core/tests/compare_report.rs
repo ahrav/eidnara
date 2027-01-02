@@ -539,9 +539,10 @@ fn the_report_says_what_each_arm_lived() {
         "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent of the history \
          called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold \
          where the agent writes down every message, and corrects none that an earlier one left: the best case of \
-         that road for what is kept, and not its ordinary one. Each of those calls counts under `product_calls`, \
-         `upkeep_tokens` and `history_upkeep` as one of the product's own does, its tokens estimated from the \
-         request's bytes."
+         that road for what is kept, and not its ordinary one. In no arm does the script write into a memory of the \
+         harness's own, so a harness that has one stands here without it, alone too. Each `memory_write` of the history \
+         counts under `product_calls`, `upkeep_tokens` and `history_upkeep` as a call of the product's own does, its \
+         tokens estimated from the request's bytes."
     );
     assert!(
         by_tools[2].starts_with("- stored memories: "),
@@ -700,7 +701,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let stale =
         "| stale_answers | 0/2, cannot_tell 0, answered 2 | 1/2, cannot_tell 0, answered 2 |";
     assert_eq!(row("stale_answers"), stale);
-    let missed = "| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1 | 2/3, unseen_inputs 0, background_inputs 0 |";
+    let missed = "| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1, leftover_inputs 0 | 2/3, \
+                  unseen_inputs 0, background_inputs 0, leftover_inputs 0 |";
     assert_eq!(row("missed_evidence"), missed);
     assert_eq!(row("duplicate_actions"), "| duplicate_actions | 1 | 0 |");
     let tokens = "| tokens | lower_bound false, tokens_in 1100, tokens_out 28 \
@@ -771,7 +773,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(scores.len(), 2 + 16);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
-    let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
+    let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers not_measured, \
                     stale_when_aged met)";
     assert_eq!(under(&text, "### Verdicts"), [verdicts]);
     let faults = under(&text, "### Fault cases");
@@ -1743,7 +1745,7 @@ fn the_report_says_how_long_an_arm_was_waited_for_and_in_which_order_it_was_live
             late: 2,
         });
     });
-    let line = "- waits for the work that a turn left: 11888 ms behind 13 turns, the longest 1264 ms; \
+    let line = "- waits for the work that a turn left: 11888 ms in 13 turns, the longest 1264 ms; \
                 2 turns were late for their period";
     assert!(
         under(&text, "### invented-harness, fresh, eidnara").contains(&line),
