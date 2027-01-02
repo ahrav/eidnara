@@ -315,10 +315,10 @@ struct Commit<'a> {
 
 /// The commit of `statement` under `root`, a route's own, with the `standing` that `principal` gives it. Ids and keys
 /// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory
-/// with the revision its statement gives; behind these from the author where the statement names one, and from the scope
-/// word where the author alone reads the record. What a statement writes goes in as `numbers` says. They so differ between roots, since an object id is unique across the
-/// whole store, and are equal in every host session. A correct's predecessor stands below `MAX_REVISION`, which `seed`
-/// checks before the route opens.
+/// with the revision its statement gives; behind these from the author where the statement names one, and from the
+/// scope word where the author alone reads the record. What a statement writes goes in as `numbers` says. They so
+/// differ between roots, since an object id is unique across the whole store, and are equal in every host session. A
+/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
 fn commit_of<'a>(
     root: &str,
     principal: &str,

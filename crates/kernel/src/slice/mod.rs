@@ -60,7 +60,7 @@ pub struct DecisionSpec {
 }
 
 impl DecisionSpec {
-    /// The same decision at the revision that [`revision_behind`] draws for its object and its content behind `previous`, or
+    /// The same decision at the revision that [`next_revision`] draws for its object and its content behind `previous`, or
     /// [`KernelError::InvalidInput`] where none follows that one.
     pub fn drawn_behind(mut self, previous: i64) -> Result<Self, KernelError> {
         let DecisionPayload { summary, rationale } = &self.payload;
