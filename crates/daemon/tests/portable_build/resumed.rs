@@ -621,7 +621,7 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     });
     type End<'a> = (Option<Value>, &'a [&'a str]);
     #[rustfmt::skip]
-    let rows: [(Start, Start, Vec<String>, End, usize); 13] = [
+    let rows: [(Start, Start, Vec<String>, End, usize); 14] = [
         (PLAIN, folder, gone(), (None, &[directory]), 0),
         (PLAIN, root, gone(), (None, &[data_root]), 0),
         (under("HOME", "/dev"), under("HOME", "/"), gone(), (None, &[data_root]), 0),
@@ -631,6 +631,7 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
         (alice, bob, vec![changed(2, "other", 2), missing(3)], (None, &[CHANGED, &name]), 3),
         (alice, bob, vec![changed(2, "other", 2), content(3, 2, None)], (Some(used("changed", "other", 2)), &[CHANGED]), 3),
         (alice, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
+        (PLAIN, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (alice, alice, gone(), again(), 4),
         (PLAIN, bob, gone(), (None, &[&name]), 2),
         (root, under("HOME", "/dev"), gone(), again(), 4),
@@ -674,17 +675,16 @@ fn a_state_too_long_with_what_the_start_named_is_saved_without_that() {
         assert_eq!((code, is_said), (0, !is_whole), "{lines:?}");
         let saved = std::fs::read_to_string(&state_file).expect("the state file");
         assert_eq!(saved.contains("first"), is_whole, "{length}");
-        let (end, _) = run(
-            long,
-            task,
-            &[bound("a"), changed(2, "l", 2), content(3, 2, None)],
-        );
-        let lines = said(&[
-            "the state holds no first start; nothing is compared",
-            CHANGED,
-        ]);
-        let lines = lines[usize::from(is_whole)..].to_vec();
-        assert_eq!(end, (0, vec![used("changed", "l", 2)], lines), "{length}");
+        let nothing = said(&["the state holds no first start; nothing is compared"]);
+        let nothing = nothing[usize::from(is_whole)..].to_vec();
+        let (end, _) = run(long, task, &[bound("a"), content(2, 1, None)]);
+        let record = vec![used("content", "k", 1)];
+        assert_eq!(end, (0, record, nothing.clone()), "{length}");
+        let chain = [bound("a"), changed(2, "l", 2), content(3, 2, None)];
+        let (end, _) = run(long, task, &chain);
+        let record = vec![used("changed", "l", 2)];
+        let lines = [nothing, said(&[CHANGED])].concat();
+        assert_eq!(end, (0, record, lines), "{length}");
     }
 }
 

@@ -108,8 +108,8 @@ async fn behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_
 /// differs and print no record. With a state that keeps nothing of the first start the same two starts print those texts,
 /// so each memory is reached here. A task that finds again behind every `missing` prints the other checkout's record, and
 /// one that compares behind a `missing` alone the second root's. One that follows a link ahead of the `..` behind it takes
-/// the two checkouts for one. A checkout inside the first one is another too. Started again in the first checkout through a
-/// link, and in a folder of it, the task prints its record.
+/// the two checkouts for one. The folder that the first start named is another project once a `.git` came to stand in it.
+/// Started again in the first checkout through a link, and in another folder of it, the task prints its record.
 #[tokio::test]
 async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_record() {
     let (daemon, second) = (Daemon::start().await, Daemon::start().await);
@@ -137,11 +137,12 @@ async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_recor
     let [state_file, bare] = ["moved.json", "bare.json"].map(|name| scratch.join(name));
     // Followed ahead of its `..`, this spelling of the first checkout names the other one.
     std::fs::create_dir(other.join("in")).expect("a folder of the other checkout");
-    std::os::unix::fs::symlink(other.join("in"), first.join("out")).expect("a link out of it");
-    let [link, folded, folder, inner] =
-        ["link", "first/out/..", "first/folder", "first/inner"].map(|name| scratch.join(name));
-    std::fs::create_dir(&folder).expect("a folder of the first checkout");
-    std::fs::create_dir_all(inner.join(".git")).expect("a checkout inside it");
+    let [link, src, folded, tests] =
+        ["link", "first/src", "first/src/out/..", "first/tests"].map(|name| scratch.join(name));
+    for folder in [&src, &tests] {
+        std::fs::create_dir(folder).expect("a folder of the first checkout");
+    }
+    std::os::unix::fs::symlink(other.join("in"), src.join("out")).expect("a link out of it");
     std::os::unix::fs::symlink(&first, &link).expect("a link to the first checkout");
     let task = |state_file, directory, data_root| Task {
         program: &program,
@@ -156,24 +157,26 @@ async fn in_another_checkout_or_under_another_data_root_the_task_prints_no_recor
     let mut state: Value = serde_json::from_str(&state).expect("the state is JSON");
     state.as_object_mut().expect("an object").remove("first");
     std::fs::write(&bare, state.to_string()).expect("a state of the pair and the query");
+    std::fs::create_dir(src.join(".git")).expect("a checkout inside the first one");
     for (directory, data_root, what) in [
         (&other, root, "directory"),
-        (&inner, root, "directory"),
+        (&src, root, "directory"),
         (&first, second_root, "data root"),
     ] {
         let line = format!("this start names another {what} than the first start's; no result");
         let end = task(&state_file, directory, data_root).ended();
         assert_eq!(end, (1, vec![], said(&[&line])));
     }
-    for (state_file, directory, data_root, text) in [
-        (&state_file, &link, root, &own),
-        (&state_file, &folder, root, &own),
-        (&bare, &other, root, &others),
-        (&bare, &first, second_root, &roots),
+    for (state_file, directory, data_root, told, text) in [
+        (&state_file, &link, root, "content", &own),
+        (&state_file, &tests, root, "content", &own),
+        (&bare, &other, root, "missing", &others),
+        (&bare, &first, second_root, "content", &roots),
     ] {
         daemon.await_live_connections(1).await;
         let (code, printed, lines) = task(state_file, directory, data_root).ended();
         assert_eq!((code, printed.len()), (0, 1), "{lines:?}");
+        assert_eq!(printed[0]["told"], told, "{printed:?}");
         assert_eq!(printed[0]["content"]["summary"], **text, "{printed:?}");
     }
 }

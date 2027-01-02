@@ -85,7 +85,13 @@ impl Task<'_> {
             .strip_prefix(&*begun)
             .expect("the line of a start with no state");
         assert!(log.ends_with("{\"event\":\"input_ended\"}\n"), "{said}");
-        let is_expected = |line: &str| is_of_the_log(line) || line.ends_with("; sending it again");
+        let again = [
+            "the Bind found no daemon ready; sending it again",
+            "the Find answered `unavailable`; sending it again",
+            "the Read answered `unavailable`; sending it again",
+        ];
+        let again = self::said(&again);
+        let is_expected = |line: &str| is_of_the_log(line) || again.iter().any(|it| it == line);
         assert!(log.lines().all(is_expected), "{said}");
         let input = child.stdin.as_mut().expect("standard input");
         let read = input.write_all(&[b'\n'; 1 << 17]);

@@ -17,7 +17,7 @@
 //! That start says first that it found no state, and names the file by its absolute path there and at the half-way line,
 //! where a quote, a backslash and what does not print stand escaped.
 //! The query stays in the file, and it can hold a record's words. The file also keeps what the start named: the real path
-//! of the directory, the one of the data root, which is `XDG_DATA_HOME` where that is set and else `.local/share` in
+//! of the project root behind the directory, the one of the data root, which is `XDG_DATA_HOME` where that is set and else `.local/share` in
 //! `HOME`, and the name behind `--principal`. A state too long with these is saved without them, which the task says. A
 //! later start on a state without them is not compared, and says so.
 //!
@@ -33,14 +33,14 @@
 //! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved query
 //! names such a correction only where it holds a word of the query.
 //!
-//! Where the state file keeps another directory or another data root than this start's, the task ends with 1 ahead of
-//! its gateway, and behind the Bind where a link was turned until then. Another folder of the first start's checkout is
-//! no other directory. The task compares paths and not the memory behind them, so a start that names a link whose
-//! target does not stand yet ends there too. Not noticed are a link that is turned while the first start runs, a `.git`
-//! that comes to stand in the directory between the two starts, and a store that was put back or begun anew under the
-//! same data root; the task then prints what the memory that it reaches holds under the saved pair or, where that reads
-//! `missing`, a record of it that the saved query finds. Nor is noticed a data root that the gateway's command sets for
-//! itself: the one of the task's own environment is compared.
+//! Where the state file keeps another project root or another data root than this start's, the task ends with 1 ahead of
+//! its gateway, and behind the Bind where a link was turned until then. The project root is the nearest directory, at the
+//! given one or above it, that holds a `.git`, so another folder of one checkout goes on. The task compares paths as it sees
+//! them and not the memory behind them, so a start that names a link whose target does not stand yet ends there too. Not
+//! noticed are a link that is turned while the first start runs, a gateway that sees other files than the task, a data root
+//! that the gateway's command sets for itself, and a store that was put back or begun anew under the same data root. The
+//! task then prints what the memory that it reaches holds under the saved pair or, where that reads `missing`, a record of
+//! it that the saved query finds.
 //!
 //! Behind a `missing` and behind content that is marked `outdated` the task takes no record and ends with 1 where this
 //! start names another principal than the first one's, or one of the two names none. Where the Read answers the record,
@@ -125,8 +125,8 @@ struct Saved {
     first: Option<Start>,
 }
 
-/// What a start names of the memory that it reaches: its directory and its data root, each by its real path where it has
-/// one and else as it was given, and its principal.
+/// What a start names of the memory that it reaches: the project root behind its directory and its data root, each by its
+/// real path where it has one and else as it was given, and its principal.
 #[derive(Serialize, Deserialize)]
 struct Start {
     directory: String,
@@ -137,17 +137,9 @@ struct Start {
 }
 
 impl Start {
-    /// What of the directory and the data root this start names otherwise than `first`, or none. Another folder of one
-    /// checkout is no other directory: a Bind maps both to the nearest directory, at each or above it, that holds a `.git`.
+    /// What of the directory and the data root this start names otherwise than `first`, or none.
     fn differs_from(&self, first: &Self) -> Option<&'static str> {
-        let root = |start: &'_ Self| {
-            let mut above = Path::new(&start.directory).ancestors();
-            above
-                .find(|at| at.join(".git").exists())
-                .map(Path::to_owned)
-        };
-        let directory = self.directory != first.directory
-            && (root(self).is_none() || root(self) != root(first));
+        let directory = self.directory != first.directory;
         match (directory, self.data_root != first.data_root) {
             (true, true) => Some("another directory and another data root"),
             (true, false) => Some("another directory"),
@@ -264,16 +256,19 @@ impl<'a> Task<'a> {
                     part => spelled.push(part),
                 }
             }
-            let real = std::fs::canonicalize(spelled).unwrap_or_else(|_| given.into());
-            real.to_string_lossy().into_owned()
+            std::fs::canonicalize(spelled).unwrap_or_else(|_| given.into())
         };
+        let text = |path: &Path| path.to_string_lossy().into_owned();
+        // The gateway maps a directory to the nearest one, at it or above it, that holds a `.git`.
+        let directory = real(self.directory.as_ref());
+        let root = (directory.ancestors()).find(|at| at.join(".git").exists());
         let data_root = std::env::var_os("XDG_DATA_HOME").or_else(|| {
             let home = std::env::var_os("HOME")?;
             Some(Path::new(&home).join(".local/share").into())
         });
         Start {
-            directory: real(self.directory.as_ref()),
-            data_root: data_root.map(|given| real(&given)),
+            directory: text(root.unwrap_or(&directory)),
+            data_root: data_root.map(|given| text(&real(&given))),
             principal: self.principal.map(str::to_owned),
         }
     }
