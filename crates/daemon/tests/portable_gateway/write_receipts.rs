@@ -145,8 +145,9 @@ async fn a_captured_record_is_changed_by_a_route_that_names_no_principal_alone()
 /// Each of `principal_keys` is spent for the route's principal in every project, by the commit that it came with: under it another
 /// commit of any project is refused, and so is a probe, and nothing is written. A commit that is refused spends neither of
 /// its keys. One that its own receipt answers is answered so, and spends the key where that is new; where another commit
-/// spent it, it is refused. Another principal's key is another, and so is an operation key. A preview and a route that names
-/// no principal take none, and no commit takes three, a blank one or a `null`.
+/// spent it, it is refused. Another principal's key is another, and so is an operation key. A preview, an operation on a
+/// reference and a route that names no principal take none, and no commit takes three, a blank one or a `null`. A key that
+/// is given twice is one.
 #[tokio::test]
 async fn principal_keys_are_spent_in_every_project_by_the_commit_that_they_came_with() {
     let daemon = Daemon::start().await;
@@ -178,10 +179,13 @@ async fn principal_keys_are_spent_in_every_project_by_the_commit_that_they_came_
     let mark = json!({"op": "disposition", "object_id": "k-1", "event": "mark_stale"});
     let preview = json!({"operations": [mark], "preview": true});
     let three = json!({"principal_keys": ["c-3", "c-4", "c-5"]});
+    let retire = json!({"op": "retire_reference", "key": "k", "revision": 1, "order": 1});
+    let reference = json!({"operations": [retire]});
     for (principal, principal_key, more) in [
         (me, "c-3", &preview),
         (me, " ", &none),
         (me, "c-3", &three),
+        (me, "c-3", &reference),
         (None, "c-3", &none),
     ] {
         let answer = send(ALPHA_ROOT, principal, ["k-3", principal_key], more.clone()).await;
@@ -195,8 +199,13 @@ async fn principal_keys_are_spent_in_every_project_by_the_commit_that_they_came_
     let answer = send(ALPHA_ROOT, me, ["k-3", "c-3"], null).await;
     assert_eq!(answer, "host.invalid_params");
     assert_eq!(daemon.tip().await, tip);
-    for (principal, keys) in [(Some("p-2"), ["k-4", "c-1"]), (me, ["c-1", "k-1"])] {
-        let answer = send(BETA_ROOT, principal, keys, none.clone()).await;
+    let twice = json!({"principal_keys": ["c-9", "c-9"]});
+    for (principal, keys, more) in [
+        (Some("p-2"), ["k-4", "c-1"], &none),
+        (me, ["c-1", "k-1"], &none),
+        (me, ["k-9", "c-9"], &twice),
+    ] {
+        let answer = send(BETA_ROOT, principal, keys, more.clone()).await;
         assert_eq!(answer["receipt"]["replayed"], false, "{answer}");
     }
     let replayed = |answer: &Value| answer["receipt"]["replayed"].as_bool();

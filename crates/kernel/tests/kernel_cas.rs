@@ -2991,6 +2991,15 @@ fn a_caller_cannot_reach_the_classification_receipt_namespace() {
             .unwrap_err(),
         kernel::KernelError::InvalidInput
     );
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let beside = (first.intent.clone(), vec![reserved.clone()]);
+    let forged = |_: &mut kernel::Envelope<'_>| Ok("forged".to_string());
+    assert_eq!(
+        store
+            .commit_with_cancellable_wait(&budget, || false, beside, true, forged)
+            .unwrap_err(),
+        kernel::KernelError::InvalidInput
+    );
     let mut reserved_ingest = request("reserved", b"other".to_vec());
     reserved_ingest.intent.producer = reserved.producer.clone();
     assert_eq!(

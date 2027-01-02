@@ -1560,7 +1560,10 @@ impl KernelStore {
         let (intent, further) = intent.into();
         intent.refuse_reserved_producer()?;
         let mut intent = RedactedIntent::new(intent)?;
-        let further = further.into_iter().map(RedactedIntent::new);
+        let further = further.into_iter().map(|further| {
+            further.refuse_reserved_producer()?;
+            RedactedIntent::new(further)
+        });
         intent.further = further.collect::<Result<_, _>>()?;
         let transaction_id = operation_identity(&intent);
         let mut writer = match &limit {

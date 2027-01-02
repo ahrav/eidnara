@@ -702,8 +702,8 @@ fn write_step(word: &str) -> &'static str {
              same write may hold it, send it no more: it may have taken effect, and its text may have been erased since. \
              What it wrote may stand in another project than this server reads, as where the launch's \
              directory has come to belong to another one since: do not say that it is recorded here unless \
-             `memory_find` names it. If you meant a second record in this project, and know that the text of the \
-             first was not erased, send it under a fresh `write_id`."
+             `memory_find` names it. If you meant a second record in this project, know that the text of the \
+             first was not erased and have no open try of it, send it under a fresh `write_id`."
         }
         "record_protected" => {
             "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a record \

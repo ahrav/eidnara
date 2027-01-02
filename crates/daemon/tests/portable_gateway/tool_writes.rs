@@ -348,7 +348,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (instead(&form, r#","refer":{"key":"zebrine","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(r#""rationale":"""#, r#""rationale":"","author":"zebrine""#), "unknown_member", unknown.clone()),
         (with(r#""retire":{"key":"k","revision":1}"#), "out_of_range", no_form.to_owned()),
-        (instead(&format!(r#""a-lamp"{form}"#), r#""zebrine""#), "out_of_range", no_form.to_owned()),
+        (instead(&format!(r#""memory","write_id":"a-lamp"{form}"#), r#""zebrine","write_id":"a-lamp""#), "out_of_range", no_form.to_owned()),
         (instead(r#""write_id":"a-lamp","#, ""), "missing_member", "The argument `write_id` is missing.".to_owned()),
         (instead(r#","rationale":"""#, ""), "missing_member", or_else("missing")),
         (instead(r#""FACT""#, r#"" ""#), "out_of_range", "The argument `put` or a member of it is out of its range.".to_owned()),
@@ -485,7 +485,7 @@ pub(super) fn sentence(word: &str) -> String {
 const OF_A_SPENT_ID: &str = "What it wrote may \
      stand in another project than this server reads, as where the launch's directory has come to belong to another \
      one since: do not say that it is recorded here unless `memory_find` names it. If you meant a second record in this \
-     project, and know that the text of the first was not erased, send it under a fresh `write_id`.";
+     project, know that the text of the first was not erased and have no open try of it, send it under a fresh `write_id`.";
 
 /// What the mode says behind the row's sentence of a `put` that was `written`: for whom the record is, which no answer names.
 const OF_A_PUT: &str = "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone.";

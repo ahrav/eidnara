@@ -9,7 +9,7 @@ use rustix::fs::{FlockOperation, flock};
 use serde_json::{Value, json};
 
 use super::process::started;
-use super::support::gateway_process::{GatewayProcess, WAIT};
+use super::support::gateway_process::GatewayProcess;
 use super::tool_writes::{answer, write_call};
 use super::tools::{read_call, request, result, writing_launch};
 use super::write_effects::{WORKSPACE, commits, correct, next, pair_of, put, refused, retire};
@@ -250,9 +250,9 @@ async fn a_call_is_not_answered_with_the_key_of_another_launchs_record() {
 }
 
 /// The same call reaches the daemon at once from two servers of one launch, of which the later was started behind a `git init`
-/// and so has another project. The store's write lock is held until both commits wait for it, so neither sees the other's
-/// receipt ahead of its own transaction: one is written and the other refused. Rejects a daemon that looks for the
-/// receipt ahead of that transaction alone.
+/// and so has another project. The store's write lock is held for half a second, in which both commits come to wait for it,
+/// so that neither sees the other's receipt ahead of its own transaction: one is written and the other refused. Rejects a
+/// daemon that looks for the receipt ahead of that transaction alone, where both came in that time.
 #[tokio::test]
 async fn of_one_call_sent_at_once_from_two_projects_one_is_written() {
     let daemon = Daemon::start().await;
@@ -284,40 +284,46 @@ async fn of_one_call_sent_at_once_from_two_projects_one_is_written() {
 }
 
 /// The daemon is killed behind the commit of a call and ahead of its answer: the test holds the lock of the file in which
-/// the store notes the commits that it answers, for which the daemon then waits. The call is `unavailable` and its record
-/// stands. Sent again on the next daemon, behind a `git init`, it writes nothing. Rejects a daemon that keeps what tells the call
-/// again elsewhere than in that commit, as in its memory or in a commit of its own behind it.
+/// the store notes the commits that it answers, for which the daemon waits a quarter of a second. A try in which the answer
+/// came first, or no commit, is made again. The call is `unavailable` and its record stands. Sent again on the next daemon,
+/// behind a `git init`, it writes nothing. Rejects a daemon that keeps what tells the call again elsewhere than in that
+/// commit, as in its memory or in a commit of its own behind it.
 #[tokio::test]
 async fn a_call_whose_daemon_ended_ahead_of_its_answer_is_told_again_behind_a_git_init() {
-    let mut daemon = Daemon::start().await;
-    let above = above(&daemon, "above");
-    let launch = launch(WORKSPACE, "p-1", Some(&above.join("folder")));
     let call = write_call(1, "a-lamp", &put("a velvet harbor"));
-    let mut server = started(&daemon, &["--tools", &launch]).await;
-    let noted = daemon.kernel_file().with_file_name("acknowledged-commits");
-    let noted = std::fs::File::open(noted).unwrap();
-    flock(&noted, FlockOperation::LockExclusive).unwrap();
-    server.send(call.as_bytes());
-    let began = Instant::now();
-    while records(&daemon, "a velvet harbor") == 0 {
-        assert!(began.elapsed() < WAIT, "no commit");
-    }
-    daemon.fixture.kill();
-    assert_eq!(told(&server)["outcome"], "unavailable");
-    drop((server, noted));
+    for _ in 0..9 {
+        let mut daemon = Daemon::start().await;
+        let above = above(&daemon, "above");
+        let launch = launch(WORKSPACE, "p-1", Some(&above.join("folder")));
+        let mut server = started(&daemon, &["--tools", &launch]).await;
+        let noted = daemon.kernel_file().with_file_name("acknowledged-commits");
+        let noted = std::fs::File::open(noted).unwrap();
+        flock(&noted, FlockOperation::LockExclusive).unwrap();
+        server.send(call.as_bytes());
+        let stands = |daemon: &Daemon| records(daemon, "a velvet harbor");
+        let began = Instant::now();
+        while stands(&daemon) == 0 && began.elapsed() < Duration::from_secs(5) {}
+        daemon.fixture.kill();
+        let reply = server.answer()["result"].take();
+        let said = reply["content"][1]["text"].as_str().unwrap();
+        if stands(&daemon) == 0 || !said.starts_with("This server's daemon is lost") {
+            continue;
+        }
+        drop((server, noted));
 
-    git_init(&above);
-    let Daemon {
-        scratch: _scratch,
-        _state,
-        ..
-    } = daemon;
-    let daemon = Daemon::start_over(_state).await;
-    assert_eq!(records(&daemon, "a velvet harbor"), 1);
-    let mut server = started(&daemon, &["--tools", &launch]).await;
-    assert_eq!(answer(&mut server, &call), refused("write_id_reused"));
-    assert_eq!(records(&daemon, "a velvet harbor"), 1);
-    assert_eq!(server.finish().0, 0);
+        git_init(&above);
+        let Daemon {
+            scratch, _state, ..
+        } = daemon;
+        let daemon = Daemon::start_over(_state).await;
+        let mut server = started(&daemon, &["--tools", &launch]).await;
+        assert_eq!(answer(&mut server, &call), refused("write_id_reused"));
+        assert_eq!(stands(&daemon), 1);
+        assert_eq!(server.finish().0, 0);
+        drop(scratch);
+        return;
+    }
+    panic!("in no try the daemon ended behind the commit and ahead of its answer");
 }
 
 /// What the `put` `a-lamp` of `p-1` in [`WORKSPACE`], mapped to no directory, spends beside its own key. Stores hold it, so it

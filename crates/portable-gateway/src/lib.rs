@@ -861,7 +861,9 @@ impl<D: Daemon> Gateway<D> {
             capabilities.retain(|capability| capability.source == MEMORY_SOURCE);
         }
         let launched_at = binds_memory_alone.then(|| {
+            // A directory that has come to have another root since the route was opened is not the one that was bound.
             let mapped = identity.real_and_root(&self.config);
+            let mapped = mapped.filter(|(_, root)| *root == project_root);
             let at = mapped.map_or_else(|| project_root.clone(), |(real, _)| real);
             at.to_string_lossy().into_owned()
         });

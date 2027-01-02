@@ -1761,9 +1761,17 @@ impl HandlerCore {
                 "{OPERATION} intent.operation_key must not be blank"
             ));
         };
-        let of_principal = (parsed.principal_keys.iter()).map(|key| {
+        let is_reference = matches!(
+            *parsed.operations,
+            [Operation::ReferReference(_) | Operation::RetireReference(_)]
+        );
+        parsed.principal_keys.dedup();
+        // One key past the bound shows that there are too many. The answer to a reference is judged behind its commit, which
+        // would have spent the keys of a refused one.
+        let keys = parsed.principal_keys.iter().take(MAX_PRINCIPAL_KEYS + 1);
+        let of_principal = keys.map(|key| {
             let term = scope.project.principal_term()?;
-            let is_taken = !parsed.preview && !key.trim().is_empty();
+            let is_taken = !parsed.preview && !is_reference && !key.trim().is_empty();
             is_taken.then(|| CommitIntent {
                 operation_key: format!("{term}:{RECEIPT_FAMILY}:{key}"),
                 ..intent.clone()
@@ -1852,10 +1860,6 @@ impl HandlerCore {
             held: Arc::clone(&self.native_capture),
             routes: Arc::clone(&self.bindings),
         };
-        let is_reference = matches!(
-            *plan.operations,
-            [Operation::ReferReference(_) | Operation::RetireReference(_)]
-        );
         let write = write_unit(runner, move || {
             let data_home = data_home.as_deref();
             match run_and_settle(&store, plan, &waiting, data_home, &bindings, &shared) {

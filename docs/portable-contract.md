@@ -2117,7 +2117,10 @@ says so.
   given can quote up to 240 characters of the record's summary. The build protects a record approved as the user's own
   statement and a record that an approval stands behind: a `correct` and a `retire` of one are refused with
   `record_protected`. It also protects each record of scope `workspace` whose lineage is not `eidnara_memory`,
-  and each record that an integration or a `capture` stored for the binding's principal alone. Where a `capture`
+  and each record that an integration or a `capture` stored for the binding's principal alone.
+  The promise of protection for records an integration stored is not kept for an otherwise unprotected note that the Pi or
+  OpenCode memory tool wrote for the binding's principal alone: a write-enabled binding for that workspace and principal can
+  correct or retire the current pair, and a correction keeps its `scope` and `applies_to`. Where a `capture`
   stored the record, a later part of `user` can correct it, if the output of that part's work names the record as the
   one it replaces; the operator's erase that Deployment describes, with the principal that the record is kept for,
   takes it out. A `correct` is also refused with

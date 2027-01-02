@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use daemon::kernel_route_fixtures::commit_request;
 use portable_contract::{BindRequest, Operation, Request, WriteRequest, decode_request};
 use portable_gateway::{
     Daemon as Seam, Gateway, MemoryAct, MemoryOrder, RecordErase, SeedMemory, SeedStanding,
@@ -978,6 +979,43 @@ async fn a_shared_record_of_another_lineage_is_protected() {
     }
     assert_eq!(daemon.tip().await, tip);
     assert_eq!(writer.read(&pair).await["outcome"], "content");
+}
+
+/// A note that the product's memory tool wrote for one person alone is no protected one: her own binding corrects it and
+/// retires it, and the correction stays hers. Another person's binding is told `missing` for the pair, to a Read and to
+/// both forms.
+#[tokio::test]
+async fn a_memory_tools_note_for_one_person_is_hers_to_correct_and_to_retire() {
+    let daemon = Daemon::start().await;
+    let hers = Writer::bound(&daemon, "p-1", "s-1").await;
+    let other = Writer::bound(&daemon, "p-2", "s-2").await;
+    let note = insert_decision("a-note", "a tin whistle", json!({"principal_only": true}));
+    let route = named_route(&daemon, "opencode", "s-plugin", Some("p-1")).await;
+    let note = commit_request(
+        Path::new(ALPHA_ROOT),
+        "s-plugin",
+        "a-note",
+        vec![note],
+        vec![],
+    );
+    let noted = request_json(&daemon.client, route, note).await;
+    assert_eq!(noted["state"]["kind"], "available", "{noted}");
+    let first = ("a-note".to_owned(), 1);
+    let second = next(&first);
+    let corrected = correct(&first, "a tin flute");
+    for (pair, form, written) in [
+        (&first, corrected, &second),
+        (&second, retire(&second), &second),
+    ] {
+        let provenance = hers.read(pair).await["provenance"].take();
+        assert_eq!(provenance["scope"], "principal", "{provenance}");
+        assert_eq!(provenance["applies_to"], "p-1", "{provenance}");
+        assert_eq!(other.read(pair).await, said("missing"));
+        assert_eq!(other.write("hers", form.clone()).await, said("missing"));
+        let answer = hers.write(&format!("w-{}", pair.1), form).await;
+        assert_eq!(answer, named("written", written));
+    }
+    assert_eq!(hers.read(&second).await, said("missing"));
 }
 
 /// The line of a write under `handle`, with `request_id`.
