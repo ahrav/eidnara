@@ -699,6 +699,8 @@ pub(crate) struct RouteScope {
     /// The route's slot for the lists of scopes its requests read by.
     pub(crate) scope_lists: Arc<ScopeListSlot>,
     pub(crate) harness: String,
+    /// Whether memory is on in the configuration that the route was opened with.
+    pub(crate) memory_on: bool,
     pub(crate) archived: bool,
     pub(crate) context_capabilities: crate::context_capabilities::LatchedCapabilities,
 }
@@ -753,6 +755,7 @@ impl HandlerCore {
             store,
             scope_lists,
             project: binding.reader(),
+            memory_on: binding.memory_on(),
             project_root: binding.project_root,
             harness: binding.harness,
             archived,

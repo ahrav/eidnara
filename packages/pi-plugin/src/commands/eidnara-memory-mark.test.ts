@@ -334,10 +334,10 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(text).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
             expect(h.kernel.receipts.size).toBe(1);
             expect(h.transport.methods()).toEqual([
-                "kernel.commit",
+                "kernel.user.mark",
                 ...(person === undefined ? [] : ["kernel.read"]),
                 "kernel.read",
-                "kernel.commit",
+                "kernel.user.mark",
             ]);
             expect(JSON.stringify(logged)).toContain("mark_stale: applied");
             expect(JSON.stringify(logged)).not.toContain("alice");
@@ -513,7 +513,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 return answer;
             };
             await h.run("mark_stale mem_verified", false);
-            const asked = ["kernel.commit", "kernel.read"];
+            const asked = ["kernel.user.mark", "kernel.read"];
             expect(h.transport.methods()).toEqual(leaves ? asked.slice(0, 1) : asked);
             expect(h.entries).toHaveLength(leaves ? 0 : 1);
         }
@@ -636,9 +636,9 @@ describe("Pi /eidnara-memory-mark", () => {
         const scope = { sessionId: "ses-1", projectRoot: PROJECT };
         expect(h.transport.calls).toMatchObject([
             { ...scope, method: "kernel.read" },
-            { ...scope, method: "kernel.commit", body: { preview: true } },
+            { ...scope, method: "kernel.user.mark", body: { preview: true } },
             { ...scope, method: "kernel.read", body: { object_ids: ["mem_rule"] } },
-            { ...scope, method: "kernel.commit" },
+            { ...scope, method: "kernel.user.mark" },
             { ...scope, method: "kernel.read" },
             { ...scope, method: "kernel.chain", body: { ids: ["mem_rule"] } },
         ]);
@@ -826,12 +826,12 @@ describe("Pi /eidnara-memory-mark", () => {
             );
             expect(entry?.text).toContain("- auto_inject: visible -> hidden");
             expect(JSON.stringify(entry)).not.toContain("clippy");
-            expect(h.transport.methods()).toEqual(["kernel.commit"]);
+            expect(h.transport.methods()).toEqual(["kernel.user.mark"]);
             // The reach of a mark on the project's memory is told where no dialog asks and no memory is shown.
             h.transport.person = ALICE;
             await h.run("mark_stale mem_rule", false);
             expect(h.entries[1]?.text).toBe(`${entry?.text}\n${ALICE_REACH}`);
-            expect(h.transport.methods().slice(1)).toEqual(["kernel.commit", "kernel.read"]);
+            expect(h.transport.methods().slice(1)).toEqual(["kernel.user.mark", "kernel.read"]);
         });
     }
 
@@ -1034,7 +1034,7 @@ describe("Pi /eidnara-memory-mark", () => {
             return answer;
         };
         await h.run(`mark_stale ${rule}`);
-        const asked = ["kernel.commit", ...contestReads, "kernel.commit"];
+        const asked = ["kernel.user.mark", ...contestReads, "kernel.user.mark"];
         expect(h.transport.methods()).toStrictEqual(endsAt === 0 ? asked : asked.slice(0, endsAt));
         if (endsAt === 0 || endsAt === 4) {
             expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
@@ -1062,7 +1062,7 @@ describe("Pi /eidnara-memory-mark", () => {
             return answer;
         };
         await h.run(`mark_stale ${earlier}`);
-        const asked = ["kernel.commit", "kernel.chain", "kernel.read"];
+        const asked = ["kernel.user.mark", "kernel.chain", "kernel.read"];
         expect(h.transport.methods()).toEqual(asked.slice(0, endsAt));
         expect(h.entries).toEqual([]);
     });
@@ -1078,7 +1078,11 @@ describe("Pi /eidnara-memory-mark", () => {
         h.setAnswer(true, h.releaseRoutes);
         await h.run("quarantine mem_verified");
         expect(h.confirmations).toHaveLength(1);
-        expect(h.transport.methods()).toEqual(["kernel.commit", "kernel.commit", "kernel.read"]);
+        expect(h.transport.methods()).toEqual([
+            "kernel.user.mark",
+            "kernel.user.mark",
+            "kernel.read",
+        ]);
         expect(h.entries).toEqual([]);
         // The switch can be called off, and the session's next command is not held back.
         h.setAnswer(true);
@@ -1118,14 +1122,14 @@ describe("Pi /eidnara-memory-mark", () => {
         }
         const sent = () =>
             h.transport.calls.splice(0).map(({ method, body }) => {
-                const { user_list, object_ids, preview } = body as Record<string, unknown>;
-                return { method, user_list, object_ids, preview };
+                const { object_ids, preview } = body as Record<string, unknown>;
+                return { method, object_ids, preview };
             });
         expect((await h.run("list")).text).toStartWith(
             `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\nThis folder lies in the checkout ${PROJECT} and shares its memory.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
         );
-        expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
-        const judged = { method: "kernel.commit", preview: true };
+        expect(sent()).toEqual([{ method: "kernel.user.list" }]);
+        const judged = { method: "kernel.user.mark", preview: true };
         const events = [
             ["mark_stale", "stale"],
             ["explicit_reject", "rejected"],
@@ -1140,8 +1144,8 @@ describe("Pi /eidnara-memory-mark", () => {
                 // Whether `mark_stale` could take the mark back is a preview of its own.
                 ...(event === "mark_stale" ? [] : [judged]),
                 // The question's read by id is the only read of a mark's target.
-                { method: "kernel.read", user_list: true, object_ids: [id] },
-                { method: "kernel.commit" },
+                { method: "kernel.user.list", object_ids: [id] },
+                { method: "kernel.user.mark" },
             ]);
             expect(h.kernel.objects.get(id)?.disposition).toBe(disposition);
         }

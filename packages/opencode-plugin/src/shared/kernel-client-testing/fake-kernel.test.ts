@@ -581,8 +581,7 @@ describe("FakeKernel on a route whose memory is off", () => {
             rows: [],
         };
         expect(call("kernel.read", read)).toEqual(empty);
-        expect(call("kernel.read", { ...read, user_list: false })).toEqual(empty);
-        const listed = call("kernel.read", { ...read, user_list: true });
+        const listed = call("kernel.user.list", read);
         expect((listed.rows as unknown[]).length).toBe(1);
         for (const refused of [{ surface: "none" }, { ...read, as_of: -1 }]) {
             expect(call("kernel.read", refused).state).toEqual({
@@ -595,20 +594,28 @@ describe("FakeKernel on a route whose memory is off", () => {
             chains: [{ state: "absent" }],
         });
         const mark = { op: "disposition", object_id: "mem_a", event: "mark_stale" };
-        for (const operations of [
+        const marks = (operations: (object | null)[]) => ({
+            ...commitCall(operations),
+            method: "kernel.user.mark",
+        });
+        const unmarked = [
             [],
             [null],
             [{ op: "insert_decision", spec: decisionSpec("mem_new") }],
             [{ ...mark, approval_object_id: "approval-1" }],
             [mark, { op: "retire_decision", object_id: "mem_a" }],
+        ];
+        for (const refused of [
+            commitCall([mark]),
+            ...unmarked.flatMap((operations) => [commitCall(operations), marks(operations)]),
         ]) {
-            expect(kernel.reply(commitCall(operations)).state).toEqual({
+            expect(kernel.reply(refused).state).toEqual({
                 kind: "invalid",
                 reason: "admission_policy",
             });
         }
         expect([kernel.tip, kernel.receipts.size]).toEqual([1, 0]);
-        const marked = kernel.reply(commitCall([{ ...mark, approval_object_id: null }]));
+        const marked = kernel.reply(marks([{ ...mark, approval_object_id: null }]));
         expect(marked.state).toEqual({ kind: "available" });
         expect(kernel.objects.get("mem_a")?.disposition).toBe("stale");
     });

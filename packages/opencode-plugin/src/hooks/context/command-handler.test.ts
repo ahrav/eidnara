@@ -1603,7 +1603,7 @@ describe("createEidnaraCommandHandler", () => {
                 );
                 expect(kernel.receipts.size).toBe(0);
                 const read = Array.from({ length: reads }, () => "kernel.read");
-                expect(transport.methods()).toEqual(["kernel.commit", ...read, "kernel.read"]);
+                expect(transport.methods()).toEqual(["kernel.user.mark", ...read, "kernel.read"]);
                 transport.calls.length = 0;
                 const said = await answer(`mark_stale ${RULE} --yes`);
                 // The first session is under no name, and a named one's answer is that and the sentence.
@@ -1612,7 +1612,11 @@ describe("createEidnaraCommandHandler", () => {
                 expect(applied).toEndWith("\nReceipt #2.");
                 expect(said).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
                 expect(kernel.receipts.size).toBe(1);
-                expect(transport.methods()).toEqual(["kernel.commit", ...read, "kernel.commit"]);
+                expect(transport.methods()).toEqual([
+                    "kernel.user.mark",
+                    ...read,
+                    "kernel.user.mark",
+                ]);
                 // The name stands in what the person is shown, and in nothing that the daemon is sent, whose commit it stores.
                 const { intent } = transport.calls.at(-1)?.body as { intent: object };
                 expect(intent).toMatchObject({
@@ -1868,7 +1872,7 @@ describe("createEidnaraCommandHandler", () => {
                 expect(asked, name).toContain(`\n\nmark_stale on ${RULE} changes what is served`);
                 expect(asked, name).not.toContain("as the list shows it");
                 expect(asked, name).not.toContain("clippy");
-                expect(transport.methods(), name).toEqual(["kernel.commit", "kernel.read"]);
+                expect(transport.methods(), name).toEqual(["kernel.user.mark", "kernel.read"]);
                 // A failure inside of the read would pass for a failed read, so the refused reply is looked at here.
                 if (name.startsWith("a reply")) expect(refusedRows, name).toContain("clippy");
                 refusedRows = "";
@@ -1970,7 +1974,7 @@ describe("createEidnaraCommandHandler", () => {
                         preview?: boolean;
                         intent: { operation_key: string };
                     };
-                    if (call.method !== "kernel.commit" || preview) return reply(call);
+                    if (call.method !== "kernel.user.mark" || preview) return reply(call);
                     sent.push(intent.operation_key);
                     if (lands) reply(call);
                     throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
@@ -2083,8 +2087,8 @@ describe("createEidnaraCommandHandler", () => {
             const transport = new FakeKernelTransport(kernel);
             const sent = () =>
                 transport.calls.splice(0).map(({ method, body }) => {
-                    const { user_list, object_ids, preview } = body as Record<string, unknown>;
-                    return { method, user_list, object_ids, preview };
+                    const { object_ids, preview } = body as Record<string, unknown>;
+                    return { method, object_ids, preview };
                 });
             const client = { transport, enabled: false, memoryOffSources };
             const cause = `memory.enabled = false in your own file /home/u/eidnara.jsonc and in the project's file ${path}`;
@@ -2100,8 +2104,8 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerWired("list")).toStartWith(
                 `Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\n3 memories of /repo/project, page 1 of 1.\n`,
             );
-            expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
-            const judged = { method: "kernel.commit", preview: true };
+            expect(sent()).toEqual([{ method: "kernel.user.list" }]);
+            const judged = { method: "kernel.user.mark", preview: true };
             for (const [index, [event, disposition]] of (
                 [
                     ["mark_stale", "stale"],
@@ -2116,12 +2120,12 @@ describe("createEidnaraCommandHandler", () => {
                 expect(asked).toStartWith("Eidnara Memory: Confirmation Needed");
                 expect(asked).toContain(`User stated: Keep ${id}.`);
                 // The question's read by id is the only read of a mark's target.
-                const question = { method: "kernel.read", user_list: true, object_ids: [id] };
+                const question = { method: "kernel.user.list", object_ids: [id] };
                 expect(sent()).toEqual([...previews, question]);
                 expect(await answerWired(`${event} ${id} --yes`)).toContain(
                     `active -> ${disposition}`,
                 );
-                expect(sent()).toEqual([...previews, { method: "kernel.commit" }]);
+                expect(sent()).toEqual([...previews, { method: "kernel.user.mark" }]);
                 expect(kernel.objects.get(id)?.disposition).toBe(disposition);
             }
             expect(ownCalls).toEqual([]);
@@ -2154,6 +2158,24 @@ describe("createEidnaraCommandHandler", () => {
             const unknown = await answer(`mark_stale mem_${"f".repeat(32)}`);
             expect(unknown).toContain("(invalid:not_found)");
             expect(unknown).not.toContain("needs memory on");
+        });
+
+        // As the usage's line on `admission_policy` says. Rejects a mark that is sent by the agent's own method, which the
+        // daemon refuses there.
+        it("where the daemon alone has memory off, applies the three marks and is refused a dispute", async () => {
+            const { answer, kernel } = marked();
+            kernel.memoryOff = true;
+            for (const [event, was, is] of [
+                ["mark_stale", "active", "stale"],
+                ["explicit_reject", "stale", "rejected"],
+                ["quarantine", "rejected", "quarantined"],
+            ] as const)
+                expect(await answer(`${event} ${RULE} --yes`)).toContain(`${was} -> ${is}`);
+            const receipts = kernel.receipts.size;
+            expect(
+                await answer(`mark_disputed ${RULE} --path src/a.ts@${"b".repeat(40)} --yes`),
+            ).toContain("(invalid:admission_policy)");
+            expect(kernel.receipts.size).toBe(receipts);
         });
 
         it("answers a named file's id, plain and confirmed, and asks the daemon nothing", async () => {
@@ -2574,7 +2596,7 @@ describe("createEidnaraCommandHandler", () => {
             } else {
                 await expectSentinel(marking, COMMAND);
             }
-            const asked = ["kernel.commit", ...contestReads];
+            const asked = ["kernel.user.mark", ...contestReads];
             expect(h.transport.methods()).toStrictEqual(
                 endsAt === 0 ? asked : asked.slice(0, endsAt),
             );
@@ -2603,7 +2625,7 @@ describe("createEidnaraCommandHandler", () => {
             ending = true;
             await expectSentinel(stale(), COMMAND);
             expect(h.transport.calls.slice(before)).toMatchObject([
-                { method: "kernel.commit", body: { preview: true } },
+                { method: "kernel.user.mark", body: { preview: true } },
             ]);
             expect(received).toEqual([]);
             // The next command of the session is not held back by the one that ended.

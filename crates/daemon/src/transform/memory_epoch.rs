@@ -34,6 +34,13 @@ const SHOWN_NOTE: &str = "Call Ada about &lt;new-notes&gt;.";
 const DOCUMENT: &str = "Two storeys and a cellar.";
 const NATIVE: [&str; 2] = ["pi", "opencode-aisdk"];
 type Outcome<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
+/// What takes memory out of a session's messages.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Off {
+    Memory,
+    Injection,
+}
+const SWITCHES: [Off; 2] = [Off::Memory, Off::Injection];
 const HARD_EPOCH: Outcome<'_> = ("HARD", Some("project_memory_epoch"), None);
 const HELD: Outcome<'_> = ("SOFT+", None, Some(HELD_PROJECT_MEMORY_EPOCH));
 const STEADY: Outcome<'_> = ("SOFT+", None, None);
@@ -280,6 +287,14 @@ impl Session {
     fn turn_memory_off(&mut self) {
         self.ctx.memory_enabled = false;
         self.ctx.project_memory = None;
+    }
+
+    /// With injection off the pass still reads the project's memory, which its summarizer gets.
+    fn turn_off(&mut self, switch: Off) {
+        match switch {
+            Off::Memory => self.turn_memory_off(),
+            Off::Injection => self.ctx.memory_auto_inject = false,
+        }
     }
 
     /// The payloads of the stored m0 and m1.
@@ -1080,31 +1095,40 @@ fn assert_history_without_memory(answer: &TransformResponse, case: &str) {
     assert!(!bytes.contains(NOTE), "{case}");
 }
 
+/// Memory that is off and automatic injection that is off each owe a rebuild of m0. Rejects a build that serves the stored
+/// block, the user's profile and its delta for as long as a pass has to defer that rebuild, for the one switch or the other.
 #[test]
 fn a_pass_with_memory_off_that_defers_serves_no_memory() {
     const DEFERRED: Outcome<'_> = ("SOFT+", Some("lineage_anchor_mismatch"), None);
-    for profile in NATIVE {
-        // The stored m0 holds memory whether or not a SOFT recorded the switch, and whether or not a composition is
-        // frozen beside it: the user's profile needs none.
+    for (profile, switch) in NATIVE
+        .into_iter()
+        .flat_map(|profile| SWITCHES.map(|switch| (profile, switch)))
+    {
+        // The stored m0 holds memory whether or not a pass recorded the switch and built no m0, and whether or not a
+        // composition is frozen beside it: the user's profile needs none.
         for (recorded, composition) in [(false, true), (true, true), (false, false)] {
             // A descent that recorded no anchor fails the anchor's check at every pass.
             let mut s = Session::folded(profile);
             s.rewrite_meta(|meta| {
                 meta.descent_completed = true;
-                meta.memory_disabled = recorded;
+                match switch {
+                    Off::Memory => meta.memory_disabled = recorded,
+                    Off::Injection if recorded => meta.last_render_config += INJECTION_OFF,
+                    Off::Injection => {}
+                }
                 meta.project_memory.take_if(|_| !composition);
             });
-            s.turn_memory_off();
+            s.turn_off(switch);
             s.add_rows_that_m0_leaves_out();
             let (units, facts) = (s.stored_units(), s.hard_facts());
             assert!(units[0].contains(FIRST.2) && units[1].contains(NEWER_PROFILE));
-            assert_eq!((facts.0, facts.3.is_some()), (recorded, composition));
+            assert_eq!(facts.3.is_some(), composition);
             let documents: &crate::project_docs::DocumentReads = Box::leak(Box::default());
             s.ctx.document_reads = Some(documents);
             let mut first = None;
             for pass in 1..=3 {
                 let case = format!(
-                    "{profile}, disable recorded {recorded}, composition {composition}, pass {pass}"
+                    "{profile}, {switch:?} off, recorded {recorded}, composition {composition}, pass {pass}"
                 );
                 let answer = s.pass_over(&WINDOW, 1_000, false);
                 assert_eq!(outcome(&answer), DEFERRED, "{case}");
@@ -1135,7 +1159,7 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
         // plugin sends the whole window.
         let mut subagent = Session::folded(profile);
         subagent.rewrite_meta(|meta| meta.descent_completed = true);
-        subagent.turn_memory_off();
+        subagent.turn_off(switch);
         let request = subagent.request_over(&WINDOW, 1_000, true);
         let window = plugin_window(&subagent.store, &request);
         subagent.assert_history_goes_with_a_subagents_pass(&window);
@@ -1148,9 +1172,9 @@ fn a_pass_with_memory_off_that_defers_serves_no_memory() {
 
         // The control: with no failing anchor the first pass rebuilds.
         let mut control = Session::folded(profile);
-        control.turn_memory_off();
+        control.turn_off(switch);
         let rebuilt = control.pass_over(&WINDOW, 1_000, false);
-        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert_eq!(rebuilt.action, "HARD", "{profile}");
         assert_history_without_memory(&rebuilt, profile);
         // With nothing owed, a pass that defers serves the stored pair: a summary and a changed document wait
         // for the fold.
@@ -1192,9 +1216,12 @@ fn a_raw_window_served_with_memory_off_names_no_composition() {
 fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
     // The branch goes back behind the first message, past the rendered boundary.
     const REVERTED: [&str; 2] = ["system", "u9"];
-    for profile in NATIVE {
+    for (profile, switch) in NATIVE
+        .into_iter()
+        .flat_map(|profile| SWITCHES.map(|switch| (profile, switch)))
+    {
         let mut s = Session::folded(profile);
-        s.turn_memory_off();
+        s.turn_off(switch);
         // The branch that was left holds both.
         s.add_rows_that_m0_leaves_out();
         let (units, facts) = (s.stored_units(), s.hard_facts());
@@ -1219,7 +1246,7 @@ fn a_pass_with_memory_off_that_defers_on_a_revert_serves_no_memory() {
 
         // A later system message that the revert kept is served live, and once.
         let mut kept = Session::folded(profile);
-        kept.turn_memory_off();
+        kept.turn_off(switch);
         kept.add_rows_that_m0_leaves_out();
         let answer = kept.switched_pass_over(&["system", "u2", "later", "u9"]);
         assert!(answer.reconcile_pending, "{profile}");
@@ -1818,43 +1845,35 @@ fn a_version_raised_behind_the_last_pass_renders_m1_once() {
     }
 }
 
-/// With memory on, automatic injection switched off calls for a rebuild of m0. Where a failed anchor defers the pass, the
-/// stored m0 is served as it stands, the profile in it, and the first pass that can compose m0 takes the profile out. With
-/// memory off already, the switch alone rebuilds nothing. Rejects an m0 that is rebuilt on the deferred pass, and a switch
-/// that rebuilds under memory that is off.
+/// Automatic injection that is switched off rebuilds m0 once, whether memory is on or off already, and for a subagent's
+/// session too, where Eidnara does not hold its fold. Rejects a switch that rebuilds nothing under memory that is off, and
+/// one that rebuilds at each later pass too.
 #[test]
-fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
-    for profile in NATIVE {
-        let mut s = Session::folded(profile);
-        s.rewrite_meta(|meta| meta.descent_completed = true);
-        s.ctx.memory_auto_inject = false;
-        let units = s.stored_units();
-        for pass in 1..=2 {
-            let answer = s.pass_over(&WINDOW, 1_000, false);
-            let deferred = ("SOFT+", Some("lineage_anchor_mismatch"), None);
-            assert_eq!(outcome(&answer), deferred, "{profile} {pass}");
-            assert_eq!(m0_bytes(&answer), units[0], "{profile} {pass}");
-            assert!(served(&answer).contains(PROFILE), "{profile} {pass}");
-            assert_eq!(s.stored_units(), units, "{profile} {pass}");
-        }
-        s.rewrite_meta(|meta| meta.descent_completed = false);
-        let rebuilt = s.pass_over(&WINDOW, 1_000, false);
-        assert_eq!(rebuilt.action, "HARD", "{profile}");
-        for memory in MEMORIES {
-            assert!(!served(&rebuilt).contains(memory), "{profile} {memory}");
-        }
-
-        for folds in [false, true] {
-            let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
-            ctx.fold_authority.eidnara_folds = folds;
-            ctx.memory_enabled = false;
-            ctx.project_memory = None;
-            let mut off = behind_a_fold(Session::with_context(profile, ctx));
-            let units = off.stored_units();
-            off.ctx.memory_auto_inject = false;
-            let pass = off.pass_over(&FOLDED_WINDOW, 1_000, false);
-            assert_eq!(outcome(&pass), STEADY, "{profile} {folds}");
-            assert_eq!(off.stored_units(), units, "{profile} {folds}");
+fn injection_switched_off_rebuilds_m0_once_whether_memory_is_on_or_off() {
+    for (profile, folds, memory, subagent) in NATIVE.into_iter().flat_map(|profile| {
+        [
+            (false, false, false),
+            (false, true, false),
+            (false, true, true),
+            (true, false, false),
+            (true, true, false),
+        ]
+        .map(|(folds, memory, subagent)| (profile, folds, memory, subagent))
+    }) {
+        let case = format!("{profile}, folds {folds}, memory {memory}, subagent {subagent}");
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.fold_authority.eidnara_folds = folds;
+        ctx.memory_enabled = memory;
+        ctx.project_memory = canonical_read(5, &[FIRST]).filter(|_| memory);
+        let mut s = behind_a_fold(Session::with_context(profile, ctx));
+        assert_eq!(s.stored_units()[0].contains(FIRST.2), memory, "{case}");
+        s.turn_off(Off::Injection);
+        let pass = || s.pass_over(&FOLDED_WINDOW, 1_000, subagent);
+        let rebuilt = pass();
+        assert_eq!(rebuilt.action, "HARD", "{case}");
+        assert!(!served(&rebuilt).contains(FIRST.2), "{case}");
+        for _ in 0..2 {
+            assert_eq!(outcome(&pass()), STEADY, "{case}");
         }
     }
 }

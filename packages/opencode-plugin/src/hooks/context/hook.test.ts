@@ -2111,11 +2111,7 @@ describe("eidnara hook", () => {
                 );
                 expect(await answerOf(answer)).toContain(says);
             }
-            const sent = call.mock.calls.map(([{ method, body }]) => [
-                method,
-                (body as Record<string, unknown>).user_list,
-            ]);
-            expect(sent).toEqual([["kernel.read", true]]);
+            expect(call.mock.calls.map(([{ method }]) => method)).toEqual(["kernel.user.list"]);
         } finally {
             reaches.mockRestore();
             call.mockRestore();

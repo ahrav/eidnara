@@ -575,7 +575,7 @@ async function executeMemoryMark(
     if (projectRoot === undefined) return memoryListReply(NO_PROJECT);
     const client = deps.kernelClient({ sessionId, projectRoot });
     const outcome = await runMemoryMarkCommand({
-        client,
+        client: client.forUser(),
         operationId: memoryMarkOperationId(sessionId, parsed.args),
         repeats: true,
         actor: MEMORY_MARK_ACTOR,

@@ -290,8 +290,8 @@ export interface KernelClientOptions {
     defaultDeadlineMs?: number;
     /** Monotonic source every call deadline is measured against. Injectable for deterministic tests. */
     clock?: MonotonicClock;
-    /** See `KernelClient.forUserList`, which alone sets it. */
-    userList?: true;
+    /** See `KernelClient.forUser`, which alone sets it. */
+    forUser?: true;
 }
 
 const DEFAULT_PRODUCER = "plugin";
@@ -374,14 +374,14 @@ interface InvokeOptions {
     ifOff?: boolean;
 }
 
-/** The marks that the daemon applies also on a route whose memory is off (host wire protocol, section 7.12). */
-const MARKS_IF_OFF: readonly DispositionEvent[] = ["mark_stale", "explicit_reject", "quarantine"];
+/** The marks that `kernel.user.mark` takes, also on a route whose memory is off (host wire protocol, section 7.25). */
+const USERS_MARKS: readonly DispositionEvent[] = ["mark_stale", "explicit_reject", "quarantine"];
 
-/** Whether a commit of `operations`, and its preview, is served where memory is off: each is such a mark and names no approval. */
-function isMarkIfOff(operations: readonly CommitOperation[]): boolean {
+/** Whether `kernel.user.mark` takes `operations`: each is such a mark and names no approval. */
+function isUsersMark(operations: readonly CommitOperation[]): boolean {
     const isServed = (sent: CommitOperation): boolean =>
         sent?.op === "disposition" &&
-        MARKS_IF_OFF.includes(sent.event) &&
+        USERS_MARKS.includes(sent.event) &&
         (sent.approval_object_id ?? null) === null;
     return operations.length > 0 && operations.every(isServed);
 }
@@ -477,13 +477,23 @@ export class KernelClient {
     }
 
     /**
-     * The client for the list that a user asks for, and for the memory that a mark's question shows. Where the plugin reads
-     * memory as off, its reads go out and carry `user_list`, by which the daemon serves them there; every call that is
-     * neither such a read nor one of the marks still ends at the gate. No tool of a model and nothing that feeds one may
+     * The client for what a user asks for by a command of their own: the list, the memory that a mark's question shows, and
+     * the mark. Its marks go out as `kernel.user.mark`, which the daemon takes also where it alone reads memory as off.
+     * Where the plugin reads it as off, its reads go out as `kernel.user.list`; every other call of it still ends at the
+     * gate there, as every call of a client that is not the user's does. No tool of a model and nothing that feeds one may
      * take it.
      */
-    forUserList(): KernelClient {
-        return this.enabled ? this : new KernelClient({ ...this.options, userList: true });
+    forUser(): KernelClient {
+        return this.options.forUser ? this : new KernelClient({ ...this.options, forUser: true });
+    }
+
+    /** The method by which a commit of `operations`, or its preview, goes out. */
+    private commitMethod(
+        operations: readonly CommitOperation[],
+    ): "kernel.commit" | "kernel.user.mark" {
+        return this.options.forUser && isUsersMark(operations)
+            ? "kernel.user.mark"
+            : "kernel.commit";
     }
 
     private wireBody(method: string, fields: Record<string, unknown>): Record<string, unknown> {
@@ -683,12 +693,13 @@ export class KernelClient {
         asOf: number | null,
         deadline: Deadline,
     ): Promise<ReadResult> {
-        const body = this.wireBody("kernel.read", {
+        const ifOff = this.options.forUser && !this.enabled;
+        const method = ifOff ? "kernel.user.list" : "kernel.read";
+        const body = this.wireBody(method, {
             surface: args.surface,
             as_of: asOf,
             gated: args.gated ?? false,
             ...(args.blockRoom ? { block_room: true } : {}),
-            ...(this.options.userList ? { user_list: true } : {}),
             ...(args.objectIds === undefined ? {} : { object_ids: [...args.objectIds] }),
             ...(args.before === undefined
                 ? {}
@@ -700,10 +711,10 @@ export class KernelClient {
                   }),
         });
         const { result, connectionIdentity } = await this.call(
-            "kernel.read",
+            method,
             () => body,
             // Reads have no side effects, so an ambiguous transport outcome reissues once instead of answering daemon_absent for a transient drop.
-            { signal: args.signal, deadline, reissuable: true, ifOff: this.options.userList },
+            { signal: args.signal, deadline, reissuable: true, ifOff },
             parseReadResponse,
         );
         if (this.enabled && isAvailable(result) && args.cacheTokens !== false) {
@@ -738,11 +749,11 @@ export class KernelClient {
     /**
      * The daemon connection the next call would send on, and the name that it would send under; a change between two
      * calls means that a different daemon, or the same one for a different reader, may have answered them. Where the plugin
-     * reads memory as off, only the client of the user's list has one, since asking the shared transport takes one of its
-     * places; a mark goes out with an identity that its own call reads.
+     * reads memory as off, only the user's client (`forUser`) has one, since asking the shared transport takes one of its
+     * places.
      */
     connectionIdentity(): string | undefined {
-        if (!this.enabled && !this.options.userList) return undefined;
+        if (!this.enabled && !this.options.forUser) return undefined;
         const connection = this.transport.connectionIdentity?.();
         const person = this.person();
         return person === undefined ? connection : `${connection} ${person.name}`;
@@ -841,7 +852,7 @@ export class KernelClient {
             actor: args.actor,
             operationId: args.operationId,
         });
-        return this.wireBody("kernel.commit", {
+        return this.wireBody(this.commitMethod(args.operations), {
             intent: {
                 producer,
                 operation_key: operationKey,
@@ -937,7 +948,8 @@ export class KernelClient {
      * A connection that changed behind the refresh drops its tokens too, so nothing is known of the target then: `snapshot_diverged`, and `commit` reads once more.
      */
     private async commitOnce(args: CommitArgs, deadline: Deadline): Promise<CommitResult> {
-        const ifOff = isMarkIfOff(args.operations);
+        const method = this.commitMethod(args.operations);
+        const ifOff = method === "kernel.user.mark";
         if (!this.enabled && !ifOff)
             return { state: nonAvailable(disabled(this.memoryOffSources)) };
         const connection = this.connectionIdentity();
@@ -952,7 +964,7 @@ export class KernelClient {
             if (missing.length > 0) return { state: nonAvailable(conflict("retracted")) };
         }
         const { result, connectionIdentity } = await this.call(
-            "kernel.commit",
+            method,
             () => this.commitBody(args, tokens, deadline),
             { ...args, deadline, reissuable: true, mutating: true, ifOff },
             parseCommitResponse,
@@ -1005,9 +1017,10 @@ export class KernelClient {
     }
 
     private async previewOnce(args: PreviewArgs, deadline: Deadline): Promise<PreviewResult> {
-        const ifOff = isMarkIfOff(args.operations);
+        const method = this.commitMethod(args.operations);
+        const ifOff = method === "kernel.user.mark";
         const { result } = await this.call(
-            "kernel.commit",
+            method,
             () => this.commitBody(args, [], deadline, true),
             // A preview writes nothing, so an ambiguous transport outcome reissues once, as a read does.
             { signal: args.signal, deadline, reissuable: true, ifOff },

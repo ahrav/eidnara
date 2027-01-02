@@ -9,6 +9,7 @@ import {
     type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { KernelClient } from "@eidnara/opencode/shared/kernel-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     A1_HASH_BASELINE_HEADING,
@@ -20,6 +21,8 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { EVERY_TOOL_CALL, NAMED_MEMORIES } from "@eidnara/opencode/testing/every-tool-call";
+import { EIDNARA_MEMORY_ACTIONS } from "@eidnara/opencode/tools/eidnara-memory/types";
 import {
     createTestAgentSession,
     openSessionFile,
@@ -349,6 +352,68 @@ describe("registerEidnaraTools", () => {
                 projectRoot: "/tmp/project-b",
             }),
         ]);
+    });
+
+    // The person's own command alone sends them (host wire protocol, section 7.25). Rejects a tool that takes the client
+    // of that command, and a tool that is registered with no call in the table.
+    it("registers no tool that sends the person's list or mark, with memory on or off", async () => {
+        for (const enabled of [true, false]) {
+            const { kernel, transport } = fakeKernelResolver();
+            for (const object_id of NAMED_MEMORIES)
+                kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary: "a" });
+            kernel.memoryOff = !enabled;
+            const resolve = (scope: { sessionId: string; projectRoot: string }) =>
+                new KernelClient({ transport, enabled, ...scope });
+            const reached: string[] = [];
+            const registered = new Map<string, { execute: (...args: never[]) => unknown }>();
+            const pi = {
+                registerTool: (tool: { name: string; execute: (...args: never[]) => unknown }) =>
+                    registered.set(tool.name, tool),
+                registerCommand: () => undefined,
+            } as never;
+            registerEidnaraTools(pi, {
+                ...baseOptions,
+                kernelClient: resolve,
+                memoryActions: EIDNARA_MEMORY_ACTIONS,
+                rustToolBackends: {
+                    reduce: async () => reached.push("reduce"),
+                    note: async ({ action }) => reached.push(action) && "noted",
+                    summaries: async () => reached.push("summaries") && { content: [] },
+                },
+            });
+            expect([...registered.keys()].sort()).toEqual(Object.keys(EVERY_TOOL_CALL).sort());
+            const ctx = { cwd: process.cwd(), sessionManager: { getSessionId: () => "ses-every" } };
+            for (const [name, tool] of registered)
+                for (const [at, args] of (EVERY_TOOL_CALL[name] as object[]).entries())
+                    await tool.execute(
+                        `${name}-${at}` as never,
+                        args as never,
+                        new AbortController().signal as never,
+                        undefined as never,
+                        ctx as never,
+                    );
+            const sent = new Set(transport.calls.splice(0).map(({ method }) => method));
+            expect([...sent].sort()).toEqual(
+                enabled
+                    ? [
+                          "kernel.chain",
+                          "kernel.commit",
+                          "kernel.read",
+                          "retrieval.query",
+                          "review.candidates",
+                      ]
+                    : [],
+            );
+            expect(reached).toContain("reduce");
+            expect(reached).toContain("dismiss");
+
+            // What a call of the command sends is seen here.
+            const asked = resolve({ sessionId: "ses-every", projectRoot: process.cwd() });
+            await asked.forUser().read({ surface: "explicit_search" });
+            expect(transport.calls.map(({ method }) => method)).toEqual([
+                enabled ? "kernel.read" : "kernel.user.list",
+            ]);
+        }
     });
 
     // Rejects a write that a script can make: it would follow the text of a tool that the script called with no answer of

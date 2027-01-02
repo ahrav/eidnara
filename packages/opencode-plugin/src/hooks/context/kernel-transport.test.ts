@@ -748,7 +748,7 @@ describe("shared transport eviction", () => {
             projectRoot: PROJECT,
             config: { ...config(last), memory: { enabled: false } },
             lifetime: instance.signal,
-        }).forUserList();
+        }).forUser();
         instance.abort();
         off.connectionIdentity();
         expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
@@ -825,7 +825,7 @@ describe("shared transport eviction", () => {
         expect(sharedConnectionFilesForTest()).toEqual([keyOf(files[0] as string)]);
 
         // The list that a user asks for goes out over the shared state of the file, which it takes at that call.
-        const listed = await disabled.forUserList().read({ surface: "explicit_search" });
+        const listed = await disabled.forUser().read({ surface: "explicit_search" });
         expect(listed.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
         expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, 2).map(keyOf));
     });
@@ -861,10 +861,10 @@ describe("shared transport eviction", () => {
             );
             try {
                 const read = { surface: "explicit_search" } as const;
-                await off.forUserList().read(read);
+                await off.forUser().read(read);
                 rmSync(link);
                 symlinkSync(second, link);
-                await off.forUserList().read(read);
+                await off.forUser().read(read);
                 expect(call.mock.calls.map(([sent]) => sent.projectRoot)).toEqual([first, first]);
 
                 const kernel = new FakeKernel();
@@ -882,7 +882,7 @@ describe("shared transport eviction", () => {
                 });
                 const mark = (client: KernelClient) =>
                     runMemoryMarkCommand({
-                        client,
+                        client: client.forUser(),
                         operationId: "mark-1",
                         repeats: true,
                         actor: "user:opencode",

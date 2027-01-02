@@ -2489,6 +2489,7 @@ impl HandlerCore {
             scope_lists: _,
             archived: _,
             context_capabilities: _,
+            memory_on: _,
         } = scope;
         let query = parsed.query;
         let intent = classify(&query, selector_bounds(&limits)).ok();

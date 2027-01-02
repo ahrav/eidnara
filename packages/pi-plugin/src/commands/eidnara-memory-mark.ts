@@ -223,7 +223,7 @@ export function registerEidnaraMemoryMarkCommand(
                 const client = deps.kernelClient({ sessionId, projectRoot });
                 const showsMemory = ctx.hasUI || ctx.mode === "print";
                 const outcome = await runMemoryMarkCommand({
-                    client,
+                    client: client.forUser(),
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
                     repeats: true,
                     actor: PI_MEMORY_MARK_ACTOR,

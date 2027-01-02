@@ -26,7 +26,7 @@ use super::payload_terms::{
 };
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
-use super::{InvalidReason, KernelOutcome, read_unit, state_only};
+use super::{InvalidReason, KernelOutcome, RouteScope, read_unit, state_only};
 use crate::HandlerCore;
 use crate::canonical_memory;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
@@ -36,6 +36,8 @@ use crate::served_text::{is_known_clean, masked_text, note_clean, served};
 use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.read";
+/// The read of the list that a user asks for.
+const USERS_LIST: &str = "kernel.user.list";
 
 /// How long the Kernel's reads for what finds no room in the block of the next session go on. What comes later is not told.
 const FIT_TIME: Duration = Duration::from_secs(2);
@@ -105,10 +107,6 @@ pub(crate) struct ReadRequest {
     /// tip.
     #[serde(default)]
     block_room: bool,
-    /// Whether the user asks for these rows, so that they are served also where memory is off. The handler reads it ahead
-    /// of the body, whose parse refuses a value that is no boolean.
-    #[serde(default, rename = "user_list")]
-    _user_list: bool,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -1965,17 +1963,31 @@ impl HandlerCore {
         entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let bound = if request.get("user_list") == Some(&Value::Bool(true)) {
-            // The list that a user asks for is read on every route as on one whose memory is on.
-            self.kernel_request::<ReadRequest>(entry.route, request, OPERATION)
-                .map(|(scope, parsed)| (Some(scope), parsed))
-        } else {
-            self.kernel_memory_request::<ReadRequest>(entry.route, request, OPERATION)
-        };
-        let (scope, parsed) = match bound {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
-        };
+        match self.kernel_memory_request(entry.route, request, OPERATION) {
+            Ok((scope, parsed)) => self.read_page(entry, scope, parsed).await,
+            Err(outcome) => outcome,
+        }
+    }
+
+    /// The list that a user asks for: a `kernel.read` that every route answers as one whose memory is on.
+    pub(crate) async fn handle_kernel_user_list(
+        &self,
+        entry: &PassEntry<'_>,
+        request: Value,
+    ) -> PreparedOutcome {
+        match self.kernel_request(entry.route, request, USERS_LIST) {
+            Ok((scope, parsed)) => self.read_page(entry, Some(scope), parsed).await,
+            Err(outcome) => outcome,
+        }
+    }
+
+    /// The page that `parsed` asks for. `scope` is `None` for a read that asks nothing of the store.
+    async fn read_page(
+        &self,
+        entry: &PassEntry<'_>,
+        scope: Option<RouteScope>,
+        parsed: ReadRequest,
+    ) -> PreparedOutcome {
         if parsed
             .object_ids
             .as_ref()
@@ -1999,7 +2011,7 @@ impl HandlerCore {
         let Ok(surface) = Surface::try_from(parsed.surface.as_str()) else {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
-        // Any other read of a route whose memory is off is answered here, behind the checks that ask nothing of the store
+        // A `kernel.read` of a route whose memory is off is answered here, behind the checks that ask nothing of the store
         // and ahead of the store and its state. No store was read, so the page stands at snapshot 0; `as_of` is held to
         // its floor alone, since only the store knows the tip.
         let Some(scope) = scope else {
@@ -2022,7 +2034,8 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let lists = scope.scope_lists;
-        let fit = parsed.block_room.then(|| {
+        let has_block = scope.memory_on && !scope.archived;
+        let fit = (parsed.block_room && has_block).then(|| {
             let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
             let harness = scope.harness;
             move |project: &ProjectBinding| {

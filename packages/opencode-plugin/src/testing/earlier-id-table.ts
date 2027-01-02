@@ -368,6 +368,6 @@ export const MARKS: [string, string][] = [
 /** The previews and the commits that a harness sent, by `preview`. */
 export function commitsSent(transport: FakeKernelTransport): boolean[] {
     return transport.calls
-        .filter(({ method }) => method === "kernel.commit")
+        .filter(({ method }) => ["kernel.commit", "kernel.user.mark"].includes(method))
         .map(({ body }) => (body as { preview?: boolean }).preview === true);
 }

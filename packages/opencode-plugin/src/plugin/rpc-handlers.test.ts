@@ -1833,7 +1833,8 @@ describe("registerRpcHandlers", () => {
                 const send = transport.call.bind(transport);
                 transport.call = async (request) => {
                     const { method, body } = request;
-                    const isCommit = method === "kernel.commit" && !("preview" in (body as object));
+                    const isCommit =
+                        method === "kernel.user.mark" && !("preview" in (body as object));
                     if (isCommit && holdsCommit) {
                         const gate = new Promise<void>((resolve) => {
                             commit = resolve;

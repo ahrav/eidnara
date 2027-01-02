@@ -7,8 +7,8 @@
 //!
 //! Bust passes render byte-complete units, and all other passes replay them. On defer, the units are replayed verbatim,
 //! except that the answer leaves the note block of m1 out unless the session's note deliveries show it to be of the
-//! route's own notes project, and that a route whose memory is off can be served an m0 without memory and the notes of
-//! m1 alone. A pass that defers claims no delivery, changes no note and stores no new m0 or m1.
+//! route's own notes project, and that a route whose memory or automatic injection is off can be served an m0 without
+//! memory and the notes of m1 alone. A pass that defers claims no delivery, changes no note and stores no new m0 or m1.
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
@@ -792,11 +792,14 @@ impl ProducerContext<'_> {
     }
 }
 
+/// What a render configuration holds of automatic injection that is off.
+const INJECTION_OFF: &str = "|memory-auto-inject-off";
+
 fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
-    if ctx.injects_memory() || !ctx.memory_enabled {
+    if ctx.memory_auto_inject {
         base
     } else {
-        format!("{base}|memory-auto-inject-off")
+        base + INJECTION_OFF
     }
 }
 
@@ -883,13 +886,13 @@ fn memory_epoch_hold(
     read.shows(inventory).then_some(EpochHold::Held)
 }
 
-/// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
-/// first disabled pass, and on a later one while a composition, withheld at the freeze or kept
-/// by a SOFT that recorded the switch, is still frozen.
+/// Whether turning memory off, or its automatic injection, owes a HARD that rebuilds m0 without its memory blocks: on
+/// the first pass behind the switch, and on a later one while a composition, withheld at the freeze or kept by a pass that
+/// recorded the switch and built no m0, is still frozen.
 fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
-    meta.initialized
-        && !ctx.memory_enabled
-        && (!meta.memory_disabled || meta.project_memory.is_some())
+    let is_recorded = (ctx.memory_enabled || meta.memory_disabled)
+        && (ctx.memory_auto_inject || meta.last_render_config.contains(INJECTION_OFF));
+    meta.initialized && !ctx.injects_memory() && (!is_recorded || meta.project_memory.is_some())
 }
 
 /// Whether what is stored of a session proves that passes served it as the user's own: an m1, or a
@@ -6787,7 +6790,7 @@ fn apply_once(
 
     // From here to the end of the answer the units hold what is served, and the hygiene walk measures that. It is what
     // the commit will store, except that a pass that defers can leave the stored notes out, and that a route whose memory
-    // is off can be served an m0 and an m1 of its own. A subagent is served no m1.
+    // or automatic injection is off can be served an m0 and an m1 of its own. A subagent is served no m1.
     let mut composed = swap_in_stored_payloads(&mut core);
     if plan == PassPlan::Defer && !req.is_subagent {
         let project = ctx.note_project_path;
@@ -17134,14 +17137,16 @@ pub(crate) mod tests {
         );
     }
 
+    /// A session that has named no provider so far can name its first one on the pass that the switch meets, which takes
+    /// that name for no change of its render configuration. Rejects a build that takes the switch for none either.
     #[test]
     fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
-        for folds in [true, false] {
+        for (folds, named) in [(true, false), (false, false), (true, true), (false, true)] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
-            let request = req(
+            let mut request = req(
                 "auto-inject-toggle",
-                "cfg",
+                if named { "" } else { "cfg" },
                 vec![item("u1", 1, "live prompt")],
             );
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
@@ -17161,8 +17166,9 @@ pub(crate) mod tests {
             assert_ne!(on.action, "HARD");
             assert!(served_bytes(&on).contains("Prefers short commit subjects."));
             ctx.memory_auto_inject = false;
+            request.provider_id = named.then(|| "anthropic".to_owned());
             let off = transform(&store, &request, &ctx).unwrap();
-            assert_eq!(off.action, "HARD", "the switch alone, folds {folds}");
+            assert_eq!(off.action, "HARD", "folds {folds}, named {named}");
             assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
         }
     }

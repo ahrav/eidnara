@@ -2123,10 +2123,10 @@ describe("renderMemoryList", () => {
         const FIRST = "Memory is off for this project: memory.enabled = false.";
         const reads = ({ transport }: ReturnType<typeof harness>) =>
             transport.calls.map(({ method, body }) => {
-                const { user_list, object_ids } = body as Record<string, unknown>;
-                return { method, user_list, object_ids };
+                const { object_ids } = body as Record<string, unknown>;
+                return { method, object_ids };
             });
-        const LIST_READ = { method: "kernel.read", user_list: true, object_ids: undefined };
+        const LIST_READ = { method: "kernel.user.list", object_ids: undefined };
 
         test("lists the rows under a line that counts those of the page and says that no session is given them", async () => {
             const [off, on] = [harness(false), harness()];
@@ -2174,7 +2174,7 @@ describe("renderMemoryList", () => {
             expect(await off.list("list 9")).toStartWith(
                 `${FIRST}\n4 memories of /repo/project.\n\nNo page 9: `,
             );
-            expect(on.transport.calls[0]?.body).not.toHaveProperty("user_list");
+            expect(on.transport.calls[0]?.method).toBe("kernel.read");
         });
 
         test("says the first sentence alone over an empty list, which asks for no status", async () => {

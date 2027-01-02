@@ -328,7 +328,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness all but the marks that section 7.12 of the wire document excepts; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
@@ -17647,11 +17647,16 @@ impl HandlerCore {
                 }
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
+                "kernel.user.list" => self.handle_kernel_user_list(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
                 "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
                 "kernel.commit" => {
-                    self.handle_kernel_commit(channel, request, entry.runner)
+                    self.handle_kernel_commit(channel, request, false, entry.runner)
+                        .await
+                }
+                "kernel.user.mark" => {
+                    self.handle_kernel_commit(channel, request, true, entry.runner)
                         .await
                 }
                 "kernel.eligibility.batch" => {

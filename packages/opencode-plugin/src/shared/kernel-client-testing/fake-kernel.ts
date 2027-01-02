@@ -392,7 +392,7 @@ function resolveClasses(
     return { sourceKind, taint };
 }
 
-/** Whether a commit of `operations` is one that a route whose memory is off serves. */
+/** Whether `operations` are what `kernel.user.mark` takes. */
 function isUsersMark(operations: unknown): boolean {
     const marks: readonly unknown[] = ["mark_stale", "explicit_reject", "quarantine"];
     return (
@@ -435,7 +435,7 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
-    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a read that carries no `user_list` gets the empty page, a chain is `absent`, and a commit that is not of the user's marks is refused. `retrieval.query` answers by `routeReply` as before. */
+    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a `kernel.read` gets the empty page, a chain is `absent`, and a `kernel.commit` is refused, while `kernel.user.list` and `kernel.user.mark` (Section 7.25) are served as ever. `retrieval.query` answers by `routeReply` as before. */
     memoryOff = false;
     /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
     blockLeftOut: string[] | undefined = [];
@@ -599,7 +599,11 @@ export class FakeKernel {
         );
     }
 
-    private readReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
+    private readReply(
+        body: Record<string, unknown>,
+        projectRoot: string | null,
+        isUsersList = false,
+    ): WireReply {
         // The fake serves no matching page (`docs/host-wire-protocol.md`, Section 7.13) and refuses each of its members, which no TypeScript caller sends; a null member reads as absent, as the daemon reads it.
         for (const key of MATCHING_READ_FIELDS) {
             if (body[key] !== undefined && body[key] !== null) {
@@ -607,11 +611,8 @@ export class FakeKernel {
             }
         }
         const surface = body.surface;
-        if (body.user_list !== undefined && typeof body.user_list !== "boolean") {
-            throw invalidParams("invalid kernel.read: `user_list` must be a boolean");
-        }
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
-        if (this.memoryOff && body.user_list !== true) {
+        if (this.memoryOff && !isUsersList) {
             if (typeof body.as_of === "number" && body.as_of < 0) return invalid("invalid_input");
             return {
                 state: { kind: "available" },
@@ -1152,13 +1153,18 @@ export class FakeKernel {
         switch (call.method) {
             case "kernel.read":
                 return this.readReply(body, projectRoot);
+            case "kernel.user.list":
+                return this.readReply(body, projectRoot, true);
             case "kernel.chain":
                 return this.chainReply(body.ids as string[], projectRoot);
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);
             case "kernel.commit":
-                if (this.memoryOff && !isUsersMark(body.operations)) {
+            case "kernel.user.mark":
+                if (
+                    call.method === "kernel.commit" ? this.memoryOff : !isUsersMark(body.operations)
+                ) {
                     return invalid("admission_policy");
                 }
                 return body.preview === true

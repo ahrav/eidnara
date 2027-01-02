@@ -356,7 +356,7 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         };
         const run = commandOver(transport, lifetimes);
         await expectSentinel(run(`mark_stale ${EARLIER}`), "eidnara-memory-mark");
-        const asked = ["kernel.commit", "kernel.chain", "kernel.read", "kernel.read"];
+        const asked = ["kernel.user.mark", "kernel.chain", "kernel.read", "kernel.read"];
         expect(transport.methods()).toEqual(asked.slice(0, endsAt));
         expect(readsAsOf(transport)).toEqual(endsAt === 4 ? [1] : []);
     });
@@ -414,7 +414,7 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         const answer = await doors.command(`mark_stale ${NEWEST}${flag}`);
         expect(answer).toContain(`${NEWEST} is an earlier version of ${THIRD.object_id};`);
         expect(answer).toContain(`\n/eidnara-memory-mark mark_stale ${THIRD.object_id}`);
-        const commits = calls.slice(sent).filter(({ method }) => method === "kernel.commit");
+        const commits = calls.slice(sent).filter(({ method }) => method === "kernel.user.mark");
         const operations = [{ op: "disposition", object_id: NEWEST, event: "mark_stale" }];
         const replaysReceipt = { preview: true, operations };
         const judgesAgain = { preview: true, operations };
@@ -428,7 +428,7 @@ describe("a_mark_under_an_earlier_id_writes_nothing", () => {
         const doors = doorsOf(transport);
         const reply = kernel.reply.bind(kernel);
         kernel.reply = (call) => {
-            if (call.method !== "kernel.commit" || (call.body as { preview?: true }).preview)
+            if (call.method !== "kernel.user.mark" || (call.body as { preview?: true }).preview)
                 return reply(call);
             throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
         };

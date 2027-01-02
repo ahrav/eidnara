@@ -176,7 +176,7 @@ const intent = {
 };
 
 describe("KernelClient gating", () => {
-    test("where memory is off, the user's list and marks go out and every other call ends at the gate", async () => {
+    test("where memory is off, the user's own client sends the list and the marks, and every other call ends at the gate", async () => {
         const transport = new FakeTransport();
         const off = client(transport, false);
         const mark = (event: DispositionEvent, more: Partial<DispositionOperation> = {}) =>
@@ -186,7 +186,11 @@ describe("KernelClient gating", () => {
         const read = { surface: "explicit_search", objectIds: ["mem_a"] } as const;
         const gated = [
             off.read(read),
-            ...[off, off.forUserList()].flatMap((asked) => [
+            ...events.flatMap((event) => [
+                off.commit({ ...intent, operations: [mark(event)] }),
+                off.previewDispositions({ ...intent, operations: [mark(event)] }),
+            ]),
+            ...[off, off.forUser()].flatMap((asked) => [
                 asked.create(spec, intent),
                 asked.revise("mem_a", spec, intent),
                 asked.archive("mem_a", intent),
@@ -205,10 +209,10 @@ describe("KernelClient gating", () => {
                 [mark("mark_stale"), mark("mark_disputed", cited)],
                 [mark("mark_disputed", cited), mark("mark_stale")],
             ].flatMap((operations) => [
-                off.commit({ ...intent, operations }),
-                off.previewDispositions({ ...intent, operations }),
+                off.forUser().commit({ ...intent, operations }),
+                off.forUser().previewDispositions({ ...intent, operations }),
             ]),
-            off.commit({
+            off.forUser().commit({
                 ...intent,
                 operations: [mark("mark_stale"), { op: "insert_decision", spec }],
             }),
@@ -222,35 +226,48 @@ describe("KernelClient gating", () => {
         for (const event of events) {
             const operations = [mark(event, { approval_object_id: null as never })];
             transport.queue(previewReply(4, "mem_a"), commitReply(5, false, "mem_a"));
-            await off.previewDispositions({ ...intent, operations });
-            const { state } = await off.commit({ ...intent, operations });
+            await off.forUser().previewDispositions({ ...intent, operations });
+            const { state } = await off.forUser().commit({ ...intent, operations });
             expect(state).toEqual({ kind: "available" });
         }
         // A mark replaces no memory, so its commit reads no target ahead of it, also with no token held.
-        expect(transport.calls.map(({ method }) => method)).toEqual(Array(6).fill("kernel.commit"));
+        const sent = transport.bodies("kernel.user.mark");
+        expect(sent).toHaveLength(transport.calls.length);
         expect(
-            transport.bodies("kernel.commit").map(({ preview, tokens, operations }) => ({
+            sent.map(({ method, preview, tokens, operations }) => ({
+                method,
                 preview,
                 tokens,
                 event: (operations as DispositionOperation[])[0]?.event,
             })),
         ).toEqual(
             events.flatMap((event) => [
-                { preview: true, tokens: [], event },
-                { preview: undefined, tokens: [], event },
+                { method: "kernel.user.mark", preview: true, tokens: [], event },
+                { method: "kernel.user.mark", preview: undefined, tokens: [], event },
             ]),
         );
 
-        transport.queue(...[1, 2, 3].map(() => readReply(4, "mem_a")));
-        expect((await off.forUserList().read(read)).state).toEqual({ kind: "available" });
+        transport.calls.length = 0;
+        const marked = [commitReply(5, false), commitReply(6, false)];
+        transport.queue(...[1, 2, 3].map(() => readReply(4, "mem_a")), ...marked);
+        expect((await off.forUser().read(read)).state).toEqual({ kind: "available" });
         const on = client(transport);
-        await on.forUserList().read(read);
+        await on.forUser().read(read);
         await on.read(read);
-        expect(transport.bodies("kernel.read").map((body) => body.user_list)).toEqual([
-            true,
-            undefined,
-            undefined,
+        // With memory on the user's mark keeps its method, since the daemon alone can read memory as off.
+        await on.forUser().commit({ ...intent, operations: [mark("mark_stale")] });
+        await on.commit({ ...intent, operations: [mark("mark_stale")] });
+        const methods = transport.calls.map(({ method }) => method);
+        expect(methods).toEqual([
+            "kernel.user.list",
+            "kernel.read",
+            "kernel.read",
+            "kernel.user.mark",
+            "kernel.commit",
         ]);
+        expect(transport.calls.map(({ body }) => (body as { method: string }).method)).toEqual(
+            methods,
+        );
         expect([off.tokens.get(PROJECT, "mem_a"), on.tokens.size(PROJECT)]).toEqual([undefined, 1]);
     });
 
@@ -268,7 +285,7 @@ describe("KernelClient gating", () => {
         }
     });
 
-    test("the client of the user's list keeps what its client was made with", async () => {
+    test("the user's client keeps what its client was made with", async () => {
         const transport = new FakeTransport().queue(readReply(4, "mem_a"));
         const options: KernelClientOptions = {
             transport,
@@ -282,19 +299,15 @@ describe("KernelClient gating", () => {
             enabled: true,
             sessionId: "another",
             projectRoot: "/repo/another",
-            userList: true,
+            forUser: true,
         });
         const read = { surface: "explicit_search" } as const;
         expect((await off.read(read)).state).toEqual({ kind: "disabled" });
-        const asked = off.forUserList();
+        const asked = off.forUser();
         expect(asked.tokens).toBe(off.tokens);
         expect((await asked.read(read)).state).toEqual({ kind: "available" });
-        expect(transport.bodies("kernel.read")).toEqual([
-            expect.objectContaining({
-                session_id: SESSION,
-                project_root: PROJECT,
-                user_list: true,
-            }),
+        expect(transport.bodies("kernel.user.list")).toEqual([
+            expect.objectContaining({ session_id: SESSION, project_root: PROJECT }),
         ]);
     });
 

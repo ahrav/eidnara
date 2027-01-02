@@ -10011,15 +10011,14 @@ impl Daemon {
     }
 
     /// Checks that `route` refuses a commit, its preview, a body that holds no commit and each of the requests that the
-    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that. None of
-    /// them is a commit of the marks that such a route serves.
+    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that.
     async fn assert_refuses_a_commit(&self, route: RouteHandle, applied: &[Value]) {
         let commit = |root, operation| {
             commit_request(root, SESSION, "with-memory-off", vec![operation], vec![])
         };
         let mut preview = commit(
             &self.project,
-            disposition("decision-object-1", "mark_disputed"),
+            disposition("decision-object-1", "mark_stale"),
         );
         preview["preview"] = json!(true);
         for request in [
@@ -10149,7 +10148,7 @@ async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
     let below = daemon.read("explicit_search", Some(-1)).await;
     assert_state(&below, "invalid", Some("invalid_input"));
     // A preview takes dispositions alone, so a preview of a recorded commit is one of this mark.
-    let mark = commit("marked", disposition("decision-object-1", "mark_disputed"));
+    let mark = commit("marked", disposition("decision-object-1", "mark_stale"));
     assert_state(
         &daemon.call(daemon.route, mark.clone()).await,
         "available",

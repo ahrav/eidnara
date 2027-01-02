@@ -916,7 +916,7 @@ passed, ahead of the body and of the Kernel's state (#1810;
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
 parsed`; `memory off, and list or read ⇒ terminal disabled, body not parsed`; for
 every other accepted project, `Kernel ready, and body has a field outside the
-struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel, unless it carries `user_list` as `true`); `authority
+struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel); `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.

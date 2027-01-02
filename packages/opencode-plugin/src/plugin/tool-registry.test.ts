@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import { type EidnaraPluginConfig, loadPluginConfig } from "../config";
+import { createKernelClient } from "../hooks/context/kernel-transport";
+import { HostModuleTransport } from "../hooks/context/module-transport";
+import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
 import * as loggerModule from "../shared/logger";
 import {
     A1_HASH_BASELINE_HEADING,
@@ -20,6 +23,7 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "../shared/prompt-surface-runtime";
+import { EVERY_TOOL_CALL, NAMED_MEMORIES } from "../testing/every-tool-call";
 import type { RustToolBackends } from "./rust-tool-backends";
 import { createToolRegistry, getCompactionOffRemovedToolIds } from "./tool-registry";
 
@@ -98,6 +102,78 @@ describe("createToolRegistry — registered tool set", () => {
                 `The answer to ${args.action}`,
             );
         expect(asked).toEqual(["write", "read"]);
+    });
+
+    // The person's own command alone sends them (host wire protocol, section 7.25). Rejects a tool that takes the client
+    // of that command, and a tool that is registered with no call in the table.
+    it("registers no tool that sends the person's list or mark, with memory on or off", async () => {
+        const kernel = new FakeKernel();
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => kernel.reply(request),
+        );
+        const reaches = spyOn(HostModuleTransport.prototype, "canDemandStart").mockReturnValue(
+            true,
+        );
+        try {
+            for (const enabled of [true, false]) {
+                for (const object_id of NAMED_MEMORIES)
+                    kernel.seedDecision({
+                        object_id,
+                        decision_kind: "PROJECT_RULES",
+                        summary: "a",
+                    });
+                kernel.memoryOff = !enabled;
+                const config = { memory: { enabled } as never, memory_reviewer: { enabled: true } };
+                const sessionID = `ses-${enabled}`;
+                const reached: string[] = [];
+                const tools = buildRegistry(config as never, {
+                    reduce: async () => reached.push("reduce"),
+                    note: async ({ action }) => reached.push(action) && "noted",
+                    summaries: async () => reached.push("summaries") && { content: [] },
+                });
+                call.mockClear();
+                for (const [name, { execute }] of Object.entries(tools))
+                    for (const [at, args] of (EVERY_TOOL_CALL[name] as object[]).entries())
+                        await execute(
+                            args as never,
+                            {
+                                sessionID,
+                                directory: process.cwd(),
+                                callID: `${name}-${at}`,
+                                agent: "primary",
+                            } as never,
+                        );
+                const sent = new Set(call.mock.calls.map(([{ method }]) => method as string));
+                expect([...sent].sort()).toEqual(
+                    enabled
+                        ? [
+                              "kernel.chain",
+                              "kernel.commit",
+                              "kernel.read",
+                              "retrieval.query",
+                              "review.candidates",
+                          ]
+                        : [],
+                );
+                expect(reached).toContain("reduce");
+                expect(reached).toContain("dismiss");
+
+                // What a call of the command sends is seen here.
+                call.mockClear();
+                const asked = createKernelClient({
+                    sessionId: sessionID,
+                    projectRoot: process.cwd(),
+                    config: config as never,
+                });
+                await asked.forUser().read({ surface: "explicit_search" });
+                expect(call.mock.calls.map(([{ method }]) => method)).toEqual([
+                    enabled ? "kernel.read" : "kernel.user.list",
+                ]);
+            }
+        } finally {
+            reaches.mockRestore();
+            call.mockRestore();
+        }
     });
 
     it("advertises only real ctx_* fields", () => {

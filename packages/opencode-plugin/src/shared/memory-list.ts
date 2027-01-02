@@ -465,7 +465,7 @@ export async function projectMemoryReach(
     signal?: AbortSignal,
 ): Promise<string | undefined> {
     if (client.person() === undefined) return undefined;
-    const { row } = await readMemoryRow(client.forUserList(), objectId, signal, { now: 0 });
+    const { row } = await readMemoryRow(client.forUser(), objectId, signal, { now: 0 });
     // The read can have opened the route anew, under the name of now.
     const person = client.person();
     if (row === undefined || person === undefined || keptFor(row) !== "project") return undefined;
@@ -478,7 +478,7 @@ export async function listedMemory(
     objectId: string,
     signal?: AbortSignal,
 ): Promise<string | undefined> {
-    const { memory } = await readListedMemory(client.forUserList(), objectId, signal);
+    const { memory } = await readListedMemory(client.forUser(), objectId, signal);
     return memory && withContest(memory);
 }
 
@@ -621,7 +621,7 @@ export async function renderMemoryList(
     const cause = client.memoryOffCause;
     // The session's status is no call of the list there, and capture, which it tells of, is off as well.
     const readStatus = cause === undefined ? asked.readStatus : undefined;
-    const input = { ...asked, readStatus, client: client.forUserList() };
+    const input = { ...asked, readStatus, client: client.forUser() };
     const connection = input.client.connectionIdentity();
     const read = await input.client.read({
         surface: "explicit_search",

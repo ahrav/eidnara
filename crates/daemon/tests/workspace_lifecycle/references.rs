@@ -1030,7 +1030,7 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
     let mut listed = read_request(daemon.project(), SESSION, "explicit_search", None);
     listed["matching"] = json!("cobaltmooring");
     listed["decisions_of"] = json!(REFERENCES);
-    listed["user_list"] = json!(true);
+    listed["method"] = json!("kernel.user.list");
     for route in [plugin, cli] {
         let unread = page(&daemon, route, REFERENCES, "cobaltmooring").await;
         let of = |member: &str| unread[member].clone();

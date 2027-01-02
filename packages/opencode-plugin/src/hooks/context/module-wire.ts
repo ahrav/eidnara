@@ -900,8 +900,10 @@ export type ModuleMethod =
 /** The daemon methods `createKernelTransport` admits: the `kernel.*` routes, `retrieval.query`, and `review.candidates`. */
 export type KernelMethod =
     | "kernel.read"
+    | "kernel.user.list"
     | "kernel.chain"
     | "kernel.commit"
+    | "kernel.user.mark"
     | "kernel.eligibility.batch"
     | "kernel.egress.decide"
     | "kernel.artifact.ingest.begin"

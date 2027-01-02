@@ -623,12 +623,11 @@ one set of admission rows ever exist for the key. A commit or a preview
 from a route whose memory is off, opened with another harness than `cli`, does
 not reach it: it is refused as `admission_policy`, writes nothing, and does not
 tell whether the key is recorded
-(`crates/daemon/src/memory_off_tests.rs#every_other_commit_is_refused_where_memory_is_off`,
+(`crates/daemon/src/memory_off_tests.rs#every_commit_is_refused_where_memory_is_off`,
 and for a preview of a recorded key
-`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`),
-unless its body parses, it holds an operation and each is a `mark_stale`, an
-`explicit_reject` or a `quarantine` that names no approval. Such a commit meets the
-checks ahead of the lookup, and the lookup, as with memory on
+`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`).
+A `kernel.user.mark` from such a route meets the checks ahead of the lookup, and the
+same lookup, as with memory on
 (`crates/daemon/src/memory_off_tests.rs#the_users_marks_apply_where_memory_is_off`).
 The key belongs to one producer, project and principal of the route.
 Exception: where the commit under the key wrote a decision, or folded another
