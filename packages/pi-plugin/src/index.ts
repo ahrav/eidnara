@@ -88,6 +88,7 @@ import {
 } from "@eidnara/opencode/shared/credential-notice";
 import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
+import { folderMemoryNotice } from "@eidnara/opencode/shared/folder-memory";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -1328,13 +1329,25 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }
     });
+    const toldOfFolder = new Set<string>();
     /** Says at each start of a session in a folder of a checkout, but for `/reload`, that it has the checkout's memory. */
     pi.on("session_start", (event, ctx) => {
         if (!ctx.hasUI || event.reason === "reload") return;
         try {
             const { projectIdentity, projectDir: root } = resolveCurrentProjectDeps(ctx);
             const notice = projectIdentity && sharedFolderNotice(ctx.cwd, root);
-            if (notice) ctx.ui.notify(notice, "info");
+            if (!notice) return;
+            ctx.ui.notify(notice, "info");
+            const { enabled, beside_checkout: named } = config.memory;
+            if (!enabled || toldOfFolder.has(ctx.cwd)) return;
+            toldOfFolder.add(ctx.cwd);
+            const place = { directory: ctx.cwd, projectRoot: root };
+            void folderMemoryNotice(moduleClient, place, named)
+                .then((own) => own && ctx.ui.notify(own, "info"))
+                .catch((error) => {
+                    toldOfFolder.delete(place.directory);
+                    warnFailed(undefined, "notice of the folder's memories not shown:", error);
+                });
         } catch (error) {
             warnFailed(readableSessionId(ctx), "folder notice not shown:", error);
         }

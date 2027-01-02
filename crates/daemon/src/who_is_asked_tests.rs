@@ -289,6 +289,7 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | MemoryAutoInjectEnabled
         | MemoryInjectionBudgetTokens
         | MemoryPastedTextEnabled
+        | MemoryBesideCheckout
         | VerifierEnabled
         | AutoSearchEnabled
         | AutoSearchScoreThreshold

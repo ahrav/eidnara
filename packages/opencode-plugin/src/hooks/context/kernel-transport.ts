@@ -116,7 +116,7 @@ export function createKernelTransport(transport: HostModuleTransport): KernelTra
 
 /** The configuration slice the factory reads; `EidnaraConfig` satisfies it. */
 export interface KernelClientConfig {
-    memory?: { enabled?: boolean };
+    memory?: { enabled?: boolean; beside_checkout?: readonly string[] };
     /** The files that turned memory off, which a plugin's loader adds and no configuration file sets. It moves no switch. */
     memoryOffSources?: readonly MemoryOffSource[];
     host?: { connection_file?: string };
@@ -404,6 +404,7 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         tokens,
         enabled,
         memoryOffSources: args.config.memoryOffSources,
+        besideCheckout: args.config.memory?.beside_checkout,
         sessionId: args.sessionId,
         projectRoot,
     });

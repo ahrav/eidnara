@@ -7022,6 +7022,7 @@ impl HandlerCore {
     fn project_memory_read(
         &self,
         binding: &SessionBinding,
+        beneath: Option<&str>,
         cfg: &DaemonConfig,
         session_id: &str,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
@@ -7029,11 +7030,34 @@ impl HandlerCore {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
                 &binding.reader(),
+                self.folder_below(binding, beneath).as_ref(),
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
             )
         })
+    }
+
+    /// The folder `beneath` the binding's root in which its session works, as the project by itself that it was, where the
+    /// user's own file names it. `None` also where a file turns memory off for that folder or an operator archived it.
+    fn folder_below(
+        &self,
+        binding: &SessionBinding,
+        beneath: Option<&str>,
+    ) -> Option<kernel_routes::ProjectBinding> {
+        let (root, at) = (
+            binding.kernel_project.root(),
+            kernel_routes::ProjectBinding::new,
+        );
+        let folder = at(&root.join(beneath?));
+        let named = &binding.config.memory_beside_checkout;
+        let is_archived = |bindings: &RouteBindings| bindings.is_archived(folder.digest());
+        let is_given = folder.root() != root
+            && folder.root().starts_with(root)
+            && (named.iter()).any(|named| at(Path::new(named)).root() == folder.root())
+            && self.config_loader()(folder.root()).memory_enabled
+            && !is_archived(&self.bindings.lock().expect("bindings mutex"));
+        is_given.then(|| folder.read_by(binding.principal.as_deref()))
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
@@ -12032,8 +12056,8 @@ impl HandlerCore {
         // record is started once the pass's transform has succeeded.
         let named_files = self.observe_named_files(&binding, &parsed);
         // The observation holds what the directory was read for, so the request, and every
-        // snapshot and lease made of it, carries the directory no further.
-        parsed.working_directory = None;
+        // snapshot and lease made of it, carries the directory no further than the memory's read.
+        let beneath = parsed.working_directory.take();
         if let Err(error) = transform::resolve_window(&store, &mut parsed) {
             if let transform::TransformError::SessionStateUnsupported = error {
                 let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
@@ -12065,10 +12089,11 @@ impl HandlerCore {
         // snapshot. With `memory_auto_inject` false, or on a route that names a
         // principal, a history_summarizer firing reads its own snapshot for its prompt.
         let project_memory_read_started_at = Instant::now();
+        let (config, beneath) = (&binding.config, beneath.as_deref());
         let project_memory = binding
             .config
             .memory_auto_inject
-            .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
+            .then(|| self.project_memory_read(&binding, beneath, config, &parsed.session_id))
             .flatten();
         // Exactly 0 where the statement made no read.
         let project_memory_read_ms = project_memory.as_ref().map_or(0.0, |_| {
@@ -34202,6 +34227,7 @@ mod tests {
             memory_auto_capture: false,
             capture_keeps_to_session: false,
             memory_before_archive: None,
+            memory_beside_checkout: Vec::new(),
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,

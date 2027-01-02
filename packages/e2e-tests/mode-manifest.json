@@ -135,6 +135,12 @@
             ]
         },
         {
+            "path": "tests/folder-memory-pi.test.ts",
+            "tier": "rust-only",
+            "rationale": "what a plain folder kept before a checkout came to stand above it: a Pi session there is told that it stands and is given none of it, and once the user's own file names the folder the block and the search give it beside the checkout's, each memory marked as the folder's own, while a session at the root is given none (#1324)",
+            "contract_refs": ["U5-PORT"]
+        },
+        {
             "path": "tests/folder-session-deletion-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the deletion of an OpenCode session that began in a folder of a checkout under an earlier release (#2384), which kept it under the folder's own key: nothing of its history rows and no live capture of its messages stays under either project, also where the session went on under the checkout's root, since the plugin sends `session.delete` to the root and to the session's own directory",

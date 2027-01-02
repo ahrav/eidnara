@@ -281,6 +281,7 @@ export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
     memoryOffSources?: readonly MemoryOffSource[];
+    besideCheckout?: readonly string[];
     sessionId: string;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
@@ -436,6 +437,7 @@ export class KernelClient {
     private readonly memoryOffSources?: readonly MemoryOffSource[];
     private readonly sessionId: string;
     readonly projectRoot: string;
+    readonly besideCheckout?: readonly string[];
     private readonly producer: string;
     private readonly defaultDeadlineMs: number;
     private readonly clock: MonotonicClock | undefined;
@@ -464,6 +466,7 @@ export class KernelClient {
         this.memoryOffSources = options.memoryOffSources;
         this.sessionId = options.sessionId;
         this.projectRoot = options.projectRoot;
+        this.besideCheckout = options.besideCheckout;
         this.producer = options.producer ?? DEFAULT_PRODUCER;
         this.tokens = options.tokens ?? new TokenCache();
         this.defaultDeadlineMs = options.defaultDeadlineMs ?? DEFAULT_DEADLINE_MS;

@@ -46,11 +46,13 @@ export function finalAssistantText(agentEnd: PiRpcEvent): string | null {
 export class PiTestHarness {
     readonly mock: MockProvider;
     readonly env: PiIsolatedEnv;
+    readonly notices: string[];
 
     private readonly rpc: PiRpcClient;
     private readonly ownsEnv: boolean;
 
-    private constructor(mock: MockProvider, rpc: PiRpcClient, ownsEnv: boolean) {
+    private constructor(mock: MockProvider, rpc: PiRpcClient, ownsEnv: boolean, notices: string[]) {
+        this.notices = notices;
         this.mock = mock;
         this.rpc = rpc;
         this.env = rpc.env;
@@ -72,6 +74,11 @@ export class PiTestHarness {
             extraEnv: options.extraEnv,
         });
         const ownsEnv = options.env === undefined;
+        const notices: string[] = [];
+        rpc.onEvent((event) => {
+            if (event.type === "extension_ui_request" && event.method === "notify")
+                notices.push(String(event.message));
+        });
 
         try {
             await rpc.start();
@@ -83,7 +90,7 @@ export class PiTestHarness {
             throw error;
         }
 
-        return new PiTestHarness(mock, rpc, ownsEnv);
+        return new PiTestHarness(mock, rpc, ownsEnv, notices);
     }
 
     async sendPrompt(

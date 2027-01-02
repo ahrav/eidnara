@@ -450,7 +450,7 @@ describe("eidnara_search through the fused route", () => {
             decision_kind: "NAMING",
             summary: "Handlers end in Handler.",
         });
-        const lead = `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}.\nAn id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${first} to list and change its memories.\n\n`;
+        const lead = `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}. Once memory.beside_checkout in the user's settings file names this folder, both go by its own memories too.\nAn id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${first} to list and change its memories.\n\n`;
         try {
             kernel.routeReply = () => fused([{ object: id(1) }]);
             const hit = await run({ query: "handler names" }, undefined, below);

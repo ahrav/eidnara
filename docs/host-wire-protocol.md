@@ -3829,7 +3829,13 @@ and each plugin strips it from the project tier. False composes m0 without
 the `<project-memory>` block; with memory on, turning automatic injection off calls
 for a rebuild of a primary session's m0. Explicit search and capture are unchanged,
 and the history summarizer reads the project's facts itself, without the
-`NAMED_FILES` element. Under either value a stored m1 can still carry a
+`NAMED_FILES` element. `memory.beside_checkout`, an array of absolute paths, is user-only in the same way. A pass whose
+`working_directory` (Section 7.10.3) leads to a directory below the bound root that the array names reads two lists of facts
+at one snapshot: the project's, and those of the project that the directory's own path is the root of, for the route's
+principal. The block gives each of the second behind its handle the words `(kept for this folder alone)` and fits its
+lasting facts behind all of the project's and ahead of the work in progress, which the two lists share in its own order. Nothing of the second list is read where memory is off or archived for the
+project or for that directory, for a directory that the array does not name, by `kernel.read`, or for a summarizer's
+prompt. Under either value a stored m1 can still carry a
 `<new-user-profile>` delta; this build composes none on `SOFT` or `HARD`.
 While Eidnara holds
 the fold authority of a session marked `is_subagent`, that session is served the
@@ -4433,7 +4439,7 @@ A `transform` request is one JSON object on the Context route, discriminated by 
 | `prev_response_cache_usage` | optional | `{"cache_read_tokens", "cache_write_tokens"}`; a malformed value is dropped |
 | `mid_turn`, `is_subagent`, `tool_present` | optional, default `false` | booleans |
 | `todo_tool_present` | optional | boolean |
-| `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none; the daemon keeps the value no longer than the observation |
+| `working_directory` | optional; `pi` sends it for a session that has a project identity and whose working directory lies beneath the project root | string: the session's working directory, at its physical path, relative to the project root at its physical path, with `/` separators, empty for the root; the named-file records of Section 7.9 are taken for a request whose value is empty, where the relative path a `read` call opens names the file of that path and a `bash` command line is matched by its spelling from the project root, and a request without the field or with another value records none. Where the user's `memory.beside_checkout` names the directory of another value, the project-memory read of the pass takes the facts kept under that directory's own path beside the project's (Section 7.9). The daemon keeps the value no longer than that read |
 | `provider_id`, `model_key`, `cache_ttl`, `upgrade_state`, `provider_error` | optional | strings |
 | `system_prompt_hash` | optional | prompt digest used in the pass's render identity; `""` means unknown |
 | `prev_response_completed_at_ms`, `request_observed_at_ms` | optional | unsigned integers (milliseconds) |

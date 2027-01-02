@@ -292,6 +292,8 @@ pub struct DaemonConfig {
     pub session_keys: SessionKeys,
     /// User-only consent to store fenced blocks of a user message, each with the paragraph before it, as project memories for explicit search, at most four a message (`memory_capture::native::pasted_text`). The daemon selects and copies the redacted text itself, with no additional model call and no model's judgement of the copy when it is stored: the message still goes through the ordinary extraction call, and the memories that call returns do not decide this one, so a request in the message not to keep it does not apply to the copy. Capture does not read this field of a route's saved settings. It asks for the key as the user tier stands (`ConfigCache::pasted_text_enabled`) once for each submission of an extraction answer, before the submission's plans are frozen, and again each time a plan is published: the capture queue is shared by the sessions of a project and harness, so one value decides for every route, whichever session sent the message and whenever a route was bound. After the user turns the key off no route freezes or writes a pasted block; a message queued while the key was off stores its block when the key is on as its extraction answer is submitted. Turning the key off erases no stored memory. The blocks are found in the redacted text the queue holds, where a redaction placeholder at the start of a line outside a block is a line that makes the message store none. A memory review selects no such memory and names none as contesting a statement; during the review of another memory the review model can be shown an excerpt of one and can then read it whole. Session deletion leaves the memory in place as it leaves any captured memory, and it has no retention deadline. The key acts only where `memory_enabled`, `auto_promote`, and `memory_auto_capture` permit capture.
     pub memory_pasted_text: bool,
+    /// Folders below a checkout's root whose own memory a session there is given too. Only the user's own file names one.
+    pub memory_beside_checkout: Vec<String>,
     /// User-only consent to retain the exact bytes of message text and tool results as
     /// kernel source descriptors. Capture also requires `memory_enabled` and a session that is not a subagent's.
     /// With `auto_promote` and `memory_auto_capture` it is also the consent to record a failed command of a Pi session from its tool result, as a project memory fact that session deletion leaves in place and that has no retention deadline.
@@ -369,6 +371,7 @@ impl Default for DaemonConfig {
             memory_before_archive: None,
             session_keys: SessionKeys::default(),
             memory_pasted_text: false,
+            memory_beside_checkout: Vec::new(),
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
             transient_tools: TransientTools::default(),
@@ -1094,6 +1097,7 @@ impl MergedConfig {
             memory_before_archive: _,
             session_keys: _,
             memory_pasted_text: _,
+            memory_beside_checkout,
             source_capture_enabled: _,
             contradiction_candidates_enabled: _,
             transient_tools,
@@ -1131,6 +1135,7 @@ impl MergedConfig {
             + self.guidance.as_ref().map_or(0, identity)
             + strings(&self.warnings)
             + strings(model_chain)
+            + strings(memory_beside_checkout)
             + allocation(
                 project_doc_files.capacity()
                     * std::mem::size_of::<crate::project_docs::DocumentPath>(),
@@ -2647,6 +2652,7 @@ pub enum ConfigKey {
     MemoryAutoInjectEnabled,
     MemoryAutoCapture,
     MemoryPastedTextEnabled,
+    MemoryBesideCheckout,
     SourceCaptureEnabled,
     ContradictionCandidatesEnabled,
     RetentionTransientTools,
@@ -2693,6 +2699,7 @@ impl ConfigKey {
         Self::MemoryAutoInjectEnabled,
         Self::MemoryAutoCapture,
         Self::MemoryPastedTextEnabled,
+        Self::MemoryBesideCheckout,
         Self::SourceCaptureEnabled,
         Self::ContradictionCandidatesEnabled,
         Self::RetentionTransientTools,
@@ -2737,6 +2744,7 @@ impl ConfigKey {
             Self::MemoryAutoInjectEnabled => "/memory/auto_inject/enabled",
             Self::MemoryAutoCapture => "/memory/auto_capture",
             Self::MemoryPastedTextEnabled => "/memory/pasted_text/enabled",
+            Self::MemoryBesideCheckout => "/memory/beside_checkout",
             Self::SourceCaptureEnabled => "/source_capture/enabled",
             Self::ContradictionCandidatesEnabled => "/contradiction_candidates/enabled",
             Self::RetentionTransientTools => "/retention/transient_tools",
@@ -2806,6 +2814,7 @@ impl ConfigKey {
             | Self::CompactionEnabled
             | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
+            | Self::MemoryBesideCheckout
             | Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
             | Self::AutoSearchMinPromptChars
@@ -2831,6 +2840,7 @@ impl ConfigKey {
             | Self::HistorySummarizerContextLimitTokens
             | Self::ProjectDocsFiles
             | Self::MemoryPastedTextEnabled
+            | Self::MemoryBesideCheckout
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::RetentionTransientTools
@@ -3215,6 +3225,12 @@ fn apply_key(
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.memory_pasted_text = enabled;
             }
+        }
+        ConfigKey::MemoryBesideCheckout => {
+            let folders = tier.pointer(pointer).and_then(Value::as_array);
+            let folders = folders.into_iter().flatten().filter_map(Value::as_str);
+            let folders = folders.filter(|folder| folder.starts_with('/'));
+            cfg.memory_beside_checkout = folders.map(str::to_owned).collect();
         }
         ConfigKey::SourceCaptureEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
@@ -5342,7 +5358,8 @@ mod tests {
                 "auto_promote": true,
                 "auto_capture": true,
                 "statement_reading": { "enabled": true, "model": "hostile/reader", "changes": true },
-                "pasted_text": { "enabled": true }
+                "pasted_text": { "enabled": true },
+                "beside_checkout": ["/"]
             },
             "terse_text_compression": { "enabled": true, "min_chars": 100 },
             "source_capture": { "enabled": true },
@@ -5402,6 +5419,10 @@ mod tests {
         assert!(
             cfg.memory_auto_inject,
             "project tier cannot remove automatic memory injection"
+        );
+        assert!(
+            cfg.memory_beside_checkout.is_empty(),
+            "project tier cannot name a folder"
         );
         assert!(
             !cfg.source_capture_enabled,
@@ -5625,7 +5646,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 38);
+        assert_eq!(ConfigKey::ALL.len(), 39);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the

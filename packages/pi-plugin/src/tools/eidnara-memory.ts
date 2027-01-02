@@ -1,5 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { clientOf } from "@eidnara/opencode/shared/folder-memory";
 import { MemoryInputError } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "@eidnara/opencode/shared/kernel-client/wire";
 import {
@@ -220,7 +221,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     );
                 }
                 const projectRoot = resolveProjectRootDirectory(ctx.cwd);
-                const client = deps.kernelClient({ sessionId, projectRoot });
+                const place = { sessionId, directory: ctx.cwd, projectRoot };
+                const client = await clientOf(deps.kernelClient, place, args, signal);
                 const text = await executeEidnaraMemory({
                     client,
                     args,

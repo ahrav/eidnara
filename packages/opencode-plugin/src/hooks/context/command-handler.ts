@@ -23,6 +23,7 @@ import {
     type PluginFoldAuthority,
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
+import { isNamed } from "../../shared/folder-memory";
 import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import { unavailable } from "../../shared/kernel-client/state";
@@ -992,6 +993,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 lines.push("", sessionNameLines(person, client) + changed);
                 const folder = deps.sessionDirectory?.(sessionId) || undefined;
                 lines.push("", ...statusProjectLines(projectRoot, undefined, folder));
+                if (isNamed(projectRoot, client?.besideCheckout))
+                    lines.push("- Beside it, memory search and memory tool: this folder's own");
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.

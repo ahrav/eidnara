@@ -441,6 +441,10 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring memory.statement_reading from project config (security: sending user message text to a model in further capture requests requires user-level configuration).",
         );
     }
+    if (isPlainObject(memory)) {
+        const why = "security: only user-level config may open what is kept apart from a checkout";
+        warnings.push(...ignoredFields(memory, "memory", ["beside_checkout"], why));
+    }
     if (isPlainObject(memory) && stripLeafBlock(memory, "pasted_text", "enabled")) {
         warnings.push(
             "Ignoring memory.pasted_text from project config (security: storing the blocks a user pastes into a conversation requires user-level consent).",

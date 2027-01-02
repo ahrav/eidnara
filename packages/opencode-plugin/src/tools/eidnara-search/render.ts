@@ -56,7 +56,8 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
     const readId = hasGet ? readIdOf(result.objectId) : undefined;
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
-    const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
+    const own = result.isFolders ? " (kept for this folder alone)" : "";
+    const labeled = `${result.policyLabel && result.matchType !== "fused" ? ` ${note}` : ""}${own}`;
     if (result.source === "anti_memory") {
         const policy = result.policyLabel
             ? ` status=${boundDynamicField(result.policyLabel)}`

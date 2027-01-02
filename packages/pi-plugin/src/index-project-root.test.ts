@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
+import * as folderMemory from "@eidnara/opencode/shared/folder-memory";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import {
     MEMORY_EXTRACTION_WAITS_STATUS,
@@ -186,7 +187,9 @@ describe("Pi names a settings file below the checkout root that it does not read
             const shownTo = { ...ui, notify, setStatus };
             const ctx = { ...fakeContext("ses-unread", cwd), hasUI, ui: shownTo };
             await fire("session_start", ctx, reason);
+            await Bun.sleep(0);
             return {
+                own: notify.mock.calls.filter(([text]) => text.includes("this folder alone")),
                 shared: notify.mock.calls.filter(([text]) => text.includes("shares its memory")),
                 warnings: notify.mock.calls.filter(([text]) => text.includes("is not read")),
                 key: setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY),
@@ -255,6 +258,29 @@ describe("Pi names a settings file below the checkout root that it does not read
             expect((await atHome.start(nested)).shared).toEqual([]);
         } finally {
             __setProjectIdentityTestHooks({});
+        }
+    });
+
+    it("tells once for a folder of the memories kept for it alone, and asks again where the daemon did not say", async () => {
+        const { root, nested } = checkoutWithProjectConfig();
+        const { start } = await runtimeIn(nested, true);
+        const ask = spyOn(folderMemory, "folderMemoryNotice");
+        try {
+            ask.mockRejectedValueOnce(new Error("no daemon"));
+            ask.mockResolvedValue("It keeps some for this folder alone.");
+            const said = [["It keeps some for this folder alone.", "info"]];
+            expect((await start(nested)).own).toEqual([]);
+            expect((await start(nested)).own).toEqual(said);
+            expect((await start(nested)).own).toEqual([]);
+            expect((await start(root)).own).toEqual([]);
+            expect((await start(join(root, "packages"))).own).toEqual(said);
+            expect(ask.mock.calls.map(([, place]) => place)).toEqual([
+                { directory: nested, projectRoot: root },
+                { directory: nested, projectRoot: root },
+                { directory: join(root, "packages"), projectRoot: root },
+            ]);
+        } finally {
+            ask.mockRestore();
         }
     });
 

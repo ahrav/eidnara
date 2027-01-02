@@ -11,6 +11,7 @@ import {
     createCommandLifetimes,
 } from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import { naming } from "@eidnara/opencode/testing/checkout-tree";
 import { answerOf } from "@eidnara/opencode/testing/command-answer";
 import {
     ALICE,
@@ -62,6 +63,8 @@ function harness(
         /** Pi refuses to register the renderer of our entries. */
         rendererFails?: boolean;
         project?: string | null;
+        /** The `memory.beside_checkout` that the plugin loaded. */
+        named?: string[];
         mode?: "tui" | "rpc" | "json" | "print";
         sessionManager?: SessionManager;
         /** The `memory.auto_inject.enabled` that the plugin loaded. */
@@ -127,7 +130,7 @@ function harness(
                       config: { memory: { enabled: false }, memoryOffSources },
                       transport: resolver.transport,
                   })
-            : resolver.kernelClient,
+            : naming(resolver.kernelClient, ...(options.named ?? [])),
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
@@ -655,6 +658,42 @@ describe("Pi /eidnara-memory-mark", () => {
         );
         expect(h.kernel.objects.get("mem_rule")?.disposition).toBe("stale");
         expect(h.kernel.receipts.size).toBe(receipts);
+    });
+
+    // It rejects a command that goes by the root alone, one that goes by the folder alone, and one that names no difference.
+    it("lists beside the project's what is kept for the folder alone, and shows and marks each where it stands", async () => {
+        const h = harness({ named: [CWD] });
+        for (const [object_id, projectRoot] of [
+            ["mem_rule", PROJECT],
+            ["mem_own", CWD],
+            ["mem_sibling", `${PROJECT}/other`],
+        ] as const)
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `User stated: Keep ${object_id}.`,
+                labeled: false,
+                projectRoot,
+                source_id: "memory_capture",
+            });
+        const { text } = await h.run("list");
+        const [project = "", own = ""] = text.split("\n\n### Kept for this folder alone\n\n");
+        expect(project).toContain("- mem_rule\n  block: User stated: Keep mem_rule.");
+        expect(own).toStartWith(`1 memory of ${CWD}, page 1 of 1.\n\n- mem_own\n  block: `);
+        expect(project).not.toContain("mem_own");
+        expect(text).not.toContain("mem_sibling");
+
+        for (const [id, root] of [
+            ["mem_own", CWD],
+            ["mem_rule", PROJECT],
+        ]) {
+            expect((await h.run(`show ${id}`)).text).toContain(`User stated: Keep ${id}.`);
+            h.transport.calls.length = 0;
+            expect((await h.run(`mark_stale ${id}`)).text).toContain("active -> stale");
+            const commits = h.transport.calls.filter(({ method }) => method === "kernel.commit");
+            expect(commits.map(({ projectRoot }) => projectRoot)).toEqual([root, root]);
+        }
+        expect((await h.run("mark_stale mem_sibling")).text).toContain("(invalid:not_found)");
     });
 
     for (const mode of ["tui", "rpc", "json"] as const) {

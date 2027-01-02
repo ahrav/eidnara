@@ -5,6 +5,7 @@ import {
     RustToolSessionDeletedError,
     toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
+import { clientOf } from "../../shared/folder-memory";
 import { MemoryInputError } from "../../shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
@@ -210,10 +211,8 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                         toolContext.directory,
                     );
                 }
-                const client = deps.kernelClient({
-                    sessionId: toolContext.sessionID,
-                    projectRoot,
-                });
+                const place = { sessionId: toolContext.sessionID, directory, projectRoot };
+                const client = await clientOf(deps.kernelClient, place, args, toolContext.abort);
                 return await executeEidnaraMemory({
                     client,
                     args,

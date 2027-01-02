@@ -412,6 +412,8 @@ export interface EidnaraConfig {
         statement_reading?: { enabled: boolean; model?: string; changes: boolean };
         /** User-only; the daemon reads this key itself. */
         pasted_text?: { enabled: boolean };
+        /** User-only: the folders below a checkout's root whose own memory a session there is given beside the checkout's. */
+        beside_checkout?: string[];
         retrieval_count_promotion_threshold: number;
         /** `auto_search` can append a compact hint to an eligible new user message that matches this session's own folded history, while Eidnara folds the session.
          * `auto_search` injects fragments rather than full content.
@@ -902,6 +904,12 @@ export const EidnaraConfigSchema = z
                     .optional()
                     .describe(
                         "Pasted blocks of user messages kept for explicit search. The daemon reads this key itself.",
+                    ),
+                beside_checkout: z
+                    .array(z.string())
+                    .optional()
+                    .describe(
+                        "User-only: folders inside a checkout, each by its absolute path as a literal, whose own memories a session started in that folder is given beside the checkout's. A folder has memories of its own where it was a plain folder before a .git came to stand above it, or where an earlier release of the OpenCode plugin kept them. Each such memory is marked as kept for this folder alone. In Pi they are in the <project-memory> block behind the checkout's lasting statements, in eidnara_search, in eidnara_memory and in /eidnara-memory-mark; in OpenCode, whose block goes by such a folder, in eidnara_search and eidnara_memory. New statements go where they went. Project values are ignored with a warning.",
                     ),
                 statement_reading: z
                     .strictObject({

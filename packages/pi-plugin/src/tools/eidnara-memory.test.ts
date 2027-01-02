@@ -17,6 +17,7 @@ import {
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
 import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import { ASKED_AGAIN } from "@eidnara/opencode/testing/asked-again-table";
+import { checkoutTree, naming } from "@eidnara/opencode/testing/checkout-tree";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -344,6 +345,59 @@ describe("Pi eidnara_memory reads and action gates", () => {
             expect(textOf(result)).toBe(text);
         }
         expect(tool.transport.calls).toHaveLength(0);
+    });
+});
+
+describe("eidnara_memory in a folder that kept memories before a checkout stood above it", () => {
+    // It rejects a tool that goes by the checkout alone, which finds no such memory, and one that goes by the folder alone.
+    it.each([
+        "Pi",
+        "OpenCode",
+    ])("%s reads, revises and archives a memory where it stands, and creates at the root", async (harnessName) => {
+        const tree = checkoutTree();
+        const { kernel, transport, kernelClient } = fakeKernelResolver();
+        const directory = tree.below;
+        const named = naming(kernelClient, directory);
+        const deps = { kernelClient: named, resolveProjectPath: () => PROJECT };
+        const openCode = createEidnaraMemoryTools(deps).eidnara_memory;
+        const use = async (args: Record<string, unknown>, callID: string): Promise<string> => {
+            if (harnessName === "OpenCode") {
+                const context = { sessionID: SESSION, directory, callID, agent: "primary" };
+                return String(await openCode.execute(args as never, context as never));
+            }
+            const ctx = { cwd: directory, sessionManager: { getSessionId: () => SESSION } };
+            const call = [callID, args, undefined, undefined, ctx] as const;
+            return textOf(await createEidnaraMemoryTool(deps).execute(...(call as never)));
+        };
+        const roots = { mem_root: tree.first, mem_own: tree.below, mem_sibling: tree.plain };
+        for (const [summary, projectRoot] of Object.entries(roots)) {
+            const row = { object_id: summary, decision_kind: "NAMING", summary };
+            kernel.seedDecision({ ...row, projectRoot });
+        }
+        try {
+            for (const objectId of ["mem_own", "mem_root"] as const) {
+                const got = await use({ action: "get", objectIds: [objectId] }, "g");
+                expect(got).toContain(objectId);
+                const revise = { action: "revise", objectId, content: `${objectId} anew` };
+                const revised = JSON.parse(await use(revise, `r-${objectId}`)) as CommitJson;
+                const [id = ""] = revised.objects;
+                expect(kernel.objects.get(id)?.project_root).toBe(roots[objectId]);
+                const archive = { action: "archive", objectId: id, reason: "Done." };
+                const archived = await use(archive, id);
+                expect(archived).toContain(`"outcome":"applied"`);
+                expect(kernel.objects.get(id)?.invalidated_commit_seq).not.toBeNull();
+            }
+            const create = { action: "create", category: "NAMING", content: "A new one." };
+            const [made = ""] = (JSON.parse(await use(create, "c")) as CommitJson).objects;
+            expect(kernel.objects.get(made)?.project_root).toBe(tree.first);
+            const foreign = await use({ action: "get", objectIds: ["mem_sibling"] }, "s");
+            expect(foreign).toContain('"missingObjectIds":["mem_sibling"]');
+            expect(new Set(transport.calls.map(({ projectRoot }) => projectRoot))).toEqual(
+                new Set([tree.first, tree.below]),
+            );
+        } finally {
+            tree.remove();
+        }
     });
 });
 

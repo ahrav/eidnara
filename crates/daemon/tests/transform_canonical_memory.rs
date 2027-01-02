@@ -3,10 +3,13 @@
 
 mod support;
 
+use std::path::Path;
+
 use daemon::kernel_route_fixtures::{
     admission, commit_verified_memory, decision_spec_in_domain, intent, memory_decision_spec,
-    verify_decision,
+    route_identity, verify_decision,
 };
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::{
     DomainSpec, EventKind, KernelStore, ScopeSpec, ScopeTermSpec, Sensitivity, SourceClass,
     TaintClass,
@@ -709,4 +712,167 @@ async fn an_opencode_session_and_another_harness_open_their_lines_with_ids() {
             "{harness}: {text}"
         );
     }
+}
+
+/// A daemon whose user names `folders` of its project in the own settings file, as those whose memory is given beside the
+/// project's.
+async fn daemon_naming(folders: &[&str]) -> KernelDaemon {
+    let data = tempfile::tempdir().unwrap();
+    let home = std::fs::canonicalize(data.path()).unwrap();
+    let project = home.join("project");
+    let paths = folders.iter().map(|folder| project.join(folder));
+    let named = json!({"memory": {"beside_checkout": paths.collect::<Vec<_>>()}});
+    let config_home = home.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).unwrap();
+    std::fs::write(config_home.join("eidnara/eidnara.jsonc"), named.to_string()).unwrap();
+    KernelDaemon::start_with(StartOptions {
+        data: Some(data),
+        config_home: Some(config_home),
+        ..StartOptions::default()
+    })
+    .await
+}
+
+/// A pass of `route` for a session that works in the folder `beneath` the root, which the served text is asked of.
+async fn served_in(daemon: &KernelDaemon, route: RouteHandle, beneath: &str) -> String {
+    let mut request = transform_request();
+    request["working_directory"] = json!(beneath);
+    let served = daemon.call_on(route, request).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    served_text(&served)
+}
+
+/// The route `channel` of a session of `principal` at `root`, and the scope under which the store keeps what is kept for
+/// that person alone there, or for everyone where no one is named.
+async fn route_and_scope(
+    daemon: &KernelDaemon,
+    channel: u16,
+    root: &Path,
+    principal: Option<&str>,
+) -> (RouteHandle, String) {
+    std::fs::create_dir_all(root).unwrap();
+    let route = RouteHandle { channel, epoch: 1 };
+    let mut identity = route_identity(root, "test", SESSION);
+    identity.principal = principal.map(str::to_owned);
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
+    let mut first = insert_decision(i64::from(channel));
+    first["spec"]["principal_only"] = json!(principal.is_some());
+    let key = format!("first-{channel}");
+    let laid = commit_request(root, &key, &key, vec![first]);
+    assert_eq!(state_kind(&daemon.call_on(route, laid).await), "available");
+    let read = json!({
+        "method": "kernel.read", "session_id": SESSION, "project_root": root.to_str().unwrap(),
+        "surface": "explicit_search", "as_of": null, "gated": false,
+    });
+    let rows = daemon.call_on(route, read).await["rows"].take();
+    let own = format!("decision-object-{channel}");
+    let mut rows = rows.as_array().unwrap().iter();
+    let row = rows.find(|row| row["object"]["object_id"] == own).unwrap();
+    (route, row["scope_id"].as_str().unwrap().to_owned())
+}
+
+/// What a folder that the user names kept under its own path is in the block of a session there, marked and beside the
+/// project's, and in that of no session elsewhere. What one person keeps there alone is that person's. Rejects a daemon
+/// that reads one of the two alone, one that reads each folder unasked or outside of the project, one that gives a folder's
+/// rows to the whole project or a person's to another, and one that leaves out whose they are.
+#[tokio::test]
+async fn a_session_in_a_folder_that_the_user_names_is_given_what_it_kept_beside_the_projects() {
+    let daemon = daemon_naming(&["services/api/../api", "link", "../away"]).await;
+    let (project, store) = (daemon.project().to_owned(), daemon.store());
+    let folder = project.join("services/api");
+    let away = daemon.data_home().join("away");
+    let roots = [
+        (21, "rule", project.clone(), None),
+        (22, "own", folder.clone(), None),
+        (23, "alice", folder.clone(), Some("alice")),
+        (24, "bob", folder.clone(), Some("bob")),
+        (25, "beside", project.join("services/web"), None),
+        (26, "above", project.join("services"), None),
+        (27, "away", away.clone(), None),
+    ];
+    for (channel, name, root, principal) in &roots {
+        let (_, scope) = route_and_scope(&daemon, *channel, root, *principal).await;
+        let (id, text) = (format!("mem-{name}"), format!("What {name} says."));
+        commit_verified_memory(&store, name, &id, &scope, "PROJECT_RULES", &text);
+    }
+    std::os::unix::fs::symlink(&away, project.join("link")).unwrap();
+    let nobody = daemon.bind_root(31, &project).await;
+    let (alice, _) = route_and_scope(&daemon, 32, &project, Some("alice")).await;
+    let shown = |text: &str| -> Vec<String> {
+        let lines = text.split(r"\n").filter(|line| line.starts_with("mem-"));
+        lines.map(str::to_owned).collect()
+    };
+    let own = " (kept for this folder alone)";
+    let rule = "mem-rule: What rule says.".to_owned();
+    let both = [format!("mem-own{own}: What own says."), rule.clone()];
+    let text = served_in(&daemon, nobody, "services/api").await;
+    assert_eq!(shown(&text), both);
+    for beneath in ["", "services/web", "services", "link", "../away"] {
+        let text = served_in(&daemon, nobody, beneath).await;
+        assert_eq!(shown(&text), [rule.as_str()], "{beneath:?}");
+    }
+    let hers = shown(&served_in(&daemon, alice, "services/api").await).join("\n");
+    assert_eq!(hers.matches(own).count(), 2, "{hers}");
+    for (text, is_given) in [
+        ("What own", true),
+        ("What alice", true),
+        ("What bob", false),
+    ] {
+        assert_eq!(hers.contains(text), is_given, "{text}: {hers}");
+    }
+    daemon.shutdown().await;
+}
+
+/// Where the folder's own settings file turns memory off, or its project was archived, nothing that the folder kept is
+/// read, and the project's rows stand. A project's file names no folder. Rejects a daemon that asks the project's
+/// configuration alone, and one that takes the word from a repository.
+#[tokio::test]
+async fn nothing_of_a_folder_is_given_whose_own_file_or_whose_archive_says_no() {
+    let daemon = daemon_naming(&["by-file", "by-archive"]).await;
+    let by_project = daemon.project().join("by-project");
+    let named = json!({"memory": {"beside_checkout": [by_project]}});
+    std::fs::create_dir(daemon.project().join(".eidnara")).unwrap();
+    let file = daemon.project().join(".eidnara/eidnara.jsonc");
+    std::fs::write(file, named.to_string()).unwrap();
+    let (route, scope) = route_and_scope(&daemon, 21, daemon.project(), None).await;
+    let rule = "Keep the public contract.";
+    commit_verified_memory(
+        &daemon.store(),
+        "r",
+        "mem-rule",
+        &scope,
+        "PROJECT_RULES",
+        rule,
+    );
+    for (channel, name) in [(22, "by-file"), (23, "by-archive"), (24, "by-project")] {
+        let folder = daemon.project().join(name);
+        let (_, scope) = route_and_scope(&daemon, channel, &folder, None).await;
+        let text = format!("What {name} says.");
+        commit_verified_memory(&daemon.store(), name, name, &scope, "PROJECT_RULES", &text);
+        let is_named = name != "by-project";
+        let served = served_in(&daemon, route, name).await;
+        assert_eq!(served.contains(&text), is_named, "{name}: {served}");
+        if !is_named {
+            continue;
+        }
+        if name == "by-file" {
+            std::fs::create_dir(folder.join(".eidnara")).unwrap();
+            let file = folder.join(".eidnara/eidnara.jsonc");
+            std::fs::write(file, r#"{"memory": {"enabled": false}}"#).unwrap();
+        } else {
+            let operator = daemon.bind_root_as(channel + 10, &folder, "cli").await;
+            let order =
+                json!({"op": "archive_project", "operator_id": "operator-1", "archived": true});
+            let archive = commit_request(&folder, "archive", "archive", vec![order]);
+            let answer = daemon.call_on(operator, archive).await;
+            assert_eq!(state_kind(&answer), "available", "{answer}");
+        }
+        let text_behind = served_in(&daemon, route, name).await;
+        assert!(!text_behind.contains(&text), "{name}: {text_behind}");
+        assert!(text_behind.contains(rule), "{name}: {text_behind}");
+    }
+    daemon.shutdown().await;
 }

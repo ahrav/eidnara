@@ -185,7 +185,8 @@ sessions, and a long session keeps working inside its context window where the h
   itself goes with the new project. `git init` in a folder above a plain folder makes that folder a part of the new
   checkout: what you stated there stays in the store, and Pi and a host with tool access reach it again once the folder
   holds an empty `.git` of its own. A host with tool access reaches it without that file too, where its launch names the
-  folder with [`--own-root`](#a-folder-as-a-root-of-its-own). A new project at the path of an earlier one is given the earlier one's statements.
+  folder with [`--own-root`](#a-folder-as-a-root-of-its-own), and a session in Pi beside the checkout's where
+  [your own settings file](#a-folders-own-memories-beside-its-checkout) names the folder. A new project at the path of an earlier one is given the earlier one's statements.
   Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
   it out of the block. A session that began in another folder can be refused in this one: its messages are then not
   queued for new memory. Eidnara says so. So can a
@@ -209,7 +210,9 @@ sessions, and a long session keeps working inside its context window where the h
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
-  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder; what is typed in the last
+  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder. Where
+  [your own settings file](#a-folders-own-memories-beside-its-checkout) names the session's folder, the tool also searches
+  what is kept for that folder alone, and Pi's block holds that too. In such a folder of OpenCode what is typed in the last
   seconds of an instance that had no answer for its folder within two seconds goes to the checkout's memory. The checkout
   root's `memory.enabled` opt-out applies to both. In
   OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
@@ -1855,7 +1858,8 @@ holds for it, but for the refusal of a folder below the root.
 
 Pi, OpenCode and `gateway --seed` do not read the option: in the folder they go on as [What it does](#what-it-does) and
 [the seeding statement](#the-contract-releases-pinned-build) say. So a statement that is seeded there is stored for the
-checkout, also while the folder is archived. What a server, a gateway or an import stores for the folder can be its first
+checkout, also while the folder is archived. Your own settings file can give Pi and OpenCode
+[the folder's memories too](#a-folders-own-memories-beside-its-checkout). What a server, a gateway or an import stores for the folder can be its first
 memory: OpenCode then goes by the folder for the memory block and the capture of a session that it opens there, and
 `eidnara_search` and `eidnara_memory` stay with the checkout.
 
@@ -2604,6 +2608,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; a project's file may turn it off; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` a session has none from the next pass that builds the session's opening anew, and the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
+| `memory.beside_checkout` | `[]` | folders inside a checkout whose own memories a session there is given beside the checkout's ([below](#a-folders-own-memories-beside-its-checkout)); user file only |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
@@ -2613,6 +2618,31 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
+
+#### A folder's own memories beside its checkout
+
+A folder inside a checkout can have memories of its own, from before a `.git` came to stand above it or from an earlier
+release of the OpenCode plugin. A Pi session there goes by the checkout and is not given them, and Pi says so at the first
+start of a session there in each run. To have them, name the folder by its absolute path in your own settings file, and
+start the harness anew:
+
+```jsonc
+"memory": { "beside_checkout": ["/home/you/harbor/api"] }
+```
+
+A session that is started in that folder is then given both, and each memory of the folder's bears the words "(kept for
+this folder alone)". In Pi they stand in the `<project-memory>` block, behind the checkout's lasting statements and in the
+room that those leave. `/eidnara-memory-mark list` shows them under a heading of their own and judges the room of each of
+the two lots by itself. In both harnesses `eidnara_search` finds them, and a mark and `eidnara_memory` reach each memory
+where it stands. What you state goes where it went without the setting: in Pi to the checkout, and in OpenCode, whose block
+goes by such a folder alone, to the folder.
+
+No session elsewhere in the checkout is given them, and what is kept for one name stays with that name. Where the
+checkout's memory is off or archived none of them is given either. A project's file cannot name a folder: Eidnara leaves
+the setting out there and says so. An earlier build refuses a user file that has this setting, as it does with any that
+it does not know: take the line out before you go back to one.
+
+#### Tools whose results are not kept
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that

@@ -620,6 +620,7 @@ pub(crate) fn read_project_memory(
     read_project_memory_with(
         kernel,
         project,
+        None,
         session_id,
         memory_budget_tokens,
         RowHandle::ObjectId,
@@ -651,10 +652,11 @@ pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHand
 
 /// `read_project_memory` for a block whose lines that stand for a stored
 /// object open with `row_handle`: the trim charges that handle, and the
-/// snapshot renders and digests it.
+/// snapshot renders and digests it. `folder` is read beside it ([`folders_own`]).
 pub(crate) fn read_project_memory_with(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
+    folder: Option<&ProjectBinding>,
     session_id: &str,
     memory_budget_tokens: f64,
     row_handle: RowHandle,
@@ -665,6 +667,7 @@ pub(crate) fn read_project_memory_with(
         read_at_tip(
             kernel,
             project,
+            folder,
             session_id,
             memory_budget_tokens,
             Some(&PassWait::default()),
@@ -695,6 +698,7 @@ pub(crate) fn read_project_facts(
         read_at_tip(
             kernel,
             project,
+            None,
             session_id,
             memory_budget_tokens,
             None,
@@ -838,13 +842,36 @@ pub(crate) fn run_read_cut(point: &'static str) {
     }
 }
 
+/// What stands under the path of `folder` itself, for the block of a session there, each line marked as the folder's own.
+fn folders_own(
+    store: &kernel::KernelStore,
+    folder: &ProjectBinding,
+    session_id: &str,
+    target: kernel::CommitReadTarget,
+    kept: Option<&KeptLists>,
+) -> Result<ReadResponse, kernel::KernelError> {
+    let (surface, tip) = (Surface::AutoInject, target.through_commit);
+    let rows = kept_lists::decisions(kept, store, folder, surface, target, MEMORY_DOMAIN_ID)?;
+    let caps = read_caps(Capped::Facts, folder);
+    let mut own = deliver(store, &[Some(session_id)], tip, &rows, caps, |_, _| ())?;
+    show_leads(&mut own);
+    show_contests(store, folder, &mut own, None)?;
+    for id in own.decisions.keys() {
+        let mark = own.line_marks.entry(id.clone()).or_default();
+        mark.insert_str(0, " (kept for this folder alone)");
+    }
+    Ok(own)
+}
+
 /// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
 /// history of both share it, and the second waits only for what the first left. A transform pass gives `kept`, the
 /// coordinator's lists, for the three lists of the project's rows that it reads. The summarizer's read and the page of
 /// memories without room give none: they read anew, and leave the places there to the passes.
+#[allow(clippy::too_many_arguments)] // The folder of a session travels with its project.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
+    folder: Option<&ProjectBinding>,
     session_id: &str,
     memory_budget_tokens: f64,
     history_wait: Option<&PassWait>,
@@ -890,6 +917,9 @@ fn read_at_tip(
         #[cfg(test)]
         run_read_cut("facts");
         show_leads(&mut response);
+        let beside = folder.map(|folder| folders_own(&store, folder, session_id, target, kept));
+        let beside = beside.transpose()?.unwrap_or_default();
+        response.truncated |= beside.truncated;
         let mut files = Vec::new();
         let mut unlisted = Vec::new();
         let mut statements = Vec::new();
@@ -917,9 +947,15 @@ fn read_at_tip(
         }
         show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
-        let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
+        let mut marks = crate::block_order::marks(&store, project, response.known_as_of)?;
         #[cfg(test)]
         run_read_cut("marks");
+        // The folder's lasting lines take the room that the project's leave, those of one task among them.
+        let last = |id: &String| (id.clone(), crate::block_order::Mark::Episode);
+        marks.extend(beside.decisions.keys().map(last));
+        response.rows.extend(beside.rows);
+        response.decisions.extend(beside.decisions);
+        response.line_marks.extend(beside.line_marks);
         let mut snapshot = injectable_snapshot_with(
             response,
             unread,
@@ -1458,6 +1494,7 @@ pub(crate) fn without_room(
     let read = read_at_tip(
         kernel,
         project,
+        None,
         NO_SESSION,
         f64::MAX,
         Some(&wait),

@@ -8,6 +8,7 @@
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import { getErrorMessage } from "../../shared/error-message";
+import { folderClient } from "../../shared/folder-memory";
 import { Deadline } from "../../shared/host-client";
 import {
     type KernelClient,
@@ -193,8 +194,11 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
     }
     const projectRoot = resolveProjectRootDirectory(directory);
+    const place = { sessionId: toolContext.sessionID, directory, projectRoot };
+    const client = deps.kernelClient({ sessionId: toolContext.sessionID, projectRoot });
+    const folder = folderClient(deps.kernelClient, place, client);
     // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
-    const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
+    const lead = toolContext.hasOneRoot || folder ? "" : searchProjectLead(directory, projectRoot);
 
     const requestedSources = normalizeSources(args.sources);
     const asks = (source: EidnaraSearchSource) =>
@@ -216,14 +220,18 @@ export async function executeEidnaraSearch(
               })
             : Promise.resolve([]);
     const completeFrom = async (
-        results: KernelMemorySearchResult[],
-        memoryNote?: string,
+        found: KernelMemorySearchResult[],
+        note?: string,
+        isMemoryOff = false,
     ): Promise<EidnaraSearchExecution> => {
-        const found = await summaries;
+        const own = folder && !isMemoryOff ? await foldersOwn(folder) : undefined;
+        const results = own ? [...found, ...own.results].sort(inOrder).slice(0, limit) : found;
+        const memoryNote = [note, own?.note].filter(Boolean).join("\n") || undefined;
+        const hits = await summaries;
         const hasGet = deps.hasGet?.();
         let packed: PackedSearchResults;
         try {
-            const kept = leastTokens(found);
+            const kept = leastTokens(hits);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
             packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasGet);
             const text = lead + packed.text;
@@ -286,10 +294,6 @@ export async function executeEidnaraSearch(
         }
     }
 
-    const client = deps.kernelClient({
-        sessionId: toolContext.sessionID,
-        projectRoot,
-    });
     const pass: SearchPass = {
         client,
         query,
@@ -300,6 +304,18 @@ export async function executeEidnaraSearch(
         toolContext,
         completeFrom,
         routeDeadline: Deadline.start(ROUTE_SEARCH_DEADLINE_MS),
+    };
+    /** What the same search finds under the path of the session's own folder, or a note that it was not searched. */
+    const foldersOwn = async (client: KernelClient) => {
+        const completeFrom = async (prePack: KernelMemorySearchResult[]) =>
+            ({ ...NO_MEMORIES, prePack, text: "", tokenCount: 0 }) as const;
+        const own = { ...pass, client, completeFrom };
+        const answer = await withNewestVersions(own, await searchPass(own));
+        const isFolders = true as const;
+        if (answer.status === "complete")
+            return { results: answer.prePack.map((it) => ({ ...it, isFolders })) };
+        const note = `Memory: what is kept for this folder alone was not searched. ${answer.text}`;
+        return { results: [], note };
     };
     // A search only reads. A daemon connection that another request's failure replaced during a pass leaves that pass with requests answered by two connections, or by none, and the pass is refused. The search then runs once more, on the live connection.
     const connection = client.connectionIdentity();
@@ -333,6 +349,7 @@ interface SearchPass {
     completeFrom: (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
+        isMemoryOff?: boolean,
     ) => Promise<EidnaraSearchExecution>;
     routeDeadline: Deadline;
 }
@@ -464,8 +481,15 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     });
     if (client.connectionIdentity() !== connection) return diverged;
     if (contestNote) notes.push(contestNote);
-    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined);
+    // A route whose memory is off reads at 0, as an empty store does.
+    const isMemoryOff = memory.knownAsOf === 0;
+    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined, isMemoryOff);
 }
+
+/** The order that the results of each search have, for those of two as one list: a stale memory last, and then by score. */
+const inOrder = (left: KernelMemorySearchResult, right: KernelMemorySearchResult) =>
+    Number(left.policyLabel === "stale") - Number(right.policyLabel === "stale") ||
+    right.score - left.score;
 
 /** The note for a gated read's state that leaves the canonical rows complete, so the scan may read them ungated: a consumer a search serves from lags, or none of them is registered. `undefined` for every other state, which the search reports as an error. */
 function canonicalTipNote(state: MemoryState): string | undefined {

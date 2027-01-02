@@ -106,7 +106,10 @@ export interface AntiMemorySearchResult {
     provenance?: RouteCausality;
 }
 
-export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
+export type KernelMemorySearchResult = (MemorySearchResult | AntiMemorySearchResult) & {
+    /** Present where the memory stands under the path of the session's own folder and not under the project's root. */
+    isFolders?: true;
+};
 
 /** How a result matched: `exact` for an object-id lookup and for a captured memory whose record names the whole query as its session or message, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
 export type KernelMemoryMatchType = "exact" | "lexical" | "fused";

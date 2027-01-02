@@ -6,6 +6,7 @@ import {
     parseDropWaitingArgs,
 } from "@eidnara/opencode/shared/drop-waiting";
 import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
+import { clientOf, folderClient } from "@eidnara/opencode/shared/folder-memory";
 import {
     type DispositionPreview,
     type KernelClientResolver,
@@ -162,14 +163,17 @@ export function registerEidnaraMemoryMarkCommand(
                 );
                 return;
             }
+            const place = { sessionId, directory: ctx.cwd, projectRoot };
             const listed = parseMemoryListArgs(args ?? "");
             if (listed) {
-                const list = await deps.lifetimes.run(sessionId, (signal) =>
-                    renderMemoryList({
+                const { autoInject } = deps;
+                const list = await deps.lifetimes.run(sessionId, async (signal) => {
+                    const asked = { request: listed, autoInject, signal };
+                    const project = await renderMemoryList({
+                        ...asked,
                         client: deps.kernelClient({ sessionId, projectRoot }),
                         projectRoot,
                         directory: ctx.cwd,
-                        request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
                         offersCapture: deps.offersCapture?.(ctx),
                         readStatus: () =>
@@ -180,10 +184,14 @@ export function registerEidnaraMemoryMarkCommand(
                                 { method: "session.status", session_id: sessionId },
                                 FLUSH_STATUS_TIMEOUT_MS,
                             ),
-                        autoInject: deps.autoInject,
-                        signal,
-                    }),
-                );
+                    });
+                    const client = folderClient(deps.kernelClient, place);
+                    if (!project || !client) return project;
+                    const at = client.projectRoot;
+                    const own = await renderMemoryList({ ...asked, client, projectRoot: at });
+                    const text = `${project.text}\n\n### Kept for this folder alone\n\n${own?.text}`;
+                    return own && { ...project, text };
+                });
                 if (list === undefined || isCancelled()) return;
                 answerCommand(
                     host,
@@ -201,9 +209,10 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const show = parseMemoryShowArgs(args ?? "");
             if (show?.ok) {
-                const shown = await deps.lifetimes.run(sessionId, (signal) => {
-                    const client = deps.kernelClient({ sessionId, projectRoot });
+                const shown = await deps.lifetimes.run(sessionId, async (signal) => {
                     const { objectId } = show;
+                    const client = await clientOf(deps.kernelClient, place, show, signal);
+                    const { projectRoot } = client;
                     return renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
                 });
                 if (shown === undefined || isCancelled()) return;
@@ -220,7 +229,7 @@ export function registerEidnaraMemoryMarkCommand(
                 return;
             }
             const answer = await deps.lifetimes.run(sessionId, async (signal) => {
-                const client = deps.kernelClient({ sessionId, projectRoot });
+                const client = await clientOf(deps.kernelClient, place, parsed.args, signal);
                 const showsMemory = ctx.hasUI || ctx.mode === "print";
                 const outcome = await runMemoryMarkCommand({
                     client,

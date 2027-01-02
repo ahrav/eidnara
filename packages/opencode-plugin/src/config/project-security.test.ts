@@ -418,6 +418,16 @@ describe("stripUnsafeProjectConfigFields", () => {
         ]);
     });
 
+    it("strips memory.beside_checkout from project config and tells of it", () => {
+        const raw: Record<string, unknown> = {
+            memory: { beside_checkout: ["/home/you/harbor/api"], enabled: true },
+        };
+        expect(stripUnsafeProjectConfigFields(raw)).toEqual([
+            expect.stringContaining("Ignoring memory.beside_checkout from project config"),
+        ]);
+        expect(raw).toEqual({ memory: { enabled: true } });
+    });
+
     it("strips memory.pasted_text from project config in either direction", () => {
         for (const enabled of [true, false]) {
             const raw: Record<string, unknown> = {

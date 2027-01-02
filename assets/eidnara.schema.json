@@ -950,6 +950,13 @@
           },
           "additionalProperties": false
         },
+        "beside_checkout": {
+          "description": "User-only: folders inside a checkout, each by its absolute path as a literal, whose own memories a session started in that folder is given beside the checkout's. A folder has memories of its own where it was a plain folder before a .git came to stand above it, or where an earlier release of the OpenCode plugin kept them. Each such memory is marked as kept for this folder alone. In Pi they are in the <project-memory> block behind the checkout's lasting statements, in eidnara_search, in eidnara_memory and in /eidnara-memory-mark; in OpenCode, whose block goes by such a folder, in eidnara_search and eidnara_memory. New statements go where they went. Project values are ignored with a warning.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "statement_reading": {
           "default": {
             "enabled": false,

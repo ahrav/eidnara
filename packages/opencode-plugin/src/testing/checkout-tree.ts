@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { KernelClientResolver } from "../shared/kernel-client";
 
 /** What the memory surfaces say of a root whose `.git` entry is a file, word for word. */
 export const OWN_PROJECT_SENTENCE =
@@ -56,3 +57,9 @@ export function checkoutTree() {
     const remove = () => rmSync(base, { recursive: true, force: true });
     return { base, first, linked, below, belowLinked, plain, remove };
 }
+
+/** `resolve` for a user whose own settings file names `folders` in `memory.beside_checkout`. */
+export const naming =
+    (resolve: KernelClientResolver, ...folders: string[]): KernelClientResolver =>
+    (scope) =>
+        Object.assign(resolve(scope), { besideCheckout: folders });

@@ -105,7 +105,7 @@ export function statusProjectLines(directory: string, root?: string, folder = di
 export function searchProjectLead(directory: string, root: string): string {
     const { session, checkout } = memoryRoots(directory, root);
     if (checkout === undefined) return "";
-    return `Memory search and the memory tool go by the memories of ${shownFilePath(checkout)}; this session's block, capture and list go by ${shownFilePath(session)}.\n${unmarkable(checkout)}\n\n`;
+    return `Memory search and the memory tool go by the memories of ${shownFilePath(checkout)}; this session's block, capture and list go by ${shownFilePath(session)}. Once memory.beside_checkout in the user's settings file names this folder, both go by its own memories too.\n${unmarkable(checkout)}\n\n`;
 }
 
 /** `shownFilePath` budgets the path suffix in UTF-16 units; `widthOf` measures the displayed path in columns. */

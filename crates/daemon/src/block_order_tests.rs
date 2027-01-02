@@ -1257,6 +1257,58 @@ fn room_of(rows: &[CanonicalMemory], handle: RowHandle) -> f64 {
     (1_u32..).map(f64::from).find(holds_all).unwrap()
 }
 
+/// The lasting rows of a folder below the root come behind each of the project's, also behind one that is judged to belong to
+/// one piece of work. Rejects a block that takes the folder's for one of the project's standing rules, by which a newer
+/// row of the folder's pushes a remark of the project's out that the block held without it.
+#[tokio::test]
+async fn a_folders_own_rows_come_behind_the_projects_last_lasting_ones() {
+    let (handler, _producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..2);
+    // Each of the two is longer than the line that tells of a row that is left out.
+    let long = |whose: &str| format!("The {whose}'s remark is {}long.", "very ".repeat(60));
+    store_statement(
+        &handler,
+        &project,
+        ("mem_project", "s1", &long("project")),
+        true,
+    );
+    let (store, deadline) = (
+        handler.kernel.kernel_store().unwrap(),
+        Instant::now() + Duration::from_secs(5),
+    );
+    let marks = [("mem_project".to_owned(), Mark::Episode)];
+    block_order::record(&store, &scope(&project), &marks, MODEL, deadline).unwrap();
+    let folder = project.join("services");
+    std::fs::create_dir(&folder).unwrap();
+    store_statement(&handler, &folder, ("mem_own", "s1", &long("folder")), true);
+
+    let (bound, folder, handle) = (scope(&project), scope(&folder), RowHandle::ObjectId);
+    let block = |budget: f64| {
+        let read = canonical_memory::read_project_memory_with(
+            &handler.kernel,
+            &bound,
+            Some(&folder),
+            "reader",
+            budget,
+            handle,
+        );
+        let rows = read
+            .rows()
+            .iter()
+            .filter(|row| row.category == "PROJECT_RULES");
+        rows.cloned().collect::<Vec<_>>()
+    };
+    let ids = |rows: &[CanonicalMemory]| -> std::collections::BTreeSet<String> {
+        rows.iter().map(|row| row.object_id.clone()).collect()
+    };
+    let (mut projects, all) = (convention_ids(0..2), block(UNBOUNDED));
+    projects.push("mem_project".to_owned());
+    let with_own = projects.iter().cloned().chain(["mem_own".to_owned()]);
+    assert_eq!(ids(&all), with_own.collect());
+    let left = block(room_of(&all, handle) - 1.0);
+    assert_eq!(ids(&left), projects.into_iter().collect());
+}
+
 /// The marks decide only which rows a full block leaves out. So nobody is asked while the project's lasting rows take three
 /// quarters of the smallest block of its open sessions, and with one token more they are judged, whichever session drains
 /// the queue. A session with memory off has no block, one of another project has none of these rows, and one that only looks
@@ -1408,6 +1460,7 @@ async fn the_users_statements_are_measured_with_the_dates_that_a_listed_file_bri
         rules(canonical_memory::read_project_memory_with(
             &handler.kernel,
             &bound,
+            None,
             "reader",
             budget,
             handle,

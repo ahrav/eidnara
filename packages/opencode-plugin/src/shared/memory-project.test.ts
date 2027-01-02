@@ -116,7 +116,7 @@ describe("the project that a surface names", () => {
             unmarkable(first),
         ]);
         expect(searchProjectLead(below, first)).toBe(
-            `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}.\n${unmarkable(first)}\n\n`,
+            `Memory search and the memory tool go by the memories of ${first}; this session's block, capture and list go by ${below}. Once memory.beside_checkout in the user's settings file names this folder, both go by its own memories too.\n${unmarkable(first)}\n\n`,
         );
         expect(doctorProjectLines(below)).toEqual([
             `Project: ${first}. Memory is kept under this path; another worktree or clone has its own.`,

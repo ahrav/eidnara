@@ -1,10 +1,10 @@
-import { describe, expect, it, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { KernelClient, MAX_READ_OBJECT_IDS } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { estimateTokens } from "../../shared/token-estimator";
-import { checkoutTree } from "../../testing/checkout-tree";
+import { checkoutTree, naming } from "../../testing/checkout-tree";
 import type { KernelClientResolver } from "../eidnara-memory/types";
 import {
     MAX_QUERY_BYTES,
@@ -87,7 +87,7 @@ describe("the root that a search of the memories goes by", () => {
             (await executeEidnaraSearch(deps, { query }, { sessionID: "ses-search", directory }))
                 .text;
         const two = [
-            `Memory search and the memory tool go by the memories of ${tree.first}; this session's block, capture and list go by ${tree.below}.`,
+            `Memory search and the memory tool go by the memories of ${tree.first}; this session's block, capture and list go by ${tree.below}. Once memory.beside_checkout in the user's settings file names this folder, both go by its own memories too.`,
             `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${tree.first} to list and change its memories.`,
             "",
             "",
@@ -153,6 +153,102 @@ describe("the root that a search of the memories goes by", () => {
 });
 
 describe("createEidnaraSearchTools", () => {
+    describe("and the folder below it that kept memories before the checkout stood there", () => {
+        const OWN = " (kept for this folder alone)";
+        let tree: ReturnType<typeof checkoutTree>;
+        beforeEach(() => {
+            tree = checkoutTree();
+        });
+        afterEach(() => tree.remove());
+        /** Seeds a memory of `projectRoot` for each of `texts`, with an id that begins with `digit`, and returns the ids. */
+        const keep = (kernel: FakeKernel, projectRoot: string, digit: string, texts: string[]) =>
+            texts.map((summary, at) => {
+                const object_id = `mem_${digit}${String(at).padStart(31, "0")}`;
+                kernel.seedDecision({ object_id, decision_kind: "NAMING", summary, projectRoot });
+                return object_id;
+            });
+        /** A search in `directory` for a user whose settings name the folder below the root, or `named` in its place. */
+        const searchIn = (bare: EidnaraSearchToolDeps, directory: string, named = [tree.below]) => {
+            const deps = { ...bare, kernelClient: naming(bare.kernelClient, ...named) };
+            const context = { sessionID: "ses-search", directory, hasOneRoot: true };
+            return async (query: string, limit = 10) => {
+                const found = await executeEidnaraSearch(deps, { query, limit }, context);
+                if (found.status !== "complete") throw new Error(found.text);
+                const heads = [...found.text.matchAll(/^\[\d+\] .* id=(mem_\w+) .*$/gm)];
+                return {
+                    text: found.text,
+                    ids: heads.map(([, id]) => id),
+                    marked: heads.filter(([head]) => head.endsWith(OWN)).map(([, id]) => id),
+                };
+            };
+        };
+
+        // It rejects a search of the root alone, as it was, one of the folder alone, one that reads the folder unasked, a
+        // list of the one behind the other, and a result that does not say whose it is.
+        it("finds the memories of both in one order, and says which the folder keeps alone", async () => {
+            const { kernel, deps, transport } = kernelHarness();
+            const [half] = keep(kernel, tree.first, "a", ["The quay is long."]);
+            const [whole, other] = keep(kernel, tree.below, "b", ["The quay crane.", "A quay."]);
+            keep(kernel, `${tree.first}/services`, "c", ["The quay crane of another folder."]);
+            const inFolder = await searchIn(deps, tree.below)("quay crane");
+            expect(inFolder.ids).toEqual([whole, half, other]);
+            expect(inFolder.marked).toEqual([whole, other]);
+            expect((await searchIn(deps, tree.below)("quay crane", 1)).ids).toEqual([whole]);
+            const byId = await searchIn(deps, tree.below)(`${half} ${other}`);
+            expect(byId.ids).toEqual([half, other]);
+            transport.calls.length = 0;
+            for (const search of [
+                searchIn(deps, tree.first),
+                searchIn(deps, tree.below, []),
+                searchIn(deps, tree.below, [tree.first, "services/api", `${tree.below}/src`]),
+            ]) {
+                const found = await search("quay crane");
+                expect([found.ids, found.marked]).toEqual([[half], []]);
+            }
+            expect(transport.calls.every((call) => call.projectRoot === tree.first)).toBe(true);
+        });
+
+        it("puts a memory of the folder that is marked stale behind those of the checkout", async () => {
+            const { kernel, deps } = kernelHarness();
+            const [half] = keep(kernel, tree.first, "a", ["The quay is long."]);
+            const [stale] = keep(kernel, tree.below, "b", ["The quay crane."]);
+            const object = kernel.objects.get(String(stale));
+            if (object) object.disposition = "stale";
+            expect((await searchIn(deps, tree.below)("quay crane")).ids).toEqual([half, stale]);
+        });
+
+        it("says so where the folder's own memories were not searched, and gives the checkout's", async () => {
+            const { kernel, deps, kernelClient } = kernelHarness();
+            const [half] = keep(kernel, tree.first, "a", ["The quay is long."]);
+            const away = new FakeKernelTransport(kernel);
+            away.fileExists = false;
+            const ofFolder = (scope: Parameters<KernelClientResolver>[0]) =>
+                new KernelClient({ transport: away, enabled: true, ...scope });
+            const split: EidnaraSearchToolDeps = {
+                ...deps,
+                kernelClient: (scope) =>
+                    (scope.projectRoot === tree.below ? ofFolder : kernelClient)(scope),
+            };
+            const found = await searchIn(split, tree.below)("quay");
+            const lost = "Memory: what is kept for this folder alone was not searched. Error: ";
+            expect([found.ids, found.text.includes(lost)]).toEqual([[half], true]);
+        });
+
+        it("gives nothing of the folder where the daemon reads the checkout's memory as off", async () => {
+            const { kernel, deps, kernelClient } = kernelHarness();
+            keep(kernel, tree.below, "b", ["The quay crane."]);
+            const off = new FakeKernel();
+            off.memoryOff = true;
+            const ofRoot = kernelHarness(off).kernelClient;
+            const archived: EidnaraSearchToolDeps = {
+                ...deps,
+                kernelClient: (scope) =>
+                    (scope.projectRoot === tree.first ? ofRoot : kernelClient)(scope),
+            };
+            expect((await searchIn(archived, tree.below)("quay")).ids).toEqual([]);
+        });
+    });
+
     it("routes a pinned session independently of the tool context directory", async () => {
         const harness = kernelHarness();
         seed(harness.kernel, OBJECT_A, "Pinned search route.");

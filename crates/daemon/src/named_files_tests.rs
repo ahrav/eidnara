@@ -246,7 +246,7 @@ fn delivered_lines_within(
 /// The lines of the element that a pass on the binding's route reads.
 fn lines_read_by(handler: &Handler, binding: &SessionBinding) -> Vec<String> {
     let read = handler
-        .project_memory_read(binding, &binding.config, &binding.session)
+        .project_memory_read(binding, None, &binding.config, &binding.session)
         .unwrap();
     assert!(
         matches!(read, canonical_memory::CanonicalMemoryRead::Available(_)),
