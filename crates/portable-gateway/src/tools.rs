@@ -58,7 +58,8 @@ impl ToolLaunch {
 /// one of an unknown tool. `None` where the Bind is refused: no message is then answered and nothing is written to
 /// `output`.
 /// The launch's Bind is checked and answered as a plain gateway does it, and its binding then does not hold
-/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`.
+/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`. Nor does
+/// a Read tell `since`, which the listing of the tools does not name.
 /// `memory` is served where the launch lists it, with the operations that the launch allows, `host_records` with Find alone,
 /// and an alias never, since no tool maps one. No call carries a record of
 /// `host_records`, so a Find of it has none to rank, and its result says so.
@@ -181,7 +182,7 @@ async fn bind<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
-    gateway.omits_references = true;
+    gateway.is_tool_launch = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -192,7 +193,7 @@ async fn bind<D: Daemon>(
     )
     .await;
     // A text that is no Bind reaches no Bind to take this.
-    gateway.omits_references = false;
+    gateway.is_tool_launch = false;
     let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;

@@ -19,7 +19,8 @@ use crate::{
 /// discards such a line. A client decodes answers with this function from the line's own bytes. The derived
 /// `Deserialize` of the answer types is no step of it and does not keep these rules as a set: alone it reads an
 /// object from a JSON array, a `null` `request_id` as absent, a refusal whose `versions` do not decode as the body
-/// beside it, and a capability's `retention` and a bound answer's `unsupported` in an answer of any version.
+/// beside it, a capability's `retention` and a bound answer's `unsupported` in an answer of any version, and a Read's
+/// `since` beside any outcome and outside its bounds.
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
@@ -49,6 +50,8 @@ use crate::{
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
 /// its defined members, every other member is unknown there, and `versions` that do not decode, a list of no entry
 /// or of more than [`MAX_LIST_ENTRIES`] among them, read as absent.
+/// The value of a Read's `since` breaks no line: read once the outcome is known to carry it, it is a whole list of pairs
+/// or reads as absent. It is read in an answer of any version, so a host that did not ask for it takes nothing from it.
 ///
 /// The line is read in place. A value that is passed over costs no allocation, whatever its size, unless more
 /// than 64 lists and objects stand open in it at once: its pass then keeps a word for each further 64 of them,
@@ -505,7 +508,7 @@ impl Sealed for ReadAnswer {
                 1 => outcome = Some(line.string()?),
                 2 => revision = self::revision(line)?,
                 3 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
-                6 => since = pairs(line)?,
+                6 => since = Some(line.raw()?),
                 4 => {
                     let names = ["category", "summary", "rationale"];
                     content = strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
@@ -591,7 +594,7 @@ impl Sealed for ReadAnswer {
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: ReadBody::Answered(outcome),
-            since: since.filter(|_| stands),
+            since: since.filter(|_| stands).and_then(pairs),
         })
     }
 
@@ -605,29 +608,25 @@ impl Sealed for ReadAnswer {
     }
 }
 
-/// Reads `since`; `None` within for a value that is no list of at most [`MAX_SINCE`] pairs, each within its bounds. It
-/// reads as an absent one, by which the provider told nothing.
-fn pairs(line: &mut Reader) -> Option<Option<Vec<Pair>>> {
-    let (mut pairs, mut fits) = (Vec::new(), true);
-    fits &= line.list(|line| {
+/// The pairs of the text of a `since`; `None`, as for an absent one, by which the provider told nothing, where it is no list
+/// of at most [`MAX_SINCE`] pairs, each within its bounds.
+fn pairs(text: &str) -> Option<Vec<Pair>> {
+    let mut pairs = Vec::new();
+    let is_list = Reader::new(text).list(|entry| {
         let (mut key, mut revision) = (None, None);
-        line.object(&["key", "revision"], |line, member| {
+        entry.object(&["key", "revision"], |entry, member| {
             match member {
-                0 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
-                _ => revision = self::revision(line)?,
+                0 => key = entry.string()?.filter(|key| key.within(KEY_BYTES)),
+                _ => revision = self::revision(entry)?,
             }
             Some(())
         })?;
-        match key.zip(revision) {
-            Some((key, revision)) if pairs.len() < MAX_SINCE => pairs.push(Pair {
-                key: key.into_string(),
-                revision,
-            }),
-            _ => fits = false,
-        }
+        let (key, revision) = key.zip(revision).filter(|_| pairs.len() < MAX_SINCE)?;
+        let key = key.into_string();
+        pairs.push(Pair { key, revision });
         Some(())
     })?;
-    Some(fits.then_some(pairs))
+    is_list.then_some(pairs)
 }
 
 impl Sealed for ReachAnswer {
@@ -1123,13 +1122,13 @@ pub struct ReadAnswer {
     #[serde(flatten, deserialize_with = "outcome_word")]
     pub body: ReadBody,
     /// Beside `content` and `changed` alone, and on a binding whose Bind listed [`SINCE`](crate::SINCE) alone: the
-    /// records that the store took behind the revision the Read names, the oldest first and [`MAX_SINCE`] at most. An
-    /// empty list says that there is none; `None` says that the provider told nothing.
+    /// records that the store took behind the revision the Read names and that the rules of a Find admit, the oldest first
+    /// and [`MAX_SINCE`] at most. An empty list says that there is none; `None` says that the provider told nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<Vec<Pair>>,
 }
 
-/// A record by its key and the revision at which it stood.
+/// An entry of a Read's [`since`](ReadAnswer::since): a record's key and the revision that is current when the list is made.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pair {
     pub key: String,

@@ -1,7 +1,7 @@
 //! The expiry rule of Find as one pure function: the reference a provider is held to by the shared fixture, applied
 //! before the results are cut. In this tree the crate's own tests, the conformance crate's scripted provider and
-//! its case reader, a test of the gateway's scan, the gateway and the daemon's ranked search call it, and the
-//! TypeScript plugins apply the rule with their own code.
+//! its case reader, a test of the gateway's scan, the gateway, the daemon's ranked search and its `kernel.since` call it,
+//! and the TypeScript plugins apply the rule with their own code.
 
 /// The category under which a rejected approach is stored.
 pub const REJECTED_APPROACH: &str = "REJECTED_APPROACH";
@@ -32,7 +32,7 @@ const MAX_EXPIRY_MS: u64 = (1 << 53) - 1;
 
 /// Whether a memory has expired at `now_ms`, milliseconds since 1970-01-01T00:00:00Z. A Find passes the instant
 /// the provider received the request, for every memory of that Find alike, and applies this before it ranks and
-/// cuts the results.
+/// cuts the results. A Read's `since` applies it at the instant at which its list is made.
 ///
 /// Only a memory of category [`REJECTED_APPROACH`] expires, and only when its whole `summary` parses and holds
 /// an `Expires at` line at or before `now_ms`; the rationale takes no part. The summary splits into lines at each

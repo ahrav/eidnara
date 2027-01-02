@@ -1,7 +1,8 @@
 //! Find and Read against a scripted double of the gateway's seam to the daemon, with a clock of the test's own: the
 //! gaps a fault or a slow call makes, `unavailable`, `denied` with no daemon call, and what the answer holds.
 //!
-//! The double implements the seam's methods that a binding of version 1 calls, a route's open, a read and a chain lookup;
+//! The double implements the seam's methods that a binding of version 1 calls, a route's open, a read and a chain lookup,
+//! and the call for what came since;
 //! Find and Read are generic over the seam, so they cannot reach the daemon by another method. Each call must be
 //! the next one the test scripted, but for the whole page behind a ranked one that failed, which [`Script::failed`]
 //! answers; so a serving
@@ -68,6 +69,7 @@ enum Call {
     Chain(Vec<String>, Duration),
     /// The read by id of the results' rows, at the tip or at a snapshot.
     Heads(Vec<String>, Option<u64>, Duration),
+    Since(String, u64, Duration),
 }
 
 /// What a page of a scan asks for: the domain, the query and the most rows.
@@ -88,6 +90,7 @@ enum Kind {
     Whole,
     Chain,
     Heads,
+    Since,
 }
 
 /// When a scripted answer reaches the gateway, against the call's time limit.
@@ -396,6 +399,17 @@ impl Daemon for Scripted {
     ) -> Result<Vec<u8>, CallFailed> {
         let ids = ids.iter().map(|id| (*id).to_owned()).collect();
         self.answer(Call::Chain(ids, limit), Kind::Chain, limit)
+    }
+
+    async fn since(
+        &self,
+        _route: &(),
+        object_id: &str,
+        revision: u64,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let call = Call::Since(object_id.to_owned(), revision, limit);
+        self.answer(call, Kind::Since, limit)
     }
 }
 
@@ -4290,7 +4304,10 @@ fn limits(calls: &[Call]) -> Vec<Duration> {
     calls
         .iter()
         .map(|call| match call {
-            Call::Read(_, _, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit) => *limit,
+            Call::Read(_, _, limit)
+            | Call::Chain(_, limit)
+            | Call::Heads(_, _, limit)
+            | Call::Since(_, _, limit) => *limit,
             Call::Open => panic!("a Find opened a route"),
         })
         .collect()
@@ -5208,6 +5225,102 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
         read,
         word("unavailable"),
         "a second lookup that outlasts the budget"
+    );
+    fixture.calls();
+}
+
+/// What came since is asked behind `content` and `changed` alone, for the pair that the Read names and with what is left of
+/// its budget. Where the daemon refuses the call, answers it late or not at all, tells nothing, or names what no answer can
+/// carry, the outcome stands and the answer has no `since`; where it tells an empty list, the answer has that. A gateway
+/// that reads any of these as an empty list, or that gives the outcome up with it, fails.
+#[tokio::test]
+async fn what_the_daemon_does_not_tell_of_what_came_since_is_left_out_and_the_outcome_stands() {
+    let mut fixture = Fixture::new();
+    let mut bind = bind_request("b-1", &[3], "ws-alpha", "p-1");
+    bind.operations.push("since".to_owned());
+    let handle = fixture.bind(&bind).await;
+    fixture.calls();
+    let resolved = |took| chain(took, chain_to("h-1", "k", 2, true));
+    let served = || head_rows(vec![head("h-1", 2)]);
+    let since = |took, body| Step {
+        kind: Kind::Since,
+        ..chain(took, body)
+    };
+    let told = |since: Value| Some(json!({"state": {"kind": "available"}, "since": since}));
+    let named = |key: &str, revision: u64| json!({"first_id": key, "revision": revision});
+    let pairs = |count: usize| json!(vec![named("z", 1); count]);
+    let refused = |when| Step {
+        when,
+        ..since(0, told(pairs(1)))
+    };
+    let longest = "x".repeat(512);
+    let rows = [
+        (since(0, told(json!([]))), Some(json!([]))),
+        (
+            since(0, told(json!([named(&longest, MAX_REVISION)]))),
+            Some(json!([{"key": longest, "revision": MAX_REVISION}])),
+        ),
+        (
+            since(0, told(pairs(32))),
+            Some(json!(vec![json!({"key": "z", "revision": 1}); 32])),
+        ),
+        (since(0, told(pairs(33))), None),
+        (
+            since(0, told(json!([named("z", 1), named(&"x".repeat(513), 1)]))),
+            None,
+        ),
+        (since(0, told(json!([named("z", MAX_REVISION + 1)]))), None),
+        (
+            since(0, Some(json!({"state": {"kind": "available"}}))),
+            None,
+        ),
+        (
+            since(
+                0,
+                Some(json!({"state": {"kind": "unavailable"}, "since": []})),
+            ),
+            None,
+        ),
+        (since(0, None), None),
+        (since(600, told(pairs(1))), None),
+        (refused(When::Late), None),
+        (refused(When::Refused), None),
+    ];
+    for (revision, outcome) in [(2, "content"), (1, "changed")] {
+        for (step, expected) in &rows {
+            let step = Step {
+                body: step.body.clone(),
+                lost: None,
+                asks: None,
+                ..*step
+            };
+            fixture.script(vec![resolved(400), served(), step]);
+            let read = fixture
+                .read(&read_request(&handle, "k", revision, 1000))
+                .await;
+            assert_eq!(read["outcome"], outcome, "{read}");
+            assert_eq!(read.get("since"), expected.as_ref(), "{read}");
+            let asked = fixture.calls().pop();
+            let asks = Call::Since("k".to_owned(), revision, limit_ms(600));
+            assert_eq!(asked, Some(asks));
+        }
+    }
+    for (step, outcome) in [
+        (chain(0, chain_state("absent")), "missing"),
+        (chain(0, chain_state("unresolved")), "unavailable"),
+    ] {
+        fixture.script(vec![step]);
+        let read = fixture.read(&read_request(&handle, "k", 2, 1000)).await;
+        assert_eq!(read, word(outcome));
+        assert_eq!(fixture.calls().len(), 1);
+    }
+    // The connection ends behind the outcome, which was read ahead of it: it stands, and the gateway is lost.
+    let ended = lost(Kind::Since);
+    fixture.script(vec![resolved(0), served(), ended]);
+    let read = fixture.read(&read_request(&handle, "k", 2, 1000)).await;
+    assert_eq!(
+        (&read["outcome"], read.get("since")),
+        (&json!("content"), None)
     );
     fixture.calls();
 }

@@ -794,6 +794,13 @@ impl HandlerCore {
     }
 }
 
+/// The bounds of one lookup.
+pub(crate) const LOOKUP: Bounds = Bounds {
+    max_hops: MAX_CHAIN_HOPS,
+    rows: MAX_CHAIN_ROWS,
+    reply_bytes: MAX_CHAIN_REPLY_BYTES,
+};
+
 /// The lookup's answer for `ids` in `project`: [`chains_then`] with nothing read behind the entries.
 fn lookup(
     store: &kernel::KernelStore,
@@ -822,14 +829,9 @@ pub(crate) fn chains_then<T>(
     then: impl FnOnce(&Preview<'_>, Vec<ChainEntry>) -> Result<T, KernelError>,
 ) -> Result<(i64, T), KernelError> {
     let mut filter = ScopeFilter::new(project);
-    let bounds = Bounds {
-        max_hops: MAX_CHAIN_HOPS,
-        rows: MAX_CHAIN_ROWS,
-        reply_bytes: MAX_CHAIN_REPLY_BYTES,
-    };
     store.preview_within_budget(budget, |preview| {
         let memo = memo.of(project, preview);
-        let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo), asked)?;
+        let chains = chain_entries(preview, &mut filter, lists, ids, LOOKUP, Some(&memo), asked)?;
         then(preview, chains)
     })
 }

@@ -448,8 +448,8 @@ pub struct Binding<D: Daemon = Wire> {
     lists_end: bool,
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
-    /// Whether the binding's version defines [`SINCE`] and Bind's `operations` listed it. The tool mode, whose listing
-    /// names no such member, has it on no binding.
+    /// Whether the binding's version defines [`SINCE`] and Bind's `operations` listed it beside Find, whose rules say what
+    /// it names. The tool mode, whose listing names no such member, has it on no binding.
     tells_since: bool,
     project_root: PathBuf,
     memory: Reached<D::Route>,
@@ -692,9 +692,9 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
-    /// Whether the next Bind's binding does not hold [`HOST_REFERENCES_SOURCE`] though the Bind lists it, and tells no
-    /// [`SINCE`] though the Bind asks for it: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
-    omits_references: bool,
+    /// Whether the next Bind is a tool launch's, whose binding holds no [`HOST_REFERENCES_SOURCE`] and tells no [`SINCE`]
+    /// though it lists them: [`serve_tools`] sets it ahead of that Bind, and each Bind takes it, a refused one too.
+    is_tool_launch: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
     met: Met,
@@ -741,7 +741,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             is_over: false,
-            omits_references: false,
+            is_tool_launch: false,
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
@@ -807,7 +807,7 @@ impl<D: Daemon> Gateway<D> {
         cause: &mut Option<Cause>,
     ) -> BindAnswer {
         *cause = None;
-        let omits_references = std::mem::take(&mut self.omits_references);
+        let is_tool_launch = std::mem::take(&mut self.is_tool_launch);
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
@@ -864,7 +864,7 @@ impl<D: Daemon> Gateway<D> {
             principal: request.principal.clone(),
         };
         let mut sources = request.sources.clone();
-        sources.retain(|source| !(omits_references && source == HOST_REFERENCES_SOURCE));
+        sources.retain(|source| !(is_tool_launch && source == HOST_REFERENCES_SOURCE));
         self.binding = Some(Binding {
             handle: handle.clone(),
             version,
@@ -875,7 +875,10 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: lists(REACH),
             lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
-            tells_since: Addition::Since.is_in(version) && lists(SINCE) && !omits_references,
+            tells_since: Addition::Since.is_in(version)
+                && lists(SINCE)
+                && request.allows(Operation::Find)
+                && !is_tool_launch,
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
@@ -1376,8 +1379,8 @@ impl<D: Daemon> Gateway<D> {
     /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
     /// nothing beyond its answer.
     ///
-    /// On a binding of version 3 whose Bind listed `since`, `content` and `changed` are followed by one more call on what
-    /// is left of the budget, which tells the answer's `since`. Where it fails or comes late, the outcome stands and the
+    /// On a binding of version 3 whose Bind listed `since` and `find`, but for a tool launch's, `content` and `changed` are
+    /// followed by one more call on what is left of the budget, which tells the answer's `since`. Where it fails or comes late, the outcome stands and the
     /// answer has no `since`.
     ///
     /// # Panics

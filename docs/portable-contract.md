@@ -203,7 +203,8 @@ longer than its deadline and the client's grace: a client that keeps the client 
 provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
 suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
 provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
-move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
+move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts. Under version 3
+the `since` of a Read reads it once more, when the provider makes the list.
 
 The deadline ends no check: a request that fails a check answers `malformed_request` or `denied` however much of
 its budget is spent, and so does an `offer` that [Capture](#capture) answers `denied` or refuses with `unsupported_use`
@@ -250,9 +251,9 @@ Version 2 defines `reach`, `end` and `write` as well; a host that will send a `r
 `write`, lists the word in Bind's `operations`. Version 2 names `capture`, `select`, `summarize`, `edit` and `infer`
 too. A host lists each of the first four that it turns on for this binding. It lists `infer` where it allows the
 provider to hand this binding model work, which the host then runs on a model of its own; `infer` is no request, and no
-capability lists it. Version 3 names `since`: a host lists it where each Read of this binding is to tell which records the
-store took behind the revision that the Read names, as [What came since](#what-came-since) gives; `since` is no request
-either, and no capability lists it.
+capability lists it. Version 3 names `since`: a host lists it beside `find` where each Read of this binding is to tell which
+records the store took behind the revision that the Read names, as [What came since](#what-came-since) gives; `since` is no
+request either, and no capability lists it: a build that binds version 3 serves it to a binding whose `operations` list both.
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
@@ -1060,13 +1061,14 @@ If a record moves while Read works, the answer is from the state before the move
 `unavailable`; `missing` is among the states after. When the read of the record the key leads to returns no
 row, the provider looks the key up once more: a record that moved is answered from its new state, and the same
 record reads `missing`. A Read whose record moves at each of its lookups may answer `unavailable`, which the
-section on what no answer reveals names among its exceptions.
+section on what no answer reveals names among its exceptions. Of version 3's `since` this rule says nothing: the next
+section gives the state that it is made at.
 
 ### What came since
 
-Two records that no link joins both stand, and a Read of the earlier one answers `content` though the later one corrects
-it. What the store can tell is the order in which it took them. Under version 3, on a binding whose Bind listed `since`
-among its `operations`, an answer `content` or `changed` of a Read holds one member more:
+Two records that no link joins both stand, and a Read of the earlier one answers `content` though the later one
+corrects it. What the store can tell is the order in which it took them. Under version 3, on a binding whose Bind
+listed `find` and `since` among its `operations`, an answer `content` or `changed` of a Read holds one member more:
 
 | Field | Type | Bounds and meaning |
 | --- | --- | --- |
@@ -1075,11 +1077,17 @@ among its `operations`, an answer `content` or `changed` of a Read holds one mem
 It names records of the Read's source whose current revision the store took behind the revision that the Read names,
 each by its key and that current revision, the first 32 of them in the order in which the store took those revisions,
 the oldest first; of revisions that it took together the order is the provider's, and one and the same for every list.
-It names each such record that a Find of the binding could name at the instant the provider makes the list, and no
-other: none that is hidden from the binding, kept for another principal, of another source or expired by Find's expiry
-rule. No member tells that one was left out, and such a record changes no byte of a list: by the time that it takes,
-its damage or a failed read, the exceptions that the section on what no answer reveals names, it can have the provider
-tell nothing. Where no revision of the record is the one asked for, the list begins behind the record's first.
+It names each such record that a Find of the binding may name when the list is made, whatever the terms of that Find
+and its cut, and no other: none that is hidden from the binding, kept for another principal, of another source, or
+expired at that instant by Find's expiry rule. No member says that one was left out, and such a record changes no byte
+of a list; a `changed` can name a revision that no list names, as one that has expired. By the time that it takes, its
+damage or a failed read, the exceptions that the section on what no answer reveals names, a record that the binding may
+not see can have the provider tell nothing. Where no revision of the record is the one asked for, the list begins
+behind the record's first.
+
+The provider makes the list behind the outcome, at one state that is no earlier than the outcome's. So a list beside
+`content` can name the Read's own key at a newer revision: the record was corrected between the two, and the answer is
+a valid one.
 
 ```json
 {"read":{"request_id":"r-9","handle":"9c1f…","source":"memory","key":"k-1","revision":4,"deadline_ms":500}}
@@ -1087,14 +1095,19 @@ tell nothing. Where no revision of the record is the one asked for, the list beg
 ```
 
 - An empty list says that there is no such record.
-- An answer with no `since` says that the provider told nothing: the build does not serve the word, the binding is of an
-  earlier version or its Bind did not list it, or the provider could not tell it in the time left behind the outcome,
-  which stands. A host never reads it as an empty list, and a client reads a `since` that is no list of such entries, 32 at
-  most, as an absent one. `missing`, `denied` and `unavailable` carry none.
-- The last pair of a list, read in its turn, tells the next list. A host that reads on so comes to an empty list, and has
-  then been told each such record, also where one is corrected meanwhile: it comes again at the end, at its new revision.
-  A pair can read `missing` by then, since its record was retired or hidden: the host goes on from the pair ahead of it,
-  or from the one that it began with.
+- An answer with no `since` says that the provider told nothing: the binding is of an earlier version or its Bind did
+  not list both words, or the provider could not tell it, in the time left behind the outcome or at all. The outcome
+  stands. A host never reads it as an empty list, and a client reads a `since` that is no list of such entries, 32 at
+  most, as an absent one, whatever its value holds. `missing`, `denied` and `unavailable` carry none.
+- The last pair of a list, read in its turn, tells the next list: the one in the answer to the Read of that pair, also
+  where it is `changed`, and not the one of a Read that follows it, which begins behind the newer revision. A host that
+  so comes to an empty list has been told each record that could be named at its turn, also one that was corrected
+  meanwhile, which comes again at its new revision. A record that was hidden at its turn and is served again later
+  keeps its place ahead: a host that has to know of it begins again at the first pair.
+- A pair can read `missing` by its turn, since its record was retired or hidden: the host goes on from the pair ahead
+  of it, or from the one that it began with. Where none of them tells a list, what came behind them is not told.
+- The host bounds the walk by a count or a time of its own, since a store that others go on writing to may never give
+  it an empty list. Where the walk ends at that bound, what came behind it is not told.
 
 The order is that of the store's writes and no other. It does not say which of two statements was said first, and the
 list names a record on any subject: no member says which one corrects the record that the Read names, or that one does.
@@ -1425,9 +1438,9 @@ the item on a correction gives. Where the build protects a record that a `captur
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. For `host_references`, `stale` says the provider cannot vouch for the host's record; reread it through the host's own access for this reader instead of sending Read. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
-| `since` | Read | Read each record that it names, and on from the last one to an empty list, before an act rests on the record that the Read names: one of them can correct it, and no answer says which, so what weighs the one is given them all. Where Bind listed the word and `content` or `changed` holds no `since`, nothing was told: send the Read again a bounded number of times, or go on knowing that a correction can stand beside the record. |
+| `since` | Read | Read each record that it names, and on from the last one to an empty list or to a bound of your own, before an act rests on the record that the Read names: one of them can correct it, and no answer says which, so what weighs the one is given them all. Where Bind listed both words and `content` or `changed` holds no `since`, nothing was told. Where you need that list to go on, send the Read again a bounded number of times, with a longer deadline where there is one, since each send makes the list anew; the cause can last, and no answer names it. Else go on knowing that a correction can stand beside the record. |
 | `content` of a rejected approach that has expired | Read | Use the content as history: by the expiry rule under what Find promises its time has run out, and a Find no longer names it. No member of the answer says so: the caller applies the rule to the `category` and the `summary` that it read. |
-| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. Behind a `refer`, the reference that stands was handed in at the `order` sent or above it, also where the answer names the pair sent, and its fields stand: where the host wants what it sent, it hands the record in again at an `order` above every order that it can have sent for the key. |
+| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. Under version 3 keep the `since` of this answer: the next Read's begins behind the newer revision and stands in for it in no case. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. Behind a `refer`, the reference that stands was handed in at the `order` sent or above it, also where the answer names the pair sent, and its fields stand: where the host wants what it sent, it hands the record in again at an `order` above every order that it can have sent for the key. |
 | `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. Behind a `refer`, the key stands retired, and its last order is the `order` sent or above it: where the host still wants the reference, it hands the record in again at an `order` above every order that it can have sent for the key. Where the binding reaches no memory, as one made while memory is turned off or one whose workspace is archived, a Read answers `missing` for a record that stands. Where memory was off, a Find names it again on a binding made while memory is on; where the workspace was archived, a Find names it again once a restore ends the archive, on the same binding too. |
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. Under version 3, from this answer on, also behind an `end` of its last alias, each part of `assistant` that is handed in under this binding states its `source` by the rule in [Capture](#capture), which also says which part names an alias or is left out. |
 | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stood under the key once the provider had judged it. |
@@ -1569,9 +1582,12 @@ A client keeps these rules whatever the provider does:
   separate record that was stored or corrected since. A Find of the saved query can name such a record only where it
   matches a term of the query, makes the cut at the limit and is reached ahead of the scan bound and of any other gap.
   So under version 3 such a host lists `since` in each Bind and, before it uses the memory, reads each record that the
-  `since` of that Read names, to the end of the lists, whatever its words: a correction that nobody linked to the memory
-  stands among them, and the task is given the memory and all of them together. It also saves the last pair that it was
-  told when the task stopped, and reads that one where the saved pair reads `missing`, whose answer tells nothing.
+  `since` of its Read of the saved pair names, be that answer `content` or `changed`, and on as
+  [What came since](#what-came-since) gives, whatever the words of each: a correction that nobody linked to the memory
+  stands among them, and the task is given the memory and all of them together. It also saves the last pair that it was told
+  when the task stopped, or several of the last, and where the saved pair reads `missing`, whose answer tells nothing,
+  it reads these from the newest on, until one tells what came behind it. Where none does, nothing is told, and a Find
+  of the saved query finds no more than is said of it above.
 
 ## Evolution
 
@@ -1708,7 +1724,10 @@ costs time that grows with the record's own corrections, and the cause is the ca
 can show in that time too. At a binding's first reads of the store, and again once the store has gained a scope (the
 unit under which a store keeps the memory that one binding reaches), a provider may do work that grows with the number
 of scopes the store holds, so a caller may tell from a slower request roughly how many scopes the store holds and that
-one was added. A provider may also give up what it kept of a record's corrections to make room for what it learns of
+one was added. Under version 3 a provider may read past what every workspace stored behind the revision that a Read names
+to make its `since`, so a caller may tell from a slower Read roughly how many such records there are; where the deadline
+ends that work, the outcome stands and `since` alone is absent. A provider may also give up what it kept of a record's
+corrections to make room for what it learns of
 other workspaces' records, and then follows those corrections anew, so a caller may tell from a slower request for a
 corrected record that corrected records of other workspaces were named or read in between. The section on what a build
 of release 1 serves names the cases in which a key of another workspace may take longer than a key never written, or in
@@ -2279,7 +2298,8 @@ says so.
   `host_references`: a Find of that source reports it `denied`. What
   this document says of the Bind that a host sends, of a caller's handle and of the lines on standard input and output
   is said of a gateway started otherwise; every rule on Bind's values and on what a Find or a Read answers holds in
-  both. So does every rule on what a `write` answers. The
+  both, but that no Read of the tool mode tells `since`, also where the launch's Bind lists it. So does every rule on what
+  a `write` answers. The
   README's section [The gateway's tool mode](../README.md#the-gateways-tool-mode) holds its launch.
 - On a version 2 binding, Bind's answer adds `"retention":"durable"` to the capability for `memory` and
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
@@ -2309,12 +2329,12 @@ says so.
 - A Read whose first lookup shows that there is no record, no live head, or a head hidden on explicit search sends the
   daemon no further request, where the record's id holds nothing that the build's scanner takes for a secret.
 - One class of confidentiality for the same bytes of evidence, by their digest, inside one workspace, in place of the section above's one class across the whole store. One workspace is here one memory that a Bind or an entry of `reach` can name: the memory of the existing project that a statement maps, whatever workspace ids map it, or the memory of a workspace that no statement maps. The strictest class carried by evidence of the workspace that still names those bytes, live or ended and under any of its principals, governs a record of the workspace where the record names those bytes as its evidence, an accepted review recorded them as its support, or they stand behind the observation that admitted it. Where that class is `secret` the record is hidden, so it is no result of a Find and a Read of its key answers `missing`. The same rule governs a record the workspace gains on those bytes later. Where an erase overwrites the digest of evidence that the daemon published from a record's own text, that evidence no longer counts for those bytes. A captured memory's citation of its message is none of the three and hides nothing. A class that the same bytes have in another workspace governs no record of this one and changes no answer about it, with four exceptions. Where the request that stored bytes under an earlier build is repeated and this build finds a secret in them, they are `secret` in every workspace that holds them. Where an earlier build put another workspace's class on bytes that this workspace held, that class stays under the same rule, for the records it hid and for each later record of this workspace on those bytes. A class whose workspace the build cannot tell from the store governs in every workspace. And where an earlier build let a record rest on another workspace's evidence in any of the three ways above, that evidence's class governs the record too, also where that workspace makes it stricter later. No content is disclosed by any of the four. The section on what no answer reveals and the paragraph on an unmapped workspace under Bind hold but for these four. No request of this contract gives bytes a class or tells one, so a host cannot bar bytes through it, and a class given in one workspace does not bar the same bytes in another. The scan for secrets is no promise that every confidential byte is known.
-- `since` on a Read of a binding that a host's Bind made; the tool mode tells none, whatever its launch lists. The build reads
-  the list behind the outcome, at one state that is no earlier than the outcome's, so what was taken between the two is in
-  it, and applies the expiry rule at the instant it reads it. It tells nothing where the way of corrections of a record
-  that it would name passes its bound. It reads forward from the revision that the Read names through what the whole store
-  took since, and passes over the records of other workspaces, so the time of such a Read can grow with them; a caller may
-  tell from it roughly how many there are, and neither whose they are nor what they hold.
+- `since` on a Read of a binding that a host's Bind made; the tool mode tells none, whatever its launch lists. Each
+  Read there that answers `content` or `changed` makes a list of its own, also one of a record that a list named. The
+  build reads a list behind the outcome, at one state, and tells nothing where the way of corrections of a record that
+  it would name passes its bound. It reads forward from the revision that the Read names through what the whole store
+  took since, and passes over the records of other workspaces, so the time of such a Read can grow with them; a caller
+  may tell from it roughly how many there are, and neither whose they are nor what they hold.
 - The label `outdated` also for work that was ended and for a statement that a later one replaced or made moot: a
   memory that the product captured as work in progress of the user's own and that a later statement of the user ended
   while it was approved, as a remark that it is finished or a cancellation, is served with `outdated` and not with
@@ -2612,7 +2632,8 @@ the line.
   record with each field at its bound. A writer of release 1 commits a record in one request of at most 1 MiB, so the
   largest answer of the build, for a record stored as it was written, is about a ninth of it. Under version 2 the
   `author` and the `applies_to` take at most 2 × 6 × 256 = 3,072 bytes more, and their member names stay within the
-  512, so the answer is under 9,490,688 bytes.
+  512, so the answer is under 9,490,688 bytes. Under version 3 a `since` of 32 pairs takes at most 99,562 bytes more,
+  each pair a key of at most 3,072 bytes, a revision of 16 digits and 22 bytes around them.
 - **Find's answer**: each of at most 32 results holds a source name of at most 64 unescaped bytes, a key of at
   most 6 × 512 = 3,072 bytes, a revision and a label, under 3,300 bytes; each of at most 16 source reports takes
   under 200. With the request id the answer stays under 32 × 3,300 + 16 × 200 + 1,024 = 109,824 bytes.

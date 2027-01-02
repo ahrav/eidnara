@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 
 use kernel::applicability::EvalBudget;
 use kernel::{
@@ -2566,4 +2567,91 @@ fn a_walk_of_two_scopes_counts_a_hidden_decision_of_each_and_tests_neither() {
         let by_hand = (listed.clone(), tested.clone(), cut, true);
         assert_eq!(answered, by_hand, "under {bounds:?}");
     }
+}
+
+/// The decisions that the store took behind one of them: a place at each decision of `alpha`, whose commits each hold
+/// seven decisions of three sources, and the places are in neither order of a commit's rows nor of their own ids. Each is
+/// handed those of `alpha` alone that a surface serves, the oldest commit first and in one commit by object id: none of
+/// `beta`, none of no scope or of one whose id is no text, none that is rejected or retired. The walk goes no further once
+/// its caller breaks or its budget is cancelled, and a place that no decision holds is told apart from one that has none
+/// behind it.
+#[test]
+fn the_decisions_behind_a_place_are_handed_in_the_order_that_the_store_took_them() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, mut written) = store(root.path(), 2);
+    commit(&store, "admitted", |envelope| {
+        for row in &written {
+            let event = match row.created % 5 {
+                0 => EventKind::ExplicitReject,
+                _ => EventKind::Other,
+            };
+            envelope.record_admission(judged(&row.object_id, event, None))?;
+        }
+        Ok(())
+    });
+    let retired = written.len() - 9;
+    let untold = written.len() - 2;
+    assert!(of_alpha(written[retired].scope) && of_alpha(written[untold].scope));
+    commit(&store, "retired", |envelope| {
+        envelope
+            .retire_decision(&written[retired].object_id)
+            .map(drop)
+    });
+    let odd = "UPDATE decisions SET scope_id=CAST(x'ff' AS TEXT) WHERE object_id=?1";
+    let unscoped = connection(root.path());
+    unscoped.pragma_update(None, "foreign_keys", false).unwrap();
+    unscoped.execute(odd, [&written[untold].object_id]).unwrap();
+    written[retired].scope = None;
+    written[untold].scope = None;
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let behind = |place: &str, most: usize, budget: &EvalBudget, cancels: bool| {
+        let mut handed = Vec::new();
+        let walk = store.preview_within_budget(budget, |preview| {
+            preview.visible_decisions_behind(
+                Surface::ExplicitSearch,
+                place,
+                ALPHA,
+                &everyone,
+                "scope-a",
+                &ScopeListSlot::default(),
+                |row| {
+                    handed.push((row.object.created_commit_seq, row.object.object_id));
+                    if cancels {
+                        budget.cancel();
+                    }
+                    Ok(match handed.len() == most {
+                        true => ControlFlow::Break(()),
+                        false => ControlFlow::Continue(()),
+                    })
+                },
+            )
+        });
+        (walk.map(|(_, is_held)| is_held), handed)
+    };
+    let mut served: Vec<(i64, String)> = (written.iter())
+        .filter(|row| of_alpha(row.scope) && row.created % 5 != 0)
+        .map(|row| (row.created, row.object_id.clone()))
+        .collect();
+    served.sort();
+    let unbounded = EvalBudget::unbounded();
+    for row in written.iter().filter(|row| of_alpha(row.scope)) {
+        let place = (row.created, row.object_id.clone());
+        let expected: Vec<_> = served.iter().filter(|it| **it > place).cloned().collect();
+        let told = behind(&row.object_id, usize::MAX, &unbounded, false);
+        assert_eq!(told, (Ok(true), expected.clone()), "behind {place:?}");
+        let some = expected.iter().take(3).cloned().collect();
+        let told = behind(&row.object_id, 3, &unbounded, false);
+        assert_eq!(told, (Ok(true), some), "behind {place:?}");
+    }
+    let first = &written[1].object_id;
+    assert_eq!(
+        behind("never-written", 9, &unbounded, false),
+        (Ok(false), vec![])
+    );
+    let (ended, handed) = behind(first, usize::MAX, &EvalBudget::unbounded(), true);
+    assert_eq!(ended, Err(KernelError::Deadline));
+    assert!(
+        !handed.is_empty() && handed.len() < served.len(),
+        "{handed:?}"
+    );
 }

@@ -919,22 +919,35 @@ fn scanned(row: &VisibleRow, longest_text: usize) -> portable_contract::ScannedR
     }
 }
 
-/// Whether a Find of the portable gateway can name the served row of `decision`: a scan counts it by its texts as a page
-/// serves them, an answer can carry its object id and the names it stores, and it has not expired at `now_ms`.
-pub(super) fn can_be_named(row: &VisibleRow, decision: DecisionRow, now_ms: u64) -> bool {
-    use portable_contract::{KEY_BYTES, NAME_BYTES, expired};
+/// Whether the rules by which a Find of the portable gateway on a route of `project` names a record admit the served row,
+/// its decision still unread: a memory that a scan counts for all but its texts, under an object id that an answer can
+/// carry and in the project's shared scope or in one that the daemon gives a principal.
+pub(super) fn row_can_be_named(row: &VisibleRow, project: &ProjectBinding) -> bool {
+    use portable_contract::KEY_BYTES;
+    let scope = row.scope_id.as_deref();
+    let own = scope.and_then(|scope| scope.strip_prefix(project.scope_id().as_str()));
+    row.object.domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
+        && scanned(row, 0).counts()
+        && (KEY_BYTES.0..=KEY_BYTES.1).contains(&row.object.object_id.len())
+        && own.is_some_and(|own| own.is_empty() || own.starts_with(":principal:"))
+}
+
+/// The rest of [`row_can_be_named`], by what the row's `decision` holds: a scan counts its texts as a page serves them, an
+/// answer can carry the names it stores, and it has not expired at `now_ms`.
+pub(super) fn decision_can_be_named(row: &VisibleRow, decision: DecisionRow, now_ms: u64) -> bool {
+    use portable_contract::{NAME_BYTES, expired};
+    let DecisionAttribution { author, applies_to } = &decision.attribution;
+    let fits = |name: &String| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len());
+    if ![author, applies_to].into_iter().flatten().all(fits) {
+        return false;
+    }
     let stored = PageDecision::from_row(decision);
     let shown = stored.masked();
     let text = |token: &[u8]| serde_json::from_slice::<String>(token).unwrap_or_default();
     let (kind, summary) = (&shown.decision_kind, text(shown.summary_json()));
     let rationale = text(shown.rationale_json());
     let longest_text = kind.len().max(summary.len()).max(rationale.len());
-    let names = [shown.author_json(), shown.applies_to_json()];
-    let mut names = names.into_iter().flatten().map(|name| text(name).len());
-    scanned(row, longest_text).counts()
-        && (KEY_BYTES.0..=KEY_BYTES.1).contains(&row.object.object_id.len())
-        && names.all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name))
-        && !expired(kind, &summary, now_ms)
+    scanned(row, longest_text).counts() && !expired(kind, &summary, now_ms)
 }
 
 /// `candidates` in the order of [`portable_contract::rank_counted`], best first, by the number of terms each holds in

@@ -25,7 +25,7 @@ use context_core::redaction::first_redaction_token;
 use portable_contract::{
     Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
     HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_CANDIDATE_FIELDS, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, NAME_BYTES, Pair, ScannedRow, Scope,
+    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_SINCE, NAME_BYTES, Pair, ScannedRow, Scope,
     TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
@@ -1939,8 +1939,8 @@ struct BehindPair {
 }
 
 /// The records of `source` that the store took behind the revision that `pair` names, as the daemon tells them while the
-/// budget lasts: `None` where it tells nothing, and where it names a record whose key or revision no answer can carry,
-/// since a list without that one could read as the last.
+/// budget lasts: `None` where it tells nothing, and where no answer can carry its list, or the key or the revision of a
+/// record in it, since a list without that one could read as the last.
 pub(crate) async fn since<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -1953,7 +1953,8 @@ pub(crate) async fn since<D: Daemon>(
     }
     let answer = daemon.since(source.route, key, revision, left).await;
     let keep = |answer: &Behind| answer.state.kind == AVAILABLE;
-    let told = decoded(budget, source.is_own, answer, keep).ok()??.since?;
+    let told = decoded(budget, source.is_own, answer, keep).ok()??.since;
+    let told = told.filter(|told| told.len() <= MAX_SINCE)?;
     let pairs = told.into_iter().map(|it| {
         let revision = u64::try_from(it.revision).ok()?;
         let key = it.first_id;

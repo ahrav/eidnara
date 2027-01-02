@@ -1,7 +1,8 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
-//! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
-//! through `kernel.chain`, a `kernel.since`, the `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else;
-//! and [`Wire`], the seam over the internal client.
+//! open on the first one's connection, the check of the project that an open route reads ([`Daemon::held`]), the ungated
+//! `kernel.read` of the explicit-search surface, a chain lookup through `kernel.chain`, a `kernel.since`, the
+//! `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else; and [`Wire`], the seam over
+//! the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
 //! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the

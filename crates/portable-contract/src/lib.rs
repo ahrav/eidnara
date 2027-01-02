@@ -89,7 +89,8 @@ pub const fn has_rules_of_2(version: u32) -> bool {
 
 /// What a version behind the second adds to the one ahead of it: a source, an operation, or a member of a request or an
 /// answer. A later version keeps it. Under an earlier one a request that holds it is refused or denied, as the request's own
-/// check says, and no capability and no answer names it.
+/// check says, and no capability and no answer names it; but a Bind that lists a later version's word is no such request,
+/// and the word asks for nothing there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Addition {
     /// The source [`HOST_REFERENCES_SOURCE`], a `write` of the form `refer` and the `order` of a `retire`.

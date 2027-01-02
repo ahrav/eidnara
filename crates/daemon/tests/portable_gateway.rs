@@ -223,6 +223,16 @@ impl Seam for Unhurried {
         self.0.chain_saying_hidden(on, ids, WAIT).await
     }
 
+    async fn since(
+        &self,
+        on: &Route,
+        object_id: &str,
+        revision: u64,
+        _: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.0.since(on, object_id, revision, WAIT).await
+    }
+
     async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
         self.0.commit(on, it, WAIT).await
     }

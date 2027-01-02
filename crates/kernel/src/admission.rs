@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, HashMap};
+use std::ops::ControlFlow;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -3855,7 +3856,7 @@ impl KernelStore {
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
             }
-            let matching_scope_ids = self.matching_scope_ids(tx, scope, lists)?;
+            let matching_scope_ids = matching_scope_ids(tx, self.incarnation(), scope, lists)?;
             let mut judge = ScopeJudge {
                 tx,
                 project,
@@ -3941,83 +3942,6 @@ impl KernelStore {
         };
         self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)
             .map(|(_, found)| found)
-    }
-
-    /// The ids of the scopes that can match the term `scope`, from `lists` or listed here where that slot answers none;
-    /// `None` where they are more than a list keeps. An id that is not UTF-8 reads as one that the store does not hold,
-    /// and leaves the others a list.
-    fn matching_scope_ids(
-        &self,
-        tx: &Transaction<'_>,
-        scope: ScopeTermFilter<'_>,
-        lists: &ScopeListSlot,
-    ) -> Result<Option<BTreeSet<String>>, KernelError> {
-        let decoded =
-            |scopes: &MatchingScopes| serde_json::from_str(&String::from_utf8_lossy(&scopes.0));
-        match lists.at(tx, self.incarnation(), scope)? {
-            Some(lists) => Some(decoded(&lists.matching)),
-            None => (matching_scopes(tx, scope).map_err(map_sqlite)?).map(|it| decoded(&it)),
-        }
-        .transpose()
-        .map_err(|_| KernelError::CorruptCanonicalRow)
-    }
-
-    /// The first `most` decisions behind the place `behind`, each by its own place: its creating commit and its object
-    /// id. The store took them in that order, the oldest commit first and in one commit by the ids' bytes. A decision is
-    /// one that the snapshot `requested` holds live under a scope that names `project`, by the rule and with the members
-    /// of [`Self::matching_decisions_within_budget`]; no payload is read, and a read by id decides what a surface serves.
-    ///
-    /// The walk reads the commit index from `behind` on and passes over each decision of another scope, so it costs the
-    /// decisions that the whole store took between that place and the last one it answers.
-    #[allow(clippy::too_many_arguments)] // The place and its count travel with the scopes and the budget.
-    pub fn decisions_behind_within_budget(
-        &self,
-        requested: i64,
-        behind: &(i64, String),
-        most: usize,
-        scope: ScopeTermFilter<'_>,
-        project: &crate::ProjectScope,
-        own_scope: &str,
-        lists: &ScopeListSlot,
-        budget: &crate::applicability::EvalBudget,
-    ) -> Result<Vec<(i64, String)>, KernelError> {
-        const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,scope_id
-             FROM decisions INDEXED BY idx_decisions_known_as_of
-             WHERE (created_commit_seq,object_id)>(:commit,:object_id) AND created_commit_seq<=:requested
-               AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-             ORDER BY created_commit_seq,object_id";
-        let read = |tx: &Transaction<'_>, _| {
-            crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
-            let matching = self.matching_scope_ids(tx, scope, lists)?;
-            let mut judge = ScopeJudge {
-                tx,
-                project,
-                term: scope,
-                matching: matching.as_ref(),
-                verdicts: HashMap::new(),
-            };
-            let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
-            let mut rows = statement
-                .query(rusqlite::named_params! {
-                    ":commit": behind.0, ":object_id": behind.1, ":requested": requested,
-                })
-                .map_err(map_sqlite)?;
-            let mut places = Vec::new();
-            while places.len() < most
-                && let Some(row) = rows.next().map_err(map_sqlite)?
-            {
-                // A scope id that is null or not UTF-8 names no scope that can be judged.
-                if let Ok(Some(scope_id)) = row.get_ref(2).map_err(map_sqlite)?.as_str_or_null()
-                    && judge.admits(scope_id)?
-                {
-                    let place = (row.get(0), row.get(1));
-                    places.push((place.0.map_err(map_sqlite)?, place.1.map_err(map_sqlite)?));
-                }
-            }
-            Ok(places)
-        };
-        self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)
-            .map(|(_, places)| places)
     }
 
     /// Everything a dispatch decision for `candidates` needs, read in one
@@ -4341,7 +4265,9 @@ impl ScopeJudge<'_, '_> {
             return Ok(*verdict);
         }
         let kept = match self.matching {
-            Some(ids) => ids.contains(scope_id),
+            // The list answers for a scope that it leaves out each time, so no walk keeps one verdict for each of them.
+            Some(ids) if !ids.contains(scope_id) => return Ok(false),
+            Some(_) => true,
             None => self
                 .tx
                 .query_row_cached(
@@ -4363,6 +4289,25 @@ impl ScopeJudge<'_, '_> {
         self.verdicts.insert(scope_id.to_owned(), verdict);
         Ok(verdict)
     }
+}
+
+/// The ids of the scopes that can match the term `scope`, from `lists` or listed here where that slot answers none of the
+/// history `incarnation`; `None` where they are more than a list keeps. An id that is not UTF-8 reads as one that the
+/// store does not hold, and leaves the others a list.
+fn matching_scope_ids(
+    tx: &Transaction<'_>,
+    incarnation: crate::CommitReadIncarnation,
+    scope: ScopeTermFilter<'_>,
+    lists: &ScopeListSlot,
+) -> Result<Option<BTreeSet<String>>, KernelError> {
+    let decoded =
+        |scopes: &MatchingScopes| serde_json::from_str(&String::from_utf8_lossy(&scopes.0));
+    match lists.at(tx, incarnation, scope)? {
+        Some(lists) => Some(decoded(&lists.matching)),
+        None => (matching_scopes(tx, scope).map_err(map_sqlite)?).map(|it| decoded(&it)),
+    }
+    .transpose()
+    .map_err(|_| KernelError::CorruptCanonicalRow)
 }
 
 /// The scopes that a walk with no list asks its judge about: those that [`matching_scopes_sql`] can keep, of an exact
@@ -6282,7 +6227,79 @@ impl Preview<'_> {
         let lists = lists.at(self.tx, self.incarnation(), scope)?;
         Ok(lists.map(|lists| ScopesThatCanMatch { tx: self.tx, lists }))
     }
+
+    /// Hands `each` the decisions that the store took behind the decision object `behind` and that `surface` serves
+    /// at this preview's tip, until it breaks: in the order of their commits and in one commit by their ids' bytes. A
+    /// decision is a live one under a scope that names `project`, by the rule and with the members of
+    /// [`KernelStore::matching_decisions_within_budget`]. `false` where the store holds no decision `behind`, and then
+    /// `each` is handed none. No payload is read.
+    ///
+    /// One statement reads the commit index from the commit of `behind` on, each commit whole, and passes over each
+    /// decision of another scope. So it costs the decisions that the whole store took from that commit through the
+    /// commit at which `each` breaks, or through the tip where it does not.
+    #[allow(clippy::too_many_arguments)] // The place travels with the scopes and what is done with each row.
+    pub fn visible_decisions_behind(
+        &self,
+        surface: Surface,
+        behind: &str,
+        scope: ScopeTermFilter<'_>,
+        project: &crate::ProjectScope,
+        own_scope: &str,
+        lists: &ScopeListSlot,
+        mut each: impl FnMut(VisibleRow) -> Result<ControlFlow<()>, KernelError>,
+    ) -> Result<bool, KernelError> {
+        let (tx, tip) = (self.tx, self.commit_seq - 1);
+        let commit: Option<i64> = tx
+            .query_row_cached(
+                "SELECT created_commit_seq FROM decisions WHERE object_id=?1",
+                [behind],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        let Some(commit) = commit else {
+            return Ok(false);
+        };
+        crate::scope::check_scope_at(tx, own_scope, tip, Some(scope))?;
+        let matching = matching_scope_ids(tx, self.incarnation(), scope, lists)?;
+        let mut judge = ScopeJudge {
+            tx,
+            project,
+            term: scope,
+            matching: matching.as_ref(),
+            verdicts: HashMap::new(),
+        };
+        let mut statement = tx
+            .prepare_cached(DECISIONS_BEHIND_SQL)
+            .map_err(map_sqlite)?;
+        let mut rows = statement
+            .query(rusqlite::named_params! {":commit": commit, ":behind": behind})
+            .map_err(map_sqlite)?;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A scope id that is null or not UTF-8 names no scope that can be judged.
+            let scope_id = row.get_ref(1).map_err(map_sqlite)?.as_str_or_null();
+            if !(scope_id.ok().flatten()).map_or(Ok(false), |id| judge.admits(id))? {
+                continue;
+            }
+            let id: String = row.get(0).map_err(map_sqlite)?;
+            let ids = serde_json::to_string(&[id]).map_err(|_| KernelError::InvalidInput)?;
+            let served = served_rows(tx, surface, tip, ServedSelection::Named(&ids), Some(scope))?;
+            if let Some(row) = served.into_iter().find_map(visible_row)
+                && each(row)?.is_break()
+            {
+                break;
+            }
+        }
+        Ok(true)
+    }
 }
+
+/// The live decisions behind the place of the decision `:behind`, which `:commit` created. The index names a commit's
+/// decisions by another id, so they are sorted in each commit.
+const DECISIONS_BEHIND_SQL: &str = "SELECT object_id,scope_id
+     FROM decisions INDEXED BY idx_decisions_known_as_of
+     WHERE (created_commit_seq,object_id)>(:commit,:behind) AND invalidated_commit_seq IS NULL
+     ORDER BY created_commit_seq,object_id";
 
 impl ScopesThatCanMatch<'_> {
     /// [`Envelope::scope_holds_object`] for these scopes, with at most one seek in each table for each of them:
@@ -8382,6 +8399,27 @@ mod tests {
             )
             .unwrap();
         assert_eq!(plan(), merged);
+    }
+
+    /// The decisions behind a place are sought in the commit index from the place's commit on, and sorted in each commit
+    /// alone: no step of the plan scans the table or sorts all of them, so a reader that breaks early reads no later commit.
+    #[test]
+    fn the_decisions_behind_a_place_are_sought_from_its_commit_on() {
+        let directory = tempfile::tempdir().unwrap();
+        KernelStore::open(directory.path()).unwrap();
+        let connection =
+            rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let mut plan = connection
+            .prepare(&format!("EXPLAIN QUERY PLAN {DECISIONS_BEHIND_SQL}"))
+            .unwrap();
+        let place = rusqlite::named_params! {":commit": 1, ":behind": "a"};
+        let steps: Vec<String> = (plan.query_map(place, |row| row.get(3)).unwrap())
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let sought =
+            "SEARCH decisions USING INDEX idx_decisions_known_as_of (created_commit_seq>?)";
+        let sorted = "USE TEMP B-TREE FOR LAST TERM OF ORDER BY";
+        assert_eq!(steps, [sought, sorted]);
     }
 
     /// The statement gives its first row by the same number of the engine's steps whatever history stands behind

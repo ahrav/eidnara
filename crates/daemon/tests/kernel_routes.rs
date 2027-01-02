@@ -8930,74 +8930,173 @@ fn since_request(project: &Path, session: &str, object_id: &str, revision: i64) 
     request
 }
 
-/// `kernel.since` begins behind the object at the revision asked for, on the way from the id asked to its head: of a
-/// record that was merged, behind its own revision, so the survivor is named by a first id of its own, and of a survivor
-/// behind the survivor. At a revision that none of them stood at it begins behind the id asked. An id of another project
-/// and one never written are told nothing, in the same bytes, which is no empty list, and a body with a member too few,
-/// too many or of another type is refused. The Kernel's log stands as it was.
+/// The decision `index` of the domain `memory`, and the operation that writes it.
+fn memory_spec(index: i64) -> Value {
+    let mut spec = decision_spec(index);
+    spec["domain_id"] = json!("memory");
+    spec
+}
+
+fn insert_memory(index: i64) -> Value {
+    json!({"op": "insert_decision", "spec": memory_spec(index)})
+}
+
+/// `kernel.since` begins behind the object at the revision asked for, on the way from the first id of the asked id's own
+/// chain to its head: of a record that was merged, behind its own revision, so the survivor is named by a first id of its
+/// own, and of a survivor behind the survivor. At a revision that none of them stood at it begins behind that first id,
+/// also where the id asked is a correction's. An id of another project and one never written are told nothing, in the
+/// same bytes, which is no empty list, and a body with a member too few, too many or of another type is refused. The
+/// Kernel's log stands as it was.
 #[tokio::test]
 async fn what_came_since_begins_behind_the_revision_asked_for() {
     let daemon = Daemon::start().await;
     seed_domain(&daemon.store());
-    let memory = |index| {
-        let mut spec = decision_spec(index);
-        spec["domain_id"] = json!("memory");
-        spec
-    };
-    let insert = |index| json!({"op": "insert_decision", "spec": memory(index)});
     for index in 1..=3 {
         let key = format!("create-{index}");
-        daemon.commit(&key, vec![insert(index)], vec![]).await;
+        daemon
+            .commit(&key, vec![insert_memory(index)], vec![])
+            .await;
     }
-    let merge = [1, 2].map(|index| supersede_decision(index, memory(4)));
+    let merge = [1, 2].map(|index| supersede_decision(index, memory_spec(4)));
     let merged = daemon.commit("merge", merge.to_vec(), vec![]).await;
     assert_state(&merged, "available", None);
-    daemon.commit("another", vec![insert(5)], vec![]).await;
     // A decision of another domain is none of the memories.
-    daemon
-        .commit("beside", vec![insert_decision(6)], vec![])
-        .await;
+    for (key, operation) in [
+        ("create-5", insert_memory(5)),
+        ("beside", insert_decision(6)),
+        ("create-8", insert_memory(8)),
+        ("correct-5", supersede_decision(5, memory_spec(7))),
+    ] {
+        let committed = daemon.commit(key, vec![operation], vec![]).await;
+        assert_state(&committed, "available", None);
+    }
     let (route_b, project_b) = daemon.bind_project("project-b").await;
     let tip = daemon.store().tip().unwrap();
-    let ask = |object_id, revision| since_request(&daemon.project, SESSION, object_id, revision);
-    let pair =
-        |index: i64| json!({"first_id": format!("decision-object-{index}"), "revision": index});
-    for (object_id, revision, since) in [
-        ("decision-object-1", 1, vec![3, 4, 5]),
-        ("decision-object-2", 2, vec![3, 4, 5]),
-        ("decision-object-2", 4, vec![5]),
-        ("decision-object-2", 9, vec![3, 4, 5]),
-        ("decision-object-4", 4, vec![5]),
-        ("decision-object-5", 5, vec![]),
+    let ask = |index: i64, revision| {
+        let id = format!("decision-object-{index}");
+        since_request(&daemon.project, SESSION, &id, revision)
+    };
+    let pair = |(first, revision): (i64, i64)| json!({"first_id": format!("decision-object-{first}"), "revision": revision});
+    let (third, survivor, eighth, corrected) = ((3, 3), (4, 4), (8, 8), (5, 7));
+    for (index, revision, since) in [
+        (1, 1, vec![third, survivor, eighth, corrected]),
+        (2, 2, vec![third, survivor, eighth, corrected]),
+        (2, 3, vec![third, survivor, eighth, corrected]),
+        (2, 4, vec![eighth, corrected]),
+        (2, 9, vec![third, survivor, eighth, corrected]),
+        (3, 3, vec![survivor, eighth, corrected]),
+        (4, 4, vec![eighth, corrected]),
+        (5, 5, vec![eighth, corrected]),
+        (7, 5, vec![eighth, corrected]),
+        (7, 6, vec![eighth, corrected]),
+        (7, 7, vec![]),
     ] {
-        let answer = daemon.call(daemon.route, ask(object_id, revision)).await;
+        let answer = daemon.call(daemon.route, ask(index, revision)).await;
         let since: Vec<Value> = since.into_iter().map(pair).collect();
         let expected = json!({"since": since, "state": {"kind": "available"}});
-        assert_eq!(answer, expected, "{object_id} at {revision}");
+        assert_eq!(answer, expected, "{index} at {revision}");
     }
-    let nothing = json!({"state": {"kind": "available"}});
-    let never = daemon.call(daemon.route, ask("never-written", 1)).await;
-    assert_eq!(never, nothing);
+    let bytes =
+        async |route, request| match daemon.handler.dispatch_value_for_test(route, request).await {
+            PreparedOutcome::Response(output) => {
+                String::from_utf8(response_bytes(&output)).unwrap()
+            }
+            _ => panic!("no response"),
+        };
+    let never = since_request(&daemon.project, SESSION, "never-written", 1);
+    let never = bytes(daemon.route, never).await;
+    assert_eq!(never, r#"{"state":{"kind":"available"}}"#);
     let foreign = since_request(&project_b, "session-b", "decision-object-1", 1);
-    assert_eq!(daemon.call(route_b, foreign).await, nothing);
+    assert_eq!(bytes(route_b, foreign).await, never);
     for (member, value) in [
-        ("object_id", Value::Null),
-        ("object_id", json!(1)),
-        ("revision", Value::Null),
-        ("revision", json!("1")),
-        ("limit", json!(1)),
+        ("object_id", None),
+        ("object_id", Some(Value::Null)),
+        ("object_id", Some(json!(1))),
+        ("revision", None),
+        ("revision", Some(Value::Null)),
+        ("revision", Some(json!("1"))),
+        ("limit", Some(json!(1))),
     ] {
-        let mut request = ask("decision-object-1", 1);
-        request[member] = value;
+        let mut request = ask(1, 1);
+        match value {
+            Some(value) => request[member] = value,
+            None => drop(request.as_object_mut().unwrap().remove(member)),
+        }
         let refused = daemon
             .handler
-            .dispatch_value_for_test(daemon.route, request);
+            .dispatch_value_for_test(daemon.route, request.clone());
         assert!(
             matches!(refused.await, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
-            "{member}"
+            "{request}"
         );
     }
     assert_eq!(daemon.store().tip().unwrap(), tip);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A memory that no answer of a Find names, though the surface serves its row, is left out and the rest of the list
+/// stands: one whose first id no answer can carry, one whose way leads back over another project's record, and one under
+/// a scope of this project that the daemon gives neither the project nor a person. A build that tells nothing beside one
+/// of them hides the records behind it.
+#[tokio::test]
+async fn a_memory_that_no_find_names_leaves_the_rest_of_the_list() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    for index in 1..=6 {
+        let key = format!("create-{index}");
+        daemon
+            .commit(&key, vec![insert_memory(index)], vec![])
+            .await;
+    }
+    let scope = daemon.project_scope_id().await;
+    let long = "x".repeat(513);
+    let [mut first, mut second] = [1, 2].map(|index| store_decision(index, &scope, "long"));
+    first.object_id.clone_from(&long);
+    (first.domain_id, second.domain_id) = ("memory".to_owned(), "memory".to_owned());
+    second.source_revision = 2;
+    let root = daemon.project.canonicalize().unwrap();
+    let digest = sha256_hex(root.to_string_lossy().as_bytes());
+    let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+    kernel::earlier_build_ids::admit(|| {
+        store.commit(intent("long"), |envelope| {
+            envelope.insert_scope(project_scope_spec("of-another", &"b".repeat(64)))?;
+            envelope.insert_scope(project_scope_spec("of-this-one", &digest))?;
+            envelope.insert_decision(first)?;
+            Ok(String::new())
+        })?;
+        store.commit(intent("long-corrected"), |envelope| {
+            let head = second.object_id.clone();
+            envelope.correct_decision(&long, second)?;
+            envelope.record_admission(admission(&head, EventKind::Other, None, classes))?;
+            Ok(String::new())
+        })
+    })
+    .unwrap();
+    for (key, operation) in [
+        ("correct-3", supersede_decision(3, memory_spec(13))),
+        ("correct-5", supersede_decision(5, memory_spec(15))),
+        ("create-7", insert_memory(7)),
+    ] {
+        let committed = daemon.commit(key, vec![operation], vec![]).await;
+        assert_state(&committed, "available", None);
+    }
+    place_decision_under(&store, "decision-object-3", "of-another");
+    place_decision_under(&store, "decision-object-4", "of-this-one");
+    let read = daemon.read("explicit_search", None).await;
+    let served = object_ids(&read);
+    for id in [
+        "store-decision-object-2",
+        "decision-object-13",
+        "decision-object-4",
+    ] {
+        assert!(served.iter().any(|served| served == id), "{served:?}");
+    }
+    let request = since_request(&daemon.project, SESSION, "decision-object-1", 1);
+    let answer = daemon.call(daemon.route, request).await;
+    let pair = |(first, revision): (i64, i64)| json!({"first_id": format!("decision-object-{first}"), "revision": revision});
+    let told = [(2, 2), (6, 6), (5, 15), (7, 7)].map(pair);
+    assert_eq!(answer["since"], json!(told), "{answer}");
     daemon.handler.shutdown().await.unwrap();
 }
 
