@@ -3,8 +3,7 @@
 //!
 //! `resumed_task [--principal <name>] <state file> <directory> <query> <gateway program> [<gateway argument>...]` starts
 //! the gateway and binds the existing project that the absolute path `directory` maps to. With `--principal` it binds
-//! under that name and offers versions 2 and 3 as well, so that a record kept for that person alone is reached under the
-//! name and a result tells when the user said it.
+//! under that name and offers version 2 as well, so that a record kept for that person alone is reached under the name.
 //! Both starts of one task have to name the same store, the same project behind the directory and the same principal.
 //! Under another binding the saved pair can read `missing` though its record stands, and a key that was saved under one
 //! data root read `content` under a second one with a text that the task never used.
@@ -29,17 +28,10 @@
 //! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
 //! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
 //!
-//! Behind `content` with no mark `outdated` the task sends one Find of the saved query, since a correction that was stored
-//! as a record of its own leaves the saved pair as it was. The line then holds `beside`, each other result with no label
-//! as the Find answered it. Where the binding is of version 3 and the store knows the times, it holds `said_at_ms` of the
-//! record that the task used as well, and `said_later`, the key of the one among `beside` that the user said last, where
-//! that is later. The saved record stays the one that the task used, and the task calls neither settled: two machines'
-//! clocks can differ, and no answer says which of two holds. A host reads the others and shows them with their times to its
-//! model or a person. Where that Find is not served, standard error says so and the line holds none of these.
-//!
-//! Of a Find it takes and names no labeled result: a host checks what such a record says before an act rests on it, and nobody
-//! checked one for the task. A Find of the saved query names a correction of its own only where that holds a word of the
-//! query.
+//! Of the new Find it takes no labeled result: a host checks what such a record says before an act rests on it, and nobody
+//! checked one for the task. The task asks for the record that it used and not again for its query, so a correction that was
+//! stored as a record of its own beside that record is not found: the Read answers `content`. A Find of the saved query
+//! names such a correction only where it holds a word of the query.
 //!
 //! Where the state file keeps another project root or another data root than this start's, the task ends with 1 ahead of
 //! its gateway, and behind the Bind where a link was turned until then. The project root is the nearest directory, at the
@@ -52,7 +44,7 @@
 //!
 //! Behind a `missing` and behind content that is marked `outdated` the task takes no record and ends with 1 where this
 //! start names another principal than the first one's, or one of the two names none. Where the Read answers the record,
-//! also behind a `changed`, another name goes on, and behind `content` it sends no Find. Both starts have to use a gateway that binds the same version.
+//! also behind a `changed`, another name goes on. Both starts have to use a gateway that binds the same version.
 //!
 //! A Bind that is refused with `daemon_unreachable` or `daemon_busy`, and a Find or a Read that the gateway answers
 //! `unavailable`, is sent again up to eight times, 250 ms apart, each with a line on standard error. For a Bind that is
@@ -101,9 +93,9 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use portable_contract::{
-    BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, CONTRACT_VERSION_3,
-    Client, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, LIMIT, Label,
-    MAX_CHANGED_FOLLOWS, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
+    BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Client, Coverage,
+    DEADLINE_MS, FindAnswer, FindBody, FindRequest, FindResult, LIMIT, Label, MAX_CHANGED_FOLLOWS,
+    MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
 };
 use serde::{Deserialize, Serialize};
 
@@ -167,13 +159,6 @@ struct Used {
     #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<Label>,
     content: MemoryContent,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    said_at_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    beside: Vec<FindResult>,
-    /// The key of the one among `beside` that the user said last, where its time is later than the record's own.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    said_later: Option<String>,
 }
 
 /// The word that the first Read of a pair answered, and the record behind its follows, or none where it is gone.
@@ -349,7 +334,7 @@ impl<'a> Task<'a> {
             .map_err(|_| "the gateway did not start")?;
         let mut versions = vec![CONTRACT_VERSION];
         if self.principal.is_some() {
-            versions.extend([CONTRACT_VERSION_2, CONTRACT_VERSION_3]);
+            versions.push(CONTRACT_VERSION_2);
         }
         let bind = BindRequest {
             request_id: String::new(),
@@ -430,24 +415,16 @@ impl Gateway {
     /// no label. Under another name than the first start's the Find could name a record that is kept for another
     /// person, so the task takes none.
     fn resumed(&mut self, saved: &Saved, now: &Start) -> Result<Used, Fault> {
-        let is_same = (saved.first.as_ref()).is_none_or(|first| first.principal == now.principal);
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
         let (state, cause) = match used {
-            Some(used) if used.label != Some(Label::Outdated) => {
-                let is_unchanged = told == "content" && is_same;
-                return Ok(if is_unchanged {
-                    self.beside(used, &saved.query)
-                } else {
-                    used
-                });
-            }
+            Some(used) if used.label != Some(Label::Outdated) => return Ok(used),
             Some(_) => ("is marked outdated", ""),
             None => (
                 "reads `missing`",
                 ": it is gone, or this start reaches another memory than the first",
             ),
         };
-        if !is_same {
+        if (saved.first.as_ref()).is_some_and(|first| first.principal != now.principal) {
             let other = "under another principal than the first start's";
             return Err(format!("the record {state} {other}; no result"));
         }
@@ -473,43 +450,6 @@ impl Gateway {
             None if results.is_empty() => "the Find named no result".into(),
             None => "the record that the Find named is gone".into(),
         })
-    }
-
-    /// The record that reads as it was saved, with the other results of the saved query that have no label. None of them is
-    /// taken in its place: nothing says which of two holds.
-    fn beside(&mut self, used: Used, query: &str) -> Used {
-        let results = match self.find(query) {
-            Ok(results) => results,
-            Err(fault) => {
-                say(&format!(
-                    "{fault}; what stands beside the record is not known"
-                ));
-                return used;
-            }
-        };
-        let (own, mut beside): (Vec<_>, Vec<_>) = (results.into_iter())
-            .partition(|it| (&it.source, &it.key) == (&used.source, &used.key));
-        beside.retain(|it| it.label.is_none());
-        let said_at_ms = own.first().and_then(|it| it.said_at_ms);
-        // Each time is by the clock of the machine where she typed, so the later one is for a host to show and no answer.
-        let is_later = |it: &&FindResult| said_at_ms.is_some() && it.said_at_ms > said_at_ms;
-        let later = (beside.iter().filter(is_later)).max_by_key(|it| it.said_at_ms);
-        let said_later = later.map(|it| it.key.clone());
-        if !beside.is_empty() {
-            let and_later = said_later.as_ref().map_or(
-                "",
-                |_| ", one of them said later by the clock of the machine where it was typed",
-            );
-            say(&format!(
-                "other records with no label answer the saved query{and_later}; nothing says which holds"
-            ));
-        }
-        Used {
-            said_at_ms,
-            beside,
-            said_later,
-            ..used
-        }
     }
 
     fn find(&mut self, query: &str) -> Result<Vec<FindResult>, Fault> {
@@ -581,9 +521,6 @@ impl Gateway {
                         revision,
                         label: provenance.label,
                         content,
-                        said_at_ms: None,
-                        beside: Vec::new(),
-                        said_later: None,
                     };
                     return Ok((told, Some(used)));
                 }

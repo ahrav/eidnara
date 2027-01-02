@@ -310,7 +310,7 @@ fn used(told: &str, key: &str, revision: u64) -> Value {
 /// its owner's alone, and a file of another's beside it stays. On its next binding, under another handle, the task sends a
 /// Read of exactly that pair ahead of anything else, and behind `changed` one of the pair that the answer names, under an
 /// id of its own. The whole Binds hold what each start offers: version 1 alone, so that the task's own name reaches no
-/// record kept for a person of that name, and versions 2 and 3 beside it under a name.
+/// record kept for a person of that name, and version 2 beside it under a name.
 #[test]
 fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -375,7 +375,7 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let (printed, sent) = start(&["--principal", "alice"], &second, &answers);
     assert_eq!(printed, [used("changed", "last", 3)]);
     let reads = [read("c2", "b", "other", 2), read("c3", "b", "last", 3)];
-    assert_eq!(sent[0], bind(&[1, 2, 3], "alice"));
+    assert_eq!(sent[0], bind(&[1, 2], "alice"));
     assert_eq!(sent[1..], reads);
 }
 
@@ -469,7 +469,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
     assert_eq!(ended(with(&taken, gateway)), not_written);
     let kept_lines = std::fs::read_to_string(&taken).expect("the file that came first");
     assert_eq!(kept_lines.lines().count(), 3, "{kept_lines}");
-    let mut unprinted = task(&kept, &[content(2, 1, None), found(3, &["k"])]);
+    let mut unprinted = task(&kept, &[content(2, 1, None)]);
     let full = std::fs::File::options().write(true).open("/dev/full");
     unprinted.stdout(full.expect("the full device"));
     assert_eq!(ended(unprinted), failed(&["the result was not written"]));
@@ -490,7 +490,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (vec![changed(2, "other", 2), outdated(3, 2), found(4, &["l"]), content(5, 1, None)], "changed", "l", 1, &[CHANGED, OUTDATED_AGAIN]),
         (vec![read(2, "missing"), found(3, &["l"]).replace("\"complete\"", "\"partial\",\"gap\":\"deadline\""), content(4, 1, None)], "missing", "l", 1, &[FINDING_AGAIN]),
         (vec![changed(2, "other", 2), changed(3, "k", 3), changed(4, "other", 4), content(5, 4, None)], "changed", "other", 4, &[CHANGED, CHANGED, CHANGED]),
-        (vec![content(2, 1, Some("disputed")), found(3, &["marked k", "marked l"])], "content", "k", 1, &[]),
+        (vec![content(2, 1, Some("disputed"))], "content", "k", 1, &[]),
     ];
     for (answers, told, key, revision, phrases) in used {
         let mut used = json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text()});
@@ -549,13 +549,7 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     };
     let rebind = "the Bind found no daemon ready; sending it again";
     let absent = |id| refused(id, "daemon_unreachable");
-    let late = [
-        absent(1),
-        absent(2),
-        bound_at(3),
-        content(4, 1, None),
-        found(5, &["k"]),
-    ];
+    let late = [absent(1), absent(2), bound_at(3), content(4, 1, None)];
     let [kept, again] =
         [("content", "k"), ("missing", "l")].map(|(told, key)| [used(told, key, 1)]);
     let served = (0, kept.to_vec(), said(&[rebind; 2]));
@@ -577,11 +571,7 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
             let next = ahead.len() + 1 + times;
             let mut answers = ahead.to_vec();
             answers.extend((next - times..next).map(unready));
-            answers.push(ready(next));
-            // The record's Read, where the request is not that one, and the Find behind it.
-            let is_read = kind == r#"{"read""#;
-            answers.extend((!is_read).then(|| content(next + 1, 1, None)));
-            answers.push(found(next + 2 - usize::from(is_read), &["k"]));
+            answers.extend([ready(next), content(next + 1, 1, None)]);
             let began = Instant::now();
             let (ended, sent) = run(PLAIN, task, &answers);
             let waited = began.elapsed();
@@ -607,72 +597,11 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     }
 }
 
-/// Behind a `content` the task sends one Find of the query that it saved and prints each other result with no label beside
-/// the record, with the times that the Find tells, the earlier and the later alike, and names the one that the user said
-/// last where that is later than the record. The record stays the one that it used
-/// and is told `content`, and the task says that nothing settles the two. Rejects today's task, which prints the record
-/// alone, one that takes the statement with the greater time in its place and one that leaves out a result that is earlier
-/// or has no time. Where that Find is not served the record is printed all the same, and the task says what it does not know.
-#[test]
-fn a_task_prints_what_stands_beside_an_unchanged_record_and_settles_nothing() {
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let task = (&*example("resumed_task"), &*scratch.path().join("state"));
-    let alice = (Some("alice"), PROJECT, None);
-    assert_eq!(run(alice, task, &first_half()).0.0, 0);
-    let result = |key: &str, said_at_ms: Option<u64>| {
-        let mut result = json!({"source": "memory", "key": key, "revision": 1});
-        if let Some(at_ms) = said_at_ms {
-            result["said_at_ms"] = at_ms.into();
-        }
-        result
-    };
-    let (later, earlier, untimed) = (
-        result("l", Some(9)),
-        result("m", Some(3)),
-        result("n", None),
-    );
-    let mut marked = result("o", Some(8));
-    marked["label"] = "inferred".into();
-    let results = json!([later, marked, result("k", Some(5)), earlier, untimed]);
-    let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-    let found = answer(3, json!({"results": results, "sources": [report]}));
-    let bound = bound("a").replace("\"version\":1", "\"version\":3");
-    let (end, sent) = run(alice, task, &[bound.clone(), content(2, 1, None), found]);
-    let mut expected = used("content", "k", 1);
-    expected["said_at_ms"] = 5.into();
-    expected["beside"] = json!([later, earlier, untimed]);
-    expected["said_later"] = "l".into();
-    let line = "other records with no label answer the saved query, one of them said later by the clock of the machine where it was typed; nothing says which holds";
-    assert_eq!(end, (0, vec![expected], said(&[line])));
-    let find: Value = serde_json::from_str(&sent[2]).expect("a request line is JSON");
-    assert_eq!((&find["find"]["query"], sent.len()), (&json!(QUERY), 3));
-
-    // A time alone, on either side, says nothing of an order.
-    for (own, other) in [(Some(5), None), (None, Some(9)), (Some(5), Some(5))] {
-        let results = json!([result("l", other), result("k", own)]);
-        let found = answer(3, json!({"results": results, "sources": [report]}));
-        let (end, _) = run(alice, task, &[bound.clone(), content(2, 1, None), found]);
-        let mut expected = used("content", "k", 1);
-        if let Some(at_ms) = own {
-            expected["said_at_ms"] = at_ms.into();
-        }
-        expected["beside"] = json!([result("l", other)]);
-        let line = "other records with no label answer the saved query; nothing says which holds";
-        assert_eq!(end, (0, vec![expected], said(&[line])), "{own:?} {other:?}");
-    }
-
-    let unserved = answer(3, json!({"refusal": "malformed_request"}));
-    let (end, _) = run(alice, task, &[bound, content(2, 1, None), unserved]);
-    let line = "the Find was not served; see the gateway's log; what stands beside the record is not known";
-    assert_eq!(end, (0, vec![used("content", "k", 1)], said(&[line])));
-}
-
 /// A second start under another directory or another data root than the first start's names what differs and ends with 1,
 /// and its gateway is never started. Behind a `missing` and an outdated record, a start of a task that was begun under a
 /// name ends so under another name and under none, and one that adds a name to a task that was begun under none, and sends
 /// no Find. A task that finds again there prints a record. Every other start goes on: one under the first start's name,
-/// another name whose Read answers `changed` or `content`, behind which it sends no Find either, and another spelling of
-/// one path or of the default data root.
+/// another name whose Read answers `changed`, and another spelling of one path or of the default data root.
 #[test]
 fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -692,7 +621,7 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     });
     type End<'a> = (Option<Value>, &'a [&'a str]);
     #[rustfmt::skip]
-    let rows: [(Start, Start, Vec<String>, End, usize); 15] = [
+    let rows: [(Start, Start, Vec<String>, End, usize); 14] = [
         (PLAIN, folder, gone(), (None, &[directory]), 0),
         (PLAIN, root, gone(), (None, &[data_root]), 0),
         (under("HOME", "/dev"), under("HOME", "/"), gone(), (None, &[data_root]), 0),
@@ -701,7 +630,6 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
         (alice, PLAIN, gone(), (None, &[&name]), 2),
         (alice, bob, vec![changed(2, "other", 2), missing(3)], (None, &[CHANGED, &name]), 3),
         (alice, bob, vec![changed(2, "other", 2), content(3, 2, None)], (Some(used("changed", "other", 2)), &[CHANGED]), 3),
-        (alice, bob, vec![content(2, 1, None), found(3, &["l"])], (Some(used("content", "k", 1)), &[]), 2),
         (alice, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (PLAIN, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (alice, alice, gone(), again(), 4),
@@ -749,8 +677,7 @@ fn a_state_too_long_with_what_the_start_named_is_saved_without_that() {
         assert_eq!(saved.contains("first"), is_whole, "{length}");
         let nothing = said(&["the state holds no first start; nothing is compared"]);
         let nothing = nothing[usize::from(is_whole)..].to_vec();
-        let unchanged = [bound("a"), content(2, 1, None), found(3, &["k"])];
-        let (end, _) = run(long, task, &unchanged);
+        let (end, _) = run(long, task, &[bound("a"), content(2, 1, None)]);
         let record = vec![used("content", "k", 1)];
         assert_eq!(end, (0, record, nothing.clone()), "{length}");
         let chain = [bound("a"), changed(2, "l", 2), content(3, 2, None)];

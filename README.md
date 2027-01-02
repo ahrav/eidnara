@@ -1403,12 +1403,7 @@ Where your user configuration turns memory off, by the member `enabled` of its o
 `{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
 the client says `reference_client: the Find named no result` and exits 1. The reference client binds a workspace of its
 own and maps no project, so it finds nothing that Pi or OpenCode keep. The example `resumed_task` takes a directory and
-reaches it. Where the record that it saved stands unchanged, it also names the other records that its query finds, and
-with `--principal` when the user said each, where that is known: a correction that memory stored as a rule of its own
-changes nothing in the record. Which of two holds no answer says, so a host shows both. A host that saved a record's
-key goes on by that record until the rule is replaced, marked stale or rejected. So where your memory list shows a new
-rule of yours beside the old one, mark the old one stale: that brings such a task to the new one.
-The example `live_question` asks one question over the memory and over the records that a service of the
+reaches it. The example `live_question` asks one question over the memory and over the records that a service of the
 host's own gives for one person, and reads each result again before it prints it. A result can still be gone by the
 time the line is printed, and the line says `complete` also where a result was left out as gone, so a host reads each
 key again right ahead of its use. Where a record is gone from a full list of 32, another match can have lost its place

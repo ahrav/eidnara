@@ -1539,8 +1539,6 @@ A client keeps these rules whatever the provider does:
   label on the content it receives. A Read that answers `content` confirms the saved pair alone: it says nothing of a
   separate record that was stored or corrected since. A Find of the saved query can name such a record only where it
   matches a term of the query, makes the cut at the limit and is reached ahead of the scan bound and of any other gap.
-  A host that wants to know sends that Find once behind the `content` and shows its model or a person the other results
-  beside the record, under version 3 each with its `said_at_ms`. It calls neither settled: no answer says which holds.
 
 ## Evolution
 

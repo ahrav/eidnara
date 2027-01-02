@@ -990,7 +990,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::StoresTheParts(1, 0), "capture-by-user", 5),
         (Fault::StoresNoQuotation, "capture-by-user", 5),
         (Fault::NamesNoSpeaker, "capture-by-user", 5),
-        (Fault::StoresTheWordsOfAnother, "capture-by-user", 6),
+        (Fault::StoresTheWordsOfAnother, "capture-by-user", 5),
         (Fault::StandsInForNoModel, "capture-by-user", 4),
         (Fault::WritesALongOutput, "capture-by-user", 4),
         (Fault::TrustsTheModel, "capture-by-tool-and-assistant", 5),

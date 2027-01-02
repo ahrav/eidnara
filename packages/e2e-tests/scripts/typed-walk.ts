@@ -91,11 +91,8 @@ type Place = keyof typeof PLACES;
  * left. Two that stand whole are named in the order in which the reader shows them.
  */
 type Shown = string;
-/**
- * What the host's task printed once it was started again, what the gateway told it of the record that it had used, and how
- * many other records it named beside that one, where it named any.
- */
-type Used = readonly [printed: Shown, told: string, beside?: number];
+/** What the host's task printed once it was started again, and what the gateway told it of the record that it had used. */
+type Used = readonly [printed: Shown, told: string];
 /**
  * The block of the second harness's first request, that of the first harness behind the correction, the Read, and the
  * host's task, which runs in a cell whose row states what it reads.
@@ -142,7 +139,7 @@ export const CELLS: readonly Cell[] = [
             "the decision",
             "the decision and the correction",
             "the correction and the decision",
-            ["the decision", "content", 1],
+            ["the decision", "content"],
         ],
     }),
 ];
@@ -166,15 +163,8 @@ export interface Memory {
 export interface HostTask {
     /** Starts the task, reads what it says up to its half-way line, and stops it there. */
     begin(): Promise<void>;
-    /**
-     * Starts it again and returns what it was told of the record that it had used, the memory that it printed, and the
-     * others that it named beside it.
-     */
-    resume(): Promise<{
-        readonly told: string;
-        readonly content: Memory;
-        readonly beside?: readonly unknown[];
-    }>;
+    /** Starts it again and returns what it was told of the record that it had used, and the memory that it printed. */
+    resume(): Promise<{ readonly told: string; readonly content: Memory }>;
 }
 
 /** A data root with its daemon, a place, and the two harnesses that a cell opens there, one at a time. */
@@ -297,17 +287,15 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     const read = shownIn(await world.read(SEARCH));
     await world.end();
     if (!runsTask) return [before, after, read];
-    const { told, content, beside } = await world.task.resume();
-    return [before, after, read, [shownIn([content]), told, beside?.length]];
+    const { told, content } = await world.task.resume();
+    return [before, after, read, [shownIn([content]), told]];
 }
-
-const toldTo = ([, told, beside]: Used): string =>
-    `told \`${told}\`${beside ? ` with ${beside} beside it` : ""}`;
 
 function spelled([before, after, read, task]: Reading): string {
     const harnesses = `${before}, then ${after}, and ${read} by the tool mode's Read`;
     if (!task) return harnesses;
-    return `${harnesses}, and ${task[0]} by the host's task, ${toldTo(task)}`;
+    const [printed, told] = task;
+    return `${harnesses}, and ${printed} by the host's task, told \`${told}\``;
 }
 
 /**
@@ -350,7 +338,7 @@ export async function runCells(
         expected += 1;
         if (limit) limits += 1;
         const known = `known limit${limit?.ticket ? `, ticket #${limit.ticket}` : ""}`;
-        const used = task ? `, and used by the host's task, resumed and ${toldTo(task)}` : "";
+        const used = task ? `, and used by the host's task, resumed and told \`${task[1]}\`` : "";
         const passed = limit ? `${known}: ${limit.clause}` : `retrieved, retrieved${used}`;
         print(`${nameOf(cell)}: ${passed}`);
     }

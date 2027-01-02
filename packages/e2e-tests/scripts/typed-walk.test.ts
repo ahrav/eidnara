@@ -55,7 +55,7 @@ interface Fault {
     /** What the tool mode reads, in place of what is stored. */
     tools?: (stored: Memory[]) => Memory[];
     /** What the host's task prints once it goes on, in place of what is stored. */
-    task?: { told?: string; content?: Memory; beside?: readonly unknown[] };
+    task?: { told?: string; content?: Memory };
     /** The script of the first start of the host's task, in place of one that waits at the half-way line. */
     taskBegins?: string;
     /** The request's body, in place of the usual one. */
@@ -221,10 +221,7 @@ function scripted(cell: Cell, fault: Fault, closed: Left[]): World {
                 acts.push(`the task goes on, on daemon ${daemon}`);
                 const [summary = ""] = lists.checkout;
                 const told = summary === used ? "content" : "changed";
-                const others = told === "content" ? lists.checkout.slice(1) : [];
-                const beside = others.length > 0 ? { beside: others } : {};
-                const content = { summary, rationale: "" };
-                const printed = { told, content, ...beside, ...fault.task };
+                const printed = { told, content: { summary, rationale: "" }, ...fault.task };
                 return shell('printf "%s\\n" "$0"', JSON.stringify(printed)).resume();
             },
         },
@@ -274,7 +271,7 @@ describe("the typed walk", () => {
         const { status, lines, closed } = await run(CELLS);
         const late =
             "known limit: the tool mode's Read finds a statement read late beside the correction";
-        const beside = PASSED.replace("`changed`", "`content` with 1 beside it");
+        const beside = PASSED.replace("changed", "content");
         expect(lines).toEqual([
             `Pi first, at a checkout's root: ${PASSED}`,
             `OpenCode first, at a checkout's root: ${PASSED}`,
@@ -316,15 +313,6 @@ describe("the typed walk", () => {
         expect(expected).toContain("then the decision and the correction, and");
         expect(read).toContain("then the correction and the decision, and");
         expect(lines.at(-1)).toBe("1 cells as expected, 0 of them known limits");
-        expect(status).toBe(1);
-    });
-
-    it("fails a cell whose task prints the earlier rule and names no other beside it", async () => {
-        const beside = CELLS.filter(({ namesNone }) => namesNone);
-        const { status, lines } = await run(beside, { task: { beside: [] } });
-        const [expected, read] = (lines[0] ?? "").split("; read ");
-        expect(expected).toContain("told `content` with 1 beside it");
-        expect(read).toMatch(/told `content`$/);
         expect(status).toBe(1);
     });
 
