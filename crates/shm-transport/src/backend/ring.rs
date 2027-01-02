@@ -113,6 +113,11 @@ pub const HOST_TO_PEER_LANE: u32 = 0;
 /// The grant stores 1 for the peer-produced direction at wire offset 16.
 pub const PEER_TO_HOST_LANE: u32 = 1;
 
+/// Rounds an arm takes before it calls the ring's state impossible. Each round uses up one signal
+/// of the peer that stands between its bump and its look at the marker, so a peer needs that
+/// many paused threads to cause them. Under Miri the limit is low, so its witness stays fast.
+const REARM_LIMIT: usize = if cfg!(miri) { 64 } else { 65_536 };
+
 /// Marks a wake epoch parked for one generation and clears the marker on drop, so every exit
 /// from a park loop, including `?` and `continue`, unparks.
 ///
@@ -905,19 +910,15 @@ impl Ring {
     /// handle it sees parked, so a quarantine that lands between the caller's check and the
     /// `parked` store sends no token.
     ///
-    /// Where a signal from before the arm cleared the marker, the arm goes round again. Each
-    /// round uses up one such signal, and each signal belongs to a descriptor that was filled or
-    /// consumed, or to a block that was returned. So a peer has no more of them under way than
-    /// the pool has descriptors and blocks, and a ring that takes more rounds holds state that
-    /// no peer of the protocol can make.
+    /// Where a signal from before the arm cleared the marker, the arm goes round again. A ring
+    /// that takes `REARM_LIMIT` rounds holds state that no peer of the protocol makes.
     fn arm_until<'a>(
         &self,
         wake: &'a WakeEpoch,
         doorbell: &Doorbell,
         happened: impl Fn() -> Result<bool, RingError>,
     ) -> Result<Option<ParkGuard<'a>>, RingError> {
-        let under_way = self.geometry().descriptor_depth() + self.geometry().block_count();
-        'arm: for _ in 0..=under_way {
+        'arm: for _ in 0..REARM_LIMIT {
             let guard = ParkGuard::arm(wake);
             for drained in [false, true] {
                 if self.is_quarantined() {
@@ -2165,8 +2166,8 @@ mod miri {
 
     use super::tests::publish;
     use super::{
-        Doorbell, PoolGrant, ProducerError, ProducerLedger, Ring, RingError, Wake, body_header,
-        steps, sys,
+        Doorbell, PoolGrant, ProducerError, ProducerLedger, REARM_LIMIT, Ring, RingError, Wake,
+        body_header, steps, sys,
     };
     use crate::backend::retained::{Retained, validate_lifecycle};
     use crate::descriptor::{DescriptorError, Incarnation, PoolDescriptor};
@@ -2221,27 +2222,18 @@ mod miri {
         })));
     }
 
-    /// One for each descriptor and each block of the fixture: 3 and 8.
-    fn most_signals_under_way(ring: &Ring) -> usize {
-        let geometry = ring.geometry();
-        assert_eq!(
-            (geometry.descriptor_depth(), geometry.block_count()),
-            (3, 8)
-        );
-        11
-    }
-
     fn rings(doorbell: &Doorbell) -> bool {
         sys::poll_readable(doorbell.local().as_fd(), 0).unwrap()
     }
 
     /// Signals that the waiter has no use for, all stopped after their bump, go on under its
     /// drains. An arm that says the waiter may sleep leaves a marker all the same, so the next
-    /// event rings. The count is the most that a peer can have under way.
+    /// event rings. There can be more of them than the pool has blocks and descriptors: a block
+    /// is used again while the thread that returned it has yet to finish its signal.
     #[test]
     fn an_armed_wait_is_rung_after_stopped_signals_ran_on_under_its_drains() {
         let [producer, consumer] = retained_pair().map(ring_over);
-        for times in [1, most_signals_under_way(&producer)] {
+        for times in [1, 40] {
             let wake = producer.retained.data_wake().unwrap();
             wake.generation.fetch_add(times as u64, Ordering::SeqCst);
             finish_signals_under_drains(Arc::clone(&producer.retained), Wake::Data, times);
@@ -2256,8 +2248,9 @@ mod miri {
             wake.generation.fetch_add(times as u64, Ordering::SeqCst);
             finish_signals_under_drains(Arc::clone(&consumer.retained), Wake::Capacity, times);
             assert_eq!(producer.arm_capacity_wait(Inventory::Ordinary, 4), Ok(true));
-            drop(consumer.try_receive().unwrap().unwrap());
+            let lease = consumer.try_receive().unwrap().unwrap();
             assert!(rings(&producer.capacity_ready), "{times} signals, capacity");
+            drop(lease);
             producer.complete_capacity_wait().unwrap();
             drop(consumer.try_receive().unwrap().unwrap());
         }
@@ -2274,10 +2267,10 @@ mod miri {
         assert!(rings(&consumer.data_ready));
     }
 
-    /// A peer that clears more markers than it can have signals breaks the protocol. It gets the quarantine
-    /// of impossible state, and does not hold the arming thread.
+    /// A peer that clears markers without end breaks the protocol. It gets the quarantine of
+    /// impossible state, and does not hold the arming thread.
     #[test]
-    fn a_peer_that_clears_more_markers_than_it_has_signals_is_quarantined() {
+    fn a_peer_that_clears_markers_without_end_is_quarantined() {
         for wake in [Wake::Data, Wake::Capacity] {
             let [producer, consumer] = retained_pair().map(ring_over);
             let (waiter, signaler) = match wake {
@@ -2288,8 +2281,7 @@ mod miri {
                     (&producer, &consumer)
                 }
             };
-            let more = most_signals_under_way(waiter) + 1;
-            finish_signals_under_drains(Arc::clone(&signaler.retained), wake, more);
+            finish_signals_under_drains(Arc::clone(&signaler.retained), wake, REARM_LIMIT + 1);
             let armed = match wake {
                 Wake::Data => waiter.arm_data_wait(),
                 Wake::Capacity => waiter.arm_capacity_wait(Inventory::Ordinary, 4),
@@ -2336,11 +2328,11 @@ mod miri {
     /// nothing says so.
     #[test]
     fn an_expired_wait_finds_the_event_that_no_token_announced() {
-        let soon = || Instant::now() + Duration::from_millis(20);
+        let after = |millis| Instant::now() + Duration::from_millis(millis);
 
         let (producer, consumer, lease) = exhausted_class();
         let header = body_header(ONE_BLOCK_BODY).unwrap();
-        let refused = producer.reserve_until(ONE_BLOCK_BODY, header, soon());
+        let refused = producer.reserve_until(ONE_BLOCK_BODY, header, after(20));
         assert!(matches!(refused, Err(ProducerError::Deadline)));
         let signaler = Arc::clone(&consumer);
         steps::BEFORE_SLEEP.set(Some(Box::new(move || {
@@ -2349,19 +2341,19 @@ mod miri {
             drop(lease);
         })));
         producer
-            .reserve_until(ONE_BLOCK_BODY, header, soon())
+            .reserve_until(ONE_BLOCK_BODY, header, after(1_000))
             .expect("the block is back")
             .abort();
 
         let [producer, consumer] = retained_pair().map(|end| Rc::new(ring_over(end)));
-        assert_eq!(consumer.wait_for_data(soon()), Ok(false));
+        assert_eq!(consumer.wait_for_data(after(20)), Ok(false));
         let signaler = Rc::clone(&producer);
         steps::BEFORE_SLEEP.set(Some(Box::new(move || {
             let wake = signaler.retained.data_wake().unwrap();
             assert_ne!(wake.parked.swap(0, Ordering::SeqCst), 0);
             publish(&signaler, b"late");
         })));
-        assert_eq!(consumer.wait_for_data(soon()), Ok(true));
+        assert_eq!(consumer.wait_for_data(after(1_000)), Ok(true));
     }
 
     /// Both ends park on their doorbells and the payload returns from a third thread. Each
