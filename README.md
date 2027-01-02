@@ -886,6 +886,8 @@ isolation requires, less those that the run's tables mark `ruled`: a sentence of
 each, in that it leaves the matter to the host or to the deployment, says what every build answers, or says where a
 text stays; the run names those in which a party outside the case is served or told, or a text stays. Run it with:
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
+It needs [`cargo-nextest`](https://nexte.st) in the version that `.config/nextest.toml` names as `required` or a
+newer one. This target takes no host of yours; run the case files of the conformance suite through your client instead.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
 refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
@@ -904,7 +906,8 @@ gets the answer that isolation requires or that a sentence of the contract settl
 then two memories, one under each root. Within one data root the contract knows no organization: two hosts that bind
 one workspace id and map no project, or that map one project, which is the path of its root, reach one memory, and a
 harness's session id and an object id are names of the whole store. So the names that two organizations choose must
-differ there.
+differ there. So must a `principal`: a note kept for one is served to each session and each version 2 binding that
+reaches the same memory under the same name, whichever organization it acts for.
 
 A project that both map has one `.eidnara/eidnara.jsonc`, and what it turns off is off for both, for each gateway bound
 and each session started from then on. Every user of the machine can read a launch line of the tool mode, with its
@@ -1382,7 +1385,11 @@ to it: the example sends the Find again without it, at most twice, and says `par
 from the last Find's full list. The example needs a gateway that takes a host's records: the one in the package of
 the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
-checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where a unit file or a
+crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
+`eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's data root: `XDG_DATA_HOME`
+where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
+up to eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
