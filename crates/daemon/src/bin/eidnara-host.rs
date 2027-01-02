@@ -583,7 +583,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors] [--beside]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -703,16 +703,17 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
 
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
 /// person's name where the file was written, up to its first `=`, and the name that the person has here, and
-/// `--drop-unnamed-authors`, which takes no value and stands where a name can. Behind a name it is that name's value left
-/// out, as each name is. The operator is asked for as by [`parse_export`], and is sent nowhere.
+/// `--drop-unnamed-authors` and `--beside`, which take no value and stand where a name can. Behind a name each is that
+/// name's value left out, as each name is. The operator is asked for as by [`parse_export`], and is sent nowhere.
 fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
     let names = ["--workspace", "--directory", "--operator", "--from"];
-    let drop = "--drop-unnamed-authors";
+    let flags = ["--drop-unnamed-authors", "--beside"];
     let is_name = |name: &&str| names.contains(name) || *name == "--principal";
-    if let Some(pair) = (args.windows(2)).find(|pair| is_name(&pair[0]) && pair[1] == drop) {
+    let is_flag = |arg: &&str| flags.contains(arg);
+    if let Some(pair) = (args.windows(2)).find(|pair| is_name(&pair[0]) && is_flag(&pair[1])) {
         return Err(format!("{} requires a value", pair[0]));
     }
-    let (drops, args): (Vec<&str>, Vec<&str>) = args.iter().partition(|arg| **arg == drop);
+    let (given, args): (Vec<&str>, Vec<&str>) = args.iter().partition(|arg| is_flag(arg));
     let (persons, rest): (Vec<&[&str]>, Vec<_>) =
         args.chunks(2).partition(|pair| pair[0] == "--principal");
     let mut principals: Vec<(String, String)> = Vec::new();
@@ -740,7 +741,8 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
         directory,
         from: PathBuf::from(required(from, "--from")?),
         principals,
-        drops_unnamed_authors: !drops.is_empty(),
+        drops_unnamed_authors: given.contains(&flags[0]),
+        beside: given.contains(&flags[1]),
     })
 }
 
@@ -1453,10 +1455,12 @@ usage: eidnara-host <command>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
-      [--principal <old>=<new>]... [--drop-unnamed-authors]
+      [--principal <old>=<new>]... [--drop-unnamed-authors] [--beside]
       (stores the memories of an exported file with their revisions, under their keys where the workspace is
        the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
+      (is refused where the workspace shows records and none of the file's, as another workspace's memory
+       does; --beside stores the file's memories beside them)
       (is refused where a line of a memory of the workspace that the workspace does not show has an author
        whom no --principal names; --drop-unnamed-authors stores such a line with no author, and stops at one
        that an earlier import stored under a name; a correction of such a memory whose lineage is not
@@ -1471,7 +1475,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 19] = [
+const OPTIONS: [&str; 20] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1486,6 +1490,7 @@ const OPTIONS: [&str; 19] = [
     "--key",
     "--principal",
     "--drop-unnamed-authors",
+    "--beside",
     "--to",
     "--from",
     "--version",

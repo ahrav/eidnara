@@ -30,6 +30,9 @@ const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 /// The word that lets a line go in with no author where no `--principal` names the author: among the persons of
 /// [`import_of`] it stands alone, behind the file, where the usage has it.
 const DROP: &str = "--drop-unnamed-authors";
+/// The word that stores a file's memories in a workspace that shows records and none of the file's; among the persons of
+/// [`import_of`] it stands as [`DROP`] does.
+const BESIDE: &str = "--beside";
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
 const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
@@ -80,6 +83,7 @@ pub fn import_of(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> 
     let mut args = [named, &["--operator", OPERATOR, "--from", from]].concat();
     args.extend(persons.iter().flat_map(|names| match *names {
         DROP => vec![DROP],
+        BESIDE => vec![BESIDE],
         names => vec!["--principal", names],
     }));
     let (status, stdout, stderr) = ended(workspace_command(root, "import", &args));
@@ -110,6 +114,13 @@ fn done_less([records, revisions, kept]: [usize; 3], left_behind: usize, dropped
 
 pub fn because(reason: &str) -> Ended {
     refused(&format!("import refused: {reason}"))
+}
+
+/// The end of an import with no `--beside` into a workspace that shows `records` records and none of the file's.
+fn mixed(records: usize) -> Ended {
+    because(&format!(
+        "the workspace holds {records} records and none of the file's; --beside stores the file's memories beside them"
+    ))
 }
 
 /// The end of an import of a file that gives `lines` lines of the workspace's memories an author, `persons` of them in
@@ -289,7 +300,13 @@ async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
     );
     let two = [("hers9", ALICE), ("his9", BOB)].map(|(id, person)| line(id, 1, "", "live", person));
     std::fs::write(&roots.file, whole(&two)).unwrap();
-    let merged = || import_in(&roots.to, &roots.file, &["alice=carol", "bob=carol"]);
+    let merged = || {
+        import_in(
+            &roots.to,
+            &roots.file,
+            &["alice=carol", "bob=carol", BESIDE],
+        )
+    };
     assert_eq!(merged(), done([2, 2, 2], 0));
     let own = ["hers9", "his9"].map(|id| (id.to_owned(), 1));
     let read = |person| served(&read_as(&roots.to, &json!({}), person, &own));
@@ -760,6 +777,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             from: from.clone(),
             principals: named.collect(),
             drops_unnamed_authors: false,
+            beside: false,
         };
         let malformed = import.send(&config).await.err();
         let said = "import refused with malformed_request; nothing was written";
@@ -863,7 +881,7 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
         line("five", 1, "", "live", ""),
     ];
     std::fs::write(&roots.file, whole_of(third[1], &kept)).unwrap();
-    let ended = import_of(&roots.to, &third, &roots.file, &[]);
+    let ended = import_of(&roots.to, &third, &roots.file, &[BESIDE]);
     let line = "eidnara-host workspace: import stopped at line 4: the daemon refused it (invalid: invalid_input); 1 lines are known to be stored\n";
     assert_eq!(ended, (1, String::new(), line.to_owned()));
     let decisions = |id: &str| {
@@ -1443,7 +1461,7 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
         let row = line("n", 1, "", "live", "").replace("eidnara_memory", "memory_capture");
         let row = row.replace(&json!(prose("nwhy", 12)).to_string(), &record.to_string());
         std::fs::write(&roots.file, whole(&[line("fits", 1, "", "live", ""), row])).unwrap();
-        import_of(&roots.to, &INTO, &roots.file, &[])
+        import_of(&roots.to, &INTO, &roots.file, &[BESIDE])
     };
     let before = stored(&roots.to);
     assert_eq!(grown((512 << 10) + 1), longer);
@@ -1830,6 +1848,39 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
 const RECEIVER: &str = "workspace-in";
 const INTO: [&str; 2] = ["--workspace", RECEIVER];
 
+/// A file of two memories is read in under a data root whose workspace of the same id holds two memories of its own, under
+/// other names, as under a mistyped id: the import is refused with the count of the records that stand there, and no row
+/// of the store changes. With `--beside` the same command stores the file's two, and sent again with no word it is
+/// answered as the first, since the workspace then shows records of the file. A workspace that holds nothing takes the
+/// file with no word.
+///
+/// Rejects an import that mixes a file into another memory with no word of the operator's, and one that asks for the word
+/// again where records of the file stand, as behind an import that was cut short.
+#[tokio::test]
+async fn an_import_is_refused_where_the_workspace_shows_records_and_none_of_the_files() {
+    let (roots, daemons) = seeding_roots().await;
+    for (root, names) in [
+        (&roots.from, ["lamp", "rope"]),
+        (&roots.to, ["sail", "tide"]),
+    ] {
+        for name in names {
+            assert_eq!(seeded(root, name, &format!("seeded {name}")).0, 0);
+        }
+    }
+    exported(&roots.from, &NAMED, &roots.file);
+    let before = stored(&roots.to);
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), mixed(2));
+    assert_eq!(stored(&roots.to), before);
+    assert_eq!(live(&roots.to, &NAMED), 2);
+    let whole = done([2, 2, 0], 0);
+    assert_eq!(import_in(&roots.to, &roots.file, &[BESIDE]), whole);
+    assert_eq!(live(&roots.to, &NAMED), 4);
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), whole);
+    assert_eq!(import_of(&roots.to, &INTO, &roots.file, &[]), whole);
+    assert_eq!([NAMED, INTO].map(|named| live(&roots.to, &named)), [4, 2]);
+    drop(daemons.map(FixtureProcess::shutdown));
+}
+
 /// What the seeding mode says to a statement with no author, which puts a memory of `words` under `name` in the subject.
 fn seeded(root: &Path, name: &str, words: &str) -> Ended {
     let statement = statement_of(SUBJECT, name, words);
@@ -2002,7 +2053,9 @@ async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_rec
     assert_eq!(returned, anew(once, &unmapped_root(SUBJECT)));
 
     assert_eq!(live(&roots.to, &INTO), 14);
-    assert_eq!(there(&again), whole);
+    assert_eq!(there(&again), mixed(15));
+    let told = [BOTH[0], BOTH[1], BESIDE];
+    assert_eq!(import_of(&roots.to, &INTO, &again, &told), whole);
     assert_eq!(live(&roots.to, &INTO), 28);
 
     let third = ["--workspace", "workspace-c"];
@@ -2046,7 +2099,7 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
         assert_eq!(revisions(&moved), expected);
     }
     std::fs::write(&roots.file, whole_of(RECEIVER, &first[1..2])).unwrap();
-    let own = import_of(&roots.to, &INTO, &roots.file, &[]);
+    let own = import_of(&roots.to, &INTO, &roots.file, &[BESIDE]);
     assert_eq!(own, done([1, 1, 0], 0));
     let key = new_id("mem", &term_of(&unmapped_root(RECEIVER)), "first");
     let read = read_as(

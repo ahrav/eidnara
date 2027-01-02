@@ -3,7 +3,7 @@
 //! of a Bind does not show yet is sent there as one `kernel.commit`, as a seeded statement is. It is no operation of the
 //! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.23.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -66,6 +66,9 @@ pub struct WorkspaceImport {
     /// Whether a line of the workspace's memories that the workspace does not show, and whose author the daemon would
     /// store for a named person, is stored with no author where no pair of `principals` names that person, or refused.
     pub drops_unnamed_authors: bool,
+    /// Whether the file's memories are stored in a workspace that shows records and none of the file's. Without it such a
+    /// workspace is refused ahead of the first write, as an export refuses a file that stands.
+    pub beside: bool,
 }
 
 /// What stands in the workspace behind an import and what the import left in the file, with the members of the operator's
@@ -143,7 +146,9 @@ impl WorkspaceImport {
             .zip(&rows)
             .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
             .collect();
-        let sent = self.send_on(config, &route, &carried, &people).await;
+        // Every id of the file, also of a line that is left behind: an earlier import can have stored it.
+        let ids: HashSet<&str> = rows.iter().map(|row| row.object_id.as_str()).collect();
+        let sent = self.send_on(config, &route, &carried, &people, &ids).await;
         route.close().await;
         let authors_dropped = sent?;
         let firsts = carried.iter().filter(|(_, row)| row.replaces.is_none());
@@ -165,6 +170,7 @@ impl WorkspaceImport {
         route: &Route,
         carried: &[(usize, &Revision)],
         people: &People<'_>,
+        ids: &HashSet<&str>,
     ) -> Result<usize, String> {
         let refused = |word: &str| refused_with(ACT, word);
         let page = page_of(route).await.map_err(|word| refused(&word))?;
@@ -209,6 +215,19 @@ impl WorkspaceImport {
         });
         let entries: Option<Vec<_>> = entries.collect();
         let entries = entries.ok_or_else(|| refused(&word(&Refusal::MalformedRequest)))?;
+        // A workspace that shows records and none of the file's is another workspace's memory, or the file come back under
+        // an old id: an import that has begun here, or an earlier file of the same workspace, left one of the file's. It is
+        // the last refusal ahead of the first write, so what the file or the names lack is told first, and an import that
+        // has nothing to write is not refused.
+        let firsts = held.iter().filter(|row| row.replaces.is_none());
+        let (own, others): (Vec<_>, Vec<_>) = firsts.partition(|row| ids.contains(&*row.object_id));
+        let mixes = !missing.is_empty() && own.is_empty() && !others.is_empty();
+        if mixes && !self.beside {
+            let others = others.len();
+            return Err(because(&format!(
+                "the workspace holds {others} records and none of the file's; --beside stores the file's memories beside them"
+            )));
+        }
         let (daemon, met) = (Wire::new(config.connection_file()), Met::default());
         let mut routes = Vec::new();
         open_all_beside(&daemon, config, &met, route, &entries, &mut routes)

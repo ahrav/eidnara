@@ -2359,16 +2359,21 @@ version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
 
-Under the other data root, read the id first with `eidnara-host workspace show`: an id that holds memory takes the
-file's memories beside its own, and the import does not say so. Then store the file: `eidnara-host workspace import
---workspace <id> --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]`. For a project that a
+Under the other data root, read the id first with `eidnara-host workspace show`. An id that shows memories and none
+of the file's is refused with nothing written, and the line counts the records that stand there: it is another
+workspace's memory, as under a mistyped id or a namesake of the other data root. With `--beside` it takes the file's
+memories beside its own. An id that shows one memory of the file, as behind an import that was cut short or an
+earlier file of the same workspace, takes the rest with no word, beside whatever else it holds, and the import does
+not say so. Then store the file: `eidnara-host workspace import
+--workspace <id> --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors] [--beside]`. For a project that a
 harness works in, give the import `--directory` with the project's root, which then names
 the project in the id's place. Each memory keeps its revisions. It keeps its key where the file is read in under the
 workspace that it was written from: the same id with no `--directory` on either side, or with `--directory` a project
 whose root has the same real path, whatever id stands beside it. Under any other
 workspace, a clone of the project at another path among them, each memory gets a key of the workspace that receives it,
 the same at every run, and a key that a host saved for it ends there. A file that is written under the new id and read in
-under the old one brings each memory as a new record: a memory that still stands there is then held twice, so read it into
+under the old one is refused where its memories still stand, as a file of another workspace is; with `--beside` it
+brings each memory as a new record, and a memory that still stands there is then held twice, so read it into
 a workspace that holds none of them. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace

@@ -214,7 +214,8 @@ fn export(scene: &Scene, workspace: &str) -> [Value; 2] {
 fn import(scene: &Scene, file: &str) -> (i32, String, String) {
     let root = scene.daemons[RECEIVER.root].root();
     let named = ["--workspace", RECEIVER.workspace];
-    let persons = ["alice=alice", "bob=bob"];
+    // The second file meets the records of the first and none of its own.
+    let persons = ["alice=alice", "bob=bob", "--beside"];
     import_of(root, &named, &scene.project.join(file), &persons)
 }
 
