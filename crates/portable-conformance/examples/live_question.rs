@@ -21,24 +21,24 @@
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
 //! key or revision than the ranking. What is gone is left out, and so is a memory that has expired by then, which a Read
-//! still answers. A list of 32 results, or one beside a `partial` report, can lack a match behind its cut. What is gone
-//! of such a list can have held that match's place, and so can what is `changed`, whose new text the Find did not rank:
-//! the Find is sent again, with the records as the service gives them now, at most twice. Where one is gone or changed
-//! behind the last Find too, each `complete` reads `partial` with the `gap` `second_reading`, which is a word of this
-//! example and no gap of the contract, since the lost place can be a memory's or a record's. Any other list held every
-//! match, so it stays `complete` without what is gone.
+//! still answers. A list of 32 results can lack a match behind its cut, and so can one beside another report than
+//! `complete` for the memory. What is gone of such a list can have held that match's place, and so can what is `changed`,
+//! whose new text the Find did not rank: the example asks for `records` and sends the Find again, at most twice. Where
+//! one is gone or changed behind the last Find too, each `complete` reads `partial` with the `gap` `second_reading`, a
+//! word of this example and no gap of the contract, since the lost place can be a memory's or a record's. Any other list
+//! held every match, so it stays `complete` without what is gone.
 //!
-//! Each other report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of
-//! the candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
+//! Each report is else the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
+//! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
 //! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
 //! key, or whose key, revision or text is out of the contract's bounds, is not sent, and the word is then `partial`
 //! too. Where the service denies her at any request, the host's word is `denied`, and where it gives no usable answer
 //! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
-//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind the
-//! Find, the example sends one Find more, without the records, so that they leave no gap in the list. The line then
-//! holds what that Find gave, which a memory written in between can change.
+//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind a Find,
+//! the next one goes without the records, so that they leave no gap in the list: one of the two above, or one more behind
+//! them. The line holds what the last Find gave, which a memory written in between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
@@ -93,21 +93,15 @@ enum Answer<T> {
 struct Records {
     records: Vec<Record>,
     all: bool,
+    #[serde(skip)]
+    fetched_at_ms: Option<u64>,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Deserialize)]
 struct Record {
     key: String,
     revision: u64,
     text: String,
-}
-
-impl Record {
-    fn is_candidate(&self) -> bool {
-        (KEY_BYTES.0..=KEY_BYTES.1).contains(&self.key.len())
-            && self.revision <= MAX_REVISION
-            && self.text.len() <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
-    }
 }
 
 fn main() -> ExitCode {
@@ -157,24 +151,34 @@ impl<'a> Question<'a> {
 
     fn run(&self) -> Result<(), Fault> {
         let access = self.ask::<()>("access", None);
-        let fetched_at_ms = now_ms();
-        let mut given = access.and_then(|()| self.ask::<Records>("records", None));
-        if matches!(&given, Ok(given) if given.records.len() > MAX_CANDIDATES) {
-            say(OVER_BOUND);
-            given = Err(Coverage::Unavailable);
-        }
-        if let Ok(Records { records, all }) = &mut given {
-            let count = records.len();
-            let mut keys = HashSet::new();
-            records.retain(|record| record.is_candidate() && keys.insert(record.key.clone()));
-            *all &= records.len() == count;
-        }
+        let given = access.and_then(|()| self.records());
         let (mut client, handle) = self.bound(given.is_ok())?;
-        let line = self.answered(&mut client, &handle, given, fetched_at_ms, ASKS_AGAIN);
+        let line = self.answered(&mut client, &handle, given, ASKS_AGAIN);
         let unwritten = |_| "the result was not written";
         let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
         let _ = client.close(EXIT_WAIT);
         printed
+    }
+
+    /// Her records as the service gives them now, less those that are no candidates.
+    fn records(&self) -> Given<Records> {
+        let fetched_at_ms = now_ms();
+        let mut given: Records = self.ask("records", None)?;
+        let count = given.records.len();
+        if count > MAX_CANDIDATES {
+            say(OVER_BOUND);
+            return Err(Coverage::Unavailable);
+        }
+        let mut keys = HashSet::new();
+        given.records.retain(|record| {
+            (KEY_BYTES.0..=KEY_BYTES.1).contains(&record.key.len())
+                && record.revision <= MAX_REVISION
+                && record.text.len() <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
+                && keys.insert(record.key.clone())
+        });
+        given.all &= given.records.len() == count;
+        given.fetched_at_ms = fetched_at_ms;
+        Ok(given)
     }
 
     fn ask<T: DeserializeOwned>(&self, ask: &str, key: Option<&str>) -> Given<T> {
@@ -242,8 +246,7 @@ impl<'a> Question<'a> {
         &self,
         client: &mut Client,
         handle: &str,
-        mut given: Given<Records>,
-        fetched_at_ms: Option<u64>,
+        given: Given<Records>,
         again: u32,
     ) -> Result<String, Fault> {
         let candidate = |record: Record| Candidate {
@@ -253,8 +256,9 @@ impl<'a> Question<'a> {
             fields: vec![record.text],
         };
         let closed = given.as_ref().err().copied();
-        let all = given.as_ref().is_ok_and(|given| given.all);
-        let records = given.as_ref().ok().map(|given| given.records.iter());
+        let of_all = |given: &Records| (given.all, given.fetched_at_ms);
+        let (all, fetched_at_ms) = given.as_ref().map_or((false, None), of_all);
+        let records = given.ok().map(|given| given.records.into_iter());
         let mut sources = vec!["memory".to_owned()];
         if closed != Some(Coverage::Denied) {
             sources.push(HOST_RECORDS_SOURCE.to_owned());
@@ -266,7 +270,7 @@ impl<'a> Question<'a> {
             sources,
             limit: LIMIT.1,
             deadline_ms: DEADLINE_MS.1,
-            candidates: records.map(|records| records.cloned().map(candidate).collect()),
+            candidates: records.map(|records| records.map(candidate).collect()),
         };
         let of_memory = |ranked: &FindResult| ranked.source != HOST_RECORDS_SOURCE;
         let (results, reports) = match client.find(find) {
@@ -276,8 +280,8 @@ impl<'a> Question<'a> {
             }) if closed.is_none() || results.iter().all(of_memory) => (results, sources),
             _ => return Err("the Find was not served; see the gateway's log"),
         };
-        let partial = |of: &SourceReport| matches!(of.coverage, Coverage::Partial { .. });
-        let cut = results.len() == LIMIT.1 as usize || reports.iter().any(partial);
+        let searched = matches!(reports[0].coverage, Coverage::Complete { .. });
+        let cut = results.len() == LIMIT.1 as usize || !searched;
         let (mut shown, mut holed) = (Vec::new(), false);
         for ranked in results {
             let now = if of_memory(&ranked) {
@@ -290,14 +294,9 @@ impl<'a> Question<'a> {
                     // service rests.
                     other => {
                         let ended = other.err().unwrap_or(Coverage::Unavailable);
-                        return self.answered(client, handle, Err(ended), fetched_at_ms, again);
+                        return self.answered(client, handle, Err(ended), again.saturating_sub(1));
                     }
                 };
-                if let Ok(given) = &mut given {
-                    given.records.retain(|record| record.key != ranked.key);
-                    given.all &= now.as_ref().is_none_or(Record::is_candidate);
-                    (given.records).extend(now.clone().filter(Record::is_candidate));
-                }
                 now.map(|now| {
                     json!({
                         "source": ranked.source, "key": now.key, "revision": now.revision,
@@ -311,7 +310,8 @@ impl<'a> Question<'a> {
             shown.extend(now);
         }
         if holed && again > 0 {
-            return self.answered(client, handle, given, fetched_at_ms, again - 1);
+            let given = closed.map_or_else(|| self.records(), Err);
+            return self.answered(client, handle, given, again - 1);
         }
         // A gap word that the client does not know cannot be written. It reads as `partial`, which then stands alone.
         let report = |report: &SourceReport| {

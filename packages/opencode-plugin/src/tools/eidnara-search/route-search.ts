@@ -181,13 +181,14 @@ export async function searchThroughRoute(args: {
                 continue;
             }
             if (!isMemoryDecisionRow(row)) continue;
-            const antiMemory = antiMemoryPayloadOfRow(row);
-            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
-            places -= 1;
             if (decision.conflicting || !servesRevision(row, decision.revision)) {
+                places -= 1;
                 stale.push(decision.objectId);
                 continue;
             }
+            const antiMemory = antiMemoryPayloadOfRow(row);
+            if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
+            places -= 1;
             const result = memoryResultFromRow(row, 1 / (results.length + 1), "fused", antiMemory);
             results.push({
                 ...result,

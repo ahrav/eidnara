@@ -758,7 +758,6 @@ describe("eidnara_search through the fused route", () => {
                 trigger: "cache",
                 rejectedStrategy: "Use Redis",
                 rejectionReason: "offline",
-                saferAlternative: null,
                 expiresAt: 1,
             }),
         });

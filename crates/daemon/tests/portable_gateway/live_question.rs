@@ -1,7 +1,6 @@
 //! A host's question over the memory and over a service of its own, as the example `live_question` of the conformance crate
 //! asks it: on the fixture daemon, with the built gateway, against a service that a test holds in its own process. No clock
-//! orders anything here, since the service changes behind an answer that it wrote and takes no request meanwhile, and a
-//! memory goes ahead of an answer of the service for which the host waits.
+//! orders anything here, since the service changes behind an answer that it wrote and takes no request meanwhile.
 //!
 //! The query has three terms. An answer's order is worked by hand from the gateway's rule: more terms first, then a memory
 //! ahead of a record, then the newer memory and the lower key of two records. The texts and keys that a test looks for
@@ -200,16 +199,10 @@ impl Host {
         let (code, mut printed, mut said) = ended(command);
         assert_eq!((code, printed.len()), (0, 1), "{said:?}");
         assert!(!said.concat().contains("harbor"), "{said:?}");
-        let answered = |words: [&str; 3]| {
-            let told = |line: &&String| {
-                words
-                    .iter()
-                    .any(|word| line.contains(&format!("\"{word}\"")))
-            };
-            said.iter().filter(told).count()
-        };
-        let finds = answered(["complete", "partial", "unavailable"]);
-        let counts = [finds, answered(["content", "changed", "missing"])];
+        let logged = |word: &str| said.iter().filter(|line| line.contains(word)).count();
+        let finds = logged("\"complete\"") + logged("\"partial\"");
+        // Of the other answers one is the Bind's.
+        let counts = [finds, logged("\"answered\"") - finds - 1];
         said.retain(|line| !is_of_the_log(line));
         let mut line = printed.remove(0);
         line["said"] = json!(said);
@@ -222,25 +215,21 @@ impl Host {
         (line, counts)
     }
 
-    /// Writes `count` shared memories of the one term, older than each that a test writes behind them.
-    async fn fill(&self, count: usize) -> Vec<Written> {
+    /// Writes `count` shared memories of the one term, older than each that a test writes behind them, and gives their ids.
+    async fn fill(&self, count: usize) -> Vec<String> {
         let id = |at| format!("mem_{count:02x}{at:030x}");
-        let memory = |at| insert_decision(&id(at), "harbor", json!({}));
-        let (root, more) = (Path::new(ALPHA_ROOT), (0..count).map(memory).collect());
-        self.daemon
-            .commit(root, &format!("more-{count}"), more)
-            .await;
-        let written = |at| Written {
-            object_id: id(at),
-            revision: 1,
-        };
-        (0..count).map(written).collect()
+        let ids: Vec<_> = (0..count).map(id).collect();
+        let memory = |id: &String| insert_decision(id, "harbor", json!({}));
+        let (key, more) = (format!("more-{count}"), ids.iter().map(memory).collect());
+        let root = Path::new(ALPHA_ROOT);
+        self.daemon.commit(root, &key, more).await;
+        ids
     }
 
     /// Retires each of `memories`, or corrects it to the text `to`, in the name of ada.
     fn befalls(
         &self,
-        memories: Vec<Written>,
+        memories: Vec<String>,
         standing: SeedStanding,
         to: Option<&'static str>,
     ) -> Box<dyn FnOnce() + Send> {
@@ -249,8 +238,12 @@ impl Host {
             let bind = bind_request("s", &[1], "ws-alpha", "ada");
             let mut runtime = tokio::runtime::Builder::new_current_thread();
             let runtime = runtime.enable_all().build().expect("a runtime");
-            for memory in &memories {
-                let writer = "ada";
+            for object_id in memories {
+                let (writer, revision) = ("ada", 1);
+                let memory = &Written {
+                    object_id,
+                    revision,
+                };
                 let statement = match to {
                     None => SeedStatement::Retire { memory, writer },
                     Some(text) => SeedStatement::Correct {
@@ -388,9 +381,8 @@ fn complete() -> Value {
 }
 
 /// Of forty memories, one that stands in a full list and goes ahead of its Read costs one Find more, and the line is that
-/// of a new question: a shared one that is retired, a private one, and a shared one corrected to a text that holds no term
-/// of the query. Rejects an example that prints 31 results under `complete`, and one that shows the new text in the place
-/// of a match.
+/// of a new question: a shared one that is retired, a private one, and a shared one whose new text holds no term of the
+/// query. Rejects an example that prints 31 results under `complete`, and one that shows the new text in a match's place.
 #[tokio::test]
 async fn a_memory_that_goes_from_a_full_list_ahead_of_its_read_costs_one_find_more() {
     let host = Host::start().await;
@@ -404,20 +396,17 @@ async fn a_memory_that_goes_from_a_full_list_ahead_of_its_read_costs_one_find_mo
     for (row, standing, to, reads) in rows {
         // The newest of one term stands directly behind her two records.
         let newest = state(&host.daemon, "ada", &note(row, "harbor", "ada"), standing).await;
-        let newest = newest.expect("a memory");
-        let (service, key) = (Service::start(Held::new()), newest.object_id.clone());
-        service.held().ahead = Some(host.befalls(vec![newest], standing, to));
+        let key = newest.expect("a memory").object_id;
+        let service = Service::start(Held::new());
+        service.held().ahead = Some(host.befalls(vec![key.clone()], standing, to));
         let (line, counts) = host.counted(&service, "ada").await;
         assert_eq!(line["results"].as_array().map(Vec::len), Some(32), "{row}");
         assert_eq!(line["sources"], complete(), "{row}");
         assert!(!line.to_string().contains(&key), "{row}");
         assert_eq!(counts, [2, reads + 30], "{row}");
-        assert_eq!(service.held().log.matches(';').count(), 6, "{row}");
-        assert_eq!(
-            host.counted(&service, "ada").await,
-            (line, [1, 30]),
-            "{row}"
-        );
+        assert_eq!(service.held().log.matches(';').count(), 7, "{row}");
+        let anew = host.counted(&service, "ada").await;
+        assert_eq!(anew, (line, [1, 30]), "{row}");
     }
 }
 
@@ -429,11 +418,7 @@ async fn a_memory_that_goes_from_a_full_list_ahead_of_its_read_costs_one_find_mo
 async fn nine_of_ten_that_go_leave_a_short_list_complete_and_cost_a_full_one_a_single_find() {
     let host = Host::start().await;
     let mut eight = host.fill(7).await;
-    let last = host.last[0]["key"].as_str().expect("a key").to_owned();
-    eight.push(Written {
-        object_id: last,
-        revision: 1,
-    });
+    eight.extend(host.last[0]["key"].as_str().map(str::to_owned));
     let mut held = Held::new();
     held.records.retain(|key, _| key == TIDE);
     held.change = Some(("records", |held| held.records.clear()));
@@ -450,24 +435,23 @@ async fn nine_of_ten_that_go_leave_a_short_list_complete_and_cost_a_full_one_a_s
     for key in nine {
         held.put(key, 1, "harbor quay");
     }
-    held.readers
-        .insert("ada", [&nine[..], &[TIDE][..]].concat());
+    let ten = [&nine[..], &[TIDE]].concat();
+    held.readers.insert("ada", ten);
     held.change = Some(("records", |held| held.records.retain(|key, _| key == TIDE)));
     let full = Service::start(held);
     let (line, counts) = host.counted(&full, "ada").await;
     assert_eq!(line["results"].as_array().map(Vec::len), Some(32));
     assert_eq!(line["results"][1], content(TIDE));
     assert_eq!((&line["sources"], counts), (&complete(), [2, 22 + 31]));
-    assert_eq!(full.held().log.matches(';').count(), 13);
+    assert_eq!(full.held().log.matches(';').count(), 14);
 }
 
 /// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
 /// Her third record holds one term, as the memories at the cut do, falls behind it and moves no word of the report.
 /// The row `gone` with this full list: a record that is gone held a memory's place, so the Find is sent again without
-/// it, and where all are gone once more, without them all. A record whose new text holds no term is sent as it is now and
-/// is no result, and one that grew past a candidate's bound is not sent, so the word is the host's `partial`. Rejects an
-/// example that leaves the place empty under `complete`, one that asks again with the text that was ranked, and one that
-/// hands the client what it refuses.
+/// it, and where all are gone once more, without them all. Where her records change, the new Find ranks each as it is by
+/// then. Rejects an example that leaves the place empty under `complete`, one that asks again with a text that was ranked,
+/// and one that keeps what it was given of a record behind the cut.
 #[tokio::test]
 async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories() {
     let host = Host::start().await;
@@ -498,7 +482,7 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     assert_eq!(memories(&whole), 31);
     assert_eq!(whole["results"][1], content(BUOY));
     assert_eq!(whole["sources"][1]["outcome"], "complete");
-    assert_eq!(gone.held().log.matches(';').count(), 5);
+    assert_eq!(gone.held().log.matches(';').count(), 6);
     // With two terms the third record stands in the list too, and every record is gone behind the fetch.
     let mut held = Held::new();
     held.put(CRANE, 5, "harbor quay crane");
@@ -507,21 +491,21 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     let whole = host.ask(&emptied, "ada").await;
     assert_eq!(memories(&whole), 32);
     assert_eq!(whole["sources"], complete());
-    assert_eq!(emptied.held().log.matches(';').count(), 5);
-    let mut later = complete();
-    later[1]["outcome"] = json!("partial");
-    let outgrown: Change = |held| held.put(TIDE, 4, &"harbor ".repeat(586));
-    #[rustfmt::skip]
-    let rows: [(Change, Value); 2] = [(|held| held.put(TIDE, 4, "a pier"), complete()), (outgrown, later)];
-    for (change, sources) in rows {
-        let moved = Service::start(Held::new());
-        moved.held().change = Some(("records", change));
-        let whole = host.ask(&moved, "ada").await;
-        assert_eq!(memories(&whole), 31);
-        assert_eq!(whole["results"][1], content(BUOY));
-        assert_eq!(whole["sources"], sources);
-        assert_eq!(moved.held().log.matches(';').count(), 5);
-    }
+    assert_eq!(emptied.held().log.matches(';').count(), 6);
+    // Her best record loses each term, the second gains one, and the third, which stood behind the cut, gains one too.
+    let moved = Service::start(Held::new());
+    moved.held().change = Some(("records", |held| {
+        held.put(BUOY, 3, "a pier");
+        held.put(TIDE, 4, "harbor lantern quay tide");
+        held.put(CRANE, 6, "harbor lantern crane");
+    }));
+    let whole = host.ask(&moved, "ada").await;
+    assert_eq!((memories(&whole), &whole["sources"]), (30, &complete()));
+    let tide = self::shown(TIDE, 4, "content", "harbor lantern quay tide");
+    let crane = self::shown(CRANE, 6, "content", "harbor lantern crane");
+    assert_eq!(whole["results"][1], tide);
+    assert_eq!(whole["results"][2], crane);
+    assert_eq!(moved.held().log.matches(';').count(), 7);
 }
 
 #[test]
@@ -540,6 +524,7 @@ fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
 /// What the example's run for ada prints and says behind a shell that `serve`s an answer to her Bind, whose capability of
 /// her records `takes` candidates, and then each of `answers`.
 fn scripted(
+    program: &Path,
     service: &Service,
     serve: &str,
     takes: bool,
@@ -548,7 +533,7 @@ fn scripted(
     answers.insert(0, json!({"version": 2, "handle": "h", "scope": {"workspace": "ws-alpha", "principal": "ada"}, "capabilities": [
         {"source": "memory", "operations": ["find", "read"]}, {"source": "host_records", "operations": ["find"], "candidates": takes},
     ]}));
-    let mut command = Command::new(example_of(&PACKAGE, "live_question"));
+    let mut command = Command::new(program);
     command.args([&service.address.to_string(), "ada", "ws-alpha", QUERY]);
     command.args(["sh", "-c", serve, "sh"]);
     for (at, mut answer) in answers.into_iter().enumerate() {
@@ -593,6 +578,7 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone()], Ok(found(&[read], with("denied"))), 1),
         ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], Err("the Read was not served; see the gateway's log"), 1),
     ];
+    let program = example_of(&PACKAGE, "live_question");
     for (row, set, takes, answers, expected, asked) in rows {
         let mut held = Held::new();
         set(&mut held);
@@ -601,83 +587,86 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
             Ok(line) => (0, vec![line], vec![]),
             Err(phrase) => (1, vec![], vec![format!("live_question: {phrase}")]),
         };
-        assert_eq!(scripted(&service, serve, takes, answers), expected, "{row}");
+        let ran = scripted(&program, &service, serve, takes, answers);
+        assert_eq!(ran, expected, "{row}");
         assert_eq!(service.held().log.matches(';').count(), asked, "{row}");
     }
 }
 
-/// What the second reading gives of the first memory of a list, or a record in its place that the service gives no answer of.
+/// What becomes of the first result of a list: a memory, or a record of which the service gives `null` or no answer.
 #[derive(Clone, Copy)]
 enum Fate {
     Stays,
     Gone,
     Expired,
     Changed,
+    Taken,
     Closed,
 }
 
-/// Lists that a scripted gateway gives in turn, each a length, a gap of the gateway's own and what becomes of its first
-/// memory: the results shown and the words of each source. The gateway's shell says each request on standard error, where
-/// the Finds are counted, one for each list, and gives no answer to one Find too many. Rejects an example that shows an
-/// expired memory, which a Read answers; one that says `complete` of either source behind a third list with a hole; one
-/// that takes the gateway's own gap back; and one that takes 31 results for the whole where the gateway left one of 32 out.
+/// Lists that a scripted gateway gives in turn, each a length, the gateway's word for the memory and what becomes of its
+/// first result: the results shown and the words of each source. The gateway's shell says each request on standard error,
+/// where the Finds are counted, one for each list, and gives no answer to one Find too many. What stays is a warning that
+/// expires in the year 5138. Rejects an example that shows an expired memory, which a Read answers, or none that expires;
+/// one that says `complete` of either source behind a third list with a hole; one that takes the gateway's own gap back; and
+/// one that takes fewer than 32 results for each match where the gateway did not search the memory whole.
 #[test]
 fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole() {
-    use Fate::{Changed, Closed, Expired, Gone, Stays};
+    use Fate::{Changed, Closed, Expired, Gone, Stays, Taken};
     let serve = r#"while read -r l; do [ $# -gt 0 ] || exit 0; printf '%s\n' "$l" >&2; printf '%s\n' "$1"; shift; done"#;
     let whole = ["complete"; 2];
     let hole = "partial second_reading";
-    type List = (usize, Option<&'static str>, Fate);
+    type List = (usize, &'static str, Fate);
     #[rustfmt::skip]
-    let rows: [(&str, &[List], usize, [&str; 2]); 9] = [
-        ("gone once", &[(32, None, Gone), (32, None, Stays)], 32, whole),
-        ("expired once", &[(32, None, Expired), (32, None, Stays)], 32, whole),
-        ("changed once", &[(32, None, Changed), (32, None, Stays)], 32, whole),
-        ("gone each time", &[(32, None, Gone), (32, None, Expired), (32, None, Gone)], 31, [hole; 2]),
-        ("changed each time", &[(32, None, Changed); 3], 32, [hole; 2]),
-        ("gone behind the Find without records", &[(32, None, Closed), (32, None, Gone), (32, None, Stays)], 32, ["complete", "unavailable"]),
-        ("a gap of the gateway's", &[(32, Some("scan_bound"), Gone); 3], 31, ["partial scan_bound", hole]),
-        ("one left out of 32", &[(31, Some("read_interrupted"), Gone), (32, None, Stays)], 32, whole),
-        ("expired from a list that held each match", &[(31, None, Expired)], 30, whole),
+    let rows: [(&str, &[List], usize, [&str; 2]); 11] = [
+        ("gone once", &[(32, "complete", Gone), (32, "complete", Stays)], 32, whole),
+        ("expired once", &[(32, "complete", Expired), (32, "complete", Stays)], 32, whole),
+        ("changed once", &[(32, "complete", Changed), (32, "complete", Stays)], 32, whole),
+        ("gone each time", &[(32, "complete", Gone), (32, "complete", Expired), (32, "complete", Gone)], 31, [hole; 2]),
+        ("changed each time", &[(32, "complete", Changed); 3], 32, [hole; 2]),
+        ("a record gone each time", &[(32, "complete", Taken); 3], 31, [hole; 2]),
+        ("no answer of a record", &[(32, "complete", Closed), (32, "complete", Gone), (32, "complete", Gone)], 31, [hole, "unavailable"]),
+        ("a gap of the gateway's", &[(32, "partial", Gone); 3], 31, ["partial read_interrupted", hole]),
+        ("one left out of 32", &[(31, "partial", Gone), (32, "complete", Stays)], 32, whole),
+        ("the memories lost behind the cut", &[(1, "unavailable", Taken); 3], 0, ["unavailable", hole]),
+        ("expired from a list that held each match", &[(31, "complete", Expired)], 30, whole),
     ];
+    let program = example_of(&PACKAGE, "live_question");
     for (row, lists, shown, words) in rows {
         let service = Service::start(Held::new());
-        service.held().closes_at = Some("record");
+        service.held().closes_at = matches!(lists[0].2, Closed).then_some("record");
         let mut answers = vec![];
-        for &(length, gap, fate) in lists {
+        for &(length, word, fate) in lists {
+            let of_records = matches!(fate, Taken | Closed);
             let ranked = |at| {
-                let closed = at == 0 && matches!(fate, Closed);
-                let source = if closed { "host_records" } else { "memory" };
+                let source = ["memory", "host_records"][usize::from(at == 0 && of_records)];
                 json!({"source": source, "key": format!("m{at}"), "revision": 1})
             };
-            let mut of_memory =
-                json!({"source": "memory", "outcome": "complete", "freshness": "current"});
-            if let Some(gap) = gap {
-                of_memory["outcome"] = json!("partial");
-                of_memory["gap"] = json!(gap);
-            }
+            // The client reads a gap beside `partial` alone, and a freshness beside `complete` too.
             answers.push(json!({"results": (0..length).map(ranked).collect::<Vec<_>>(), "sources": [
-                of_memory, {"source": "host_records", "outcome": "complete", "freshness": "current"},
+                {"source": "memory", "outcome": word, "gap": "read_interrupted", "freshness": "current"},
+                {"source": "host_records", "outcome": "complete", "freshness": "current"},
             ]}));
-            let content = |category, summary| {
+            let content = |expires_at: u64| {
+                let labels =
+                    "Trigger: a tide\nRejected strategy: wait\nRejection reason: slow\nExpires at";
+                let summary = format!("{labels}: {expires_at}");
                 json!({"outcome": "content", "revision": 1, "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"},
-                    "content": {"category": category, "summary": summary, "rationale": ""}})
+                    "content": {"category": "REJECTED_APPROACH", "summary": summary, "rationale": ""}})
             };
-            let rejected =
-                "Trigger: a tide\nRejected strategy: wait\nRejection reason: slow\nExpires at: 1";
+            let stays = content(100_000_000_000_000);
+            let changed = json!({"outcome": "changed", "key": "n", "revision": 1});
             match fate {
                 Closed => continue,
-                Stays => answers.push(content("FACT", "harbor")),
+                Taken => {}
+                Stays => answers.push(stays.clone()),
                 Gone => answers.push(json!({"outcome": "missing"})),
-                Expired => answers.push(content("REJECTED_APPROACH", rejected)),
-                Changed => answers.extend([
-                    json!({"outcome": "changed", "key": "n", "revision": 1}),
-                    content("FACT", "a pier"),
-                ]),
+                Expired => answers.push(content(1)),
+                Changed => answers.extend([changed, stays.clone()]),
             }
-            answers.extend(vec![content("FACT", "harbor"); length - 1]);
+            answers.extend(vec![stays; length - 1]);
         }
-        let (code, printed, said) = scripted(&service, serve, true, answers);
+        let (code, printed, said) = scripted(&program, &service, serve, true, answers);
         assert_eq!((code, printed.len()), (0, 1), "{row}");
         let finds = said.iter().filter(|line| line.starts_with("{\"find\":"));
         assert_eq!(finds.count(), lists.len(), "{row}");
