@@ -368,9 +368,9 @@ sessions, and a long session keeps working inside its context window where the h
   from it until its daemon starts again, or 4,096 other sessions were deleted, and behind that, for at least 30 days from
   the delete, still none from what was said in it before. A message that the delete took is read for memory in no other
   folder either, and under no other name. An OpenCode that saw the delete offers nothing of the session until you start it
-  again, or it has seen 1,000 later deletes. Opening the session again or turning Eidnara on again changes none of this.
+  again, or 1,000 other sessions were deleted there. Opening the session again or turning Eidnara on again changes none of this.
   To have it read for memory again at once, with what was said in it before, type `/eidnara-memory-mark returned` in that
-  session, in the folder and under the name that you deleted it with. That ends both, for that folder and that name.
+  session, in a folder that the delete was for and under the name that you deleted it with. That ends both there.
   Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
@@ -2145,9 +2145,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   where you put the file back. A message that the delete took is read for memory in no other folder either, and under no
   other name. It knows the delete for at least 30 days: what the agent said in a file that you put back later than that
   can be read again. Opening the session again or turning Eidnara on again changes none of this. To have the session read
-  for memory again at once, with what was said in it before, type `/eidnara-memory-mark returned` in it, in the folder and
-  under the name that you deleted it with: the answer says how many messages of its last 48 hours are queued to be read
-  now or were before. Deleting the session again ends that. That Pi also writes a
+  for memory again at once, with what was said in it before, type `/eidnara-memory-mark returned` in it, in a folder that
+  the delete was for and under the name that you deleted it with: the answer says how many messages of its last 48 hours
+  are queued to be read now or were known to Eidnara before. Deleting the session again ends that. That Pi also writes a
   file at the old place, which Pi itself does not list. The command shows the session again once you have closed that Pi
   and removed that file by hand.
 
