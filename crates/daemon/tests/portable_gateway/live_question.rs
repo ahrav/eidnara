@@ -634,7 +634,7 @@ fn a_list_that_was_cut_is_asked_for_three_times_at_most_and_then_says_its_hole()
         ("a gap of the gateway's", &[(32, "partial", Gone); 3], 31, ["partial read_interrupted", hole]),
         ("one left out of 32", &[(31, "partial", Gone), (32, "complete", Stays)], 32, whole),
         ("the memories lost behind the cut", &[(1, "unavailable", Taken); 3], 0, ["unavailable", hole]),
-        ("the memories lost once", &[(1, "unavailable", Taken), (32, "complete", Stays)], 32, whole),
+        ("the memories lost once", &[(1, "unavailable", Taken), (32, "complete", Stays)], 32, ["complete", "partial"]),
         ("expired from a list that held each match", &[(31, "complete", Expired)], 30, whole),
     ];
     let program = example_of(&PACKAGE, "live_question");

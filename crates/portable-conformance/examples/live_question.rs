@@ -33,13 +33,13 @@
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
 //! memory that holds as many terms ahead of a record, and a record behind the cut is not shown. A record that repeats a
-//! key, or whose key, revision or text is out of the contract's bounds, is not sent, and the word is then `partial`
-//! too. Where the service denies her at any request, the host's word is `denied`, and where it gives no usable answer
-//! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
-//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind a
-//! Find, the example sends one Find more, without the records, so that they leave no gap in the list. It is beside the two
-//! above, so a run sends four at the most. The line holds what the last Find gave, which a memory written in between can
-//! change.
+//! key, that is still listed though `record` gave it as gone, or whose key, revision or text is out of the contract's
+//! bounds, is not sent, and the word is then `partial` too. Where the service denies her at any request, the host's word
+//! is `denied`, and where it gives no usable answer within 5,000 ms, `unavailable`, and it is asked nothing more. An
+//! answer of more than 1,024 records or over 8 MiB is no usable one, and a line on standard error names the bound. Where
+//! she is denied or the service fails behind a Find, the example sends one Find more, without the records, so that they
+//! leave no gap in the list. It is beside the two above. The line holds what the last Find gave, which a memory written in
+//! between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
@@ -175,9 +175,9 @@ impl<'a> Question<'a> {
                 && record.revision <= MAX_REVISION
                 && record.text.len() <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
                 && keys.insert(record.key.clone())
+                && !gone.contains(&(record.key.clone(), record.revision))
         });
         given.all &= given.records.len() == count;
-        (given.records).retain(|record| !gone.contains(&(record.key.clone(), record.revision)));
         given.fetched_at_ms = fetched_at_ms;
         Ok(given)
     }

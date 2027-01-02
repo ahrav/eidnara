@@ -162,7 +162,8 @@ export async function searchThroughRoute(args: {
             const isUnanswered =
                 read.state.kind === "unavailable" && read.state.reason !== "snapshot_diverged";
             const isConnected = args.client.connectionIdentity() === connection;
-            if (results.length === 0 || !isUnanswered || !isConnected) {
+            const isCancelled = args.signal?.aborted === true;
+            if (results.length === 0 || !isUnanswered || !isConnected || isCancelled) {
                 return refusedState(read.state);
             }
             notes.push("Memory: a ranked memory could not be read, so this list can be short.");
