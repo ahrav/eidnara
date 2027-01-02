@@ -73,6 +73,7 @@ PORTABLE_ISOLATION_DAEMON=build cargo test --locked -p daemon --all-features --t
 | `seam_twin_names.ts` | identical names across organizations: one workspace id, principal and host session at two projects |
 | `seam_twin_lockout.ts` | the same, with the first's hand-ins before and behind the second's, a `write` of each and the logs |
 | `seam_twin_refs.ts` | identical names at two projects, on the references |
+| `seam_twin_unlock.ts` | identical names at two projects under the session of the three names: which act of an operator at the first project lets the second hand in (`H621_HOST` names a build with that session; on this branch's build both hand in from the start) |
 | `seam_statement_added.ts` | one host that binds its workspace with no statement and then with one, under the same names, and the reverse |
 | `seam_project_moved.ts` | one host whose project's directory is renamed between two Binds of the same names |
 | `seam_session_upgrade.ts` | across an update to this branch's session of a mapped workspace: a `write` sent again and a part that waits (`H621_TIP` names an `eidnara-host` of the default branch's tip) |
