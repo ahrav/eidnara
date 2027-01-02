@@ -3,11 +3,11 @@
 //! Section 7.19 and the state in Section 7.20.
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::delete::{Archived, archived, not_opened, operator_bind};
-use crate::identity::{Identity, shared_scope};
-use crate::route::{self, Failure, Wire};
+use crate::delete::{Archived, archived, bound, not_opened, operator_bind};
+use crate::identity::shared_scope;
+use crate::route::{self, Failure, Route, Wire};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig, word};
 use portable_contract::Refusal;
@@ -22,6 +22,8 @@ pub struct WorkspaceShow {
     /// A directory of an existing project, which alone then names the project. One below a checkout's root names the
     /// project at that root, as in a Bind: the read takes nothing, so none is refused for it as a delete's is.
     pub directory: Option<String>,
+    /// The person whose part is counted too, as [`MemoryOrder::principal`](crate::MemoryOrder::principal) names one.
+    pub principal: Option<String>,
 }
 
 /// What a workspace holds and its state, with the members of the operator's line in their order.
@@ -30,6 +32,9 @@ pub struct Shown {
     memories: u64,
     /// The wire's `kept_for_one_principal`, under the operator's word.
     kept_for_one_person: u64,
+    /// The wire's `principal`, under the operator's word: what is there of the person asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    person: Option<Value>,
     /// `open` where no archive stands, zeros among them; it does not say that the workspace exists.
     state: &'static str,
     /// The operator who archived the workspace, as given, and the time in UTC; neither where it is open.
@@ -55,19 +60,21 @@ impl WorkspaceShow {
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Shown, String> {
-        let bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
-        let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
+        let mut bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
+        let identity = bound(&mut bind, self.principal.as_deref());
+        let identity = identity.map_err(|_| word(&Refusal::MalformedRequest))?;
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
-        let answer = route.request(&route.body("kernel.project.show")).await;
+        let read = counted(&route, self.principal.is_some()).await;
         route.close().await;
-        let (memories, kept_for_one_person, archived) =
-            held(answer).map_err(|reason| worded(&reason))?;
+        let ((memories, kept_for_one_person, archived), person) =
+            read.map_err(|reason| worded(&reason))?;
         let (operator, at) = archived.unzip();
         Ok(Shown {
             memories,
             kept_for_one_person,
+            person,
             state: if at.is_some() { "archived" } else { "open" },
             operator,
             at,
@@ -77,8 +84,26 @@ impl WorkspaceShow {
     }
 }
 
+/// What [`held`] reads of the count on `route`, and with `own` what is there of the person that the route names.
+pub(crate) async fn counted(route: &Route, own: bool) -> Result<(Held, Option<Value>), String> {
+    let mut body = route.body("kernel.project.show");
+    if own {
+        body["own"] = json!(true);
+    }
+    let mut answer = route.request(&body).await;
+    let person = answer.as_mut().map(|answer| answer["principal"].take());
+    let person = person.ok().filter(Value::is_object);
+    let held = held(answer)?;
+    if own && person.is_none() {
+        return Err("unrecognized_answer".to_owned());
+    }
+    Ok((held, person))
+}
+
+type Held = (u64, u64, Option<Archived>);
+
 /// The two numbers of an `available` answer and who archived the workspace when, or why there is no answer.
-pub(crate) fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
+pub(crate) fn held(answer: Result<Value, Failure>) -> Result<Held, String> {
     let answer = answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| code)?;
     let state = &answer["state"];
     let number = |member: &str| answer[member].as_u64();

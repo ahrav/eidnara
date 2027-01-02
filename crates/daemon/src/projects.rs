@@ -89,7 +89,7 @@ fn read_stores(
         let mut projects = Vec::new();
         for (digest, mut project) in found.into_iter().take(MAX_LISTED) {
             let scope = ProjectScope::new(&digest)?;
-            let count = preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID)?;
+            let count = preview.count_project_decisions(&scope, MEMORY_DOMAIN_ID, None)?;
             project.memories = count.live;
             project.digest = digest;
             projects.push(project);

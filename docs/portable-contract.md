@@ -2398,7 +2398,10 @@ says so.
   The workspace's id stays in use. On builds that support it, `eidnara-host workspace show` tells the holder of the
   daemon's key how many live memories a workspace holds and how many are kept for one principal, both zero if the store
   that it reads holds none; it is not an operation of this contract, prints no text or key of a memory and names no
-  principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
+  principal, but with `--directory` it counts the resolved project and prints its `root`. With `--principal` it also
+  counts, for the principal named there, the memories kept for it, those of scope `workspace` whose `author` it is and
+  the parts that wait under it.
+  On builds that support it,
   each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
   lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
   a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a

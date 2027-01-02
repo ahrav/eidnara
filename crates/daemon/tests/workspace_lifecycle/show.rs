@@ -70,12 +70,14 @@ pub async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, i
 }
 
 /// 32 memories of the workspace, one of them corrected and one rejected, and 8 that two persons keep. Beside them stand
-/// one person's retired memory, a row of another domain that she keeps and one that the workspace has, and another
-/// workspace's memory. Both streams are compared whole, so neither holds a text, a key or a name.
+/// one person's retired memory, a row of another domain that she keeps and one that the workspace has, a memory that she
+/// wrote for the workspace, and another workspace's memory. With a person's name the line counts that person's too. Both
+/// streams are compared whole, so neither holds a text, a key or a name.
 ///
 /// Rejects a count through a Find, which returns 32 results at most and no rejected one; a count on one principal's
 /// route, or on a route that names none, which reads no person's own records; a count of every domain, of every
-/// revision or of every workspace; and a line that lists names.
+/// revision or of every workspace; a line that lists names; and a person's numbers that are all persons', or that a name
+/// of other bytes is told.
 #[tokio::test]
 async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     let state = tempfile::tempdir().expect("a state root");
@@ -99,6 +101,7 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     }
     other[0]["spec"]["principal_only"] = json!(true);
     other.push(retire_decision("hers5"));
+    other.push(insert("for-all", "forall"));
     let request = commit(&project, "other", other);
     let answer = send_as(&daemon, &project, Some("alice"), request).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
@@ -109,8 +112,19 @@ async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
     let latest: String = (kernel(&root).query_row(latest, [], |row| row.get(0))).unwrap();
     assert_eq!(latest, "rejected");
 
-    let line = "{\"memories\":40,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
-    assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(line));
+    let line = |person: &str| {
+        format!("{{\"memories\":41,\"kept_for_one_person\":8,{person}\"state\":\"open\"}}\n")
+    };
+    assert_eq!(
+        show_in(&root, &["--workspace", "workspace-a"]),
+        shown(&line(""))
+    );
+    for (name, kept, written) in [("alice", 5, 1), ("boris", 3, 0), ("Alice", 0, 0)] {
+        let args = ["--workspace", "workspace-a", "--principal", name];
+        let person =
+            format!("\"person\":{{\"kept\":{kept},\"waiting\":0,\"written_for_all\":{written}}},");
+        assert_eq!(show_in(&root, &args), shown(&line(&person)), "{name}");
+    }
     daemon.shutdown();
 }
 
@@ -277,7 +291,7 @@ async fn show_counts_where_memory_is_off() {
 /// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
 /// that is dropped in silence.
 #[tokio::test]
-async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
+async fn the_routed_read_answers_two_numbers_and_a_persons_where_it_is_asked() {
     let daemon = KernelDaemon::start().await;
     let project = daemon.project();
     write(&daemon, "note", vec![insert("note", "note")]).await;
@@ -291,9 +305,17 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
 
     let ask = route_request(METHOD, SESSION, project);
     assert_eq!(daemon.call(ask.clone()).await, numbers(2, 1));
-    for route in [alice, boris] {
+    let mut own = ask.clone();
+    own["own"] = json!(true);
+    for (route, kept) in [(alice, 1), (boris, 0)] {
         assert_eq!(daemon.call_on(route, ask.clone()).await, numbers(2, 1));
+        let mut whole = numbers(2, 1);
+        whole["principal"] = json!({"kept": kept, "written_for_all": 0, "waiting": 0});
+        assert_eq!(daemon.call_on(route, own.clone()).await, whole);
     }
+    // A route that names nobody has no person whose numbers it could answer.
+    let invalid = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
+    assert_eq!(daemon.call(own).await, invalid);
     let archive = json!({"op": "archive_project", "operator_id": OPERATOR, "archived": true});
     let archived = write(&daemon, "archive", vec![archive]).await;
     let at_ms = &archived["archive"]["at_ms"];
@@ -540,16 +562,16 @@ async fn show_prints_the_numbers_of_an_available_answer_alone() {
     running.await.unwrap().expect("the host ends");
 }
 
-/// A word that the entry does not know is a usage error with status 2, whose line names the seven acts and not the word.
+/// A word that the entry does not know is a usage error with status 2, whose line names the eight acts and not the word.
 ///
 /// Rejects a refusal that names fewer acts, and one that repeats what was typed.
 #[test]
-fn an_unknown_word_behind_workspace_names_the_seven_acts() {
+fn an_unknown_word_behind_workspace_names_the_eight_acts() {
     let root = tempfile::tempdir().expect("a data root");
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
@@ -609,7 +631,7 @@ const LISTED: &str = "--workspace holds a name that `eidnara projects` prints, w
 
 /// Two projects that a route of no harness wrote to, one with six memories and one with two, stand under the digests of
 /// their roots alone, which the list of projects reads from the store and prints behind `project:`. Given as
-/// `--workspace` with no directory, the name of the six is a usage error of each of the seven acts: status 2 and a line
+/// `--workspace` with no directory, the name of the six is a usage error of each of the eight acts: status 2 and a line
 /// that repeats no value. An id of one digit less or more, with a digit in upper case or with a letter past `f` is an id
 /// as before and reads zeros. Beside the directory of the six, the other project's name is refused by each act that
 /// writes, with a line that holds the folder's own name and not the one given, and `show` prints the six under their own
@@ -669,6 +691,7 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
         ("archive", vec!["--operator", "o"]),
         ("restore", vec!["--operator", "o"]),
         ("delete-memory", vec!["--operator", "o"]),
+        ("delete-person", vec!["--operator", "o", "--principal", "p"]),
         ("erase-record", vec!["--operator", "o", "--key", "rule0"]),
         ("export", vec!["--operator", "o", "--to", to]),
         ("import", vec!["--operator", "o", "--from", file]),
@@ -711,9 +734,14 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     counted(6);
     for (act, further) in &acts[1..] {
         let command = workspace_command(&root, act, &[&beside(another), &further[..]].concat());
+        // A person's delete says once more whose it was.
+        let whose = match *act {
+            "delete-person" => format!("; the person was \"p\" in {directory:?}"),
+            _ => String::new(),
+        };
         let act = act.split('-').next().unwrap();
         let line = format!(
-            "eidnara-host workspace: {act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written\n"
+            "eidnara-host workspace: {act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written{whose}\n"
         );
         assert_eq!(ended_under(&root, command), (1, String::new(), line));
     }

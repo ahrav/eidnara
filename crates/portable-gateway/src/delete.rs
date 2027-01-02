@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
-use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
+use portable_contract::{BindRequest, CONTRACT_VERSION, Malformed, Refusal};
 use serde_json::{Value, json};
 
 use crate::identity::{Identity, is_listed_name, shared_scope, tagged_digest};
@@ -109,7 +109,8 @@ impl MemoryAct {
     }
 }
 
-/// The operator's JSON line of an act that is done or has begun: a delete's the member `erase` as the daemon sent it.
+/// The operator's JSON line of an act that is done or has begun: a delete's the member `erase` as the daemon sent it, and
+/// for one person the member `person` too, what was there of them ahead of the act, as `workspace show` prints it.
 #[derive(serde::Serialize)]
 #[serde(untagged)]
 pub enum Settled {
@@ -167,6 +168,19 @@ impl MemoryOrder {
         let words = (act.word(), act.cause(), act.does());
         let (directory, principal) = (self.directory.as_deref(), self.principal.as_deref());
         let route = open_for(config, words, &self.workspace, directory, principal).await?;
+        let mut values = vec![&*self.workspace, &self.operator];
+        values.extend(principal);
+        // What is there of the person ahead of the act is a part of its line. Where no count comes nothing is deleted.
+        let mut person = None;
+        if act == MemoryAct::DeletePerson {
+            person = match crate::show::counted(&route, true).await {
+                Ok((_, person)) => person,
+                Err(reason) => {
+                    route.close().await;
+                    return begun(act, Err(Failure::NoEffect(reason)), &values);
+                }
+            };
+        }
         let operation = act.operation(&self.operator);
         let tag = format!("eidnara.{}.v1", act.word());
         let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
@@ -179,9 +193,11 @@ impl MemoryOrder {
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
-        let mut values = vec![&*self.workspace, &self.operator];
-        values.extend(principal);
-        begun(act, answer, &values)
+        let (mut settled, done) = begun(act, answer, &values)?;
+        if let (Settled::Erase(erase), Some(person)) = (&mut settled, person) {
+            erase["person"] = person;
+        }
+        Ok((settled, done))
     }
 }
 
@@ -199,13 +215,8 @@ pub(crate) async fn open_for(
     principal: Option<&str>,
 ) -> Result<Route, String> {
     let mut bind = operator_bind(cause, workspace, directory);
-    let identity = if let Some(principal) = principal {
-        principal.clone_into(&mut bind.principal);
-        Identity::named(&bind)
-    } else {
-        Identity::of(&bind)
-    };
-    let identity = identity.map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
+    let identity = bound(&mut bind, principal)
+        .map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;
     if let (Some(given), Some(root)) = (directory, identity.root_above(config)) {
         return Err(refused_below(words, Path::new(given), &root));
     }
@@ -225,6 +236,18 @@ pub(crate) async fn open_for(
         return Err(refused_another(act, &root));
     }
     Ok(route)
+}
+
+/// The identity of the operator's `bind`, whose route names `principal` where the act is for one person.
+pub(crate) fn bound<'a>(
+    bind: &'a mut BindRequest,
+    principal: Option<&str>,
+) -> Result<Identity<'a>, Malformed> {
+    let Some(principal) = principal else {
+        return Identity::of(bind);
+    };
+    principal.clone_into(&mut bind.principal);
+    Identity::named(bind)
 }
 
 /// Whether `workspace` is a name of the list of projects ([`is_listed_name`]) and not that of the project at `root`.

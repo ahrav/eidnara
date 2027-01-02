@@ -394,7 +394,7 @@ fn count_of(
 ) -> Result<(i64, i64), KernelError> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let read = store.preview(deadline, |preview| {
-        preview.count_project_decisions(project, "domain")
+        preview.count_project_decisions(project, "domain", None)
     });
     read.map(|(_, count)| (count.live, count.kept_for_one_principal))
 }

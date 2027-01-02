@@ -65,24 +65,37 @@ fn finds(host: &mut Capturing, text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The operator's act for `name`, sent again as the README says until it says `done`: whether it found anything.
-async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> bool {
+/// The operator's act for `name`, sent again as the README says until it says `done`: what was there of the person ahead
+/// of the first call, by its line and by `show`, and whether the last one found anything.
+async fn deletes_person(site: &Site, name: &str, directory: Option<&Path>) -> (Value, bool) {
     let mut args = vec!["--principal", name];
     args.extend(["--workspace", "ward", "--operator", "operator"]);
     let directory = directory.map(|path| path.to_str().expect("a UTF-8 path"));
     args.extend(directory.iter().flat_map(|path| ["--directory", path]));
+    site.settled(3).await;
+    let look: Vec<&str> = (args.iter().copied())
+        .filter(|arg| !arg.contains("operator"))
+        .collect();
+    let (_, shown, _) = run(workspace_command(&site.root, "show", &look));
+    let there = serde_json::from_str::<Value>(&shown).expect("a line")["person"].take();
+    let mut first = None;
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         site.settled(3).await;
         let (status, stdout, stderr) = run(workspace_command(&site.root, "delete-person", &args));
         let line: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+        assert_eq!(
+            first.get_or_insert_with(|| line["person"].clone()),
+            &there,
+            "{line}"
+        );
         assert!(
             stderr.contains(&format!("; the person was {name:?} in ")),
             "{stderr}"
         );
         if line["state"] == "done" {
             assert_eq!(status, 0, "{stderr}");
-            return line["found"].as_bool().expect("a word on what it found");
+            return (there, line["found"] == true);
         }
         assert!(real_build() && Instant::now() < deadline, "{line}");
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -171,7 +184,12 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
     let before = stays();
     // A name goes by its bytes: two that a person reads as his are nobody's.
     for name in ["Tovik", "tovik "] {
-        assert!(!deletes_person(site, name, project).await, "{name:?}");
+        let nothing = json!({"kept": 0, "written_for_all": 0, "waiting": 0});
+        assert_eq!(
+            deletes_person(site, name, project).await,
+            (nothing, false),
+            "{name:?}"
+        );
         assert_eq!(
             (stand().len(), stays()),
             (texts.len(), before.clone()),
@@ -179,7 +197,9 @@ async fn day(site: &Site, project: Option<&Path>) -> Vec<String> {
         );
     }
 
-    assert!(deletes_person(site, "tovik", project).await);
+    let (kept, waiting) = if project.is_some() { (2, 4) } else { (1, 2) };
+    let there = json!({"kept": kept, "written_for_all": 0, "waiting": waiting});
+    assert_eq!(deletes_person(site, "tovik", project).await, (there, true));
 
     let mut left = stand();
     for (one, next) in before.iter().zip(stays()) {

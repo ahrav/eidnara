@@ -2320,15 +2320,18 @@ them. It also drops what waits under their name to be read for memory, from a ho
 answer to it that comes later stores nothing. It takes nothing that is kept for another person or for the whole
 workspace. No command brings it back but an import of a file that holds it.
 
-1. Close what still works under the name: the person's host sends `end` to each gateway or ends it, and Pi and OpenCode
+1. See how much is there: `eidnara-host workspace show` with the same `--workspace`, `--directory` and `--principal`
+   writes nothing and prints, in its member `person`, how many memories are `kept` for that person alone, how many the
+   person wrote that are `written_for_all`, and how many messages are `waiting`.
+2. Close what still works under the name: the person's host sends `end` to each gateway or ends it, and Pi and OpenCode
    are closed. The command stops nobody, and what a program hands in under the name behind it waits again. Open no
    session under the name to drop what waits: an opening can send it to a model first.
-2. Run the command until its line says `"state":"done"`, for which alone it exits 0. `done`, `pending` and its causes
-   mean what they mean for a delete. The name is the one that the host gives in Bind or that the person set as `principal`,
-   byte for byte: `Alice`, and `alice` with a space behind it, are other people. The line on standard error gives the
-   name again in quotes, and `"found":false` says that nothing is or was kept under it there: where no earlier run took
-   it, look at how the name is written.
-3. Three things stay, each with an act of its own. What the person wrote for the whole workspace is the workspace's:
+3. Run the command until its line says `"state":"done"`, for which alone it exits 0. `done`, `pending` and its causes
+   mean what they mean for a delete. The name is the one that the host gives in Bind or that the person set as
+   `principal`, byte for byte: `Alice`, and `alice` with a space behind it, are other people. The line on standard error
+   gives the name again in quotes, with the three numbers as they were ahead of the run. `"found":false` says that
+   nothing is or was kept under the name there: where no earlier run took it, look at how the name is written.
+4. Three things stay, each with an act of its own. What the person wrote for the whole workspace is the workspace's:
    `workspace erase-record` takes one such memory by its key. The stored history and prompt text of the person's own
    sessions goes with each session: delete it in OpenCode, or in Pi as
    [that section](#deleting-what-is-stored-of-one-pi-session) says, under the person's name. Whatever else an erase does

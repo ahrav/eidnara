@@ -725,6 +725,7 @@ impl Envelope<'_> {
     /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
     /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
     /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.
+    /// For `person`, a principal's `entity` term and name, it counts that principal's own and authored rows too.
     /// The join starts at the project's rows: a store without statistics starts a plain one at the domain's, which every
     /// project of the store fills.
     ///
@@ -737,6 +738,7 @@ impl Envelope<'_> {
         &self,
         project: &ProjectScope,
         domain_id: &str,
+        person: Option<(&str, &str)>,
     ) -> Result<ProjectDecisionCount, KernelError> {
         self.check_project_scopes(project)?;
         static SQL: LazyLock<String> = LazyLock::new(|| {
@@ -744,20 +746,33 @@ impl Envelope<'_> {
                 "SELECT COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL),
                         COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
                      SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')),
-                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq)
+                        COUNT(*) FILTER (WHERE d.invalidated_commit_seq IS NOT o.invalidated_commit_seq),
+                        COUNT(*) FILTER (WHERE o.invalidated_commit_seq IS NULL AND EXISTS(
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity'
+                       AND t.operator='exact' AND t.exact_value=?3)),
+                        COUNT(*) FILTER (WHERE ?4 IS NOT NULL AND o.invalidated_commit_seq IS NULL AND NOT EXISTS(
+                     SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id AND t.dimension='entity')
+                       AND json_extract(CAST(d.decision_payload AS TEXT),'$.author')=?4)
                  FROM decisions d CROSS JOIN object_registry o ON o.object_id=d.object_id
                  WHERE d.scope_id IN ({PROJECT_SCOPES_SQL}) AND o.domain_id=?2"
             )
         });
+        let (term, name) = person.unzip();
         let (count, torn) = self
             .tx
-            .query_row_cached(SQL.as_str(), [project.digest(), domain_id], |row| {
-                let count = ProjectDecisionCount {
-                    live: row.get(0)?,
-                    kept_for_one_principal: row.get(1)?,
-                };
-                Ok((count, row.get::<_, i64>(2)?))
-            })
+            .query_row_cached(
+                SQL.as_str(),
+                params![project.digest(), domain_id, term, name],
+                |row| {
+                    let count = ProjectDecisionCount {
+                        live: row.get(0)?,
+                        kept_for_one_principal: row.get(1)?,
+                        kept_for_person: row.get(3)?,
+                        written_by_person: row.get(4)?,
+                    };
+                    Ok((count, row.get::<_, i64>(2)?))
+                },
+            )
             .map_err(map_sqlite)?;
         if torn > 0 {
             return Err(KernelError::CorruptCanonicalRow);
@@ -2735,6 +2750,10 @@ pub struct ProjectDecisionCount {
     pub live: i64,
     /// Those of `live` that are kept for one principal, whichever it is.
     pub kept_for_one_principal: i64,
+    /// Those that are kept for the person asked for.
+    pub kept_for_person: i64,
+    /// Those that the person asked for wrote and every reader of the project reads.
+    pub written_by_person: i64,
 }
 
 /// A row of [`Envelope::project_revisions`].

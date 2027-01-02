@@ -586,7 +586,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, delete-person --workspace <id> [--directory <dir>] --principal <name> --operator <id>, show --workspace <id> [--directory <dir>] [--principal <name>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -664,12 +664,15 @@ fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), Strin
 
 /// The arguments of `workspace show`.
 fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> {
-    let [workspace, directory] = workspace_values(args, ["--workspace", "--directory"])?;
+    let names = ["--workspace", "--directory", "--principal"];
+    let [workspace, directory, principal] = workspace_values(args, names)?;
     let workspace = workspace.ok_or("workspace show requires --workspace")?;
     check_workspace(&workspace, directory.as_deref())?;
+    check_principal(principal.as_deref())?;
     Ok(portable_gateway::WorkspaceShow {
         workspace,
         directory,
+        principal,
     })
 }
 
@@ -1254,12 +1257,20 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
         // A delete's line is the answer's member `erase`, whose cause names the next step.
-        let step = match &line {
+        let (step, person) = match &line {
             portable_gateway::Settled::Erase(erase) if done && erase["found"] == false => {
-                Some(NOTHING_FOUND)
+                (Some(NOTHING_FOUND), &erase["person"])
             }
-            portable_gateway::Settled::Erase(erase) => step_behind(erase),
-            _ => None,
+            portable_gateway::Settled::Erase(erase) => (step_behind(erase), &erase["person"]),
+            _ => (None, &serde_json::Value::Null),
+        };
+        let [kept, written, waiting] =
+            ["kept", "written_for_all", "waiting"].map(|count| &person[count]);
+        let said = match order.act {
+            MemoryAct::DeletePerson => format!(
+                "{said}; ahead of it {kept} memories were kept for that person alone, {written} that the person wrote stood for the whole workspace, and {waiting} messages waited"
+            ),
+            _ => said.to_owned(),
         };
         print_line(&line).map_err(|error| {
             let kind = error.kind();
@@ -1268,7 +1279,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         Ok((status, step, said))
     })();
     let (status, line) = match done {
-        Ok((status, None, line)) => (status, line.to_owned()),
+        Ok((status, None, line)) => (status, line),
         Ok((status, Some(step), line)) => (status, format!("{step}; {line}")),
         Err(line) => (1, line),
     };
@@ -1475,8 +1486,10 @@ usage: eidnara-host <command>
       (erases what one workspace keeps for that principal alone, for a person who leaves: the memories, the
        references that a host handed in, and what waits under that name to be read for memory)
       (prints a line as delete-memory does; its found is false where nothing was kept under that name)
-  workspace show --workspace <id> [--directory <dir>]
+  workspace show --workspace <id> [--directory <dir>] [--principal <name>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
+      (--principal also counts the memories kept for that principal alone, those that the principal wrote for
+       the whole workspace, and the messages that wait under that name)
       (writes nothing)
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
