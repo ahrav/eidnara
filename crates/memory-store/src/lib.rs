@@ -3090,21 +3090,6 @@ pub struct TransformOverlayBatch<'a> {
     pub created_at_ms: i64,
 }
 
-impl TransformOverlayBatch<'_> {
-    pub fn is_empty(&self) -> bool {
-        self.max_seen_ordinal.is_none()
-            && self.tag_mints.is_empty()
-            && self.temporal_marks.is_empty()
-            && self.user_hint.is_none()
-            && self.channel1_append.is_none()
-            && self.identities.is_none_or(BlockIdentityDelta::is_empty)
-            && !self.clear_identities
-            && self
-                .covered_systems
-                .is_none_or(CoveredSystemMessageDelta::is_empty)
-    }
-}
-
 pub struct TransformCommit<'a> {
     pub expected: Option<u64>,
     pub core: &'a CoreState,
