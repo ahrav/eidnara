@@ -532,9 +532,10 @@ fn the_report_says_what_each_arm_lived() {
         "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent of the history \
          called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold \
          where the agent writes down every message, and corrects none that an earlier one left: the best case of \
-         that road for what is kept, and not its ordinary one. Each of those calls counts under `product_calls`, \
-         `upkeep_tokens` and `history_upkeep` as one of the product's own does, its tokens estimated from the \
-         request's bytes."
+         that road for what is kept, and not its ordinary one. In no arm does the script write into a memory of the \
+         harness's own, so a harness that has one stands here without it, alone too. Each `memory_write` of the history \
+         counts under `product_calls`, `upkeep_tokens` and `history_upkeep` as a call of the product's own does, its \
+         tokens estimated from the request's bytes."
     );
     assert!(
         by_tools[2].starts_with("- stored memories: "),

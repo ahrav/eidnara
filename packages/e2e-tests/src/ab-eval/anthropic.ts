@@ -146,10 +146,20 @@ function anthropicSink(sink: Sink): Sink {
     };
 }
 
-/** What came in and where its answer goes, as the gateway takes the two. Those of Bedrock's own interface pass as they are. */
-export function atDoor(received: Received, sink: Sink): [Received, Sink] {
-    if (received.path.split("?", 1)[0] !== "/v1/messages") return [received, sink];
+/**
+ * What came in and where its answer goes, as the gateway takes the two. Those of Bedrock's own interface pass as they are. A
+ * harness that asks for a count of tokens is refused here and estimates it then: no model is asked, so it is no call.
+ */
+export function atDoor(received: Received, sink: Sink): [Received, Sink] | null {
+    const [path = ""] = received.path.split("?", 1);
+    if (!path.startsWith("/v1/messages")) return [received, sink];
     const back = anthropicSink(sink);
+    if (path === "/v1/messages/count_tokens") {
+        back.status(404, {});
+        back.write(Buffer.from(JSON.stringify({ message: "the gateway counts no tokens" })));
+        back.end();
+        return null;
+    }
     try {
         return [converseOf(received), back];
     } catch (error) {

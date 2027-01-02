@@ -128,8 +128,7 @@ export class CommandArm extends Arm {
         return { name: "eidnara", launch, tools: EIDNARA_TOOLS };
     }
 
-    /** The names under which the harness shows its model the tools of `server`. */
-    private serverTools(): string[] {
+    serverTools(): string[] {
         const { name: form = "" } = this.harness.tools ?? {};
         const { name = "", tools = [] } = this.server ?? {};
         return tools.map((tool) => fill(form, { server: name, tool }));
