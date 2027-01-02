@@ -677,7 +677,8 @@ impl Envelope<'_> {
     /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
     /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken, or
     /// with `entity` those alone whose scope holds that exact `entity` term too. Of one scope's rows it takes the oldest
-    /// first. A caller repeats it, a commit each, until it takes none.
+    /// first. A caller repeats it, a commit each, until it takes none. As behind any [`Self::retire_decision`], a row that
+    /// was admitted on a retired row's approval loses that approval, under whatever scope it stands.
     /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
     /// leaves memory.
     ///

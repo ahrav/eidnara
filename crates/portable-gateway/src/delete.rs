@@ -95,7 +95,7 @@ impl MemoryAct {
                 // What a person's delete found is unread where its deadline ended it.
                 let found = self == Self::Delete
                     || erase["found"].is_boolean()
-                    || erase["cause"] == "records";
+                    || pending && erase["cause"] == "records";
                 let whole = (done || pending) && found && nothing(&erase["joined"]);
                 whole.then(|| Ok((Settled::Erase(erase.clone()), done)))
             }

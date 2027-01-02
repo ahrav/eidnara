@@ -2015,8 +2015,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
 }
 
 /// The delete for one person against a host that answers as told. The count comes ahead of it, and an answer that gives no
-/// three numbers ends the command with no delete sent: no object, no `principal`, one without a number and one with a
-/// negative one. The three alone are printed, and `show` with no name prints none. An answer to the delete that does not
+/// three numbers ends the command with no delete sent: no object, no `principal`, one without a number and ones with another
+/// value than a whole number in a number's place. The three alone are printed, and `show` with no name prints none. An answer to the delete that does not
 /// say whether anything was found leaves the outcome unknown. Each other line is compared whole, and the library sends
 /// nothing for an order that names a person for another act, or none for this one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2051,6 +2051,8 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         count(Value::Null),
         count(json!({"kept": 3, "waiting": 1})),
         count(json!({"kept": -3, "waiting": 1, "written_for_all": 2})),
+        count(json!({"kept": 3, "waiting": 0.5, "written_for_all": 2})),
+        count(json!({"kept": 3, "waiting": 1, "written_for_all": "2"})),
     ] {
         counted(answer);
         let said = format!("eidnara-host workspace: {refused}; {whose}");
@@ -2058,7 +2060,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
     }
     let sent = std::mem::take(&mut *host.requests.lock().unwrap());
     let is_count = |sent: &Value| sent["method"] == "kernel.project.show" && sent["own"] == true;
-    assert!(sent.len() == 4 && sent.iter().all(is_count), "{sent:?}");
+    assert!(sent.len() == 6 && sent.iter().all(is_count), "{sent:?}");
 
     let person = json!({"kept": 3, "waiting": 1, "written_for_all": 2});
     let mut further = person.clone();
@@ -2072,7 +2074,16 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
             "known_as_of": 7, "tokens": [], "merged": [], "erase": erase,
         }));
     };
-    for erase in [done(), pending("claim_artifacts")] {
+    let with = |mut erase: Value, member: &str, value: Value| {
+        erase[member] = value;
+        erase
+    };
+    for erase in [
+        done(),
+        pending("claim_artifacts"),
+        with(done(), "cause", json!("records")),
+        with(done(), "found", json!("true")),
+    ] {
         answers(&erase);
         let (status, stdout, stderr) = run();
         let unknown = "eidnara-host workspace: delete outcome unknown (unrecognized_answer: ";
@@ -2080,7 +2091,7 @@ async fn a_persons_delete_is_sent_behind_a_whole_count_alone_and_says_what_it_fo
         assert!(stderr.starts_with(unknown), "{stderr}");
     }
     let applied = "the delete is applied to what is kept for that person alone and to what waited under that name; it does not reach what that person wrote for the whole workspace, what a host or a harness that still runs under that name hands in from now on, or what a delete of the whole workspace's memory leaves, such as the stored history and prompt text of a session";
-    let nothing = "this run found nothing under that name: no message waited, and the store holds no memory, reference or other record of it, live or erased; where no earlier run took what there was, look at how the host or the user file writes the name";
+    let nothing = "this run found nothing under that name: no message waited, and the store holds nothing that was kept for that person alone, live or erased; where no earlier run took what there was, look at how the host or the user file writes the name";
     let counts = "as the run began, memories kept for that person alone: 3, memories that the person wrote for the whole workspace: 2, waiting messages, a long one by its parts: 1";
     let left = format!("{SOON}; {}", PENDING.trim_end());
     let again = format!(
