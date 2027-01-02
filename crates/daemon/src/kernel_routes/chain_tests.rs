@@ -859,6 +859,8 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
 /// steps that it takes without the ask: it reads nothing for the test. Where a stored set of another project's scope
 /// leaves the route no list, the test reads every scope of the store, page by page: it finds the scope that does not
 /// load behind the first page, and the other project's scope, which its project value settles, passes unread.
+/// A request that asks lists the scopes no second time: with a slot of its own, the test costs it fewer of the
+/// engine's steps than the 300 scopes of other projects that a listing reads.
 #[test]
 fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
     let fixture = Fixture::new();
@@ -881,15 +883,24 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
         let further = project_scope_spec("zz-further", binding.digest());
         envelope.insert_scope(further).map(drop)
     });
+    fixture.write("others", |envelope| {
+        for other in 0..300 {
+            let digest = format!("{other:064x}");
+            envelope.insert_scope(project_scope_spec(&format!("other-{other:03}"), &digest))?;
+        }
+        Ok(())
+    });
     let lists = ScopeListSlot::default();
     // The entries of a request, whether it is told `scope_unloaded`, and the engine's steps that it takes.
-    let told = |ids: &[&str], asks: (bool, bool)| {
+    // With `kept` the request's route keeps its lists in that slot, and with none each run lists anew.
+    let told_on = |kept: Option<&ScopeListSlot>, ids: &[&str], asks: (bool, bool)| {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
         let soon = Instant::now() + Duration::from_secs(5);
         let read = |preview: &mut Preview<'_>| {
             let request = |_: &Envelope<'_>| {
-                let mut filter = ScopeFilter::new(&binding);
-                super::chain_entries(preview, &mut filter, &lists, &ids, LIFTED, None, asks)
+                let (mut filter, anew) = (ScopeFilter::new(&binding), ScopeListSlot::default());
+                let lists = kept.unwrap_or(&anew);
+                super::chain_entries(preview, &mut filter, lists, &ids, LIFTED, None, asks)
             };
             // The first run prepares the reader's statements.
             let (entries, unloaded) = request(preview)?;
@@ -899,6 +910,7 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
         };
         fixture.store.preview(soon, read).unwrap().1
     };
+    let told = |ids: &[&str], asks: (bool, bool)| told_on(Some(&lists), ids, asks);
     let set = |scope: &str, set: &str| {
         let sql = format!("UPDATE scope_term SET set_values={set} WHERE scope_id='{scope}'");
         assert_eq!(fixture.registry().execute(&sql, []), Ok(1));
@@ -910,6 +922,8 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
             "{ids:?} on a store whose scopes load"
         );
     }
+    let anew = |asks| told_on(None, &["never"], asks).2;
+    assert!(anew((true, true)) - anew((true, false)) < 300);
     set("zz-further", "x''");
     for ids in unserved {
         for hidden in [false, true] {
@@ -928,14 +942,12 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
     assert_eq!(asked, plain, "a served head alone");
     assert!(!asked.1 && told(&[served, "never"], (true, true)).2 > asked.2);
 
-    fixture.write("others", |envelope| {
-        for other in 0..300 {
-            let digest = format!("{other:064x}");
-            envelope.insert_scope(project_scope_spec(&format!("other-{other:03}"), &digest))?;
-        }
-        Ok(())
-    });
+    // A further scope has the route list anew, and the listing fails on this set.
     set("other-000", "x'00ff'");
+    fixture.write("one more", |envelope| {
+        let one_more = project_scope_spec("other-300", &format!("{:064x}", 300));
+        envelope.insert_scope(one_more).map(drop)
+    });
     let soon = Instant::now() + Duration::from_secs(5);
     let kept = fixture.store.preview(soon, |preview| {
         let listed = preview.scopes_that_can_match(binding.scope_term(), &lists)?;

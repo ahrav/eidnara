@@ -1067,15 +1067,16 @@ async fn shown(daemon: &Daemon) -> String {
     shown.map_or_else(|word| word, |_| "read".to_owned())
 }
 
-/// Beside a scope that does not load, the keys that lead to no served record answer alike, a key never written among
-/// them: `unavailable`, each Read from its one lookup, where the route keeps its list of scopes and where it keeps
-/// none. A lookup that answered `missing` for the key never written there would tell it from the hidden key under
-/// that scope, whose lookup fails. The scope is another principal's, whose `entity` value is no text, or the
-/// workspace's own. Where the damage leaves that principal's `entity` value readable, her scope is settled as another
-/// reader's and every such key answers `missing`, and so where the one set that is no JSON stands in another
-/// workspace's scope. A record that the binding reads is read beside the damage as before, by its lookup and the read
-/// of its head. In each of the three states the operator's `workspace show` of the workspace is refused, and it reads
-/// again once the scope is mended.
+/// Beside a scope that does not load and that can hold a record for the binding, the keys that lead to no served
+/// record answer alike, a key never written among them: `unavailable`, each Read from its one lookup, where the route
+/// keeps its list of scopes and where it keeps none. A lookup that answered `missing` for the key never written there
+/// would tell it from the hidden key under that scope, whose lookup fails. The scope is the workspace's own, with a set
+/// that is no JSON or a project value that is no text, or the one of the binding's own principal. Another principal's
+/// scope can hold no record for the binding: its id settles it, whatever of it does not load, and every such key
+/// answers `missing`; so where the one set that is no JSON stands in another workspace's scope. A record that the
+/// binding reads is read beside the damage as before, by its lookup and the read of its head. The operator's
+/// `workspace show` of the workspace is refused while a scope that holds the workspace's project value does not load,
+/// and it reads again once the scope is mended.
 #[tokio::test]
 async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_written() {
     let daemon = Daemon::start().await;
@@ -1095,27 +1096,40 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
         of("another workspace's"),
         of("rejected"),
     );
-    let value: String = {
+    // What leaves the `dimension` value of the scope of the record `of` no text, and what mends it.
+    let no_text = |dimension: &str, of: &str| {
         let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
-        let entity = "SELECT exact_value FROM scope_term WHERE dimension='entity' \
-                      AND scope_id=(SELECT scope_id FROM decisions WHERE object_id=?1)";
-        store.query_row(entity, [&hers], |row| row.get(0)).unwrap()
+        let stored = format!(
+            "SELECT exact_value FROM scope_term WHERE dimension='{dimension}' \
+             AND scope_id=(SELECT scope_id FROM decisions WHERE object_id=?1)"
+        );
+        let value: String = store.query_row(&stored, [of], |row| row.get(0)).unwrap();
+        (
+            format!("exact_value=CAST(x'ff' AS TEXT) WHERE dimension='{dimension}'"),
+            format!("exact_value='{value}' WHERE dimension='{dimension}'"),
+        )
     };
-    let no_text = (
-        "exact_value=CAST(x'ff' AS TEXT) WHERE dimension='entity'",
-        format!("exact_value='{value}' WHERE dimension='entity'"),
-    );
+    let her_value = no_text("entity", &hers);
+    let (our_value, my_value) = (no_text("project", &ours), no_text("entity", &mine.0));
     let read = async |pair: &Pair, state: &str| {
         asker.1.calls.store(0, Ordering::SeqCst);
         assert_eq!(asker.0.read(pair).await["outcome"], "content", "{state}");
         assert_eq!(asker.1.calls.load(Ordering::SeqCst), 2, "{state}");
     };
+    let no_set = |dimension: &str| {
+        (
+            format!("set_values=x'' WHERE dimension='{dimension}'"),
+            format!("set_values=NULL WHERE dimension='{dimension}'"),
+        )
+    };
+    let (her_set, our_set) = (no_set("entity"), no_set("project"));
+    // The state, the record whose scope is damaged, the damage, the outcome of each key with no served head, a record
+    // that the binding still reads, and what the operator's command says.
     let states = [
         (
             "her set",
             &hers,
-            "set_values=x'' WHERE dimension='entity'",
-            "set_values=NULL WHERE dimension='entity'",
+            &her_set,
             "missing",
             &shared,
             "store_unsupported",
@@ -1123,25 +1137,32 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
         (
             "her value",
             &hers,
-            no_text.0,
-            no_text.1.as_str(),
-            "unavailable",
+            &her_value,
+            "missing",
             &shared,
             "store_unavailable",
         ),
         (
             "our set",
             &ours,
-            "set_values=x'' WHERE dimension='project'",
-            "set_values=NULL WHERE dimension='project'",
+            &our_set,
             "unavailable",
             &mine,
             "store_unsupported",
         ),
+        ("our value", &ours, &our_value, "unavailable", &mine, "read"),
+        (
+            "my value",
+            &mine.0,
+            &my_value,
+            "unavailable",
+            &shared,
+            "store_unavailable",
+        ),
     ];
-    for (state, of, damage, mend, word, seen, refusal) in states {
+    for (state, of, (damage, mend), word, seen, said) in states {
         change_scope(&daemon, of, damage);
-        assert_eq!(shown(&daemon).await, refusal, "{state}");
+        assert_eq!(shown(&daemon).await, said, "{state}");
         alike(&daemon, &asker, &unseen, state, word).await;
         read(seen, state).await;
         change_scope(&daemon, of, mend);
@@ -1158,17 +1179,13 @@ async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_wri
     let written = state(&daemon, "p-3", &later, SeedStanding::Own).await;
     written.expect("a later note");
     alike(&daemon, &asker, &unseen, "no list", "missing").await;
-    change_scope(&daemon, &hers, no_text.0);
-    alike(
-        &daemon,
-        &asker,
-        &unseen,
-        "no list, her value",
-        "unavailable",
-    )
-    .await;
-    change_scope(&daemon, &hers, &no_text.1);
+    change_scope(&daemon, &mine.0, &my_value.0);
+    alike(&daemon, &asker, &unseen, "no list, my value", "unavailable").await;
+    change_scope(&daemon, &mine.0, &my_value.1);
     alike(&daemon, &asker, &unseen, "no list, mended", "missing").await;
+    change_scope(&daemon, &ours, &our_set.0);
+    alike(&daemon, &asker, &unseen, "no list, our set", "unavailable").await;
+    change_scope(&daemon, &ours, &our_set.1);
 }
 
 /// The lookup of a Read reads the surface at the tip that the read of its head reads it at. The kernel's writers date

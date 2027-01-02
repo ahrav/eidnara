@@ -4800,17 +4800,17 @@ to a request that asks for that member too. The route then tests each scope
 under which a lookup of its reader can find a row: the project's own scope and
 each scope of the route's list or, while the route keeps no list, every scope
 of the store, 256 at a time. Each is tested as the scope of a row is, so one
-whose readable `exact` project or `entity` value names another project or
-another principal passes, whatever the rest of it holds. The test fails no
-request and changes no entry. Where a tested scope does not load, or the scopes
-to test cannot be read, the answer carries `"scope_unloaded": true` beside
-`chains`; else it carries no such member. A test that the request's deadline
-or its interrupt ends fails the request, as a
-read of its walks does. The test
-takes the list that the request's walks listed, so a request still lists at
-most once. A request without the member, or with `false`, is tested for
-nothing, and its answer is that of a request with no such member. On a route
-whose memory is off no scope is read and no answer carries the member.
+whose id is that of another principal's scope (Section 7.2), or whose readable
+`exact` project or `entity` value names another project or another principal,
+passes, whatever the rest of it holds. The test fails no request and changes no
+entry. Where a tested scope does not load, or the scopes to test cannot be
+read, the answer carries `"scope_unloaded": true` beside `chains`; else it
+carries no such member. A test that the request's deadline or its interrupt
+ends fails the request, as a read of its walks does. The test takes the list
+that the request's walks listed, so a request still lists at most once. A
+request without the member, or with `false`, is tested for nothing, and its
+answer is that of a request with no such member. On a route whose memory is off
+no scope is read and no answer carries the member.
 
 ### 7.13 `kernel.read` matching pages
 
