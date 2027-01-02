@@ -633,6 +633,17 @@ fn a_value_behind_a_quote_that_nothing_closes_is_redacted() {
         let label = ["db_secret", "password"][usize::from(text.starts_with('p'))];
         assert_redacts(text, "4826", &format!("<REDACTED:{label}>"));
     }
+    // A word that clears a value clears none behind a sign or a blank, and a line too long for a value has its first word alone.
+    for after in [";example", "\u{3000}example", " for example"] {
+        let value = [&*chosen(), after].concat();
+        assert_redacts(&format!("token='{value}"), &value, "<REDACTED:token>");
+    }
+    let filler = " filler".repeat(5_000);
+    assert_redacts(
+        &format!("token='{}{filler}", chosen()),
+        &chosen(),
+        "<REDACTED:token>",
+    );
     // The scan is charged for what it reads in search of a closing quote, here once the whole text.
     let work = |quote: &str| {
         let text = format!("key={quote}+{}", "a ".repeat(5_000));

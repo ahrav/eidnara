@@ -2354,8 +2354,8 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
 }
 
 /// Reads the value behind a quote that nothing closes: the rest of its line, up to the next quote of any kind or a line break
-/// that serialized text writes. A name with a quote behind it is a member's, and has to fill its quotes. A line over the match
-/// limit is no value: it would cost the whole text, where the quote is most often a slip.
+/// that serialized text writes. A name with a quote behind it is a member's, and has to fill its quotes. Of a line over the
+/// match limit the first word is the value: the whole line would cost the text, where the quote is most often a slip.
 fn read_open_quoted(
     reader: &mut WordReader<'_>,
     key: Option<TextSpan>,
@@ -2368,7 +2368,9 @@ fn read_open_quoted(
     if read - start > reader.allowance {
         return Err(Abort::Work);
     }
-    let Some(key) = key else { return Ok(None) };
+    let (Err(_), Some(key)) = (closing, key) else {
+        return Ok(None);
+    };
     let fills_its_quotes = match input[key.end()] {
         quote @ (b'"' | b'\'') => input[..key.start()].last() == Some(&quote),
         _ => true,
@@ -2382,12 +2384,14 @@ fn read_open_quoted(
         ends
     });
     let end = end.map_or(text.len(), |(at, _)| start + at);
-    let value = text[start..end].trim_end_matches(is_blank);
-    let has_value =
-        closing.is_err() && fills_its_quotes && value.starts_with(char::is_alphanumeric);
+    reader.read += end - start;
+    let mut value = text[start..end].trim_end_matches(is_blank);
+    if start + value.len() - key.start() > MAX_MATCH_BYTES {
+        value = value.split(is_separator).next().unwrap_or_default();
+    }
     let end = start + value.len();
-    let fits = end - key.start() <= MAX_MATCH_BYTES;
-    Ok((has_value && fits).then_some(Word {
+    let has_value = fills_its_quotes && value.starts_with(char::is_alphanumeric);
+    Ok(has_value.then_some(Word {
         start,
         plain_start: start,
         end,
@@ -2841,9 +2845,11 @@ impl CredentialForm {
                     .then_some(word);
             }
             Self::PrivateKeyBody => return Some(word),
-            // What stands behind a blank can be the value or what was written behind it, so the first word tells.
+            // What stands behind the first word can be the value or what was written behind it, so that word tells.
             Self::OpenQuoted => {
-                let first = word.split(u8::is_ascii_whitespace).next()?;
+                let ends = |next: char| is_separator(next) || ";&|<>()$\\".contains(next);
+                let first = std::str::from_utf8(word).ok()?.split(ends).next()?;
+                let first = first.as_bytes();
                 let memorized = key.is_some_and(ends_in_memorized_secret_word);
                 return (!is_count(first, memorized)).then_some(first);
             }
