@@ -1804,6 +1804,8 @@ mod tests {
         let unreadable = "ALTER TABLE facade_mutation_ledger RENAME TO gone";
         memory.execute_tag_sql_for_test(unreadable).unwrap();
         assert_eq!(asked()["cause"], "session_history");
+        // The cut reads the same rows ahead of this question, which fails by itself too.
+        assert_eq!(waiting.was_never_cut(&BTreeSet::from(["note"])), None);
     }
 
     /// A memory can have the marker for its own text. Its erase looks for nothing, and is this build's all the same. Rejects one
