@@ -13,7 +13,7 @@ L=$W/x
 "${E[@]}" node "$CLI" daemon stop > /dev/null 2>&1
 cd "$D" || exit 1
 n=0
-for f in $(find eidnara/lifecycle eidnara/harness-closures/*/manifest.json eidnara/harness-closures/*/files/bin eidnara/host-bootstrap eidnara/context .eidnara-coordination/eidnara.log -type f 2>/dev/null | sort); do
+for f in $(find eidnara/lifecycle eidnara/harness-closures/*/manifest.json eidnara/harness-closures/*/files/bin eidnara/host-bootstrap eidnara/context .eidnara-coordination -type f 2>/dev/null | sort); do
   n=$((n + 1))
   ln "$f" "$L" || continue
   echo "== second name on: $(echo "$f" | sed 's/[0-9a-f]\{62,64\}/<digest>/g')"

@@ -31,7 +31,8 @@ H704_ROOM=/some/short/dir H704_INSTALL=/where/npm/install/ran NOSNOOP=1 \
 ```
 
 What the days of 2 January 2027 showed stands in the seat's requests `OUTSIDE-explore-table-1.md` to `-6.md`,
-`OUTSIDE-explore-a-second-name.md`, `OUTSIDE-explore-a-second-name-2.md` and `OUTSIDE-explore-the-kernels-count.md`.
+`OUTSIDE-explore-the-search-places-stand.md`, `OUTSIDE-explore-a-second-name.md`, `-2.md` and `-3.md`, and
+`OUTSIDE-explore-the-kernels-count.md`.
 
 Limits: Linux, `strace` with the right to trace its children, one host. The ledger sees opens and not the bytes of a
 write. The census sees plain bytes, UTF-16, hex, base64 and SHA-256 of whole texts, and a cell of raw DEFLATE; a mark
@@ -48,4 +49,15 @@ its own, to be searched for afterwards.
 ```sh
 bun offer.ts <eidnara-host> <home> <data home> <config home> <work directory>
 bun offer-stopped.ts <eidnara-host> <home> <data home> <config home> <work directory> <file to wait for>
+```
+
+## A snapshot put back
+
+`link-dest.sh` makes two snapshots of a stopped data home with `rsync`, the second with `--link-dest`, and starts the
+product on the live data home, on the newest snapshot put back by `mv` (whole, and `eidnara` alone) and on one put back
+by a copy. It deletes nothing and puts the day's own data home back. `second-name.sh` walks the files of
+`.eidnara-coordination` too, the two lock files among them.
+
+```sh
+./link-dest.sh <data home> <home> <config home> <install directory> <a new directory on the same file system>
 ```
