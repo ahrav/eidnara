@@ -61,6 +61,21 @@ fn acts(root: &Path) -> Vec<[String; 3]> {
     acts
 }
 
+/// How often the Kernel's list of taken-back objects names the project of the daemon's first archive: the entries of
+/// 16 bytes behind the 16 of its making that are the first 16 bytes of the SHA-256 of the project's scope, whose
+/// digest opens the archive's key.
+fn listed(root: &Path) -> usize {
+    use sha2::Digest as _;
+    let sql = "SELECT 'project:' || substr(operation_key, 1, 64) FROM commit_log
+               WHERE producer = 'eidnara-daemon/kernel-archive' ORDER BY commit_seq LIMIT 1";
+    let scope: String = kernel(root).query_row(sql, [], |row| row.get(0)).unwrap();
+    let list = std::fs::read(root.join("eidnara/context/kernel/taken-back")).unwrap();
+    let named = &sha2::Sha256::digest(scope)[..16];
+    (list[16..].chunks(16))
+        .filter(|entry| entry == &named)
+        .count()
+}
+
 /// A daemon with two notes in each of two workspaces, and the marker behind which a seeding statement is taken.
 async fn noted(root: &Path) -> super::support::direct_host::FixtureProcess {
     let daemon = start(root);
@@ -361,9 +376,13 @@ async fn archive_and_restore_sent_again_change_nothing() {
     let line = format!("{{\"state\":\"archived\",\"at\":\"{at}\"}}\n");
     assert_eq!(first, (0, line, ARCHIVED.to_owned()));
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
+    // A holder of an older answer reads the archive in the list, at the first answer and at each repeat of it. A list
+    // that a restore wrote to would take the block from a session that was served behind the archive.
+    assert_eq!(listed(&root), 1);
     for operator in ["operator-2", "operator-1"] {
         assert_eq!(act(&root, "archive", SUBJECT, operator), first);
     }
+    assert_eq!(listed(&root), 3);
     let restored = (0, OPEN.to_owned(), RESTORED.to_owned());
     assert_eq!(act(&root, "restore", "workspace-b", OPERATOR), restored);
     assert_eq!(acts(&root).len(), 1);
@@ -371,9 +390,11 @@ async fn archive_and_restore_sent_again_change_nothing() {
         assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), restored);
     }
     assert_eq!(acts(&root).len(), 2);
+    assert_eq!(listed(&root), 3);
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
     let again = act(&root, "archive", SUBJECT, "operator-1");
     assert_eq!((again.0, again.2.as_str()), (0, ARCHIVED));
+    assert_eq!(listed(&root), 4);
     let states: Vec<String> = acts(&root)
         .iter()
         .map(|act| act[..2].join(" by "))

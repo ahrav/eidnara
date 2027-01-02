@@ -2935,6 +2935,10 @@ mod tests {
         for harness in ["pi", "opencode", "claude-code"] {
             assert_eq!(session_row_handle(false, harness), RowHandle::ObjectId);
         }
+        // OpenCode's plugin reads the ids of a last form's rows from its block (`memoryEntries`), to tell by the
+        // Kernel's list whether one was taken back. A build that numbers them has to name the ids to it in another way.
+        let built = session_row_handle(crate::config::NUMBERED_BLOCK, "opencode");
+        assert_eq!(built, RowHandle::ObjectId);
     }
 
     /// A numbered read serves the rows a read of object ids serves when the

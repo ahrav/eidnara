@@ -1626,8 +1626,15 @@ fn run_and_settle(
         Order::SetArchived(archived) => {
             let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;
             let act = (operator_id, archived, may_restore);
-            super::archive::set(store, project, act, waiting, bindings, budget)
-                .map(|archive| ("archive", archive))
+            let set = super::archive::set(store, project, act, waiting, bindings, budget);
+            // An archive takes the block of each session of the project and changes no row, so the list names the project.
+            let named = if archived {
+                vec![project.scope_id()]
+            } else {
+                Vec::new()
+            };
+            let listed = store.record_taken_back(&named);
+            set.and_then(|archive| listed.map(|()| ("archive", archive)))
         }
     };
     let settled = settled.map_err(behind_the_commit);

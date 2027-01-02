@@ -2262,7 +2262,9 @@ fn commit_prepared_with_writer(
 
     if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
+        let taken_back = taken_back_ids(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
+        store.record_taken_back(&taken_back)?;
         if repair_alignment {
             // The commit is already durable, so a stopped or failed repair cannot change its outcome.
             let _ = match stopped {
@@ -2442,8 +2444,13 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
+    let taken_back = match envelope.changes.is_empty() {
+        true => Vec::new(),
+        false => taken_back_ids(&tx, commit_seq)?,
+    };
     tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
+    store.record_taken_back(&taken_back)?;
     store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
         commit_seq,
@@ -2504,6 +2511,39 @@ fn commit_affects_alignment(tx: &Transaction<'_>, commit_seq: i64) -> Result<boo
         |row| row.get(0),
     )
     .map_err(super::map_sqlite_to_io)
+}
+
+/// The objects that the commit `commit_seq` took back or changed, for the store's list of them: the object that a
+/// change replaced, the subject of an admission decision, and the object of each other change that inserts nothing.
+/// An object that the commit itself made is none of them. Read from committed rows, as
+/// [`commit_affects_alignment`] is, so that a replay names what the commit named.
+fn taken_back_ids(tx: &Transaction<'_>, commit_seq: i64) -> Result<Vec<String>, KernelError> {
+    let sql = "SELECT change_kind,object_id,payload FROM change_event WHERE commit_seq=?1";
+    let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
+    let changes = statement.query_map([commit_seq], |row| {
+        let payload: Vec<u8> = row.get(2)?;
+        let payload: serde_json::Value = serde_json::from_slice(&payload).unwrap_or_default();
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, payload))
+    });
+    let changes: Vec<_> = changes.and_then(Iterator::collect).map_err(map_sqlite)?;
+    let replaced =
+        |payload: &serde_json::Value| payload["replaced_object_id"].as_str().map(str::to_owned);
+    let inserts = |kind: &str| kind == "insert" || kind.ends_with("_insert");
+    let made: HashSet<&String> = changes
+        .iter()
+        .filter(|(kind, _, payload)| inserts(kind) || replaced(payload).is_some())
+        .map(|(_, object_id, _)| object_id)
+        .collect();
+    let named = changes.iter().filter(|(kind, ..)| !inserts(kind));
+    let named = named.filter_map(|(_, object_id, payload)| {
+        if payload["object"]["object_kind"] == "admission_decision" {
+            return payload["audit"]["subject_object_id"]
+                .as_str()
+                .map(str::to_owned);
+        }
+        replaced(payload).or_else(|| Some(object_id.clone()))
+    });
+    Ok(named.filter(|id| !made.contains(id)).collect())
 }
 
 pub(super) fn commit_with_writer(

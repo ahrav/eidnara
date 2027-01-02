@@ -43,6 +43,7 @@ mod source_descriptor;
 mod source_export;
 mod source_hold;
 pub mod source_identity;
+mod taken_back;
 mod use_outcome;
 pub mod write_observer;
 
@@ -202,6 +203,7 @@ pub use source_hold::{
     MAX_SOURCE_HOLD_LIFETIME_MS, SourceHold, SourceHoldAdmission, SourceHoldBinding,
     SourceHoldBounds, SourceHoldError, SourceHoldInvalidity,
 };
+pub use taken_back::taken_back_entry;
 pub use use_outcome::{
     MAX_EXPIRED_USE_OUTCOMES_PER_CALL, ServedCounts, ServedSession, SessionRole,
     USE_OUTCOME_RETENTION_CLASS, USE_OUTCOME_RETENTION_MS, UseOutcomeExpiry, UseOutcomeRecord,

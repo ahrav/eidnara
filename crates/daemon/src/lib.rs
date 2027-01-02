@@ -12809,6 +12809,8 @@ impl HandlerCore {
         }
         diagnostics.refused_models = self.refused_models_report(&env.binding);
         response.history_summarizer = Some(diagnostics);
+        let scope_id = env.binding.kernel_project.scope_id();
+        response.taken_back_project = Some(kernel::taken_back_entry(&scope_id));
         let Some(output_revision) = self.output_revisions.allocate() else {
             return revision_exhausted_error();
         };
@@ -56785,6 +56787,14 @@ mod tests {
 
         let response = call_transform(&handler, big_messages()).await;
         assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        // The name under which the Kernel's list holds an archive of this project: 16 bytes of the digest of its scope.
+        let digest = Sha256::digest(&scope_id);
+        let named = digest[..16].iter().map(|byte| format!("{byte:02x}"));
+        assert_eq!(
+            response["taken_back_project"],
+            named.collect::<String>(),
+            "{response}"
+        );
         assert_eq!(
             response["history_summarizer"]["project_memory"],
             json!({

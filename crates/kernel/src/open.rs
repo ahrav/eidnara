@@ -161,6 +161,7 @@ pub struct KernelStore {
     writer: Mutex<Connection>,
     pub(super) commit_record: Mutex<CommitRecord>,
     pub(super) purge_intent_log: Mutex<File>,
+    pub(super) taken_back: crate::taken_back::TakenBack,
     #[cfg(feature = "test-support")]
     writer_wait_polls: AtomicUsize,
     /// What [`Self::plain_writer_requests_for_test`] reads.
@@ -554,6 +555,7 @@ impl KernelStore {
             writer: Mutex::new(writer),
             commit_record: Mutex::new(commit_record),
             purge_intent_log: Mutex::new(purge_intent_log),
+            taken_back: crate::taken_back::TakenBack::open(&root_directory)?,
             #[cfg(feature = "test-support")]
             writer_wait_polls: AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
