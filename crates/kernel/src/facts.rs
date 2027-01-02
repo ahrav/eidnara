@@ -27,6 +27,8 @@ pub struct KernelFacts {
     pub artifact_budget: ArtifactBudgetFacts,
     /// [`KernelStore::artifact_ingestion_fail_closed`] read when the sample was taken.
     pub artifact_ingestion_fail_closed: bool,
+    /// The scopes of the store that do not load or are no canonical scope.
+    pub unreadable_scopes: u64,
 }
 
 /// `warn` becomes true at 80 percent of `cap_bytes`. Saturating arithmetic also makes
@@ -58,7 +60,7 @@ impl KernelStore {
             .expect("an uncancellable sample completes"))
     }
 
-    /// [`facts`](Self::facts) whose artifact traversal, the one unbounded step,
+    /// [`facts`](Self::facts) whose artifact traversal, the longest step,
     /// stops once `cancelled` returns true and yields `None`. The consumer
     /// facts (`minimum_required_checkpoint`, `commit_lag`, `outbox_lag`)
     /// describe the registered consumers other than `excluded`, read in the
@@ -74,7 +76,7 @@ impl KernelStore {
         }
         // The pooled reader is released before the file and artifact walks so
         // those do not hold one of the two read slots.
-        let (commit_seq, consumers, lag, retained_outbox_rows) = {
+        let (commit_seq, consumers, lag, retained_outbox_rows, unreadable_scopes) = {
             let mut reader = self.lock_reader()?;
             let tx = reader
                 .transaction_with_behavior(TransactionBehavior::Deferred)
@@ -95,8 +97,15 @@ impl KernelStore {
                 .map_err(crate::map_sqlite)?
                 .try_into()
                 .unwrap_or(0);
+            let unreadable_scopes = crate::scope::unreadable_scopes(&tx)?;
             tx.commit().map_err(crate::map_sqlite_to_io)?;
-            (commit_seq, consumers, lag, retained_outbox_rows)
+            (
+                commit_seq,
+                consumers,
+                lag,
+                retained_outbox_rows,
+                unreadable_scopes,
+            )
         };
         // `None` distinguishes no counted consumer from a caught-up consumer.
         let commit_lag = consumers
@@ -124,6 +133,7 @@ impl KernelStore {
             minimum_required_checkpoint: consumers.minimum_checkpoint,
             commit_lag,
             outbox_lag: lag,
+            unreadable_scopes,
             retained_outbox_rows,
             artifact_budget,
             artifact_ingestion_fail_closed: self.artifact_ingestion_fail_closed(),

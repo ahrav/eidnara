@@ -396,6 +396,29 @@ pub(crate) fn check_scope_at(
     Ok(())
 }
 
+/// How many scopes of the store do not load or are no canonical scope, or name no project though a route gave them the id
+/// of one. Each answers as damage to the readers whose own it is, by its id, and to nobody else, so this count is where a
+/// store's owner learns of it.
+pub(crate) fn unreadable_scopes(tx: &rusqlite::Transaction<'_>) -> Result<u64, KernelError> {
+    let mut statement =
+        (tx.prepare_cached("SELECT scope_id FROM scopes")).map_err(super::map_sqlite)?;
+    let mut scopes = statement.query([]).map_err(super::map_sqlite)?;
+    let mut unreadable = 0;
+    while let Some(row) = scopes.next().map_err(super::map_sqlite)? {
+        let id = row.get_ref(0).map_err(super::map_sqlite)?;
+        let reads = id.as_str().is_ok_and(|id| {
+            stored_scope_terms(tx, id, None).is_ok_and(|terms| {
+                match id.starts_with(crate::SCOPE_ID_PREFIX) {
+                    true => crate::ProjectScope::named_by(&terms).is_some(),
+                    false => CanonicalScope::from_term_specs(&terms).is_ok(),
+                }
+            })
+        });
+        unreadable += u64::from(!reads);
+    }
+    Ok(unreadable)
+}
+
 /// `set_values` is stored as a JSON array of strings, mirroring `insert_scope_terms`.
 pub(crate) fn load_scope_terms(
     tx: &rusqlite::Transaction<'_>,

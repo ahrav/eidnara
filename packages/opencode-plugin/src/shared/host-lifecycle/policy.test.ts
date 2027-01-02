@@ -806,6 +806,12 @@ describe("native invocation mapping", () => {
                 remediation: "inspect_storage",
             },
             {
+                kernel: { state: "ready", reason: "kernel_scopes_unreadable" },
+                status: "warn",
+                ok: true,
+                remediation: "inspect_storage",
+            },
+            {
                 kernel: { state: "ready", reason: "kernel_lagging" },
                 status: "warn",
                 ok: true,

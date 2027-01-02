@@ -18,7 +18,10 @@
 //! what a replay reads again and what it rests on. The head's caution is
 //! read anew in every request.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use context_core::redaction::reject_secret_text;
+use host_runtime::reportln;
 use kernel::{
     Disposition, Envelope, KernelError, Preview, ScopeListSlot, ScopesThatCanMatch,
     SupersessionPredecessor, SupersessionPredecessors, SupersessionRow, Surface, SurfaceVisibility,
@@ -331,8 +334,9 @@ struct Walks<'a, 'tx> {
     filter: &'a mut ScopeFilter,
     bounds: Bounds,
     memo: Option<&'a ProjectMemo<'a>>,
-    /// The scope id of the project's own scope.
-    own_scope: String,
+    /// The ids of the scopes that the route's own records stand under
+    /// ([`ScopeFilter::own_scope_ids`]).
+    own_scopes: Vec<String>,
     /// The route's slot for the lists of scopes its requests read by.
     lists: &'a ScopeListSlot,
     /// The scopes that can name the bound project, taken from the slot at the
@@ -345,17 +349,17 @@ struct Walks<'a, 'tx> {
 
 impl Walks<'_, '_> {
     /// Whether a scope that can name the bound project may hold `object_id`,
-    /// asked of no registry row, decision or observation: the project's own
-    /// scope, which every decision and observation a route writes for it names,
-    /// and where that misses each listed scope, the scopes whose project term
+    /// asked of no registry row, decision or observation: the route's own
+    /// scopes, of which every decision and observation a route writes for it
+    /// names one, by their ids, so also where their terms are damaged,
+    /// and where those miss each listed scope, the scopes whose project term
     /// the listing does not rule out. `true` also where the slot keeps no
     /// lists, which leaves the id to the read by the id and its scope test.
     fn may_be_held(&mut self, object_id: &str) -> Result<bool, KernelError> {
-        if self
-            .envelope
-            .scope_holds_object(&self.own_scope, object_id)?
-        {
-            return Ok(true);
+        for own_scope in &self.own_scopes {
+            if self.envelope.scope_holds_object(own_scope, object_id)? {
+                return Ok(true);
+            }
         }
         let scopes = match &self.listed_scopes {
             Some(scopes) => scopes,
@@ -441,6 +445,60 @@ impl Walks<'_, '_> {
             let hops = ahead.hops - behind;
             (ahead, hops, row)
         }))
+    }
+
+    /// Whether the way from `object_id` leads to nothing that the project is
+    /// served: to an object outside it, to a retired one or to one that no
+    /// surface serves. It is walked to its end by the objects' own rows, past
+    /// the hop bound and uncharged, until the request's budget ends. A scope of
+    /// the project's own that does not load is taken for one that names it, as
+    /// damage there is the project's to be told of. A way that comes back to an
+    /// object it has passed has no end.
+    fn leads_to_nothing_served(&mut self, object_id: &str) -> Result<bool, KernelError> {
+        let mut id = object_id.to_string();
+        let mut passed = id.clone();
+        for hops in 1_usize.. {
+            let Some(row) = self.envelope.superseded_typed_row(&id)? else {
+                return Ok(true);
+            };
+            match names_bound_project(self.envelope, self.filter, row.scope_id.as_deref()) {
+                Ok(false) => return Ok(true),
+                Err(KernelError::Deadline) => return Err(KernelError::Deadline),
+                Ok(true) | Err(_) => {}
+            }
+            let Some(next) = row.superseded_by else {
+                return Ok(row.is_invalidated || self.envelope.is_hidden_everywhere(&id)?);
+            };
+            id = next;
+            if id == passed {
+                break;
+            }
+            if hops.is_power_of_two() {
+                passed.clone_from(&id);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The entry of an id whose own walks met `error`. Where the way from it
+    /// leads to nothing served, a request that asks for `head_hidden` is told
+    /// of it as of an id never written, and the damage is the log's.
+    fn past_damage(
+        &mut self,
+        object_id: &str,
+        error: KernelError,
+    ) -> Result<ChainEntry, KernelError> {
+        if !self.asked || error == KernelError::Deadline {
+            return Err(error);
+        }
+        match self.leads_to_nothing_served(object_id) {
+            Ok(true) => {
+                tell_of_damage(error);
+                Ok(ChainEntry::Absent)
+            }
+            Err(KernelError::Deadline) => Err(KernelError::Deadline),
+            Ok(false) | Err(_) => Err(error),
+        }
     }
 
     /// Walks from `named` along the supersession link to the object that has
@@ -714,7 +772,7 @@ pub(crate) fn chain_entries(
 ) -> Result<Vec<ChainEntry>, KernelError> {
     let mut walks = Walks {
         envelope: preview,
-        own_scope: filter.scope_id(),
+        own_scopes: filter.own_scope_ids(),
         filter,
         bounds,
         memo: memo.filter(|memo| memo.reads(preview)),
@@ -725,8 +783,10 @@ pub(crate) fn chain_entries(
     let mut spent = false;
     ids.iter()
         .map(|object_id| {
-            let Some(named) = walks.in_project(object_id)? else {
-                return Ok(ChainEntry::Absent);
+            let named = match walks.in_project(object_id) {
+                Ok(Some(named)) => named,
+                Ok(None) => return Ok(ChainEntry::Absent),
+                Err(error) => return walks.past_damage(object_id, error),
             };
             if spent {
                 return Ok(ChainEntry::Unresolved);
@@ -745,10 +805,22 @@ pub(crate) fn chain_entries(
                     spent = true;
                     Ok(ChainEntry::Unresolved)
                 }
-                Err(Stop::Kernel(error)) => Err(error),
+                Err(Stop::Kernel(error)) => walks.past_damage(object_id, error),
             }
         })
         .collect()
+}
+
+/// Tells the daemon's log, once in the process, of a record that failed a
+/// lookup and that its project is not served: the lookup's answer says
+/// nothing of it.
+fn tell_of_damage(error: KernelError) {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    if !TOLD.swap(true, Ordering::Relaxed) {
+        reportln!(
+            "daemon: the kernel store holds a record that does not read ({error}); no answer names it, and a later one is not reported until the daemon starts again"
+        );
+    }
 }
 
 impl HandlerCore {

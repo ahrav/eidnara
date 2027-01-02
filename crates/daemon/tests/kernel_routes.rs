@@ -516,6 +516,7 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
             retained_outbox_rows: 1,
             required_consumer_count: 1,
             lag_threshold_tripped: false,
+            unreadable_scopes: 0,
         }),
         latched: false,
     };
@@ -11070,6 +11071,57 @@ async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
     daemon.handler.shutdown().await.unwrap();
     let (state, _, members) = answered().await;
     assert_eq!((state, members), (unavailable, [None, None]));
+}
+
+/// The sampled health block counts the scopes of the store that do not read, whosever they are, and carries no member
+/// for none. The count leaves the health status as it is, since every other project is served. The first scope has a term
+/// that does not load, and the second has lost its one term, so it names no project though its id is one's. It rejects a
+/// sample that asks the scopes of the routes at hand alone, one that counts a whole scope, and one that takes the second
+/// for whole.
+#[tokio::test]
+async fn a_damaged_scope_is_counted_in_the_health_block() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    daemon.register_caught_up_consumer("projector");
+    let created = daemon.commit("create", vec![insert_decision(1)], vec![]);
+    assert_state(&created.await, "available", None);
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let create = vec![insert_decision(5)];
+    let created = commit_b(&daemon, route_b, &project_b, "create-b", create).await;
+    assert_state(&created, "available", None);
+    let scopes = [
+        daemon.project_scope_id().await,
+        daemon.scope_id_on(route_b, &project_b).await,
+    ];
+    let tip = store.tip().unwrap();
+    let published = newest_outbox_position(&daemon);
+    store.mark_outbox_published_through(published, 1).unwrap();
+    store.acknowledge_outbox("projector", tip, 1).unwrap();
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let whole = daemon.handler.health().await;
+    assert_eq!(kernel_block(&whole).get("unreadable_scopes"), None);
+
+    let damages: [fn(&Daemon, &str); 2] =
+        [empty_the_unused_set_of_the_project_term, |daemon, scope| {
+            let lose = "DELETE FROM scope_term WHERE scope_id=?1";
+            assert_eq!(core_connection(daemon).execute(lose, [scope]), Ok(1));
+        }];
+    for (count, (scope, damage)) in (1..).zip(scopes.iter().zip(damages)) {
+        damage(&daemon, scope);
+        daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        let health = daemon.handler.health().await;
+        assert_eq!(health.status, whole.status);
+        let name = "kernel_scopes_unreadable";
+        let mut expected = fixture[name].clone();
+        expected["unreadable_scopes"] = count.into();
+        assert_matches_fixture(&sanitized_kernel_block(&health), &expected, name);
+    }
+    daemon.handler.shutdown().await.unwrap();
 }
 
 /// Bytes, a question about them and its answers.

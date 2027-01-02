@@ -230,6 +230,15 @@ pub struct SupersessionRow {
     pub scope_id: Option<String>,
 }
 
+/// What [`Envelope::superseded_typed_row`] answers of a decision or an observation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupersededTypedRow {
+    pub scope_id: Option<String>,
+    /// Whether a commit has ended it: a correction, which `superseded_by` then names, or a retirement.
+    pub is_invalidated: bool,
+    pub superseded_by: Option<String>,
+}
+
 /// One commit as the log holds it: its key and its actor as they were stored, and when the store recorded it, in
 /// milliseconds since the Unix epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1010,6 +1019,26 @@ impl Envelope<'_> {
                     .optional()
             })
             .map_err(map_sqlite)
+    }
+
+    /// The columns of [`Self::supersession_row`] that say where a correction led, from the decision's or the
+    /// observation's own row, which repeats them: for an id whose registry row does not read.
+    pub fn superseded_typed_row(
+        &self,
+        object_id: &str,
+    ) -> Result<Option<SupersededTypedRow>, KernelError> {
+        const SQL: &str =
+            "SELECT scope_id,invalidated_commit_seq IS NOT NULL,superseded_by FROM decisions WHERE object_id=?1
+             UNION ALL
+             SELECT scope_id,invalidated_commit_seq IS NOT NULL,superseded_by FROM observations WHERE object_id=?1";
+        let read = self.tx.query_row_cached(SQL, [object_id], |row| {
+            Ok(SupersededTypedRow {
+                scope_id: row.get(0)?,
+                is_invalidated: row.get(1)?,
+                superseded_by: row.get(2)?,
+            })
+        });
+        read.optional().map_err(map_sqlite)
     }
 
     /// The objects whose supersession link names `object_id` and whose

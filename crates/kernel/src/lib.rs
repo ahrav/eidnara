@@ -114,15 +114,15 @@ pub use current_input::{
 pub use durable_fs::last_synced_directory_for_test;
 pub use eligibility::{
     EligibilityBatch, EligibilityCandidate, EligibilityVerdict, MAX_ELIGIBILITY_CANDIDATES,
-    MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, SelectedOccurrence, SurfaceEligibilityBatch,
-    SurfaceEligibilityWithClaims, SurfaceVerdict,
+    MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, SCOPE_ID_PREFIX, SelectedOccurrence,
+    SurfaceEligibilityBatch, SurfaceEligibilityWithClaims, SurfaceVerdict,
 };
 pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
     Envelope, KnownAsOf, LoggedCommit, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState,
     Preview, ProjectDecisionCount, ProjectRevision, RemediationTarget, RepositoryProvenance,
-    Sensitivity, StagingCandidateRow, StagingCandidateSpec, SupersessionPredecessor,
-    SupersessionPredecessors, SupersessionRow, TokenCheck, TokenConflict,
+    Sensitivity, StagingCandidateRow, StagingCandidateSpec, SupersededTypedRow,
+    SupersessionPredecessor, SupersessionPredecessors, SupersessionRow, TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};

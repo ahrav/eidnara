@@ -632,6 +632,7 @@ fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
         ("oldest_unconsumed_age_ms", true),
         ("retained_outbox_rows", false),
         ("required_consumer_count", false),
+        ("unreadable_scopes", false),
     ] {
         match raw.get(name) {
             Some(serde_json::Value::Null) if nullable => {

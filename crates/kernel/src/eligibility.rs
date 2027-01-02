@@ -65,6 +65,11 @@ impl EligibilityCandidate {
     }
 }
 
+/// What precedes a project's digest in the id that a route gives the project's scope. The id of the scope of the rows
+/// that one principal alone reads has `:` and the principal's `entity` term behind the digest. A scope's id is also its
+/// row's object id.
+pub const SCOPE_ID_PREFIX: &str = "project:";
+
 /// The terms a stored scope must carry for its rows to serve one reader: the exact `project` value, and no `entity`
 /// term but one the reader resolves, which a reader made by [`Self::with_entity`] alone does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +107,45 @@ impl ProjectScope {
     /// The `entity` value that the reader resolves, where [`Self::with_entity`] gave it one.
     pub(crate) fn entity(&self) -> Option<&str> {
         self.context.value(Dimension::Entity)
+    }
+
+    /// The id of the scope of the rows that the reader alone reads, where it resolves an `entity`.
+    pub fn entity_scope_id(&self) -> Option<String> {
+        let entity = self.entity()?;
+        Some(format!("{SCOPE_ID_PREFIX}{}:{entity}", self.digest()))
+    }
+
+    /// Whether `scope_id`, an id of the form that a route gives a scope, is that of a scope the reader reads by. `None` for
+    /// an id of another form, which tells nobody's.
+    fn is_own_id(&self, scope_id: &str) -> Option<bool> {
+        let key = scope_id.strip_prefix(SCOPE_ID_PREFIX)?;
+        let (digest, entity) = match key.split_once(':') {
+            Some((digest, entity)) => (digest, Some(entity)),
+            None => (key, None),
+        };
+        is_artifact_digest(digest).then(|| {
+            digest == self.digest() && entity.is_none_or(|entity| self.entity() == Some(entity))
+        })
+    }
+
+    /// [`Self::names_project`] of the scope `scope_id` by what a load of its terms answered. Damage is told of the reader's
+    /// own scopes, by their ids: one that does not load is an error, and so is one whose terms name neither the reader nor
+    /// another project. A scope whose id a route gives another reader names nobody where it does not load, whatever failed
+    /// but the deadline. An id of another form tells neither, so the load's error stands.
+    pub fn names_loaded(
+        &self,
+        scope_id: &str,
+        terms: Result<Option<Vec<ScopeTermSpec>>, KernelError>,
+    ) -> Result<bool, KernelError> {
+        match (self.is_own_id(scope_id), terms) {
+            (Some(false), Err(error)) if error != KernelError::Deadline => Ok(false),
+            (Some(true), Ok(Some(terms))) if !self.names_project(Some(&terms)) => {
+                let named = Self::named_by(&terms);
+                let is_another = named.is_some_and(|named| named.digest() != self.digest());
+                (is_another.then_some(false)).ok_or(KernelError::CorruptCanonicalRow)
+            }
+            (_, terms) => Ok(self.names_project(terms?.as_deref())),
+        }
     }
 
     /// The digest the scope was made from: the value of the project term it names.
@@ -218,8 +262,8 @@ impl ScopeVerdicts<'_> {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let terms = load_scope_terms(tx, scope_id)?;
-        let verdict = self.project.names_project(terms.as_deref());
+        let terms = load_scope_terms(tx, scope_id);
+        let verdict = self.project.names_loaded(scope_id, terms)?;
         self.verdicts.insert(scope_id.to_owned(), verdict);
         Ok(verdict)
     }
@@ -664,7 +708,7 @@ impl KernelStore {
 }
 
 impl ProjectScope {
-    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. Its `exact` project and `entity` terms are judged first, by the one column each uses: a stored value that reads as text, is not empty and is not this reader's answers `false` with nothing else of the scope read, and so does an `entity` value where the reader resolves none. A value the redactor rewrote is such a value, since a redacted term matches no reader for certain. No load of such a scope names the reader, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
+    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. Its `exact` project and `entity` terms are judged first, by the one column each uses: a stored value that reads as text, is not empty and is not this reader's answers `false` with nothing else of the scope read, and so does an `entity` value where the reader resolves none. A value the redactor rewrote is such a value, since a redacted term matches no reader for certain. No load of such a scope names the reader, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, and [`Self::names_loaded`] says what that answers.
     pub fn names_stored(
         &self,
         envelope: &crate::Envelope<'_>,
@@ -701,7 +745,7 @@ impl ProjectScope {
                 return Ok(false);
             }
         }
-        Ok(self.names_project(load_scope_terms(tx, scope_id)?.as_deref()))
+        self.names_loaded(scope_id, load_scope_terms(tx, scope_id))
     }
 }
 
@@ -710,7 +754,63 @@ mod tests {
     use rusqlite::{Connection, ToSql};
 
     use super::ProjectScope;
-    use crate::KernelError;
+    use crate::{KernelError, ScopeTermSpec};
+
+    /// Who is told of a scope that does not load goes by its id: the readers whose own it is, and nobody else. The table is
+    /// worked by hand for a reader of the project alone and for one principal of it. It rejects a build in which a damaged
+    /// scope of the reader's own counts as another's, which would hide her memories behind a complete answer, one that
+    /// tells her of another's damage, one that takes an id of no such form for anybody's, and one that takes the end of
+    /// her deadline for damage.
+    #[test]
+    fn a_scope_that_does_not_load_is_told_to_the_readers_whose_own_it_is_by_its_id() {
+        let (own, other) = ("a".repeat(64), "b".repeat(64));
+        let project = ProjectScope::new(&own).unwrap();
+        let hers = project.clone().with_entity("principal:hers");
+        let id = |rest: &str| format!("project:{rest}");
+        let exact = |dimension: &str, value: &str| ScopeTermSpec {
+            dimension: dimension.to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some(value.to_string()),
+            ..ScopeTermSpec::default()
+        };
+        let of = |digest: &str| exact("project", digest);
+        let entity = exact("entity", "principal:his");
+        let damage = [KernelError::Io, KernelError::CorruptCanonicalRow];
+        let told = damage.map(Err);
+        let nobody = [Ok(false), Ok(false)];
+        for (scope, by_project, by_her) in [
+            (id(&own), &told, &told),
+            (id(&format!("{own}:principal:hers")), &nobody, &told),
+            (id(&format!("{own}:principal:his")), &nobody, &nobody),
+            (id(&format!("{own}:")), &nobody, &nobody),
+            (id(&other), &nobody, &nobody),
+            (id(&format!("{other}:principal:hers")), &nobody, &nobody),
+            (id("a"), &told, &told),
+            (own.clone(), &told, &told),
+            ("scope-of-nobody".to_string(), &told, &told),
+        ] {
+            for (reader, expected) in [(&project, by_project), (&hers, by_her)] {
+                let named = damage.map(|e| reader.names_loaded(&scope, Err(e)));
+                assert_eq!(&named, expected, "{scope}");
+                let late = reader.names_loaded(&scope, Err(KernelError::Deadline));
+                assert_eq!(late, Err(KernelError::Deadline), "{scope}");
+            }
+        }
+        // Her project's own scope that loads: it names her project, or another one that a change of its terms gave it to, or
+        // it is damaged.
+        let corrupt = Err(KernelError::CorruptCanonicalRow);
+        for (terms, expected) in [
+            (vec![of(&own)], Ok(true)),
+            (vec![of(&other)], Ok(false)),
+            (vec![], corrupt),
+            (vec![entity.clone()], corrupt),
+            (vec![of(&own), entity], corrupt),
+        ] {
+            let named = project.names_loaded(&id(&own), Ok(Some(terms.clone())));
+            assert_eq!(named, expected, "{terms:?}");
+        }
+        assert_eq!(project.names_loaded(&id(&own), Ok(None)), Ok(false));
+    }
 
     /// [`ProjectScope::names_stored`] over stored scopes of one `exact` project term each. The kernel's tables
     /// are `STRICT` and refuse a blob where text belongs, which one changed bit of a stored row leaves all the

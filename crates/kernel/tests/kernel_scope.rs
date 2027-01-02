@@ -1462,12 +1462,11 @@ fn domain_reads(
     plain
 }
 
-/// A project set that is no JSON, in a scope no decision of the read names, fails a domain read only where a
-/// decision of the domain reaches its scope test, as before the read listed the matching scopes ahead of its
-/// statement: a domain with no decision is served empty, and a domain with a decision fails. A listing that
-/// failed the read at once would fail the empty domain too.
+/// A project set that is no JSON, in a scope no decision of the read names, fails no read of a project: the domain
+/// reads, each form of a page's chunk and the whole read serve what they served ahead of it. A statement that hands
+/// the stored set to the engine as it is fails them all, whoever's scope it is.
 #[test]
-fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reaches_it() {
+fn a_stored_set_that_is_no_json_fails_no_read_of_a_project() {
     use kernel::{Dimension, ScopeTermFilter, Surface};
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
@@ -1500,8 +1499,7 @@ fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reache
     assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
     // A set that is no JSON text, then one in SQLite's binary JSON nested 200,000 arrays deep, which SQLite
     // would render with no depth limit, and past the stack, if a statement passed it the stored bytes as they
-    // are. Both answer a plain error wherever a read evaluates the set: the domain read's listing, which leaves
-    // the read to the domain's index, the page read's listing, and the walk's own scan of the terms.
+    // are. Neither is evaluated, in the domain read's listing, in the page read's or in the walk's own scan.
     for stored in [b"not json".to_vec(), nested_binary_set(200_000)] {
         let changed = Connection::open(directory.path().join("kernel.sqlite"))
             .unwrap()
@@ -1512,7 +1510,10 @@ fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reache
             .unwrap();
         assert_eq!(changed, 1);
         assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
-        assert!(domain_reads(&store, "domain", "eidnara").is_err());
+        assert_eq!(
+            domain_reads(&store, "domain", "eidnara").unwrap(),
+            ["d-plain"]
+        );
         let tip = store.tip().unwrap();
         let term = Some(ScopeTermFilter {
             dimension: Dimension::Project,
@@ -1533,10 +1534,11 @@ fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reache
                 scope_commits,
                 None,
             );
-            assert!(chunk.is_err(), "{scope_commits:?}");
+            let rows = chunk.unwrap().rows;
+            assert_eq!(rows.len(), 1, "{scope_commits:?}");
         }
         let full = store.visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, term);
-        assert!(full.is_err());
+        assert_eq!(full.unwrap().rows.len(), 1);
     }
 }
 

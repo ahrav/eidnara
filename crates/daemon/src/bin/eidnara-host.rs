@@ -234,9 +234,10 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "local_embeddings_degraded" => Some("inspect_local_embeddings"),
         "not_running" => Some("run_daemon_start"),
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
-        "kernel_capacity_warn" | KERNEL_COMMIT_REFUSED | "harness_copy_unwritable" => {
-            Some("inspect_storage")
-        }
+        "kernel_capacity_warn"
+        | KERNEL_COMMIT_REFUSED
+        | KERNEL_SCOPES_UNREADABLE
+        | "harness_copy_unwritable" => Some("inspect_storage"),
         "harness_inputs_differ" => Some("run_daemon_restart"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
         "host_status_unobserved" => Some("inspect_daemon_process"),
@@ -2223,6 +2224,8 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
 const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
 /// The reason of a kernel store that refused a commit for storage since one landed; not failing: it recovers by itself.
 const KERNEL_COMMIT_REFUSED: &str = "kernel_commit_refused_for_storage";
+/// The reason of a kernel store that holds a scope it cannot read; not failing: every other scope's readers are served.
+const KERNEL_SCOPES_UNREADABLE: &str = "kernel_scopes_unreadable";
 /// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
@@ -2310,6 +2313,8 @@ fn readiness_findings(
         findings.push(("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED));
     } else if kernel["commit_refused_for_storage"] == true {
         findings.push(("readiness.kernel", "warn", KERNEL_COMMIT_REFUSED));
+    } else if kernel["unreadable_scopes"].as_u64().unwrap_or(0) > 0 {
+        findings.push(("readiness.kernel", "warn", KERNEL_SCOPES_UNREADABLE));
     }
     findings
 }
@@ -4904,6 +4909,7 @@ mod tests {
             "not_running",
             "kernel_capacity_warn",
             KERNEL_COMMIT_REFUSED,
+            KERNEL_SCOPES_UNREADABLE,
             "harness_copy_unwritable",
             "harness_inputs_differ",
             "kernel_lagging",

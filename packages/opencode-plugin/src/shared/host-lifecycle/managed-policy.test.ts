@@ -1038,6 +1038,24 @@ describe("kernel readiness from host.status metrics", () => {
         });
     });
 
+    test("a count of damaged scopes reads ready with its reason, behind a refused commit and ahead of the lag", () => {
+        const damaged: Record<string, unknown> = kernelHealthBlocks.kernel_scopes_unreadable;
+        const warned = { state: "ready", reason: "kernel_scopes_unreadable" } as const;
+        expect(kernelReadiness(metricsWith(damaged))).toEqual(warned);
+        expect(kernelReadiness(metricsWith({ ...damaged, lag_threshold_tripped: true }))).toEqual(
+            warned,
+        );
+        expect(
+            kernelReadiness(metricsWith({ ...damaged, commit_refused_for_storage: true })),
+        ).toEqual({ state: "ready", reason: "kernel_commit_refused_for_storage" });
+        for (const count of [0, undefined, "1", true]) {
+            expect(kernelReadiness(metricsWith({ ...damaged, unreadable_scopes: count }))).toEqual({
+                state: "ready",
+                reason: "healthy",
+            });
+        }
+    });
+
     test("the recorded refused commit reads ready with its reason, first of the warnings and behind the latch", () => {
         const refused: Record<string, unknown> =
             kernelHealthBlocks.kernel_commit_refused_for_storage;

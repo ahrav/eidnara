@@ -118,9 +118,9 @@
 //!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
 //!   with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of such rows and stays
 //!   inside the binding's own workspace.
-//! - On a damaged store a key under a scope whose stored terms do not load can fail the lookup, and Read then answers
-//!   `unavailable`, where a key never written answers `missing`; the contract's sixth exception under what no answer
-//!   reveals names it.
+//! - On a damaged store the lookup fails, and Read answers `unavailable`, for a key that leads to a record the binding may
+//!   see. A key under another reader's scope that does not load, and one that leads to a hidden record whose rows do not
+//!   load, answer as a key never written.
 //!
 //! # Runtime and connections
 //!

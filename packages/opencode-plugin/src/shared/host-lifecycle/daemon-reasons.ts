@@ -56,6 +56,7 @@ export const NON_FAILING_REASONS = [
     "kernel_capacity_warn",
     "kernel_commit_refused_for_storage",
     "kernel_lagging",
+    "kernel_scopes_unreadable",
     "no_required_consumer",
     "started",
     "stopped",

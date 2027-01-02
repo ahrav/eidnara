@@ -993,7 +993,7 @@ provider compares, and answers `content` or `changed`:
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, belongs to another source of the binding than the one the Read names, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, no Bind came first, or, under version 2, the source is an alias that no `reach` has mapped, or one that an `end` has ended |
-| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a scope or record whose stored form does not load failed the Read, whether or not the binding may see that scope or record, as the sixth exception under what no answer reveals gives, or a read of the store failed for another cause, whether or not the binding may see the record, as the seventh exception there gives |
+| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility, or a record that the binding may see, or the scope it stands under, has a stored form that does not load, as the section on what no answer reveals gives, or a read of the store failed for another cause, whether or not the binding may see the record, as the sixth exception there gives |
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
@@ -1673,7 +1673,7 @@ binding does not reach, a key whose record is hidden from the binding, and a key
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. A `correct`
 or a `retire` of such a key answers `missing` as well, under the exceptions below that hold for a Read.
 `write_id_reused` tells of a write of the same principal and workspace alone. There
-are seven exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
+are six exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
 shed for its wait, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
@@ -1689,13 +1689,9 @@ freshness: a record whose visibility to the binding differs between the two stat
 for derived state, the derived state and the records at the instant the answer is made, may change that word and
 nothing else; it is never returned, counted or hinted at in the results. So a record that the derived state still
 holds and that was hidden from the binding before the Find began moves no word of the answer but `stale`; one hidden
-during the Find falls under the second exception too. The sixth is a damaged store: a scope or record whose stored
-form does not load, a scope or record the binding may not see among them, may fail a Find that scans with
-`unavailable`, or with `partial` and `read_interrupted`, or a Read with `unavailable`, and records the binding may not
-see may decide whether or on which page the scan reaches that damage. A Read of a key the binding may not see, of
-memory it does not reach or of a record hidden from it, may then answer `unavailable` where a key never written answers
-`missing`. The seventh is a failed
-read: a read of the store that fails before the deadline for another cause than such damage, and that the provider
+during the Find falls under the second exception too. The sixth is a failed
+read: a read of the store that fails before the deadline, for another cause than damage of the kinds that the next
+paragraph names, and that the provider
 does not make good by asking again, may fail a Find with `unavailable`, or with `partial` and `read_interrupted`,
 or a Read with `unavailable`, and records the binding may not see may decide whether the Find or the Read makes
 that read, and which visible records the Find still answers behind it. Behind such a read a Find never reports
@@ -1703,6 +1699,16 @@ that read, and which visible records the Find still answers behind it. Behind su
 the best among them; a record the binding may not see is still never returned or counted in the results, and takes
 no place in them. A Read of a key whose record is hidden from the binding may then answer `unavailable` where a key
 never written answers `missing`.
+
+Damage in the store is told to the binding whose answer may lack something for it, and to no other. A scope that is not
+the binding's own and whose stored form does not load, and a record that the binding may not see and whose stored form
+does not load, change no word of an answer: a Find answers as it does without the damage, and a Read of such a key
+answers `missing`. Where a scope under which the binding's own records stand does not load, a Find that scans answers
+`unavailable`, whether or not a record that the binding may not see stands under it, and so does a Read of each of its
+keys whose record the binding may see; its other keys answer `missing`. A record that the binding may see and whose
+stored form does not load may fail a Find that scans with `unavailable`, or with `partial` and `read_interrupted`, and
+may fail a Read of its key with `unavailable`. Where damage takes from the store what says whether a record is hidden
+from the binding, or whose it is, the read of it is a failed read of the sixth exception.
 
 Under version 2 the records of a source that an `end` has ended are, for every request taken up behind it, records
 outside the binding. What this section says of such records holds for them, with its exceptions and no others, so,
@@ -1861,13 +1867,15 @@ Release 1 pins one build of this product. That build's gateway serves:
   where it runs faster. A Read of the memory's key is under no scan bound;
 - a record whose text holds no term of the query, neither as the daemon serves it nor as answered, is tested and not read, and a
   memory whose text the store no longer holds is tested by no Find: neither is a result, and neither fails a Find. On
-  a damaged store, a scope whose terms or project set do not load, or a record of the binding's project whose stored
-  form does not load, a scope or record the binding may not see among them, may fail a Find that scans (`unavailable`
-  on the first page, `partial` with `read_interrupted` on a later one; for a project whose own scope is damaged,
-  `unavailable`) or a Read (`unavailable`), and hidden records of the binding's project may decide whether or on which
-  page the scan reaches that damage. A Read of a key that another project holds under a scope that does not load, or
-  of a hidden record of the binding's project where that record, that project's own scope or another project's scope
-  does not load, may then answer `unavailable` where a key never written answers `missing`;
+  a damaged store, a record of the binding's project that the binding may see and whose stored form does not load may
+  fail a Find that scans (`unavailable` on the first page, `partial` with `read_interrupted` on a later one) or a Read
+  of its key (`unavailable`). Where the scope of the binding's project, or that of the notes that its principal alone
+  reads, has terms or a project set that do not load, each Find that scans answers `unavailable`, and so does a Read of
+  a record under it that the binding may see. This build tells whose a scope is that does not load by the id that the
+  daemon gave it. One of another project or principal changes no answer, nor does a hidden record whose stored form
+  does not load; one whose id tells no owner, which no route of the daemon writes, is taken for the binding's own where
+  its project term does not rule that out. The daemon's log and `doctor` say how many scopes of the store do not load,
+  and name none;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
 - a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind

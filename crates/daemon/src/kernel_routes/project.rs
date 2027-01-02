@@ -194,9 +194,7 @@ impl ProjectBinding {
     }
 }
 
-/// What precedes a project's digest in the id of its scope, and of the scope
-/// of a principal in it. A scope's id is also its row's object id.
-pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+pub(crate) use kernel::SCOPE_ID_PREFIX;
 
 /// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
@@ -323,9 +321,14 @@ impl ScopeFilter {
         &self.project
     }
 
-    /// [`ProjectBinding::scope_id`] of the filter's project.
-    pub(crate) fn scope_id(&self) -> String {
-        scope_id_of(self.project.digest())
+    /// [`ProjectBinding::scope_id`] of the filter's project, and behind it [`ProjectBinding::reader_id`] where its route
+    /// names a principal.
+    pub(crate) fn own_scope_ids(&self) -> Vec<String> {
+        let shared = scope_id_of(self.project.digest());
+        [Some(shared), self.project.entity_scope_id()]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// [`ProjectBinding::scope_term`] of the filter's project.
@@ -352,14 +355,14 @@ impl ScopeFilter {
         if let Some(verdict) = self.verdicts.get(scope_id) {
             return Ok(*verdict);
         }
-        let verdict = self.project.names_project(terms(scope_id)?.as_deref());
+        let verdict = self.project.names_loaded(scope_id, terms(scope_id))?;
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
 
     /// [`Self::matches`] over the same verdicts, by [`ProjectScope::names_stored`] on the scope as
-    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project or `entity` value,
-    /// though the scope does not load and `matches` and the kernel's eligibility judgement fail.
+    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project or `entity` value, with
+    /// nothing else of the scope read.
     pub(crate) fn matches_in(
         &mut self,
         envelope: &kernel::Envelope<'_>,

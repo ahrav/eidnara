@@ -175,6 +175,7 @@ export type KernelReadiness =
           reason:
               | "healthy"
               | "kernel_commit_refused_for_storage"
+              | "kernel_scopes_unreadable"
               | "kernel_lagging"
               | "kernel_capacity_warn"
               | "no_required_consumer";
@@ -233,9 +234,12 @@ export function kernelReadiness(metrics: Record<string, unknown>): KernelReadine
     if (kernel?.artifact_ingestion_fail_closed === true) {
         return { state: "unavailable", reason: "kernel_ingestion_fail_closed" };
     }
-    // Warn reasons use priority order: a refused commit, lagging, capacity, then no required consumer.
+    // Warn reasons use priority order: a refused commit, damaged scopes, lagging, capacity, then no required consumer.
     if (kernel?.commit_refused_for_storage === true) {
         return { state: "ready", reason: "kernel_commit_refused_for_storage" };
+    }
+    if (typeof kernel?.unreadable_scopes === "number" && kernel.unreadable_scopes > 0) {
+        return { state: "ready", reason: "kernel_scopes_unreadable" };
     }
     if (kernel?.lag_threshold_tripped === true) {
         return { state: "ready", reason: "kernel_lagging" };

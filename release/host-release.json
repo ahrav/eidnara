@@ -255,6 +255,7 @@
         "kernel_capacity_warn",
         "kernel_commit_refused_for_storage",
         "kernel_lagging",
+        "kernel_scopes_unreadable",
         "no_required_consumer",
         "started",
         "stopped",
@@ -266,7 +267,8 @@
         "host_status_unobserved": "inspect_daemon_process",
         "kernel_capacity_warn": "inspect_storage",
         "kernel_commit_refused_for_storage": "inspect_storage",
-        "kernel_lagging": "inspect_kernel_projector"
+        "kernel_lagging": "inspect_kernel_projector",
+        "kernel_scopes_unreadable": "inspect_storage"
       }
     },
     "remediations": [

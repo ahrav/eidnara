@@ -343,6 +343,7 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
             ready: [
                 "healthy",
                 "kernel_commit_refused_for_storage",
+                "kernel_scopes_unreadable",
                 "kernel_lagging",
                 "kernel_capacity_warn",
                 "no_required_consumer",

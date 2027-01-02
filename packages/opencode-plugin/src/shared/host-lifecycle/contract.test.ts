@@ -321,6 +321,7 @@ describe("parseDaemonResult", () => {
         for (const [state, reason] of [
             ["ready", "healthy"],
             ["ready", "kernel_commit_refused_for_storage"],
+            ["ready", "kernel_scopes_unreadable"],
             ["ready", "kernel_lagging"],
             ["ready", "kernel_capacity_warn"],
             ["ready", "no_required_consumer"],
@@ -348,6 +349,7 @@ describe("parseDaemonResult", () => {
             ["kernel_lagging", "inspect_kernel_projector"],
             ["kernel_capacity_warn", "inspect_storage"],
             ["kernel_commit_refused_for_storage", "inspect_storage"],
+            ["kernel_scopes_unreadable", "inspect_storage"],
             ["no_required_consumer", null],
             ["local_embeddings_unsupported", null],
         ] as const) {

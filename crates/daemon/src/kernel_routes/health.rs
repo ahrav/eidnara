@@ -55,6 +55,13 @@ pub struct KernelFactsBlock {
     pub retained_outbox_rows: u64,
     pub required_consumer_count: u64,
     pub lag_threshold_tripped: bool,
+    /// The scopes that do not read, which no answer tells but to the readers whose own they are; left out at none.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unreadable_scopes: u64,
+}
+
+fn is_zero(count: &u64) -> bool {
+    *count == 0
 }
 
 impl KernelFactsBlock {
@@ -76,6 +83,7 @@ impl KernelFactsBlock {
             retained_outbox_rows: facts.retained_outbox_rows,
             required_consumer_count: lag.consumer_count,
             lag_threshold_tripped: lag_threshold_tripped(lag),
+            unreadable_scopes: facts.unreadable_scopes,
         }
     }
 }
@@ -263,9 +271,21 @@ impl KernelOpenCoordinator {
                 KernelHealthBlock::sample_failed(now_ms, latch.artifact_ingestion_fail_closed())
             }
         };
+        self.tell_of_unreadable_scopes(&block);
         let sampled = block.facts.is_some();
         // The store may have been replaced while the worker ran; the phase wins.
         self.publish_if_ready(block, started) && sampled
+    }
+
+    /// Writes a line to the daemon's log where the sample `block` counts another number of scopes that do not read than
+    /// the block before it. It says how many and of what kind, and no name of one.
+    fn tell_of_unreadable_scopes(&self, block: &KernelHealthBlock) {
+        let count =
+            |block: &KernelHealthBlock| block.facts.as_ref().map(|facts| facts.unreadable_scopes);
+        let before = count(&self.health.load().block).unwrap_or(0);
+        if let Some(now) = count(block).filter(|now| *now != before) {
+            reportln!("{}", unreadable_line(now));
+        }
     }
 
     pub(crate) async fn run_sampler(self: Arc<Self>, cancel: CancellationToken) {
@@ -319,6 +339,15 @@ pub(super) fn observed(store: KernelStore) -> KernelStore {
     store
 }
 
+fn unreadable_line(scopes: u64) -> String {
+    match scopes {
+        0 => "daemon: kernel store reads every scope again".to_owned(),
+        _ => format!(
+            "daemon: kernel store holds {scopes} damaged scope(s); the memories under one are kept and served to nobody, and their own readers are told `unavailable`; restore a backup to read them again"
+        ),
+    }
+}
+
 fn refusal_line(transition: CommitTransition, latched: bool) -> String {
     let restart = if latched {
         "the artifact store is latched and needs a restart"
@@ -351,8 +380,20 @@ fn refusal_line(transition: CommitTransition, latched: bool) -> String {
 
 #[cfg(test)]
 mod refusal_line_tests {
-    use super::refusal_line;
+    use super::{refusal_line, unreadable_line};
     use kernel::commit_refusal::{CommitTransition, RefusedCommits, StorageRefusal};
+
+    /// The line on damaged scopes says how many there are and what that means for their readers, and no name of one.
+    #[test]
+    fn the_line_on_damaged_scopes_counts_them_and_names_none() {
+        assert_eq!(
+            [2, 0].map(unreadable_line),
+            [
+                "daemon: kernel store holds 2 damaged scope(s); the memories under one are kept and served to nobody, and their own readers are told `unavailable`; restore a backup to read them again",
+                "daemon: kernel store reads every scope again",
+            ]
+        );
+    }
 
     /// The words of both lines, with the tail of a store that is latched and of one that is not; the first promises no
     /// absence of a restart, since its commit's cleanup can still latch the store.

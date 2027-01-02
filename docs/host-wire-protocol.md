@@ -690,6 +690,7 @@ kernel is unknown, not healthy.
 | `lag_threshold_tripped` | boolean | |
 | `commit_refused_for_storage` | boolean | `true` from an intent commit that the kernel store refused for storage (a statement of the commit met a full device or an input or output error) until the next intent commit that lands; `false` where no such refusal stands. An idle store keeps `true` once space is freed, until a commit lands, and a restart of the daemon clears it. A replayed receipt, a commit refused for another reason and the store's other writes leave it as it is. So do two refusals for storage: one that first arrives at a statement whose error the store does not classify, as at some of artifact ingest's and deletion's, and one that an artifact ingest or a purge meets before its intent commit starts, while it stages bytes, writes its reservation or appends its purge record. `true` is no proof that nothing of the commit is stored: the commit may repeat one that landed before, and where the volume keeps failing a restart can bring the refused commit back. The daemon reads the store at each health answer, over its last sample, so the member reaches `host.status` with the host's next health poll, in both directions. A block without a sample's facts (the store's sample failed, went stale or has yet to land) carries `true` where a refusal stands in the open store and no member otherwise; a block of a store that is closed or failed to open carries none. Absent means unknown, never `false`: a daemon of an earlier version never carries the member, and `eidnara-host status` and managed clients raise no reason where it is absent. It neither changes `kernel_state` nor degrades `health`: managed clients read a `ready` block as `ready` with `kernel_commit_refused_for_storage`, the first of the kernel's warnings, and `eidnara-host status` adds the check `readiness.kernel` with status `warn`, that reason and the remedy `inspect_storage` to a result that stays healthy, whatever the block's `kernel_state`; in a block that is not `ready`, managed clients report the state's own reason alone. Where `artifact_ingestion_fail_closed` is `true` too, `eidnara-host status`, and managed clients in a `ready` block, report that member alone |
 | `commit_refusal_cause` | `"no_space" \| "io_error"` | the engine's word for the last of these refusals: `no_space` where a write found the device full, `io_error` where the engine met an input or output error. An exhausted quota reads `io_error`, and so can a full device that the engine meets at a sync of its log or while it extends the log's index. Present only beside `commit_refused_for_storage` `true`; any other value drops the field |
+| `unreadable_scopes` | unsigned integer | how many scopes of the kernel store have stored terms that do not load or that are no scope the store writes, one of a project's id that names no project among them, counted at each kernel sample; absent where the sample counted none. It names no scope: what a damaged scope takes from an answer is told to the routes whose own scope it is alone (Sections 7.12 and 7.13). It neither changes `kernel_state` nor degrades `health`: managed clients read a `ready` block that carries it as `ready` with `kernel_scopes_unreadable`, behind `kernel_commit_refused_for_storage` and ahead of the kernel's other warnings, and `eidnara-host status` adds the check `readiness.kernel` with status `warn`, that reason and the remedy `inspect_storage` to a result that stays healthy, where neither `artifact_ingestion_fail_closed` nor `commit_refused_for_storage` is `true`. The daemon's log gets a line at each sample whose count differs from the one before |
 
 Every integer field MUST be no greater than 2^53 so it stays exact in an IEEE 754 double; a larger,
 negative, or non-integer value drops that field. `null` is a declared value only on the three fields
@@ -4705,7 +4706,7 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge; or, for a request whose `head_hidden` is `true`, its walks met damage on a way that leads to nothing the project is served, as stated at the end of this section. No `absent` entry tells one cause from another: on a store whose registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -4772,25 +4773,40 @@ row total: at most two reads by the head's id for each entry whose walks reach
 their ends, the entry that passes the byte cap among them, which then answers
 `unresolved`. Where the loader refuses a labeled head's own latest admission
 under another policy revision or a class word this build does not know, the
-entry carries `disputed`, above, and the request goes on. Two other Kernel
-reads can fail and the request go on. The first is a listing of scopes: to
+entry carries `disputed`, above, and the request goes on. To
 settle an id that the project's own scope does not hold, the route seeks it
 under the scopes whose project term can name the bound project, from a list
 that the route makes at its first request to need one, keeps, and makes again
 at the next such request once the store has gained a scope or a restore has
-installed another history. Where the listing meets a stored set that is no
-JSON text that SQLite can parse, it fails and the route keeps no list. The
-route keeps none either, though no read has failed, where the listing finds
+installed another history. A scope with a stored set that is no
+JSON text that SQLite can parse stands in the list as one that can name the
+project. The
+route keeps no list where the listing finds
 more than 512 scopes that can name the project or hold no project term,
 or where their list passes 65,536 bytes. While the route keeps no list,
 each request that needs one lists anew, once, and reads the row of each
-such id without that seek. The second is a test of scopes ahead of a replay:
+such id without that seek.
+
+Some Kernel reads can fail and the request go on. The first is a test of scopes
+ahead of a replay:
 before the route replays a walk that the daemon remembers for the project, it
 tests again the scopes that walk tested, and where one of them does not load
 it walks in the replay's place; that scope then fails the request only where
 the walk itself meets it, and the walk can end before it does, as `unresolved`
-at a bound above. Every other failure of a Kernel read, on any id, fails the
-request, a stored value of that admission that does not decode among them: the
+at a bound above. The second is the load of a scope that is another's: a scope
+that the daemon writes has an id of its project's digest and, where it holds
+one principal's records, of that principal, so where a scope's terms do not
+load and its id is not one that the route's own project and principal give, its
+objects stand outside the bound project (one of the route's own that loads and
+names no project fails the request as one that does not load). The third is a read of the walks of an
+id in a request whose `head_hidden` is `true`, where it fails for another cause
+than the end of the request's time. The route then follows the
+links of the decisions' and the observations' own rows from that id, past the
+bounds above, and the id answers `absent` where they lead to an object outside
+the project, to one that a commit retired, to one that the explicit-search
+surface does not serve, or to no end; the daemon's log tells of such a record
+once in a run and names none. Every other failure of a Kernel read, on any id,
+fails the request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 
 ### 7.13 `kernel.read` matching pages
@@ -4975,9 +4991,13 @@ A `before` whose `created_commit_seq` is greater than `as_of`, with an empty
 `object_id`, stands ahead of every row of the snapshot: the matching page
 behind it is the snapshot's first page, read at `as_of`.
 
-A matching page fails, as a plain page does, where the terms of the project's
-own scope, or of the scope of a decision its walk tests, do not load, whatever
-that decision's text holds. It checks no decision for its registry row: a
+A matching page fails where the terms of the project's
+own scope, as on a plain page, or of the scope of the records that the route's
+principal alone reads, do not load, whether or not a decision stands under it,
+and where those of the scope of a decision its walk tests do not, whatever
+that decision's text holds. A scope whose terms do not load and whose id gives
+it to another project or principal, as Section 7.12 tells it, fails no page:
+the walk passes over its decisions. It checks no decision for its registry row: a
 decision object without its decision row fails a plain page, is on no matching
 page and fails none. The walk loads a kept scope's terms where it meets the
 scope's first decision in a commit it reaches, the commit its bound ends it
@@ -4988,7 +5008,9 @@ is longer than the body maximum of Section 6.3 and so is not read, is kept, so
 the read by id fails the page that reaches its row, where it is a
 decision object of the domain `decisions_of` that the surface serves, whatever
 the query. A decision of an admitted scope whose object id is not UTF-8 fails
-the walk that meets it, whatever the query. A served row whose registry commit
+the walk that meets it, whatever the query, but where the registry holds
+decisions that its commit created and that no decision row names, and no
+surface serves one of these: the walk then passes over it. A served row whose registry commit
 is not the commit its decision row names fails the page, and no page serves a
 row at or before `before`, so no `next` names a position the walk did not reach. The walk passes over the decisions at or
 before the position `before` names before it judges their scopes, as the plain

@@ -2521,6 +2521,7 @@ mod tests {
             retained_outbox_rows: 0,
             required_consumer_count: 2,
             lag_threshold_tripped: tripped,
+            unreadable_scopes: 0,
         };
         let served =
             CanonicalMemoryRead::Available(CanonicalMemorySnapshot::new(4, false, Vec::new()));

@@ -14,15 +14,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use kernel::{
-    DecisionSpec, Disposition, Envelope, KernelError, KernelStore, Preview, ScopeListSlot,
-    SurfaceVisibility,
+    DecisionSpec, Disposition, Envelope, EventKind, KernelError, KernelStore, Preview,
+    ScopeListSlot, SourceClass, SurfaceVisibility, TaintClass,
 };
+use rusqlite::config::DbConfig;
 use serde_json::{Value, json};
 
 use super::{Bounds, Caution, ChainEntry, caution, lookup};
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
-    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
+    DOMAIN, admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
     place_decision_under, project_scope_spec,
 };
 use crate::kernel_routes::ProjectBinding;
@@ -863,6 +864,123 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
     assert_eq!(entries(S_ENTRY.len() - 1, false), [ChainEntry::Unresolved]);
     assert_eq!(entries(S_ENTRY.len() + 18, true), [ChainEntry::Unresolved]);
     assert_eq!(entries(S_ENTRY.len() + 19, true), [said]);
+}
+
+/// The ends of a way that [`way_to`] writes: a surface serves the first alone.
+const ENDS: [&str; 5] = ["served", "unadmitted", "retired", "foreign", "ring"];
+
+/// The store's registry, for a write that its own keys and triggers refuse.
+fn unchecked(fixture: &Fixture) -> rusqlite::Connection {
+    let file = fixture.registry();
+    for check in [
+        DbConfig::SQLITE_DBCONFIG_ENABLE_FKEY,
+        DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER,
+    ] {
+        file.set_db_config(check, false).unwrap();
+    }
+    file
+}
+
+/// Leaves the link of the row of `id` in `table` as `to`, by hand: the kernel
+/// writes a link once, as the id of a row.
+fn link(fixture: &Fixture, table: &str, id: &str, to: Option<&[u8]>) {
+    let set = format!("UPDATE {table} SET superseded_by=CAST(?1 AS TEXT) WHERE object_id=?2");
+    let changed = unchecked(fixture).execute(&set, rusqlite::params![to, id]);
+    assert_eq!(changed, Ok(1));
+}
+
+/// A store with the way `c0 -> c1 -> c2 -> c3`, whose `c3` no surface serves,
+/// for want of an admission, or is retired, or stands in the other project, or
+/// leads back to `c1` by a link written by hand.
+fn way_to(end: &str) -> Fixture {
+    let fixture = Fixture::new();
+    let (a, b) = (&fixture.scope_a, &fixture.scope_b);
+    fixture.insert("c0", 1, a);
+    fixture.correct("c0", "c1", 2, a);
+    fixture.correct("c1", "c2", 3, a);
+    fixture.correct("c2", "c3", 4, if end == "foreign" { b } else { a });
+    fixture.write(end, |envelope| {
+        if end != "unadmitted" {
+            let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+            envelope.record_admission(admission("c3", EventKind::Other, None, classes))?;
+        }
+        if end == "retired" {
+            envelope.retire_decision("c3")?;
+        }
+        Ok(())
+    });
+    if end == "ring" {
+        for table in ["object_registry", "decisions"] {
+            link(&fixture, table, "c3", Some(b"c1"));
+        }
+    }
+    fixture
+}
+
+/// What a request on project `a`'s route that asks for `head_hidden`, or does
+/// not, is answered for `ids`, under a budget of five seconds as its handler
+/// runs it.
+fn answer(
+    fixture: &Fixture,
+    ids: &[&str],
+    bounds: Bounds,
+    asked: bool,
+) -> Result<Vec<ChainEntry>, KernelError> {
+    let binding = ProjectBinding::new(&fixture.project_a);
+    let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let budget = kernel::applicability::EvalBudget::new(Some(deadline), Default::default());
+    let read = fixture.store.preview_within_budget(&budget, |preview| {
+        let (mut filter, lists) = (ScopeFilter::new(&binding), ScopeListSlot::default());
+        super::chain_entries(preview, &mut filter, &lists, &ids, bounds, None, asked)
+    });
+    read.map(|(_, entries)| entries)
+}
+
+/// A request that asks for `head_hidden` is told of damage on a way of
+/// corrections where a surface serves the way's end, and of none that it is
+/// not served. `c0` is asked with the link of one registry row of its way left
+/// as no text, each of the four in turn. Where `c3` is served the lookup fails,
+/// as it does in every case for a request that does not ask; else `c0` answers
+/// as an id nobody wrote. The lookup fails too where the damage stops the read
+/// that tells whether a surface serves `c3`. Rejects a lookup that fails on each
+/// damaged row, one that answers a damaged record of the project's own as one
+/// nobody wrote, and one that goes round a ring until its deadline.
+#[test]
+fn damage_on_a_way_is_told_where_the_project_is_served_its_end() {
+    for end in ENDS {
+        let fixture = way_to(end);
+        for (id, next) in [
+            ("c0", Some(&b"c1"[..])),
+            ("c1", Some(b"c2")),
+            ("c2", Some(b"c3")),
+            ("c3", (end == "ring").then_some(b"c1")),
+        ] {
+            link(&fixture, "object_registry", id, Some(b"\xff"));
+            let told = Err(KernelError::Io);
+            let asked = match end {
+                "served" => told.clone(),
+                _ => Ok(vec![ChainEntry::Absent]),
+            };
+            // A walk that steps into the other project reads no row there.
+            let unasked = match (end, id) {
+                ("foreign", "c3") => Ok(vec![ChainEntry::Absent]),
+                _ => told,
+            };
+            for (asks, expected) in [(true, asked), (false, unasked)] {
+                let entries = answer(&fixture, &["c0"], LIFTED, asks);
+                assert_eq!(entries, expected, "{end}, damaged at {id}, {asks}");
+            }
+            link(&fixture, "object_registry", id, next);
+        }
+    }
+    let fixture = way_to("served");
+    let unread = "UPDATE object_registry SET domain_id=CAST(x'ff' AS TEXT) WHERE object_id='c3'";
+    assert_eq!(unchecked(&fixture).execute(unread, []), Ok(1));
+    assert_eq!(
+        answer(&fixture, &["c0"], LIFTED, true),
+        Err(KernelError::Io)
+    );
 }
 
 /// The row total as a walk's one bound: `usize::MAX` hops stand for a walk

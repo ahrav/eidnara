@@ -2029,7 +2029,8 @@ async fn a_root_that_turns_insecure_ahead_of_the_namespace_check_is_refused_in_i
 
 /// CS2: a daemon whose `host.status` carries a refused commit reads healthy with the check `readiness.kernel` as a
 /// warning, also in the block of a failed or a stale sample, ahead of the first sample, and with a cause that the host dropped; beside the latch the result is the latch's, with one entry
-/// of that check. A `status` that fails on the member, or that reports both, fails here.
+/// of that check. So reads one whose block counts a scope that it cannot read, with that reason. A `status` that fails on
+/// either member, or that reports both, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
     let status_of = async |block: &Value| {
@@ -2056,7 +2057,17 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
             block[member] = refused[member].clone();
         }
     }
-    for block in [&refused, &without_cause, &starting, &unavailable] {
+    let [storage, scopes] = [
+        "kernel_commit_refused_for_storage",
+        "kernel_scopes_unreadable",
+    ];
+    for (block, reason) in [
+        (&refused, storage),
+        (&without_cause, storage),
+        (&starting, storage),
+        (&unavailable, storage),
+        (&fixture_block(scopes), scopes),
+    ] {
         let (code, result) = status_of(block).await;
         assert_eq!(code, 0, "{result}");
         let words = ["ok", "state", "reason", "remediation"].map(|word| result[word].clone());
@@ -2073,7 +2084,7 @@ async fn status_warns_of_a_refused_commit_and_leaves_the_latchs_result() {
             Some(&serde_json::json!({
                 "id": "readiness.kernel",
                 "status": "warn",
-                "reason": "kernel_commit_refused_for_storage",
+                "reason": reason,
                 "remediation": "inspect_storage",
             }))
         );

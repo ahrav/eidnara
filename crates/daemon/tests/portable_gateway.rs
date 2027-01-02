@@ -36,6 +36,8 @@ mod end;
 mod find;
 #[path = "portable_gateway/held.rs"]
 mod held;
+#[path = "portable_gateway/hidden.rs"]
+mod hidden;
 #[path = "portable_gateway/host_records.rs"]
 mod host_records;
 #[path = "portable_gateway/host_references.rs"]

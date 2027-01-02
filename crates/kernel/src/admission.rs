@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
+    "c8b881dfbce6a4af37e94ce1c5b4b0abdc8ee119f42391ccf72c73298e08482e";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -1163,6 +1163,19 @@ impl Envelope<'_> {
             .into_iter()
             .map(|row| (row.object.object_id.clone(), row))
             .collect())
+    }
+
+    /// Whether no surface serves the live object `object_id`, whatever hides it. Its own newest admission is asked ahead
+    /// of the served read, so damage in the other rows of an object that it hides leaves the answer as it is. An object
+    /// that the served read fails on counts as served.
+    pub fn is_hidden_everywhere(&self, object_id: &str) -> Result<bool, KernelError> {
+        let own = rusqlite::named_params! {
+            ":object_id": object_id, ":governing_as_of": self.commit_seq,
+        };
+        let hides = (self.tx)
+            .query_row_cached(&OWN_ADMISSION_HIDES_SQL, own, |row| row.get(0))
+            .map_err(map_sqlite)?;
+        Ok(hides || !served_among(self.tx, self.commit_seq, &[object_id])?.contains(object_id))
     }
 
     /// The serving row of `object`, a registry's object. For one that a commit invalidated: its admissions as they stood
@@ -3674,9 +3687,7 @@ impl KernelStore {
     /// at most half the domain's objects, the read visits only the commits that created such a decision of the
     /// domain or an artifact registered as one, so its cost follows those decisions, the evidence rows and the
     /// objects of those commits, and not the domain's other objects; otherwise it reads the domain through its
-    /// index. It also reads through the index where the store holds more than 512 such scopes, or where their
-    /// listing fails on a stored term (a set that is no JSON text, or one nested past SQLite's depth limit); the
-    /// index's statement fails on such a term only where a decision of the domain reaches its scope test.
+    /// index. It also reads through the index where the store holds more than 512 such scopes.
     pub fn visible_domain_decisions_as_of_in_scope(
         &self,
         surface: Surface,
@@ -3791,8 +3802,8 @@ impl KernelStore {
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
     /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
     /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
-    /// that meets one of its decisions, whatever that decision's text holds. Where the scopes that can match are
-    /// listed, the walk judges each of them ahead of its first row, and a scope whose terms do not load counts there
+    /// that meets one of its decisions, whatever that decision's text holds, unless its id gives it to another reader
+    /// ([`crate::ProjectScope::names_loaded`]). Where the scopes that can match are listed, the walk judges each of them ahead of its first row, and a scope whose terms do not load counts there
     /// as one that names `project`. Where one or two of them name it, as the shared scope and the scope of one
     /// principal do for a reader made by [`crate::ProjectScope::with_entity`], the walk reads their decisions through
     /// the scope index as one list, newest row first, and reads no row of another scope. Where none names it, the
@@ -3807,13 +3818,11 @@ impl KernelStore {
     /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
-    /// [`Self::visible_chunk_as_of_in_scope`] checks it.
+    /// [`Self::visible_chunk_as_of_in_scope`] checks it, and behind it that of the `entity` that `project` resolves.
     ///
     /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot answers
     /// no lists. Where they are more than a list keeps, it judges those that no exact `entity` term settles for
-    /// another reader than `project`'s, by a stored value that reads as another's: a scope so left out is not judged
-    /// and fails no walk of this reader, where up to that many scopes it is judged and fails the walk that meets a
-    /// decision of it if its terms do not load.
+    /// another reader than `project`'s, by a stored value that reads as another's.
     ///
     /// `keeps` is handed each payload with its decision's object id, in serving order. It runs while the walk holds a
     /// pooled reader and its transaction: it does bounded work in memory and calls back into no store. `budget`
@@ -3852,7 +3861,8 @@ impl KernelStore {
         let read = |tx: &Transaction<'_>, tip| {
             #[cfg(feature = "test-support")]
             WALK_ROWS_LEFT.set(self.matching_walk_rows.load(Ordering::SeqCst));
-            if let Some(own_scope) = own_scope {
+            let of_entity = project.entity_scope_id();
+            for own_scope in own_scope.into_iter().chain(of_entity.as_deref()) {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
             }
             // An id that is not UTF-8 reads as one that the store does not hold, and leaves the others a list.
@@ -3875,6 +3885,7 @@ impl KernelStore {
             };
             let new_walk = || MatchingWalk::new(after, requested, bounds);
             let mut tests = CommitTests {
+                tx,
                 test: &mut *keeps,
                 by_row: tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?,
                 may_hide: tx
@@ -4073,6 +4084,7 @@ static OWN_ADMISSION_HIDES_SQL: LazyLock<String> = LazyLock::new(|| {
 /// The test of a matching walk's decisions, with the statements that read a payload by its row and judge a decision's
 /// own admissions at the snapshot `requested`.
 struct CommitTests<'a, 't> {
+    tx: &'a Transaction<'t>,
     test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
     by_row: rusqlite::CachedStatement<'t>,
     may_hide: rusqlite::CachedStatement<'t>,
@@ -4086,6 +4098,31 @@ struct CommitTests<'a, 't> {
 }
 
 impl CommitTests<'_, '_> {
+    /// Whether the walk passes over the decision `row` of the commit `created` because its object id does not read and no
+    /// surface serves it. The row does not say which record it is, and the registry does: one of the decisions that the
+    /// commit created and that no typed row names. Where a surface serves one of these, or there is none, the row can be
+    /// one that the reader may see, and its listing fails.
+    fn passes_over_unnamed(
+        &self,
+        row: &rusqlite::Row<'_>,
+        created: i64,
+    ) -> Result<bool, KernelError> {
+        const UNNAMED_SQL: &str = "SELECT o.object_id FROM object_registry o
+             WHERE o.created_commit_seq=?1 AND o.object_kind='decision'
+               AND NOT EXISTS(SELECT 1 FROM decisions d WHERE d.object_id=o.object_id)
+               AND NOT EXISTS(SELECT 1 FROM evidence_meta e WHERE e.object_id=o.object_id)";
+        if text_column(row, 1).is_ok() {
+            return Ok(false);
+        }
+        let mut statement = self.tx.prepare_cached(UNNAMED_SQL).map_err(map_sqlite)?;
+        let unnamed: Vec<String> = statement
+            .query_map([created], |row| row.get(0))
+            .and_then(Iterator::collect)
+            .map_err(map_sqlite)?;
+        let ids: Vec<&str> = unnamed.iter().map(String::as_str).collect();
+        Ok(!ids.is_empty() && served_among(self.tx, self.requested, &ids)?.is_empty())
+    }
+
     /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
     /// keeps. One whose own newest admission hides it on every surface is none, and its payload is not tested, so that
     /// the time of a walk does not follow whether it holds a term of the query; its length still counts. `read` is its
@@ -4289,10 +4326,7 @@ impl ScopeJudge<'_, '_> {
                 )
                 .map_err(map_sqlite)?,
         };
-        let verdict = kept
-            && self
-                .project
-                .names_project(crate::scope::load_scope_terms(self.tx, scope_id)?.as_deref());
+        let verdict = kept && self.project.names_stored_in(self.tx, scope_id)?;
         self.verdicts.insert(scope_id.to_owned(), verdict);
         Ok(verdict)
     }
@@ -4506,6 +4540,9 @@ fn walk_scopes<'a>(
                 last_row = row.get(2).map_err(map_sqlite)?;
                 continue 'run;
             }
+            if tests.passes_over_unnamed(row, created)? {
+                continue;
+            }
             let payload = bytes_column(row, 4).map_err(map_sqlite)?;
             walk.list(row, payload).map_err(map_sqlite)?;
         }
@@ -4550,7 +4587,7 @@ fn walk_commits(
         ) {
             continue;
         }
-        if judge.admits(scope_id)? {
+        if judge.admits(scope_id)? && !tests.passes_over_unnamed(row, created)? {
             walk.list(row, None).map_err(map_sqlite)?;
         }
     }
@@ -5261,8 +5298,10 @@ fn matching_scopes_sql() -> String {
     // constrained on the dimension for the caller to judge.
     let filter_redacted = crate::redaction::sql_contains_redaction_placeholder(":scope_value");
     // A stored set is JSON text in a BLOB column, and SQLite reads a BLOB argument of a JSON function as its
-    // binary JSON, which it renders with no depth limit. The cast makes it parse the set as JSON text: a set
-    // that is no JSON text, or one nested past SQLite's depth limit for it, answers a plain SQL error.
+    // binary JSON, which it renders with no depth limit. The cast makes it parse the set as JSON text. A set
+    // that is no JSON text, or one nested past SQLite's depth limit for it, would fail the statement, and with it each
+    // read of every project: such a term cannot be evaluated, so its scope is kept as one of another operator is. The
+    // set of an `exact` term is not read.
     format!(
         "SELECT t.scope_id FROM scope_term t
                         WHERE t.dimension=:scope_dimension
@@ -5270,7 +5309,10 @@ fn matching_scopes_sql() -> String {
                                OR {filter_redacted}
                                OR t.exact_value=:scope_value
                                OR {exact_redacted}
-                               OR EXISTS(SELECT 1 FROM json_each(CAST(t.set_values AS TEXT))
+                               OR (t.operator='set' AND json_valid(CAST(t.set_values AS TEXT)) IS NOT 1)
+                               OR EXISTS(SELECT 1 FROM json_each(
+                                             CASE WHEN t.operator='set' AND json_valid(CAST(t.set_values AS TEXT))
+                                                  THEN CAST(t.set_values AS TEXT) END)
                                          WHERE value=:scope_value
                                             OR {set_redacted}))"
     )
@@ -5331,8 +5373,8 @@ const MOST_KEPT_SCOPES: i64 = 512;
 /// a row. `None` gives a slot no lists, and sends a domain read through the
 /// domain's index, whose statement keeps its own scans of the scope terms: where the store holds more than
 /// [`MOST_KEPT_SCOPES`] such scopes, which the listing finds at one more than that, where it stops, so the
-/// list it builds holds no more; and where the listing fails with a plain SQL error (a stored set it cannot
-/// evaluate) or with a value past SQLite's length limit. Any other failure fails the read.
+/// list it builds holds no more; and where the listing fails with a value past SQLite's length limit. Any other
+/// failure fails the read.
 fn kept_scopes(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
@@ -5353,8 +5395,7 @@ fn kept_scopes(
     match listed_scopes(tx, &KEPT_SQL, scope) {
         Ok((scopes, listed)) => Ok((listed <= MOST_KEPT_SCOPES).then_some(scopes)),
         Err(rusqlite::Error::SqliteFailure(failure, _))
-            if failure.extended_code == rusqlite::ffi::SQLITE_ERROR
-                || failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
+            if failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
         {
             Ok(None)
         }
@@ -5542,6 +5583,37 @@ fn approval_validity_sql() -> String {
          FROM (SELECT value AS approval_object_id FROM json_each(:ids)) ap"
     )
 }
+
+/// The objects of `ids` that some surface serves at the snapshot `requested`, whatever hides the others. Where the
+/// served read fails for another cause than its budget, as on a damaged row, the ids it was asked for count as served:
+/// who reads one of them by its id meets the failure.
+fn served_among(
+    tx: &Transaction<'_>,
+    requested: i64,
+    ids: &[&str],
+) -> Result<HashSet<String>, KernelError> {
+    // What the widest surface hides, each surface does.
+    let widest = Surface::ExplicitSearch;
+    let mut served = HashSet::new();
+    for asked in ids.chunks(SERVED_PER_STATEMENT) {
+        let named = serde_json::to_string(asked).map_err(|_| KernelError::InvalidInput)?;
+        let named = ServedSelection::Named(&named);
+        match served_classes_selected(tx, requested, named, None, Some(widest)) {
+            Ok(rows) => served.extend(
+                (rows.into_iter())
+                    .filter(|row| row.visibility(widest) != SurfaceVisibility::Hidden)
+                    .map(|row| row.object.object_id),
+            ),
+            Err(KernelError::Deadline) => return Err(KernelError::Deadline),
+            Err(_) => served.extend(asked.iter().map(|id| (*id).to_owned())),
+        }
+    }
+    Ok(served)
+}
+
+/// How many objects [`served_among`] asks the served read for at once: a working value, which bounds the rows that one
+/// statement answers.
+const SERVED_PER_STATEMENT: usize = 1_024;
 
 /// Returns served rows before a surface is applied.
 pub(crate) fn served_classes(
@@ -6205,8 +6277,8 @@ impl Preview<'_> {
     /// The scopes whose term can match `scope`, from `lists` or by a pass over the terms of the scopes the store
     /// holds: candidates, since the list keeps a redacted term and one whose operator it does not evaluate, and
     /// reads no term on another dimension. A scope with no term on the dimension is left out. `None` where the
-    /// slot keeps no lists for this snapshot: more than 512 scopes can match or hold no term on the dimension, a
-    /// stored set does not evaluate, or their list passes 64 KiB.
+    /// slot keeps no lists for this snapshot: more than 512 scopes can match or hold no term on the dimension, or
+    /// their list passes 64 KiB.
     pub fn scopes_that_can_match(
         &self,
         scope: ScopeTermFilter<'_>,
@@ -8652,10 +8724,11 @@ mod tests {
     }
 
     /// The scopes a read lists are bounded and a listing's failures are told apart. A domain read lists 512
-    /// scopes the prefilter can keep, and one more sends it through the domain's index, as a stored set the
-    /// listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back on
+    /// scopes the prefilter can keep, and one more sends it through the domain's index; an interrupted listing fails
+    /// the read, where a listing that fell back on
     /// every failure would answer it through the index. A page read lists 512 scopes that can match and none
-    /// past them, and a set it cannot evaluate fails its listing. Where the list passes SQLite's length limit
+    /// past them. Both list a scope whose stored set is no JSON or is missing, as one that can match, where a statement
+    /// that hands the set to the engine as it is fails both for every project. Where the list passes SQLite's length limit
     /// for a value, lowered here on the store's readers, the listing answers none as well and the page's chunk
     /// is read, by the commits, where a read with the list alone failed. Each listing stops at the scope past
     /// the bound: with 4,096 scopes it takes the VM steps it takes with 513, where one with no limit lists all.
@@ -8700,13 +8773,21 @@ mod tests {
         assert_eq!(listed(false, false), Ok(Some(1)));
         assert!(listed(false, true).is_err());
         let run = |sql: &str| connection.execute_batch(sql).unwrap();
-        run(
-            "UPDATE scope_term SET operator='set',set_values=CAST('not json' AS BLOB)
-             WHERE scope_id='set'",
+        for stored in ["CAST('not json' AS BLOB)", "NULL"] {
+            run(&format!(
+                "UPDATE scope_term SET operator='set',set_values={stored} WHERE scope_id='set'"
+            ));
+            assert_eq!(
+                [listed(false, false), listed(true, false)],
+                [Ok(Some(2)); 2]
+            );
+        }
+        // An `exact` term does not use its set, so what stands there is not read.
+        run("UPDATE scope_term SET operator='exact',set_values=x'5b' WHERE scope_id='set'");
+        assert_eq!(
+            [listed(false, false), listed(true, false)],
+            [Ok(Some(1)); 2]
         );
-        assert_eq!(listed(false, false), Ok(None));
-        assert!(listed(true, false).is_err());
-        run("UPDATE scope_term SET set_values=NULL WHERE scope_id='set'");
         let bare =
             "INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
                     SELECT 'bare-'||n,'bare-object-'||n,'memory',1,'normal'";
@@ -8752,11 +8833,13 @@ mod tests {
     /// for its reader, at most three. Beside the scopes of 513 principals, whose exact `entity` terms settle them for
     /// each other reader, and of 600 whose terms settle nothing, of text beyond ASCII, a reader with no principal is
     /// given the shared scope alone, and a principal both scopes of her own with it. A scope whose `entity` term is a
-    /// set is judged by the set. One whose terms do not load can be anyone's, and is given to every reader, once: one
+    /// set is judged by the set. One whose terms do not load, of an id that tells nobody's, can be anyone's, and is given
+    /// to every reader, once: one
     /// whose `entity` value is no UTF-8, from its first byte on or behind a NUL; one whose two project terms are sets
-    /// that do not parse, which stops no other scope's judging; one with such a set beside the exact value of another
-    /// project; and, where a third term does not load, one whose exact `entity` value is empty and one whose `entity`
-    /// term is a set beside an exact value of another principal. A scope whose id is no UTF-8 is given to none. The
+    /// that do not parse, which stops no other scope's judging;
+    /// and, where a third term does not load, one whose exact `entity` value is empty and one whose `entity`
+    /// term is a set beside an exact value of another principal. One with such a set beside the exact value of another
+    /// project is that project's, and is given to none. Nor is a scope whose id is no UTF-8. The
     /// judge keeps none of the scopes that it refuses on the way.
     #[test]
     fn a_walk_with_no_list_reads_by_the_scopes_that_name_the_project_for_its_reader() {
@@ -8829,7 +8912,7 @@ mod tests {
             ),
             (
                 "('odd',0,'project','exact','another',CAST('not json' AS BLOB))".to_string(),
-                true,
+                false,
             ),
             (format!("{},{unloaded}", of_entity("''")), true),
             (
@@ -9760,8 +9843,8 @@ mod tests {
     /// `one` the decision and the observation of the project's scope, and the decision of a set that names it, of no
     /// scope, of a scope with no term and of one with a term on another dimension alone, and neither a row of another
     /// project, nor one of a set that leaves the project out, nor an id nobody wrote. So it does where the slot
-    /// keeps no lists, with 513 scopes the term keeps; and where a stored set does not evaluate it fails as the read
-    /// without a slot does.
+    /// keeps no lists, with 513 scopes the term keeps; and where a stored set does not evaluate, its scope can match,
+    /// so the row under it is served for the caller to judge, and every other one as before.
     #[test]
     fn a_read_by_ids_from_a_slot_serves_the_rows_of_the_read_without_one() {
         let (directory, store) = store_of_two_scopes();
@@ -9814,8 +9897,10 @@ mod tests {
         run("DELETE FROM scopes WHERE scope_id LIKE 'many-%'");
         run("UPDATE scope_term SET set_values=CAST('not json' AS BLOB)
              WHERE scope_id='scope-set-of-two'");
-        assert_eq!(read(), Err(KernelError::Io));
-        assert!(held(&slot).is_none());
+        let mut beside = kept.to_vec();
+        beside.push("set-of-two");
+        assert_eq!(read().unwrap(), beside);
+        assert!(held(&slot).is_some());
     }
 
     /// A slot holds a list of 65,536 bytes and none past them, and nothing of a listing that was stopped, which
