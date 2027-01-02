@@ -1,10 +1,11 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, jest, spyOn } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { HostCallError } from "../../shared/host-client";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { checkedFields } from "../../shared/log-facts";
 import * as logger from "../../shared/logger";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { canonicalJsonLength } from "./edit-recipe";
 import { chargeInvocation } from "./invocation-budget";
 import { untilAborted } from "./module-transport";
@@ -246,7 +247,7 @@ describe("a session whose requests are refused", () => {
         [
             "where the last output goes out once more",
             [foldReply(null), shape, away, shape],
-            ["applied", undefined, undefined, "form"],
+            ["applied", undefined, "not up", "form"],
         ],
         [
             "under a code that refuses too",
@@ -1308,19 +1309,35 @@ describe("transform session client over plain data", () => {
     });
 
     // Behind the daemon's refusal the pass looks at what was served last, and that look can fail or begin again. Rejects a
-    // client that tells of the look's failure alone, and one that asks for the anchors, or sends a pass, once more.
-    it("tells of the daemon's refusal where the look at what was served last fails or begins anew", async () => {
+    // client that tells of the look's failure alone, one that asks for the anchors, or sends a pass, once more, and one that
+    // counts the look's own failure for a refusal of the request.
+    it.each([
+        [
+            "refusal",
+            new HostCallError("terminal", "not open on this route", "session_unresolved"),
+            { sessionUnresolved: "not open on this route" },
+        ],
+        [
+            "silence",
+            new HostCallError("outcome_unknown", "no answer", "request_deadline"),
+            { noAnswer: true },
+        ],
+        ["start", new WaiterDetachedError("deadline"), { isNotUp: true }],
+        // The daemon had the call and said so, which is no silence and no start.
+        ["closed route", new HostCallError("outcome_unknown", "closed", "route_gone"), {}],
+    ] as const)("tells of the daemon's %s where the look at what was served last fails or begins anew", async (_what, error, member) => {
         const refusal: Reply = () => {
-            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+            throw error;
         };
         const isSmall = (value: unknown) => (value as { text: string }).text === "cut";
         for (const edit of ["a duplicate id", "a window that ends elsewhere"]) {
             const host = plainHost(6);
             const transport = fakeTransport({
-                "transform.boundary": [nothingFolded, refusal],
+                "transform.boundary": [nothingFolded, refusal, refusal, nothingFolded],
                 transform: [foldReply({ mid: "m0", sequence: 2 })],
             });
-            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const moduleClient = { ...transport.client, hasSessionRoute: () => false };
+            const client = createTransformSessionClient({ moduleClient });
             const admission = new TransformCaptureAdmission();
             const run = () => {
                 const admitted = admission.admit("ses");
@@ -1339,16 +1356,20 @@ describe("transform session client over plain data", () => {
                     : { id: "m2", text: "cut" };
             expect([edit, await run()]).toEqual([
                 edit,
-                {
-                    kind: "declined",
-                    servedLastApplied: false,
-                    sessionUnresolved: "not open on this route",
-                },
+                { kind: "declined", servedLastApplied: false, ...member },
             ]);
             expect(host.published).toHaveLength(published);
             const called = transport.calls.map(({ method }) => method);
             expect(called).toEqual(["transform.boundary", "transform", "transform.boundary"]);
             expect(admission.chargedBytes).toBe(0);
+            // One refusal of the request itself is the first of its row, whatever the requests ahead of it met.
+            for (const isAway of [true, false]) {
+                host.values[1] = { id: "m1", text: "message 2" };
+                host.values.push({ id: `n${host.values.length}`, text: "a line" });
+                const again = await run();
+                expect([edit, again]).toMatchObject([edit, isAway ? member : { kind: "declined" }]);
+                expect(again).not.toHaveProperty("refusedFor");
+            }
         }
     });
 
@@ -2507,6 +2528,23 @@ describe("a request that would pass the model's limit", () => {
             expect(ids(host.published.at(-1))).toEqual(all(host).slice(all(host).indexOf("m8")));
             expect(warm.told).toEqual(["begins", "without"]);
         }
+    });
+
+    it("says that the daemon gave no answer where the end of the wait cuts off its last pass, which the daemon has", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const cutOff: Reply = () => {
+                advance(60);
+                throw new HostCallError("outcome_unknown", "cut", "aborted");
+            };
+            const wait = { forMs: 60, everyMs: 0, lastMs: 30 };
+            const { send, told } = edge(edgeHost(LIMIT - 200), [whole(BUSY), cutOff], [over], wait);
+            expect(await send()).toEqual({
+                kind: "declined",
+                servedLastApplied: false,
+                noAnswer: true,
+            });
+            expect(told).toEqual(["begins", "without"]);
+        });
     });
 
     it("gives the room of its pages back while it waits, so that another session fits beside it", async () => {
@@ -4613,7 +4651,7 @@ describe("a request that the daemon does not answer", () => {
             looks.push(() => {
                 throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
             });
-            expect(await send()).toEqual(bare);
+            expect(await send()).toEqual({ ...bare, noAnswer: true });
             expect(told).toHaveLength(2);
             // A last try that is under way when the wait ends says what the try ahead of it said.
             const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, isServed);
@@ -4626,7 +4664,116 @@ describe("a request that the daemon does not answer", () => {
         warm.looks.push(page);
         warm.passes.push(foldReply(null), lost);
         expect((await warm.send()).kind).toBe("applied");
-        expect(await warm.send()).toEqual({ kind: "declined", servedLastApplied: true });
+        expect(await warm.send()).toEqual({ ...bare, servedLastApplied: true, isNotUp: true });
+    });
+
+    // Rejects a wait that goes by the daemon's failure where the look at what was served last failed behind it.
+    it("lets a request go out whole where what was served last cannot be looked at, also while the daemon starts", async () => {
+        const host = longHost(11);
+        const { send, told, looks, passes, asked } = lone(host, NOW, false);
+        looks.push(page);
+        passes.push(foldReply({ mid: "m0", sequence: 1 }));
+        expect((await send()).kind).toBe("applied");
+        const before = asked().length;
+        // Two messages of one id.
+        host.values[1] = { id: "m1", text: HUNDRED };
+        looks.push(() => {
+            throw new WaiterDetachedError("deadline");
+        });
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false, isNotUp: true });
+        expect([asked().slice(before), told]).toEqual([["transform.boundary"], []]);
+    });
+
+    const unanswered: Reply = () => {
+        throw new HostCallError("outcome_unknown", "no answer", "request_deadline");
+    };
+    const refuses: Reply = () => {
+        throw new HostCallError("terminal", "no", "internal_error");
+    };
+
+    // Rejects a mark that a run leaves for the ones behind it, and one that the last form takes away.
+    it("says that the daemon gave no answer by the last run of the pass alone, whatever went out", async () => {
+        const said = { kind: "declined", servedLastApplied: false, noAnswer: true } as const;
+        const bare = { kind: "declined", servedLastApplied: false } as const;
+        for (const [last, outcome] of [
+            [foldReply({ mid: "m8", sequence: 1 }), undefined],
+            [refuses, bare],
+        ] as const) {
+            const { send, looks, passes } = lone(longHost(11), NOW, true);
+            looks.push(page);
+            passes.push(unanswered, last);
+            const { kind, ...rest } = await send();
+            expect(passes).toEqual([]);
+            if (outcome) expect({ kind, ...rest }).toEqual(outcome);
+            else expect([kind, "noAnswer" in rest]).toEqual(["applied", false]);
+        }
+        // The walk of the anchors is asked of the daemon as well, and the harness's own summary is no request of the session.
+        const { send, looks } = lone(longHost(1), NOW, true);
+        looks.push(unanswered, unanswered);
+        expect(await send()).toEqual(said);
+        expect(await send({ summarizes: true })).toEqual(bare);
+        // So is a question that the adapter asks ahead of the pass, as on the folder of a session.
+        const preflight = async () => unanswered({}) as never;
+        expect(await send({ preflight })).toEqual(said);
+        const warm = lone(longHost(9), NOW, true);
+        warm.looks.push(page);
+        warm.passes.push(foldReply(null), unanswered);
+        expect((await warm.send()).kind).toBe("applied");
+        expect(await warm.send()).toEqual({ ...said, servedLastApplied: true });
+    });
+
+    // Rejects a mark for every wait that ends, and none for a call that the daemon has.
+    it.each([
+        ["that the daemon has", "outcome_unknown", "aborted", true],
+        ["whose time ran out with it", "outcome_unknown", "request_deadline", true],
+        ["whose time the client's own timer ended", "outcome_unknown", "deadline_expired", true],
+        ["whose connection was lost", "outcome_unknown", "generation_retired", true],
+        ["whose connection was lost as it was written", "outcome_unknown", "write_failed", true],
+        ["whose route the daemon closed", "outcome_unknown", "route_gone", undefined],
+        ["whose start was refused for good", "refused", "native_payload_missing", undefined],
+        ["that the daemon refused", "terminal", "internal_error", undefined],
+        ["that a busy daemon refused", "terminal", "server_busy", undefined],
+        ["that was not sent yet", "not_sent", "aborted", undefined],
+        ["whose time ran out ahead of its sending", "not_sent", "deadline_expired", undefined],
+        [
+            "whose connection was lost ahead of its sending",
+            "not_sent",
+            "generation_retired",
+            undefined,
+        ],
+    ] as const)("the end of a wait cuts off a call %s", async (_call, kind, code, noAnswer) => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const cutOff: Reply = () => {
+                advance(40);
+                if (kind === "refused") throw Object.assign(new Error("start"), { code });
+                throw new HostCallError(kind, "cut off", code);
+            };
+            const queued = () => {
+                throw new WaiterDetachedError("deadline", "while queued");
+            };
+            for (const isServed of [true, false]) {
+                const isNotUp = (kind === "not_sent" || code === "server_busy") && !isServed;
+                for (const [look, passes] of [
+                    [cutOff, []],
+                    [page, [cutOff]],
+                ] as const) {
+                    const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+                    const cut = lone(longHost(11), wait, isServed);
+                    cut.looks.push(queued, look);
+                    cut.passes.push(...passes);
+                    expect([isServed, await cut.send()] as unknown).toEqual([
+                        isServed,
+                        {
+                            kind: "declined",
+                            servedLastApplied: false,
+                            ...(noAnswer ? { noAnswer } : {}),
+                            ...(isNotUp ? { isNotUp } : {}),
+                        },
+                    ]);
+                    expect(cut.asked()).toHaveLength(2 + passes.length);
+                }
+            }
+        });
     });
 
     it("says of the memory block only for a request of the session that has it", async () => {
@@ -5148,7 +5295,8 @@ describe("an answer with a placeholder in the place of the history", () => {
         say(7);
         expect((await send()).kind).toBe("applied");
         say(12);
-        expect(await send()).toEqual({ kind: "declined", servedLastApplied: true });
+        const again = { kind: "declined", servedLastApplied: true, hasMemoryBlock: true } as const;
+        expect(await send()).toEqual(again);
         expect(sent().slice(0, 3)).toEqual(["eidnara:synthetic:m0", "m2", "m3"]);
         say(13);
         // The request that the model refused is the one with the older summaries.
