@@ -1180,6 +1180,44 @@ async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_sta
     assert_ended(&daemon, &message, &text);
 }
 
+/// The search files are built anew between an erase, which a pass at work holds at `pending`, and its cut: they hold a message
+/// that says the words, which the cut then ends. The repeat asks for one more rebuild and is `done` behind it. Rejects a
+/// `done` by the erase's own commit, which those files were built behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn search_files_built_ahead_of_the_cut_hold_the_erase_back() {
+    let daemon = start_as("opencode").await;
+    let (store, said) = (daemon.store(), prose("said", 12));
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    write(&daemon, "note", vec![note]).await;
+    capture(
+        &store,
+        daemon.project(),
+        "msg",
+        &format!("We say: {said}"),
+        now_ms(),
+    );
+    materialize(&store);
+    let memory = daemon.memory_store().unwrap();
+    let at_work = memory.begin_pass(daemon.project());
+    write_within(&daemon, "erase", erase("note"), 3_000).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    let needle = said.split(' ').next().unwrap();
+    assert_projected(daemon.data_home(), needle);
+    drop((at_work, memory));
+    let held = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(held["erase"], pending("search_projection"));
+    materialize(&store);
+    rebuild(&daemon).await;
+    materialize(&store);
+    let gone = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(gone["erase"], done());
+    let root = daemon.data_home();
+    assert_eq!(projection_files(root, needle), [""; 0]);
+    let stores = [KERNEL_STORE, MEMORY_STORE].map(str::to_owned);
+    assert_eq!(cells(root, stores.to_vec(), needle), []);
+}
+
 /// Stages `text` as the one fact of a review's subject `id` of the project `digest`, as the summarizer hands one on.
 fn staged(
     store: &KernelStore,
@@ -1268,42 +1306,6 @@ async fn an_erase_blanks_the_facts_that_wait_for_a_review() {
     let held = cells(daemon.data_home(), kernel, needle);
     let foreign = (KERNEL_STORE.to_owned(), "candidates".to_owned());
     assert_eq!(held, [foreign]);
-/// The search files are built anew between an erase, which a pass at work holds at `pending`, and its cut: they hold a message
-/// that says the words, which the cut then ends. The repeat asks for one more rebuild and is `done` behind it. Rejects a
-/// `done` by the erase's own commit, which those files were built behind.
-#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn search_files_built_ahead_of_the_cut_hold_the_erase_back() {
-    let daemon = start_as("opencode").await;
-    let (store, said) = (daemon.store(), prose("said", 12));
-    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
-    write(&daemon, "note", vec![note]).await;
-    capture(
-        &store,
-        daemon.project(),
-        "msg",
-        &format!("We say: {said}"),
-        now_ms(),
-    );
-    materialize(&store);
-    let memory = daemon.memory_store().unwrap();
-    let at_work = memory.begin_pass(daemon.project());
-    write_within(&daemon, "erase", erase("note"), 3_000).await;
-    materialize(&store);
-    rebuild(&daemon).await;
-    let needle = said.split(' ').next().unwrap();
-    assert_projected(daemon.data_home(), needle);
-    drop((at_work, memory));
-    let held = write(&daemon, "erase", vec![erase("note")]).await;
-    assert_eq!(held["erase"], pending("search_projection"));
-    materialize(&store);
-    rebuild(&daemon).await;
-    materialize(&store);
-    let gone = write(&daemon, "erase", vec![erase("note")]).await;
-    assert_eq!(gone["erase"], done());
-    let root = daemon.data_home();
-    assert_eq!(projection_files(root, needle), [""; 0]);
-    let stores = [KERNEL_STORE, MEMORY_STORE].map(str::to_owned);
-    assert_eq!(cells(root, stores.to_vec(), needle), []);
 }
 
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It

@@ -1389,3 +1389,56 @@ fn public_staging_cannot_use_a_review_candidate_kind() {
     });
     assert_eq!(count, 0);
 }
+
+/// A subject and a proposal that say the words of an erased memory lose their text, the run of one ended and that of the other
+/// at work, and the log is owed a truncation for it. A proposal that says something else and one of another project keep theirs.
+/// Rejects a blanking of the subjects alone, of the ended runs alone, and of every project.
+#[test]
+fn the_rows_that_say_an_erased_text_are_blanked() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    let deadline = || std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let staged = |mut spec: ReviewStagingSpec, text: &str, project: Option<&str>| {
+        match &mut spec.payload {
+            ReviewPayload::Subject(subject) => subject.facts[0].text = text.to_string(),
+            ReviewPayload::Proposal(proposal) => proposal.new_text = Some(text.to_string()),
+        }
+        let own = std::mem::take(&mut spec.binding.project_digest);
+        spec.binding.project_digest = project.map_or(own, |digest| digest.repeat(64));
+        let candidate = spec.candidate_id.clone();
+        store.stage_review_input(spec).unwrap();
+        candidate
+    };
+    let proposed = |job: &str| {
+        let text = proposal(ProposalAction::Create, staged_target(), Some("text"));
+        proposal_spec(job, 1, text)
+    };
+    let says = "the lanternquay port is 4321";
+    let subject = staged(subject_spec("run-1", "subject", now_ms()), says, None);
+    seal(&store, "run-1", now_ms());
+    let held = staged(proposed("job-1"), says, None);
+    let other = staged(proposed("job-2"), "the harbor light is green", None);
+    let foreign = staged(proposed("job-3"), says, Some("f"));
+    assert_eq!(store.checkpoint_truncate(deadline()), Ok(true));
+    assert!(!store.owes_log_truncation());
+
+    let project = job_binding().project_digest;
+    let holds = |payload: &str| payload.contains("lanternquay");
+    store
+        .blank_staged_reviews(&project, &holds, deadline())
+        .unwrap();
+    let blanked = inspect(dir.path(), |conn| {
+        let blanked = "SELECT candidate_id FROM candidates WHERE payload=CAST(?1 AS BLOB)";
+        let mut blanked = conn.prepare(blanked).unwrap();
+        let ids = blanked.query_map([kernel::OPERATOR_REDACTION_PLACEHOLDER], |row| row.get(0));
+        ids.unwrap()
+            .map(Result::unwrap)
+            .collect::<std::collections::BTreeSet<String>>()
+    });
+    assert_eq!(
+        blanked,
+        [subject, held].into(),
+        "{other} and {foreign} stay"
+    );
+    assert!(store.owes_log_truncation());
+}
