@@ -65585,11 +65585,11 @@ mod release_contract_tests {
     fn rust_embedding_decodes_to_the_canonical_contract_and_digest() {
         assert_eq!(
             release_contract::release_contract_sha256(),
-            "0a8fb00b80a91ee0e2a7a98816d04c456bde1f7ee52657fd85fac15262d8d83c"
+            "dac0ddcbd8a1222339e422efb8e9719d2b8289c38972f4dbf09e64ae49430221"
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "52f77943cbd34876f033a00aa6ba52a3465f1f5a124d07433827a3c3bb93a636"
+            "089482a603c22f115e5e95a00b4322259a9919aa4d4e0c66b8b165c2a56231df"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
@@ -65664,15 +65664,14 @@ mod release_contract_tests {
     fn exact_platform_floors_are_fixed_in_the_authored_contract() {
         let contract = contract();
         let supported = contract["platforms"]["supported"].as_array().unwrap();
-        let linux = supported
-            .iter()
-            .find(|platform| platform["target"] == json!("linux-x64-gnu"))
-            .expect("linux platform row");
-        assert_eq!(linux["kernel_min"], json!("4.18"));
-        assert_eq!(linux["glibc_min"], json!("2.28"));
-        assert_eq!(linux["capabilities"]["procfs_self_fd_exec"], json!(true));
-        assert_eq!(linux["local_embeddings"], json!("certified_cpu"));
-        assert_eq!(supported.len(), 1);
+        let targets: Vec<&Value> = supported.iter().map(|row| &row["target"]).collect();
+        assert_eq!(targets, ["linux-x64-gnu", "linux-arm64-gnu"]);
+        for linux in supported {
+            assert_eq!(linux["kernel_min"], json!("4.18"));
+            assert_eq!(linux["glibc_min"], json!("2.28"));
+            assert_eq!(linux["capabilities"]["procfs_self_fd_exec"], json!(true));
+            assert_eq!(linux["local_embeddings"], json!("certified_cpu"));
+        }
         assert_eq!(
             contract["platforms"]["unsupported_reason"],
             json!("unsupported_platform")

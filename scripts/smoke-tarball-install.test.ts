@@ -9,6 +9,7 @@ import {
     scanPredecessorTokens,
     showsGroupWritableHome,
 } from "./smoke-tarball-install";
+import { PLATFORMS } from "./platform-table";
 
 const TOKENIZER = "host-linux-x64-gnu/package/payload/model/x/tokenizer.json";
 // `TOKEN` is split so this source file passes the CI `Predecessor tokens` gate.
@@ -22,11 +23,13 @@ function sha256(text: string): string {
 describe("README's install", () => {
     const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8");
 
-    test("names the five tarballs by the directory that takes the place of T", () => {
-        const { dependencies, overrides } = JSON.parse(readmeInstall(readme, "/packs").manifest);
-        const paths = Object.values({ ...dependencies, ...overrides });
-        expect(paths).toHaveLength(5);
-        for (const path of paths) expect(path).toStartWith("file:/packs/eidnara-");
+    test("names the four packages and each platform's own by the directory that takes the place of T, and keeps npm from its registry for them", () => {
+        const { dependencies, optionalDependencies, overrides } = JSON.parse(readmeInstall(readme, "/packs").manifest);
+        const payloads = PLATFORMS.map((row) => row.package);
+        expect(Object.keys(optionalDependencies)).toEqual(payloads);
+        expect(Object.keys(overrides)).toEqual(["@eidnara/shm-native", ...payloads]);
+        for (const [name, path] of Object.entries({ ...dependencies, ...optionalDependencies, ...overrides }))
+            expect(path).toBe(`file:/packs/${name.slice(1).replace("/", "-")}-0.1.0.tgz`);
     });
 
     test("takes one package.json and one command, from its own section alone", () => {

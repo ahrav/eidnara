@@ -296,7 +296,7 @@ describe("eval:compare", () => {
             ["--kind", "held_out"],
         );
         const detail = "unsupported operating system";
-        await refusal(`this host is not linux-x64-gnu (${detail})`, [], {
+        await refusal(`this host is not linux-x64-gnu or linux-arm64-gnu (${detail})`, [], {
             platform: () => ({ ok: false, reason: "unsupported_platform", detail }),
         });
         // A file that the checkout ignores leaves `git status` empty.
