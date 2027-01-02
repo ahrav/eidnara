@@ -52,8 +52,27 @@ describe("what a request leaves for the writes of its step", () => {
         };
         await handler({}, makeOutput());
         expect(await told()).toEqual(["tool"]);
+        // The session is opened again under an empty list.
+        run = async () => {};
+        await handler({}, givenOutput());
+        expect(await told()).toEqual(["read"]);
         await createMessagesTransformHandler({ eidnara: null })({}, givenOutput());
         expect(await told()).toEqual(["tool"]);
+    });
+
+    it("is left alone by a request whose session has an id of no letters", async () => {
+        const handler = createMessagesTransformHandler({ eidnara: null, withholdsResults: true });
+        const other = givenOutput();
+        (other.messages[0] as { info: { sessionID: string } }).info.sessionID = "ses_other";
+        await handler({}, givenOutput());
+        await handler({}, other);
+        const nobodys = makeOutput();
+        (nobodys.messages[0] as { info: { sessionID: string } }).info.sessionID = "";
+        await handler({}, nobodys);
+        for (const session of ["ses_test", "ses_other"])
+            expect((await answersAt(session, "c1", () => undefined)).tools).toEqual(["read"]);
+        expect((await answersAt("", "c1", () => undefined)).tools).toEqual(["tool"]);
+        forgetRequest("ses_other");
     });
 
     it("is of the request that began last, whichever goes out last", async () => {

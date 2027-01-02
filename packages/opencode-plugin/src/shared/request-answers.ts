@@ -64,7 +64,7 @@ export interface Result {
 }
 /**
  * What the model said in one step, or what came between two: `isStep` where the model said something and ended. `calls` are
- * the ids of its calls, and `results` what came behind it.
+ * the ids of its calls, and `results` what the next step answers of it, beside each that it has answered itself.
  */
 export type Stretch = { isStep: boolean; calls: unknown[]; results: Result[] };
 
@@ -199,7 +199,8 @@ function ofOpenCode({ info, parts }: Record<string, unknown>, inputs: Inputs): S
             return result ? [{ ...result, at, isAnswered, isFollowed }] : [];
         });
         if ((role ?? "user") === "user" && holdFile(step)) results.push({ tools: ["read"] });
-        return { isStep, calls: step.filter(({ type }) => type === "tool").map(partId), results };
+        const calls = step.filter(({ type }) => isOne && type === "tool").map(partId);
+        return { isStep, calls, results };
     });
 }
 
@@ -231,8 +232,9 @@ export function waitingIn(rows: readonly unknown[], callId?: string): Answers | 
     for (const row of rows) {
         if (!isRecord(row)) return undefined;
         for (const { isStep, calls, results } of stretchesOf(row, inputs)) {
-            // A later turn can use an id again, and the last one is the call under way.
+            // A later turn can use an id again, and the call under way stands in the newest step.
             if (callId !== undefined && calls.includes(callId)) ahead = new Set(waiting);
+            else if (isStep || calls.length > 0) ahead = undefined;
             if (isStep) waiting = new Set();
             for (const read of results) {
                 // A tool can print any count of Pi's notices, and a call behind more can name one that is not looked at.
@@ -338,7 +340,7 @@ export function forgetRequest(sessionId: string): void {
 
 /**
  * What a write says that the call `callId` of `sessionId` makes: the results ahead of the call's step in the harness's own
- * messages, which `read` reads, a second time where it fails, and in the request that stands as the call begins. Where
+ * messages, which `read` reads, a second time where they do not tell, and in the request that stands as the call begins. Where
  * neither can be read, nobody can tell, and it says so.
  */
 export async function answersAt(
@@ -348,14 +350,14 @@ export async function answersAt(
 ): Promise<Answers> {
     // Ahead of the wait, in which the user can stop the turn and send the next request.
     const sent = noted.get(sessionId)?.answers;
-    const reading = async (): Promise<unknown[]> => {
+    const reading = async (): Promise<Answers> => {
         const rows = await read();
-        return Array.isArray(rows) ? rows : Promise.reject(new Error("no messages"));
+        const own = Array.isArray(rows) ? waitingIn(rows, callId) : undefined;
+        // One that holds no such call, or more than messages, is no read of it.
+        return own ?? Promise.reject(new Error("no such call"));
     };
-    const messages = await reading()
-        .catch(reading)
-        .catch(() => undefined);
-    const own = messages && callId ? waitingIn(messages, callId) : undefined;
+    const told = callId ? reading().catch(reading) : undefined;
+    const own = await told?.catch(() => undefined);
     // Another plugin can have taken a part out of the request, and then a place there is none in what the daemon has stored.
     return own && sent ? union(own, { ...sent, results: [] }) : (own ?? sent ?? UNTOLD);
 }
