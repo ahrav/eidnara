@@ -212,6 +212,15 @@ impl Seam for Unhurried {
         self.0.chain(on, ids, WAIT).await
     }
 
+    async fn chain_saying_hidden(
+        &self,
+        on: &Route,
+        ids: &[&str],
+        _: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.0.chain_saying_hidden(on, ids, WAIT).await
+    }
+
     async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
         self.0.commit(on, it, WAIT).await
     }
@@ -710,14 +719,12 @@ fn served_under_version_2() -> Value {
     ])
 }
 
-/// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
-fn served_to_tools(version: u32) -> Value {
-    let mut memory =
-        json!({"source": "memory", "operations": ["find", "read", "capture", "write"]});
+/// What the build lists at each Bind of `version`, a launch of the tool mode among them, whatever sources it names.
+fn served_under(version: u32) -> Value {
     if version == 2 {
-        memory["retention"] = json!("durable");
+        return served_under_version_2();
     }
-    json!([memory])
+    serde_json::from_str(SERVED).expect("the capabilities")
 }
 
 /// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an

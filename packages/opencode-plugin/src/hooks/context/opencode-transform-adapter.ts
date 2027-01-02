@@ -141,8 +141,12 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     onNoHistory?: (sessionId: string, prompt: string | undefined, end: string | undefined) => void;
     /** Called with each other request, which goes out with its history or whole. OpenCode's own summary call is none. */
     onHistory?: (sessionId: string) => void;
+    /** Called with each request that goes out as OpenCode made it, with no pass begun. */
+    onUnprepared?: (sessionId: string) => void;
     /** This instance's model limits; without them no model has a trusted limit. */
     modelLimits?: ModelLimits;
+    /** What the harness gives a whole request to each provider for a session, where this instance knows it. */
+    requestTimeouts?: (sessionId: string) => Record<string, number> | undefined;
     isSubagentSession: (sessionId: string) => boolean;
     systemPromptHashFor: (sessionId: string) => string;
     /** A session deleted while its directory resolved declines without dispatch. */
@@ -1056,6 +1060,7 @@ export function createRustModeTransform(
                 const passInputs: Record<string, unknown> = {
                     effective_execute_threshold: threshold,
                     memory_enabled: deps.memoryEnabled,
+                    provider_timeouts_ms: deps.requestTimeouts?.(sessionId),
                     auto_search_enabled: deps.autoSearch?.enabled ?? true,
                     auto_search_score_threshold: deps.autoSearch?.scoreThreshold ?? 0.6,
                     auto_search_min_prompt_chars: deps.autoSearch?.minPromptChars ?? 20,
@@ -1174,6 +1179,7 @@ export function createRustModeTransform(
             const length = readOwnDataProperty(target, "length");
             if (summarizes || typeof length !== "number") return;
             client.sentUnchanged(sessionId, messageId(readOwnDataProperty(target, length - 1)));
+            deps.onUnprepared?.(sessionId);
         };
         try {
             // OpenCode goes on at once when the user stops a turn, and does not end this hook. So the next

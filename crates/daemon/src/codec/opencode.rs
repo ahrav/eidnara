@@ -217,10 +217,11 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
 }
 
 /// The place in `text`, that of a given `part`, of what was read: all of it, but for the line with the name that stands above
-/// what an editor attached.
+/// what an editor attached. An address that holds the content is no name.
 fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
     let is_attached = |_: &usize| is_editor_attachment(part.get("metadata"));
-    (text.find('\n').filter(is_attached)).map_or(0, |end| end + 1)..text.len()
+    let name = text.find('\n').filter(|_| !text.starts_with("[data:"));
+    (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
 /// `message`, a native row, with the size of each given file in its text's place and nothing of it in its address, or `None`
@@ -384,6 +385,12 @@ fn decode_rows<'a, E>(
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     block.is_added = crate::harness_sources::is_added_text(part);
+                    // The codec's word that a part was added is not serialized, so such a part keeps no record that a shell line ran.
+                    let extras = block.provider_extras.get_mut(HARNESS);
+                    let metadata = extras.and_then(|it| it.get_mut("metadata"));
+                    if let (true, Some(Value::Object(it))) = (block.is_added, metadata) {
+                        it.remove("eidnara-typed-ran");
+                    }
                     block.given_file = is_given.then(|| Box::new(read));
                     blocks.push(block, part_index, part, "text");
                 }
@@ -1113,10 +1120,20 @@ fn render_with_meta(
 }
 
 fn update_native_part(part: &mut Cow<'_, Value>, block: &WireBlock) {
+    let was = part["type"].as_str();
+    let was_reasoning = matches!(was, Some("reasoning" | "thinking" | "redacted_thinking"));
     if let Cow::Borrowed(native) = *part {
         *part = Cow::Owned(part_for_update(native, block));
     }
-    update_part_from_block(part.to_mut(), block);
+    let part = part.to_mut();
+    update_part_from_block(part, block);
+    // A text that stands for reasoning takes its part's place and nothing that the decoder reads as reasoning.
+    if was_reasoning && matches!(block.kind(), BlockKind::Text { .. }) {
+        if let Some(fields) = part.as_object_mut() {
+            fields.retain(|key, _| !["thinking", "redacted", "data"].contains(&&**key));
+        }
+        remove_nested_value(part, "metadata", "redacted");
+    }
 }
 
 fn part_for_update(part: &Value, block: &WireBlock) -> Value {
@@ -1786,6 +1803,40 @@ pub(crate) mod tests {
                     "{role} {letters}"
                 );
             }
+        }
+    }
+
+    /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
+    /// what stands below it.
+    #[test]
+    fn the_name_of_an_attachment_is_kept_and_no_address_that_holds_it() {
+        for (text, shown) in [
+            ("[/w/a:4]\nten", "[/w/a:4]\n[output withheld; bytes=3]"),
+            (
+                "[https://example.com/a]\nten",
+                "[https://example.com/a]\n[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\nten",
+                "[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\n",
+                "[output withheld; bytes=0]",
+            ),
+            ("[/w/a]\n", "[/w/a]\n"),
+        ] {
+            let part =
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
+            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+            assert_eq!(
+                without_given_files(&row).unwrap()["parts"][0]["text"],
+                shown
+            );
+            let message = decode_opencode(&[row]).messages.remove(0);
+            let block = &message.ck.content()[0];
+            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+            assert_eq!(cut.as_deref(), Some(shown));
         }
     }
 
@@ -2852,6 +2903,32 @@ pub(crate) mod tests {
         assert_eq!(parts[1]["text"], "§3§ Queue is x.");
         assert_eq!(parts[1]["time"], raw[0]["parts"][1]["time"]);
         assert_eq!(parts[2]["state"]["output"], "§4§ out");
+    }
+
+    /// Thinking that was stripped to an empty text, a call that was taken out and a tagged text stand side by side. Each of the
+    /// two texts takes its own part's place. Nothing that the decoder reads of the thinking is served, and the part that was a
+    /// text keeps each field of its own, also one of such a name.
+    #[test]
+    fn a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place() {
+        let tool = |id: &str| json!({ "id": id, "type": "tool", "callID": id, "tool": "read", "state": { "status": "completed", "input": {}, "output": "out" } });
+        let raw = vec![
+            json!({ "info": { "id": "m", "role": "assistant" }, "parts": [
+            { "id": "p1", "type": "thinking", "thinking": "an old trace", "redacted": "sealed", "data": "sealed", "metadata": { "redacted": "sealed", "by": "m" } }, tool("c1"),
+            { "id": "p2", "type": "text", "text": "I read on.", "thinking": 1, "redacted": false, "data": 2, "metadata": { "redacted": 3 } }, tool("c2"),
+        ] }),
+        ];
+        let decoded = decode_opencode(&raw);
+        let mut message = decoded.messages[0].ck.clone();
+        message.content_mut().drain(1..3);
+        for (index, text) in [(0, ""), (1, "§3§ I read on.")] {
+            *message.content_mut()[index].kind_mut() = BlockKind::Text { text: text.into() };
+        }
+        let served = encode_opencode(&[message], &decoded.sidecar, None);
+        let texts = [
+            json!({ "id": "p1", "type": "text", "text": "", "metadata": { "by": "m" } }),
+            json!({ "id": "p2", "type": "text", "text": "§3§ I read on.", "thinking": 1, "redacted": false, "data": 2, "metadata": { "redacted": 3 } }),
+        ];
+        assert_eq!(served[0]["parts"], json!([texts[0], texts[1], tool("c2")]));
     }
 
     #[test]
