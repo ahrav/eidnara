@@ -1469,6 +1469,12 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                     } else {
                         clean_user_text(&shown)
                     }
+                } else if marks
+                    && block.wire.is_added
+                    && (block.wire.given_file.iter()).any(|place| place.len() < text.len())
+                {
+                    // What another extension sent in the form of a file in Pi: nobody typed what stands beside the size either.
+                    with_a_mark(&shown, 0..shown.len())
                 } else {
                     shown.trim().to_string()
                 };
