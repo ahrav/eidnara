@@ -463,7 +463,7 @@ impl DaemonConfig {
 
     /// Whether this configuration asks a model of a provider for which a session of `harness` has other credentials than
     /// the daemon: the summarizer chain, and the models of the statement reading and of the reviewer where those are on. A
-    /// project's no to the review takes none of the reviewer's out of this count ([`MemoryReviewerConfig::by_user`]).
+    /// project that the user's file leaves out of the review takes none of the reviewer's out of this count ([`MemoryReviewerConfig::by_user`]).
     /// A session that claims no credential for a provider does not count as having another one. Neither does one with the
     /// first credential that a session of its harness showed where the daemon has none: the host tells every session with
     /// another one that it differs. While the chain names no model, captured text waits for the one that the user names
@@ -714,7 +714,7 @@ impl TierConfig {
     fn narrows_the_review(&self) -> bool {
         let reviewer = (self.value.as_ref()).and_then(|user| user.get("memory_reviewer"));
         reviewer.is_some_and(|reviewer| {
-            reviewer["enabled"] == false || !reviewer["excluded_projects"].is_null()
+            reviewer["enabled"] == false || reviewer.get("excluded_projects").is_some()
         })
     }
 
@@ -1160,7 +1160,7 @@ impl MergedConfig {
             + optional(&memory_reviewer.classifier)
             + allocation(left_out.directories.capacity() * std::mem::size_of::<PathBuf>())
             + (left_out.directories.iter())
-                .map(|listed| path(listed))
+                .map(|listed| allocation(listed.capacity()))
                 .sum::<usize>()
             + optional(&statement_reading.model)
             + optional(prompt_surface_guidance_override)
@@ -1288,15 +1288,23 @@ impl ConfigCache {
             }
             break merged;
         };
-        leave_out(&mut effective, project_root);
         // The file of an opt-out that a load gave up may be aside for an instant, so the opt-out holds for the loads of that save gap. A whole file in its place or over it is the tier's own, and the load answers that.
         if opt_out_gone && effective.memory_enabled {
             Arc::make_mut(&mut effective).memory_enabled = false;
             missing = true;
         }
         if let Some(found) = found {
-            found.lists_tools_in(Arc::make_mut(&mut effective), &mut warnings);
+            let config = Arc::make_mut(&mut effective);
+            found.lists_tools_in(config, &mut warnings);
+            // What the file that was found turns off counts beside the document that stands in for the missing one.
+            config.memory_enabled &= !found.turns_memory_off();
+            let further = found.value.iter().flat_map(left_out_by);
+            config.left_out.directories.extend(further);
+            if (found.value.iter()).any(|user| user["memory_reviewer"]["enabled"] == false) {
+                config.left_out.directories.push("/".into());
+            }
         }
+        leave_out(&mut effective, project_root);
         if let Some(list) = &kept_list {
             Arc::make_mut(&mut effective).transient_tools.add(list);
         }
@@ -1803,13 +1811,12 @@ impl ConfigCache {
         };
         // An earlier version stands in for a refused file and does not undo what that file itself leaves out of the review.
         let own = [user.as_ref(), user_path.and(self.user.value.as_ref())];
-        let listed = |user| excluded_projects(user).unwrap_or_else(|| vec![PathBuf::from("/")]);
         effective.left_out = LeftOut {
-            directories: own.into_iter().flatten().flat_map(listed).collect(),
+            directories: own.into_iter().flatten().flat_map(left_out_by).collect(),
             source_capture: own_yes(ConfigKey::SourceCaptureEnabled),
             contradiction_candidates: own_yes(ConfigKey::ContradictionCandidatesEnabled),
         };
-        // The checkout's root turns memory or capture off and sets nothing else. No earlier object stands in for its file.
+        // The checkout's root turns memory or capture off and sets nothing else, but that no review starts behind a file there that gives no object. No earlier object stands in for its file.
         if checkout_identity.is_some() {
             let tier = &self.checkout;
             let (says, _) = merge_tiers_with_warnings(None, tier.value.as_ref());
@@ -2951,7 +2958,7 @@ pub(crate) fn merge_tiers_with_warnings(
         cfg.memory_reviewer.by_user = cfg.memory_reviewer.enabled && !turns_summarizer_off(user);
         if excluded_projects(user).is_none() {
             warnings.push(format!(
-                "{} is no list of directories, each absolute or from ~/, so no project is reviewed until it is one",
+                "{} is no list of directories, each absolute or from ~/, with no white space at an end and no {{env:}} or {{file:}} reference, so no project is reviewed until it is one",
                 ConfigKey::MemoryReviewerExcludedProjects.pointer()
             ));
             cfg.memory_reviewer.enabled = false;
@@ -3013,7 +3020,8 @@ fn excluded_projects(user: &Value) -> Option<Vec<PathBuf>> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let directory = |entry: &Value| {
         let entry = entry.as_str()?;
-        if entry.trim() != entry || entry.contains('\0') || has_variable_reference(entry) {
+        let is_padded = entry.trim_matches(is_ecmascript_whitespace) != entry;
+        if is_padded || entry.contains('\0') || has_variable_reference(entry) {
             return None;
         }
         let path = match entry.strip_prefix('~') {
@@ -3027,15 +3035,20 @@ fn excluded_projects(user: &Value) -> Option<Vec<PathBuf>> {
     listed.as_array()?.iter().map(directory).collect()
 }
 
+/// The directories whose projects `user` leaves out: every one where its list cannot be read.
+fn left_out_by(user: &Value) -> Vec<PathBuf> {
+    excluded_projects(user).unwrap_or_else(|| vec![PathBuf::from("/")])
+}
+
 /// Takes the review and the two consents that it alone turned on from the configuration of the canonical `root` where the
 /// user's file leaves that out: a directory that it names, with each link followed, is the root or holds it. Each load asks
 /// anew, since a link can lead elsewhere by now, and none asks under the lock of the cache, since a lookup can wait for a
 /// disk. Where there is nothing to take, none is made.
 fn leave_out(effective: &mut Arc<DaemonConfig>, root: &Path) {
-    let has_any = effective.memory_reviewer.enabled
-        || effective.source_capture_enabled
-        || effective.contradiction_candidates_enabled;
     let left_out = effective.left_out.clone();
+    let has_any = effective.memory_reviewer.enabled
+        || (effective.source_capture_enabled && !left_out.source_capture)
+        || (effective.contradiction_candidates_enabled && !left_out.contradiction_candidates);
     let holds = |listed: &PathBuf| root.starts_with(memory_store::canonical_root(listed));
     if has_any && left_out.directories.iter().any(holds) {
         let narrowed = Arc::make_mut(effective);
@@ -9505,7 +9518,7 @@ mod memory_switch {
     /// The user's list leaves a project out where one of its directories is the root or holds it, with links followed, and the review then turns on neither consent. A sibling whose name begins alike is no such directory, nor is one below the root. No file of the project or of its checkout says anything of the review: its `false` and its own list are passed over. A list that cannot be read as one leaves every project out, with a warning. Rejects a comparison of texts, one by the last name, and a list that is taken for empty where an entry is wrong.
     #[test]
     fn the_users_list_alone_keeps_a_project_out_of_the_review() {
-        const UNREAD: &str = "/memory_reviewer/excluded_projects is no list of directories, each absolute or from ~/, so no project is reviewed until it is one";
+        const UNREAD: &str = "/memory_reviewer/excluded_projects is no list of directories, each absolute or from ~/, with no white space at an end and no {env:} or {file:} reference, so no project is reviewed until it is one";
         const IGNORED: [&str; 2] = [
             "ignoring /memory_reviewer/enabled from project tier; setting is user-tier only",
             "ignoring /memory_reviewer/excluded_projects from project tier; setting is user-tier only",
@@ -9519,7 +9532,8 @@ mod memory_switch {
         let (project, checkout) = (at(&nested.project), at(&nested.checkout));
         let no = r#"{ "memory_reviewer": { "enabled": false, "excluded_projects": ["/"] } }"#;
         for (listed, is_on, is_read) in [
-            (Value::Null, true, true),
+            (serde_json::json!({ "no such key": true }), true, true),
+            (Value::Null, false, false),
             (serde_json::json!([]), true, true),
             (serde_json::json!([project]), false, true),
             (serde_json::json!([format!("{project}/")]), false, true),
@@ -9546,6 +9560,8 @@ mod memory_switch {
             (serde_json::json!(["/one", "/two\0"]), false, false),
             (serde_json::json!(["/one", "/two "]), false, false),
             (serde_json::json!([" /one"]), false, false),
+            (serde_json::json!(["/one\u{feff}"]), false, false),
+            (serde_json::json!(["/one\u{85}"]), true, true),
             (serde_json::json!([""]), false, false),
         ] {
             for (beside, own) in [
@@ -9557,7 +9573,7 @@ mod memory_switch {
                     "memory_reviewer": { "enabled": true },
                 });
                 user[beside] = serde_json::json!({ "enabled": true });
-                if !listed.is_null() {
+                if !listed.is_object() {
                     user["memory_reviewer"]["excluded_projects"] = listed.clone();
                 }
                 let case = user.to_string();
@@ -9588,14 +9604,14 @@ mod memory_switch {
     /// Rejects a `~` that stands for another directory than the home.
     #[test]
     fn a_listed_directory_from_the_home_lies_in_the_home() {
-        let home = PathBuf::from(std::env::var_os("HOME").expect("the tests have a home"));
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
         let listed = serde_json::json!(["~", "~/work/one", "/two"]);
         let user = serde_json::json!({ "memory_reviewer": { "excluded_projects": listed } });
-        let directories = excluded_projects(&user).unwrap();
-        assert_eq!(
-            directories,
-            [home.clone(), home.join("work/one"), "/two".into()]
-        );
+        // With no home that is absolute the daemon reads no such list.
+        let directories = home
+            .is_absolute()
+            .then(|| vec![home.clone(), home.join("work/one"), "/two".into()]);
+        assert_eq!(excluded_projects(&user), directories);
     }
 
     /// A link that the user's list names can come to lead to the project, and away from it, with no file changed. Rejects a
@@ -9638,7 +9654,7 @@ mod memory_switch {
         for narrowed in [
             serde_json::json!({ "enabled": false }),
             serde_json::json!({ "enabled": true, "excluded_projects": ["/"] }),
-            serde_json::json!({ "enabled": true, "excluded_projects": "/" }),
+            serde_json::json!({ "enabled": true, "excluded_projects": null }),
         ] {
             let nested = Nested::new();
             let own = serde_json::json!({
@@ -9660,6 +9676,33 @@ mod memory_switch {
             assert!(narrows(&aside) && aside.opt_out_missing, "{narrowed}");
             std::thread::sleep(REMOVAL_WAIT + Duration::from_millis(50));
             assert!(load().memory_reviewer.enabled, "{narrowed}: removed");
+        }
+    }
+
+    /// While the user's `eidnara.jsonc` with a list is missing, it stands in for the `eidnara.json` beside it, and what that one
+    /// turns off counts as well. Rejects a load that goes by the missing one alone.
+    #[test]
+    fn what_an_older_file_turns_off_counts_beside_the_list_of_a_missing_one() {
+        for (older, has_memory) in [
+            (r#"{ "memory": { "enabled": false } }"#, false),
+            (r#"{ "memory_reviewer": { "enabled": false } }"#, true),
+            (r#"{ "memory_reviewer": { "enabled": true, "excluded_projects": ["/"] } }"#, true),
+            (r#"{ "memory_reviewer": { "enabled": true, "excluded_projects": 7 } }"#, true),
+        ] {
+            let nested = Nested::new();
+            let own = r#"{ "history_summarizer": { "model": "one/a" }, "memory_reviewer": { "enabled": true, "excluded_projects": ["/elsewhere"] } }"#;
+            write_tier(nested.home.join("eidnara"), Some(own), 1_000);
+            std::fs::write(nested.home.join("eidnara/eidnara.json"), older).unwrap();
+            let cache = Mutex::new(ConfigCache::default());
+            let reader = reader_of(nested.home.join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &reader, &nested.project);
+            assert!(load().memory_reviewer.enabled, "{older}");
+            std::fs::remove_file(nested.home.join("eidnara/eidnara.jsonc")).unwrap();
+            let config = load();
+            assert!(config.opt_out_missing, "{older}");
+            assert_eq!(config.memory_enabled, has_memory, "{older}");
+            let is_reviewed = config.memory_reviewer.enabled || config.source_capture_enabled;
+            assert_eq!(is_reviewed, !has_memory, "{older}");
         }
     }
 

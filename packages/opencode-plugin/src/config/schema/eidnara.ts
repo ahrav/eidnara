@@ -751,8 +751,8 @@ export const EidnaraConfigSchema = z
                         z
                             .string()
                             .regex(
-                                /^(?:\/|~$|~\/)(?:[^\0]*[^\0\s])?$/,
-                                "No project is reviewed until each directory is absolute or begins with ~/, with no white space at its end.",
+                                /^(?![\s\S]*\{(?:env|file):)(?:\/|~$|~\/)(?:[^\0]*[^\0\s])?$/,
+                                "No project is reviewed until each directory is absolute or begins with ~/, with no white space at an end and no {env:} or {file:} reference.",
                             ),
                     )
                     .optional()

@@ -2583,8 +2583,8 @@ each plugin strips it from the project tier before merging.
 The user-only `memory_reviewer.enabled` (default false) also turns it on, together with
 `contradiction_candidates.enabled`, because a memory review reads the message blocks a memory
 cites and the source text recorded after it. The user-only `memory_reviewer.excluded_projects` lists directories, each
-absolute or beginning with `~/`, as it is written: with no white space at an end, no NUL and no `{env:}` or `{file:}`
-reference. A project whose root, with links followed, is one of these or lies below one has no
+absolute or beginning with `~/`, as it is written: with no white space (JavaScript's `\s`) at an end, no
+NUL and no `{env:}` or `{file:}` reference. A project whose root, with links followed, is one of these or lies below one has no
 review, in open sessions as in new ones, and for the routes that bind there the review turns on neither of the two. A
 value that is no such list turns the review off for every project, with a warning.
 `source_capture.enabled` consents to a different capture: the daemon

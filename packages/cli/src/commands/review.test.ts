@@ -1336,7 +1336,13 @@ describe("the session review in the status", () => {
             "out of review",
         );
 
-        for (const listed of [below, `${project}-too`, join(scratch, "no-names"), dotted])
+        for (const listed of [
+            below,
+            `${project}-too`,
+            join(scratch, "no-names"),
+            dotted,
+            `${project}\u0085`,
+        ])
             expect(await run(leaving([listed]))).toBe(without);
         expect(await run(leaving([project]), join(project, "gone"))).toBe(without);
         writeFileSync(
@@ -1352,11 +1358,12 @@ describe("the session review in the status", () => {
             ["~someone/one"],
             ["/{env:HOME}/one"],
             [project, "/two "],
+            [project, "/two\ufeff"],
             [project, "/two\0"],
             [` ${project}`],
         ])
             expect(await run(leaving(unread))).toContain(
-                "Session review: off; your file turns the switch on and its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, so no project is reviewed.\n",
+                "Session review: off; your file turns the switch on and its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, with no white space at an end and no {env:} or {file:} reference, so no project is reviewed.\n",
             );
     });
 

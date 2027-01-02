@@ -320,7 +320,7 @@ function sessionReviewLine(
     const turnsOn = `Session review: off; ${file} turns the switch on and`;
     // The reader takes such a list for none and says so, and the daemon reviews no project by it.
     if (config.configWarnings?.some((warning) => warning.includes('"excluded_projects"'))) {
-        return `${turnsOn} its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, so no project is reviewed.`;
+        return `${turnsOn} its memory_reviewer.excluded_projects is no list of directories, each absolute or from ~/, with no white space at an end and no {env:} or {file:} reference, so no project is reviewed.`;
     }
     const reviewer = activeReviewer(config);
     const named = literalChainModel(reviewer?.model);

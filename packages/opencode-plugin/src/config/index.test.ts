@@ -2727,6 +2727,25 @@ describe("fold-authority parity fixture", () => {
         ).not.toBe(true);
     });
 
+    // Rejects a list whose reference is replaced, by which the plugins name another directory than the daemon, a published
+    // schema that takes such an entry, and the same screening of a setting that is only named alike.
+    it("takes a list of directories with a reference in it for none, and replaces one under that name elsewhere", () => {
+        const memory_reviewer = { enabled: true, excluded_projects: ["/work/{env:TEAM}"] };
+        const cache_ttl = { default: "5m", excluded_projects: "{env:TTL}" };
+        const { config } = loadDetailedWithTierFiles(
+            { "eidnara.jsonc": JSON.stringify({ cache_ttl, memory_reviewer }) },
+            {},
+            { TTL: "10m", TEAM: "one" },
+        );
+        expect(config.cache_ttl).toEqual({ default: "5m", excluded_projects: "10m" });
+        expect(config.memory_reviewer?.excluded_projects).toBeUndefined();
+        const told = config.configWarnings?.filter((w) => w.includes('"excluded_projects"'));
+        expect(told).toHaveLength(1);
+        expect(EidnaraConfigSchema.safeParse({ memory_reviewer }).success).toBe(false);
+        const plain = { ...memory_reviewer, excluded_projects: ["/", "~", "~/", "/work/one/"] };
+        expect(EidnaraConfigSchema.safeParse({ memory_reviewer: plain }).success).toBe(true);
+    });
+
     it("keeps the daemon's default mode for a memory reviewer mode that holds a reference and warns with its key", () => {
         const defaults = (
             loadDetailedWithTierFiles(
