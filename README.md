@@ -1159,9 +1159,11 @@ What a fresh install does:
 `release/contract-release.json` is the manifest of release 1 of the [portable contract](docs/portable-contract.md),
 the Bind, Find and Read that a host or a client of your own speaks with a daemon of this product. It names the
 contract, its case files, the reference client, the conformance suite and one pinned build, all in this repository.
-The paths of the contract and of the suite lead to the release's own files in a checkout of its `tag`, which is the
-`commit` beside it, and to later ones in any other checkout: `contract_sha256` is the SHA-256 of the contract at the tag,
-and `case_set` the count and the digest of the case files there, in the form that a report of the suite gives.
+In a checkout of its `tag`, which is the `commit` beside it, the paths of the contract and of the suite lead to the
+release's own files, and in any other checkout to that checkout's, which can differ: `contract_sha256` is the SHA-256 of
+the contract at the tag, and `case_set` the count and the digest of the case files there, in the form that a report of the
+suite gives. `not_served` is of every case file of the checkout that the manifest stands in, so the release's own list is
+the one at the tag.
 The build holds the daemon's binary and the reference client, and needs no coding agent and no model. The manifest's
 `build.contract_versions` lists the versions of the contract that this build binds, which is version 1 alone, and
 `build.program_sha256` is the SHA-256 of its `eidnara-host`.
@@ -1586,7 +1588,8 @@ or the release of the host or the client that ran the suite. In the crates of th
 what ran. `program` is the SHA-256 of the build's own `eidnara-host`, the same whichever way the build was started; it
 is `null` where a script starts the build and the provider was not told which program that is, and a compiled launcher
 of your own that names none stands there itself. `case_set` holds the count of the case files and one digest, the first
-word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. A case file that runs alone and
+word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. Behind `run_release_1`, below, they are
+the release's files alone, and the digest is the one that the line prints in a checkout of the tag. A case file that runs alone and
 the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
 the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
 `bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
@@ -1621,10 +1624,13 @@ asks whether a program takes only a version that its Bind offered, sends each re
 the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
 among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
 
-A client that was built for release 1 is held to the suite of release 1: to the two runs above at the tag
-`contract-release-1`, or, in the crates of the default branch, to `portable_conformance::run_release_1` in the place of
-`run_dir`, once as sent and once with `.varied(portable_conformance::Variation::RELEASE_1)`. No case and no variation that
-came behind the release is part of it. What a client that passes it keeps, and what it still owes, the contract says under
+A client that was built for release 1 is held to the suite of release 1. Take the crates at the tag
+`contract-release-1` and make the two runs above, as sent and under that tag's `Variation::ALL`, once more on
+`ScriptedProvider::new()`, which serves all 37 cases, since the pinned build leaves 6 of them not served. The crates of
+the default branch run the same 37 cases by `portable_conformance::run_release_1` in the place of `run_dir`, and what the
+release varied is `portable_conformance::Variation::RELEASE_1`. That run judges the release's cases by today's rules,
+some of which came behind the release, so the verdict of release 1 is the one at its tag. What a client that passes it
+keeps, and what it still owes, the contract says under
 [Changing this document](docs/portable-contract.md#changing-this-document).
 
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own

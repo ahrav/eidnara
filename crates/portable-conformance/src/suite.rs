@@ -84,7 +84,8 @@ pub struct Report {
     pub program: Option<String>,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
-    /// The case files that [`run_dir`] ran, or `None` behind [`run`], which is given cases and no directory.
+    /// The case files that [`run_dir`] or [`run_release_1`] ran, or `None` behind [`run`], which is given cases and no
+    /// directory.
     pub case_set: Option<CaseSet>,
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
@@ -165,7 +166,8 @@ pub fn run_dir(
 /// `contract-release-1`, whatever other file stands beside them. `dir` is [`fixtures_dir`](crate::fixtures_dir), or where
 /// its files stand. It is refused as [`run_dir`] refuses one, and where one of those files is absent or changed. The report's
 /// `case_set` is the one that the manifest of the release names, and [`Variation::RELEASE_1`](crate::Variation::RELEASE_1)
-/// is what the release varied in a second run through a client.
+/// is what the release varied in a second run through a client. The run judges the cases as [`run`] does, by this commit's
+/// rules, some of which came behind the release; its own verdict is that of the crate at the tag.
 pub fn run_release_1(
     provider: &mut dyn Provider,
     dir: &Path,

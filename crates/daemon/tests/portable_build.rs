@@ -23,6 +23,8 @@ mod cargo_build;
 mod data_files;
 #[path = "support/data_root.rs"]
 mod data_root;
+#[path = "portable_build/filed_client.rs"]
+mod filed_client;
 #[allow(dead_code)]
 #[path = "support/gateway_process.rs"]
 mod gateway_process;

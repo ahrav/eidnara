@@ -927,7 +927,8 @@ impl fmt::Display for CaseError {
 
 impl std::error::Error for CaseError {}
 
-/// The case files of a directory whose cases ran.
+/// The case files whose cases ran: every one of a directory, or those of the release behind
+/// [`run_release_1`](crate::run_release_1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CaseSet {
     /// How many files there are.
@@ -935,7 +936,7 @@ pub struct CaseSet {
     /// One SHA-256 over them, in 64 lower-case hexadecimal digits: of one line for each file, in the order of the names'
     /// bytes, which holds the SHA-256 of the bytes that were loaded, two spaces, the name and a line feed. A line feed inside
     /// a name stands as a NUL byte there, which no name holds, so no two sets have the same lines. For ordinary names it is
-    /// the first word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory. For a file whose name
+    /// the first word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in a directory that holds these alone. For a file whose name
     /// begins with a dot or a hyphen or holds a backslash or a line feed, that line of shell prints another digest, and in
     /// some versions of `sha256sum` for one that holds a carriage return.
     pub digest: String,
@@ -977,7 +978,7 @@ pub(crate) fn load_set(dir: &Path, only: Option<&str>) -> Result<(Vec<Case>, Cas
         entries.retain(|entry| names.clone().any(|name| entry.file_name() == name));
     }
     entries.sort_by_cached_key(DirEntry::path);
-    if entries.is_empty() {
+    if entries.is_empty() && only.is_none() {
         return Err(refuse(dir, "the directory holds no case file".into()));
     }
     let mut names = HashSet::new();

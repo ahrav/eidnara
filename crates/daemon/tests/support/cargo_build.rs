@@ -26,11 +26,18 @@ pub fn without_the_tests_package(mut command: Command) -> Command {
 /// include this file and leave the function unused.
 #[allow(dead_code)]
 pub fn example_of(selected: &[&str], name: &str) -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    example_in(&root, selected, name)
+}
+
+/// As [`example_of`], from the workspace at `root`.
+#[allow(dead_code)]
+pub fn example_in(root: &Path, selected: &[&str], name: &str) -> PathBuf {
     let output = without_the_tests_package(Command::new(env!("CARGO")))
         .args(["build", "--locked"])
         .args(selected)
         .args(["--example", name, "--message-format=json"])
-        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .current_dir(root)
         .output()
         .expect("cargo runs");
     assert!(output.status.success(), "{output:?}");
