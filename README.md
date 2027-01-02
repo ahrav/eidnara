@@ -671,11 +671,13 @@ the native payload from the tarballs, so both have to stay:
 ```
 
 The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
-place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`.
+place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`. The directory holds the commands of
+other packages as well, such as `tsc`. Keep it last on your `PATH`, as the line has it: then none of them stands in the
+place of a command of yours.
 
 ```bash
 npm install
-export PATH="$PWD/node_modules/.bin:$PATH"
+export PATH="$PATH:$PWD/node_modules/.bin"
 ```
 
 To update Eidnara, Pi or OpenCode, with either harness:
@@ -691,7 +693,10 @@ To update Eidnara, Pi or OpenCode, with either harness:
    apart. If the install breaks off, run `npm install` again before you open OpenCode: where Eidnara folds, setup has
    turned OpenCode's own compaction off, and without the package nothing folds a long session. Open no Pi session
    either until the install has finished: one that is opened without the package runs without Eidnara's tools until its
-   next opening.
+   next opening. Where your shell's profile has the install directory's `node_modules/.bin` ahead of `$PATH`, as this
+   page once said, put it behind `$PATH` there, as [Install](#install) has it now, and open a new terminal in the
+   install directory: until then the commands of other packages there come ahead of your own. Go on only once
+   `command -v eidnara` names this directory: an older one elsewhere on your `PATH` is found first.
 5. Behind a new build of Eidnara, run `eidnara daemon stop` once more. A harness that was still open can have started
    the old daemon again: close it first. Until the new build has started or stopped a daemon here, `eidnara daemon status`
    cannot tell whether the old one runs, and says so.
@@ -707,8 +712,9 @@ block and without memory. Where the file is not there, as behind a stop, a Pi wi
 earlier one still stands, as behind a daemon that was killed, no notice names the file. In both, the session's first
 request brings the notice that it went out without the project's memory. `/eidnara-status` and
 `/eidnara-memory-mark list` say it when asked.
-For another install directory, first point `PATH` at its `node_modules/.bin` and take the old registrations out, or the
-old release runs.
+For another install directory, first put its `node_modules/.bin` on your `PATH` in the place of the old one's and take
+the old registrations out, or the old release runs. The `export` of the [Install](#install) alone puts it behind the old
+one, which is found first then: go on only once `command -v eidnara` names the new directory.
 
 For an update of Eidnara alone one command can take the place of the two stops, unless `host.connection_file` names the
 daemon: with every harness closed and the new build installed, `eidnara daemon restart`, run with the `HOME`,

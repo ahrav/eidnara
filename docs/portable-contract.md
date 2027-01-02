@@ -2086,6 +2086,22 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory and for
   `host_references`, for each by itself, so a Find over several of them can count up to the bound in each.
+- A bound on how long an `end` waits on the deadlines of the lines ahead of it, where the section on [End](#end)
+  promises none. This build answers a Find, a Read, a `write` or a `capture` `unavailable`, with no call to the
+  daemon, where it waited longer than its deadline and the client's grace of 250 milliseconds, as
+  [How a request is checked](#how-a-request-is-checked) allows, unless a check answers it first, as an `offer` is
+  refused with `unsupported_use` for the `source` of a part. A line that is taken up ahead of that has its whole
+  deadline, and the gateway gives the daemon no longer for it. So behind such lines alone the last of them has run out
+  of its own time at most twice the longest of their deadlines and that grace once, 10,250 milliseconds where each
+  deadline is 5,000, behind the gateway's read of the `end`. The figure bounds when that happens, by the gateway's own
+  clock and where it gets to run, and not what the daemon is given for all of them. What the gateway does itself
+  stands outside it, with no bound: its work on the lines, the writing of their answers, and a Bind, a `reach` or
+  another `end` ahead, the release of what that `end` ended included. It holds while the host reads the answers, since
+  a gateway whose output is full waits, and while the gateway serves on: where a line ahead finds the daemon lost, the
+  `end` has no answer, as that section gives. The gateway holds at most 1,024 lines ahead of its work. Their bytes,
+  without the line feeds, count as 1 MiB together at most, a longer line within the line bound as the whole of that,
+  and one over the line bound, which is discarded, as one byte. It reads one line more, which waits for room. It reads
+  an `end` behind those, and this time begins, only as it takes up the lines ahead.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
