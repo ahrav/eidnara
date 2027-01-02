@@ -87,6 +87,7 @@ import {
 } from "../../shared/rpc-notifications";
 import {
     deletedSessionsOf,
+    deletionsNoted,
     HELD_NOTICE,
     isDeletionOpen,
     openDeletionOf,
@@ -720,12 +721,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
             // The end of its own session's deletion closes the route under a claim. What waits of the others is read by
             // another pass, unless the session itself is gone.
-            if (caughtField(error, "code") === "session_closed") {
-                const isGone =
-                    deletedSessions.has(scope.sessionId) && !heldSessions.has(scope.sessionId);
-                if (!isGone) memoryCaptureDrain.schedule(scope);
-                return;
-            }
+            if (caughtField(error, "code") === "session_closed") return !isDeleted(scope.sessionId);
             const unlisted = error instanceof NativeCaptureError ? error.obstacle : undefined;
             if (unlisted) latest.unlistedReader = unlisted;
             // The loss is told in one notice alone. Nothing is noted as told or counted here then, so a later failure is
@@ -1200,7 +1196,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** What a session has said whose deletion is noted goes to no model, and what waits of the others does. */
-    const leftOut = () => deletedSessionsOf(moduleClient);
+    const leavesOut = {
+        leftOut: () => deletedSessionsOf(moduleClient),
+        deletions: deletionsNoted,
+    };
     /** At the end of a held session's turn. It hands in nothing of its own, and what waits of the others is read all the
      * same, in the project that the session's own reads go by. */
     const drainForOthers = async (sessionId: string): Promise<void> => {
@@ -1215,7 +1214,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // That read can say that the session is a subagent's.
         if (!projectRoot || isStopped()) return;
         const model = liveModelKey(sessionId);
-        memoryCaptureDrain.schedule({ sessionId, projectRoot, model, isUnattended, leftOut });
+        memoryCaptureDrain.schedule({ sessionId, projectRoot, model, isUnattended, ...leavesOut });
     };
     /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
@@ -1244,7 +1243,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
-            scope = { sessionId, projectRoot, model, isUnattended, leftOut };
+            scope = { sessionId, projectRoot, model, isUnattended, ...leavesOut };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1429,7 +1428,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 isUnattended,
                 isOpening: true,
                 isOver,
-                leftOut,
+                ...leavesOut,
             };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {

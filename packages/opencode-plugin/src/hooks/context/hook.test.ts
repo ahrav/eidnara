@@ -9,6 +9,7 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -16211,47 +16212,59 @@ describe("rust-mode guidance fetch", () => {
             });
 
             // The transport closes the routes of a session at the end of its deletion, under a claim that is out. Rejects a drain
-            // that ends there, with what the others said left waiting, and a warning that capture is incomplete.
-            it("has the drain of its session go on behind the end of that deletion, and no further for one that is gone", async () => {
+            // that ends there, with what the others said left waiting, one that goes on for as long as it is closed, one that takes
+            // the place of another session's turn, and a warning that capture is incomplete.
+            it("has the drain of its session go on once behind the end of that deletion, where no other turn waits and the session is not gone", async () => {
                 const { hook, daemon, failing, note, sent, told } = laterProcess();
+                const closed = Object.assign(new Error("closed"), { code: "session_closed" });
+                const idle = (id: string) =>
+                    hook.event({ event: { type: "session.idle", properties: { sessionID: id } } });
                 /** Ends a turn of the session, and runs `first` and then cuts off the claim that is out. */
-                const cutOff = async (id: string, first = async () => {}) => {
+                const cutOff = async (id: string, next: Promise<void>, first = async () => {}) => {
                     const claim = Promise.withResolvers<void>();
                     daemon.claimed = claim.promise;
-                    const properties = { sessionID: id, info: { id } };
-                    await hook.event({ event: { type: "session.idle", properties } });
+                    await idle(id);
                     await first();
-                    daemon.claimed = Promise.resolve();
-                    claim.reject(Object.assign(new Error("closed"), { code: "session_closed" }));
+                    daemon.claimed = next;
+                    claim.reject(closed);
                     await hook.memoryCaptureDrain.settle();
-                    return sent().filter((call) => call.includes("capture.next"));
+                    return sent().flatMap(
+                        (call) => call.match(/^memory\.capture\.next (\S+)/)?.[1] ?? [],
+                    );
                 };
                 await note(BACK);
                 failing.set(BACK, off());
-                const claim = `memory.capture.next ${BACK} without ${BACK}`;
-                expect(await cutOff(BACK)).toEqual([claim, claim]);
+                expect(await cutOff(BACK, Promise.resolve())).toEqual([BACK, BACK]);
+                const again = Promise.reject(closed);
+                again.catch(() => {});
+                expect(await cutOff(BACK, again)).toEqual([BACK, BACK]);
+                const other = () => idle("ses-other");
+                expect(await cutOff(BACK, Promise.resolve(), other)).toEqual([BACK, "ses-other"]);
                 const properties = { info: { id: "ses-gone" } };
-                const deleted = () =>
-                    hook.event({ event: { type: "session.deleted", properties } }) as Promise<void>;
-                expect(await cutOff("ses-gone", deleted)).toEqual([
-                    `memory.capture.next ses-gone without ${BACK}`,
-                ]);
+                const deleted = async () =>
+                    void (await hook.event({ event: { type: "session.deleted", properties } }));
+                expect(await cutOff("ses-gone", Promise.resolve(), deleted)).toEqual(["ses-gone"]);
                 expect(told().filter((text) => text !== HELD)).toEqual([]);
             });
 
             // A mode stops no read of root's. Rejects one unreadable file that stops each project's memory.
             it.if(process.getuid?.() !== 0)(
-                "leaves a turn's end its drain where a note cannot be read",
+                "leaves a turn's end its drain where a note cannot be read, and its session out where it is known",
                 async () => {
                     const { note, turnEnds, sent } = laterProcess();
                     await note("ses-gone");
                     const notes = join(getEidnaraStorageDir(), "deletions");
-                    for (const name of readdirSync(notes)) chmodSync(join(notes, name), 0);
+                    const [name = ""] = readdirSync(notes);
+                    chmodSync(join(notes, name), 0);
                     await turnEnds("ses-next");
                     expect(sent()).toEqual([
                         "memory.capture ses-next",
-                        "memory.capture.next ses-next",
+                        "memory.capture.next ses-next without ses-gone",
                     ]);
+                    // As another process leaves one.
+                    renameSync(join(notes, name), join(notes, "of-nobody-here.json"));
+                    await turnEnds("ses-next");
+                    expect(sent()).toEqual(["memory.capture.next ses-next"]);
                 },
             );
 

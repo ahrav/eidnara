@@ -134,8 +134,15 @@ function removeNote(file: string): void {
     }
 }
 
-/** What each note held as this process read it last, by its file. */
-const lastRead = new Map<string, Deletion>();
+/** What each note holds as far as this process knows, by its file: as it wrote or read it last. */
+const lastKnown = new Map<string, Deletion>();
+/** How many deletions this process has noted. */
+let notedHere = 0;
+export const deletionsNoted = () => notedHere;
+
+/** Whether a route can name the session: 1 to 256 bytes of whole characters with no NUL. The daemon holds nothing of any
+ * other, and refuses a claim whole that names one. */
+const isRoutable = (id: string) => /^[^\0\p{Cs}]+$/u.test(id) && Buffer.byteLength(id) <= 256;
 
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
  * another one than its name says, goes. */
@@ -157,8 +164,8 @@ function readNote(file: string): Deletion | undefined {
         ) {
             const { sessionId, projectRoot, notedAt, store } = note;
             const deletion = { sessionId, projectRoot, notedAt, store };
-            if (noteNames(deletion).includes(basename(file))) {
-                lastRead.set(file, deletion);
+            if (isRoutable(sessionId) && noteNames(deletion).includes(basename(file))) {
+                lastKnown.set(file, deletion);
                 return deletion;
             }
         }
@@ -213,27 +220,27 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string) {
 }
 
 /** The deletions that are noted, and those whose request is under way, whose note can be gone ahead of its arrival. A note
- * that stands and cannot be read now counts as this process read it last, also where the directory cannot be listed. */
+ * that stands and cannot be read now counts as this process knows it, also where the directory cannot be listed. */
 function openDeletions(): Deletion[] {
-    const known = [...lastRead.keys()].filter((file) => dirname(file) === notesDirectory());
-    const noted = [...new Set([...noteFiles(), ...known])].flatMap((file) => {
-        const note = readNote(file);
-        if (note) return note;
-        if (touchedAt(file) === undefined) lastRead.delete(file);
-        return lastRead.get(file) ?? [];
-    });
-    return [...noted, ...[...underWay].map((out) => out.deletion)];
+    const files = new Set(noteFiles());
+    const isListed = !files.has(notesDirectory());
+    for (const file of lastKnown.keys()) {
+        if (dirname(file) !== notesDirectory()) continue;
+        if (!isListed) files.add(file);
+        else if (!files.has(file)) lastKnown.delete(file);
+    }
+    const isGone = (file: string) => touchedAt(file) === undefined;
+    const noted = [...files].map(
+        (file) => readNote(file) ?? (isGone(file) ? undefined : lastKnown.get(file)),
+    );
+    return [...noted, ...[...underWay].map((out) => out.deletion)].filter((note) => !!note);
 }
 
-/** Whether a route can name the session: 1 to 256 bytes of whole characters with no NUL. The daemon holds nothing of any
- * other, and refuses a claim whole that names one. */
-const isRoutable = (id: string) => /^[^\0\p{Cs}]+$/u.test(id) && Buffer.byteLength(id) <= 256;
-
 /** The sessions with an open deletion that may be for the client's store, whatever project it names. A note that this
- * process never could read names none. */
+ * process neither wrote nor could ever read names none. */
 export function deletedSessionsOf(client: DeletingClient): string[] {
     const open = openDeletions().filter((note) => isForStoreOf(client, note) !== false);
-    return [...new Set(open.map((note) => note.sessionId))].filter(isRoutable);
+    return [...new Set(open.map((note) => note.sessionId))];
 }
 
 /** Whether a deletion is of the session itself, whatever project it names, and may be for the client's store. */
@@ -309,13 +316,15 @@ export async function deleteDaemonSession(
     earlier?: Promise<void>,
     unnoted = "so it is sent once",
 ): Promise<void> {
-    if (!client.deleteSession) return;
+    if (!client.deleteSession || !isRoutable(sessionId)) return;
+    notedHere++;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
     const file = join(notesDirectory(), noteNames(deletion)[0]);
     let isNoted = false;
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
+        lastKnown.set(file, deletion);
         isNoted = true;
     } catch (error) {
         sessionLog.warn(sessionId, `its deletion is not noted, ${unnoted}:`, error);

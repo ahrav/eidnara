@@ -1818,6 +1818,7 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
+        const deletions = input.deletions?.();
         const leftOut = input.leftOut?.() ?? [];
         const answered = await call("memory.capture.next", {
             model: input.model,
@@ -1855,16 +1856,19 @@ export async function flushMemoryCapture(
             throw new NativeCaptureError("cancelled");
         }
         // The work names no session. So where a deletion was noted since the claim, whose words can be in it, the lease goes
-        // back, and the next claim leaves that session out as well. A prompt that was sent by then is not called back, and
-        // its answer is not submitted.
-        const isOutdated = () => input.leftOut?.().some((id) => !leftOut.includes(id)) === true;
+        // back, also where that one is confirmed by now, and the next claim leaves out what is open then. A prompt that was
+        // sent by then is not called back, and its answer is not submitted.
+        let hasNew = false;
+        const isOutdated = (): boolean =>
+            (hasNew ||=
+                input.deletions?.() !== deletions ||
+                input.leftOut?.().some((id) => !leftOut.includes(id)) === true);
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
         let usage: NativeCaptureUsage | undefined;
         try {
-            if (isOutdated()) throw new NativeCaptureError("cancelled");
             const say = (said: NativeCaptureUsage) => {
                 usage = said;
             };
@@ -1880,8 +1884,9 @@ export async function flushMemoryCapture(
                 throw new NativeCaptureError("output_limit");
         } catch (error) {
             controller.abort();
-            // A close outranks whatever the interrupted executor reported.
-            const failure = signal?.aborted
+            // A close outranks whatever the interrupted executor reported, and so does a deletion.
+            const isBack = signal?.aborted || isOutdated();
+            const failure = isBack
                 ? new NativeCaptureError("cancelled")
                 : error instanceof NativeCaptureError
                   ? error
@@ -1926,6 +1931,8 @@ export interface MemoryCaptureScope {
     isOver?: () => boolean;
     /** The sessions of which no work is asked for, read anew for each call. The daemon hands out nothing of them. */
     leftOut?: () => string[];
+    /** How many deletions this process has noted so far. */
+    deletions?: () => number;
 }
 
 /** The daemon's answer to one call of a drain. */
@@ -1937,8 +1944,9 @@ interface Answered {
 export interface MemoryCaptureDrainHooks {
     /** Receives every settled pass, including quiet `"pending"` outcomes. */
     onSettled(scope: MemoryCaptureScope, result: MemoryCaptureFlushResult): void;
-    /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. */
-    onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
+    /** Receives only failures thrown by `flushMemoryCapture`, and whether the same pass has called `onGivenUp`. Where it
+     * answers true and nothing else is queued, the pass runs once more. */
+    onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): boolean | void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText, isUnattended: boolean): void;
     /** Receives what the daemon gave up, of any project, while the pass still runs, also during a close. Whoever shows it to
@@ -2002,8 +2010,10 @@ export function createMemoryCaptureDrain(
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
+        let isAgain = false;
         try {
             for (;;) {
+                let goesAgain = false;
                 let result: MemoryCaptureFlushResult | undefined;
                 let isLossTold = false;
                 try {
@@ -2021,12 +2031,15 @@ export function createMemoryCaptureDrain(
                         (...told) => notify(() => hooks.onCorrection?.(scope, ...told)),
                     );
                 } catch (error) {
-                    notify(() => hooks.onFailed(scope, error, isLossTold));
+                    notify(() => {
+                        goesAgain = hooks.onFailed(scope, error, isLossTold) === true && !isAgain;
+                    });
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
                 const next = take(entry);
-                if (!next) return;
-                scope = next;
+                isAgain = !next && goesAgain;
+                if (!next && !isAgain) return;
+                scope = next ?? scope;
             }
         } finally {
             running.delete(first.projectRoot);

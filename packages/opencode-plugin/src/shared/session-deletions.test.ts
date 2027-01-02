@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import fs, {
     chmodSync,
     existsSync,
@@ -15,7 +16,7 @@ import fs, {
     writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createHostModuleClient } from "../hooks/context/module-transport";
 import { getEidnaraStorageDir } from "./data-path";
@@ -548,17 +549,50 @@ describe("deletions the daemon has not confirmed", () => {
         expect(open()).toEqual([]);
     });
 
-    // The daemon refuses a claim whole that names an id which no route can have. Rejects a list with one of them, a length that
-    // is counted in characters, and a list that leaves out a note which may be for the client's own store.
-    it("names no session that no route can name, and each that may be of the client's store", async () => {
+    // The daemon refuses a claim whole that names an id which no route can have, and no deletion of one is ever confirmed.
+    // Rejects a note of one, one that an earlier build left and that holds the openings of its project back for good, and a
+    // length that is counted in characters. Rejects as well a list without a note that may be for the client's own store.
+    it("notes and names no session that no route can name, and each that may be of the client's store", async () => {
         const unseen = ["a.json", "b.json"].map((name) => join(project, "unseen", name));
         const longest = "é".repeat(128);
-        for (const id of [longest, `${longest}a`, "x".repeat(257), "a\0b", "\ud800", "", "kept"])
+        const unroutable = [`${longest}a`, "x".repeat(257), "a\0b", "\ud800", ""];
+        for (const id of unroutable) {
+            await deleteDaemonSession(off(unseen[0]), id, project);
+            expect(noteFiles()).toEqual([]);
+            const named = JSON.stringify([unseen[0], id, project]);
+            const name = `${createHash("sha256").update(named).digest("hex")}.json`;
+            const note = { sessionId: id, projectRoot: project, notedAt: 1, store: unseen[0] };
+            mkdirSync(join(getEidnaraStorageDir(), "deletions"), { recursive: true });
+            writeFileSync(join(getEidnaraStorageDir(), "deletions", name), JSON.stringify(note));
+            expect([id, isDeletionOpen(off(unseen[0]), project)]).toEqual([id, false]);
+            expect(noteFiles()).toEqual([]);
+        }
+        for (const id of [longest, "kept"])
             await expect(deleteDaemonSession(off(unseen[0]), id, project)).rejects.toThrow("off");
-        expect(noteFiles()).toHaveLength(7);
         const client = daemon(async () => {}, unseen[1]);
         expect(deletedSessionsOf(client).sort()).toEqual(["kept", longest]);
     });
+
+    // A mode stops nothing of root's. Rejects a list without a note that this process wrote and has not read since, one that
+    // keeps a note which is gone, and one that loses each other note where the directory can be listed and not looked into.
+    it.if(process.getuid?.() !== 0)(
+        "names what it knows of a note that cannot be read, for as long as the note is listed",
+        async () => {
+            const client = daemon(async () => {}, undefined);
+            for (const id of ["first", "second"]) await deleteWhileOff(id);
+            for (const file of noteFiles()) chmodSync(file, 0);
+            expect(deletedSessionsOf(client).sort()).toEqual(["first", "second"]);
+            const [gone = ""] = noteFiles();
+            rmSync(gone);
+            const directory = dirname(gone);
+            chmodSync(directory, 0o400);
+            try {
+                expect(deletedSessionsOf(client)).toHaveLength(1);
+            } finally {
+                chmodSync(directory, 0o700);
+            }
+        },
+    );
 
     it("ends the round at a failure of the daemon also where the deletion was noted anew meanwhile", async () => {
         await deleteWhileOff("twice", "next");
