@@ -10,6 +10,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 
 import { eidnaraUserConfigBasePath } from "../config/config-paths";
 import {
+    addedToMemory,
     EIDNARA_MEMORY_LIGHT_DESCRIPTION,
     EIDNARA_NOTE_LIGHT_DESCRIPTION,
     EIDNARA_REDUCE_LIGHT_DESCRIPTION,
@@ -239,9 +240,11 @@ export function createPromptSurfaceRuntime(
                     if (!PROMPT_SURFACE_TOOL_ID_SET.has(toolId)) return fullDescription;
                     const override = overrides[toolId];
                     if (override !== undefined && override.trim().length > 0) return override;
-                    return preset === "light"
-                        ? LIGHT_TOOL_DESCRIPTIONS[toolId as PromptSurfaceToolId]
-                        : fullDescription;
+                    if (preset !== "light") return fullDescription;
+                    const light = LIGHT_TOOL_DESCRIPTIONS[toolId as PromptSurfaceToolId];
+                    return toolId === "eidnara_memory"
+                        ? light + addedToMemory(fullDescription)
+                        : light;
                 },
             };
         },
