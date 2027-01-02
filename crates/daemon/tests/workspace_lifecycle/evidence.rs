@@ -953,15 +953,16 @@ fn said_in(daemon: &KernelDaemon, project: &Path, id: &str, tag: &str) -> (Artif
     (said, text)
 }
 
-/// A capture with no source descriptor, whose project the store tells nobody, for a day.
-fn nobodys(store: &KernelStore) -> (ArtifactHandle, String) {
-    let text = prose("nobodys", 12);
-    let request = ArtifactIngestRequest {
+/// A capture with no source descriptor, for a day: its project is the one that `key` opens with, or nobody's.
+fn keyed(store: &KernelStore, key: &str) -> (ArtifactHandle, String) {
+    let text = prose("keyed", 12);
+    let mut request = ArtifactIngestRequest {
         domain_id: "memory".to_owned(),
         retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
         retain_until: Some(now_ms() + DAY_MS),
-        ..ingest_request("nobodys", text.as_bytes(), Sensitivity::Normal)
+        ..ingest_request(key, text.as_bytes(), Sensitivity::Normal)
     };
+    request.intent.operation_key = key.to_owned();
     (store.ingest_artifact(request).expect("the capture"), text)
 }
 
@@ -981,7 +982,7 @@ async fn an_erase_ends_no_message_that_another_project_holds() {
             |project: &Path, tag| ["same", tag].map(|tag| said_in(&daemon, project, tag, tag));
         let own = said(daemon.project(), "own");
         let [same, theirs] = said(elsewhere.path(), "theirs");
-        let others = [nobodys(&store), same, theirs];
+        let others = [keyed(&store, "nobody"), same, theirs];
         for (said, _) in own.iter().chain(&others) {
             cite(&store, "dec-note", &said.evidence_id);
         }
@@ -1014,8 +1015,9 @@ async fn an_erase_ends_no_message_that_another_project_holds() {
 
 /// Another project's memory alone cited a message of a deleted session and, in one that stands, an edited message's earlier
 /// text, the first output of a call that ran again and a present text. Behind that memory's erase or correction a pass ends
-/// the first, whose delete had waited for the citation. The others, and a message of nobody's, are read until their own end.
-/// It rejects a pass that ends what another project alone cited, and one that leaves the deleted session's message.
+/// the first, whose delete had waited for the citation, and one that the memory's own project holds by its commit's key. The
+/// others, and a message of nobody's, are read until their own end. It rejects a pass that ends what another project alone
+/// cited, one that leaves the deleted session's message, and one that knows no project but a source descriptor's.
 #[tokio::test]
 async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() {
     for end in [erase("note"), correction("note")] {
@@ -1032,8 +1034,11 @@ async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() 
         };
         let [edited, run, present] =
             ["edited", "run", "present"].map(|id| publish(id, "first", 200));
-        let left = [nobodys(&store), edited, run, present];
-        for (said, _) in left.iter().chain([&deleted]) {
+        let theirs = store.evidence_holder(&deleted.0.evidence_id).unwrap();
+        let of = |project: &str| keyed(&store, &format!("{project}:said"));
+        let (own, theirs) = (of(&daemon.project_digest()), of(&theirs.unwrap()));
+        let left = [keyed(&store, "nobody"), theirs, edited, run, present];
+        for (said, _) in left.iter().chain([&deleted, &own]) {
             cite(&store, "dec-note", &said.evidence_id);
         }
         for id in ["edited", "run"] {
@@ -1043,12 +1048,14 @@ async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() 
 
         write(&daemon, "end", vec![end]).await;
         maintain(&daemon);
-        assert_refused(&daemon, &deleted.0);
+        for (said, _) in [&deleted, &own] {
+            assert_refused(&daemon, said);
+        }
         for (said, text) in &left {
             assert_read(&daemon, said, text);
         }
         delete_session_in(&daemon, elsewhere.path(), "ses-stands").await;
-        for (said, _) in &left[1..] {
+        for (said, _) in &left[2..] {
             assert_refused(&daemon, said);
         }
     }
