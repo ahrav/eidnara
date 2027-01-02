@@ -1179,25 +1179,33 @@ fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
 
 /// What an act says of its id where `workspace` is spelled as `eidnara projects` prints a project, since whoever copied it
 /// from there can mean that project: alone it is a host's id as every other is, and beside a directory no id is read, so
-/// there the words stand where `project`, the name of the project whose route the act has, is another.
-fn said_of_id(workspace: &str, directory: &Option<String>, project: &str) -> Option<String> {
+/// there the words stand where `project`, the name of the project whose route the act has, is another. That name is
+/// `None` until the act has a route.
+fn said_of_id(
+    workspace: &str,
+    directory: &Option<String>,
+    project: Option<&str>,
+) -> Option<String> {
     if !portable_gateway::is_listed_name(workspace) {
-        None
-    } else if directory.is_none() {
-        Some("--workspace is taken as the id of a workspace that a host keeps; it is spelled as `eidnara projects` prints a row with no path, and reaches no project: for a project give its folder as --directory and that name as --project, and for a host's workspace on the list the id that the host binds".to_owned())
-    } else if workspace != project {
-        Some(format!(
-            "the folder's project, which alone is meant, is {project}; --workspace holds another name that `eidnara projects` prints, and it is not read beside --directory"
-        ))
-    } else {
-        None
+        return None;
     }
+    if directory.is_none() {
+        return Some("--workspace is taken as the id of a workspace that a host keeps; it is spelled as `eidnara projects` prints a row with no path, and reaches no project: for a project give its folder as --directory and that name as --project, and for a host's workspace on the list the id that the host binds".to_owned());
+    }
+    let project = project.filter(|project| *project != workspace)?;
+    Some(format!(
+        "the folder's project, which alone is meant, is {project}; --workspace is spelled as `eidnara projects` prints another, and it is not read beside --directory"
+    ))
 }
 
-/// [`said_of_id`], printed as a line of its own: an act that writes calls it once its route stands and ahead of what it
-/// does, so that a person who meant another memory can still stop a long one. The line comes beside those that each act
-/// below is said to have on standard error, which stand behind it.
-fn said_ahead(workspace: &str, directory: &Option<String>, project: &str) -> Option<String> {
+/// [`said_of_id`], printed as a line of its own: an act that writes calls it before it has a route and once it has one, and
+/// so ahead of what it does, for a person who meant another memory to stop a long one. The line comes beside those that
+/// each act below is said to have on standard error, which stand behind it.
+fn said_ahead(
+    workspace: &str,
+    directory: &Option<String>,
+    project: Option<&str>,
+) -> Option<String> {
     let said = said_of_id(workspace, directory, project);
     if let Some(said) = &said {
         errln!("eidnara-host workspace: {said}");
@@ -1228,14 +1236,15 @@ fn workspace_line(said: Option<&str>, line: &str) {
 /// for an answer that says `done` alone. One line on standard error says the next step of any other answer and what an
 /// applied erase leaves, or why there is no line on standard output. The command puts no value of the arguments into that line.
 fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
-    let mut said = None;
+    let mut said = said_ahead(&erase.workspace, &erase.directory, None);
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let opened = |project: &str| {
-            said = said_ahead(&erase.workspace, &erase.directory, project);
+            said = (said.take())
+                .or_else(|| said_ahead(&erase.workspace, &erase.directory, Some(project)));
         };
         let answer = runtime.inner.block_on(erase.send(&config, opened));
         runtime.inner.shutdown_background();
@@ -1279,14 +1288,15 @@ fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
 /// or where the workspace has the state that an archive or a restore names, whose status is then 0. The refusal of a
 /// directory below a checkout's root names the directory and the root.
 fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
-    let mut said = None;
+    let mut said = said_ahead(&order.workspace, &order.directory, None);
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let opened = |project: &str| {
-            said = said_ahead(&order.workspace, &order.directory, project);
+            said = (said.take())
+                .or_else(|| said_ahead(&order.workspace, &order.directory, Some(project)));
         };
         let settled = runtime.inner.block_on(order.send(&config, opened));
         runtime.inner.shutdown_background();
@@ -1327,13 +1337,14 @@ const DELETE_PENDING: &str = "the memories that the delete took have their text 
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
 /// error alone and the status 1.
 fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
-    let mut said = None;
+    let mut said = said_of_id(&show.workspace, &show.directory, None);
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let opened = |project: &str| {
-            said = said_of_id(&show.workspace, &show.directory, project);
+            said = (said.take())
+                .or_else(|| said_of_id(&show.workspace, &show.directory, Some(project)));
         };
         let shown = runtime.inner.block_on(show.send(&config, opened));
         runtime.inner.shutdown_background();
@@ -1355,14 +1366,15 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 /// failed can leave a part of the line there. Where the file cannot be taken back the line says so. A run that is killed
 /// can leave its temporary file, the whole file at its place, or both.
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
-    let mut said = None;
+    let mut said = said_ahead(&export.workspace, &export.directory, None);
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let opened = |project: &str| {
-            said = said_ahead(&export.workspace, &export.directory, project);
+            said = (said.take())
+                .or_else(|| said_ahead(&export.workspace, &export.directory, Some(project)));
         };
         let sent = export.send(&config, opened, print_line);
         let written = runtime.inner.block_on(sent);
@@ -1383,14 +1395,15 @@ const EXPORTED: &str = "the file holds this workspace's memories and nothing of 
 /// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
 /// on standard error, which says what is stored, and the status 1.
 fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
-    let mut said = None;
+    let mut said = said_ahead(&import.workspace, &import.directory, None);
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
         let opened = |project: &str| {
-            said = said_ahead(&import.workspace, &import.directory, project);
+            said = (said.take())
+                .or_else(|| said_ahead(&import.workspace, &import.directory, Some(project)));
         };
         let imported = runtime.inner.block_on(import.send(&config, opened));
         runtime.inner.shutdown_background();

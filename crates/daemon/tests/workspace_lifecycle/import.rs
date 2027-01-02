@@ -2307,7 +2307,10 @@ fn a_wrong_argument_of_import_is_a_usage_error() {
         let mut args = Vec::from(whole);
         args[at] = "--project";
         args.insert(at + 1, DROP);
-        let unread = ended_under(&root, workspace_command(&root, "import", &args));
+        let mut import = workspace_command(&root, "import", &args);
+        // A file name that is no path is looked for here, where nothing of these names stands.
+        import.current_dir(&root);
+        let unread = ended_under(&root, import);
         assert_eq!(
             unread,
             refused("import refused with file_not_read"),
