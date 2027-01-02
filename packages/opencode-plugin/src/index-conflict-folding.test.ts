@@ -1,13 +1,11 @@
-/**
- * Who folds where OpenCode, or another plugin in it, compacts as well (#1324). The start goes by OpenCode's files. Its
- * `config` hook, which is handed what every layer says, has the last word. Each test loads the plugin anew.
- */
+/** Who folds where OpenCode, or another plugin in it, compacts as well (#1324). Each test loads the plugin anew. */
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { __setProjectIdentityTestHooks } from "./features/context/project-identity";
 import * as transport from "./hooks/context/module-transport";
+import * as passes from "./hooks/context/opencode-transform-adapter";
 import type { RouteAnswer } from "./shared/host-client";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import * as rpcServer from "./shared/rpc-server";
@@ -49,6 +47,7 @@ async function start(server: plugin.PluginServer, user: object, file: object, ow
     fs.writeFileSync(at("config", "eidnara", "eidnara.jsonc"), JSON.stringify(user));
     fs.writeFileSync(at("work", "opencode.json"), JSON.stringify(file));
     const made = spyOn(transport, "createHostModuleClient");
+    const begun = spyOn(passes, "createRustModeTransform");
     const showToast = mock(async (_: { body: { message: string } }) => ({ data: true }));
     const providers = async () => ({ data: { providers: [] } });
     const client = { config: { providers }, session: {}, tui: { showToast } };
@@ -63,11 +62,13 @@ async function start(server: plugin.PluginServer, user: object, file: object, ow
         heard?.(answer, undefined, addresses);
         return config.compaction?.auto;
     };
-    made.mockRestore();
+    const { compactionOff, reduceOff } = begun.mock.calls[0]?.[0] ?? {};
+    for (const spy of [made, begun]) spy.mockRestore();
     await plugin.disposeInstance(hooks, at("work"));
     const tools = Object.keys(hooks.tool as object).sort();
     const told = showToast.mock.calls.map(([{ body }]) => body.message);
-    return { left: config.compaction, states: harnessCompacts?.(), tools, told, autoBehind };
+    const states = [harnessCompacts?.(), compactionOff, reduceOff];
+    return { left: config.compaction, states, tools, told, autoBehind };
 }
 
 const AUTO = /^OpenCode auto-compaction is enabled \(compaction\.auto=true\)\. So Eidnara makes no/;
@@ -86,8 +87,7 @@ test.each<[string, object, Compaction | undefined, RegExp | undefined, (string |
 ])("OpenCode's compaction where %s", async (_, file, own, cause, way = SETUP) => {
     const server = await plugin.freshPluginServer();
     const { left, states, tools, told } = await start(server, CHAIN, file, own);
-    expect(states).toBe(cause !== undefined);
-    // Hers stays as it is, and Eidnara turns off what is on by OpenCode's default alone.
+    expect(states).toEqual(Array(3).fill(cause !== undefined));
     expect(left).toEqual(own ?? (cause ? undefined : { auto: false }));
     expect(tools).toEqual(cause ? KEPT : [...KEPT, "eidnara_reduce"].sort());
     expect(told).toHaveLength(cause ? 1 : 0);

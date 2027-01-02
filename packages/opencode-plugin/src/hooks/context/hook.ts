@@ -489,9 +489,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return undefined;
     };
 
-    // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
-    const compactionOff = !isCompactionEnabled(deps.config);
-    const reduceOff = !isReduceOffered(deps.config);
+    // Each phase asks anew: OpenCode's last word on its own compaction comes behind the making of this hook.
+    const isCompactionOff = () => !isCompactionEnabled(deps.config);
+    const isReduceOff = () => !isReduceOffered(deps.config);
     const isReduceTakenAway = () => deps.liveSessionState?.isReduceTakenAway?.() === true;
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
@@ -1633,7 +1633,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
-        compactionOff: reduceOff,
+        get compactionOff() {
+            return isReduceOff();
+        },
         isReduceTakenAway,
         resolveModel: resolveLiveModel,
         fetchGuidance,
@@ -1893,10 +1895,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
-        compactionOff ||
-        deps.foldAuthority.conflict !== undefined ||
-        isDeleted(sessionId) ||
-        subagentSessions.has(sessionId);
+        isCompactionOff() || isDeleted(sessionId) || subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
     const statusAtRefusal = async (sessionId: string) => {
         try {
@@ -1974,7 +1973,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             historyBudgetPercentage: deps.config.history_budget_percentage,
             promptSurface: deps.config.prompt_surface,
             promptSurfaceRuntime: deps.promptSurfaceRuntime,
-            terse_text_compressionTextCompression: compactionOff
+            terse_text_compressionTextCompression: isCompactionOff()
                 ? undefined
                 : deps.config.terse_text_compression?.enabled === true
                   ? {
@@ -1989,8 +1988,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 minPromptChars: deps.config.memory?.auto_search?.min_prompt_chars ?? 20,
             },
             cacheTtl: deps.config.cache_ttl,
-            compactionOff,
-            reduceOff,
+            get compactionOff() {
+                return isCompactionOff();
+            },
+            get reduceOff() {
+                return isReduceOff();
+            },
             isReduceTakenAway,
             modelLimits,
             ...sessionDirectoryDeps,

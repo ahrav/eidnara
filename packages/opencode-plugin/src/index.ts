@@ -7,7 +7,6 @@ import {
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
 import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
-import { isReduceOffered } from "./config/agent-disable";
 import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
 import { logConfiguration } from "./config/log-configuration";
@@ -306,8 +305,6 @@ const server: Plugin = async (ctx) => {
     // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
     const { admission } = loadedPluginConfig;
-    // The hook and the tools are made by this one, ahead of OpenCode's last word on its own compaction.
-    const asked = { ...pluginConfig };
     if (pluginConfig.enabled) {
         conflictResult = foldAuthority.judge();
         if (foldAuthority.conflict !== undefined) {
@@ -390,7 +387,7 @@ const server: Plugin = async (ctx) => {
 
     const hooks = await createSessionHooksAsync({
         ctx,
-        pluginConfig: asked,
+        pluginConfig,
         admission,
         liveSessionState,
         rustModeModuleClient: moduleClient,
@@ -401,18 +398,19 @@ const server: Plugin = async (ctx) => {
     });
     const eidnara = hooks.eidnara;
 
-    const tools = createToolRegistry({
+    const registry = {
         directory: ctx.directory,
         named: liveSessionState.namedDirectoryBySession,
         pinned: liveSessionState.sessionDirectoryBySession,
-        pluginConfig: asked,
+        pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
         withholdsResults: loadedPluginConfig.withholdsResults,
-    });
+    };
+    const tools = createToolRegistry(registry);
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
     let rpcServer: EidnaraRpcServer | null = null;
@@ -732,7 +730,8 @@ const server: Plugin = async (ctx) => {
                     const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;
                     foldAuthority.startup = { kind, reason: why };
                 }
-                if (!isReduceOffered(pluginConfig)) delete tools.eidnara_reduce;
+                delete tools.eidnara_reduce;
+                Object.assign(tools, createToolRegistry(registry));
                 log(`[eidnara] ${foldAuthority.conflict ?? foldAuthority.startup.reason}`);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
@@ -776,9 +775,7 @@ const server: Plugin = async (ctx) => {
                 // Judged once, at the first request that asks: this hook and those of the plugins behind it still change the object.
                 let takenAway: boolean | undefined;
                 liveSessionState.isReduceTakenAway = () =>
-                    (takenAway ??=
-                        !isReduceOffered(pluginConfig) ||
-                        reduceTakenAwayBy(config, internalAgentIds));
+                    (takenAway ??= reduceTakenAwayBy(config, internalAgentIds));
                 for (const reg of registrations) {
                     if (typeof reg.prompt !== "string" || reg.prompt.length === 0) {
                         log(

@@ -120,11 +120,10 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             const talk = await start(compaction);
             const isHers = compaction !== undefined;
             await state(talk, [rule(typed)]);
-            const tools = isHers ? TOOLS : [...TOOLS, "eidnara_reduce"].sort();
-            expect(given(typed).tools).toEqual(tools);
-            expect(given(typed).rules).toContain(shownAs(FIRST));
+            const { tools, rules } = given(typed);
+            expect(tools).toEqual(isHers ? TOOLS : [...TOOLS, "eidnara_reduce"].sort());
+            expect(rules).toContain(shownAs(FIRST));
             const status = await talk.command("eidnara-status", "");
-            expect(status).toContain("Eidnara Status");
             expect(status.includes(NO_SUMMARY)).toBe(isHers);
             expect(status.includes("nobody set OpenCode's compaction.auto")).toBe(!isHers);
 

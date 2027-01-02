@@ -605,8 +605,7 @@ describe("the connection of one process", () => {
         });
     });
 
-    // Rejects a route that is silent of a harness which compacts, one that says it where Eidnara folds, and an answer that is
-    // kept from the making of the client. That the daemon knows the word, `opencode-both-compactions.test.ts` shows.
+    // Rejects a route that is silent of it, one that says it where Eidnara folds, and an answer kept from the first opening.
     test("says at each opening of a route whether the harness compacts", async () => {
         const stated: unknown[] = [];
         const routeOpen = async (_: unknown, identity: { consumer_capabilities?: unknown }) => {
@@ -618,14 +617,10 @@ describe("the connection of one process", () => {
             const file = "/tmp/unused-eidnara-host.json";
             const compacts = () => stated.length > 0;
             const made = createHostModuleClient(file, undefined, undefined, compacts);
-            for (const session_id of ["folds", "compacts"]) {
-                const call = {
-                    sessionId: session_id,
-                    projectRoot: tmpdir(),
-                    method: "session.status",
-                };
-                await made.call({ ...call, body: { method: call.method, session_id } });
-            }
+            const method = "session.status";
+            const call = { projectRoot: tmpdir(), method, body: { method } };
+            await made.call({ ...call, sessionId: "folds" });
+            await made.call({ ...call, sessionId: "compacts" });
         });
         expect(stated).toEqual([undefined, ["harness_compacts"]]);
     });

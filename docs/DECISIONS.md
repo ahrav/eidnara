@@ -3488,9 +3488,8 @@ serve versions 1 and 2 already.
 
 - State: in force with the pull request that adds this entry (#1324).
 - Choice: beside a written `compaction.auto` or `prune` at `true`, opencode-dcp or the three hooks of oh-my-opencode,
-  OpenCode runs as under `compaction.enabled: false`, and a route says so by `harness_compacts`. Where nothing sets `auto`,
-  Eidnara turns it off in what its `config` hook is handed, and folds. The files that it reads at its start decide
-  until that hook has every layer. The warning to OpenCode Desktop keeps its session write (D23), in the same words.
+  OpenCode runs as under `compaction.enabled: false`. Where nothing sets `auto`, Eidnara turns it off in what its
+  `config` hook is handed, which has every layer, and folds. The warning to OpenCode Desktop keeps its write (D23).
 - Reason: a default is nobody's word, and "Context management starts once a summarizer model is configured" has no
   condition. Against a written `true` that sentence is not kept: the user's own setting goes ahead of it.
 - Evidence: `packages/e2e-tests/tests/opencode-both-compactions.test.ts`, and runs of opencode-dcp 3.2.2 and

@@ -139,21 +139,6 @@ function nativeAutoCompactionOff(cwd: string): boolean {
     }
 }
 
-/** What the next start with Eidnara on makes of its summaries, where a conflict stands. `undefined` too where nobody can look. */
-function summariesOnceOn(
-    cwd: string,
-    config: Parameters<typeof isCompactionEnabled>[0],
-): string | undefined {
-    try {
-        const found = detectConflicts(cwd, { compactionEnabled: isCompactionEnabled(config) });
-        return found.disposition === "disable"
-            ? `Once Eidnara is on again: ${noSummaryNotice(found)}`
-            : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
 function configuredConnectionFile(cwd: string): string | undefined {
     try {
         return loadSessionConfigDetailed(cwd).config.host?.connection_file;
@@ -700,9 +685,11 @@ export async function runDoctor(
     );
     let conflictResult: ReturnType<typeof detectConflicts> | null = null;
     let conflictDetectionError: string | null = null;
-    if (enabled && authority.kind !== "unresolved") {
+    if (authority.kind !== "unresolved") {
+        // With Eidnara off, what its next start with `enabled` at true finds.
+        const asOn = enabled ? compactionEnabled : isCompactionEnabled(loaded?.config ?? {});
         try {
-            conflictResult = detectConflicts(cwd, { compactionEnabled });
+            conflictResult = detectConflicts(cwd, { compactionEnabled: asOn });
         } catch (error) {
             // `detectConflicts` reads `~/.omo`, which has no home to resolve against here.
             conflictDetectionError = error instanceof Error ? error.message : String(error);
@@ -714,7 +701,7 @@ export async function runDoctor(
         "Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative",
     );
 
-    for (const source of conflictResult?.unresolved ?? []) {
+    for (const source of (enabled && conflictResult?.unresolved) || []) {
         warn(`Not repairable by a config file edit: ${source}`);
     }
     if (authority.kind === "unresolved") {
@@ -726,15 +713,15 @@ export async function runDoctor(
                 "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew",
             );
         }
-    } else if (conflictDetectionError !== null) {
+    } else if (enabled && conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
-    } else if (conflictResult === null) {
+    } else if (!enabled || conflictResult === null) {
         pass(
             "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
         log.info(DISABLED_KEEPS_OUT);
-        const ahead = summariesOnceOn(cwd, loaded?.config ?? {});
-        if (ahead !== undefined) log.info(ahead);
+        if (conflictResult?.disposition === "disable")
+            log.info(`Once Eidnara is on again: ${noSummaryNotice(conflictResult)}`);
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";
         if (!disabling) {
