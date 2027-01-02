@@ -967,6 +967,7 @@ describe("mandatory shared-memory channel", () => {
 
     test("a full ring has no room, and the question for it leaves no queued frame without its wake", () => {
         let full = true;
+        let armsRefused = false;
         const asked: unknown[] = [];
         const native = {
             produce: (
@@ -979,9 +980,10 @@ describe("mandatory shared-memory channel", () => {
                 fill(new ProducerCursor([new Uint8Array(capacity)], capacity));
                 beforePublish();
             },
-            armCapacity: (header: Uint8Array, capacity: number) => {
+            armCapacity: () => full && !armsRefused,
+            hasCapacity: (header: Uint8Array, capacity: number) => {
                 asked.push([decodeHeader(header).ty, capacity]);
-                return full;
+                return !full;
             },
             startReadiness: () => {},
             drainOne: () => false,
@@ -1002,6 +1004,9 @@ describe("mandatory shared-memory channel", () => {
         channel.produce(responseHeader(FrameType.Request, 1n, 4), body);
         expect(channel.hasRoom()).toBe(false);
         expect(asked.at(-1)).toEqual([FrameType.Request, 0]);
+        // A wait that a signal ended asks for a retry; it is no room.
+        armsRefused = true;
+        expect(channel.hasRoom()).toBe(false);
         expect(channel.stats()).toMatchObject({ queuedDataFrames: 1, publishedFrames: 0 });
         full = false;
         expect(channel.hasRoom()).toBe(true);
@@ -1016,6 +1021,7 @@ describe("mandatory shared-memory channel", () => {
         const native = {
             produce: produced,
             armCapacity: () => full,
+            hasCapacity: () => !full,
             startReadiness: () => {},
             drainOne: () => false,
             close: () => {},

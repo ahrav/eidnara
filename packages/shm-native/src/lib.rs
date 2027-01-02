@@ -92,9 +92,12 @@ struct Channel {
     // `next_lease` as of the previous readiness evaluation. A handler that took no frame since
     // then is not consuming, so visible data does not earn another redispatch.
     dispatched_lease: u32,
-    // Set when `poll` found the ring empty and armed its data wait; a lease clears it. While
-    // set, the wait stays armed with its doorbell token drained, so readiness has nothing to
-    // complete or re-arm.
+    // The newest frame that a dispatch was started for, so that one which the handler left
+    // unread earns no second one.
+    offered: u64,
+    // Set when `poll` found the ring empty and armed its data wait; a lease clears it. A signal
+    // can clear the marker of that arm later. It then rings, so the wake that follows finds no
+    // lease, and readiness arms again.
     data_armed: bool,
     closed: bool,
     // Latched when a receive-side failure was the peer hanging up on a drained ring; later
@@ -855,6 +858,7 @@ pub fn attach(env: &Env, descriptor: Unknown<'_>) -> Result<u32> {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -982,6 +986,7 @@ impl Task for FinishSetupTask {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -1063,6 +1068,7 @@ pub fn create_test_pair(env: &Env) -> Result<NativeTestPair> {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -1083,6 +1089,7 @@ pub fn create_test_pair(env: &Env) -> Result<NativeTestPair> {
                     next_producer: 0,
                     next_lease: 0,
                     dispatched_lease: 0,
+                    offered: 0,
                     data_armed: false,
                     closed: false,
                     hung_up: false,
@@ -1528,6 +1535,7 @@ mod tests {
             next_producer: 0,
             next_lease: 1,
             dispatched_lease: 0,
+            offered: 0,
             data_armed: false,
             closed: false,
             hung_up: false,
@@ -1580,6 +1588,7 @@ mod tests {
             next_producer: 1,
             next_lease: 0,
             dispatched_lease: 0,
+            offered: 0,
             data_armed: false,
             closed: false,
             hung_up: false,
@@ -1651,23 +1660,30 @@ pub fn readiness_handled() -> bool {
             };
             let progressed = channel.next_lease != channel.dispatched_lease;
             channel.dispatched_lease = channel.next_lease;
-            if channel.data_armed {
-                match channel.from_host.has_data() {
-                    Ok(true) if progressed => reactor.mark_ready(channel_id),
-                    Ok(_) => {}
-                    Err(_) => reactor.unregister(channel_id),
+            match channel.from_host.has_data() {
+                // A lease advanced while a frame remains, or a frame came that no dispatch has
+                // offered. One that the handler was offered and left waits for its next `poll`.
+                Ok(true) => {
+                    let newest = channel.from_host.newest_seen();
+                    if progressed || channel.offered != newest {
+                        channel.offered = newest;
+                        reactor.mark_ready(channel_id);
+                    }
                 }
-                continue;
-            }
-            let completed = channel.from_host.complete_data_wait().is_ok();
-            match (completed, channel.from_host.arm_data_wait()) {
-                (true, Ok(true)) => {}
-                // A lease advanced while data remains ready, so re-queue the channel.
-                (true, Ok(false)) if progressed => reactor.mark_ready(channel_id),
-                // `Ring::signal_wake` wakes only parked consumers; `poll` arms the channel
-                // once the ring is empty.
-                (true, Ok(false)) => {}
-                (false, _) | (true, Err(_)) => reactor.unregister(channel_id),
+                // `poll` armed the wait behind the lease that this dispatch took.
+                Ok(false) if progressed && channel.data_armed => {}
+                // A wake that brought no lease may be that of a signal that cleared the marker
+                // of an earlier arm, so that arm is not trusted. A refusal means that something
+                // came since the look above.
+                Ok(false) => {
+                    let completed = channel.from_host.complete_data_wait();
+                    match completed.and_then(|()| channel.from_host.arm_data_wait()) {
+                        Ok(true) => {}
+                        Ok(false) => reactor.mark_ready(channel_id),
+                        Err(_) => reactor.unregister(channel_id),
+                    }
+                }
+                Err(_) => reactor.unregister(channel_id),
             }
         }
         // Readiness the watcher recorded during this dispatch, and channels re-queued above,
@@ -1716,6 +1732,30 @@ pub fn arm_capacity(channel_id: u32, header: Buffer, capacity: u32) -> Result<bo
             .to_host
             .arm_capacity_wait(inventory, capacity as usize)
             .map_err(|_| error("shared-memory capacity wait failed"))
+    })
+}
+
+/// Whether the frame described by `header` and `capacity` finds a block and a descriptor now.
+#[napi]
+pub fn has_capacity(channel_id: u32, header: Buffer, capacity: u32) -> Result<bool> {
+    let header: [u8; WIRE_HEADER_BYTES] = header
+        .as_ref()
+        .try_into()
+        .map_err(|_| error("wire header has invalid length"))?;
+    REGISTRY.with(|registry| {
+        let registry = registry
+            .try_borrow()
+            .map_err(|_| error("native channel is busy"))?;
+        let channel = registry
+            .channels
+            .get(&channel_id)
+            .filter(|channel| !channel.closed)
+            .ok_or_else(|| error("native channel is closed"))?;
+        let inventory = inventory_for(&channel.to_host, &header, capacity as usize);
+        channel
+            .to_host
+            .has_capacity(inventory, capacity as usize)
+            .map_err(|_| error("shared-memory capacity check failed"))
     })
 }
 

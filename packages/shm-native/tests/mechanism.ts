@@ -502,6 +502,51 @@ describe("raw N-API descriptor boundary", () => {
         ]);
     });
 
+    test("a frame that came behind a handler's look is offered, and one it left is not offered again", () => {
+        const addon = loadRawAddon();
+        if (!supportsMechanismTests(addon)) return;
+        const addonPath = resolve(
+            dirname(fileURLToPath(import.meta.url)),
+            "../shm_native.node",
+        );
+        // The second dispatch publishes a frame and returns without a look at the ring, as where
+        // the peer publishes between the handler and the end of its dispatch. The first frame
+        // took the marker of the wait, so this one rings nobody.
+        const script = join(scratch, "frame-behind-the-look.mjs");
+        writeFileSync(
+            script,
+            `import { createRequire } from "node:module";\n` +
+                `const addon = createRequire(import.meta.url)(${JSON.stringify(addonPath)});\n` +
+                `const pair = addon.createTestPair();\n` +
+                `const header = new Uint8Array(20);\n` +
+                `const view = new DataView(header.buffer);\n` +
+                `view.setUint32(0, 1, true); view.setUint8(4, 3);\n` +
+                `view.setUint16(6, 1, true); view.setUint32(8, 1, true); view.setBigUint64(12, 7n, true);\n` +
+                `const publish = () => addon.produce(pair.first, header, 1, (segments) => { segments[0][0] = 7; return 1; }, () => {});\n` +
+                `let dispatches = 0;\n` +
+                `const onReady = () => {\n` +
+                `  dispatches += 1;\n` +
+                `  try { if (dispatches === 2) publish(); }\n` +
+                `  finally { if (addon.readinessHandled()) queueMicrotask(onReady); }\n` +
+                `};\n` +
+                `addon.watch(pair.second, onReady);\n` +
+                `publish();\n` +
+                `await new Promise((resolve) => setTimeout(resolve, 500));\n` +
+                `console.log(JSON.stringify({ dispatches }));\n` +
+                `addon.close(pair.first);\n` +
+                `addon.close(pair.second);\n`,
+        );
+        const child = spawnSync(process.execPath, [script], {
+            encoding: "utf8",
+            timeout: 10_000,
+        });
+        expect(child.signal).toBeNull();
+        expect(child.stderr).toBe("");
+        expect(child.status).toBe(0);
+        // One for the first frame, one that offers it again, one for the second frame.
+        expect(JSON.parse(child.stdout.trim())).toEqual({ dispatches: 3 });
+    });
+
     test("a handler that throws over an undrained frame does not liveloop the event loop", () => {
         const addon = loadRawAddon();
         if (!supportsMechanismTests(addon)) return;
