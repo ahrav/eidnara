@@ -1506,7 +1506,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const now = performance.now();
         // A close that begins later than a quit can last belongs to another one.
         if (now - closeWait.began > QUIT_MS) closeWait.began = now;
-        const leftMs = closeWait.began + closeWait.forMs - now;
+        // A request that left early gives the hand-in what it had left.
+        const leftMs = closeWait.began + closeWait.forMs + (moduleClient.unusedMs ?? 0) - now;
         const endQuestions = (): void => {
             areQuestionsOver = true;
             captureClosing.reject(new Error("the instance is ending"));

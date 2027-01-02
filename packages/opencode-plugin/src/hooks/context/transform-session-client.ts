@@ -131,6 +131,8 @@ export interface RustModeModuleClient {
     captureQueue?(): Promise<CaptureQueue | undefined>;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
+    /** What a request that left early behind a silent daemon had left of its time, as far as a quit can wait for it. */
+    readonly unusedMs?: number;
     /** Whether the next call could only wait for the daemon's first start under its data root. */
     awaitsFirstStart?(): boolean;
 }

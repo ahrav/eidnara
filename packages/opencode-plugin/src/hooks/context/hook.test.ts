@@ -1402,6 +1402,36 @@ describe("eidnara hook", () => {
             expect(aboutLines(logSpy)).toEqual([waits, took, took]);
         });
 
+        // Rejects a quit that gives up on the daemon sooner than the request and the quit did together before a request
+        // left early.
+        it.each([
+            ["a request that left early", 1_500, true],
+            ["any other request", 0, false],
+        ])("behind %s, has %p ms more for a daemon that is back behind the wait of a quit", async (_behind, unusedMs, isTaken) => {
+            __closeWaitForTest.forMs = 20;
+            useTempDataHome("capture-subtask-early-");
+            const logSpy = spyOn(logger, "log");
+            const offer = Promise.withResolvers<unknown>();
+            // The transport rejects a written request once its signal aborts.
+            const { client } = createFakeModuleClient(({ signal }) => {
+                signal?.addEventListener("abort", () =>
+                    offer.reject(new HostCallError("outcome_unknown", "aborted behind the write")),
+                );
+                return offer.promise;
+            });
+            const { hook, run } = subtaskHook({
+                rustModeModuleClient: Object.assign(client, { unusedMs }),
+            });
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            const closing = hook.closeMemoryCapture();
+            await Bun.sleep(60);
+            offer.resolve({ state: "accepted" });
+            await closing;
+            const took = "memory capture took a command's line that was on its way at a close";
+            expect(aboutLines(logSpy).includes(took)).toBe(isTaken);
+        });
+
         it("shares one wait among the closes of a quit, and names the lines of all at its start", async () => {
             __closeWaitForTest.forMs = 30;
             useTempDataHome("capture-subtask-shared-");

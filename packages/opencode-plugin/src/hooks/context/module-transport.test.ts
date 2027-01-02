@@ -108,6 +108,7 @@ type TransportInternals = {
     generation: number;
     nextProbeMs: number;
     promptPauseUntil: number;
+    unusedMs: number;
     awaitsFirstStart: () => boolean;
     sessionLanes: Map<string, unknown>;
     closes: () => Promise<unknown> | undefined;
@@ -3083,6 +3084,7 @@ describe("the connection of one process", () => {
             checks: ReturnType<typeof Promise.withResolvers<ManagedDemandResult>>[];
             /** Gives each call a start check of its own, as calls of two environments have. */
             apart: () => void;
+            advance: (ms: number) => void;
             /** Moves the clock and lets everything that was due then run. */
             pass: (ms?: number) => Promise<void>;
             /** Makes a call. `outcome` is "waits" until it has ended, and then its answer or the code of its error. */
@@ -3154,7 +3156,7 @@ describe("the connection of one process", () => {
                     const apart = (): void => {
                         isApart = true;
                     };
-                    await body({ one, shared, checks, apart, pass, ask });
+                    await body({ one, shared, checks, apart, advance, pass, ask });
                 }),
             );
 
@@ -4246,6 +4248,63 @@ describe("the connection of one process", () => {
             });
         });
 
+        // Rejects a prompt that has left and begins the pause again at each later silence.
+        test("begins its pause once, however long its attempt goes on", async () => {
+            await stoodStill(async (still) => {
+                const { shared, pass, ask } = still;
+                const { it, client } = await behindACall(still);
+                const left = ask("transform", "w");
+                await pass(REQUEST_WAIT_MS);
+                expect(left.outcome).toBe(PAUSED);
+                const pause = shared.promptPauseUntil;
+                // A status read finds the daemon silent once more.
+                const status = Promise.withResolvers<never>();
+                client.hostStatus = () => status.promise;
+                const read = shared.captureQueue();
+                await pass(500);
+                status.reject(new HostCallError("outcome_unknown", "late", "deadline_expired"));
+                await read;
+                await pass(1);
+                expect([shared.promptPauseUntil, it.sent]).toEqual([pause, 1]);
+            });
+        });
+
+        // Rejects a caller of a connection that was let go of, whose end speaks for a newer start that was refused.
+        test("is told of a refused start though a caller of an earlier connection runs out behind it", async () => {
+            await stoodStill(async (still) => {
+                const { one, shared, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                const served = ask();
+                await pass();
+                checks[0]?.resolve(running);
+                await pass();
+                expect(served.outcome).toBe("served");
+                it.answers = false;
+                // One has its body sent, and one opens its route.
+                const old = ["s", "w"].map((session) =>
+                    ask("session.status", session, { timeoutMs: 1_000 }),
+                );
+                await pass(100);
+                await shared.letGo();
+                ask("session.status", "t");
+                await pass();
+                checks
+                    .at(-1)
+                    ?.resolve({ ok: false, reason: "insufficient_storage", storage: null });
+                await pass(900);
+                expect(old.map(({ outcome }) => outcome)).not.toContain("waits");
+                const inside = ask("transform", "x");
+                await pass();
+                expect(answersLater(inside.error)).toBe("failed");
+                // Nor is the next daemon one that gave no answer.
+                await pass(PAUSE_OVER_MS);
+                const next = ask("transform", "x");
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe("waits");
+            });
+        });
+
         // Rejects a first start, which copies the daemon's files, that counts as a daemon without an answer.
         test("waits for a first start as long as the one ahead of it did", async () => {
             await stoodStill(async ({ shared, pass, ask }) => {
@@ -4305,7 +4364,7 @@ describe("the connection of one process", () => {
         // Rejects a time that is set as a stage begins: one that waits as the silence begins keeps its whole limit then.
         test("is shortened in its lane by a silence that begins behind it", async () => {
             await stoodStill(async (still) => {
-                const { one, checks, pass, ask } = still;
+                const { one, shared, checks, pass, ask } = still;
                 const { it, client } = daemon();
                 one.bring(asClient(client));
                 const served = ask();
@@ -4321,6 +4380,11 @@ describe("the connection of one process", () => {
                 expect([unheard.outcome, queued.outcome]).toEqual(["request_deadline", "waits"]);
                 await pass(REQUEST_WAIT_MS - 100);
                 expect(queued.outcome).toBe(PAUSED);
+                // A quit right behind it has what it did not use, until the daemon is heard.
+                expect(shared.unusedMs).toBe(1_500);
+                it.cancel.resolve();
+                await pass();
+                expect(shared.unusedMs).toBe(0);
             });
         });
 
@@ -4370,11 +4434,16 @@ describe("the connection of one process", () => {
             await stoodStill(async (still) => {
                 const { pass, ask } = still;
                 const { it } = await behindACall(still);
-                ask("transform", "t", { mayGo: () => false });
+                const withdrawn = ask("transform", "t", { mayGo: () => false });
                 await pass();
-                ask("transform", "u");
+                expect([withdrawn.outcome, it.sent]).toEqual([undefined, 1]);
+                const next = ask("transform", "u");
                 await pass();
-                expect(it.sent).toBe(2);
+                expect([next.outcome, it.sent]).toEqual(["waits", 2]);
+                // The one behind it is told how long the place is taken.
+                const refused = ask("transform", "v");
+                await pass();
+                expect(String(refused.error)).toContain("another 250 ms");
             });
         });
 
@@ -4412,15 +4481,126 @@ describe("the connection of one process", () => {
 
         // Rejects a local refusal that counts as the daemon's word, for a request whose own start check stands still.
         test("goes out behind the short wait where another call's start is refused meanwhile", async () => {
-            await stoodStill(async (still) => {
-                const { checks, apart, pass, ask } = still;
-                await behindAnAttempt(still);
+            await stoodStill(async ({ checks, apart, pass, ask }) => {
                 apart();
-                const [request, other] = [ask(), ask("session.status", "t")];
+                const other = ask("session.status", "t");
+                ask("transform", "u", { timeoutMs: 300 });
+                await pass(300);
+                const request = ask();
                 await pass(100);
-                checks[2]?.resolve({ ok: false, reason: "insufficient_storage", storage: null });
+                checks[0]?.resolve({ ok: false, reason: "insufficient_storage", storage: null });
                 await pass(REQUEST_WAIT_MS - 100);
                 expect([request.outcome, other.outcome]).toEqual([PAUSED, "insufficient_storage"]);
+            });
+        });
+
+        // Rejects a caller whose time ends inside the pause of a refusal that stays, and who takes its place.
+        test("is told of a refusal that stays though another caller's time ends behind it", async () => {
+            await stoodStill(async ({ checks, apart, pass, ask }) => {
+                apart();
+                ask("session.status", "t");
+                const late = ask("transform", "u", { timeoutMs: 400 });
+                await pass(100);
+                checks[0]?.resolve({ ok: false, reason: "insufficient_storage", storage: null });
+                await pass(300);
+                expect(late.outcome).toBe("ETIMEDOUT");
+                const inside = ask();
+                await pass(PAUSED_REQUEST_WAIT_MS);
+                expect(answersLater(inside.error)).toBe("failed");
+            });
+        });
+
+        // Rejects an end behind the write that counts as a stop of the user, who has used nothing up.
+        test("leaves a quit what it had left also where its body was sent", async () => {
+            await stoodStill(async (still) => {
+                const { shared, pass, ask } = still;
+                const { it } = await behindACall(still);
+                const sent = ask("transform", "t");
+                await pass(REQUEST_WAIT_MS);
+                expect([sent.outcome, it.sent]).toEqual(["request_deadline", 2]);
+                expect(shared.unusedMs).toBe(1_500);
+            });
+        });
+
+        // Rejects a place that is free again though the daemon was asked and has not answered.
+        test("asks once a pause also where the user stops the request that asked", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                const turn = new AbortController();
+                ask("transform", "t", { signal: turn.signal });
+                await pass(100);
+                turn.abort();
+                await pass();
+                const next = ask("transform", "u");
+                await pass();
+                expect([next.outcome, it.sent]).toEqual([PAUSED, 2]);
+            });
+        });
+
+        // Rejects the word of a start check for another daemon than the one that is silent.
+        test("is behind a silent connection still though a start check finds another daemon", async () => {
+            await stoodStill(async (still) => {
+                const { one, checks, apart, pass, ask } = still;
+                apart();
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                const served = [ask(), ask("transform", "u")];
+                ask("session.status", "t");
+                await pass();
+                checks[0]?.resolve(running);
+                await pass();
+                expect(served[0]?.outcome).toBe("served");
+                it.answers = false;
+                ask("transform", "s", { timeoutMs: 1_000 });
+                await pass(1_000);
+                checks[2]?.resolve({ ...running, authenticatedDaemonId: renewedId });
+                await pass();
+                const next = ask();
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe(PAUSED);
+            });
+        });
+
+        // Rejects an end that comes as the wait in the lane begins, and that throws in place of it.
+        test("goes out also where its time is over as it takes its place in the lane", async () => {
+            await stoodStill(async (still) => {
+                const { advance, pass, ask } = still;
+                await behindACall(still);
+                const first = ask();
+                await pass(REQUEST_WAIT_MS);
+                expect(first.outcome).toBe(PAUSED);
+                const expectedPerson = {
+                    // Read between the start of the call's time and the lane, on a host that stands still meanwhile.
+                    get name() {
+                        advance(PAUSED_REQUEST_WAIT_MS);
+                        return undefined;
+                    },
+                };
+                const late = ask("transform", "s", { expectedPerson });
+                await pass();
+                expect(late.outcome).toBe(PAUSED);
+            });
+        });
+
+        // Rejects a lane that stays for a session whose queued request had no time left.
+        test("leaves no lane behind a request that ran out as its turn came", async () => {
+            await stoodStill(async (still) => {
+                const { one, shared, checks, pass, ask } = still;
+                const { it, client } = daemon();
+                one.bring(asClient(client));
+                ask();
+                await pass();
+                checks[0]?.resolve(running);
+                await pass();
+                it.answers = false;
+                ask();
+                const queued = ask("session.status", "s", { timeoutMs: 200 });
+                await pass(190);
+                it.late.resolve("served");
+                await pass();
+                expect(queued.outcome).toBe("ETIMEDOUT");
+                expect(shared.sessionLanes.size).toBe(0);
             });
         });
 
@@ -4440,6 +4620,11 @@ describe("the connection of one process", () => {
                 const inside = ask("transform", "s", { over });
                 await pass();
                 expect([answersLater(inside.error), over.nextProbeMs]).toEqual(["failed", pause]);
+                // Beside a connection that was made meanwhile it says nothing.
+                await pass(PAUSE_OVER_MS);
+                over.client = asClient(daemon().client);
+                refuse?.({ reason: "startup_timeout" });
+                expect(over.nextProbeMs).toBe(pause);
             });
         });
 
