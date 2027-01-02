@@ -505,6 +505,43 @@ fn the_words_go_out_as_a_message_of_the_daemons_own() {
     }
 }
 
+/// The array that a plugin publishes behind an edit. Rejects covered words that go out under the id of the message that
+/// was edited, and an edited message that goes out as one of the daemon's own.
+#[test]
+fn the_edited_message_goes_out_under_its_own_id_behind_the_covered_words() {
+    const COVERED: &str = "Sort the quinces.";
+    const EDITED: &str = "Sort nothing.";
+    for profile in NATIVE {
+        let row = |words: &str| match profile {
+            SerializerProfile::Pi => pi_text("u3", "user", words),
+            _ => opencode_text("u3", "user", words),
+        };
+        let session = Session::new(profile);
+        let messages = decoded(profile, rows_around(profile, row(COVERED)));
+        session.pass(&messages);
+        session.summarize(&messages[2]);
+        session.pass(&messages);
+        let rows = rows_around(profile, row(EDITED));
+        let mut request = session.request(&decoded(profile, rows.clone()));
+        let mut answer = session.serve(&request);
+        request.native_messages = Some(rows.into_iter().map(Arc::new).collect());
+        let tags = BTreeMap::new();
+        crate::attach_native_messages_with_tags(&mut answer, &request, 0, &tags, None, None);
+        let native = answer.native_messages.unwrap();
+        let id_of = |row: &Value| match profile {
+            SerializerProfile::Pi => row["id"].as_str().unwrap().to_owned(),
+            _ => row["info"]["id"].as_str().unwrap().to_owned(),
+        };
+        assert!(id_of(&native[2]).starts_with("eidnara"));
+        assert!(native[2].to_string().contains(COVERED));
+        assert_eq!(id_of(&native[3]), "u3");
+        assert!(native[3].to_string().contains(EDITED));
+        let array = serde_json::to_string(&native).unwrap();
+        assert_eq!(array.matches(COVERED).count(), 1);
+        assert_eq!(array.matches(EDITED).count(), 1);
+    }
+}
+
 /// Two fifths of 65 percent of a window of 20,000 tokens are 5,200 tokens. Rejects a build that carries each message.
 #[test]
 fn a_message_over_what_the_summarizer_keeps_goes_under_the_summary() {
@@ -1044,35 +1081,256 @@ fn the_words_stand_behind_a_summary_that_a_harness_brought() {
     }
 }
 
-/// The message that the summary ends on stands as the window has it, so an edit shows. Rejects one that is kept whatever
-/// the edit made of it: a result whose call the summary took, or the text of a command.
+/// Under a summary in use the words of the message that it ends on stay as it covered them, and what an edit gave the
+/// message since comes behind them. Rejects a build that serves the edit in their place, one that serves them alone, one
+/// that an edit takes them from, and one that shows an edit which nobody typed: the text of a command, a result whose
+/// call the summary took, or a blank. The words go out behind the secret scan.
 #[test]
-fn an_edit_of_the_message_that_the_summary_ends_on_is_asked_who_typed_it() {
+fn an_edit_under_a_summary_in_use_comes_behind_the_words_that_it_covered() {
     const EDITED: &str = "Sort nothing.";
-    let typed = item("u3", 3, EDITED);
-    let mut command = typed.clone();
+    const AGAIN: &str = "Sort the plums.";
+    let (typed, kept) = crate::served_text::tests::older(WORDS);
+    let edit = item("u3", 3, EDITED);
+    let mut command = edit.clone();
     command.ck.content_mut()[0].not_typed = true;
     let mut result = tool_result("u3", 3, "call-0", "three pears");
     result.ck.role = "user".to_string();
     result.ck.content_mut().push(text(EDITED));
-    for (edit, place) in [(typed, Some(2)), (command, None), (result, None)] {
-        let session = Session::new(SerializerProfile::Pi);
-        let mut messages = window(WORDS);
+    let mut same_words = item("u3", 3, &typed);
+    same_words.ck.content_mut()[0].not_typed = true;
+    let edits = [
+        (edit, Some(3)),
+        (command, None),
+        (result, None),
+        (item("u3", 3, " "), None),
+        (same_words, None),
+    ];
+    for (profile, (edit, place)) in NATIVE
+        .into_iter()
+        .flat_map(|profile| edits.clone().map(|edit| (profile, edit)))
+    {
+        let mut session = Session::new(profile);
+        let mut messages = window(&typed);
         session.pass(&messages);
         session.summarize(&messages[2]);
-        assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
+        let covered = session.pass(&messages);
+        assert_eq!(place_of(&covered, &typed), Some(2));
         messages[2] = edit;
-        for _ in 0..2 {
+        let behind: &[&str] = if place.is_some() {
+            &["u3", "a4", "t5"]
+        } else {
+            &["a4", "t5"]
+        };
+        for _ in 0..3 {
             let answer = session.pass(&messages);
             assert_eq!(answer.boundary_id, "u3#0");
-            assert_eq!(place_of(&answer, WORDS), None);
+            assert_eq!(m0_bytes(&answer), m0_bytes(&covered));
+            assert_eq!(place_of(&answer, &kept), Some(2));
+            assert!(answer.messages()[2].meta.synthetic);
             assert_eq!(place_of(&answer, EDITED), place);
+            assert_eq!(ids_behind(&answer, 2), behind);
+            assert!(!json_of(answer.messages()).contains(&typed));
+            session = session.restarted();
+        }
+        messages[2] = item("u3", 3, AGAIN);
+        let answer = session.pass(&messages);
+        assert_eq!(place_of(&answer, &kept), Some(2));
+        assert_eq!(place_of(&answer, AGAIN), Some(3));
+        assert_eq!(place_of(&answer, EDITED), None);
+        messages[2] = item("u3", 3, &typed);
+        let answer = session.pass(&messages);
+        assert_eq!(json_of(answer.messages()), json_of(covered.messages()));
+    }
+}
+
+/// An edit can bring a further text, which gets a row of its own, be it under the end of the summary or ahead of it in a
+/// window from the first message. Rejects a build that takes such a text for one that the summary covered.
+#[test]
+fn a_text_that_an_edit_adds_is_none_of_the_covered_words() {
+    const MORE: &str = "And the plums.";
+    for (profile, end) in NATIVE.into_iter().flat_map(|of| [(of, 2), (of, 4)]) {
+        let session = Session::new(profile);
+        let mut messages = window(WORDS);
+        session.pass(&messages);
+        session.summarize(&messages[end]);
+        session.pass(&messages);
+        messages[2] = item("u3", 3, "Sort the apples.");
+        messages[2].ck.content_mut().push(text(MORE));
+        for _ in 0..3 {
+            let answer = session.pass(&messages);
+            assert_eq!(texts_of(&answer.messages()[2]), [WORDS]);
+            let place = (end == 2).then_some(3);
+            assert_eq!(place_of(&answer, "apples"), place);
+            assert_eq!(place_of(&answer, MORE), place);
         }
     }
 }
 
+/// Rejects a build that serves an edited message as a pass had frozen the former one, and one that leaves the covered
+/// words out with an edit that the window of the model cannot hold.
+#[test]
+fn an_edit_is_served_as_it_is_or_leaves_the_covered_words_alone() {
+    for profile in NATIVE {
+        let mut session = Session::new(profile);
+        session.limit = 20_000;
+        let mut messages = window(WORDS);
+        session.pass(&messages);
+        session.summarize(&messages[2]);
+        session.pass(&messages);
+        let loaded = session.store.load(SESSION).unwrap();
+        let mut core = loaded.core.clone();
+        (core.frozen_units).push(strip_unit("system_injected_block", "u3#0", "as it was"));
+        (session.store)
+            .commit(SESSION, loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+        let frozen = session.pass(&messages);
+        assert_eq!(place_of(&frozen, "as it was"), Some(2));
+
+        messages[2] = item("u3", 3, "Sort the apples.");
+        for _ in 0..2 {
+            let answer = session.pass(&messages);
+            assert_eq!(place_of(&answer, WORDS), Some(2));
+            assert_eq!(place_of(&answer, "apples"), Some(3));
+            assert_eq!(place_of(&answer, "as it was"), None);
+        }
+        messages[2] = item("u3", 3, &"plum ".repeat(21_000));
+        let answer = session.pass(&messages);
+        assert_eq!(place_of(&answer, WORDS), Some(2));
+        assert_eq!(ids_behind(&answer, 2), ["a4", "t5"]);
+    }
+}
+
+/// What the store holds of the carried message for it alone: the numbers and the texts.
+fn own_words(session: &Session) -> Vec<(i64, String)> {
+    let read = |tx: &storage::GuardedConn<'_>| {
+        let sql = "SELECT tag_number, CAST(source_bytes AS TEXT) FROM tags
+                    WHERE session_id = ?1 AND tag_number <= 0 ORDER BY tag_number DESC";
+        let mut rows = tx.prepare(sql)?;
+        let rows = rows.query_map([SESSION], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect()
+    };
+    session.store.with_conn_for_test(read).unwrap()
+}
+
+/// No tag holds the covered words in Pi without the tool, nor those of a message that was edited between its first pass
+/// and its summary: its row keeps the first text. Rejects a build that serves an edit alone there, one that serves such a
+/// row as the covered words, one that stores them ahead of a summary, as they came, or beside the next summary, and one
+/// whose tags count from another number for it.
+#[test]
+fn covered_words_that_no_tag_holds_are_stored_for_their_summary_alone() {
+    const EDITED: &str = "Sort nothing.";
+    let (covered, kept) = crate::served_text::tests::older("Sort the quinces.");
+    for has_reduce in [false, true] {
+        let mut session = Session::new(SerializerProfile::Pi);
+        session.has_reduce = has_reduce;
+        let mut messages = window(WORDS);
+        session.pass(&messages);
+        messages[2] = item("u3", 3, &covered);
+        session.pass(&messages);
+        assert_eq!(own_words(&session), []);
+        session.summarize(&messages[2]);
+        let rendered = session.pass(&messages);
+        assert_eq!(place_of(&rendered, &covered), Some(2));
+        assert_eq!(own_words(&session), [(0, kept.clone())]);
+        messages[2] = item("u3", 3, EDITED);
+        for _ in 0..3 {
+            session = session.restarted();
+            let answer = session.pass(&messages);
+            assert_eq!(texts_of(&answer.messages()[2]), [&kept]);
+            assert_eq!(place_of(&answer, EDITED), Some(3));
+            assert_eq!(place_of(&answer, WORDS), None);
+            assert_eq!(own_words(&session), [(0, kept.clone())]);
+        }
+        let tags = session.store.load_tags_for_session(SESSION).unwrap();
+        let numbers = Vec::from_iter(tags.iter().map(|tag| tag.tag_number));
+        let expected: &[i64] = if has_reduce { &[1, 2, 3, 4] } else { &[] };
+        assert_eq!(numbers, expected);
+
+        // The next summary ends behind the message, and an edit of it is none of a text that a tag holds.
+        session.summarize(&messages[4]);
+        let next = session.pass(&messages);
+        assert_eq!(next.boundary_id, "t5#0");
+        assert_eq!(next.messages().len(), 2, "m0 and m1 alone");
+        assert_eq!(own_words(&session), []);
+        assert_eq!(session.values_with("quinces"), 0);
+    }
+}
+
+/// The stored words go with the folds and with the session, and a message of two texts has a row for each. Rejects a build
+/// that leaves them behind a reset, an undo or a delete.
+#[test]
+fn the_stored_words_go_with_their_summary() {
+    const MORE: &str = "And the plums.";
+    for end in ["reset", "undo", "delete"] {
+        let mut session = Session::new(SerializerProfile::Pi);
+        session.has_reduce = false;
+        let mut messages = window(WORDS);
+        messages[2].ck.content_mut().push(text(MORE));
+        session.pass(&messages);
+        session.summarize(&messages[2]);
+        session.pass(&messages);
+        let stored = [(0, WORDS.to_string()), (-1, MORE.to_string())];
+        assert_eq!(own_words(&session), stored);
+        messages[2] = item("u3", 3, "Sort nothing.");
+        let answer = session.pass(&messages);
+        assert_eq!(texts_of(&answer.messages()[2]), [WORDS, MORE]);
+        match end {
+            "reset" => {
+                let version = session.store.load(SESSION).unwrap().row_version;
+                (session.store)
+                    .reset_session_for_recomp(SESSION, version)
+                    .unwrap();
+            }
+            "undo" => {
+                messages.truncate(2);
+                messages.push(item("u6", 3, "Leave the pears."));
+                session.pass(&messages);
+            }
+            _ => {
+                session.store.delete_session(SESSION, "git:proj").unwrap();
+            }
+        }
+        assert_eq!(own_words(&session), [], "{end}");
+        assert_eq!(session.values_with(MORE), 0, "{end}");
+    }
+}
+
+/// Two texts of a message that tell of a secret together alone are not stored for it, and a session that gets the agent's
+/// drops alone stores no text. There an edit goes out alone. Rejects a build that stores either.
+#[test]
+fn an_edit_stands_alone_where_the_store_may_not_have_the_covered_words() {
+    const EDITED: &str = "Sort nothing.";
+    for drops_alone in [false, true] {
+        let mut session = Session::new(SerializerProfile::Pi);
+        session.has_reduce = false;
+        let first = match drops_alone {
+            true => WORDS.to_string(),
+            false => format!("{WORDS} The session token ="),
+        };
+        let mut messages = window(&first);
+        if !drops_alone {
+            messages[2].ck.content_mut().push(text("\"a plain part\""));
+        }
+        let serve = |messages: &[IngressMessage]| {
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+            ctx.agent_drops_alone = drops_alone;
+            transform(&session.store, &session.request(messages), &ctx).unwrap()
+        };
+        serve(&messages);
+        session.summarize(&messages[2]);
+        assert_eq!(place_of(&serve(&messages), WORDS), Some(2));
+        assert_eq!(own_words(&session), []);
+        messages[2] = item("u3", 3, EDITED);
+        let answer = serve(&messages);
+        assert_eq!(place_of(&answer, EDITED), Some(2));
+        assert_eq!(place_of(&answer, WORDS), None);
+    }
+}
+
 /// A store of an earlier release names no carried message, though its summary covers one. Such a session is served as
-/// before until its next summary, and one that carries nothing is stored as before.
+/// before until its next summary, and one that carries nothing is stored as before. One of a build that noted no words
+/// beside the message tells of none that the summary covered, so an edit goes out alone. Rejects a build that takes the
+/// text of a tag for them.
 #[test]
 fn a_store_without_the_member_carries_nothing() {
     let stored_meta = |session: &Session| -> Value {
@@ -1091,7 +1349,7 @@ fn a_store_without_the_member_carries_nothing() {
     assert!(stored_meta(&session).get("carried_message").is_none());
     session.summarize(&messages[4]);
     session.pass(&messages);
-    let note = json!({ "message_id": "u3", "ordinal": 3 });
+    let note = json!({ "message_id": "u3", "ordinal": 3, "stored_through": 4 });
     assert_eq!(stored_meta(&session)["carried_message"], note);
     session
         .store
@@ -1108,6 +1366,23 @@ fn a_store_without_the_member_carries_nothing() {
         assert_eq!(place_of(&answer, WORDS), None);
         assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
     }
+
+    let session = Session::new(SerializerProfile::Pi);
+    let mut messages = window(WORDS);
+    session.pass(&messages);
+    session.summarize(&messages[2]);
+    session.pass(&messages);
+    let member =
+        "UPDATE cache_state SET meta = json_remove(meta, '$.carried_message.stored_through')";
+    (session.store)
+        .with_fenced_conn_for_test(|tx| tx.execute(member, []))
+        .unwrap();
+    let session = session.restarted();
+    assert_eq!(place_of(&session.pass(&messages), WORDS), Some(2));
+    messages[2] = item("u3", 3, "Sort nothing.");
+    let answer = session.pass(&messages);
+    assert_eq!(place_of(&answer, "Sort nothing."), Some(2));
+    assert_eq!(place_of(&answer, WORDS), None);
 }
 
 /// Behind a summary the row of a message is served, which holds the size of a given file where the list took `read`, also

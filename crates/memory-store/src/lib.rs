@@ -2891,6 +2891,11 @@ pub struct ModuleMeta {
 pub struct CarriedMessage {
     pub message_id: String,
     pub ordinal: u64,
+    /// The session's newest tag number when a summary took the message, where its tag rows then held its words. An edit
+    /// can bring it a further text, whose row has a later number. 0 where rows of their own hold them
+    /// ([`TransformOverlayBatch::own_words`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stored_through: Option<i64>,
 }
 
 /// What the store remembers of the user's switch of capture, once for every session. The times are those of the clock,
@@ -3078,6 +3083,9 @@ pub struct UserHintDecisionInput {
 pub struct TransformOverlayBatch<'a> {
     pub max_seen_ordinal: Option<u64>,
     pub tag_mints: &'a [TagMintInput],
+    /// The words of the [`CarriedMessage`] where no tag row holds them, in the place of those of the one before it. Their
+    /// rows are numbered from 0 down, so none is a tag, and go with the folds of the session.
+    pub own_words: Option<&'a [TagMintInput]>,
     pub temporal_marks: &'a [TemporalMarkInput],
     pub user_hint: Option<&'a UserHintDecisionInput>,
     pub channel1_append: Option<&'a Channel1AppendRow>,
@@ -3095,6 +3103,7 @@ impl TransformOverlayBatch<'_> {
     pub fn is_empty(&self) -> bool {
         self.max_seen_ordinal.is_none()
             && self.tag_mints.is_empty()
+            && self.own_words.is_none()
             && self.temporal_marks.is_empty()
             && self.user_hint.is_none()
             && self.channel1_append.is_none()
@@ -5920,6 +5929,12 @@ fn apply_block_identity_delta(
 
 fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
+}
+
+/// Deletes the rows of [`TransformOverlayBatch::own_words`].
+fn delete_own_words(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<usize> {
+    tx.prepare_cached("DELETE FROM tags WHERE session_id = ?1 AND tag_number <= 0")?
+        .execute(params![session_id])
 }
 
 /// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word, or the mark of a list that could not be read: by them a later pass knows a
@@ -11784,13 +11799,14 @@ impl MemoryStore {
         })
     }
 
-    /// Load all minted tags for a session in tag-number order. This is the cold baseline fill.
+    /// Load all minted tags for a session in tag-number order. This is the cold baseline fill. The rows of
+    /// [`TransformOverlayBatch::own_words`] are no tags.
     pub fn load_tags_for_session(&self, session_id: &str) -> Result<Vec<TagRow>, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
             let mut stmt = conn.prepare_cached(
                 "SELECT tag_number, block_id, kind, token_count, created_at_ms, source_bytes
                  FROM tags
-                 WHERE session_id = ?1
+                 WHERE session_id = ?1 AND tag_number > 0
                  ORDER BY tag_number ASC",
             )?;
             let rows = stmt.query_map(params![session_id], tag_row_from_sql)?;
@@ -11804,7 +11820,8 @@ impl MemoryStore {
 
     /// Returns window rows and the session's newest `newest.max(1)` non-window rows by tag.
     /// A window row's block ID is `<mid>` or starts with `<mid>#` for a `message_ids` entry.
-    /// A block ID equal to a `tool_call_ids` entry also marks a window row.
+    /// A block ID equal to a `tool_call_ids` entry also marks a window row. The rows of
+    /// [`TransformOverlayBatch::own_words`] stand ahead of the tags, by their numbers.
     pub fn load_tags_for_window(
         &self,
         session_id: &str,
@@ -12952,6 +12969,7 @@ impl MemoryStore {
         let TransformOverlayBatch {
             max_seen_ordinal,
             tag_mints,
+            own_words,
             temporal_marks,
             user_hint,
             channel1_append,
@@ -12991,9 +13009,8 @@ impl MemoryStore {
                 )
             })
             .transpose()?;
-        let tag_mints = tag_mints
-            .iter()
-            .map(|input| {
+        let mut prepare_tags = |inputs: &[TagMintInput]| {
+            let inputs = inputs.iter().map(|input| {
                 let block_id = input.block_id.trim();
                 if !block_id.is_empty() {
                     write.identity("tag_block_id", block_id)?;
@@ -13005,8 +13022,11 @@ impl MemoryStore {
                     token_count: input.token_count,
                     source_bytes: write.tag_source(&input.source_bytes)?,
                 })
-            })
-            .collect::<Result<Vec<_>, MemoryStoreError>>()?;
+            });
+            inputs.collect::<Result<Vec<_>, MemoryStoreError>>()
+        };
+        let tag_mints = prepare_tags(tag_mints)?;
+        let own_words = own_words.map(prepare_tags).transpose()?;
         let temporal_marks = temporal_marks
             .iter()
             .map(|mark| {
@@ -13350,6 +13370,24 @@ impl MemoryStore {
                 }
             }
 
+            if let Some(own_words) = &own_words {
+                delete_own_words(tx, session_id)?;
+                for (number, input) in (0..).zip(own_words) {
+                    tx.prepare_cached(
+                        "INSERT INTO tags
+                             (session_id, tag_number, block_id, kind, token_count, created_at_ms, source_bytes)
+                         VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)",
+                    )?
+                    .execute(params![
+                        session_id,
+                        -number,
+                        input.block_id,
+                        input.kind,
+                        created_at_ms,
+                        input.source_bytes
+                    ])?;
+                }
+            }
             for input in &tag_mints {
                 let block_id = input.block_id.trim();
                 if block_id.is_empty() {
@@ -15293,7 +15331,7 @@ impl MemoryStore {
                          reject_transaction_text(kind),
                          token_count, created_at_ms,
                          CAST(redact_transaction_text(CAST(source_bytes AS TEXT)) AS BLOB)
-                   FROM tags WHERE session_id = ?2",
+                   FROM tags WHERE session_id = ?2 AND tag_number > 0",
                 params![request.target_key, source_key],
             )?;
             tx.execute(
@@ -15696,6 +15734,7 @@ impl MemoryStore {
             }
             reset_block_identities(tx, session_id)?;
             delete_covered_system_messages(tx, session_id)?;
+            delete_own_words(tx, session_id)?;
             tx.execute(
                 "DELETE FROM chunk_transcripts WHERE session_id = ?1",
                 params![session_id],
@@ -26642,6 +26681,7 @@ mod tests {
                     overlays: TransformOverlayBatch {
                         max_seen_ordinal: Some(1),
                         tag_mints: &tag_mints,
+                        own_words: None,
                         temporal_marks: &temporal_marks,
                         user_hint: Some(&hint),
                         channel1_append: Some(&channel1),
@@ -26719,6 +26759,7 @@ mod tests {
                     overlays: TransformOverlayBatch {
                         max_seen_ordinal: Some(1),
                         tag_mints: &tags,
+                        own_words: None,
                         temporal_marks: &marks,
                         user_hint: Some(&hint),
                         channel1_append: Some(&channel1),
@@ -40308,6 +40349,7 @@ mod lineage_descent_tests {
     }
 
     /// The message that a session's answers hold beside its summary is one of its own, and a descendant has another array.
+    /// Its words, where they have rows of their own, stay behind as well, and the tags go along.
     #[test]
     fn descent_leaves_the_carried_message_with_its_session() {
         let dir = tempfile::tempdir().unwrap();
@@ -40318,11 +40360,46 @@ mod lineage_descent_tests {
         let carried = Some(CarriedMessage {
             message_id: "m5".to_string(),
             ordinal: 5,
+            stored_through: Some(0),
         });
         meta.carried_message = carried.clone();
+        let row = |block_id: &str| TagMintInput {
+            block_id: block_id.to_string(),
+            kind: "message".to_string(),
+            token_count: 0,
+            source_bytes: block_id.as_bytes().to_vec(),
+        };
         store
-            .commit("A", loaded.row_version, &loaded.core, &meta)
+            .commit_transform(
+                "A",
+                TransformCommit {
+                    expected: loaded.row_version,
+                    core: &loaded.core,
+                    meta: &meta,
+                    consumed_drop_ids: &[],
+                    first_applied_command_ids: &[],
+                    history_segment_max_seq: None,
+                    project_root: None,
+                    first_divergence: None,
+                    pass: None,
+                    overlays: TransformOverlayBatch {
+                        tag_mints: &[row("m9#0")],
+                        own_words: Some(&[row("m5#0#"), row("m5#1#")]),
+                        ..TransformOverlayBatch::default()
+                    },
+                },
+            )
             .unwrap();
+        let rows = |session: &str| {
+            let rows = store.load_tags_for_window(session, &["m5", "m9"], &[], 1);
+            let rows = rows.unwrap().into_iter();
+            Vec::from_iter(rows.map(|row| (row.tag_number, row.block_id)))
+        };
+        let tag = (1, "m9#0".to_string());
+        let own = [(-1, "m5#1#".to_string()), (0, "m5#0#".to_string())];
+        assert_eq!(rows("A"), [&own[..], std::slice::from_ref(&tag)].concat());
+        let tags = store.load_tags_for_session("A").unwrap();
+        assert_eq!(tags.len(), 1, "no tag has a number under 1");
         let hops = direct_hop("A", "B", 2);
         let anchor = anchor();
         let outcome = store
@@ -40345,6 +40422,8 @@ mod lineage_descent_tests {
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
         assert_eq!(store.load("B").unwrap().meta.carried_message, None);
         assert_eq!(store.load("A").unwrap().meta.carried_message, carried);
+        assert_eq!(rows("B"), [tag]);
+        assert_eq!(rows("A").len(), 3);
     }
 
     #[test]

@@ -93,7 +93,9 @@ const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PAS
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
 /// The row of a result of a tool that the user lists as transient, or of what the model answers to it, holds none of its
 /// words.
-const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
+const TAGS: FamilyRows = Kind("tags", "numbered from 1", Words, &[DELETE, DESCENT]);
+/// The words of the message that a summary ends on, where no tag row holds them. A copy for another key leaves them out.
+const OWN_WORDS: FamilyRows = Kind("tags", "numbered from 0 down", Words, PASS_ENDS);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
 const NUDGES: FamilyRows = All("channel1_appends", Words, &[DELETE, DESCENT]);
@@ -315,7 +317,7 @@ impl DurableWriteFamily {
                 ),
                 All("chunk_transcript_totals", Neither, &[DELETE]),
             ],
-            Self::Tags => &[TAGS],
+            Self::Tags => &[TAGS, OWN_WORDS],
             Self::HistorySummarizerSideChannels => &[
                 STATE,
                 SEGMENTS,
@@ -784,7 +786,7 @@ mod tests {
         ];
         let of_themselves: &[&str] =
             &["that some call retires", "of an owner that nothing retires"];
-        let expected: [(&str, &[&str]); 12] = [
+        let expected: [(&str, &[&str]); 13] = [
             ("cache_state", &["a session's", "the switch of capture"]),
             ("candidates", &["an accepted proposal", "any other"]),
             (
@@ -825,6 +827,7 @@ mod tests {
             ("scan_domain_owners", of_themselves),
             ("scan_owner_copies", &of_owners),
             ("scan_owner_scopes", of_themselves),
+            ("tags", &["numbered from 1", "numbered from 0 down"]),
         ];
         let of_rings = [
             "field_scans",

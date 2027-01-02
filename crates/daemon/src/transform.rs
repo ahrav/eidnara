@@ -63,13 +63,13 @@ use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
 use context_core::{ClassifierInput, PassPlan, PersistedShape, classify};
 use memory_store::{
-    BlockIdentity, BlockIdentityBasis, BlockIdentityDelta, Channel1AppendRow, CoveredSystemMessage,
-    CoveredSystemMessageDelta, DeferredExecuteState, FrozenSetOutline, LineageAnchor,
-    LineageConstituent, LineageDescentDisposition, LineageDescentRequest, MaterializeReason,
-    MemoryStore, MemoryStoreError, ModuleMeta, ModuleUsage, NoteDelivery, PassAction, PassRecord,
-    PassSchedulerObservation, PendingAgentDrop, PendingChannel2Directive, PendingRewriteState,
-    ProjectMemoryComposition, ServedBlockFingerprint, StablePassDivergence, TagMintInput, TagRow,
-    TailHygieneBaseline, TemporalMarkInput, TemporalMarkRow, TransformCommit,
+    BlockIdentity, BlockIdentityBasis, BlockIdentityDelta, CarriedMessage, Channel1AppendRow,
+    CoveredSystemMessage, CoveredSystemMessageDelta, DeferredExecuteState, FrozenSetOutline,
+    LineageAnchor, LineageConstituent, LineageDescentDisposition, LineageDescentRequest,
+    MaterializeReason, MemoryStore, MemoryStoreError, ModuleMeta, ModuleUsage, NoteDelivery,
+    PassAction, PassRecord, PassSchedulerObservation, PendingAgentDrop, PendingChannel2Directive,
+    PendingRewriteState, ProjectMemoryComposition, ServedBlockFingerprint, StablePassDivergence,
+    TagMintInput, TagRow, TailHygieneBaseline, TemporalMarkInput, TemporalMarkRow, TransformCommit,
     TransformOverlayBatch, UserHintDecisionInput, UserHintRow,
 };
 use regex::Regex;
@@ -4731,6 +4731,13 @@ fn apply_once(
     let tag_hydration_started_at = Instant::now();
     let carried = transform_snapshot.loaded.meta.carried_message.as_ref();
     let baseline_tag_rows = load_window_tags(store, req, &projection, carried)?;
+    // The carried message can have rows of its own, which are no tags and count nowhere else.
+    let tags_from = baseline_tag_rows.partition_point(|row| row.tag_number <= 0);
+    let mut own_words = baseline_tag_rows[..tags_from].to_vec();
+    let baseline_tag_rows: Arc<[_]> = match tags_from {
+        0 => baseline_tag_rows,
+        from => baseline_tag_rows[from..].into(),
+    };
     let mut tag_rows = Arc::clone(&baseline_tag_rows);
     timings.store_tags = elapsed_ms(tag_hydration_started_at);
     timings.store_temporal = transform_snapshot.timings.temporal_ms;
@@ -5176,8 +5183,8 @@ fn apply_once(
         let of = |row: &Arc<TagRow>| split_block_id(&row.block_id).map(|(mid, _)| mid.to_owned());
         for rows in (pending_overlays.tag_mints).chunk_by_mut(|a, b| of(a) == of(b)) {
             let mid = of(&rows[0]).unwrap_or_default();
-            let mut texts = stored_texts(&tag_rows, &mid);
-            texts.extend(stored_texts(rows, &mid));
+            let mut texts = stored_texts(&tag_rows, &mid, None);
+            texts.extend(stored_texts(rows, &mid, None));
             if opencode_mints && tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
                 (rows.iter_mut()).for_each(|row| Arc::make_mut(row).source_bytes.clear());
             }
@@ -6682,6 +6689,7 @@ fn apply_once(
             crate::decay_render::counting(estimate_tokens),
         ));
     }
+    let mut replaces_own_words = false;
     let is_seeded = loaded.meta.bootstrap_seed_fold_pending && !meta.bootstrap_seed_fold_pending;
     if is_seeded || meta.coverage_ordinal != loaded.meta.coverage_ordinal {
         let tail = crate::boundary::derive_resting_tail_token_target(
@@ -6689,7 +6697,22 @@ fn apply_once(
             ctx.execute_threshold_percentage,
         );
         let count = crate::decay_render::counting(estimate_tokens);
-        meta.carried_message = message_to_carry(req, &meta, &tag_rows, tail.ceiling_n, count);
+        let mut carried = message_to_carry(req, &meta, &tag_rows, tail.ceiling_n, count);
+        if carried != meta.carried_message {
+            let lacks_rows = |carried: &&mut CarriedMessage| {
+                carried.stored_through.is_none()
+                    && Some(carried.ordinal) == meta.coverage_ordinal
+                    && !ctx.agent_drops_alone
+            };
+            let own = (carried.as_mut().filter(lacks_rows)).and_then(|carried| {
+                let rows = own_rows(req, &projection, &carried.message_id)?;
+                carried.stored_through = Some(0);
+                Some(rows)
+            });
+            replaces_own_words = own.is_some() || !own_words.is_empty();
+            own_words = own.unwrap_or_default();
+            meta.carried_message = carried;
+        }
     }
     if lineage_anchor_failure {
         core.reconcile_pending = true;
@@ -6945,19 +6968,19 @@ fn apply_once(
             .synthetic_todo = Some(stored);
     }
     // The user can have gone over to a model whose window the carried message alone is over. This answer leaves it out
-    // then, and the note of it stays. Behind the summary its rows are served, also while the window holds it.
-    if let Some(carried) = &meta.carried_message {
-        let coverage = revert_output_coverage(meta.coverage_ordinal, req);
-        let mut live = req.projection.live_messages();
-        let held = live
-            .find(|message| message.mid == carried.message_id)
-            .filter(|_| coverage.is_none_or(|coverage| carried.ordinal >= coverage));
-        let stored = || stored_texts(&tag_rows, &carried.message_id).into_values();
-        let text = held.map_or_else(|| stored().collect(), user_hint_message_text);
-        if estimate_tokens.count(&text) as f64 > context_limit_tokens {
-            let served = served_meta.get_or_insert_with(|| meta.clone());
-            served.carried_message = None;
-        }
+    // then, and the note of it stays. An edit that is over it does not take the words along that the summary covered.
+    let has_room = |message: &WireMessage| {
+        estimate_tokens.count(&joined_texts(message)) as f64 <= context_limit_tokens
+    };
+    let output_meta = served_meta.as_ref().unwrap_or(&meta);
+    let coverage = revert_output_coverage(output_meta.coverage_ordinal, req);
+    let in_the_window = carried_in_the_window(req, output_meta, coverage);
+    let is_over = in_the_window.is_some_and(|message| !has_room(&message.ck));
+    let carried_ahead = carried_ahead_of_the_window(req, output_meta, &tag_rows, &own_words)
+        .filter(|message| has_room(message));
+    if is_over {
+        let served = served_meta.get_or_insert_with(|| meta.clone());
+        served.carried_message = None;
     }
     let output_meta = served_meta.as_ref().unwrap_or(&meta);
     let mut built_output = build_output_with_tags(
@@ -7022,7 +7045,7 @@ fn apply_once(
             true,
         )?;
     }
-    if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
+    if let Some(message) = carried_ahead {
         // Behind m0, m1 and a to-do pair that no message carries. The message has that place too where the window holds it.
         let ahead = built_output.messages.iter();
         let place = ahead.take_while(|ahead| ahead.meta.synthetic).count();
@@ -7149,16 +7172,17 @@ fn apply_once(
     let commit_required =
         state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
-    let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
-        .tag_mints
-        .iter()
-        .map(|row| TagMintInput {
+    let mint_inputs = |rows: &[Arc<TagRow>]| {
+        let inputs = rows.iter().map(|row| TagMintInput {
             block_id: row.block_id.clone(),
             kind: row.kind.clone(),
             token_count: row.token_count,
             source_bytes: row.source_bytes.clone(),
-        })
-        .collect();
+        });
+        Vec::from_iter(inputs)
+    };
+    let tag_mint_inputs = mint_inputs(&pending_overlays.tag_mints);
+    let own_word_inputs = replaces_own_words.then(|| mint_inputs(&own_words));
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
         #[cfg(test)]
@@ -7187,6 +7211,7 @@ fn apply_once(
                 overlays: TransformOverlayBatch {
                     max_seen_ordinal: pending_overlays.max_seen_ordinal,
                     tag_mints: &tag_mint_inputs,
+                    own_words: own_word_inputs.as_deref(),
                     temporal_marks: &pending_overlays.temporal_marks,
                     user_hint: pending_overlays.user_hint.as_ref(),
                     channel1_append: pending_overlays.channel1_append.as_ref(),
@@ -7649,8 +7674,9 @@ fn enforce_block_identity(
         // changed target would serve that earlier content. The target goes out as it is now, and
         // a later pass decides about it anew. A block that is the same still keeps what was made of
         // it: OpenCode holds a call and its output in one message, and an edit of the output is none
-        // of the call.
-        if is_changed && is_tail_mid(meta, req, mid) {
+        // of the call. The message that stands beside the summary is served as well.
+        let is_carried = (meta.carried_message.as_ref()).is_some_and(|c| c.message_id == *mid);
+        if is_changed && (is_carried || is_tail_mid(meta, req, mid)) {
             let is_outdated = |unit: &&FrozenUnit| {
                 frozen_key_target(&unit.key)
                     .is_some_and(|(unit_mid, block)| unit_mid == mid && block.is_none_or(changed))
@@ -8726,7 +8752,7 @@ fn message_to_carry(
     tag_rows: &[Arc<TagRow>],
     most_tokens: f64,
     estimate_tokens: impl Fn(&str) -> usize,
-) -> Option<memory_store::CarriedMessage> {
+) -> Option<CarriedMessage> {
     let coverage = meta.coverage_ordinal?;
     let fits = |texts: &BTreeMap<usize, &str>| {
         let tokens = texts.values().map(|text| estimate_tokens(text));
@@ -8738,46 +8764,120 @@ fn message_to_carry(
     let Some((message, is_typed)) = newest else {
         let head = req.projection.live_messages().next()?.ordinal;
         let earlier = (meta.carried_message.as_ref()).filter(|earlier| earlier.ordinal < head)?;
-        return fits(&stored_texts(tag_rows, &earlier.message_id)).then(|| earlier.clone());
+        let stored = stored_texts(tag_rows, &earlier.message_id, earlier.stored_through);
+        return fits(&stored).then(|| earlier.clone());
     };
-    let stored = stored_texts(tag_rows, &message.mid);
-    let kept = |text: &&str| Some(served_text::served_or_none(text)?.into_owned());
+    if !is_typed || message.ordinal > coverage {
+        return None;
+    }
+    let stored = stored_texts(tag_rows, &message.mid, None);
+    let is_stored = are_stored(message, &stored);
+    let newest_tag = || tag_rows.iter().map(|row| row.tag_number).max();
+    let is_last = message.ordinal == coverage;
+    // Behind the summary the row is served, which can hold the size of a given file in the file's place.
+    let sizes = (!is_last).then_some(&stored);
+    let texts = texts_beside(message, sizes);
+    let texts = (texts.iter()).map(|(at, text)| (*at, &**text)).collect();
+    (fits(&texts) && (is_last || is_stored)).then(|| CarriedMessage {
+        message_id: message.mid.clone(),
+        ordinal: message.ordinal,
+        stored_through: is_stored.then(newest_tag).flatten(),
+    })
+}
+
+/// Rows for the texts of the message `mid` that are no tags, by their numbers and by the `#` behind the id of a block, for
+/// a carried one whose words no tag holds. `None` where the store would not keep them as they are, or where two of them tell
+/// of a secret together, which would stand there as it came.
+fn own_rows(
+    req: &TransformIngress<'_>,
+    projection: &FlatProjection,
+    mid: &str,
+) -> Option<Vec<Arc<TagRow>>> {
+    let message = (req.projection.live_messages()).find(|message| message.mid == mid)?;
+    let blocks = projection.blocks.iter().filter(|block| block.mid == mid);
+    let texts = blocks.filter_map(|block| match taggable_source(block)? {
+        (TaggableKind::Message, source) => Some((block, source)),
+        _ => None,
+    });
+    let rows = (0..).zip(texts).map(|(number, (block, source))| TagRow {
+        tag_number: -number,
+        block_id: format!("{}#", block.id),
+        kind: TaggableKind::Message.as_store_kind().to_owned(),
+        token_count: 0,
+        created_at_ms: 0,
+        source_bytes: stored_source(block, source),
+    });
+    let rows = Vec::from_iter(rows.map(Arc::new));
+    let stored = stored_texts(&rows, mid, None);
+    let can_stand = are_stored(message, &stored)
+        && !tell_a_secret_together(&Vec::from_iter(stored.into_values()));
+    can_stand.then_some(rows)
+}
+
+/// A text as the store would keep it now, and `None` where its scan fails.
+fn kept_text(text: &str) -> Option<String> {
+    Some(served_text::served_or_none(text)?.into_owned())
+}
+
+/// The texts of `message` that are not blank, by the places of their blocks. A given file stands as its size where the
+/// row of it in `stored` holds that.
+fn texts_beside<'a>(
+    message: &'a IngressMessage,
+    stored: Option<&BTreeMap<usize, &str>>,
+) -> BTreeMap<usize, Cow<'a, str>> {
     let content = message.ck.content().iter().enumerate();
     let texts = content.filter_map(|(index, block)| match block.kind() {
         wire::BlockKind::Text { text } => {
-            // Behind the summary the row is served, which can hold the size of a given file in the file's place.
-            let place = (block.given_file.as_ref()).filter(|_| message.ordinal < coverage);
-            let cut = place.zip(stored.get(&index)).and_then(|(place, row)| {
+            let place = block.given_file.as_ref();
+            let row = stored.and_then(|stored| stored.get(&index));
+            let cut = place.zip(row).and_then(|(place, row)| {
                 let cut = wire::with_its_size(text, place)?;
-                (kept(row) == kept(&&*cut)).then_some(Cow::Owned(cut))
+                (kept_text(row) == kept_text(&cut)).then_some(Cow::Owned(cut))
             });
             let text = cut.unwrap_or(Cow::Borrowed(text.as_str()));
             (!text.trim().is_empty()).then_some((index, text))
         }
         _ => None,
     });
-    let texts = Vec::from_iter(texts);
-    let texts: BTreeMap<_, _> = (texts.iter()).map(|(at, text)| (*at, &**text)).collect();
-    let is_stored = || {
-        let has_room = |text: &&str| crate::m0_compose::has_room_in_the_store(text);
-        texts.values().all(|t| has_room(t) && kept(t).is_some())
-            && texts.keys().eq(stored.keys())
-            && texts.values().map(kept).eq(stored.values().map(kept))
-    };
-    (is_typed
-        && message.ordinal <= coverage
-        && fits(&texts)
-        && (message.ordinal == coverage || is_stored()))
-    .then(|| memory_store::CarriedMessage {
-        message_id: message.mid.clone(),
-        ordinal: message.ordinal,
+    texts.collect()
+}
+
+/// Whether the rows `stored` of `message` hold each of its texts as the store would keep it now, and no other one.
+fn are_stored(message: &IngressMessage, stored: &BTreeMap<usize, &str>) -> bool {
+    let texts = texts_beside(message, Some(stored));
+    let has_room = |text: &str| crate::m0_compose::has_room_in_the_store(text);
+    (texts.values()).all(|text| has_room(text) && kept_text(text).is_some())
+        && texts.keys().eq(stored.keys())
+        && (texts.values().map(|text| kept_text(text)))
+            .eq(stored.values().map(|text| kept_text(text)))
+}
+
+/// The carried message as the window holds it, where the served `coverage` ends on it. An edit can have put a command or
+/// a tool's result there since it was chosen.
+fn carried_in_the_window<'a>(
+    req: &'a TransformIngress<'_>,
+    meta: &ModuleMeta,
+    coverage: Option<u64>,
+) -> Option<&'a IngressMessage> {
+    let carried = meta.carried_message.as_ref()?;
+    req.projection.live_messages().find(|message| {
+        message.mid == carried.message_id
+            && Some(message.ordinal) == coverage
+            && is_typed_message(message, &req.transient_tools) == Some(true)
     })
 }
 
-/// The texts of the message `mid` in `tag_rows`, as they are stored and in the order of their blocks.
-fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &'a str> {
-    let texts = tag_rows.iter().filter_map(|row| {
-        let (_, index) = split_block_id(&row.block_id).filter(|(of, _)| *of == mid)?;
+/// The texts of the message `mid` in `tag_rows`, as they are stored and in the order of their blocks: of the rows up to
+/// the tag number `through`, where there is one.
+fn stored_texts<'a>(
+    tag_rows: &'a [Arc<TagRow>],
+    mid: &str,
+    through: Option<i64>,
+) -> BTreeMap<usize, &'a str> {
+    let is_of_then = |row: &&Arc<TagRow>| through.is_none_or(|through| row.tag_number <= through);
+    let texts = tag_rows.iter().filter(is_of_then).filter_map(|row| {
+        let block_id = row.block_id.strip_suffix('#').unwrap_or(&row.block_id);
+        let (_, index) = split_block_id(block_id).filter(|(of, _)| *of == mid)?;
         let text = std::str::from_utf8(&row.source_bytes).ok()?;
         (row.kind == TaggableKind::Message.as_store_kind() && !text.trim().is_empty())
             .then_some((index, text))
@@ -8794,17 +8894,30 @@ fn tell_a_secret_together(texts: &[&str]) -> bool {
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
-/// stands in the window. A secret can stand across two of its texts, so each is masked by what the whole tells of it as
-/// well. None is served where a scan fails, or where the texts without a break tell of something else, since a harness can
-/// join them so.
+/// stands in the window, and it is made of them as well where an edit took the words from there that the summary covered.
+/// A secret can stand across two of its texts, so each is masked by what the whole tells of it as well. None is served
+/// where a scan fails, or where the texts without a break tell of something else, since a harness can join them so.
 fn carried_ahead_of_the_window(
     req: &TransformIngress<'_>,
     meta: &ModuleMeta,
     tag_rows: &[Arc<TagRow>],
+    own_words: &[Arc<TagRow>],
 ) -> Option<ServedMessage> {
     let coverage = revert_output_coverage(meta.coverage_ordinal, req)?;
-    let carried = (meta.carried_message.as_ref()).filter(|carried| carried.ordinal < coverage)?;
-    let texts = Vec::from_iter(stored_texts(tag_rows, &carried.message_id).into_values());
+    let carried = (meta.carried_message.as_ref()).filter(|carried| carried.ordinal <= coverage)?;
+    let rows = match carried.stored_through {
+        Some(0) => own_words,
+        _ => tag_rows,
+    };
+    let stored = stored_texts(rows, &carried.message_id, carried.stored_through);
+    let stands = || {
+        let message = carried_in_the_window(req, meta, Some(coverage));
+        message.is_some_and(|message| are_stored(message, &stored))
+    };
+    if carried.ordinal == coverage && (carried.stored_through.is_none() || stands()) {
+        return None;
+    }
+    let texts = Vec::from_iter(stored.into_values());
     let served = |joint| served_text::served_parts(&texts, joint);
     let texts = Some(served("\n")).filter(|texts| !texts.is_empty() && *texts == served(""))?;
     let block = |text| WireBlock::bare(wire::BlockKind::Text { text });
@@ -9693,7 +9806,7 @@ fn load_window_tags(
     store: &MemoryStore,
     req: &TransformIngress<'_>,
     projection: &FlatProjection,
-    carried: Option<&memory_store::CarriedMessage>,
+    carried: Option<&CarriedMessage>,
 ) -> Result<Arc<[Arc<TagRow>]>, TransformError> {
     let message_ids = req
         .messages
@@ -9911,10 +10024,7 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: match block.line_without_output() {
-                Some(line) if block.transient => line.into_bytes(),
-                _ => block.kept(source).as_bytes().to_vec(),
-            },
+            source_bytes: stored_source(block, source),
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -9929,6 +10039,14 @@ fn tag_mint_inputs_from(
         tag_mint_frontier_store(memo, projection, &frozen, existing_tag_ids, &newly_minted);
     }
     work
+}
+
+/// What a row keeps of `source`, the text of `block`.
+fn stored_source(block: &FlatBlock, source: &str) -> Vec<u8> {
+    match block.line_without_output() {
+        Some(line) if block.transient => line.into_bytes(),
+        _ => block.kept(source).as_bytes().to_vec(),
+    }
 }
 
 #[derive(Debug)]
@@ -11739,9 +11857,8 @@ fn user_hint_text(blocks: &[wire::FlatBlock]) -> String {
     texts.collect::<Vec<_>>().join("\n")
 }
 
-fn user_hint_message_text(message: &IngressMessage) -> String {
+fn joined_texts(message: &WireMessage) -> String {
     message
-        .ck
         .content()
         .iter()
         .filter_map(|block| match block.kind() {
@@ -14426,15 +14543,8 @@ fn build_output_with_tags(
         .as_deref()
         .and_then(split_block_id)
         .map(|(mid, _)| mid);
-    // The coverage ends on the carried message, so the window holds it. An edit can have put a command or a tool's
-    // result there since it was chosen.
-    let is_carried = |message: &IngressMessage| {
-        (meta.carried_message.as_ref()).is_some_and(|carried| {
-            carried.message_id == message.mid
-                && Some(message.ordinal) == output_coverage
-                && is_typed_message(message, &req.transient_tools) == Some(true)
-        })
-    };
+    let carried = carried_in_the_window(req, meta, output_coverage);
+    let is_carried = |message: &IngressMessage| carried.is_some_and(|c| c.mid == message.mid);
     let output_mids = req
         .projection
         .live_messages()
