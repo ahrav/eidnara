@@ -1993,7 +1993,8 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         || id.starts_with(commit::DOMAIN_OBJECT_PREFIX)
 }
 
-/// Whether `kernel.commit` can store a caller's decision whose first or second id is `id`, as far as the id tells.
+/// Whether the daemon stores a caller's decision whose first or second id is `id`, as far as its own rule on its writers'
+/// ids and its scan for secrets tell. The Kernel keeps a few more prefixes for its own rows.
 #[allow(clippy::items_after_test_module)]
 pub fn takes_id(id: &str) -> bool {
     !is_writer_reserved_id(id) && kernel::is_clean_identity(id)

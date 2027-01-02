@@ -23,6 +23,7 @@ use super::support::gateway_process::private_dir;
 /// Runs each statement of `sql`, a damage that no write of a daemon's does, on the Kernel store under `root`.
 fn damage(root: &Path, sql: &str) {
     let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
+    raw.pragma_update(None, "foreign_keys", false).unwrap();
     for sql in sql.split(';') {
         assert!(raw.execute(sql, []).unwrap() > 0, "{sql}");
     }
@@ -53,7 +54,7 @@ fn listed(to: &Path, files: &[String]) {
 /// A record says three times who reads it: by the id of its scope, by that scope's terms and by the name that it stores.
 /// Where one of the three says another than the rest, in each way that a damage can have it, each method of the daemon
 /// answers the one word and no row, and the export makes no file. So it is where the scope lost the term of its project,
-/// by which alone its rows are found, and where her record has another author than her or none, which no import takes. Each
+/// by which alone its rows are found, or is gone itself, and where her record has another author than her or none, which no import takes. Each
 /// time it is healed the same export carries her record for her alone.
 ///
 /// Rejects an export that reads the terms alone, in whose file her record stands as everyone's, one that compares any two
@@ -75,7 +76,7 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
         |of: &str, id: &str| format!("UPDATE decisions SET scope_id='{of}' WHERE object_id='{id}'");
     let name = |old: &str, new: &str| {
         format!(
-            "UPDATE decisions SET decision_payload=CAST(replace(CAST(decision_payload AS TEXT),'{old}','{new}') AS BLOB) WHERE object_id='hers'"
+            "UPDATE decisions SET decision_payload=CAST(replace(CAST(decision_payload AS TEXT),'{old}','{new}') AS BLOB) WHERE object_id='hers' AND instr(decision_payload,CAST('{old}' AS BLOB))>0"
         )
     };
     let term = |old: &str, new: &str| {
@@ -102,10 +103,16 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
     let found = format!(
         "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value) VALUES('{hers}',0,'project','exact','{digest}')"
     );
+    let renamed = |old: &str, new: &str| {
+        format!(
+            "UPDATE scope_term SET scope_id='{new}' WHERE scope_id='{old}';UPDATE scopes SET scope_id='{new}' WHERE scope_id='{old}'"
+        )
+    };
     let unsupported = refused("export refused with store_unsupported");
     let formless = refused("the store gives a memory in a form that no import takes");
     for (damaged, healed) in [
         (lost, found),
+        (renamed(&hers, "gone"), renamed("gone", &hers)),
         (moved(&hers, &digest, &zeros), moved(&hers, &zeros, &digest)),
         (
             moved(&shared, &digest, &zeros),
@@ -137,7 +144,13 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
             }
             let answer = send_as(&daemon, &project, None, ask).await;
             let none = json!({"state": {"kind": "unavailable", "reason": "store_unsupported"}});
-            assert_eq!(answer != none, is_gates, "{damaged}: {method}: {answer}");
+            if is_gates {
+                // The daemon tells what stands; that no import takes it is the export's to say.
+                let owners = [0, 1].map(|at| &answer["rows"][at]["own"]);
+                assert_eq!(json!(owners), json!([null, ALICE]), "{damaged}: {answer}");
+            } else {
+                assert_eq!(answer, none, "{damaged}: {method}");
+            }
         }
         damage(&root, &healed);
         assert_eq!(export_in(&root, &to).0, 0, "{healed}");
@@ -150,8 +163,8 @@ async fn a_record_whose_own_metadata_disagree_on_its_reader_is_not_exported() {
 }
 
 /// A store, or a host in the daemon's place, that answers what the import refuses gives no file: a category of no word, a
-/// corrected revision that no later one replaces, also where the memory is past what one file holds, more revisions in one
-/// answer than a file holds, and a second id that stands in two files of one set. With an id of its own the same set is
+/// corrected revision that no later one replaces, also where the memory is past what one file holds, more revisions or more
+/// bytes in one answer than a file holds, a state whose name no list takes, and a second id that stands in two files of one set. With an id of its own the same set is
 /// written.
 ///
 /// Rejects an export that ends as `written` with a file that this build's own import takes for one of another form or for
@@ -199,23 +212,34 @@ async fn an_export_writes_no_file_that_its_own_import_refuses() {
     let answer = |method: &'static str, answer: Value| {
         host.answers.lock().unwrap().insert(method, answer);
     };
-    answer("kernel.project.export", page(&rows("dec-own")));
+    let wide = (0..17).map(|nth| {
+        let row = line(&format!("w{nth}"), 1, "", "live", "");
+        serde_json::from_str(&with(&row, "summary", &"s".repeat(512 << 10))).unwrap()
+    });
     let unread = refused("export refused with unrecognized_answer");
-    assert_eq!(export_in(&roots.to, &roots.file), unread);
+    for rows in [rows("dec-own"), wide.collect()] {
+        answer("kernel.project.export", page(&rows));
+        assert_eq!(export_in(&roots.to, &roots.file), unread);
+    }
     answer(
         "kernel.project.export",
         json!({"state": available, "over": "rows", "archive": archive}),
     );
-    let set = |second_id: &str| {
+    let set = |second_id: &str, snapshot: &str| {
         let rows = rows(second_id);
-        let mut first = page(&rows[..8192]);
-        first["next"] = rows[8191]["object_id"].clone();
-        *host.queue.lock().unwrap() = [first, page(&rows[8192..])].into();
+        let mut pages = [page(&rows[..8192]), page(&rows[8192..])];
+        pages[0]["next"] = rows[8191]["object_id"].clone();
+        for page in &mut pages {
+            page["snapshot"] = json!(snapshot);
+        }
+        *host.queue.lock().unwrap() = pages.into();
         export_in(&roots.to, &roots.file)
     };
-    assert_eq!(set("dec-n0"), broken);
+    let (state, last) = ("a".repeat(64), format!("dec-{last}"));
+    assert_eq!(set("dec-n0", &state), broken);
+    assert_eq!(set(&last, &"a".repeat(65)), unread);
     assert_eq!(names(roots.state.path()), stood);
-    assert_eq!(set(&format!("dec-{last}")).0, 0);
+    assert_eq!(set(&last, &state).0, 0);
     let file = |nth: &str| {
         let place = format!("{}{nth}", roots.file.display());
         std::fs::read_to_string(place).unwrap()
@@ -385,7 +409,8 @@ async fn a_second_id_that_another_memory_shows_is_refused_ahead_of_the_first_wri
 /// The file holds a text in which the receiving build's scan finds a secret, so the store masks it at the import. The same
 /// import sent again knows its own line and changes no row, also for a person's memory. Where the file says something else
 /// beside the mark, another revision, or words in the mark's place in which the scan finds nothing, the line is another
-/// text, and the import is refused ahead of the new line in front of it, though a receipt for the line stands.
+/// text, and the import is refused ahead of the new line in front of it, though a receipt for the line stands. So it is where
+/// the file is the same and the workspace's text has changed.
 ///
 /// Rejects an import that takes its own masked line for another text, and one that takes another text for its own, as by a
 /// receipt or by the mark alone.
@@ -428,5 +453,13 @@ async fn an_import_sent_again_knows_a_line_that_the_store_masked() {
         assert_eq!(import(), another, "{unlike}");
         assert_eq!(stored(&roots.to), behind, "{unlike}");
     }
+    damage(
+        &roots.to,
+        "UPDATE decisions SET decision_payload=CAST(replace(CAST(decision_payload AS TEXT),'with GPG','less GPG') AS BLOB) WHERE object_id='masked' AND instr(decision_payload,CAST('with GPG' AS BLOB))>0",
+    );
+    let behind = stored(&roots.to);
+    let new = line("new", 1, "", "live", "");
+    std::fs::write(&roots.file, whole(&[&[new], &lines[..]].concat())).unwrap();
+    assert_eq!((import(), stored(&roots.to)), (another, behind));
     daemon.shutdown();
 }

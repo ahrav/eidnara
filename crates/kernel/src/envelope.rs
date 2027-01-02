@@ -821,22 +821,22 @@ impl Envelope<'_> {
             .collect()
     }
 
-    /// Whether a scope whose id is `scope_id`, or begins with it and a colon, lacks the exact term of `project`.
-    /// [`Self::project_revisions`] goes by that term and passes the rows of such a scope over with no word.
-    pub fn has_scope_without_term(
+    /// Whether a decision names a scope whose id is `scope_id`, or begins with it and a colon, and which lacks the exact term
+    /// of `project` or is gone. [`Self::project_revisions`] goes by that term and passes such a row over with no word.
+    pub fn has_decision_without_term(
         &self,
         project: &ProjectScope,
         scope_id: &str,
     ) -> Result<bool, KernelError> {
-        static SQL: LazyLock<String> = LazyLock::new(|| {
-            format!(
-                "SELECT EXISTS(SELECT 1 FROM scopes
-                 WHERE (scope_id=?2 OR scope_id>=?2||':' AND scope_id<?2||';')
-                   AND scope_id NOT IN ({PROJECT_SCOPES_SQL}))"
-            )
-        });
         self.tx
-            .query_row_cached(SQL.as_str(), [project.digest(), scope_id], |row| row.get(0))
+            .query_row_cached(
+                "SELECT EXISTS(SELECT 1 FROM decisions d
+                 WHERE (d.scope_id=?2 OR d.scope_id>=?2||':' AND d.scope_id<?2||';')
+                   AND NOT EXISTS(SELECT 1 FROM scope_term t WHERE t.scope_id=d.scope_id
+                     AND t.dimension='project' AND t.operator='exact' AND t.exact_value=?1))",
+                [project.digest(), scope_id],
+                |row| row.get(0),
+            )
             .map_err(map_sqlite)
     }
 

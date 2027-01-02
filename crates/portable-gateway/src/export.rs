@@ -10,6 +10,7 @@ use std::io::{self, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use context_core::canonical_json::is_lower_hex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
@@ -135,6 +136,10 @@ impl WorkspaceExport {
             // What one file holds behind all, as where the memory shrank since the first answer, goes as one file.
             let placed = place(written(&workspace, only).as_bytes(), &self.to)?;
             return tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)));
+        }
+        // The list holds it, and a reader takes a list of a file's length alone.
+        if !is_lower_hex(&pages.snapshot, 64) {
+            return Err(refused(UNRECOGNIZED));
         }
         let (mut placed, mut digests) = (Vec::new(), Vec::new());
         // What was placed last is taken back first: the list, so that none stands without its files.

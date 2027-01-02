@@ -183,8 +183,8 @@ fn carried(
     archive: &Value,
 ) -> Result<Value, KernelError> {
     let whole = page.is_none();
-    // The rows of such a scope are not found by the project's term, and nothing would say that they are missing.
-    if envelope.has_scope_without_term(project.scope(), &project.scope_id())? {
+    // Such a row is not found by the project's term, and nothing would say that it is missing.
+    if envelope.has_decision_without_term(project.scope(), &project.scope_id())? {
         return Err(KernelError::CorruptCanonicalRow);
     }
     let mut revisions = envelope.project_revisions(project.scope(), MEMORY_DOMAIN_ID)?;

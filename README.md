@@ -2341,13 +2341,14 @@ guesses the name can confirm it. The command leaves out, and counts in its line,
 marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
 was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
 a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. Where the
-store contradicts itself on whom a memory that the file would hold is kept for, or no longer says that what is kept for
-a person is of this workspace, which only damage does, the export ends with `store_unsupported` and makes no file; it
-makes none either where the store gives a memory in a form that no import takes, as one that is kept for a person and
-has lost its author. The file is JSON lines: one line for each revision, between a first line that names the form, its
-version and the workspace that the file was written from, and a last line with the number of revisions and a digest.
-The first line names the workspace by a
-digest of its id, or of the project's path, by which someone who guesses either can confirm it. The last line's
+store contradicts itself on whom a memory that the file would hold is kept for, or a memory that it marks as this
+workspace's is no longer found among them, which only damage does, the export ends with `store_unsupported` and makes no
+file. It makes none either where the store gives a memory in a form that no import takes, as one that is kept for a
+person and has lost its author. A stale mark by its person leaves such a memory out, once the workspace is restored, and
+so does an erase with that person's `--principal`; the command names no memory, so look for it by a search. The file is
+JSON lines: one line for each revision, between a first line that names the form, its version and the workspace that
+the file was written from, and a last line with the number of revisions and a digest. The first line names the workspace
+by a digest of its id, or of the project's path, by which someone who guesses either can confirm it. The last line's
 digest is the SHA-256 of every line ahead of it. A reader of another
 version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
@@ -2379,7 +2380,7 @@ stored under a name it stops, with the lines ahead of it stored. A correction of
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
 author though the file gives it one, and no later import gives an author back, whatever it names. It counts as
-`stored_stricter` each line that stands here as more sensitive than the file has it, or that it stores so: it stores no
+`stored_stricter` each line that stands here as more sensitive than the file has it, or that it sends so: it sends no
 correction below the revision that this one corrects, so one that the file has as `normal` behind a `sensitive` one
 goes in as `sensitive`. A line that stands here already keeps its class, also where the file has it as more sensitive,
 which no count says. The import reads

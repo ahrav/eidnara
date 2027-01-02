@@ -93,7 +93,7 @@ pub struct Imported {
 
 /// A line of the file that is to be sent, or the retirement of the record that it is the last line of.
 struct Missing<'a> {
-    /// The line's number in the file, from 1.
+    /// The line's number in the file, from 1; in a set, as if the revisions of all its files stood in one.
     number: usize,
     row: &'a Revision,
     retires: bool,
@@ -136,7 +136,7 @@ impl WorkspaceImport {
     /// The error is the operator's line for every other end, and it says that nothing was written or how many lines are
     /// stored. The same import sent again goes on with what is missing. A record that the workspace hides, as behind a mark of
     /// its reader, is sent again too, and is answered from its receipt where this import names each person that the one
-    /// which stored it named, by the same names.
+    /// which stored it named, by the same names, and where the running scan finds no secret in its ids.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
     /// The connection is as a [`seed`](crate::seed) call's. Where the file is the list of an export of several files, the
@@ -188,7 +188,7 @@ impl WorkspaceImport {
         if from != here {
             rows.iter_mut().for_each(|row| anew(row, &here));
         }
-        // The file's first line is its head. A line kept for a person whom nobody names is left behind.
+        // The first line of a file is its head. A line kept for a person whom nobody names is left behind.
         let lines: Vec<(usize, &Revision)> = (2..).zip(&rows).collect();
         let carried: Vec<(usize, &Revision)> = (lines.iter().copied())
             .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
