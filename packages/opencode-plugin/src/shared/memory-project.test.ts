@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readGitEntry } from "../features/context/project-identity";
 import {
@@ -136,6 +136,14 @@ describe("the project that a surface names", () => {
         expect(folderNotice(below, below)).toBe(ownFolderSentence(first));
         for (const root of [first, tree.linked, tree.plain])
             expect(folderNotice(root, root)).toBeUndefined();
+        // A folder goes by itself also where the file at the root gives no object, and then it need not keep anything.
+        mkdirSync(join(first, ".eidnara"));
+        writeFileSync(join(first, ".eidnara", "eidnara.jsonc"), "{");
+        expect(folderNotice(below, below)).toBe(
+            `This folder lies in the checkout ${first}. The settings file at that root gives no JSON object, so memory is off here. Put the file right, and start OpenCode anew.`,
+        );
+        expect(folderNotice(below, first)).toBe(shared);
+        rmSync(join(first, ".eidnara"), { recursive: true });
         mkdirSync(join(below, ".git"));
         expect(folderNotice(below, below)).toBeUndefined();
         expect(folderNotice(below, first)).toBe(shared);

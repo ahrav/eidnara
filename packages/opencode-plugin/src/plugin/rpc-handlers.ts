@@ -38,6 +38,7 @@ import {
     askRootAgain,
     FOLDER_ASK_BRIEFLY_MS,
     folderUse,
+    isOffByCheckout,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
 } from "../hooks/context/session-directory";
@@ -1035,6 +1036,7 @@ export function registerRpcHandlers(
         client: args.client ?? undefined,
         sessionDirectoryBySession: liveSessionState.sessionDirectoryBySession,
         projectRootBySession: liveSessionState.projectRootBySession,
+        beganOffSessions: liveSessionState.beganOffSessions,
         withHome: config.allow_home_project,
         isFolderUsed: rustModeModuleClient && folderUse(rustModeModuleClient),
         // A poll waits a second for the question, in each of its resolutions.
@@ -1189,7 +1191,11 @@ export function registerRpcHandlers(
         const projectOff = offersNothing ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
-        const offers = offersNothing ? undefined : owner?.offersCapture(dir);
+        const offers =
+            offersNothing || !owner
+                ? undefined
+                : owner.offersCapture(dir) &&
+                  !isOffByCheckout(owner.liveSessionState, sessionId, dir);
         const memory = [
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,

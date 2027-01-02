@@ -11641,6 +11641,7 @@ describe("eidnara hook", () => {
                 [{ pending: 1 }, tree.below],
                 [{ completed: 1 }, tree.below],
                 [{ failed: 1 }, tree.below],
+                [{ other_principals: true }, tree.below],
                 [{ note: "- **#1**: Go on with the crane." }, tree.below],
                 [{}, tree.first],
             ] as const) {
@@ -11735,6 +11736,109 @@ describe("eidnara hook", () => {
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
+            tree.remove();
+        }
+    });
+
+    // README, of a settings file that gives no JSON object, for which an earlier version can stand in: "In OpenCode none does
+    // for the file at the root of a checkout where the session starts below that root." The daemon holds to that on the folder's
+    // route. Rejects a session that goes by the checkout's root there, a subagent by its parent's root among them, a question
+    // whose answer could say so, an offer of an open session while the file is broken, and one of a session that began so once
+    // the file is right, which would stand under the folder's key.
+    it("goes by the folder, unasked, where the settings file at its checkout's root gives no object, and offers nothing of a session that began so", async () => {
+        useTempDataHome("hook-broken-root-");
+        const tree = checkoutTree();
+        mkdirSync(join(tree.first, ".eidnara"));
+        const writes = (text: string) =>
+            writeFileSync(join(tree.first, ".eidnara", "eidnara.jsonc"), text);
+        const fake = createFakeModuleClient(({ method, body }) =>
+            method === "transform"
+                ? recipeResponse(body, [], { decision: "PASSTHROUGH" })
+                : { ok: true, state: "accepted" },
+        );
+        const client = createClientMock(undefined, tree.below);
+        const child = { parentID: "ses-open-at-the-break" };
+        client.session.get = mock(async ({ path: { id } }: { path: { id: string } }) => ({
+            data: hostSession(id, tree.below, id.startsWith("ses-child") ? child : {}),
+        })) as never;
+        const transcripts = new Map<string, unknown[]>();
+        client.session.messages = mock(async ({ path: { id } }: { path: { id: string } }) => ({
+            data: [...(transcripts.get(id) ?? [])],
+        })) as never;
+        const deps = createDeps({ client, rustModeModuleClient: fake.client });
+        const hook = requireHook(createEidnaraHook(deps));
+        /** One turn of the session, and under which root its pass went and what was handed in, in the order of the calls. */
+        const turn = async (sessionID: string, id: string) => {
+            const message = { id, sessionID, role: "user", time: { created: Date.now() } };
+            const parts = [{ type: "text", text: `Always run clippy, says ${id}.` }];
+            transcripts.set(sessionID, [
+                ...(transcripts.get(sessionID) ?? []),
+                { info: message, parts },
+            ]);
+            fake.calls.length = 0;
+            await hook["chat.message"]({ sessionID }, { message, parts });
+            await runTurn(hook, sessionID);
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            await hook.memoryCaptureDrain.settle();
+            const passes = fake.calls.filter(({ method }) => method === "transform");
+            const offers = fake.calls.filter(({ method }) => method === "memory.capture");
+            return {
+                at: [...new Set(passes.map(({ projectRoot }) => projectRoot))],
+                offered: offers.flatMap(({ projectRoot, body }) =>
+                    (body as { messages: CaptureMessage[] }).messages.map((said) => [
+                        projectRoot,
+                        said.id,
+                    ]),
+                ),
+            };
+        };
+        const told = () =>
+            (client.tui.showToast as ReturnType<typeof mock>).mock.calls.map(
+                ([{ body }]) => body.message,
+            );
+        try {
+            writes("{}");
+            expect(await turn("ses-open-at-the-break", "m-1")).toEqual({
+                at: [tree.first],
+                offered: [[tree.first, "m-1"]],
+            });
+            const asked = fake.folders.asked.length;
+            for (const [n, broken] of ["{", "[]", '"off"'].entries()) {
+                writes(broken);
+                expect(await turn(`ses-began-broken-${n}`, `m-broken-${n}`)).toEqual({
+                    at: [tree.below],
+                    offered: [],
+                });
+                expect((await turn(`ses-child-${n}`, `m-child-${n}`)).at).toEqual([tree.below]);
+            }
+            expect(fake.folders.asked).toHaveLength(asked);
+            // A file that says no is an object: the daemon reads it at the root, whose route it turns off.
+            writes('{ "memory": { "enabled": false } }');
+            expect((await turn("ses-began-under-a-no", "m-no")).at).toEqual([tree.first]);
+            writes("{");
+            expect(told()).toContain(
+                `This folder lies in the checkout ${tree.first}. The settings file at that root gives no JSON object, so memory is off here. Put the file right, and start OpenCode anew.`,
+            );
+            expect(told()).not.toContain(ownFolderSentence(tree.first));
+            // The session that was open stays where its state is kept.
+            expect(await turn("ses-open-at-the-break", "m-2")).toEqual({
+                at: [tree.first],
+                offered: [],
+            });
+            writes("{}");
+            expect(await turn("ses-began-broken-0", "m-later")).toEqual({
+                at: [tree.below],
+                offered: [],
+            });
+            const open = await turn("ses-open-at-the-break", "m-3");
+            expect(new Set(open.offered.map(String))).toEqual(
+                new Set([`${tree.first},m-2`, `${tree.first},m-3`]),
+            );
+            expect(await turn("ses-began-behind", "m-4")).toEqual({
+                at: [tree.first],
+                offered: [[tree.first, "m-4"]],
+            });
+        } finally {
             tree.remove();
         }
     });
@@ -11864,16 +11968,11 @@ describe("eidnara hook", () => {
         }
     });
 
-    // At the end of an instance the folder's question stays out for two of the quit's three seconds, and its answer decides;
-    // with none by then the message is handed in under the checkout's root, in the last second, where its call stands in the
-    // transport. Rejects an offer that is handed in unasked at the start of the quit, one that asks for the whole wait, one
-    // that stores under either key against the folder's own settings file, one that leaves the root that a question has
-    // answered, one that gives a message up where the checkout's root refuses a session of the folder, and one that meets
-    // the transport's pause. What was called tells the order: the instance ends its starts once its wait for what was
-    // typed is over.
-    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean; holdsSession?: boolean };
-    /** The transport's pause is ended for each message that is handed in unasked: the session's first one, and the last. */
-    const PAUSES = ["pause", "pause"];
+    // At the end of an instance the folder's question stays out for the quit's three seconds, and its answer alone decides;
+    // with none by then nothing is handed in. Rejects an offer that is handed in unasked under either key, also in the last
+    // second, one that stores against the folder's own settings file, and one that leaves the root that a question has
+    // answered. What was called tells the order: the instance ends its starts once its wait for what was typed is over.
+    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean };
     it.each<[string, Quit, string[]]>([
         [
             "under the folder where the daemon comes up a second behind the start of the quit and says that it is in use",
@@ -11881,33 +11980,28 @@ describe("eidnara hook", () => {
             ["below"],
         ],
         [
-            "under the checkout's root where the daemon comes up behind two seconds and a half, and the call is taken then",
+            "under the folder where it comes up behind two seconds and a half and says so",
             { upMs: 2_500, inUse: true },
-            [...PAUSES, "first"],
+            ["below"],
         ],
+        [
+            "under the checkout's root where it comes up so late and says that the folder is not in use",
+            { upMs: 2_500 },
+            ["first"],
+        ],
+        ["under neither key where no daemon comes up", { upMs: 10_000, inUse: true }, []],
         [
             "under neither key where the folder's own settings file says no: the daemon is asked under the folder's and says so",
             { fileSaysNo: true, upMs: 0 },
             ["below disabled"],
         ],
-        [
-            "under neither key where that file says no and the quit has less than its last second left",
-            { fileSaysNo: true },
-            [],
-        ],
         ["under the folder where its question was answered so", { inUse: true }, ["below"]],
-        [
-            "under the folder once more where the checkout's root refuses a session of the folder",
-            { upMs: 2_500, holdsSession: true },
-            [...PAUSES, "first refused", "below"],
-        ],
     ])(
         "hands a message typed in a folder in at the end of its instance, %s",
         async (_, quit, handed) => {
             useTempDataHome("hook-quit-unanswered-");
             const tree = checkoutTree();
-            const isBrief = quit.fileSaysNo && quit.upMs === undefined;
-            __closeWaitForTest.forMs = isBrief ? 500 : CLOSE_WAIT.forMs;
+            __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
             try {
                 // The daemon is on its way up until `upMs` behind the start of the quit; with none it is up all along.
                 const up = Promise.withResolvers<void>();
@@ -11920,23 +12014,11 @@ describe("eidnara hook", () => {
                     await up.promise;
                     if (typed?.id !== "m-quit") return { ok: true, state: "accepted" };
                     const under = projectRoot === tree.first ? "first" : "below";
-                    // The daemon reads the folder's own file on the folder's route, and the store refuses a session that it
-                    // keeps for another project.
-                    const said =
-                        quit.fileSaysNo && under === "below"
-                            ? "disabled"
-                            : quit.holdsSession && under === "first"
-                              ? "project_mismatch"
-                              : "accepted";
-                    const names = {
-                        disabled: " disabled",
-                        project_mismatch: " refused",
-                        accepted: "",
-                    };
-                    called.push(under + names[said]);
-                    return { state: said, accepted: [] };
+                    // The daemon reads the folder's own file on the folder's route.
+                    const isOff = quit.fileSaysNo && under === "below";
+                    called.push(isOff ? "below disabled" : under);
+                    return { state: isOff ? "disabled" : "accepted", accepted: [] };
                 });
-                fake.client.endBackoff = () => void called.push("pause");
                 fake.client.endStarts = () => void called.push("ended");
                 const sessionID = "ses-quit-unanswered";
                 const client = createClientMock(undefined, tree.below);
@@ -11970,6 +12052,9 @@ describe("eidnara hook", () => {
                 }, quit.upMs ?? 0);
                 await closing;
                 expect(called).toEqual([...handed, "ended"]);
+                // A daemon that does not come up takes nothing, and nothing may wait for it under a guess either.
+                const sent = fake.calls.filter(({ method }) => method === "memory.capture");
+                if (handed.length === 0) expect(sent).toEqual([]);
             } finally {
                 tree.remove();
             }
@@ -12031,17 +12116,23 @@ describe("eidnara hook", () => {
         }
     });
 
-    // Rejects a close whose own try of a waiting session ends ahead of the last second of the wait: the folder's question
-    // holds that try to the two seconds before it.
-    it("hands a waiting session in at the end of its instance, behind the two seconds of its folder's question", async () => {
+    // Rejects a close whose own try of a waiting session ends ahead of the wait, and a try of the folder's question that meets
+    // the pause which the one ahead of it left in the transport: a transport in its pause refuses each call unsent.
+    it("hands a waiting session in at the end of its instance, where a daemon that was away answers its folder's question late in the wait", async () => {
         useTempDataHome("hook-quit-waiting-");
         const tree = checkoutTree();
         __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
         try {
             const fake = createFakeModuleClient(() => ({ ok: true, state: "accepted" }));
-            // The daemon is away for the folder's question, and takes what is handed in.
+            let isUp = false;
+            let pauses = false;
             fake.folders.holds = () => {
+                if (isUp && !pauses) return {};
+                pauses = true;
                 throw Object.assign(new Error("away"), { code: "ECONNREFUSED" });
+            };
+            fake.client.endBackoff = () => {
+                pauses = false;
             };
             fake.client.hasSessionRoute = () => true;
             const sessionID = "ses-quit-waiting";
@@ -12057,6 +12148,9 @@ describe("eidnara hook", () => {
                     .filter(({ method }) => method === "memory.capture")
                     .map(({ projectRoot }) => projectRoot);
             expect(handed()).toEqual([]);
+            setTimeout(() => {
+                isUp = true;
+            }, 2_200);
             await hook.closeMemoryCapture();
             expect(handed()).toEqual([tree.first]);
         } finally {

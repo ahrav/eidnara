@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { inspectPluginConfig, sessionOwnFile } from "../../config";
+import { inspectPluginConfig, projectFileGivesNoObject, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
@@ -55,6 +55,7 @@ export interface SessionDirectoryDeps {
     sessionDirectoryBySession?: Map<string, string>;
     /** Caches the root of that directory, which every daemon call of the session names; see `knownSessionRoot`. */
     projectRootBySession?: LiveSessionState["projectRootBySession"];
+    beganOffSessions?: LiveSessionState["beganOffSessions"];
     /** Whether a home directory that is a checkout is a project. */
     withHome?: boolean;
     /** Whether `folder` is in use as a project of its own; see {@link folderUse}. */
@@ -92,8 +93,7 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
  * directory itself where that is in use as a project of its own. The daemon keys session state by `(session, project_root)`,
  * so the first root of a pinned directory stays the session's, also where a `.git` comes to stand in the directory or a
  * worktree is removed under it. A session that is not pinned has the root that its directory gives now, unasked, and so has
- * one whose question had no answer: that is for words on the screen, for the tools of the checkout's memory, and for what
- * was typed in such a session as its instance ends, which is handed in under that root in the last second of the quit's wait.
+ * one whose question had no answer: that is for words on the screen and for the tools of the checkout's memory alone.
  */
 export function knownSessionRoot(
     deps: SessionDirectoryDeps,
@@ -163,9 +163,9 @@ export function deletionRoots(deps: SessionDirectoryDeps, sessionId: string, ser
 /**
  * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
  * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
- * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon but what
- * was typed in it as its instance ends: with no answer by the last second of the quit's wait, the hook hands that in under
- * the checkout's root.
+ * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon.
+ * Where the settings file at the checkout's root gives no object the session goes by its folder, unasked, a subagent too:
+ * on that route the daemon has memory off by it, and on the root's own an earlier version would stand in for the file.
  */
 async function firstRootOf(
     deps: SessionDirectoryDeps,
@@ -179,13 +179,18 @@ async function firstRootOf(
     if (held && performance.now() - held.at > FOLDER_STALE_MS)
         held.asksFor ??= FOLDER_ASK_BRIEFLY_MS;
     if (held && !held.asksFor) return held;
+    const root = rootOf(deps, directory);
+    const folder = physical(directory);
+    const isBelow = root !== folder && deps.isFolderUsed !== undefined;
+    if (isBelow && projectFileGivesNoObject(root)) {
+        deps.beganOffSessions?.add(sessionId);
+        return folder;
+    }
     const from = parent ?? deps.sessionOrigins?.get(sessionId);
     const isChild = typeof from === "string" && (pinned?.get(from) ?? directory) === directory;
     const parents = isChild && roots?.get(from);
     if (typeof parents === "string") return parents;
-    const root = rootOf(deps, directory);
-    const folder = physical(directory);
-    if (root === folder || !deps.isFolderUsed) return root;
+    if (!isBelow || !deps.isFolderUsed) return root;
     const asksFor = deps.waitsFor ?? held?.asksFor;
     try {
         // The parent's note is found by the parent's id alone.
@@ -196,6 +201,21 @@ async function firstRootOf(
         const asksAgain = held?.asksFor === asksFor ? undefined : held?.asksFor;
         return { cause, at: performance.now(), asksFor: asksAgain };
     }
+}
+
+/**
+ * Whether nothing that is typed in a session of `directory` is offered for the file at the root of the checkout around that
+ * folder: it gives no object now, or gave none as the session started. What such a session offered once the file is right
+ * would stand under the folder's key, and keep a folder apart that holds nothing.
+ */
+export function isOffByCheckout(
+    { beganOffSessions }: Pick<LiveSessionState, "beganOffSessions">,
+    sessionId: string,
+    directory: string,
+): boolean {
+    if (beganOffSessions.has(sessionId)) return true;
+    const root = resolveProjectRootDirectory(directory);
+    return root !== physical(directory) && projectFileGivesNoObject(root);
 }
 
 /**
@@ -216,7 +236,7 @@ export function folderFileSaysNo(directory: string): boolean {
 
 /**
  * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
- * its queue, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
+ * its queue, whoever's, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
  * history is elsewhere, which has no note there, and of one that another person made, whose notes can stand there: neither
  * refusal counts as use, since the first session keeps nothing there and the second is refused at every root. A daemon
  * that is not up, or whose store does not open in time, decides
@@ -255,7 +275,9 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
                 const counts = [memories.memories, queue.pending, queue.completed, queue.failed];
                 const { reason } = Object(memories.state) as { reason?: string };
                 if (!STORE_OPENS.includes(String(reason))) {
-                    if (counts.some((count) => count !== 0) || note?.text !== NO_NOTES) return true;
+                    if (counts.some((count) => count !== 0) || queue.other_principals === true)
+                        return true;
+                    if (note?.text !== NO_NOTES) return true;
                     await client.forgetRoute?.(sessionId, folder);
                     return false;
                 }

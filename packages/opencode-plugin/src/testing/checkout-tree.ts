@@ -22,7 +22,8 @@ export function folderCounts(method: string, held: Record<string, unknown> = {})
     }
     const queue = { pending: 0, prepared: 0, completed: 0, failed: 0 };
     const counts = method === "kernel.project.show" ? { memories: 0 } : queue;
-    const known = Object.keys(held).filter((name) => name === "state" || name in counts);
+    const more = method === "kernel.project.show" ? ["state"] : ["state", "other_principals"];
+    const known = Object.keys(held).filter((name) => more.includes(name) || name in counts);
     const own = Object.fromEntries(known.map((name) => [name, held[name]]));
     return { state: { kind: "available" }, ...counts, ...own };
 }

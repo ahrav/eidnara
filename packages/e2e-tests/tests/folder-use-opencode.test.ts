@@ -7,7 +7,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KernelClient, TokenCache } from "@eidnara/opencode/shared/kernel-client";
 import { sharedFolderNotice } from "@eidnara/opencode/shared/memory-project";
@@ -165,11 +165,7 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         ["a rule kept for another person alone", "folder", keptForAlice],
         ["a message that waits", "folder", (folder) => offer(folder)],
         ["a retired rule alone, which nobody would be given", "root", archived],
-        [
-            "another person's waiting message alone, a stated limit",
-            "root",
-            (at) => offer(at, "bob"),
-        ],
+        ["another person's waiting message alone", "folder", (folder) => offer(folder, "bob")],
     ])(
         "goes by the right root where the folder's own key holds %s: the %s",
         async (name, goesBy, make) => {
@@ -324,6 +320,78 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
             await expect(asked).rejects.toMatchObject({ code: "session_unresolved" });
         }
     }, 300_000);
+
+    // README, of a folder that holds a message: it "stays a project of its own in OpenCode, also once a name is set". Rejects a
+    // count of the messages of the session's own name alone.
+    it("stays apart by a message that waits there under no name once the user sets one", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "named-later");
+        const folder = join(root, "docs");
+        mkdirSync(folder, { recursive: true });
+        const session = "ses-of-nobody";
+        const identity = { project_root: folder, harness: "opencode", session };
+        const messages = [{ id: "m-1", role: "user", text: TYPED }];
+        const body = { method: "memory.capture", session_id: session, project_root: folder };
+        const taken = await h.host.contextRequest(identity, { ...body, messages });
+        expect(taken).toMatchObject({ state: "accepted" });
+        mkdirSync(join(root, ".git"));
+        await h.restart({ eidnaraConfig: { principal: "alice", memory: { auto_capture: true } } });
+        const sessionId = await h.createSession(folder);
+        await h.sendPrompt(sessionId, "Name every branch with the prefix kd42.");
+        expect(
+            rootsOf(sessionId).filter((at) => at.startsWith(root) && !at.includes("principal:")),
+        ).toEqual([folder]);
+    }, 300_000);
+
+    // README, of a file that gives no JSON object: an earlier version stands in for it, but "in OpenCode none does for the file
+    // at the root of a checkout where the session starts below that root". Rejects a session that goes by the checkout's root
+    // there, and one that stores what is typed in it under the folder's key once the file is right.
+    it("has memory and capture off in a folder while the settings file at its checkout's root gives no object, where a session at the root goes by the earlier version", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "broken-above");
+        const folder = join(root, "docs");
+        for (const at of [folder, join(root, ".git"), join(root, ".eidnara")])
+            mkdirSync(at, { recursive: true });
+        const file = join(root, ".eidnara", "eidnara.jsonc");
+        writeFileSync(file, "{}");
+        await h.restart({ eidnaraConfig: { memory: { auto_capture: true } } });
+        const queued = (text: string) =>
+            captureJobs(h.env.dataDir).some((job) => job.text.includes(text));
+        const isQueued = (text: string) =>
+            waitFor(
+                `"${text}" in the queue`,
+                () => queued(text) || undefined,
+                60_000,
+                () => h.diagnosticLog().slice(-4_000),
+            );
+        // The server has both directories open, and the daemon has read the file, ahead of the break.
+        for (const [at, word] of [
+            [root, "amber"],
+            [folder, "birch"],
+        ] as const) {
+            await h.sendPrompt(
+                await h.createSession(at),
+                `Name every file with the prefix ${word}.`,
+            );
+            await isQueued(word);
+        }
+        writeFileSync(file, "{");
+        const below = await h.createSession(folder);
+        await h.sendPrompt(below, "Name every file with the prefix cedar.");
+        // What is typed at the root behind it is queued, so the one below had its time.
+        await h.sendPrompt(await h.createSession(root), "Name every file with the prefix dune.");
+        await isQueued("dune");
+        expect(queued("cedar")).toBe(false);
+        writeFileSync(file, "{}");
+        const fresh = await h.createSession(folder);
+        await h.sendPrompt(fresh, "Name every file with the prefix ember.");
+        await isQueued("ember");
+        expect(rootsOf(fresh)).toEqual([root]);
+        const asked = { method: "memory.capture.status", project_root: folder };
+        expect(await requestAt(folder)(asked)).toMatchObject({
+            pending: 0,
+            completed: 0,
+            failed: 0,
+        });
+    }, 600_000);
 
     it("captures what is typed in a resumed session: under the folder that is in use, and under the checkout where nothing was captured before", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "resumed");

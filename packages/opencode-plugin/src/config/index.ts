@@ -783,6 +783,16 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     };
 }
 
+/**
+ * Whether the settings file of the project at `root` is there and gives no JSON object. The daemon then has memory off for
+ * a session that starts in a folder below that root, and takes no earlier version of the file in its place there.
+ */
+export function projectFileGivesNoObject(root: string): boolean {
+    const path = findTierFile(eidnaraProjectConfigBasePath(root));
+    if (path === undefined) return false;
+    return optOutTierOf(loadConfigFileDetailed(path, "project")).some(({ unread }) => unread);
+}
+
 function optOutTierOf(loaded: LoadedConfigFileDetailed | null): MemoryOptOutTier[] {
     return loaded === null ? [] : [memoryOptOutTier(loaded.source, loaded, loaded.outcome)];
 }

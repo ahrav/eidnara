@@ -1455,6 +1455,48 @@ async fn the_answers_a_persons_pass_leaves_stand_in_her_queue() {
     assert_eq!(rig.next(ALICE_LATER).await["state"], "work");
 }
 
+/// A status counts the messages of the route's own name alone, and says that others of the project stand in the queue, also
+/// to a route that names nobody and once they are read. It says nothing where none does, nor on a route whose memory is off.
+/// Fails for a status that counts hers for him, for one that is silent on them, and for one that says so to herself.
+#[tokio::test]
+async fn a_status_says_that_another_names_messages_stand_in_the_project_and_counts_none_of_them() {
+    let rig = Rig::new().await;
+    let whole = |pending: i64, completed: i64, others: bool| {
+        let mut answer = json!({"state": "available", "pending": pending, "prepared": 0, "completed": completed, "failed": 0});
+        if others {
+            answer["other_principals"] = json!(true);
+        }
+        answer
+    };
+    for route in ROUTES {
+        assert_eq!(rig.status(route), whole(0, 0, false), "{route:?}");
+    }
+    rig.offer(ALICE, "a1", RULE).await;
+    for (route, expected) in [
+        (ALICE, whole(1, 0, false)),
+        (ALICE_LATER, whole(1, 0, false)),
+        (BOB, whole(0, 0, true)),
+        (NOBODY, whole(0, 0, true)),
+    ] {
+        assert_eq!(rig.status(route), expected, "{route:?}");
+    }
+    rig.state(ALICE, ("a1", "user", RULE), |_| fact(RULE)).await;
+    assert_eq!(rig.status(ALICE), whole(0, 1, false));
+    assert_eq!(
+        rig.status(BOB),
+        whole(0, 0, true),
+        "a message that was read"
+    );
+    rig.offer(NOBODY, "n1", TUESDAY).await;
+    assert_eq!(rig.status(ALICE), whole(0, 1, true), "one of nobody");
+    let off = DaemonConfig {
+        memory_enabled: false,
+        ..capture_config()
+    };
+    rig.open_with(BOB_LATER, off);
+    assert_eq!(rig.status(BOB_LATER), whole(0, 0, false), "memory is off");
+}
+
 /// The queue has lost a source of hers that the Kernel took in, and the message is offered again. The Kernel is asked
 /// for the receipt under her key, so the source ends behind one extraction more.
 #[tokio::test]

@@ -946,6 +946,30 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    // The daemon's word is of the route as it was bound, so it goes on to say "on" in a session that was open at the break.
+    test("status-detail says that nothing is handed in of a session below a checkout whose settings file has broken", async () => {
+        const tree = checkoutTree();
+        const config = { history_summarizer: { model: "provider/summarizer" } };
+        const status = { ...DAEMON_STATUS, capture: "on" };
+        const live = createLiveSessionState();
+        const { handlers } = register(config, status, live, undefined, undefined, tree.below);
+        const said = async () => {
+            const answer = await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-broken-above",
+            });
+            const { captureStatus, memoryNotice } = answer as unknown as StatusDetail;
+            return [captureStatus, memoryNotice];
+        };
+        try {
+            expect(await said()).toEqual([CAPTURE_ON, undefined]);
+            mkdirSync(join(tree.first, ".eidnara"));
+            writeFileSync(join(tree.first, ".eidnara", "eidnara.jsonc"), "{");
+            expect(await said()).toEqual([undefined, CAPTURE_OFF]);
+        } finally {
+            tree.remove();
+        }
+    });
+
     const USER_CONFIG = "/home/u/.config/eidnara/eidnara.jsonc";
     const statusWith = (summary: string): RustSessionStatus => ({ ...DAEMON_STATUS, summary });
     const foldAuthority = (

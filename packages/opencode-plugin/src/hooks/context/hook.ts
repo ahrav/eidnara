@@ -90,7 +90,6 @@ import {
     isDeletionOpen,
     openDeletionOf,
     otherStoreNotice,
-    physical,
     ROUND_MS,
     resendDeletionOf,
     resendDeletions,
@@ -145,8 +144,8 @@ import {
     answeredSessionRoot,
     askRootAgain,
     askRootOnceMore,
-    folderFileSaysNo,
     folderUse,
+    isOffByCheckout,
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -179,8 +178,6 @@ const QUIT_MS = 5_000;
 /** How long the closes of a quit wait for the daemon to take what the user has typed; the steps behind it need the rest.
  * OpenCode 1.19.6 ends its instances one behind the other, so all of them share the wait of the first, which `began`. */
 const closeWait = { forMs: 3_000, began: Number.NEGATIVE_INFINITY };
-/** The last part of that wait, in which a session with no answer to the question of its folder is handed in unasked. */
-const HAND_IN_MS = 1_000;
 /** Tests set the wait. */
 export const __closeWaitForTest = closeWait;
 
@@ -364,6 +361,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const projectRootBySession =
         deps.liveSessionState?.projectRootBySession ??
         (new Map() as LiveSessionState["projectRootBySession"]);
+    const beganOffSessions = deps.liveSessionState?.beganOffSessions ?? new Set<string>();
     const namedDirectoryBySession =
         deps.liveSessionState?.namedDirectoryBySession ?? new Map<string, string>();
     const sessionMetadataReadStateBySession =
@@ -383,7 +381,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.unreadCommandLines ??
         new BoundedSessionMap<Map<string, string>>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root and OpenCode is asked by one directory.
-    /** The question of a session's folder, which ends with no answer in the last second of a quit: see `captureClosing`. */
+    /** The question of a session's folder, which ends with no answer where the wait of a quit does: see `captureClosing`. */
     const askFolder = folderUse(deps.rustModeModuleClient);
     const isFolderUsed: typeof askFolder = (...asked) =>
         areQuestionsOver
@@ -394,6 +392,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         directory: deps.directory,
         sessionDirectoryBySession,
         projectRootBySession,
+        beganOffSessions,
         withHome: deps.config.allow_home_project,
         isFolderUsed,
         namedDirectoryBySession,
@@ -413,6 +412,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
         projectRootBySession.delete(sessionId);
+        beganOffSessions.delete(sessionId);
         namedDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
@@ -808,13 +808,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
         if (projectConfigDisabled() || excludedFromCapture(sessionId)) return true;
+        if (route !== undefined && isOffByCheckout(sessionDirectoryDeps, sessionId, route))
+            return true;
         return captureNoStands(deps.config, deps.directory, named, route);
     };
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
-    /** Rejects, with `areQuestionsOver` set, where the wait of a quit has its last second left. The question of a folder
-     * stays out until then and its answer decides; from then on it is asked no more and one that is out is waited for no
-     * longer, so that what was typed is handed in while a daemon that an update brings can still take it. */
+    /** Rejects, with `areQuestionsOver` set, where the wait of a quit is over. The question of a folder stays out until
+     * then and its answer decides; from then on it is asked no more and one that is out is waited for no longer. */
     const captureClosing = Promise.withResolvers<never>();
     captureClosing.promise.catch(() => undefined);
     let areQuestionsOver = false;
@@ -901,25 +902,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const isUnsureAtClose = (sessionId: string, directory: string): boolean =>
         isCaptureClosing && namedDirectoryBySession.get(sessionId) !== directory;
     /** The root that an offer is handed in under: the session's own. At the end of its instance the question of its folder
-     * is tried again until the last second of the quit's wait; with no answer by then it is the root of its checkout, so
-     * that the call stands in the transport as one at a checkout's root does. A folder whose own settings file says no or
-     * cannot be read counts as in use by the question's own look at it, so ahead of that last second the daemon is asked
-     * under the folder's key, where it reads that file. To a no it answers `disabled`, and nothing is stored under either
-     * key. For a file that cannot be read now and stood whole before, the earlier version stands in, and the message is
-     * stored under the folder's key. In the last second no question is asked and nothing is handed in, since under the
-     * folder's key a guess would keep the folder apart. */
+     * is tried again for as long as the quit waits, and its answer alone decides: under the checkout's root a guess would
+     * give the words of a folder in use away, and under the folder's key it would keep a fresh one apart. With no answer it
+     * throws as the question did, and the message is offered again where the session is opened within 48 hours. */
     const rootForOffer = async (sessionId: string, directory: string) => {
         while (isCaptureClosing && !areQuestionsOver && !hasRoot(sessionId)) {
+            // A daemon that came up behind a failed try is not to wait for the pause that the try left in the transport.
+            moduleClient.endBackoff?.();
             askRootAgain(sessionDirectoryDeps, sessionId);
             await sessionDirectoryFor(sessionId);
             // A daemon that is away answers at once, and is asked again as one that starts is.
             const pause = Promise.race([delay(250), captureClosing.promise]).catch(() => undefined);
             if (!hasRoot(sessionId)) await pause;
         }
-        if (!isCaptureClosing || hasRoot(sessionId))
-            return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
-        if (folderFileSaysNo(directory)) return undefined;
-        return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+        return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
     };
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
@@ -956,25 +952,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (isUnsureAtClose(sessionId, directory)) return "closed";
                 if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
-                const projectRoot = await rootForOffer(sessionId, directory);
-                if (projectRoot === undefined) return "held";
-                const isGuess = isCaptureClosing && !hasRoot(sessionId);
-                // The one call of such a hand-in is not to meet the pause that the question's tries left in the transport.
-                if (isGuess) moduleClient.endBackoff?.();
-                const handed = {
+                const outcome = await captureCheckpoint({
                     sessionId,
-                    projectRoot,
+                    projectRoot: await rootForOffer(sessionId, directory),
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
                     messages,
                     stop: () => guard.stop() || captureDisabled(sessionId),
                     signal: captureStop.signal,
                     offer,
-                };
-                // Where the store keeps the session's earlier messages for another project, its refusal is the answer that
-                // the question did not give: the session is the folder's, and the folder is asked once, and no other root.
-                const outcome = await captureCheckpoint(handed).catch((error) => {
-                    if (!isGuess || !refusesForeignSession(error)) throw error;
-                    return captureCheckpoint({ ...handed, projectRoot: physical(directory) });
                 });
                 return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
             } finally {
@@ -1200,7 +1185,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             isOffering = true;
             const projectRoot = await rootForOffer(sessionId, directory);
             isOffering = false;
-            if (projectRoot === undefined) return;
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
@@ -1511,11 +1495,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             areQuestionsOver = true;
             captureClosing.reject(new Error("the instance is ending"));
         };
-        if (leftMs > HAND_IN_MS) setTimeout(endQuestions, leftMs - HAND_IN_MS).unref();
+        if (leftMs > 0) setTimeout(endQuestions, leftMs).unref();
         else endQuestions();
         if (leftMs > 0) nameLinesOnTheirWay();
-        // The close's own try of a waiting session lasts as long as the wait: the question of its folder holds it to the
-        // last second, in which it is handed in.
+        // The close's own try of a waiting session lasts as long as the wait, as the question of its folder does.
         const attempted = attemptAtClose(leftMs);
         // Nobody else hands in what the user typed last, unless the session is opened again.
         if (pendingUserCaptures.size > 0 && leftMs > 0) {

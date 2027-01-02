@@ -119,6 +119,9 @@ const GIVEN_UP_ANSWERS: [u8; 2] = [2, 1];
 /// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped, or a delete of the
 /// session or an operator's act on the project abandoned, and for the record of a message refused for its principal.
 const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted','project_restored','refused_for_principal'))),0) FROM memory_capture_jobs WHERE project=?1";
+/// The queues of the project `?2` but `?1`: `?2` itself, and behind a `:`, which `;` follows in the order of the bytes, one
+/// for each principal.
+const OTHER_QUEUES_SQL: &str = "SELECT DISTINCT project FROM memory_capture_jobs WHERE project>=?2 AND project<?2||';' AND project<>?1";
 /// The act of an operator on a project that abandons sources of its queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperatorAct {
@@ -2467,6 +2470,23 @@ impl MemoryStore {
                 })
             })
             .map_err(Into::into)
+    }
+
+    /// Whether another queue of the project of the queue `key`, under another principal or under none, holds a source that
+    /// [`Self::memory_capture_status`] counts there.
+    pub fn other_principals_hold_captures(&self, key: &str) -> Result<bool, MemoryStoreError> {
+        let others: Vec<String> = self.inner.with_conn(|conn| {
+            conn.prepare_cached(OTHER_QUEUES_SQL)?
+                .query_map([key, queue_project(key)], |row| row.get(0))?
+                .collect()
+        })?;
+        let of_project = |other: &&String| queue_project(other) == queue_project(key);
+        for other in others.iter().filter(of_project) {
+            if self.memory_capture_status(other)? != CaptureQueueStatus::default() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The roots and the queues of every project, in one snapshot. The wait for the connection and the running statement end
@@ -6175,6 +6195,13 @@ mod tests {
                 .any(|step| step.contains("SCAN memory_capture_jobs")),
             "{status:?}"
         );
+        let others = plan(OTHER_QUEUES_SQL, &["", ""]);
+        assert_eq!(
+            others,
+            [
+                "SEARCH memory_capture_jobs USING COVERING INDEX idx_memory_capture_project (project>? AND project<?)"
+            ]
+        );
         let steps_of = |window, binds: &[&str]| {
             let mut steps = plan(&pending_window_sql(window), binds);
             // The library puts a filter ahead of the list or not; the claim is the same.
@@ -8534,6 +8561,44 @@ mod tests {
             deletes(&store, &own, is_proven, 5).unwrap();
             assert_eq!(queues_of(&store), [ACME], "{is_proven}: the mark");
         }
+    }
+
+    /// Another queue of the project counts, whoever's it is, for a route under each name and under none, waiting or read. The
+    /// asker's own, those of another project, a message that its user dropped and the mark of a deletion do not. Fails for a
+    /// look at the asker's own queue, at the waiting rows, or at each row that stands.
+    #[test]
+    fn a_queue_of_the_project_is_told_of_to_each_other_principal_and_to_no_other_project() {
+        let [alice, bob] = ["alice", "bob"].map(|name| format!("{ACME}:principal:{name}"));
+        let globex_bob = format!("{GLOBEX}:principal:bob");
+        for (held, asks) in [
+            (
+                (&bob[..], true),
+                [(ACME, true), (&alice, true), (&bob, false)],
+            ),
+            ((&bob, false), [(ACME, true), (&alice, true), (&bob, false)]),
+            ((ACME, true), [(ACME, false), (&alice, true), (&bob, true)]),
+            (
+                (GLOBEX, true),
+                [(ACME, false), (&alice, false), (&globex_bob, true)],
+            ),
+            (
+                (&globex_bob, true),
+                [(ACME, false), (&bob, false), (GLOBEX, true)],
+            ),
+        ] {
+            let (_dir, store) = session_of(&[], &[held]);
+            for (key, expected) in asks {
+                let told = store.other_principals_hold_captures(key).unwrap();
+                assert_eq!(told, expected, "{held:?}, asked as {key}");
+            }
+        }
+        let (_dir, store) = session_of(&[], &[(&bob, true)]);
+        let dropped = store.drop_unprepared_captures(&bob, "pi", false, None, 3);
+        assert_eq!(dropped.unwrap().count, 1);
+        assert!(!store.other_principals_hold_captures(ACME).unwrap());
+        deletes(&store, std::slice::from_ref(&bob), false, 5).unwrap();
+        assert_eq!(marks_of(&store).len(), 2, "one for each queue of the route");
+        assert!(!store.other_principals_hold_captures(ACME).unwrap());
     }
 
     /// A lineage root that is stored as bytes and is no text keeps no session from its deletion or its hand-ins, and it

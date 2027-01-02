@@ -2460,7 +2460,7 @@ ends this way changes no queue row. No model tool sends this call; both plugins 
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
-`0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for
+`0` for each count, whatever the project's queue holds, and without `other_principals`. The answer carries `other_principals`, always `true`, where the project holds a source that counts as `pending`, `completed` or `failed` for routes that name another principal, or for those that name none where the calling route names one; it says neither how many nor whose. Abandoned sources count as `failed`, not `pending`, but for
 those that the user dropped, that a `session.delete` ended, that an `erase_project` abandoned (Section 7.17) or that the
 restore of an archived project abandoned (Section 7.20), which count as neither, as the record of a refused message
 does (`memory.capture`, above). Completed

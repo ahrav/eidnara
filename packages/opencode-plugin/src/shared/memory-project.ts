@@ -7,6 +7,7 @@
  */
 
 import { resolve } from "node:path";
+import { projectFileGivesNoObject } from "../config";
 import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
@@ -73,6 +74,8 @@ export function folderNotice(directory: string, root: string): string | undefine
     const { session, checkout } = memoryRoots(directory);
     if (session !== root || !checkout || goesByHome(session))
         return sharedFolderNotice(directory, root);
+    if (projectFileGivesNoObject(checkout))
+        return `This folder lies in the checkout ${shownFilePath(checkout)}. The settings file at that root gives no JSON object, so memory is off here. Put the file right, and start OpenCode anew.`;
     return `This folder lies in the checkout ${shownFilePath(checkout)} and keeps a memory of its own, apart from it.`;
 }
 

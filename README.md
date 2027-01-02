@@ -68,8 +68,8 @@ sessions, and a long session keeps working inside its context window where the h
   within the project ([Configuration](#configuration)). A session's project is the Git worktree root of its
   working directory, or that directory outside a repository, in Pi and in OpenCode. A folder below
   that root for which Eidnara already holds a memory or a message, as an earlier release of the OpenCode plugin left
-  them, stays a project of its own in OpenCode; a message that waits counts under the name it was sent under alone, so
-  one sent before you set a name does not keep the folder apart once a name is set. A `false` for `memory.enabled` in
+  them, stays a project of its own in OpenCode, whatever name the message was sent under, or none, and also once you set
+  another name. A `false` for `memory.enabled` in
   the project file at the root of the innermost checkout that holds an OpenCode session's directory turns memory off
   for that session too. A preference stated in one project,
   such as "no red or green in charts", reaches the block of that project's sessions only.
@@ -173,11 +173,12 @@ sessions, and a long session keeps working inside its context window where the h
   where a folder above holds one. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
-  already holds a memory or a message of yours, a conditional note, or a note of your session, as an earlier release
+  already holds a memory or a message, yours or another name's, a conditional note, or a note of your session, as an earlier release
   left them, goes on by that, and says so: its
   memory stays apart from the checkout's. `eidnara projects` lists such a folder beside its checkout. A folder for which
   it holds neither a memory, a message, a conditional note
-  nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
+  nor a note of that session has the checkout's, unless its own settings file turns memory or capture off, or the one at
+  the checkout's root gives no JSON object, which has memory off in the folder. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
   itself goes with the new project. `git init` in a folder above a plain folder makes that folder a part of the new
   checkout: what you stated there stays in the store, and Pi and a host with tool access reach it again once the folder
@@ -205,8 +206,10 @@ sessions, and a long session keeps working inside its context window where the h
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
-  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder; what is typed in the last
-  seconds of an instance that had no answer for its folder within two seconds goes to the checkout's memory. The checkout
+  one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder itself, also for what is typed
+  in the last seconds of an instance. What is typed in a folder before the daemon has said which of the two it has is
+  handed in behind that answer; with none within three seconds of the instance's end it is read for memory only if you
+  open that session again within 48 hours. The checkout
   root's `memory.enabled` opt-out applies to both. In
   OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
   deletion's note names. In the
@@ -1916,7 +1919,7 @@ daemon reads the file at that root, as for Pi; in a folder that keeps a memory o
 `false` for `memory.enabled` or `memory.auto_capture` or cannot be read, it reads the file in that folder, for the
 memory block, the capture and the folding. A `false` for `memory.auto_promote` alone in such a folder's file counts
 where the folder keeps a memory of its own; where it keeps none it changes nothing, and the root's file decides it. In
-such a folder memory is also off if the file at the root says `false` for
+every folder below the root memory is also off if the file at the root says `false` for
 `memory.enabled` or gives no JSON object; no earlier version stands in for that file there, except for the memory
 tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
 OpenCode's memory tools and its status go by the file at that root, and name no file below it.
@@ -2616,7 +2619,7 @@ a gateway and for a directory that an OpenCode server had open before the file b
 new summary and no review where the file is your own: they wait until it is right. A project whose own file is broken has
 no new review until the file is right. A harness that starts beside the
 file, and a new session in Pi, take memory for off, and the search hint unless the project's own file turns it on. In
-OpenCode none does for the file at the root of a checkout where the session goes by a folder below that root. The memory
+OpenCode none does for the file at the root of a checkout where the session starts below that root. The memory
 tools in OpenCode go by the root's own file wherever the session starts, so there an earlier version stands in for that
 one too; Pi goes by the root's own file as well. A file that the daemon refuses for another of its settings keeps its own
 `false`
