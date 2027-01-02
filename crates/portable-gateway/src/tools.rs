@@ -504,20 +504,13 @@ fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> 
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
-    let is_piece = answered.outcome == "piece";
-    let texts = &answer[if is_piece { "piece" } else { "content" }];
-    let of_content = |member| texts[member].as_str().unwrap_or_default();
-    // A summary that the end of a piece cut can name another time than the record's.
-    let is_cut = answer["next"].is_u64() && of_content("rationale").is_empty();
+    let of_content = |member| answer["content"][member].as_str().unwrap_or_default();
     let next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
-    } else if !is_cut && expired(of_content("category"), of_content("summary"), at) {
-        let joins = if is_piece {
-            next_step("piece", false)
-        } else {
-            ""
-        };
-        format!("{joins} {EXPIRED_CONTENT}").trim_start().to_owned()
+    } else if expired(of_content("category"), of_content("summary"), at) {
+        EXPIRED_CONTENT.to_owned()
+    } else if answered.is_expired_piece {
+        format!("{} {EXPIRED_CONTENT}", next_step("piece", false))
     } else if answered.outcome == "content" && of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
     } else if answered.outcome == "written" {
@@ -682,11 +675,12 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
         "content" => "Use the content; it is current at the revision asked for.",
         "piece" => {
             "Join the pieces, each text by itself, in the order of their places. Where the answer has a `next`, read on \
-             with the same key and revision and `from` at `next` before using the record; where it has none, the record \
-             is whole: use it as its `content`."
+             with the same key and revision and `from` at `next` before using the record. Where it has none and you hold \
+             each piece from 0 on, the record is whole: use it as its `content`. Where a later piece is answered \
+             `changed`, begin again at 0 with the pair it names."
         }
         "changed" => {
-            "Read again with the key and revision it names, at most three times for one Read, and for pieces from 0."
+            "Read again with the key and revision it names, at most three times for one Read."
         }
         "missing" => {
             "Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the \

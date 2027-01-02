@@ -887,11 +887,14 @@ impl Run<'_> {
                 if bound == CONTRACT_VERSION_2 && !capabilities.iter().all(fits) {
                     return Err("a binding of version 2 lists a name that is an alias of the host's, `host_records` without candidates or with more than Find, or `host_references` with candidates or with other operations than Find and `write`".into());
                 }
-                let may_list =
-                    |c: &Capability| bound == CONTRACT_VERSION_2 && c.source == MEMORY_SOURCE;
+                let may_list = |c: &Capability| {
+                    let reads = c.operations.contains(&Operation::Read);
+                    bound == CONTRACT_VERSION_2 && c.source == MEMORY_SOURCE && reads
+                };
                 if !capabilities.iter().all(|c| !c.pieces || may_list(c)) {
                     return Err(
-                        "a binding lists `pieces` under version 2 and for `memory` alone".into(),
+                        "a binding lists `pieces` under version 2 and for a Read of `memory` alone"
+                            .into(),
                     );
                 }
                 let offered = listed(&capabilities);
@@ -1403,8 +1406,7 @@ fn listed(capabilities: &[Capability]) -> HashSet<Needed> {
     capabilities
         .iter()
         .flat_map(|capability| {
-            let reads = capability.operations.contains(&Operation::Read);
-            let pieces = (reads && capability.pieces).then_some((Operation::Read, true));
+            let pieces = capability.pieces.then_some((Operation::Read, true));
             let operations = capability.operations.iter().map(|&it| (it, false));
             operations.chain(pieces).map(|(operation, pieces)| Needed {
                 source: capability.source.clone(),
@@ -2215,7 +2217,7 @@ impl Run<'_> {
 impl Run<'_> {
     /// The answer to a Read with a `from`, read on from its piece to the last: the `content` that the pieces make, text by
     /// text, behind what of the memory's own text lies ahead of the first. Each piece is held to the places that it
-    /// names. Any other answer stays as it is.
+    /// names, and to the revision, the length and the provenance of the first. Any other answer stays as it is.
     fn read_on(
         &mut self,
         state: &CaseState,
@@ -2226,26 +2228,40 @@ impl Run<'_> {
         const TEXTS: [&str; 3] = ["category", "summary", "rationale"];
         let own = (state.memories.values()).find(|memory| memory.key == sent.request.key);
         let own = json!(own.map(|memory| &memory.memory.content));
-        let mut ahead = sent.request.from.unwrap_or_default() as usize;
-        let mut joined = TEXTS.map(|name| {
-            let text = own[name].as_str().unwrap_or_default();
+        let own = TEXTS.map(|name| own[name].as_str().unwrap_or_default());
+        let whole = own.concat();
+        let asked = sent.request.from.unwrap_or_default() as usize;
+        // A place inside a character is that of its first byte, and one past the end is the end.
+        let mut from = whole.floor_char_boundary(asked);
+        let mut ahead = from;
+        let mut joined = own.map(|text| {
             let bytes = ahead.min(text.len());
             ahead -= bytes;
-            text.get(..bytes).unwrap_or_default().to_owned()
+            text[..bytes].to_owned()
         });
-        loop {
+        let alike = |given: &serde_json::Value| {
+            ["revision", "length", "provenance"].map(|of| given[of].clone())
+        };
+        let mut first = None;
+        // Each piece but an empty last one holds a byte of the record, so a provider that goes on for longer never ends.
+        for _ in 0..=whole.len() {
             let mut given = json!(body);
-            let (from, is_piece) = (sent.request.from, given["outcome"] == "piece");
-            if (is_piece && from.is_none()) || (given["outcome"] == "content" && from.is_some()) {
+            let (asks, is_piece) = (sent.request.from.is_some(), given["outcome"] == "piece");
+            if (is_piece && !asks) || (given["outcome"] == "content" && asks) {
                 return Err("a piece answers a Read with a `from`, and content every other".into());
             }
-            let Some(from) = from.filter(|_| is_piece) else {
+            if !is_piece {
                 return Ok(body);
-            };
+            }
+            if *first.get_or_insert_with(|| alike(&given)) != alike(&given) {
+                return Err(
+                    "a piece has another revision, length or provenance than the first".into(),
+                );
+            }
             let mut bytes = 0;
             for (text, name) in joined.iter_mut().zip(TEXTS) {
                 let more = given["piece"][name].as_str().unwrap_or_default();
-                bytes += more.len() as u64;
+                bytes += more.len();
                 *text += more;
             }
             let Some(next) = given["next"].as_u64() else {
@@ -2256,15 +2272,18 @@ impl Run<'_> {
                 given["content"] = TEXTS.into_iter().zip(joined).collect();
                 return serde_json::from_value(given).map_err(|error| error.to_string());
             };
-            if bytes == 0 || from + bytes != next {
-                return Err("a piece's `next` is not the place behind it".into());
+            from += bytes;
+            if bytes == 0 || next != from as u64 || given["length"].as_u64() <= Some(next) {
+                return Err("a piece's `next` is not the place behind it, short of the end".into());
             }
             sent.request.request_id = self.request_id();
             sent.request.from = Some(next);
             let answer = self.provider.read(gateway, &sent).map_err(failed)?;
             echoed(Some(&sent.request.request_id), answer.request_id.as_deref())?;
+            encodes(&answer.body)?;
             body = answer.body;
         }
+        Err("the record has more pieces than bytes".into())
     }
 }
 

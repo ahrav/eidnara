@@ -656,9 +656,22 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     capabilities
 }
 
-/// The most bytes of text that a piece of a record takes on a line, escapes counted. Beside a short `lineage` the answer
-/// then stays below 12,000 bytes, the least bound that a client of the tool mode was seen to keep on a result.
+/// The most bytes that a piece's text takes on a line, escapes counted, together with the record's `source_kind` and
+/// `lineage`. The answer then stays below 12,000 bytes, the least bound that a client of the tool mode was seen to keep on
+/// a result, unless those two hold many escapes.
 pub(crate) const PIECE_BYTES: usize = 10_000;
+
+/// The answer to `request`, of `whole`, the one that it gets without its `from`.
+pub(crate) fn piece_of(mut whole: ReadAnswer, request: &ReadRequest) -> ReadAnswer {
+    if let ReadBody::Answered(outcome) = whole.body {
+        let mut most = PIECE_BYTES;
+        if let ReadOutcome::Content { provenance, .. } = &outcome {
+            most = most.saturating_sub(provenance.source_kind.len() + provenance.lineage.len());
+        }
+        whole.body = ReadBody::Answered(outcome.from_place(request.from, most));
+    }
+    whole
+}
 
 /// The ranges step of a Find's `candidates`: absent, or each entry names a source that takes candidates and the Find
 /// asks one that does.
@@ -1362,6 +1375,15 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
+        piece_of(self.read_whole(request, received).await, request)
+    }
+
+    /// [`read`](Self::read) ahead of the cut, for what turns on the whole record.
+    pub(crate) async fn read_whole(
+        &self,
+        request: &ReadRequest,
+        received: std::time::Instant,
+    ) -> ReadAnswer {
         if request.from.is_some() && !self.reads_pieces() {
             return ReadAnswer {
                 request_id: Some(request.request_id.clone()),
@@ -1388,7 +1410,7 @@ impl<D: Daemon> Gateway<D> {
         };
         ReadAnswer {
             request_id: Some(request.request_id.clone()),
-            body: ReadBody::Answered(outcome.from_place(request.from, PIECE_BYTES)),
+            body: ReadBody::Answered(outcome),
         }
     }
 

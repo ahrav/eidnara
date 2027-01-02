@@ -915,13 +915,23 @@ impl Paired for ReadAnswer {
             }
             ReadOutcome::Piece {
                 revision,
+                piece,
                 next,
                 length,
                 ..
             } => {
-                let goes_on =
-                    |next: &NonZeroU64| read.from < Some(next.get()) && next.get() < *length;
-                read.from.is_some() && *revision == read.revision && next.iter().all(goes_on)
+                let texts = [&piece.category, &piece.summary, &piece.rationale];
+                let bytes = texts.map(|text| text.len() as u64).iter().sum();
+                let end = next.map_or(*length, NonZeroU64::get);
+                // A `from` inside a character, which has four bytes at most, begins at its first.
+                let reaches = |from: u64| {
+                    let from = from.min(*length);
+                    let begins = end.checked_sub(bytes);
+                    begins.is_some_and(|at| at <= from && from - at < 4)
+                };
+                *revision == read.revision
+                    && read.from.is_some_and(reaches)
+                    && next.is_none_or(|it| read.from < Some(it.get()) && it.get() < *length)
             }
             ReadOutcome::Changed { key, revision } => {
                 (key, *revision) != (&read.key, read.revision)

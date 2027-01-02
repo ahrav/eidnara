@@ -1459,8 +1459,11 @@ impl Provider for ScriptedProvider {
             return Ok(ReadAnswer { request_id, body });
         }
         let request = &sent.request;
-        let bound = self.store.gateways.get(gateway).and_then(Option::as_ref);
-        if request.from.is_some() && bound.is_none_or(|it| it.version != CONTRACT_VERSION_2) {
+        // A binding that an `end` has ended was of version 2.
+        let second = |it: &Binding| it.version == CONTRACT_VERSION_2;
+        let held = self.store.gateways.get(gateway);
+        let reads_pieces = held.is_some_and(|it| it.as_ref().is_none_or(second));
+        if request.from.is_some() && !reads_pieces {
             let body = ReadBody::Refused {
                 refusal: Refusal::MalformedRequest,
             };

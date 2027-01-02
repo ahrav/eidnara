@@ -13,12 +13,12 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
     HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
-    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
+    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault, expired,
 };
 use serde::Serialize;
 
 use crate::identity::maps;
-use crate::{Cause, Daemon, Gateway, Received, word};
+use crate::{Cause, Daemon, Gateway, Received, piece_of, word};
 
 /// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -416,6 +416,9 @@ pub(crate) struct Answered {
     request_id: Option<String>,
     pub(crate) outcome: String,
     pub(crate) fault: Option<Fault>,
+    /// Whether it is a piece of a rejected approach whose time had run out when the request was received, which the piece's
+    /// own texts need not show.
+    pub(crate) is_expired_piece: bool,
     cause: Option<Cause>,
     /// The form of a `write` of `host_references`, where it is one of that source.
     form: Option<&'static str>,
@@ -434,6 +437,7 @@ impl Answered {
             request_id,
             outcome,
             fault: None,
+            is_expired_piece: false,
             cause: None,
             form: None,
             mapped: None,
@@ -591,7 +595,12 @@ pub(crate) async fn answer<D: Daemon>(
             Ok(Answered { fault, ..answered })
         }
         Ok(Request::Read(request)) => {
-            let answer = gateway.read(&request, start(request.deadline_ms).at).await;
+            let whole = gateway.read_whole(&request, start(request.deadline_ms).at);
+            let whole = whole.await;
+            let is_expired_piece = request.from.is_some()
+                && matches!(&whole.body, ReadBody::Answered(ReadOutcome::Content { content, .. })
+                    if expired(&content.category, &content.summary, received.unix_ms));
+            let answer = piece_of(whole, &request);
             let (outcome, fault) = match &answer.body {
                 // A decoded Read is refused for its `from` alone.
                 ReadBody::Refused { refusal } => (word(refusal), Some(Fault::FROM_NOT_SERVED)),
@@ -599,7 +608,11 @@ pub(crate) async fn answer<D: Daemon>(
                 ReadBody::Answered(outcome) => (word(outcome), None),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { fault, ..answered })
+            Ok(Answered {
+                fault,
+                is_expired_piece,
+                ..answered
+            })
         }
     }
 }

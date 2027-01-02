@@ -2672,6 +2672,18 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
     }
     inside(PIECE, next, r#""next":9007199254740991,"#);
     outside(PIECE, r#""piece":"#, r#""content":"#);
+    outside(PIECE, next, r#""next":3,"next":3,"#);
+    // Release 1 has none of the three, and its client passes over an unknown member whatever it holds.
+    for unknown in [
+        r#""next":1,"next":2"#,
+        r#""length":"\ud800""#,
+        r#""piece":{"category":1,"category":2}"#,
+    ] {
+        for base in [CONTENT, CHANGED, MISSING] {
+            let id = r#""request_id":"r-1","#;
+            reads(base, id, &format!("{id}{unknown},"), Some(id));
+        }
+    }
     for base in [FOUND, CONTENT, PIECE, CHANGED, WRITTEN, MOVED] {
         for revision in ["0", "9007199254740991"] {
             let written = format!(r#""revision":{revision}"#);

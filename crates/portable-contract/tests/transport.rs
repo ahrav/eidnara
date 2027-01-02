@@ -1122,11 +1122,12 @@ fn content_line(revision: u64, scope: &str) -> String {
     )
 }
 
-/// A piece of a record of 9 bytes, with `next` where it is not the last.
+/// The piece from place 4 of a record of 9 bytes, with `next` where it is not the last.
 fn piece_line(revision: u64, next: Option<u64>) -> String {
+    let summary = "s".repeat(next.unwrap_or(9).saturating_sub(6) as usize);
     let next = next.map_or(String::new(), |next| format!(r#""next":{next},"#));
     let line = content_line(revision, "workspace").replace(r#""content""#, r#""piece""#);
-    format!(r#"{next}"length":9,{line}"#)
+    format!(r#"{next}"length":9,{line}"#).replace(r#":"s""#, &format!(r#":"{summary}""#))
 }
 
 fn changed_line(key: &str, revision: u64) -> String {
@@ -1274,6 +1275,8 @@ fn an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_
         piece_line(3, Some(8)),
         piece_line(4, Some(4)),
         piece_line(4, Some(9)),
+        piece_line(4, Some(8)).replace("ss", "s"),
+        piece_line(4, None).replace("sss", "s"),
     ];
     let decodes = |line: &String| {
         let line = format!(r#"{{"request_id":"r-1",{line}}}"#);
@@ -1341,7 +1344,7 @@ fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
         (Asked::Read, changed_line("k-1", 5), None),
         (Asked::Read, changed_line("k-2", 4), None),
         (Asked::Read, r#""outcome":"missing""#.to_owned(), None),
-        (Asked::Piece, piece_line(4, Some(5)), None),
+        (Asked::Piece, piece_line(4, Some(6)), None),
         (Asked::Piece, piece_line(4, None), None),
         (Asked::Piece, changed_line("k-1", 5), None),
     ] {

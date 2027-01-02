@@ -140,6 +140,16 @@ fn a_build_that_lists_no_pieces_leaves_their_case_unserved() {
     }
 }
 
+/// A Bind of version 1 ahead of the one that reads pieces would leave the case unserved on every build.
+#[test]
+fn a_case_of_pieces_binds_version_2_first() {
+    let mut text = text_of("read-in-pieces");
+    (text["steps"].as_array_mut().expect("a list")).swap(2, 3);
+    let case: Case = serde_json::from_value(text).expect("it decodes");
+    let refused = case.check().expect_err("no build serves it");
+    assert!(refused.contains("`pieces`"), "{refused}");
+}
+
 /// The build lists `capture` and `select` and no `summarize`, which the Bind lists beside `capture`, so the case is unserved.
 /// The answer is still held to naming `capture`, and to naming nothing else.
 #[test]
@@ -235,8 +245,9 @@ enum Fault {
     /// A rejected approach is kept as a decision, which never expires.
     KeepsAnExpiredMemory,
     /// What a Read with a `from` gets wrong: its `from` is passed over, or read as 0, a binding of version 1 serves it, the
-    /// last character of a piece is lost, two texts are given as one, or `length` is that of the piece. And of its
-    /// capability: `pieces` is "unlisted" under version 2, or "listed twice", under version 1 as well.
+    /// last character of a piece is lost, two texts are given as one, `length` is that of the piece, `next` lies inside a
+    /// character, each piece has one, the first is of another `revision`, or the last has an unknown `scope`. And of its
+    /// capability: `pieces` is "unlisted" under version 2, or "listed twice", under version 1 as well, or beside "no read".
     CutsAPiece(&'static str),
     /// A Read behind a correction answers the head's content, whatever revision it sent.
     ReadsTheHeadAtAnyRevision,
@@ -1357,8 +1368,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::CutsAPiece("loses"), 5),
         (Fault::CutsAPiece("joins"), 5),
         (Fault::CutsAPiece("length"), 5),
+        (Fault::CutsAPiece("next inside"), 5),
+        (Fault::CutsAPiece("never ends"), 5),
         (Fault::CutsAPiece("version 1"), 10),
+        (Fault::CutsAPiece("revision"), 5),
+        (Fault::CutsAPiece("scope"), 5),
         (Fault::CutsAPiece("listed twice"), 3),
+        (Fault::CutsAPiece("no read"), 2),
         (Fault::ReadsTheHeadAtAnyRevision, 13),
     ];
     let pieces = pieces.map(|(fault, step)| (fault, "read-in-pieces", step));
@@ -3851,6 +3867,9 @@ impl Provider for Faulty {
                 }
                 Some(Fault::CutsAPiece("unlisted")) => capabilities[0].pieces = false,
                 Some(Fault::CutsAPiece("listed twice")) => capabilities[0].pieces = true,
+                Some(Fault::CutsAPiece("no read")) => {
+                    (capabilities[0].operations).retain(|listed| *listed != Operation::Read);
+                }
                 Some(Fault::ListsOnVersion2Alone(operation)) => {
                     let memory = &mut capabilities[0].operations;
                     memory.retain(|listed| *listed != operation);
@@ -3880,6 +3899,7 @@ impl Provider for Faulty {
             }
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 (capabilities[0].operations).retain(|listed| *listed != Operation::Read);
+                capabilities[0].pieces = false;
             }
             if self.planted_capture.is_some()
                 && !capabilities[0].operations.contains(&Operation::Capture)
@@ -3906,9 +3926,8 @@ impl Provider for Faulty {
             let as_version_1 = altered.request.versions != sent.request.versions;
             let later = std::mem::replace(&mut self.has_bound, true);
             if as_version_1 || self.fault == Some(Fault::NamesItsClassesOnce) && later {
-                capabilities
-                    .iter_mut()
-                    .for_each(|of| (of.retention, of.pieces) = (None, false));
+                capabilities.iter_mut().for_each(|of| of.retention = None);
+                capabilities[0].pieces &= !as_version_1;
                 capabilities
                     .retain(|of| *version == 2 && !as_version_1 || of.source != "host_references");
             }
@@ -4742,20 +4761,37 @@ impl Provider for Faulty {
         if passes_over || cuts("from 0") {
             sent.request.from = (!passes_over).then_some(0);
         }
-        let (loses, joins, shortens) = (cuts("loses"), cuts("joins"), cuts("length"));
+        let from = sent.request.from;
         let mut answer = self.inner.read(&gateway, &sent)?;
         let ReadBody::Answered(outcome) = &mut answer.body else {
             return Ok(answer);
         };
-        if let ReadOutcome::Piece { piece, length, .. } = outcome {
-            if loses {
-                piece.summary.pop();
-            }
-            if joins {
-                piece.summary += &std::mem::take(&mut piece.rationale);
-            }
-            if shortens {
-                *length = piece.summary.len() as u64;
+        if let ReadOutcome::Piece {
+            revision,
+            piece,
+            next,
+            length,
+            provenance,
+        } = outcome
+        {
+            let text = &mut piece.summary;
+            if cuts("loses") {
+                text.pop();
+            } else if cuts("joins") {
+                *text += &std::mem::take(&mut piece.rationale);
+            } else if cuts("length") {
+                *length = text.len() as u64;
+            } else if cuts("next inside") && text.ends_with('"') {
+                // The case's next character takes two bytes, so a Read from there begins at the same one.
+                *next = next.and_then(|at| at.checked_add(1));
+            } else if cuts("revision") && next.is_some() {
+                *revision += 1;
+            } else if cuts("scope") && next.is_none() {
+                provenance.scope = Scope::Unrecognized;
+            } else if cuts("never ends") && next.is_none() {
+                text.push('x');
+                let bytes = piece.category.len() + text.len() + piece.rationale.len();
+                *next = from.and_then(|from| (from + bytes as u64).try_into().ok());
             }
         }
         if holds && matches!(outcome, ReadOutcome::Content { .. }) {

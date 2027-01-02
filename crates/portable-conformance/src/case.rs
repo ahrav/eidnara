@@ -2433,9 +2433,9 @@ impl Case {
         declared.gather()?;
         let mut needed = declared.needed.iter();
         if (declared.first_version).is_some_and(|first| first != CONTRACT_VERSION_2)
-            && needed.any(|needed| needed.source == HOST_REFERENCES_SOURCE)
+            && needed.any(|needed| needed.source == HOST_REFERENCES_SOURCE || needed.pieces)
         {
-            return Err("the case needs `host_references`, which no binding of version 1 lists, and its first accepted Bind is of that version".into());
+            return Err("the case needs `host_references` or `pieces`, which no binding of version 1 lists, and its first accepted Bind is of that version".into());
         }
         // Version 2 lists the contract's own names alone, so its Bind would leave the case unserved, whatever a later Bind lists.
         if declared.first_version == Some(CONTRACT_VERSION_2)

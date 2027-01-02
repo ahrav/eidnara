@@ -492,9 +492,10 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        // Of `texts` the first three are of `content`, the others of `piece`.
-        let (mut texts, mut provenance) = ([[None; 3]; 2], [None; 6]);
-        let (mut next, mut length) = (None, None);
+        let (mut content, mut provenance) = ([None; 3], [None; 6]);
+        let mut again = line.clone();
+        let names = ["category", "summary", "rationale"];
+        let bounds = [(0, MAX_TEXT_FIELD_BYTES); 3];
         let members = [
             "request_id",
             "outcome",
@@ -502,9 +503,6 @@ impl Sealed for ReadAnswer {
             "key",
             "content",
             "provenance",
-            "piece",
-            "next",
-            "length",
             "refusal",
         ];
         line.object(&members, |line, member| {
@@ -513,11 +511,7 @@ impl Sealed for ReadAnswer {
                 1 => outcome = Some(line.string()?),
                 2 => revision = self::revision(line)?,
                 3 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
-                4 | 6 => {
-                    let names = ["category", "summary", "rationale"];
-                    texts[usize::from(member == 6)] =
-                        strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
-                }
+                4 => content = strings(line, names, bounds)?,
                 5 => {
                     let names = [
                         "source_kind",
@@ -537,8 +531,6 @@ impl Sealed for ReadAnswer {
                     ];
                     provenance = strings(line, names, bounds)?;
                 }
-                7 => next = Some(self::revision(line)?.and_then(NonZeroU64::new)),
-                8 => length = self::revision(line)?,
                 _ => return None,
             }
             Some(())
@@ -550,11 +542,28 @@ impl Sealed for ReadAnswer {
         let mut spelled = [0; WORD_BYTES.1];
         let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
             Some(word @ ("content" | "piece")) => {
+                let (mut texts, mut ends) = (content, None);
+                if word == "piece" {
+                    texts = [None; 3];
+                    // These three are members of this outcome alone. Beside another each is an unknown one, as to a client
+                    // from before, which takes the line whatever they hold.
+                    let (mut next, mut length) = (None, None);
+                    again.object(&["piece", "next", "length"], |line, member| {
+                        match member {
+                            0 => texts = strings(line, names, bounds)?,
+                            1 => next = Some(self::revision(line)?.and_then(NonZeroU64::new)),
+                            _ => length = self::revision(line)?,
+                        }
+                        Some(())
+                    })?;
+                    // A `next` of no value would read as the last piece's.
+                    ends = Some((next.map_or(Some(None), |next| next.map(Some))?, length?));
+                }
                 let [
                     Some(Some(category)),
                     Some(Some(summary)),
                     Some(Some(rationale)),
-                ] = texts[usize::from(word == "piece")]
+                ] = texts
                 else {
                     return None;
                 };
@@ -585,11 +594,9 @@ impl Sealed for ReadAnswer {
                         applies_to: attribution.applies_to,
                     },
                 };
-                if word == "piece" {
-                    // A `next` of no value would read as the last piece's.
-                    whole.into_piece(next.map_or(Some(None), |next| next.map(Some))?, length?)
-                } else {
-                    whole
+                match ends {
+                    Some((next, length)) => whole.into_piece(next, length),
+                    None => whole,
                 }
             }
             Some("changed") => ReadOutcome::Changed {

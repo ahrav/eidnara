@@ -721,7 +721,8 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
         const piece = await native.ask("read", { source: "memory", ...imported, from });
         pieces.push(piece);
         const { next } = JSON.parse(piece);
-        if (next !== undefined) places.push(next);
+        // No record has more pieces than bytes, and a `next` that stays where it is would never end.
+        if (next > from) places.push(next);
     }
     const reads = places.map((from) => {
         return { ...past, id: `from-${from}`, input: { ...imported, from } };
@@ -737,9 +738,17 @@ async function table(host: PayloadHost, launcher: string, dataRoot: string, env:
         await output(["claude", "mcp", "remove", "eidnara", "--scope", "local"], project, env);
         await output(["bash", "-c", line], project, env);
     };
-    await again(register.replace('"versions":[1,2]', '"versions":[1]').replace(',"write"', ""));
+    const first = (bind: string) =>
+        bind.replace('"versions":[1,2]', '"versions":[1]').replace(',"write"', "");
+    await again(first(register));
+    const older = await nativeHost(launcher, dataRoot, first(TABLE_BIND));
     const neither = await modelIsGiven(env, run, [past, ...reads.slice(0, 1)]);
-    show("content: that import under version 1, whole and from 0", line, neither.flat());
+    for (const [at, input] of [imported, { ...imported, from: 0 }].entries()) {
+        const word = at === 0 ? "content: that import" : "malformed_request: its piece from 0";
+        const answer = await older.ask("read", { source: "memory", ...input });
+        show(`${word} under version 1`, answer, neither[at] ?? []);
+    }
+    older.end();
     await again(`${register} --scan-bound 1`);
     const bounded = await nativeHost(launcher, dataRoot, TABLE_BIND, "--scan-bound", "1");
     await asked({ "partial, 1 results": find("lantern") }, bounded);

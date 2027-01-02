@@ -1435,12 +1435,7 @@ fn sentence(word: &str) -> String {
             assert!(of_write.starts_with("this send changed nothing"), "{row}");
             let rule = format!("\n- It follows `changed` {bound} ");
             assert!(CONTRACT.contains(&rule), "the client rule");
-            let of_pieces = "and for pieces from 0.";
-            assert!(
-                row.contains(&format!("bound on follows, {of_pieces} For a")),
-                "{row}"
-            );
-            format!("{opening} {bound}, {of_pieces}")
+            format!("{opening} {bound}.")
         }
         "denied" => {
             let kept = "Do not resend; the binding does not allow the request.";
@@ -1825,8 +1820,8 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
 /// in the last block, and no label is added. A rejected approach in force and a record of another category with the same
 /// line in the past keep the row's sentence. All else is the plain gateway's answer, as [`compared`] has it. A sentence
 /// that goes by the category alone or by the line alone fails, and so does a label's line that is dropped or added.
-/// Under version 2 the piece from 0 says it as well, behind its own sentence, so that no record loses it on its way in
-/// pieces; but not where the piece ends within the time, whose first digits alone would name one that has passed.
+/// Under version 2 each piece says it as well, behind its own sentence, also where the piece holds no word of the time, so
+/// that no record loses it on its way in pieces. Each such answer stays below 12,000 bytes beside the longest lineage.
 #[tokio::test]
 async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out() {
     let daemon = Daemon::start().await;
@@ -1862,30 +1857,40 @@ async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out()
     }
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 
-    // The piece's last byte is the first digit of the time: 17 bytes of category and 79 of the summary ahead of it on
-    // the line, whose three line feeds take two each.
-    let cut = format!("brook {}", "x".repeat(10_000 - 17 - 79));
-    let statement = expiring_put("ws-alpha", "brook", &cut, rejected, ahead);
-    let written = seeded(&daemon, &statement).await["object_id"].take();
-    let key = written.as_str().expect("a key").to_owned();
-    kept.push((key, [String::new(), label_block("inferred")]));
+    for (name, expires_at, next) in [("brook", ahead, current), ("fen", 1, HAS_RUN_OUT)] {
+        let word = format!("{name} {}", "x".repeat(12_000));
+        let statement = expiring_put("ws-alpha", name, &word, rejected, expires_at);
+        let mut statement: Value = serde_json::from_str(&statement).expect("a statement");
+        statement["write"]["put"]["memory"]["lineage"] = json!("l".repeat(4_096));
+        let written = seeded(&daemon, &statement.to_string()).await["object_id"].take();
+        let key = written.as_str().expect("a key").to_owned();
+        kept.push((key, [next.to_owned(), label_block("inferred")]));
+    }
     let launch = writing_launch("ws-alpha");
     let mut plain = started(&daemon, &[]).await;
     let bind: Value = serde_json::from_str(&launch).expect("a Bind");
     let handle = handle_of(&plain.exchange(&json!({"bind": bind})), "launch");
     let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch]);
-    for (id, (key, [next, label])) in (1..).zip(&kept) {
-        let mut asked = read("r", &handle, key, 1);
-        asked["read"]["from"] = json!(0);
-        let mut of_piece = action("piece").to_owned();
-        if next == HAS_RUN_OUT {
-            of_piece = format!("{of_piece} {next}");
+    let (mut id, mut from) = (0, Some(0));
+    for (key, [next, label]) in &kept {
+        while let Some(place) = from {
+            id += 1;
+            let mut asked = read("r", &handle, key, 1);
+            asked["read"]["from"] = json!(place);
+            let mut of_piece = action("piece").to_owned();
+            if next == HAS_RUN_OUT {
+                of_piece = format!("{of_piece} {next}");
+            }
+            let behind = [of_piece, label.clone()];
+            let line = compared(&mut plain, &mut server, id, asked, &behind);
+            assert!(line.contains(r#""outcome":"piece""#), "{line}");
+            assert!(line.len() < 12_000, "{line}");
+            let given: Value = serde_json::from_str(&line).expect("an answer");
+            from = given["next"].as_u64();
         }
-        let behind = [of_piece, label.clone()];
-        let line = compared(&mut plain, &mut server, id, asked, &behind);
-        assert!(line.contains(r#""outcome":"piece""#), "{line}");
-        assert_eq!(line.contains(r#"Expires at: 9","#), next.is_empty());
+        from = Some(0);
     }
+    assert!(id > 9, "the long records come in one piece: {id}");
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 
@@ -2134,7 +2139,7 @@ async fn a_long_record_comes_in_pieces_of_one_revision() {
         };
         places.push(next);
     }
-    assert_eq!(places.len(), 4, "{places:?}");
+    assert!(places.len() >= 4, "{places:?}");
     assert!(joined == whole["content"], "the pieces are another text");
 
     let corrected = correct_form(&(key.clone(), revision), "a lantern, out");
