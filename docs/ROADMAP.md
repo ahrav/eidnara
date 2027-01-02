@@ -393,11 +393,13 @@ behind a gap was open then. The README has the limits in full.
     and no model. A build of `main` also serves version 2, with which a program writes, corrects and retires memories,
     reaches several workspaces, and hands in what its session said.
   - Missing: no release publishes version 2, so its text and its cases can still change. Of `select`, `summarize` and
-    `edit` the contract has the names alone (#2126). There is no build for another platform.
+    `edit` the contract defines no request yet (#2126). There is no installation on Linux ARM64 (#2832): there
+    `eidnara daemon start` and the doctor answer `unsupported_platform`, as on every other platform but x86-64 Linux.
 - **Capture and context.**
-  - Today, in Pi and OpenCode: once a summarizer model is named, what you type is read into memory, a later session
-    opens with your rules, and a long session is summarized and goes on. Memory, capture, the block and the summaries
-    each have a switch. In one setting you list the tools whose results Eidnara is not to keep.
+  - Today, in Pi and OpenCode: once a summarizer model is named, what you type is read into memory and a later session
+    opens with your rules. A long session is summarized and goes on, where the harness states a window of at least
+    16,000 tokens and, for Pi, the daemon has its own copy of Pi. Memory, capture, the block and the summaries each have
+    a switch. In one setting you list the tools whose results Eidnara is not to keep.
   - Missing: some of a listed tool's results is kept all the same. A line of one that comes back word for word is
     (#2784), and so is what a later fork still shows once the tool is off the list (#2800). The model can store a memory
     of a result that Eidnara has not seen yet (#2795). Of a file that you give in Pi while `read` is listed, what stands
@@ -407,9 +409,10 @@ behind a gap was open then. The README has the limits in full.
     The model that writes a summary can take for your words what a shell line in an OpenCode command printed (#2814) or
     what another extension of Pi sent (#2825).
 - **Identity and isolation.**
-  - Today: a host names the workspace, the person and the session. Two workspaces find and read nothing of each other's,
-    and what was captured under a person's name is given to that name alone. A host adds a workspace to a binding and
-    ends it again. Six test cases on people, teams and organizations run against a build of the checkout.
+  - Today: a host names the workspace, the person and the session. Two workspaces find and read nothing of each other's
+    unless both map one project, and what was captured under a person's name is given to that name alone. A host adds a
+    workspace to a binding and ends it again. Six test cases on people, teams and organizations run against a build of
+    the checkout.
   - Missing: the requests of a session id can count as one person's or project's and what was typed in it as another's
     (#2749). A project's settings file that another account can write can still do more than turn something off (#2820).
     An OpenCode whose memory is off can send an earlier request's memory again where a request fails at the daemon
@@ -605,7 +608,7 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
   - A captured message that no memory cites and no memory review holds ends at its 30 days, also on a home with the
     search index (#2758).
   - A text that an operator's erase or delete, or a host's `refer` or `retire`, overwrote while a reader held the Kernel
-    store's log leaves the store's file at a later maintenance pass, with no command (#2768, #2796).
+    store's log leaves that log at a later maintenance pass, with no command (#2768, #2796).
 - Workspaces:
   - `eidnara-host workspace import` writes nothing where it would store a memory of the workspace without an author that
     the file gives and the daemon would store, unless `--drop-unnamed-authors` stands in the command (#2790).
@@ -622,34 +625,37 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
 What `main` serves beyond that since a5dcd7c42, where the list above ends, each with the pull request that brought it:
 
 - The public contract and its gateway:
-  - A Find of a principal with records of its own no longer passes over the records of others, so at a short deadline
-    it keeps its own results. Opening a store takes longer by one pass over its commits (#2799).
+  - A Find of a principal with records of its own as a rule no longer passes over the records of others, which could use
+    up a short deadline. The contract's document names the cases in which it still does. Opening a store takes longer by
+    one pass over its commits (#2799).
   - A Read of a key that is hidden from the binding asks the daemon once as a rule, as that of a key never written does
     (#2823).
-  - The example `resumed_task` sends again what met no ready daemon or store, and ends with the cause where its second
-    start reaches another directory or data root than the first (#2805). `reference_writer` says behind a `denied` that
-    the write of an earlier start may stand (#2808).
+  - The example `resumed_task` sends again what met no ready daemon or store, and ends with the cause where its state
+    file shows that the first start named another directory or data root (#2805). `reference_writer` says behind a
+    `denied` that the write of an earlier start may stand (#2808).
   - The check of the contract's release reads the checkout that it is run in, and names it (#2822).
 - Memory in Pi and OpenCode:
   - A rule typed right behind a file in Pi, as in `pi @notes.txt "..."`, reaches `eidnara_search` at most, as the README
     of the release `eidnara-2026.12.29` says (#2821).
-  - The model that writes a summary is told that nobody typed what was read of a file given in Pi (#2812).
+  - The model that writes a summary is told that nobody typed what was read of a file given in Pi (#2812). A file beside
+    piped input, and what stands behind a line `</file>` within one, still read as typed.
   - Behind a dropped call each other output of the same message keeps its own tag, so a drop takes the output whose
     number the agent saw. A constraint that you lifted no longer comes back by a claim on another one's lift (#2813).
   - A `/eidnara-memory-mark drop-waiting` that fails leaves each message the time at which it was typed, and a damaged
     row of another person no longer stops one (#2816).
-  - Where the daemon runs and gives no answer, each harness says so once in an outage and once more when it serves
-    again, and the next outage is told anew (#2810).
+  - Where the daemon runs and gives no answer, each harness says so, and says when it serves again. The next outage is
+    told anew. OpenCode says it a second time where the requests then lose the project's memory too (#2810).
 - Starting and looking after the daemon:
-  - A start that finds no store says once that it begins a new, empty one, with its path and what to do where a disk is
-    not mounted (#2809).
+  - A start that finds no store says that it begins a new, empty one, with its path and what to do where a disk is not
+    mounted. With `--json` it says nothing of it (#2809).
   - A data root on which no program may run is named as the cause, with what to set, and no longer "report bug" (#2807).
   - `eidnara doctor` and `eidnara setup` say where a harness loads Eidnara from another install (#2811).
   - `eidnara daemon restart` says where the terminal lacks the AWS keys that the old daemon had from its environment.
     The README says how to turn Eidnara on again (#2806).
 - Retention:
-  - Words that an erase or a delete took, or that a session let go with its next turn, leave the files of the store of
-    the sessions at a later maintenance pass too, but for some writes that the pull request lists (#2804).
+  - Words that an erase or a delete took, or that a session let go with its next turn, leave the log of the store of the
+    sessions at a later maintenance pass too, but for some writes that the pull request lists (#2804). A copy can still
+    stand in a gap of the store's file, as `docs/portable-contract.md` says under "Deployment".
   - `docs/promises.md` holds one promise of the README on a page of its own: which secrets are taken out of a text before
     it is stored, and what the scan can miss (#2827). One known gap is open: a session id of a secret's shape (#2826).
 - Tests and tools:
@@ -658,10 +664,10 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
   - Inside the daemon a model run belongs to the person whose route began it. No plugin and no gateway opens such a
     route today (#2819). Tests alone: #2815.
 
-What is in work: the last roads by which two projects or two people of one data root can
-meet, #2582 among them. The support matrix stands in the README since #2789, under "Supported harnesses and platform".
-The comparison of record ran on 2026-12-31 in Pi 1.10.0 and on 2027-01-01 in Pi 1.10.0 and
-OpenCode 1.19.6, and its report is published:
+What is in work: Eidnara on Linux ARM64 with glibc, as it runs on x86-64 (#2832); and the last roads by which two
+projects or two people of one data root can meet, #2582 among them. The support matrix stands in the README since #2358,
+under "Supported harnesses and platform". The comparison of record ran on 2026-12-31 in Pi 1.10.0 and on 2027-01-01 in
+Pi 1.10.0 and OpenCode 1.19.6, and its report is published:
 [`evaluation-2027.01.02`](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02).
 
 What waits: the contract's `select`, `summarize` and `edit`, which it names and of which it defines no request (#2126).

@@ -3399,8 +3399,9 @@ serve versions 1 and 2 already.
     there until something else emptied the log, as the same erase sent again did. A checkpoint copies the log into the
     store's file without reading it, so a pass tries none where it ended ahead of the try, or where its walk over the
     artifacts failed or counted one that failed. A fault that repeats there at each pass keeps the passes from taking
-    the text for as long as it lasts. Of the two logs that an erase asks (D138) this is the Kernel's. Since #2804 a
-    later pass empties the other, the Memory Store's, as well (D145). Evidence:
+    the text for as long as it lasts. A copy in a gap of the store's file outlasts them all. Of the two logs that an
+    erase asks (D138) this is the Kernel's. Since #2804 a later pass empties the other, the Memory Store's, as well
+    (D145). Evidence:
     `crates/daemon/tests/workspace_lifecycle/references.rs#a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_erased_memory`
     and
     `crates/daemon/tests/workspace_lifecycle/references.rs#a_pass_whose_artifact_walk_fails_leaves_the_truncation_owed`.
@@ -3446,16 +3447,17 @@ serve versions 1 and 2 already.
     key her own line can be the one that reads as unconfirmed. Evidence:
     `crates/daemon/src/history_open_items_tests.rs#the_request_behind_a_refused_lift_tells_of_no_lift` and
     `crates/daemon/src/history_open_items_tests.rs#a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key`.
-  - **Which text in a user's message nobody typed is told to the summarizer by the record of its origin, and never by
-    its words, but for a file given in Pi (#2737, #2812).** Such a text stands in a mark, `[not typed: "…"]`, with its
-    own double quotes and the brackets `«` and `»` turned into single quotes, so that it cannot close the mark. One with
-    no record, as a plugin's text in OpenCode with neither flag nor marker, has no mark and reads as typed. Pi keeps no
-    record of a given file, so there the form that Pi gives one decides since #2812: what was read of it has the mark,
-    and so have such lines of a message that a person types in that form. What stands behind a line `</file>` within a
-    file reads as typed. Evidence:
+  - **Which text in a user's message nobody typed is told to the summarizer by a record of its origin where there is
+    one, and else by the form that the harness gives a file (#2737, #2812).** Such a text stands in a mark,
+    `[not typed: "…"]`, with its own double quotes and the brackets `«` and `»` turned into single quotes, so that it
+    cannot close the mark. One with no record, as a plugin's text in OpenCode with neither flag nor marker, has no mark
+    and reads as typed. Two kinds of file have no record of the harness's: one given in Pi, since #2812, and one that an
+    editor attaches in OpenCode, which the plugin knows by its first line and marks. So a text that a person types in
+    such a form can have the mark, in OpenCode beside another prompt alone. In Pi what stands behind a line `</file>`
+    within a file, and a file beside piped input, reads as typed. Evidence:
     `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words`,
-    `crates/daemon/src/history_summarizer_not_typed_tests.rs#the_users_ranges_stand_behind_the_mark_of_a_given_file`
-    and `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_cannot_leave_its_mark`.
+    `crates/daemon/src/history_summarizer_not_typed_tests.rs#the_users_ranges_stand_behind_the_mark_of_a_given_file` and
+    `crates/daemon/src/history_summarizer_not_typed_tests.rs#a_text_cannot_leave_its_mark`.
   - **Once a `reach` has mapped a binding, a host states where its assistant's words come from (#2742).** A part of
     `assistant` with no `source` was kept as `memory`, so a restated record of another workspace became the reader's own
     memory and stood behind the `end` of the access. Now the whole `offer` is refused with `unsupported_use`, or answers
@@ -3514,15 +3516,16 @@ serve versions 1 and 2 already.
     they stand in the order of their commits, and no seek of an index tells whether one does not. So the store looks
     once at each open, by #2799's figures 0.3 ms for each 1,000 commits that hold a decision, and each page asks whether
     another connection has written since. Where it cannot know, as while a commit is under way, the page passes over her
-    own rows first. Where one stands out of the order it goes by the commits, as before. Evidence:
+    own rows first. Where one stands out of the order, or three or more scopes name the project for her, it goes by the
+    commits, as before. Evidence:
     `crates/daemon/tests/portable_gateway/own.rs#a_record_out_of_the_order_of_its_commits_is_found_by_each_reader_it_is_visible_to`
     and `crates/kernel/tests/kernel_matching.rs#a_walk_gives_what_the_rows_give_and_steps_to_no_row_of_another_scope`.
   - **Only a request that asks is told that a record is hidden (#2823).** A Read of a hidden key took three calls of the
     daemon and one of a key never written took one, and that difference told a caller that the key exists. The gateway's
-    Read asks with the member `head_hidden` of `kernel.chain` and has its answer from the one call. The wire document
-    promises that an entry does not tell a hidden head from one served with no label, and that stands for each request
-    that does not ask, as those of the plugins and of a Find. The one call of a hidden key still takes longer than that
-    of a key never written. Evidence:
+    Read asks with the member `head_hidden` of `kernel.chain` and needs no further call where the answer says it, which
+    it does not for an id that reads as a secret. The wire document promises that an entry does not tell a hidden head
+    from one served with no label, and that stands for each request that does not ask, as those of the plugins and of a
+    Find. The one call of a hidden key still takes longer than that of a key never written. Evidence:
     `crates/daemon/tests/portable_gateway/write_calls.rs#a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_written`
     and `crates/daemon/src/kernel_routes/chain_tests.rs#the_member_is_said_and_charged_for_the_request_that_asks_alone`.
   - **A later maintenance pass empties the Memory Store's log too, where a write marked it (#2804).** Behind an erase
@@ -3531,32 +3534,34 @@ serve versions 1 and 2 already.
     transcripts and a turn that stores another state of its session mark it now. The price is one truncation at most in
     each pass, with a median of 5.8 to 7.7 ms by run on the one disk of #2804's figures, for which the store's other
     calls wait. The store syncs the log behind it, since SQLite does not and a power cut could bring the words back. Not
-    every write that takes a text out marks the log: #2804 lists those that it found. Evidence:
+    every write that takes a text out marks the log: #2804 lists those that it found. And a copy in a gap that a moved
+    row left in the store's file outlasts the pass. Evidence:
     `crates/daemon/tests/workspace_lifecycle/memory_log.rs#a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served`
     and `crates/memory-store/tests/deleted_session_bytes.rs#a_truncation_whose_log_is_not_shown_empty_stays_owed`.
   - **A summary's claim that cites the `Lifted` line of another key is dropped, unless a further line states its value
-    (#2813).** Kept without that citation, it stood as the current value of its own key, and under the key of a
-    constraint that the user had lifted it brought the constraint back. A right value that no further line states is
-    lost with its claim. Evidence:
+    and none lifts its own key (#2813).** Kept without that citation, it stood as the current value of its own key, and
+    under the key of a constraint that the user had lifted it brought the constraint back. A right value that no further
+    line states is lost with its claim. Evidence:
     `crates/daemon/src/history_open_items_tests.rs#a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim`.
   - **Whether a start begins a new store is looked up ahead of it, and the command in the notice names the data root
-    (#2809).** Behind the start the daemon has made the file. Only "no such file" counts, so a disk that cannot be read
-    is not told as an empty store. A plain `eidnara daemon stop` in a shell with another `XDG_DATA_HOME` says
-    `already_stopped` and leaves the daemon on the new store running. With `--json` nothing is said. Evidence: "tells
-    ten demands of a session once, and a second start tells nothing" in
-    `packages/opencode-plugin/src/shared/host-lifecycle/policy.test.ts`.
+    where a shell can take it as it is shown (#2809).** Behind the start the daemon has made the file. Only "no such
+    file" counts, so a disk that cannot be read is not told as an empty store. A plain `eidnara daemon stop` in a shell
+    with another `XDG_DATA_HOME` stops the daemon of that root or finds none, and leaves the one on the new store
+    running. With `--json` nothing is said. Evidence: "tells ten demands of a session once, and a second start tells
+    nothing" in `packages/opencode-plugin/src/shared/host-lifecycle/policy.test.ts`.
   - **Where the system refuses to run a program below the data root with `EACCES` or `EPERM`, the data root is named as
-    the cause, and no other failure is (#2807).** The answer had been "report bug" for a disk on which no program may
-    run. A security policy that refuses the program is told so too, since nothing tells the two apart. Evidence:
+    the cause (#2807).** One case is taken out: a launcher's copy that has just lost its right to be run. The answer had
+    been "report bug" for a disk on which no program may run. A security policy that refuses the program is told so too,
+    since nothing tells the two apart. Evidence:
     `crates/daemon/src/bin/eidnara-host.rs#an_exec_refused_for_permission_is_the_file_systems_fault_and_no_other_spawn_failure_is`
     and "a data root on which no program may run" in the file of the choice above.
   - **A harness's entry of another install is told and left as it is (#2811).** It is known by its directory and not by
     its build, so a second directory of the same build is told as well. The doctor still counts it as registered and its
     exit status stays, since a checkout can be registered on purpose. Evidence:
     "an_entry_is_compared_with_this_install_by_its_directory" in `packages/cli/src/commands/doctor-opencode.test.ts`.
-  - **The observer ends a poll of a repository's tags with an error wherever it cannot list one of their directories
-    (#2802).** Git lists the other tags then, ends with 0 and says nothing, so the poll reads the directories itself. A
-    commit whose history does not show yet is not stored as seen, or it would never be told once the history is there.
-    The price is that one closed directory ends every such poll of that repository. Evidence: "git_tag_matching refuses
-    a poll over a directory of tags that cannot be listed" and "git_commit_after fires when fetching history first
-    connects the same tip to its base" in `packages/fs-observer/src/provider.test.ts`.
+  - **The observer ends a poll of a repository's tags with an error wherever it cannot list one of the directories in
+    which Git looks for them (#2802).** Git lists the other tags then, ends with 0 and says nothing, so the poll reads
+    the directories itself. A commit whose history does not show yet is not stored as seen, or it would never be told
+    once the history is there. The price is that one closed directory ends every such poll of that repository. Evidence:
+    "git_tag_matching refuses a poll over a directory of tags that cannot be listed" and "git_commit_after fires when
+    fetching history first connects the same tip to its base" in `packages/fs-observer/src/provider.test.ts`.
