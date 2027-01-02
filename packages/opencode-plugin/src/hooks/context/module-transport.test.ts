@@ -1141,7 +1141,7 @@ describe("the connection of one process", () => {
                 bring(...clients);
                 const error = await status(transport()).catch((caught: unknown) => caught);
                 expect([at, error]).toMatchObject([at, { code: "generation_retired" }]);
-                expect([at, metOf(error)]).toEqual([at, at === "request" ? "silent" : "answered"]);
+                expect([at, metOf(error)]).toEqual([at, at === "request" ? "silent" : "unclear"]);
             });
         }
     });

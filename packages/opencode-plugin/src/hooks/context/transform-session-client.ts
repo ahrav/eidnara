@@ -2930,7 +2930,7 @@ export function createTransformSessionClient(
                         sessionId,
                         busy ? "daemon_session_busy" : "daemon_status_unrecognized",
                     );
-                    if (busy) refused.behind = "answered";
+                    if (busy) refused.behind = "unclear";
                     throw refused;
                 }
                 return { response };
@@ -3457,6 +3457,8 @@ export function createTransformSessionClient(
             if (
                 isTooLong &&
                 !IN_VAIN.includes(met) &&
+                // The messages themselves are at fault, as two of one id, and the daemon mends none.
+                reason !== "unsupported_source" &&
                 !state.hasWaitedInVain &&
                 performance.now() + summaryWait.everyMs < until
             ) {
@@ -3487,9 +3489,9 @@ export function createTransformSessionClient(
                     sessionId,
                     `a request that is too long goes out whole: ${met ?? reason ?? "another failure"}${state.hasWaitedInVain ? ", behind a wait in vain" : ""}`,
                 );
-            if (rerun?.absent?.isTold && isWhole && !hasBegun) {
+            if (rerun?.absent?.isTold && !isOver && !hasBegun) {
                 state.hasWaitedInVain = true;
-                tellWait(met === "failed" || met === "full" ? met : "unanswered");
+                if (isWhole) tellWait(met === "failed" || met === "full" ? met : "unanswered");
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {

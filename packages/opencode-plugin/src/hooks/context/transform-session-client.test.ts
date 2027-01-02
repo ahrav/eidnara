@@ -4346,21 +4346,60 @@ describe("a request that the daemon does not answer", () => {
         expect([asked(), told]).toEqual([["transform.boundary", "transform"], []]);
     });
 
-    // Rejects a wait that the failed look at what was served last takes away from a request that is too long.
-    it("waits for a daemon on its way up also where what was served last cannot be looked at", async () => {
-        const host = longHost(11);
-        const { send, told, looks, passes } = lone(host, NOW, false);
-        looks.push(page);
-        passes.push(foldReply({ mid: "m0", sequence: 1 }));
-        expect((await send()).kind).toBe("applied");
-        host.values[1] = { id: "m1", text: HUNDRED };
-        looks.push(starts, () => {
-            host.values[1] = { id: "m2", text: HUNDRED };
-            return { anchors: [] };
+    // Rejects a wait that the failed look at what was served last takes away from a request that is too long, and one for
+    // messages that no daemon takes.
+    it("waits behind a failed look at what was served last, but not where two messages have one id", async () => {
+        for (const hasTwoOfOneId of [false, true]) {
+            const host = longHost(11);
+            const { send, told, looks, passes, asked } = lone(host, NOW, false);
+            looks.push(page);
+            for (const mid of ["m1", "m3", "m8"]) passes.push(foldReply({ mid, sequence: 1 }));
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m12", text: HUNDRED });
+            expect((await send()).kind).toBe("applied");
+            const before = asked().length;
+            host.values[2] = { id: hasTwoOfOneId ? "m4" : "edited", text: HUNDRED };
+            looks.push(starts, page);
+            // The array moves under the look, and stands at the next try.
+            let reads = 0;
+            const readWindow = (from: number, to: number) => {
+                const moves = !hasTwoOfOneId && reads++ === 0;
+                return host.values.slice(moves ? from + 1 : from, to);
+            };
+            const { kind } = await send({ readWindow });
+            const waited = ["transform.boundary", "transform.boundary", "transform"];
+            expect([kind, asked().slice(before), told]).toEqual(
+                hasTwoOfOneId
+                    ? ["declined", ["transform.boundary"], []]
+                    : ["applied", waited, ["starting"]],
+            );
+        }
+    });
+
+    // Rejects a wait in vain that is forgotten where what was served last went out behind it.
+    it("waits no second time until the daemon has answered, also where the last form went out behind the first", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const host = longHost(9);
+            const wait = { forMs: 40, everyMs: 0, lastMs: 0 };
+            const { send, told, looks, passes } = lone(host, wait, false);
+            looks.push(page);
+            const answers = foldReply({ mid: "m1", sequence: 1 });
+            passes.push(answers, answers, starts, () => {
+                advance(40);
+                return lost({});
+            });
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m10", text: HUNDRED });
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m11", text: HUNDRED });
+            let tries = 0;
+            const publicationRejection = () => (tries++ === 0 ? "no room" : null);
+            expect(await send({ publicationRejection })).toMatchObject({ servedLastApplied: true });
+            passes.push(starts);
+            const full = { publicationRejection: () => "no room" };
+            expect(await send(full)).toMatchObject({ servedLastApplied: false, isNotUp: true });
+            expect([passes.length, told]).toEqual([0, ["starting"]]);
         });
-        passes.push(foldReply({ mid: "m8", sequence: 2 }));
-        expect((await send()).kind).toBe("applied");
-        expect(told).toEqual(["starting"]);
     });
 
     const unanswered: Reply = () => {

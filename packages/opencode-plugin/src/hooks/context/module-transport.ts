@@ -750,10 +750,11 @@ const MET = [
     // What stays until somebody acts: the start was refused for good, or there is no place.
     "failed",
     "full",
-    // What became of the call: no answer, a refusal of this one alone, or an answer that says nothing of it.
+    // What became of the call: no answer, a refusal of this one alone, or nothing clear, as of a busy daemon or where the
+    // route did not open.
     "silent",
     "refused",
-    "answered",
+    "unclear",
     // What a moment can change: a daemon on its way up, none that took the call, or no time for one.
     "starting",
     "absent",
@@ -763,7 +764,7 @@ export type Met = (typeof MET)[number];
 /** The reason that a pass ended for, by the failures of its calls and the words that it has of them. */
 export function metOf(...seen: unknown[]): Met | undefined {
     const met = seen.flatMap((one) => [
-        ...[one, answersLater(one), gotNoAnswer(one) && "silent", wasSent(one) && "answered"],
+        ...[one, answersLater(one), gotNoAnswer(one) && "silent", wasSent(one) && "unclear"],
         isHostCallError(one) && one.kind === "terminal" && !answersLater(one) && "refused",
     ]);
     return MET.find((one) => met.includes(one));
