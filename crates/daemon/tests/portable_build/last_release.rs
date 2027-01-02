@@ -6,9 +6,8 @@
 //! `last_release/known.json` lists each case that does not pass. An entry of `to_cure` is a promise of the release's
 //! page that this build breaks, and its `cure` names the change that takes the entry out. An entry of `permitted` is
 //! an answer that the same page lets a build give. The capability of each source of `passes_over` is taken out of each
-//! answer to a Bind of version 2 before the release's suite sees it, and is a promise to cure too: seen, it ends 46 of
-//! the 49 cases of version 2 at their first such Bind. The list is exact, so a cured entry has to leave it. Behind a
-//! release, the first change names that release here, and both lists start anew.
+//! answer to a Bind of version 2 before the release's suite sees it, and is a promise to cure too. The list is exact, so
+//! a cured entry has to leave it. Behind a release, the first change names that release here, and both lists start anew.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;

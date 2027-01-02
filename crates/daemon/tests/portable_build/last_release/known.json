@@ -2,19 +2,7 @@
   "release": "eidnara-2026.12.29",
   "commit": "64398ec5bae713f4a01ea9ced4e928917fa83f6d",
   "cases": 91,
-  "passes_over": {
-    "host_references": {
-      "capability": {
-        "source": "host_references",
-        "operations": [
-          "find",
-          "write"
-        ],
-        "retention": "reference"
-      },
-      "cure": "#1324: Give the references a version 3 of the contract, and the name back to version 2"
-    }
-  },
+  "passes_over": {},
   "to_cure": [],
   "permitted": [
     {
@@ -37,6 +25,51 @@
       "result": "fail",
       "reason": "expected the `write` to answer Written { memory: \"gone\" }, it answers the refusal RecordProtected",
       "permitted_by": "The build protects a record of scope `workspace` whose lineage is not `eidnara_memory`, as the case's statement stores it, and the contract says under `write`: a provider may protect records from a `write`."
+    },
+    {
+      "name": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "a binding that lists capture alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "a binding that lists capture and no infer lacks it for want of inference, whatever sources it lists, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "an offer sent twice with equal parts is accepted twice, and denied on a binding of the same three names that lists no capture and under the handle of another gateway's binding, and a Find tells of none",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "an offer with a part of no author, of two or of a word that the contract does not define is refused on a binding that takes the same part of one author, and changes nothing",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
     },
     {
       "name": "a binding that lists edit alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
