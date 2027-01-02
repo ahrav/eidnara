@@ -20,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
+import { shownFilePath } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
     getLastHookInitFailure,
@@ -11796,7 +11797,7 @@ describe("eidnara hook", () => {
             (client.tui.showToast as ReturnType<typeof mock>).mock.calls.map(
                 ([{ body }]) => body.message,
             );
-        const held = `What you type in this folder is not kept for memory now: Eidnara cannot read the project's file ${path}; \`eidnara doctor\` says why. It is read later only if that file is right again and you go on with this session within 48 hours.`;
+        const held = `What you type in this folder is not kept for memory now: Eidnara cannot read the project's file ${shownFilePath(path)}; \`eidnara doctor\` says why. It is read later only if that file is right again and you go on with this session within 48 hours.`;
         return { tree, writes, answers, fake, client, open, turnIn, told, held };
     }
 

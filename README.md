@@ -210,7 +210,8 @@ sessions, and a long session keeps working inside its context window where the h
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
   one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder itself, also for what is typed
   in the last seconds of an instance. What is typed in a folder before the daemon has said which of the two it has is
-  handed in behind that answer. With none by the end of the three seconds that a quit waits, it is read for memory only if
+  handed in behind that answer. With none by the end of the three seconds that a quit waits, or where that hand-in had
+  failed ahead of the quit, as it does while no daemon runs, it may be read for memory only if
   you go on with that session, at the end of a turn within 48 hours of it, and what you typed behind the name of a command
   that runs in a subagent is not. The checkout
   root's `memory.enabled` opt-out applies to both. In
