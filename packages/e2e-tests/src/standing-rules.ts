@@ -49,8 +49,12 @@ export const shownAs = (rule: Rule): string => `User stated: ${rule.stated ?? ru
 export const ofAUser = (stored: string): string =>
     stored.replace(/^User stated: /, "A user stated: ");
 
-/** A text of a block with each statement as memory holds it. An earlier release shows them so itself. */
-const asStored = (text: string): string => text.replaceAll("A user stated: ", "User stated: ");
+/**
+ * A text of a block with each statement as memory holds it. An earlier release shows them so itself. A line that is kept for
+ * its reader alone stays as it was sent, so one that says there that a user stated it is no such statement.
+ */
+const asStored = (text: string): string =>
+    text.replace(/(?<!\(for this user alone\) )\bA user stated: /g, "User stated: ");
 
 /** One harness with the product in it, and the peer that answers its session. */
 export interface Talk {

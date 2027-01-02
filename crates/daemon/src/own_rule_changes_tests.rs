@@ -564,8 +564,8 @@ async fn a_new_rule_is_quoted_while_the_store_serves_it() {
     }
 }
 
-/// A rule that is kept for one person. When it is marked stale, her session is told so, in the words that are stored, and
-/// the same session under no name is told nothing: for its reader there is no such record. A route of another person's name is
+/// A rule that is kept for one person. When it is marked stale, her session is told so, in the words that are stored, also
+/// where a statement of the project has the same words: that one is no word of hers that stands. The same session under no name is told nothing: for its reader there is no such record. A route of another person's name is
 /// refused ahead of its pass.
 #[tokio::test(flavor = "current_thread")]
 async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
@@ -584,6 +584,7 @@ async fn a_session_under_no_name_is_told_nothing_of_a_persons_rule() {
     let hers = format!("mem-own-1: (for this user alone) {}", stored(1));
     let folded = s.flushed().await;
     assert!(told(&folded).0.contains(&hers), "{folded}");
+    s.state_words(9, elsewhere(), &OwnSession::rule(1));
     s.mark(1, MarkStale);
     let stale = [format!("mem-own-1: marked stale: \"{}\"", stored(1))];
     let told_her = s.pass().await;

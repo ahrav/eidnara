@@ -209,7 +209,7 @@ const BY_CAPTURE = `- ${NEWEST}\n  block: ${SHOWN}`;
 /** The answers for `TYPED`: each door but the mark's says of it what it says of any newest version. */
 const TYPED_ANSWERS: Answers = {
     list: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}`,
-    show: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: a user with no name set\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
+    show: `Eidnara Memory\n\n${SENTENCE}\n${BY_CAPTURE}\n\nSource, as the stored line names it:\n  who spoke: a user; no name is kept with it\n  session: s1\n  message: m1\n  quoted sentence: "Run clippy with --locked."\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in \`opencode export\`.`,
     mark: `Eidnara Memory: Not Applied\n\n${REPLACED}\n${BY_CAPTURE}\n\n${AS_WELL}\n/eidnara-memory-mark mark_stale ${NEWEST}`,
     search: `${SENTENCE}\n${RANKING_OFF}\n\nFound 1 result for "${EARLIER}":\n\n[1] [memory] score=1.00 id=${NEWEST} category=PROJECT_RULES match=exact\n  ${SHOWN}\n  ${RECORD}`,
     get: `{"action":"get","knownAsOf":3,"memories":[{"objectId":"${NEWEST}","category":"PROJECT_RULES","content":"${SHOWN}","rationale":${JSON.stringify(RECORD)},"labeled":false,"sensitivity":"normal","knownAsOf":3}],"notes":["${SENTENCE}"],"missingObjectIds":[]}`,

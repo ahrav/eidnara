@@ -903,6 +903,7 @@ describe("executeEidnaraMemory", () => {
         const LABELS = [
             "User stated:",
             "A user stated:",
+            "(for this user alone)",
             "Relayed text:",
             "Assistant reported:",
             "From a user message:",

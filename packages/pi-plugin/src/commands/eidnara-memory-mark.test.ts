@@ -724,7 +724,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 "  block: A user stated: Always run clippy.",
                 "",
                 "Source, as the stored line names it:",
-                "  who spoke: a user with no name set",
+                "  who spoke: a user; no name is kept with it",
                 "  session: ses-source",
                 "  message: msg-source",
                 '  quoted sentence: "Always run clippy."',

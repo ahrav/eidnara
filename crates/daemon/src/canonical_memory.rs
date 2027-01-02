@@ -53,11 +53,18 @@ pub struct CanonicalMemory {
 
 impl CanonicalMemory {
     /// The text with the mark behind it, which the Memory Reviewer's request shows and from which the digest of a line
-    /// other than a file's is taken, less a statement's trailing minutes (`proven_content`).
+    /// other than a file's is taken, less a statement's trailing minutes (`proven_content`). What the mark quotes has the
+    /// label that is stored, as the text has.
     pub fn text_and_mark(&self) -> String {
-        format!("{}{}", self.content, self.mark)
+        let mark = self.mark.replacen(QUOTES_A_USER, QUOTES_THE_USER, 1);
+        format!("{}{mark}", self.content)
     }
 }
+
+/// How the quotation of a contest opens in its mark ([`contest_mark`]) where the quoted text has the label that is stored for
+/// what the user said, and how it opens where that is a record of the project ([`crate::memory_capture::of_a_user`]).
+const QUOTES_THE_USER: &str = ": \"User stated: ";
+const QUOTES_A_USER: &str = ": \"A user stated: ";
 
 /// The lines one read's block renders for a stored object, each by its `line_digest`. An additive
 /// HARD freezes it beside m0 as the `m0-inventory` unit, with `project` set to the digest of the
@@ -953,7 +960,7 @@ const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
 /// What the first fit of a session's own statements may take. That fit charges the frame to their share; the frame's
 /// sentences on a name that is not kept and on a disagreement come on top, so they take none of their room, and so does
-/// the article that a line has ahead of the stored label.
+/// the article that one line has ahead of the stored label. Each further line of the project's pays for its own.
 fn own_statements_budget(budget: f64) -> f64 {
     use crate::memory_render::{DISAGREEMENT_SENTENCE, NO_NAME_SENTENCE};
     let sentences = format!("{NO_NAME_SENTENCE} {DISAGREEMENT_SENTENCE} A");
@@ -1290,8 +1297,7 @@ fn changes_of(
     };
     for (id, change) in ids.iter().zip(&mut changes) {
         let text = texts.get(id);
-        let is_restated =
-            text.is_some_and(|marked| alike.values().any(|own| own.text == marked.text));
+        let is_restated = text.is_some_and(|marked| alike.values().any(|stands| stands == marked));
         if is_restated && matches!(change, Became::Marked(_)) {
             *change = Became::Restated;
         }
@@ -1963,7 +1969,7 @@ fn show_contests(
     let observations = quotable_observations(store, project, as_of, &ids, budget, false)?;
     let observation = |mark: &Marked| {
         let contest = mark.contest.as_ref()?;
-        observations.get(&contest.memory).map(Quotable::told)
+        observations.get(&contest.memory)
     };
     let seqs: Vec<i64> = marked
         .iter()
@@ -1979,8 +1985,12 @@ fn show_contests(
             continue;
         };
         let quoted = observation(&mark);
-        let line = line_mark(&decision.payload.summary, &mark, quoted.as_deref(), &times);
-        if let Some(line) = line {
+        let text = quoted.map(|quoted| &*quoted.text);
+        let line = line_mark(&decision.payload.summary, &mark, text, &times);
+        if let Some(mut line) = line {
+            if quoted.is_some_and(|quoted| !quoted.is_own) {
+                line = line.replacen(QUOTES_THE_USER, QUOTES_A_USER, 1);
+            }
             let summary = &mut decision.payload.summary;
             let quotes = observation(&mark).map_or("", |_| "\"'");
             let parts = [summary.as_str(), &line, quotes];
@@ -1993,6 +2003,7 @@ fn show_contests(
 }
 
 /// A text that a line may quote, and whether its record is kept for the reader alone.
+#[derive(PartialEq, Eq)]
 struct Quotable {
     text: String,
     is_own: bool,

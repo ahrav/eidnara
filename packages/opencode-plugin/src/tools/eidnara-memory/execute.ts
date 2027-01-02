@@ -1034,7 +1034,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     assertEidnaraMemoryFieldTypes(input.args);
     // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words, or as a block that the user pasted. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote. `reason` and `evidence` are not checked, although the search prints them behind the text.
     if (action === "create" || action === "revise" || action === "merge") {
-        const head = input.args.content?.trimStart();
+        // The list and a quotation show each run of blanks as one.
+        const head = input.args.content?.trimStart().replace(/\s+/g, " ");
         const labels = [CAPTURE_LABEL, PASTED_LABEL, SHOWN_LABEL];
         const label = labels
             .map((of) => head?.match(of)?.[0])

@@ -824,8 +824,7 @@ describe("renderMemoryList", () => {
             source_id: "memory_capture",
             ...fields,
         });
-        const by = state.includes("memory tool") ? "User" : "A user";
-        const row = `- ${id(1)}\n  ${state}: ${by} stated: Cut releases on Thursdays.`;
+        const row = `- ${id(1)}\n  ${state}: A user stated: Cut releases on Thursdays.`;
         expect(await listedMemory(h.client, id(1))).toBe(row);
         expect(await h.list()).toContain(`\n${row}\n`);
     });
@@ -2324,8 +2323,8 @@ describe("a rule marked stale", () => {
         const page = await h.list();
         const first = [
             `- ${id(9)}\n  block: A user stated: Keep commits small.`,
-            `- ${id(4)}\n  not in block (written with the memory tool; a search finds it): ${RULE}`,
-            `- ${id(3)}\n  stale, not in block: ${RULE}`,
+            `- ${id(4)}\n  not in block (written with the memory tool; a search finds it): ${shown(RULE)}`,
+            `- ${id(3)}\n  stale, not in block: ${shown(RULE)}`,
         ];
         expect(page).toContain(`\n\n${first.join("\n")}\n\n`);
         expect(page.split("\n").filter((line) => line === LEGEND)).toHaveLength(1);
@@ -2346,7 +2345,7 @@ describe("a rule marked stale", () => {
         // A named person reads whose it is behind what the tool's writing says of it.
         h.transport.person = ALICE;
         expect(await h.list()).toContain(
-            `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: ${RULE}\n`,
+            `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: ${shown(RULE)}\n`,
         );
     });
 

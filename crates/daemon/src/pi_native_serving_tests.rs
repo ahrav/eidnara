@@ -1743,6 +1743,30 @@ pub(crate) fn statement(scope: &str, id: &str, revision: i64) -> kernel::Decisio
     spec
 }
 
+/// A contest that quotes a statement of the project says that a user stated it. The text by which a memory review is asked
+/// and from which the digest of the line is taken has the label that is stored, as an earlier build's had, so a block that it
+/// composed still proves the line; and the quotation is cut where that build cut it. Rejects a mark that holds the shown
+/// words for both, and one that puts the article into the quotation ahead of the cut.
+#[tokio::test(flavor = "current_thread")]
+async fn a_quoted_statement_of_the_project_is_a_users_and_its_digest_has_the_stored_label() {
+    for limit in ["500.".to_owned(), "9".repeat(300)] {
+        let stored = format!("User stated: The limit is {limit}");
+        let s = contested(&stored, "The limit is 300.").await;
+        let row = s.read().remove(0);
+        let quoted = canonical_memory::contest_excerpt(&stored);
+        let told = quoted.replacen("User", "A user", 1);
+        assert!(
+            row.mark.ends_with(&format!("by mem-report: {told})")),
+            "{row:?}"
+        );
+        let proven = row.text_and_mark();
+        assert!(
+            proven.ends_with(&format!("by mem-report: {quoted})")),
+            "{proven}"
+        );
+    }
+}
+
 /// Admitting a labeled report and then marking it stale each changes only the line that
 /// quotes it. Each change rebuilds the frozen native Pi block once.
 #[tokio::test(flavor = "current_thread")]
@@ -2963,12 +2987,17 @@ impl OwnSession {
         self.pass().await
     }
 
-    /// What the daemon put ahead of the session's own messages, and those.
+    /// What the daemon put ahead of the session's own messages, and those, with the statements [`as_stored`].
     fn parts(pass: &Value) -> [String; 2] {
+        Self::parts_as_sent(pass).map(|part| as_stored(&part))
+    }
+
+    /// The same as it is sent, by which the block is charged.
+    fn parts_as_sent(pass: &Value) -> [String; 2] {
         let output = pass["native_messages"].as_array().unwrap();
         let is_own = |row: &Value| !codec::pi::is_reserved_id(codec::pi::row_id(row).unwrap());
         let (lead, own) = output.split_at(output.iter().position(is_own).unwrap());
-        [lead, own].map(|rows| as_stored(&texts("pi", &json!(rows)).concat().concat()))
+        [lead, own].map(|rows| texts("pi", &json!(rows)).concat().concat())
     }
 
     /// Whether the rule of turn `turn` stands in the block of the memory, and whether it stands in the session's own messages.
@@ -3406,7 +3435,7 @@ async fn more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_m
         others.len() < before.len() && before.ends_with(&others),
         "{others:?}"
     );
-    let [lead, _] = OwnSession::parts(&folded);
+    let [lead, _] = OwnSession::parts_as_sent(&folded);
     let block = &lead[lead.find("<project-memory>").unwrap()..];
     let tokens = crate::token_cache::cached_estimate_tokens(block);
     let budget = s.0.bound.config.memory_budget_tokens;

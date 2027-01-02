@@ -209,19 +209,24 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 export const CAPTURE_LABEL = /^(?:(?<typed>User stated)|Relayed text|Assistant reported): /;
 
 /**
- * The text of a memory as a person or an agent is shown it. With what capture kept for the project no name is kept, and the
- * words can be another person's than the reader's, so they read as those of a user: `of_a_user` of the daemon's
- * `memory_capture.rs`, which says so in the block, changes with this.
+ * The text of a memory as a person or an agent is shown it. With what is kept for the project no name is kept, and the words
+ * can be another person's than the reader's, so they read as those of a user, whoever wrote the record: `of_a_user` of the
+ * daemon's `memory_capture.rs`, which says so in the block, changes with this.
  */
 export function shownSummary(row: ReadRow): string {
-    const summary = row.decision?.payload.summary ?? "";
-    return isCaptureRow(row) && keptFor(row) !== "person"
-        ? summary.replace(/^User stated: /, "A user stated: ")
-        : summary;
+    return toldOf(row, row.decision?.payload.summary ?? "", "");
 }
 
-/** What `shownSummary` puts in the place of capture's label. An agent that copies a line of the block copies it too. */
-export const SHOWN_LABEL = /^A user stated: /;
+/** `text`, which opens with `mark` and the stored summary of `row`, as {@link shownSummary} has it. */
+function toldOf(row: ReadRow, text: string, mark: "" | '"'): string {
+    const label = `${mark}User stated: `;
+    return keptFor(row) !== "person" && text.startsWith(label)
+        ? `${mark}A user stated: ${text.slice(label.length)}`
+        : text;
+}
+
+/** What `shownSummary` puts in the place of capture's label, and what the block puts ahead of a line that is kept for its reader alone. An agent that copies a line of the block copies them too. */
+export const SHOWN_LABEL = /^(?:A user stated: |\(for this user alone\) )/;
 
 /** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
 export const PASTED_LABEL = /^From a user message: /;
@@ -513,9 +518,10 @@ export async function resolveContests(args: {
             unresolved = true;
         } else if (row !== undefined && servesAsObservation(row) && row.decision) {
             const memory = result.contestingMemoryId;
-            const excerpt = excerpts.get(memory) ?? excerptOf(shownSummary(row));
-            excerpts.set(memory, excerpt);
-            result.contestedBy = { memory, ...excerpt };
+            const cut = excerpts.get(memory) ?? excerptOf(row.decision.payload.summary);
+            excerpts.set(memory, cut);
+            const excerpt = cut.excerpt && toldOf(row, cut.excerpt, '"');
+            result.contestedBy = { memory, ...cut, ...(excerpt === undefined ? {} : { excerpt }) };
         }
     }
     return unresolved

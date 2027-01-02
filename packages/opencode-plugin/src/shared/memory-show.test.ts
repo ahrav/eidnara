@@ -76,7 +76,7 @@ describe("the source", () => {
                 "  block: A user stated: Always run clippy.",
                 "",
                 "Source, as the stored line names it:",
-                "  who spoke: a user with no name set",
+                "  who spoke: a user; no name is kept with it",
                 "  session: ses-source",
                 "  message: msg-source",
                 '  quoted sentence: "Always run clippy."',
@@ -177,37 +177,37 @@ describe("the source", () => {
         [
             "a sentence whose text keeps the blanks at its edges",
             { quote: " Always run clippy.\t" },
-            "  who spoke: a user with no name set",
+            "  who spoke: a user; no name is kept with it",
             "User stated:  Always run clippy.\t",
         ],
         [
             "a sentence whose text the memory tool trimmed at its end",
             { quote: " Always run clippy.\n\ufeff" },
-            "  who spoke: a user with no name set",
+            "  who spoke: a user; no name is kept with it",
             "User stated:  Always run clippy.",
         ],
         [
             "a sentence with blanks inside, behind which capture stored a line of a failure",
             { quote: "The build\tof  job 7 fails:" },
-            "  who spoke: a user with no name set",
+            "  who spoke: a user; no name is kept with it",
             "User stated: The build\tof  job 7 fails:\nerror: linker not found",
         ],
         [
             "a sentence that ends in blanks, behind which capture stored a line of a failure",
             { quote: "The build of job 7 fails: \ufeff" },
-            "  who spoke: a user with no name set",
+            "  who spoke: a user; no name is kept with it",
             "User stated: The build of job 7 fails: \ufeff\nerror: linker not found",
         ],
         [
             "a quotation in which capture masked a value",
             { quote: "Push as <REDACTED:password>." },
-            "  who spoke: a user with no name set",
+            "  who spoke: a user; no name is kept with it",
             "User stated: Push as made-up-name.",
         ],
         [
             "a text in which the store masked a value",
             { quote: "Push as made-up-name." },
-            "  who spoke: a user with no name set",
+            "  who spoke: a user; no name is kept with it",
             "User stated: Push as <GITHUB_PAT_REDACTED>.",
         ],
     ])("of %s", async (_kind, line, expected, summary = "User stated: Always run clippy.") => {
@@ -223,7 +223,7 @@ describe("the source", () => {
         const h = harness();
         h.capture(1, { quote: undefined }, { decision_kind: "PASTED_TEXT", labeled: true });
         const shown = (await h.show(id(1))).split("\n");
-        expect(shown).toContain("  who spoke: a user with no name set");
+        expect(shown).toContain("  who spoke: a user; no name is kept with it");
         expect(shown).toContain("  no quoted sentence (a pasted block)");
     });
 
@@ -242,7 +242,9 @@ describe("the source", () => {
         // The words mark a report at the start of a memory's text alone.
         const typed = "Check each line that begins Assistant reported: in the log.";
         h.capture(2, { quote: typed }, { summary: `User stated: ${typed}` });
-        expect((await h.show(id(2))).split("\n")).toContain("  who spoke: a user with no name set");
+        expect((await h.show(id(2))).split("\n")).toContain(
+            "  who spoke: a user; no name is kept with it",
+        );
         // An agent can have written the label too, over a part of what capture recorded.
         h.capture(3, { quote: `${quote}\nUse no blanks.` }, { summary, labeled: true });
         const rewritten = await h.show(id(3));
@@ -691,25 +693,28 @@ test("the id of a rule that a typed correction replaced leads to the source of t
         `${id(1)} is an earlier version of ${id(2)}; this answer is for the newest.`,
     );
     expect(newest.join("\n")).toBe(await h.show(id(2)));
-    expect(newest).toContain("  who spoke: a user with no name set");
+    expect(newest).toContain("  who spoke: a user; no name is kept with it");
     expect(newest).toContain("  session: ses-later");
     expect(newest).toContain(`  quoted sentence: "${typed.quote}"`);
 });
 
-// Rejects a door that gives the project's words as those of the reader's own user, one that says it of a person's own words,
-// and one that changes what the agent wrote into a note.
+// Rejects a door that gives the project's words as those of the reader's own user, whoever wrote them down, one that says it
+// of a person's own words, and one that knows a memory for the project's that is of no scope it can read.
 test("words of the project are told as a user's, and those of the person who reads as the user's", async () => {
     const h = harness();
     h.capture(1);
     h.capture(2);
     h.seed(3, { source_id: "eidnara_memory", labeled: true });
+    h.capture(4);
     h.kernel.scopeIds.set(id(2), aliceScopeId(PROJECT));
+    h.kernel.scopeIds.set(id(4), "of another build");
     h.transport.person = ALICE;
     const spoke = async (n: number) => /^ {2}who spoke: (.*)$/m.exec(await h.show(id(n)))?.[1];
-    expect(await Promise.all([1, 2, 3].map(spoke))).toEqual([
-        "a user with no name set",
+    expect(await Promise.all([1, 2, 3, 4].map(spoke))).toEqual([
+        "a user; no name is kept with it",
         "the user",
         undefined,
+        "a user",
     ]);
     const read = await h.client.read({ surface: "explicit_search", gated: false });
     if (!isAvailable(read)) throw new Error("no read");
@@ -718,7 +723,7 @@ test("words of the project are told as a user's, and those of the person who rea
     expect(told.map((result) => result?.source === "memory" && result.content)).toEqual([
         "A user stated: Always run clippy.",
         "User stated: Always run clippy.",
-        "User stated: Always run clippy.",
+        "A user stated: Always run clippy.",
     ]);
     for (const [n, line] of [
         [1, "block, the project's: A user stated: Always run clippy."],

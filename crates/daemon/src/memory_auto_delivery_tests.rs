@@ -343,6 +343,11 @@ fn project_memory_block(response: &Value) -> Option<String> {
 pub(super) fn as_stored(block: &str) -> String {
     let told = block.replace("stated: User stated: ", "");
     assert!(!told.contains(": User stated: "), "{block}");
+    // What is kept for its reader alone is the reader's.
+    assert!(
+        !block.contains("for this user alone) A user stated: "),
+        "{block}"
+    );
     let has_own = ["for this user alone", "<CHANGED_SINCE_STATED"].map(|mark| block.contains(mark));
     let has_own = has_own.contains(&true);
     assert!(has_own || !told.contains("\"User stated: "), "{block}");

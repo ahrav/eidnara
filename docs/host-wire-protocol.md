@@ -3080,7 +3080,8 @@ handle (the fact's id or its number in the block), then any contest, replacement
 a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
 and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
 charges them. Where the text of one kept for the project opens with `User stated: `, the line says `A user stated: ` in
-its place, since no name is kept with a statement of the project and its speaker need not be the reader's user. What a
+its place, whoever wrote the record, since no name is kept with a statement of the project and its speaker need not be the
+reader's user. The article comes on top of each bound on that text but the line's own. What a
 contest's mark or a line of `CHANGED_SINCE_STATED` quotes of such a fact says so too, and so do the plugins' search,
 list and reads by id. The stored text, what `kernel.read` answers, the request of a memory review and the digest by which
 a block proves a line keep the label as it is stored, so a block that an earlier build composed stands until it is

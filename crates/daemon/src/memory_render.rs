@@ -240,11 +240,16 @@ fn memory_render_order(
 
 /// Content cut to at most 64 KiB at a UTF-8 boundary.
 fn memory_line_content(memory: &CanonicalMemory) -> &str {
-    let mut end = memory.content.len().min(64 * 1024);
-    while !memory.content.is_char_boundary(end) {
+    line_content(&memory.content)
+}
+
+/// `text` cut to the most that a line shows.
+fn line_content(text: &str) -> &str {
+    let mut end = text.len().min(64 * 1024);
+    while !text.is_char_boundary(end) {
         end -= 1;
     }
-    &memory.content[..end]
+    &text[..end]
 }
 
 /// How a delivered line that stands for a stored object opens.
@@ -310,7 +315,7 @@ fn push_handled_line(out: &mut String, memory: &CanonicalMemory, handle: LineHan
         content => content.into(),
     };
     // `<project-memory>` continuation lines must remain indented because m0 byte accounting and the prompt cache depend on its line structure.
-    for (i, line) in content.split('\n').enumerate() {
+    for (i, line) in line_content(&content).split('\n').enumerate() {
         if i > 0 {
             out.push_str("\n  ");
         }

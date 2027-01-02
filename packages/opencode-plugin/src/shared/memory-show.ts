@@ -84,10 +84,11 @@ function sourceLines(row: ReadRow): string[] {
         typeof value === "string" && value !== "" ? whole(value) : NOT_RECORDED;
     const text = row.decision?.payload.summary ?? "";
     // On a memory of the assistant's message the member can stand and means nothing (host wire protocol, section 7.9).
+    const isOfAUser = line.speaker === "user" && keptFor(row) !== "person";
     const speaker = text.startsWith("Assistant reported: ")
         ? "the assistant (by capture's label)"
-        : line.speaker === "user" && keptFor(row) !== "person"
-          ? "a user with no name set"
+        : isOfAUser
+          ? `a user${keptFor(row) === "project" ? "; no name is kept with it" : ""}`
           : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
     // An agent can keep or drop the label that tells a report apart, and a row of an earlier build can hold one that an agent wrote, so the quotation of a rewritten text has no speaker either.
     const opening = isRewritten(text, line.quote)
