@@ -725,6 +725,7 @@ impl Site {
             let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
             let erased = sent.await;
             receipts.push(erased["receipt"].clone());
+            assert_eq!(erased["erase"]["joined"], json!([]), "{key}: {erased}");
             if is_settled(&erased["erase"]) || Instant::now() >= limit {
                 break erased;
             }
@@ -974,7 +975,8 @@ impl Site {
                 assert_eq!(status, 0, "{stderr}");
                 return;
             }
-            assert_eq!(status, i32::from(erase["state"] != "done"), "{erase}");
+            let waits = [(0, &json!("done")), (1, &json!("pending"))];
+            assert!(waits.contains(&(status, &erase["state"])), "{erase}");
             assert!(real_build() && Instant::now() < deadline, "{erase}");
             assert_ne!(
                 erase["cause"], "search_projection",

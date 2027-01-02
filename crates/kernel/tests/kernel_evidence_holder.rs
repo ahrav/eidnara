@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 use kernel::source_identity::Occurrence;
 use kernel::{
     ArtifactDestination, ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest,
-    ArtifactStorageStep, CommitIntent, DecisionSpec, DomainSpec, Envelope, KernelError,
-    KernelStore, ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress, ScopeSpec,
-    ScopeTermSpec, Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
+    ArtifactStorageStep, CommitIntent, DecisionEventPayload, DecisionEventSpec, DecisionSpec,
+    DomainSpec, Envelope, KernelError, KernelStore, ObservationPayload, ObservationSpec,
+    ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy,
+    SourceDescriptorRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
@@ -98,6 +99,7 @@ impl Fixture {
             ),
             ("either", vec![either]),
             ("none", vec![term("entity", "principal:ada")]),
+            ("longer", vec![term("project", &format!("{ours}0"))]),
         ];
         let seeded = store.commit(intent("seed"), |envelope| {
             envelope.insert_domain(DomainSpec {
@@ -860,9 +862,11 @@ fn a_descriptor_whose_commit_is_missing_names_nobody() {
 }
 
 /// Each row is a message with its commit's key, the scopes of its source descriptors and those of the decisions that cited
-/// it. All of these have ended, and the last decision is erased. An erase for `ours` may end it, leaves it as nobody's or
-/// does not name it, by its holder alone. A pass ends it where a decision of its holder's project cited it. Rejects either
-/// one where it goes by any descriptor, by descriptors alone or by the citing decision's scope.
+/// it, the first by its own row and the next by an event. All of these have ended, the descriptors with the delete of their
+/// session where the row says so, and the last decision is erased. An erase for `ours` may end the message, leaves it as
+/// nobody's or does not name it, by its holder alone. A pass ends it where a decision of its holder's project cited it or
+/// the delete was of that project's session. Rejects either one where it goes by any descriptor, by descriptors alone, by
+/// the citing decision's scope, by a part of a project's name or by any delete.
 #[test]
 fn an_ended_citation_ends_what_the_citing_project_holds() {
     let fixture = Fixture::open();
@@ -870,19 +874,38 @@ fn an_ended_citation_ends_what_the_citing_project_holds() {
     let [ours, theirs] = [&fixture.ours, &fixture.theirs].map(|it| format!("{it}:upload"));
     let project = ProjectScope::new(&fixture.ours).unwrap();
     let (may_end, nobodys, alone) = (Some(true), Some(false), "source-evidence:unit");
-    type Row<'a> = (&'a str, &'a [&'a str], &'a [&'a str], Option<bool>, bool);
-    let rows: [Row<'_>; 9] = [
-        (&ours, &[], &["ours"], may_end, true),
-        (&theirs, &[], &["theirs", "ours"], None, true),
-        (&ours, &["theirs"], &["theirs"], may_end, false),
-        (&theirs, &["ours"], &["ours"], None, false),
-        (&theirs, &[], &["either"], None, false),
-        (alone, &["ours"], &["ours"], may_end, true),
-        (alone, &["ours"], &["theirs"], may_end, false),
-        (alone, &["ours", "theirs"], &["ours"], nobodys, false),
-        (alone, &[], &["ours"], nobodys, false),
+    let (replaced, deleted) = ("replaced", "source-session-retire");
+    type Row<'a> = (
+        &'a str,
+        &'a [&'a str],
+        &'a str,
+        &'a [&'a str],
+        Option<bool>,
+        bool,
+    );
+    let rows: [Row<'_>; 13] = [
+        (&ours, &[], replaced, &["ours"], may_end, true),
+        (&theirs, &[], replaced, &["theirs", "ours"], None, true),
+        (&theirs, &[], replaced, &["ours", "theirs"], None, true),
+        (&theirs, &[], replaced, &["ours", "ours"], None, false),
+        (&ours, &[], replaced, &["longer"], may_end, false),
+        (&ours, &["theirs"], deleted, &["theirs"], may_end, false),
+        (&theirs, &["ours"], replaced, &["ours"], None, false),
+        (&theirs, &[], replaced, &["either"], None, false),
+        (alone, &["ours"], replaced, &["ours"], may_end, true),
+        (alone, &["ours"], replaced, &["theirs"], may_end, false),
+        (alone, &["ours"], deleted, &["theirs"], may_end, true),
+        (
+            alone,
+            &["ours", "theirs"],
+            deleted,
+            &["ours"],
+            nobodys,
+            false,
+        ),
+        (alone, &[], replaced, &["ours"], nobodys, false),
     ];
-    for (at, (key, scopes, citing, erase, pass)) in rows.into_iter().enumerate() {
+    for (at, (key, scopes, end, citing, erase, pass)) in rows.into_iter().enumerate() {
         let (id, key) = (format!("said-{at}"), format!("{key}-{at}"));
         let message = ArtifactIngestRequest {
             retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
@@ -899,14 +922,25 @@ fn an_ended_citation_ends_what_the_citing_project_holds() {
             for (by, citing) in citing.iter().enumerate() {
                 let object = format!("note-{at}-{by}");
                 envelope.insert_decision(DecisionSpec {
-                    evidence_id: Some(id.clone()),
+                    evidence_id: (by == 0).then(|| id.clone()),
                     ..decision(&object, Some(citing), Sensitivity::Normal)
                 })?;
+                if by > 0 {
+                    let event = DecisionEventSpec {
+                        event_kind: "support".to_owned(),
+                        payload: DecisionEventPayload {
+                            summary: "cited".to_owned(),
+                        },
+                        evidence_id: Some(id.clone()),
+                        recorded_at: 1,
+                    };
+                    envelope.append_decision_event(&format!("decision-{object}"), event)?;
+                }
             }
             Ok(String::new())
         });
         cited.unwrap();
-        let retired = store.commit(intent(&format!("retire:{at}")), |envelope| {
+        let retired = store.commit(intent(&format!("{end}:{at}")), |envelope| {
             for by in 0..citing.len() {
                 envelope.retire_decision(&format!("note-{at}-{by}"))?;
             }

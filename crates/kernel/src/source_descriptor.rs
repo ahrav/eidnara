@@ -1489,7 +1489,7 @@ impl Envelope<'_> {
         Ok(captures)
     }
 
-    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out. So is one that no decision of the project that holds it ([`KernelStore::evidence_holder`]) cited, but for one whose source descriptor the delete of its session ended: another project's citation shortens no message's time. One whose holder is not readable is left out. And so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
+    /// The live harness captures whose last citation ended: each live evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`], by its object id, that a decision once cited, by its own row or by one of its events, that no live row cites, and that no hold of a memory review, of its run or of its proposal, covers at `now`. A review reads a message through its live row. A backup and a search projection read the file, which the collector keeps under their holds, so those do not count here: a row that waited for them would stay readable while one such hold follows the other. The change that adds a kind of hold decides whether it counts here. A hold with no deadline stands until its release. A live source descriptor is a live row that cites its capture. A capture that no decision ever cited is left out. So is one that no decision of the project that holds it ([`KernelStore::evidence_holder`]) cited, but for one whose source descriptor the delete of that project's session ended: another project's citation shortens no message's time. One whose holder is not readable is left out. And so is one that [`Self::retire_evidence`] refuses, since its object is of another kind than `evidence` or since today's scanner would rewrite its id: one refusal would roll a caller's page back. At most `max_rows` of the rest, the oldest retention deadline first. One call reads the live captures of every session.
     ///
     /// # Errors
     ///
@@ -1502,13 +1502,14 @@ impl Envelope<'_> {
         // Two covering indexes answer whether a decision ever cited the row, so that test stands ahead of the others.
         let sql = format!(
             "SELECT e.object_id,e.evidence_id,
-                    CASE WHEN EXISTS(SELECT 1 FROM observations b JOIN commit_log r ON r.commit_seq=b.invalidated_commit_seq
-                                     WHERE b.evidence_id=e.evidence_id AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
-                                       AND r.operation_key GLOB 'source-session-retire:*') THEN '*'
-                    ELSE (SELECT COALESCE(group_concat(t.exact_value),'') FROM decisions n CROSS JOIN scope_term t USING(scope_id)
-                          WHERE n.decision_id IN (SELECT d.decision_id FROM decisions d WHERE d.evidence_id=e.evidence_id
-                                                  UNION SELECT c.decision_id FROM decision_events c WHERE c.evidence_id=e.evidence_id)
-                            AND t.dimension='project' AND t.operator='exact') END
+                    (SELECT json_group_array(t.exact_value) FROM scope_term t
+                     WHERE t.dimension='project' AND t.operator='exact' AND t.scope_id IN (
+                       SELECT d.scope_id FROM decisions d WHERE d.evidence_id=e.evidence_id
+                       UNION SELECT n.scope_id FROM decision_events c JOIN decisions n USING(decision_id)
+                             WHERE c.evidence_id=e.evidence_id
+                       UNION SELECT b.scope_id FROM observations b JOIN commit_log r ON r.commit_seq=b.invalidated_commit_seq
+                             WHERE b.evidence_id=e.evidence_id AND b.observation_kind='{SOURCE_DESCRIPTOR_KIND}'
+                               AND r.operation_key GLOB 'source-session-retire:*'))
              FROM evidence_meta e INDEXED BY idx_evidence_live_retention
              WHERE e.retention_class=?1 AND e.invalidated_commit_seq IS NULL
                AND (EXISTS(SELECT 1 FROM decisions n WHERE n.evidence_id=e.evidence_id)
@@ -1537,8 +1538,10 @@ impl Envelope<'_> {
                 Err(KernelError::CorruptCanonicalRow) => None,
                 holder => holder?,
             };
-            let is_own = holder.is_some_and(|it| projects == "*" || projects.contains(&it));
-            if is_own && crate::is_clean_identity(&id) {
+            // Of the decisions that cited it, and of its source descriptors that the delete of their session ended.
+            let projects: Vec<String> =
+                serde_json::from_str(&projects).map_err(|_| KernelError::Fault)?;
+            if holder.is_some_and(|it| projects.contains(&it)) && crate::is_clean_identity(&id) {
                 ids.push(id);
             }
             if ids.len() == max_rows.get() {
