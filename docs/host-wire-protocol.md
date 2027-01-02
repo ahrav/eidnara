@@ -2954,7 +2954,8 @@ has one, is the section `<user-profile>` at the start of m0, or right behind the
 Where the route names a person who has profile rows, m0 is composed with them, and a changed profile stands in m1 as
 `<new-user-profile>` until m0 is composed with those lines. A route that names nobody is given none and stores none. Rows an
 earlier build stored with no name are given to nobody until an operator names their person. Section 7.25 says which sessions
-of the person are given a profile, how a host brings one and how an operator names a person; this build's plugins send none. The text in these three sections is escaped, a
+of the person are given a profile, how a host brings one and how an operator names a person; this build's plugins send
+none. The text in these three sections is escaped, a
 blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its

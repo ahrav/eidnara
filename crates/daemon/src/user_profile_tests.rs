@@ -525,7 +525,7 @@ async fn a_profile_is_not_given_while_memory_or_its_injection_is_off() {
 
 /// Whom `user_profile.give` is taken from and what follows: an operator's route that names a person gives that person the
 /// lines of an earlier build, which a later session then opens with, and no other person's does. The route of a harness and
-/// one that names nobody are refused, and give nobody anything.
+/// one that names nobody are refused, and give nobody anything, and so are more lines than a profile has.
 #[tokio::test(flavor = "current_thread")]
 async fn an_operator_gives_the_unnamed_lines_to_the_person_that_the_route_names() {
     let (hers, his) = (Some("alice"), Some("bob"));
@@ -555,6 +555,19 @@ async fn an_operator_gives_the_unnamed_lines_to_the_person_that_the_route_names(
     }
     let (_, units) = passed(&handler, 8, "hers-before").await;
     assert!(!units.concat().contains("user-profile>"), "{units:?}");
+
+    let most = memory_store::MAX_USER_PROFILE_LINES;
+    let more = format!(
+        "INSERT INTO user_memories (content, promoted_at) WITH RECURSIVE n(i) AS \
+         (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {most}) SELECT 'more', i FROM n"
+    );
+    store.execute_tag_sql_for_test(&more).unwrap();
+    let refused = give(13).await;
+    assert!(refused.starts_with("state_sync_failed: "), "{refused}");
+    assert_eq!(rows(&store).len(), most + 1);
+    store
+        .execute_tag_sql_for_test("DELETE FROM user_memories WHERE content = 'more'")
+        .unwrap();
 
     assert_eq!(give(13).await, r#"{"kind":"given","lines":1}"#);
     for (channel, session, given) in [
