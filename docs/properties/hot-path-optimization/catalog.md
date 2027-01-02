@@ -957,7 +957,7 @@ them without creating implementation tickets.
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L355
 [write-callback]: ../../../crates/storage/src/lib.rs#L448
-[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3949
+[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3954
 [hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
 [core-prep]: ../../../crates/memory-store/src/lib.rs#prepare_core_state_for_write
