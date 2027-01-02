@@ -1,0 +1,65 @@
+# A lookback for one memory (outside seat h675, explore, fields)
+
+This directory is a prototype and the programs of its runs. It is no part of the product, no package lists it, and no
+gate or lane runs it. It stands on a branch outside the campaign's prefix and is not meant to land.
+
+## The idea
+
+The blood service answers one question that this product cannot answer today: "where did this donation go, and what
+was made of it?" It can, because the donation's number stands on every component and on every pooled product, each
+holder records what it issued by that number, and a lookback starts at the number and never at the content.
+
+`lookback.ts` asks the same of one memory, by its key: "where does this sentence still stand?" It is read-only.
+
+- **By number**: the record's chain of corrections, the statement record that names it, a row of another data root
+  or a line of an exported file under one of its ids, a row, line or file whose text names one of its ids, and each
+  artifact file that the store's own records tie to a row it named.
+- **By words**: every row, artifact file, exported line and saved copy that holds a run of K words of one of the
+  record's own sentences (letters and digits in lower case, everything else one space). K is a working value; the
+  runs give the count for K from 3 to 12.
+
+It reads the texts from the record's revisions while they stand. Behind an erase they are gone, so the lookback runs
+ahead of the erase, or the link is written when the derived record is written.
+
+```sh
+# from a data root (a copy of the Kernel store's file and log is opened; nothing under the root is written)
+bun lookback.ts --root A=/path/to/data-root --key mem_… [--k 8] \
+    [--other-root B=/path/to/another-data-root]... [--file E1=/path/to/exported.jsonl]... [--saved host=/path/to/saved.json]...
+# from a file that `eidnara-host workspace export` wrote, and nothing else
+bun lookback.ts --from-file E1=/path/to/exported.jsonl --key mem_…
+```
+
+`--root` reads the store's tables directly, which no document of the product promises to keep; `--from-file` reads
+the exported file's published form alone.
+
+## What was measured
+
+A release build of `origin/main` at `5636505c33`, x86_64, two data roots a set, a host of the seat's own at
+`eidnara-host gateway` (version 2), a scripted model behind `capture`. Twelve typed rules; an agent makes seven records
+of each (a quote, the same in capitals, its first eight words, the same wrapped over two lines, a pool of two rules, a
+restatement that keeps only the made-up word, a paraphrase that keeps none) and two that are made of none; the
+workspace is exported and imported under the same id and under another; each rule is corrected and then erased.
+Ground truth comes from the generator's manifest and byte-equal texts. One run of each; the counts are exact counts
+of places and no timing.
+
+| what names the places, ahead of the erase (672 places) | right | missed | wrong |
+| --- | --- | --- | --- |
+| the tip: a Find with the sentence as its query, on each of the three workspaces | 321 | 351 | 728 |
+| the tip: a Find with the made-up word as its query | 240 | 432 | 0 |
+| the tip: the erase's own line (`"joined":[]`) | 0 | 672 | 0 |
+| this prototype, by number and by a run of 8 words | 528 | 144 | 0 |
+| this prototype, where the agent wrote the pair it quoted into its rationale | 672 | 0 | 0 |
+
+Behind twelve erases that each answer `done`, 624 of the 672 places still hold what was made of the rules. The 144
+that the prototype misses are the restatements and the paraphrases; only a number that the writer carried reaches
+them. With K below 8 the prototype names rows that share a rule's subject and are made of none (32 wrong at 7, 80 at
+6); with K above 8 it misses the eight-word quote. That crossing belongs to this material.
+
+## The runs
+
+`run/` holds the programs: `host.sh` (a data root, a configuration directory and a home of its own for each daemon),
+`make-payload.ts` (a payload directory of the launcher and its manifest, as the contract release's build has),
+`gw.ts` (the host at a gateway's pipes), `model.ts` (the scripted model), `scenario.ts` (one sentence, given out and
+taken back), `mock-texts.ts`, `mock-setup.ts`, `baseline.ts` and `mock-score.ts` (the mock recall and its count),
+`chart.ts`, `also.ts` and `reoffer.ts` (side runs), `scan.sh` and `tables.sh` (the byte scans). They read the room's
+path from `H675_ROOM`.
