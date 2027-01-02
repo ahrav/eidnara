@@ -335,20 +335,20 @@ the median publication hold within three times the flag-off median plus
 document batch, and observes one offered pass and one row: a kept unit's
 commit landed and the memo holds it, so the pass is offered whatever count
 ended the job after that commit. The job hands its kept texts out through `CaptureJob::run_settled`
-(`crates/daemon/src/source_capture.rs:801`) after the blocking closure has
+(`crates/daemon/src/source_capture.rs:800`) after the blocking closure has
 dropped the slot permit, and the pass runs under its own `EvalBudget`
 (`crates/daemon/src/contradiction_candidates/pass.rs:175`), a fact read from
 the code. Not constructed: the `between_screen_and_commit` hook held, a
 cancel while the job waits in a hook, and the `refused_shutting_down`
 branch.
 Guarantee: The candidate pass starts only after `CaptureJob::run_settled`
-(`source_capture.rs:801-825`) has produced its terminal `Count` and the
-capture commit gate guard has been dropped (`source_capture.rs:1006`); it runs
+(`source_capture.rs:800-824`) has produced its terminal `Count` and the
+capture commit gate guard has been dropped (`source_capture.rs:1005`); it runs
 under an `EvalBudget` whose origin is the pass start and whose interrupt is the
 daemon cancel, never the job's budget; the response bytes were handed to the
 wire writer before the `AfterResponse` closure ran (`lib.rs:9275-9324`).
 Check: `always` - with the `before_publish` or `between_screen_and_commit`
-test hook (`source_capture.rs:986, 1040`) blocked, the candidate table has
+test hook (`source_capture.rs:985, 1040`) blocked, the candidate table has
 zero rows and no pass is offered; after the hook releases and the job
 returns, the pass runs; the semantics is `always` because every publication
 must respect the ordering.
@@ -697,7 +697,7 @@ judges a descriptor by its evidence row through the new budgeted
 `Retired`, or `Unknown` at the target; `Unknown` drops the row because a row
 at or below the tip names evidence the tip should know.
 `a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row`
-(`crates/daemon/src/candidate_pass_tests.rs:3029`) shows the sweep removing a
+(`crates/daemon/src/candidate_pass_tests.rs:3056`) shows the sweep removing a
 row that names a decision of kind `PASTED_TEXT` and keeping the row of a
 statement beside it. Not constructed: a
 concurrent pass, a failed tip capture, evidence read, or scope-terms read,
@@ -775,7 +775,7 @@ as the others of that file here).
 Status: active
 Exercised: yes - #1168,
 `review_candidates_pages_live_rows_and_answers_each_terminal`
-(`crates/daemon/src/candidate_pass_tests.rs:1849`) writes 70 live rows and
+(`crates/daemon/src/candidate_pass_tests.rs:1876`) writes 70 live rows and
 four stale rows for one decision through the store and reads them back through
 `Handler` dispatch: the first item's key set is exactly the eight wire names
 (`:1963`), a limit of 65 clamps to 64 rows listed or filtered (`:1980`) and a
@@ -832,7 +832,7 @@ in the answer would be a disclosure path for Sensitive harness capture to the
 model.
 Open questions:
 - Resolved by #1168: the terminal is `not_live` and the method literal is
-  `review.candidates` (`docs/host-wire-protocol.md:881`); the item carries
+  `review.candidates` (`docs/host-wire-protocol.md:884`); the item carries
   `matched_terms` and `decision_terms` as counts, and no term list.
 - G7, sensitivity of descriptor-derived rows: the egress half stays open
   (needs human input). #1165 fixes the facts: a row holds ids, integers, and
@@ -844,7 +844,7 @@ Open questions:
   harness, and the `candidates` action returns it to the model as a tool
   result, so the evidence id, the decision id, the score, the term counts,
   and the times of a descriptor that published as `Sensitive` with
-  `ProviderEgress::LocalOnly` (`crates/daemon/src/source_capture.rs:921-922`) are
+  `ProviderEgress::LocalOnly` (`crates/daemon/src/source_capture.rs:920-921`) are
   provider-visible. No repository policy states whether metadata derived from
   such a descriptor inherits its class, and the read consults neither
   classification; whether that disclosure is admitted is the open policy
@@ -857,10 +857,10 @@ Reachability: default-production - the `disabled` branch answers at the flag's
 default, and the other branches need the flag on.
 Status: active
 Exercised: yes - #1168: a root without MODULE memories authority answers
-`disabled` (`crates/daemon/src/candidate_pass_tests.rs:1867`); a flag-off
+`disabled` (`crates/daemon/src/candidate_pass_tests.rs:1894`); a flag-off
 route answers `disabled` while the table is renamed away, and the same route
 with the flag on answers `store_unavailable`
-(`crates/daemon/src/candidate_pass_tests.rs:2191`, `:2214`); an eligible
+(`crates/daemon/src/candidate_pass_tests.rs:2218`, `:2241`); an eligible
 decision with no rows answers
 `{"kind":"page","as_of":tip,"items":[],"next":null}` (`:2117`).
 `review_candidates_answers_the_store_and_kernel_states_before_any_page`
@@ -879,16 +879,16 @@ answers `disabled` (`crates/daemon/src/contradiction_candidates/read.rs:227`,
 `:249` through `module_authority`, `:182-190`), and the page read judges the
 route's authority again in the connection that reads the page, so an
 authority that drains or moves after the entry check answers `disabled`
-(`:276`, `:290`; `crates/daemon/src/candidate_pass_tests.rs:2342`), and a
+(`:276`, `:290`; `crates/daemon/src/candidate_pass_tests.rs:2369`), and a
 decision that is not live answers after the authority is judged once more, so
 a drain during the judgment answers `disabled` before `not_live` (`:266-267`;
-`crates/daemon/src/candidate_pass_tests.rs:2383`); an uninstalled Memory
+`crates/daemon/src/candidate_pass_tests.rs:2410`); an uninstalled Memory
 Store, or one that fails the authority lookup or the page read, answers
 `store_unavailable` (`crates/daemon/src/contradiction_candidates/read.rs:231`,
 `:188`, `:287`);
 the read's budget runs from its admission, so a read queued behind a saturated
 blocking pool past its budget answers `store_unavailable` as soon as it runs
-(`:242`; `crates/daemon/src/candidate_pass_tests.rs:2448`); an unready Kernel
+(`:242`; `crates/daemon/src/candidate_pass_tests.rs:2475`); an unready Kernel
 or a failed Kernel read answers the kernel routes' state; an eligible decision
 with no rows answers an empty page; no terminal or state renders as a page.
 Check: `always` - the four conditions answer four distinct shapes; the
@@ -924,12 +924,12 @@ enabled sweep runs;
 drives `pass_then_sweep`
 (`crates/daemon/src/memory_reviewer/lifecycle.rs:482`) with the flag off and
 then on. The key is `/contradiction_candidates/enabled`
-(`crates/daemon/src/config.rs:1290`), user-only and default false
+(`crates/daemon/src/config.rs:1345`), user-only and default false
 (`contradiction_candidates_default_off_and_only_the_user_tier_enables_them`,
-`crates/daemon/src/config.rs:3076`); a configuration resolved before a
+`crates/daemon/src/config.rs:3133`); a configuration resolved before a
 user-tier rewrite keeps its value
 (`the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`,
-`crates/daemon/src/config.rs:3294`). These three lines are in the current tree,
+`crates/daemon/src/config.rs:3351`). These three lines are in the current tree,
 corrected by symbol from lines 1270, 2654, and 2858. A bound route keeps the
 value it was bound with
 (`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`,
@@ -951,7 +951,7 @@ pass fails on the hidden table (`store_unavailable` = 1), and, with the table
 back, shows a consenting publication's pass runs statements the ledger
 records on it (`:2858-2868`). Read arm (#1168):
 `review_candidates_pages_live_rows_and_answers_each_terminal`
-(`crates/daemon/src/candidate_pass_tests.rs:1849`, assertions `:2187-2214`)
+(`crates/daemon/src/candidate_pass_tests.rs:1876`, assertions `:2214-2241`)
 renames the table away, answers `disabled` on a flag-off route with
 `read_filtered_stale` unchanged and no recorded statement naming a candidate
 table (`:2187-2207`), shows the same route with the flag on answers
@@ -1014,7 +1014,7 @@ Reachability: explicit-config-only - as
 Status: active
 Exercised: yes - #1168,
 `a_listed_candidate_confirms_through_dispute_while_its_evidence_lives`
-(`crates/daemon/src/candidate_pass_tests.rs:2630`) publishes two windows
+(`crates/daemon/src/candidate_pass_tests.rs:2657`) publishes two windows
 through the capture job and the pass, lists each decision's row, checks the
 listed `evidence_id` of each decision equals the evidence id of the
 descriptor of the window whose text overlaps it (`:2695-2704`),
@@ -1109,5 +1109,5 @@ the source checks are lexical
 Existing check: the sweep and pass tests named under Exercised, unaudited.
 Impact: the plan's three stop conditions; a signal would reserve a
 receipt-charged reviewer job against the Q38 ceiling (2,048 per project per
-incarnation, `docs/memory-reviewer-operations.md:281`).
+incarnation, `docs/memory-reviewer-operations.md:282`).
 Open questions: None.
