@@ -12,6 +12,10 @@
 #   run5.ts  a host's put sent again under its write_id behind a hand-over under the same id (H717_GW names the gateway)
 #   run6.ts  the import cut short: its process killed, or the daemon stopped under it, then the same command to its end
 #   run7.ts  a project named by its folder, on the same path under another data root and as a clone at another path
+#   run8.ts  another workspace's alias of the subject, asked behind each act
+#   run9.ts  the time of one put as a workspace grows to 24,000 memories
+#   run10.ts a project's file read in under another project's folder (H717_PROTO names the branch's command)
+#   run5b.ts a correct and a retire sent again behind a hand-over
 #
 # H717_SCRATCH is a directory of your own, 60 bytes or fewer in its path; H717_PAYLOAD is a payload built by the README's
 # Install block (packages/host-linux-x64-gnu). Each daemon gets a data root under the scratch directory and an empty

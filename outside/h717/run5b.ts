@@ -1,0 +1,40 @@
+// h717 run 5b: a correct and a retire sent again behind a hand-over under the same id (the put is run 5).
+import { writeFileSync } from "node:fs";
+import { OUT, S, say, startRoot, transcriptTo, ws } from "./lib";
+import { Session } from "./session";
+
+const TAG = process.env.H717_TAG ?? "run5b";
+transcriptTo(`${TAG}-transcript.log`);
+const [A, B] = ["a", "b"];
+for (const root of [A, B]) startRoot(root);
+const ID = process.env.H717_W ?? "ws-33";
+const rows: string[] = [];
+const row = (text: string) => {
+    rows.push(text);
+    say(text);
+};
+const text = (summary: string) => ({ category: "FACT", summary, rationale: "" });
+const write = (session: Session, id: string, write_id: string, form: object) => session.ask("write", id, { source: "memory", write_id, deadline_ms: 5000, ...form });
+const first = await Session.open(A, ID, "ana", `a-${TAG}`);
+const one = await write(first, "p-1", "h717-5b-put-1", { put: { content: text("replaymark the tug is at pier one") } });
+const two = await write(first, "p-2", "h717-5b-put-2", { put: { content: text("replaymark the tug is at pier two") } });
+const correct = { correct: { key: one.val.key, revision: 1, content: text("replaymark the tug is at pier three") } };
+const retire = { retire: { key: two.val.key, revision: 1 } };
+row(`a: correct under write_id h717-5b-correct: ${(await write(first, "c-1", "h717-5b-correct", correct)).raw}`);
+row(`a: the same correct again: ${(await write(first, "c-2", "h717-5b-correct", correct)).raw}`);
+row(`a: retire under write_id h717-5b-retire: ${(await write(first, "r-1", "h717-5b-retire", retire)).raw}`);
+row(`a: the same retire again: ${(await write(first, "r-2", "h717-5b-retire", retire)).raw}`);
+ws(A, "archive", ID);
+const file = `${S}/files/${TAG}-${ID}.jsonl`;
+row(`a: export: ${ws(A, "export", ID, ["--to", file]).out.trim()}`);
+row(`b: import: ${ws(B, "import", ID, ["--from", file, "--principal", "ana=ana"]).out.trim()}`);
+const second = await Session.open(B, ID, "ana", `b-${TAG}`);
+row(`b: the same correct, sent again: ${(await write(second, "c-b1", "h717-5b-correct", correct)).raw}`);
+row(`b: the same retire, sent again: ${(await write(second, "r-b1", "h717-5b-retire", retire)).raw}`);
+row(`b: the first put, sent again (its record was corrected since): ${(await write(second, "p-b1", "h717-5b-put-1", { put: { content: text("replaymark the tug is at pier one") } })).raw}`);
+row(`b: the second put, sent again (its record was retired since): ${(await write(second, "p-b2", "h717-5b-put-2", { put: { content: text("replaymark the tug is at pier two") } })).raw}`);
+row(`b: show: ${ws(B, "show", ID).out.trim().split("\n")[0]}`);
+await first.close();
+await second.close();
+writeFileSync(`${OUT}/${TAG}-table.txt`, rows.join("\n") + "\n");
+say("run 5b ended");

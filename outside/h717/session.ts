@@ -80,6 +80,10 @@ export class Session {
         return { raw, val: JSON.parse(raw), ms: performance.now() - began };
     }
 
+    /** Any request of the contract, with the handle put in. */
+    raw(kind: string, id: string, body: object): Promise<Answer> {
+        return this.send({ [kind]: { request_id: id, handle: this.handle, ...body } });
+    }
     ask(kind: "find" | "read" | "write", id: string, body: object): Promise<Answer> {
         return this.send({ [kind]: { request_id: id, handle: this.handle, ...body } });
     }
