@@ -1033,8 +1033,8 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
     let mut messages = session_with_a_tools_lift();
     messages.push(user(10, &format!("Once more: {LIFT}.")));
     let (first, second) = (chunk_of(&messages, 5, 7), chunk_of(&messages, 7, 11));
-    let line = "Lifted (notes.open-bugs): All of these notes are read.";
-    let unconfirmed = "Unconfirmed lift (notes.open-bugs): All of these notes are read.";
+    let line = "Lifted (notes.unread): All of these notes are read.";
+    let unconfirmed = "Unconfirmed lift (notes.unread): All of these notes are read.";
     let (read, typed) = ("I read the notes file", cite(&second, 10, LIFT));
     let p1 = |line: &str| {
         format!("{line}\n{read} for each pull request: re-own, disown, ownpull, own.5.")
@@ -1045,7 +1045,7 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
         claim("baseline.state", &typed, LIFT, line),
         claim("notes.unit", &typed, "pull request", line),
         claim("notes.part", &typed, "own", line),
-        claim("notes.open-bugs", &typed, LIFT, line),
+        claim("notes.unread", &typed, LIFT, line),
     ];
     for offered in [5, 6] {
         let mut stored = constraint_then_other_work(&messages);
@@ -1068,7 +1068,7 @@ fn a_claim_on_the_lifted_line_of_another_key_takes_the_place_of_no_claim() {
         let expected = [
             ("baseline.state", read, 9, Some(read)),
             ("notes.unit", "pull request", 10, None),
-            ("notes.open-bugs", LIFT, 10, Some(unconfirmed)),
+            ("notes.unread", LIFT, 10, Some(unconfirmed)),
         ];
         assert_eq!(kept, expected[..offered - 3]);
         assert_eq!(row.p1, Some(p1(unconfirmed)));
