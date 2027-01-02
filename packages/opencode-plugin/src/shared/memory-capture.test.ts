@@ -1042,7 +1042,9 @@ describe("what a status says of memory", () => {
             expect(captureStatusText({ capture, passed_over_until_ms }, true, true)).toBe(
                 captureStatusText({ capture }, true, true),
             );
-        expect(captureStatusText({ capture: "on", passed_over_until_ms }, false, true)).toBeUndefined();
+        expect(
+            captureStatusText({ capture: "on", passed_over_until_ms }, false, true),
+        ).toBeUndefined();
     });
 
     describe("in each harness", () => {

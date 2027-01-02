@@ -305,6 +305,7 @@ export interface RustSessionStatus {
     waiting_messages?: unknown;
     waiting_under_no_name?: unknown;
     capture?: unknown;
+    passed_over_until_ms?: unknown;
     refused_models?: unknown;
     search_admission?: unknown;
     summary?: string;
