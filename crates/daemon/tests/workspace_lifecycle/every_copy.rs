@@ -262,7 +262,9 @@ async fn a_plan_that_quotes_the_memory_goes_and_its_message_waits() {
         texts: json!(["An unrelated text of four words."]).to_string(),
     };
     let soon = || Instant::now() + Duration::from_secs(20);
-    memory.owe_cuts(&[owed.clone()], soon()).unwrap();
+    memory
+        .owe_cuts(std::slice::from_ref(&owed), soon())
+        .unwrap();
     let completed = async || {
         let next = json!({"method": "memory.capture.next", "session_id": SESSION});
         daemon.call(next).await["completed"].clone()
