@@ -45,9 +45,9 @@ Each lifecycle slice:
    incarnation. Behind both records it asks for the lane, and the first slice
    that does so begins the load of the embedding model. It asks ahead of its look
    at the lifecycle record, so a disabled projection whose records are still
-   installed loads the model too. Without the records no slice asks, and a search
-   never does; a bind of the `local_embeddings` module, such as that of `eidnara-host search compare`, is the only
-   other asker.
+   installed loads the model too. Without the records no slice asks, and neither a
+   search of the plugins nor a Find ever does; a bind of the `local_embeddings` module is the only other asker, and
+   `eidnara-host search compare`, which an operator runs, makes one.
 2. Refreshes admission from what the daemon has opened.
 3. Advances the record: builds or selects a replacement for an Intent, or for a
    Current record reopens the selected family once and then runs one catch-up

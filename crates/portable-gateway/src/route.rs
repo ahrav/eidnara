@@ -5,7 +5,8 @@
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
 //! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
-//! seeding mode one of a client whose single discovery the mode's latch checks.
+//! seeding mode one of a client whose single discovery the mode's latch checks. The comparison of ways of search reads
+//! through the seam on its Bind's route, and asks the daemon's embedding model on a route of its own ([`model`]).
 
 pub(crate) mod model;
 
@@ -28,7 +29,7 @@ use crate::identity::Identity;
 use crate::seed::{Intent, body_of};
 use crate::{AVAILABLE, GatewayConfig};
 
-/// The module every route of the gateway is opened on.
+/// The module every route of the gateway is opened on, but for that of [`model`].
 const MODULE: &str = "context";
 
 /// The harness every route of the gateway is bound with, as any command-line client binds.

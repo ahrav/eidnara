@@ -824,8 +824,9 @@ every command, what setup writes for each harness, and the daemon lifecycle.
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
 the two admission records of the search index, or when a client asks for the model itself, as
-`eidnara-host search compare` does. A standard installation has
-neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The agent's
+`eidnara-host search compare` does; it then holds the model, about 700 MB of memory, until it stops. A standard
+installation has neither, and until somebody runs that command `eidnara daemon status` shows `local_embeddings` as
+`idle`, which is healthy. The agent's
 search of the memories then reads the stored rows, and the answer to a question of 16 words or fewer says so, which is
 how a standard installation runs.
 The daemon keeps about
@@ -1799,45 +1800,59 @@ printf '%s\n' '{"query":"when do we deploy","limit":5}' '{"query":"retry budget"
   "<eidnara-host>" search compare --workspace any --directory "$PWD" | jq .
 ```
 
-A question is an object with a `query` of at most 4,096 bytes. `limit`, 1 to 32 and 10 where you give none, is the most
-records that each way shows.
+A question is an object with a `query` of at most 4,096 bytes that is not blank. `limit`, 1 to 32 and 10 where you give
+none, is the most records that each way shows.
 
 - **`exact`** shows the memory whose key the query is, and behind it each memory of which one text holds the query as it
-  is written, byte for byte, the newest first.
+  is written, byte for byte, the newest first. The key is a memory's first id, and not that of a later correction.
 - **`lexical`** is the contract's own [Find](docs/portable-contract.md#find), which ranks by the query's words.
 - **`semantic`** ranks the stored memories by the daemon's embedding model. It is not the ranked search of the plugins:
   an installed index of that search cuts and orders otherwise, and holds no memory that is kept for one person. This way
   reads the stored memories themselves and no index, so an index that is absent or behind takes nothing from it. It
   always shows the nearest records, also where none is near. So `similarity` stands beside each: the inner product of the
-  two vectors, 1 at most. Of a text longer than 512 tokens the model reads the first 512.
+  two vectors, about 1 for two texts that say the same and lower for others. Of a text longer than 512 tokens the model
+  reads the first 512.
 
 `results` holds each record that a way shows, once, with its `source`, `key` and `revision`, its place in each way that
-shows it, and `not_in`. `not_in` names the ways that ran and do not show the record within the limit. It does not say
-that such a way cannot find the record: ask again with a higher limit. `ways` says of each way, for each source, how far
-it was read and how fresh it is, by `outcome`, `gap` and `freshness`, in the words of
-[Find's answer](docs/portable-contract.md#finds-answer). The store is read anew for each question. Where memory is off or
-the workspace is archived, no way finds a memory, as no Find does.
+shows it, and `not_in`. `not_in` names the ways that searched the record's source and do not show the record within the
+limit. It does not say that such a way cannot find the record: ask again with a higher limit. `ways` says of each way, for
+each source, how far it was read and how fresh it is, by `outcome`, `gap` and `freshness`, in the words of
+[Find's answer](docs/portable-contract.md#finds-answer) and, for the records of another system, in two of its own, below.
+
+The store is read ahead of each question and once more behind it. Where it then serves something else, the question is
+worked on again, three times at most. If it changed each time, the ways can have read different states, and the reports of
+the exact and the semantic way are `partial` with the gap `read_interrupted`. Where memory is off as the command starts, or
+the workspace is archived, no way finds a memory, as no Find does. A command that runs keeps to the switch as it was at the
+start; an archive or a restore reaches it at the next question.
 
 **Records of another system.** A question can carry them as `candidates`, up to 1,024, in the form that a
 [Find](docs/portable-contract.md#records-the-host-owns) takes:
 `{"source":"host_records","key":"T-9","revision":4,"fields":["deploy window moved to Thursday"]}`. You fetch them
 yourself, and only what this person may read. Each way ranks them beside the memories. The report on them is never
 `complete`: it is `partial` with the gap `beyond_candidates` and the freshness `unknown`, since what the command holds
-says nothing of what else that system holds, or of a change there since. `fetched_at_ms` beside `candidates`, in Unix
-milliseconds, is your word for when you fetched them, and the report repeats it. The references that a host handed in for
-the person, `host_references`, are ranked too, and their report is `stale`, as in each Find.
+says nothing of what else that system holds, or of a change there since. (Where a Find did not come to them, its report
+is `unavailable` and holds no more.) `fetched_at_ms` beside `candidates`, in Unix
+milliseconds, is your word for when you fetched them, and the report repeats it, or says `null` where you give none. The
+references that a host handed in for the person, `host_references`, are ranked too. Their report is always `stale`, and
+`complete` there says that each one handed in was read, and nothing of what the host's system holds now.
 
 **The model.** It is `gte-modernbert-base-f32`, 596 MB, which the package `@eidnara/host-linux-x64-gnu` of each release
 holds. The first question has the daemon load it, and the daemon then holds about 700 MB of memory more until it stops.
 Where the daemon's build holds no model, the line says `"not_run":"model_missing"` in the place of the semantic way's
-reports and gives the two other ways; `model_loading` and `model_failed` are the words where it holds one that did not
-serve. The model reads each text once in a run, in about 45 ms for a text of 30 to 45 words on the x86-64 machine where
-this was measured: a run over 500 memories of two such texts took 47 seconds. It compares at most 4,096 texts of one
-source with a question, those of the newest memories. Past that the report is `partial` with the gap `scan_bound`, and
+reports and gives the two other ways. `model_loading` says so of a model that was not ready within two minutes, and
+`model_failed` of one that did not load or gave no answer. The model reads a text once as long as each question compares
+it, in about 45 ms for a text of 30 to 45 words on the x86-64 machine where this was measured: a run over 500 memories of
+two such texts took 47 seconds. It compares at most 4,096 texts of one source with a question, those of the newest
+memories. Past that the report is `partial` with the gap `scan_bound`, also on the records of another system, and
 `texts_compared` and `texts` say how many of how many.
 
+A comparison asks the model for one text at a time. Where the index of the plugins' search is installed, that search asks
+the same model. It can then wait for the text at hand, and the model takes five at once, of which the comparison is one: a
+search past those is answered without the model, as its answer says.
+
 The status is 0 where each question has its line, also where the semantic way did not run. A line of the input that is no
-question ends the run with status 1 and a line on standard error that names its place; the answers ahead of it stand.
+question or has 16 MiB or more ends the run with status 1 and a line on standard error that names its place, and so does a
+store that the daemon does not give whole; the answers ahead of it stand.
 No answer tells of a memory that the workspace keeps for another person. The time of a run can: on the x86-64 machine
 where this was measured, each read of the store took 17 ms longer beside 2,500 such memories.
 

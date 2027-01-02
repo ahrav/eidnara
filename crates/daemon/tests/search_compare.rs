@@ -7,7 +7,7 @@
 
 mod support;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::Command;
@@ -24,7 +24,7 @@ use host_runtime::local_embeddings::{
 };
 use host_runtime::{CancellationToken, Client, RouteTarget, TargetKind};
 use kernel::KernelStore;
-use portable_contract::{BindRequest, Request, decode_request};
+use portable_contract::{BindRequest, MAX_LINE_BYTES, Request, decode_request};
 use portable_gateway::{
     Gateway, GatewayConfig, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
     unmapped_root,
@@ -56,12 +56,15 @@ const FAR: [usize; 1] = [7];
 /// A text at which the model breaks.
 const BREAKS: &str = "a text that breaks the model";
 
-/// A text at which the model says that it is there and then waits, where the test holds it.
+/// The begin of each text at which the model says that it is there and then waits, where the test holds it.
 const HELD: &str = "a text at which the model waits";
 
-/// The model, with how often it read each text, and the two ends by which a test holds it at [`HELD`].
+/// The model, with how often it read each text, and the two ends by which a test holds it at each [`HELD`].
 #[derive(Default)]
 struct Table(Mutex<BTreeMap<String, usize>>, Mutex<Option<Hold>>);
+
+/// How long a test and the model wait for each other. Nothing is measured by it.
+const LONG: Duration = Duration::from_secs(120);
 
 type Hold = (mpsc::Sender<()>, mpsc::Receiver<()>);
 
@@ -77,11 +80,11 @@ impl EmbeddingEngine for Table {
             if *text == BREAKS {
                 return Err(InferenceError::Execution("as the test asks".to_owned()));
             }
-            if *text == HELD
-                && let Some((reached, go_on)) = self.1.lock().unwrap().take()
+            if text.starts_with(HELD)
+                && let Some((reached, go_on)) = &*self.1.lock().unwrap()
             {
                 reached.send(()).unwrap();
-                go_on.recv_timeout(Duration::from_secs(20)).unwrap();
+                go_on.recv_timeout(LONG).unwrap();
             }
             let row = TABLE.iter().find(|(held, _)| held == text);
             let axes = row.map_or(&FAR[..], |(_, axes)| axes);
@@ -157,8 +160,17 @@ impl Running {
         standing: SeedStanding,
     ) -> Result<Written, SeedError> {
         let bind = bind(workspace, principal, 1, &["memory"], &["find"]);
+        self.seed_by(&bind, statement, standing).await
+    }
+
+    async fn seed_by(
+        &self,
+        bind: &BindRequest,
+        statement: SeedStatement<'_>,
+        standing: SeedStanding,
+    ) -> Result<Written, SeedError> {
         let config = GatewayConfig::new(self.connection_file());
-        seed_as(&config, &bind, &statement, standing).await
+        seed_as(&config, bind, &statement, standing).await
     }
 
     async fn try_put(
@@ -275,6 +287,13 @@ fn complete(source: &str, freshness: &str) -> Value {
     json!({"source": source, "outcome": "complete", "freshness": freshness})
 }
 
+fn cut(source: &str, freshness: &str) -> Value {
+    beside(
+        complete(source, freshness),
+        json!({"outcome": "partial", "gap": "read_interrupted"}),
+    )
+}
+
 /// One question over four memories, with room for two in each way. By hand: the query stands as it is written in the first
 /// and the last, both of its words apart in the second, and neither in the third; of equal matches the newest goes first.
 /// The model puts the third at 1 and the last at 0.5 from the query, and the two others at a right angle.
@@ -311,13 +330,13 @@ async fn each_way_finds_a_memory_that_the_two_others_miss_and_one_stands_in_all_
 }
 
 /// By hand: a key names its memory in the exact way alone, also once the memory was corrected, and the line then holds the
-/// newer revision under that key. The text it had, a memory that was retired, and a rejected approach that has expired are
-/// found by no way, as no Find finds them. A phrase without a word of two letters is found as it is written alone. The
-/// semantic way shows the two memories that stand and no other, the newer first: the table holds neither and no query, so
-/// all lie on one axis.
+/// newer revision under that key; the id of the correction is no key. The text it had, a memory that was retired, and a
+/// rejected approach that has expired are found by no way, as no Find finds them. A phrase without a word of two letters is
+/// found as it is written alone, and no way calls the references current there. The semantic way shows the two memories that
+/// stand and no other, the newer first: the table holds neither and no query, so all lie on one axis.
 ///
-/// Fails on a build that takes the row's own id for the key, that reads rows a Find does not serve, and that asks the exact
-/// way for the words.
+/// Fails on a build that takes the row's own id for the key or answers it as one, that reads rows a Find does not serve, and
+/// that asks the exact way for the words.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stands_in_no_way() {
     let running = Running::start().await;
@@ -333,7 +352,8 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
         memory: SeedMemory::tool("FACT", "The quay is open again"),
         writer: "seeder",
     });
-    assert_ne!(second.await.object_id, first.object_id);
+    let second = second.await;
+    assert_ne!(second.object_id, first.object_id);
     let gone = put("gone", SeedMemory::tool("FACT", "The mole was built anew")).await;
     change(SeedStatement::Retire {
         memory: &gone,
@@ -363,6 +383,7 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
                 crane(by_meaning.clone()),
             ]),
         ),
+        (second.object_id.as_str(), neither.clone()),
         ("The mole was built anew", neither.clone()),
         ("fog lamps", neither),
         ("C++", json!([crane(by_exact), quay(by_meaning)])),
@@ -373,8 +394,7 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
     for (answer, (query, results)) in running.answers("ann", &questions).iter().zip(expected) {
         assert_eq!(answer["results"], results, "{query}");
         for way in WAYS {
-            let memory = &answer["ways"][way]["sources"][0];
-            assert_eq!(*memory, complete("memory", "current"), "{query}");
+            assert_eq!(answer["ways"][way], whole(), "{query}");
         }
     }
     running.end().await;
@@ -384,8 +404,9 @@ async fn a_key_and_a_phrase_are_found_as_they_stand_and_what_no_find_serves_stan
 /// would stand first in each way: no record, no place, no count and no word of it changes. The other person's own run
 /// finds that memory in each way, and one that names no person does not.
 ///
-/// Fails on a build whose route names no person or the wrong one, on one that takes rows off behind the cut, and on one
-/// that takes the semantic way from the search index, which holds no memory of this kind for its own person either.
+/// Fails on a build whose route names no person or the wrong one, on one that takes rows off behind the cut, on one that
+/// answers nothing where no person is named, and on one that takes the semantic way from the search index, which holds no
+/// memory of this kind for its own person either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn another_persons_memory_changes_no_byte_of_the_line() {
     let running = Running::start().await;
@@ -407,6 +428,7 @@ async fn another_persons_memory_changes_no_byte_of_the_line() {
     let (status, stdout, stderr) = &ahead.0;
     assert_eq!((*status, stderr.as_str()), (0, ""), "{stdout}");
     assert!(stdout.contains(&shared), "{stdout}");
+    assert_eq!(ahead.1, ahead.0, "nobody reads what everybody does");
     let bobs = running.answers("bob", &asked[..1]);
     let first = json!({"exact": 1, "lexical": 1, "semantic": 1, "similarity": 1.0, "not_in": []});
     let own = record("memory", &own.unwrap().object_id, 1);
@@ -416,11 +438,12 @@ async fn another_persons_memory_changes_no_byte_of_the_line() {
 
 /// The host's own records enter with the question, and each way ranks them beside the memories and beside the references
 /// that stand for the person. A report on them is never `complete`: what they say of the host's system ends with the
-/// candidates, and its age is the caller's word. The references are `stale`, as in each Find. Without candidates no way
-/// speaks of the source.
+/// candidates, and its age is the caller's word. The references are `stale`. Without candidates no way speaks of the source.
+/// One cut is made of all sources: of a memory and a candidate that hold the phrase the memory goes ahead, and by meaning the
+/// candidate does, since the second of its texts is the nearest.
 ///
 /// Fails on a build that calls the candidates the whole of the host's system or current, on one that leaves a way out for
-/// them, and on one that ranks a reference that was taken back.
+/// them, on one that ranks a reference that was taken back, and on one that cuts each source by itself.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_hosts_records_stand_in_each_way_and_are_never_called_complete() {
     let running = Running::start().await;
@@ -469,6 +492,17 @@ async fn a_hosts_records_stand_in_each_way_and_are_never_called_complete() {
         }
         assert_eq!(answers[3]["ways"][way], whole(), "{way}");
     }
+    let memory = running.put("every", "The blue harbor takes ships").await;
+    let mut ticket = candidate("T-3", "a blue harbor");
+    ticket["fields"] = json!(["a blue harbor", "Where the ships dock"]);
+    let each_holds = json!({"query": "blue harbor", "limit": 1, "candidates": [ticket]});
+    let words = json!({"exact": 1, "lexical": 1, "not_in": ["semantic"]});
+    let meaning = json!({"semantic": 1, "similarity": 1.0, "not_in": ["exact", "lexical"]});
+    let first = json!([
+        beside(record("memory", &memory, 1), words),
+        beside(record("host_records", "T-3", 4), meaning),
+    ]);
+    assert_eq!(running.answers("ann", &[each_holds])[0]["results"], first);
     running.end().await;
 }
 
@@ -507,31 +541,175 @@ async fn hand_in(running: &Running) {
 /// A line that is no question ends the run with status 1 and one line on standard error, which names its place and nothing
 /// of it. The answers ahead of it stand.
 ///
-/// Fails on a build that answers a question that it did not read whole, or that prints a part of it.
+/// Fails on a build that answers a question that it did not read whole, that takes a `null` or an array for the member that
+/// was meant, that reads a line without an end, or that prints a part of a line.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_line_that_is_no_question_ends_the_run_and_is_not_repeated() {
     let running = Running::start().await;
     let members = "it is no JSON object of a question's members";
     let bounds = "its query, its limit or a candidate is out of a Find's bounds";
+    let blank = "its query is blank";
     let wide = format!(r#"{{"query": "zebrine {}"}}"#, "z".repeat(4_096));
     let of_memory = r#"{"query": "zebrine", "candidates": [{"source": "memory", "key": "k", "revision": 1, "fields": []}]}"#;
+    let by_place =
+        r#"{"query": "zebrine", "candidates": [["host_records", "zebrine", 1, ["zebrine"]]]}"#;
+    let endless = "z".repeat(MAX_LINE_BYTES);
+    let first = json!({"query": "blue"}).to_string();
+    let alone = running.compare_lines(&["--workspace", WORKSPACE], &first);
+    assert!(alone.1.starts_with(r#"{"query":"blue","#), "{alone:?}");
+    assert_eq!((alone.0, alone.2.as_str()), (0, ""));
     for (line, reason) in [
         ("zebrine", members),
         (r#"{"query": "zebrine", "workspace": "zebrine"}"#, members),
         ("", members),
-        (r#"{"query": " "}"#, bounds),
+        (r#"["zebrine", 3, [], 7]"#, members),
+        (r#"{"query": "zebrine", "limit": null}"#, members),
+        (r#"{"query": "zebrine", "candidates": null}"#, members),
+        (by_place, members),
+        (&endless, "its line has 16 MiB or more"),
+        (r#"{"query": " "}"#, blank),
+        (r#"{"query": ""}"#, blank),
         (r#"{"query": "zebrine", "limit": 0}"#, bounds),
         (r#"{"query": "zebrine", "limit": 33}"#, bounds),
         (of_memory, bounds),
         (&wide, bounds),
     ] {
-        let lines = format!("{{\"query\": \"blue\"}}\n{line}\n{{\"query\": \"harbor\"}}\n");
+        let lines = format!("{first}\n{line}\n{{\"query\": \"harbor\"}}\n");
         let (status, stdout, stderr) = running.compare_lines(&["--workspace", WORKSPACE], &lines);
         let said = format!("eidnara-host: search compare: question 2: {reason}\n");
         assert_eq!((status, stderr), (1, said), "{line:.80}");
-        assert_eq!(stdout.lines().count(), 1, "{line:.80}: {stdout}");
+        assert_eq!(stdout, alone.1, "{line:.80}");
     }
     running.end().await;
+}
+
+/// Ten records stand in each way where a question gives no limit. With a directory the run is over the project there, under
+/// any id of a workspace and under the project's own name in the list of projects; beside the name of another project it ends
+/// ahead of the first question.
+///
+/// Fails on a build with another default or none, on one that reads the workspace in the place of the directory, and on one
+/// that answers for another project than the one named.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_directory_names_the_project_and_ten_records_stand_where_no_limit_is_given() {
+    let running = Running::start().await;
+    let folder = running.root.path().join("yard");
+    std::fs::create_dir(&folder).unwrap();
+    let folder = folder.canonicalize().unwrap();
+    let mapped = BindRequest {
+        directory: Some(folder.to_str().unwrap().to_owned()),
+        existing_project: true,
+        ..bind("any", "seeder", 1, &["memory"], &["find"])
+    };
+    let mut keys = Vec::new();
+    for at in 0..11 {
+        let (name, summary) = (format!("crane-{at}"), format!("crane {at} stands"));
+        let statement = SeedStatement::Put {
+            name: &name,
+            memory: SeedMemory::tool("FACT", &summary),
+            writer: "seeder",
+        };
+        let written = running.seed_by(&mapped, statement, SeedStanding::Unnamed);
+        keys.push(written.await.unwrap().object_id);
+    }
+    running.put("elsewhere", "crane 99 stands").await;
+    let digest = |folder: &Path| {
+        let digest = <sha2::Sha256 as sha2::Digest>::digest(folder.as_os_str().as_encoded_bytes());
+        format!("project:{digest:x}")
+    };
+    let asked = json!({"query": "crane"}).to_string();
+    let over = |workspace: &str| {
+        let directory = folder.to_str().unwrap();
+        let args = ["--workspace", workspace, "--directory", directory];
+        running.compare_lines(&args, &asked)
+    };
+    let (status, stdout, stderr) = over("any");
+    assert_eq!((status, stderr.as_str()), (0, ""), "{stdout}");
+    let answer: Value = serde_json::from_str(&stdout).unwrap();
+    let results = answer["results"].as_array().unwrap();
+    let shown: Vec<&str> = (results.iter().filter(|it| it["exact"].is_u64()))
+        .map(|it| it["key"].as_str().unwrap())
+        .collect();
+    let newest: Vec<&str> = keys.iter().rev().take(10).map(|key| &**key).collect();
+    assert_eq!(shown, newest);
+    assert_eq!(over(&digest(&folder)).1, stdout);
+    let (status, stdout, stderr) = over(&digest(running.root.path()));
+    assert_eq!((status, stdout.as_str()), (1, ""));
+    let named = format!("names that folder's project {}", digest(&folder));
+    assert!(stderr.contains(&named), "{stderr}");
+    running.end().await;
+}
+
+/// A store can hold a name that no answer of version 2 carries; the daemon's own route writes none. A Find leaves the
+/// memory out and says so, and so do the two other ways.
+///
+/// Fails on a build that shows such a memory, and on one that leaves it out and calls the source whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_memory_that_no_answer_can_carry_is_left_out_and_told() {
+    let running = Running::start().await;
+    let whole_one = running.put("every", "The blue harbor takes ships").await;
+    let past = running.put("past", "The blue harbor at dusk").await;
+    let path = "eidnara/context/kernel/kernel.sqlite";
+    let store = rusqlite::Connection::open(running.root.path().join(path)).unwrap();
+    let payload =
+        json!({"summary": "The blue harbor at dusk", "rationale": "", "author": "n".repeat(257)});
+    let set = "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB) WHERE object_id=?2";
+    assert_eq!(store.execute(set, [payload.to_string(), past]).unwrap(), 1);
+    let answer = &running.answers("ann", &[json!({"query": "blue harbor"})])[0];
+    let found = json!({"exact": 1, "lexical": 1, "semantic": 1, "similarity": 0.5, "not_in": []});
+    let found = beside(record("memory", &whole_one, 1), found);
+    assert_eq!(answer["results"], json!([found]));
+    for way in WAYS {
+        assert_eq!(
+            answer["ways"][way]["sources"][0],
+            cut("memory", "current"),
+            "{way}"
+        );
+    }
+    running.end().await;
+}
+
+/// A memory is corrected again and again while a run asks for it. Each line that calls the memory whole in each way shows it
+/// once, at one revision, in all.
+///
+/// Fails, as soon as a correction falls between two ways, on a build that reads the store once for each way: the line then
+/// shows the key at two revisions and says of each that the other way lacks it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_memory_that_changes_under_a_run_is_shown_at_one_revision() {
+    let running = Arc::new(Running::start().await);
+    let first = SeedMemory::tool("FACT", "The harbor in state 0");
+    let first = running.try_put(WORKSPACE, "harbor", first).await.unwrap();
+    let (mut at, mut last) = (0, first.clone());
+    let mut revisions = BTreeSet::new();
+    while revisions.len() < 2 {
+        let asked = Arc::clone(&running);
+        let questions = vec![json!({"query": "harbor"}); 60];
+        let run = tokio::task::spawn_blocking(move || asked.answers("ann", &questions));
+        while !run.is_finished() {
+            at += 1;
+            let summary = format!("The harbor in state {at}");
+            let statement = SeedStatement::Correct {
+                predecessor: &last,
+                memory: SeedMemory::tool("FACT", &summary),
+                writer: "seeder",
+            };
+            let seeded = running.seed(WORKSPACE, "seeder", statement, SeedStanding::Unnamed);
+            last = watchdog(seeded).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        for answer in run.await.unwrap() {
+            if WAYS.map(|way| answer["ways"][way] == whole()) == [true; 3] {
+                let found = answer["results"][0].clone();
+                let revision = found["revision"].as_u64().unwrap();
+                let each = json!({
+                    "exact": 1, "lexical": 1, "semantic": 1, "similarity": 1.0, "not_in": [],
+                });
+                let expected = record("memory", &first.object_id, revision as u32);
+                assert_eq!(answer["results"], json!([beside(expected, each)]));
+                revisions.insert(revision);
+            }
+        }
+    }
+    Arc::into_inner(running).unwrap().end().await;
 }
 
 /// The command line names the workspace, and a Bind's refusal is told by its word, with status 1.
@@ -582,34 +760,14 @@ fn a_wrong_argument_is_a_usage_error_and_an_absent_daemon_is_named() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_daemon_without_a_model_says_so_and_gives_the_two_other_ways() {
     let missing = "the daemon's build holds no embedding model; the package @eidnara/host-linux-x64-gnu of each release holds it (gte-modernbert-base-f32, 596 MB) with ONNX Runtime";
-    let failed =
-        "the embedding model did not load or gave no answer; the daemon's log names the cause";
-    for (lane, state, word, reason) in [
-        (
-            "local_embeddings_unsupported",
-            "unsupported",
-            "model_missing",
-            missing,
-        ),
-        ("no lane", "degraded", "model_failed", failed),
+    let failed = "the embedding model did not load or gave no answer; the daemon's log names a load that failed";
+    for (lane, word, reason) in [
+        ("local_embeddings_unsupported", "model_missing", missing),
+        ("no lane", "model_failed", failed),
     ] {
         let model = LocalEmbeddingsComponent::unsupported(lane);
         let running = Running::start_on(private_dir(), model).await;
         let key = running.put("every", "The blue harbor takes ships").await;
-        // The host's own first look at its modules comes behind its start.
-        let client = Client::connect(running.connection_file()).await.unwrap();
-        watchdog(async {
-            loop {
-                let metrics = client.host_status().await.unwrap().metrics;
-                let module = &metrics["components"]["local_embeddings"]["metrics"];
-                if module["local_embeddings_state"] == state {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await;
-        client.close().await.unwrap();
         let found = json!({"exact": 1, "lexical": 1, "not_in": []});
         let expected = json!({
             "query": "blue harbor",
@@ -625,11 +783,13 @@ async fn a_daemon_without_a_model_says_so_and_gives_the_two_other_ways() {
     }
 }
 
-/// A model that breaks ends the semantic way for the question at hand and each later one, and takes nothing from the two
-/// others: no list and no place of it stands in a line, also not of the texts that it read ahead of its end. A text that it
-/// read is not read again for a later question.
+/// A model that gives no answer ends the semantic way for the question at hand, and takes nothing from the two others: no list
+/// and no place of it stands in the line, also not of the texts that it read. The next question has its three ways again. A
+/// text that one question after the other compares is read once, and one that a question leaves out is let go: the run holds
+/// no more than one question needs.
 ///
-/// Fails on a build that shows what was compared up to the break, and on one that sends each text anew for each question.
+/// Fails on a build that shows what was compared up to the break, on one that gives the model up for the rest of the run, on
+/// one that sends each text anew for each question, and on one that keeps every text that a long run ever brought.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_model_that_breaks_in_a_run_leaves_the_two_other_ways_whole() {
     let (model, table) = model();
@@ -642,45 +802,52 @@ async fn a_model_that_breaks_in_a_run_leaves_the_two_other_ways_whole() {
         json!({"query": "moorings"}),
         json!({"query": "blue harbor", "candidates": broken}),
         json!({"query": "blue harbor"}),
+        json!({"query": "moorings"}),
     ];
     let answers = running.answers("ann", &questions);
-    assert_eq!(answers[0]["results"][0]["semantic"], 1);
-    assert_eq!(answers[1]["results"][0]["similarity"], 1.0);
     let found = json!({"exact": 1, "lexical": 1, "not_in": []});
-    let found = json!([beside(record("memory", &key, 1), found)]);
-    for answer in &answers[2..] {
-        assert_eq!(answer["results"], found);
-        let semantic = &answer["ways"]["semantic"];
-        assert_eq!(semantic["not_run"], "model_failed", "{answer}");
-        assert!(semantic["sources"].is_null(), "{answer}");
-        let memory = &answer["ways"]["exact"]["sources"][0];
-        assert_eq!(*memory, complete("memory", "current"));
+    let found = beside(record("memory", &key, 1), found);
+    let near = beside(found.clone(), json!({"semantic": 1, "similarity": 0.5}));
+    for whole_one in [&answers[0], &answers[3]] {
+        assert_eq!(whole_one["results"], json!([near]));
+        assert_eq!(whole_one["ways"]["semantic"], whole());
     }
-    let texts = [
-        "The blue harbor takes ships",
-        BREAKS,
-        "blue harbor",
-        "moorings",
-    ];
-    let once = texts.map(|text| (text.to_owned(), 1));
-    assert_eq!(*table.0.lock().unwrap(), once.into());
+    assert_eq!(answers[1]["results"][0]["similarity"], 1.0);
+    assert_eq!(answers[2]["results"], json!([found]));
+    let semantic = &answers[2]["ways"]["semantic"];
+    assert_eq!(semantic["not_run"], "model_failed", "{semantic}");
+    assert!(semantic["sources"].is_null(), "{semantic}");
+    let memory = &answers[2]["ways"]["exact"]["sources"][0];
+    assert_eq!(*memory, complete("memory", "current"));
+    let reads = table.0.lock().unwrap().clone();
+    let read = |text: &str| reads.get(text).copied();
+    assert_eq!(read("The blue harbor takes ships"), Some(1), "{reads:?}");
+    assert_eq!(read("moorings"), Some(2), "it was let go: {reads:?}");
+    assert!(read("blue harbor") >= Some(2), "it was let go: {reads:?}");
+    assert_eq!(read(BREAKS), Some(1), "{reads:?}");
     running.end().await;
 }
 
 /// The model compares at most 4,096 texts of a source with a question. Here one source has 5,120, of 1,024 candidates with
-/// five fields each, all different. The semantic report names both numbers, and the two other ways read them all.
+/// five fields each, all different. The semantic report names both numbers, the model read that many and the question, and
+/// the two other ways read them all: the last text of all is the question itself, which the semantic way does not find.
 ///
-/// Fails on a build that says nothing of the bound, and on one that gives the two others the semantic way's bound.
+/// Fails on a build that says nothing of the bound, on one that says it and has the model read or rank them all, and on one
+/// that gives the two others the semantic way's bound.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_source_past_the_models_bound_is_partial_and_names_how_many_texts_were_compared() {
-    let running = Running::start().await;
+    let (model, table) = model();
+    let running = Running::start_on(private_dir(), model).await;
     let candidate = |at: usize| {
-        let fields: Vec<String> = (0..5).map(|row| format!("crate {at} row {row}")).collect();
+        let mut fields: Vec<String> = (0..5).map(|row| format!("crate {at} row {row}")).collect();
+        if at == 1_023 {
+            fields[4] = "blue harbor".to_owned();
+        }
         json!({"source": "host_records", "key": format!("C-{at}"), "revision": 1, "fields": fields})
     };
     let candidates: Vec<Value> = (0..1_024).map(candidate).collect();
     // The bound ends within the 820th candidate, and the query stands in the last.
-    let asked = json!({"query": "crate 1023 row 4", "limit": 1, "candidates": candidates});
+    let asked = json!({"query": "blue harbor", "limit": 1, "candidates": candidates});
     let answer = &running.answers("ann", &[asked])[0];
     let semantic = &answer["ways"]["semantic"]["sources"];
     let partial = json!({
@@ -699,6 +866,8 @@ async fn a_source_past_the_models_bound_is_partial_and_names_how_many_texts_were
     let last = record("host_records", "C-1023", 1);
     let found = json!({"exact": 1, "lexical": 1, "not_in": ["semantic"]});
     assert_eq!(answer["results"][0], beside(last, found));
+    assert_eq!(answer["results"][1]["similarity"], 0.0);
+    assert_eq!(table.0.lock().unwrap().len(), 4_096 + 1);
     running.end().await;
 }
 
@@ -761,28 +930,185 @@ async fn an_index_that_is_behind_keeps_no_memory_out_of_a_way() {
     running.end().await;
 }
 
-/// A first run can spend minutes on texts that the model has not read. A memory that is written in that time stands in each
-/// way of the line all the same.
+/// A first run can spend minutes on texts that the model has not read. What changes in that time stands in each way as it is
+/// behind it, also where the question itself was the one text to read: here a memory is written, another is corrected, a third
+/// is retired and a reference is taken back.
 ///
-/// Fails on a build that answers from the store as it stood ahead of the model's work and calls it current.
+/// Fails on a build that answers from the store as it stood ahead of the model's work and calls it current, and on one that
+/// looks again only where a stored text was new.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn a_memory_that_is_written_while_the_model_reads_stands_in_the_line() {
+async fn what_changes_while_the_model_reads_stands_in_the_line_as_it_is_behind() {
     let (model, table) = model();
     let running = Arc::new(Running::start_on(private_dir(), model).await);
-    running.put("held", HELD).await;
+    let put = async |name: &str, summary: &str| {
+        let memory = SeedMemory::tool("FACT", summary);
+        running.try_put(WORKSPACE, name, memory).await.unwrap()
+    };
+    let change = async |statement| {
+        let changed = running.seed(WORKSPACE, "seeder", statement, SeedStanding::Unnamed);
+        changed.await.unwrap()
+    };
+    let corrected = put("corrected", "The blue harbor takes ships").await;
+    let gone = put("gone", "Where the ships dock").await;
+    let mut steps = hold(&table);
+    let query = format!("{HELD}, moorings");
+    let asked = Arc::clone(&running);
+    let run = move || {
+        asked.answers(
+            "ann",
+            &[json!({"query": query}), json!({"query": "moorings"})],
+        )
+    };
+    let run = tokio::task::spawn_blocking(run);
+    steps.reached().await;
+    let newest = put("newest", "moorings").await;
+    change(SeedStatement::Correct {
+        predecessor: &corrected,
+        memory: SeedMemory::tool("FACT", "Bob's own blue harbor"),
+        writer: "seeder",
+    })
+    .await;
+    change(SeedStatement::Retire {
+        memory: &gone,
+        writer: "seeder",
+    })
+    .await;
+    hand_in(&running).await;
+    steps.go_on();
+    let answers = run.await.unwrap();
+    for answer in &answers {
+        let results = answer["results"].as_array().unwrap();
+        let shown: BTreeSet<(&str, u64)> = (results.iter())
+            .map(|it| {
+                (
+                    it["key"].as_str().unwrap(),
+                    it["revision"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        let stands = [
+            (&*newest.object_id, 1),
+            (&*corrected.object_id, 2),
+            ("D-1", 9),
+        ];
+        assert_eq!(shown, stands.into(), "{answer}");
+        for way in WAYS {
+            assert_eq!(answer["ways"][way], whole(), "{way}");
+        }
+    }
+    Arc::into_inner(running).unwrap().end().await;
+}
+
+/// A store that changes each time that a question is worked on. By hand: the model waits at a text that is new in each of the
+/// three rounds, and a memory is written at each wait. The exact and the semantic way then say that their read was cut, and
+/// the next question, under which nothing changes, is whole.
+///
+/// Fails on a build that works on without an end, and on one that calls such a line whole.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_store_that_does_not_stand_still_is_told() {
+    let (model, table) = model();
+    let running = Arc::new(Running::start_on(private_dir(), model).await);
+    running.put("0", &format!("{HELD} 0")).await;
+    let mut steps = hold(&table);
+    let asked = Arc::clone(&running);
+    let run = move || {
+        asked.answers(
+            "ann",
+            &[json!({"query": "harbor"}), json!({"query": "harbor"})],
+        )
+    };
+    let run = tokio::task::spawn_blocking(run);
+    for round in 1..=3 {
+        steps.reached().await;
+        let (name, summary) = (round.to_string(), format!("{HELD} {round}"));
+        running.put(&name, &summary).await;
+        steps.go_on();
+    }
+    // The memory of the last round is new to the next question.
+    steps.reached().await;
+    steps.go_on();
+    let answers = run.await.unwrap();
+    let interrupted =
+        json!({"sources": [cut("memory", "current"), cut("host_references", "stale")]});
+    for way in ["exact", "semantic"] {
+        assert_eq!(answers[0]["ways"][way], interrupted, "{way}");
+        assert_eq!(answers[1]["ways"][way], whole(), "{way}");
+    }
+    Arc::into_inner(running).unwrap().end().await;
+}
+
+/// The test's side of a model that waits.
+struct Steps {
+    at_held: Option<mpsc::Receiver<()>>,
+    go_on: mpsc::Sender<()>,
+}
+
+/// Has the model of `table` wait at each [`HELD`] text from here on.
+fn hold(table: &Table) -> Steps {
     let ((reached, at_held), (go_on, released)) = (mpsc::channel(), mpsc::channel());
     *table.1.lock().unwrap() = Some((reached, released));
-    let asked = Arc::clone(&running);
-    let run = move || asked.answers("ann", &[json!({"query": "blue harbor"})]);
-    let run = tokio::task::spawn_blocking(run);
-    let is_held = move || at_held.recv_timeout(Duration::from_secs(20));
-    let is_held = tokio::task::spawn_blocking(is_held).await.unwrap();
-    is_held.expect("the model reads the text");
-    let newest = running.put("newest", "Bob's own blue harbor").await;
-    go_on.send(()).unwrap();
-    let answers = run.await.unwrap();
-    let first = json!({"exact": 1, "lexical": 1, "semantic": 1, "similarity": 1.0, "not_in": []});
-    let first = beside(record("memory", &newest, 1), first);
-    assert_eq!(answers[0]["results"][0], first);
-    Arc::into_inner(running).unwrap().end().await;
+    Steps {
+        at_held: Some(at_held),
+        go_on,
+    }
+}
+
+impl Steps {
+    async fn reached(&mut self) {
+        let at_held = self.at_held.take().unwrap();
+        let waited = move || (at_held.recv_timeout(LONG), at_held);
+        let (is_held, at_held) = tokio::task::spawn_blocking(waited).await.unwrap();
+        is_held.expect("the model reads the text");
+        self.at_held = Some(at_held);
+    }
+
+    fn go_on(&self) {
+        self.go_on.send(()).unwrap();
+    }
+}
+
+/// A memory is ranked by the nearer of its two texts, whichever it is, and a capture's record by what was said in it. By hand:
+/// the question lies at 1 from the first text of the one memory and from what the other quotes, and at 0 from their other
+/// texts; the phrase of the second question stands in the quotation alone, and that of the third in the record's own form.
+///
+/// Fails on a build that ranks by the first text or by the last, and on one that searches a record as it is stored.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn each_of_a_memorys_two_texts_counts_as_read_answers_it() {
+    let running = Running::start().await;
+    let put = async |name: &str, summary: &str, rationale: &str| {
+        let memory = SeedMemory {
+            rationale,
+            ..SeedMemory::tool("FACT", summary)
+        };
+        running
+            .try_put(WORKSPACE, name, memory)
+            .await
+            .unwrap()
+            .object_id
+    };
+    let first = put("first", "Where the ships dock", "as the pilot says").await;
+    let said = json!({"source": "memory_capture", "quote": "Bob's own blue harbor"}).to_string();
+    let last = put("last", "the yard of a friend", &said).await;
+    let asked = ["blue harbor", "own blue harbor", "memory_capture"];
+    let answers = running.answers("ann", &asked.map(|query| json!({"query": query})));
+    let near = |answer: &Value| {
+        let results = answer["results"].as_array().unwrap().clone();
+        let of = |it: Value| {
+            (
+                it["key"].as_str().unwrap().to_owned(),
+                it["similarity"].clone(),
+            )
+        };
+        results.into_iter().map(of).collect::<BTreeMap<_, _>>()
+    };
+    let both = [(first, json!(1.0)), (last.clone(), json!(1.0))];
+    assert_eq!(near(&answers[0]), both.into());
+    let by_phrase = |answer: &Value| {
+        let results = answer["results"].as_array().unwrap().clone();
+        let by_phrase = results.into_iter().filter(|it| it["exact"].is_u64());
+        by_phrase.map(|it| it["key"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(by_phrase(&answers[1]), [json!(last)]);
+    assert_eq!(by_phrase(&answers[2]), [json!(null); 0]);
+    running.end().await;
 }

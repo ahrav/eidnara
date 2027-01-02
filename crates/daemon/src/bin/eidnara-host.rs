@@ -784,7 +784,7 @@ fn search_compare(compare: &portable_gateway::SearchCompare) -> i32 {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let run = compare.run(&config, std::io::stdin().lines(), print_line);
+        let run = compare.run(&config, std::io::stdin().lock(), print_line);
         let answered = runtime.inner.block_on(run);
         runtime.inner.shutdown_background();
         answered
@@ -1469,7 +1469,8 @@ usage: eidnara-host <command>
   search abandon --operator <id> --reason <text>
   search compare --workspace <id> [--directory <dir>] [--principal <name>]
       (answers each line of standard input, a JSON object of query and at most limit, candidates and
-       fetched_at_ms, with the keys that an exact, a lexical and a semantic search find; writes nothing)
+       fetched_at_ms, with the keys that an exact, a lexical and a semantic search find; writes nothing into
+       the store)
       (not_in names the ways that ran and do not show a record within the limit)
       (--principal also searches the memories kept for that principal)
       (the semantic search ranks the stored memories by the daemon's embedding model and by no search index;

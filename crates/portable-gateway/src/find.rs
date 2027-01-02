@@ -500,6 +500,12 @@ impl Row {
         })
     }
 
+    /// Whether an answer of version 2 can carry the names that the row stores ([`names_fit`]).
+    pub(crate) fn is_carried(&self) -> bool {
+        let payload = self.decision.as_ref().map(|decision| &decision.payload);
+        payload.is_none_or(|it| each_fits([&it.author, &it.applies_to]))
+    }
+
     /// The object id and the reference of a row that keeps one, as a candidate of its source. `None` for a row of another
     /// writer, for one that the page serves masked or overwritten, which shows no field to match or no key to name, and for a
     /// key or a revision that no answer can carry.
@@ -547,7 +553,11 @@ pub(crate) fn named(id: &str) -> bool {
 /// Whether an answer of version 2 can carry the stored names, each 1 to 256 bytes. The daemon's route stores no other,
 /// and a client takes no line that holds one.
 pub(crate) fn names_fit(stated: &Attribution) -> bool {
-    let mut names = [&stated.author, &stated.applies_to].into_iter().flatten();
+    each_fits([&stated.author, &stated.applies_to])
+}
+
+fn each_fits(names: [&Option<String>; 2]) -> bool {
+    let mut names = names.into_iter().flatten();
     names.all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len()))
 }
 
@@ -1726,30 +1736,35 @@ pub(crate) fn decoded<T: DeserializeOwned>(
     }
 }
 
-/// Every row that the surface serves the route of `source`, newest first, at the one state that its first page stood at;
-/// `None` where a page is no answer that can be used or the budget ended.
+/// Hands `take` every row that the surface serves the route of `source`, newest first, at the one state that its first page
+/// stood at; `None` where a page is no answer that can be used or the budget ended, behind the rows of the pages ahead of it.
 pub(crate) async fn every_row<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
-) -> Result<Option<Vec<Row>>, Lost> {
-    let (mut every, mut cursor): (Vec<Row>, Option<NextPage>) = (Vec::new(), None);
+    mut take: impl FnMut(Row),
+) -> Result<Option<()>, Lost> {
+    let mut cursor: Option<NextPage> = None;
     loop {
         let rows = (cursor.as_ref()).map_or(Rows::Tip(None), |next| Rows::Next(next, None));
         let page = page(daemon, source, budget, rows).await?;
         let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
             return Ok(None);
         };
-        let (as_of, is_last) = (page.known_as_of, !page.truncated);
-        every.extend(page.rows);
-        if is_last {
-            return Ok(Some(every));
-        }
-        cursor = every.last().map(|row| NextPage {
-            as_of,
+        let last = page.rows.last().map(|row| NextPage {
+            as_of: page.known_as_of,
             created_commit_seq: row.object.created_commit_seq,
             object_id: row.object.object_id.clone(),
         });
+        page.rows.into_iter().for_each(&mut take);
+        if !page.truncated {
+            return Ok(Some(()));
+        }
+        // A page that holds no row and is not the last would be asked for without an end.
+        if last.is_none() {
+            return Ok(None);
+        }
+        cursor = last;
     }
 }
 
@@ -2012,6 +2027,83 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+
+    /// A surface of three rows in two pages, which keeps how it was asked.
+    struct TwoPages(std::sync::Mutex<Vec<Option<NextPage>>>, bool);
+
+    impl Daemon for TwoPages {
+        type Route = ();
+
+        async fn open(
+            &self,
+            _: &std::path::Path,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<(), crate::route::Unreachable> {
+            unreachable!("the rows alone are read")
+        }
+
+        async fn read(&self, _: &(), rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+            let after = match rows {
+                Rows::Next(next, None) => Some(next.clone()),
+                Rows::Tip(None) => None,
+                _ => unreachable!("no page is asked for a match"),
+            };
+            let row = |seq: u64, id: &str| {
+                serde_json::json!({
+                    "decision": null, "labeled": false, "scope_id": "s", "visibility": "visible",
+                    "object": {
+                        "created_commit_seq": seq, "domain_id": "d", "object_id": id, "object_kind": "evidence",
+                        "sensitivity": "normal", "source_id": "i", "source_kind": "k", "source_revision": 1,
+                    },
+                })
+            };
+            let rows = match &after {
+                None => vec![row(7, "c"), row(5, "b")],
+                Some(_) if self.1 => return Err(CallFailed::Answered),
+                Some(_) => vec![row(3, "a")],
+            };
+            let page = serde_json::json!({
+                "state": {"kind": "available"}, "known_as_of": 9, "truncated": after.is_none(), "rows": rows,
+            });
+            self.0.lock().unwrap().push(after);
+            Ok(page.to_string().into_bytes())
+        }
+
+        async fn chain(&self, _: &(), _: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+            unreachable!("the rows alone are read")
+        }
+    }
+
+    /// The second page is asked for at the state of the first, behind its last row, and a second page that fails leaves no
+    /// whole read.
+    ///
+    /// Fails on a build that stops at a page that is not the last, that reads on at another place, or that calls the rows of
+    /// the first page all there are.
+    #[tokio::test]
+    async fn every_row_reads_on_to_the_last_page_at_the_state_of_the_first() {
+        let (clock, met): (Clock, _) = (std::sync::Arc::new(Instant::now), Met::default());
+        let source = Source {
+            name: "memory",
+            route: &(),
+            is_own: true,
+            shared_scope: None,
+        };
+        for (breaks, outcome, rows, asks) in [(false, Some(()), "cba", 2), (true, None, "cb", 1)] {
+            let daemon = TwoPages(std::sync::Mutex::default(), breaks);
+            let budget = Budget::starting(Instant::now(), 30_000, &clock, &met).unwrap();
+            let mut read = String::new();
+            let take = |row: Row| read.push_str(&row.object.object_id);
+            let whole = every_row(&daemon, &source, &budget, take).await;
+            assert_eq!((whole.ok().flatten(), &*read), (outcome, rows));
+            let behind = NextPage {
+                as_of: 9,
+                created_commit_seq: 5,
+                object_id: "b".to_owned(),
+            };
+            assert_eq!(daemon.0.into_inner().unwrap(), [None, Some(behind)][..asks]);
+        }
+    }
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
     /// [`scan_query`] holds the kept terms to, so neither changes alone.

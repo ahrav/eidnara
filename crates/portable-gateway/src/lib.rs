@@ -6,7 +6,8 @@
 //! ends the binding or one source of it by an `end`, writes to the memory of the binding's own workspace or to those
 //! references by a `write`,
 //! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores, counts or writes them to a
-//! file, or stores those of such a file, for an operator, through the daemon.
+//! file, or stores those of such a file, or lays three ways of search over them side by side, for an operator, through the
+//! daemon.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
@@ -17,7 +18,8 @@
 //! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
-//! background work. A `capture` alone queues anything on it, and is leased the waiting parts of its own session alone. A
+//! background work. [`SearchCompare`] alone opens one more, with the same harness on the module `local_embeddings`, which
+//! has the daemon load its embedding model and hold it until it stops. A `capture` alone queues anything on it, and is leased the waiting parts of its own session alone. A
 //! `work` can also finish the commit of a result that another session of the workspace and the principal handed back, of
 //! which its answer tells nothing.
 //!
