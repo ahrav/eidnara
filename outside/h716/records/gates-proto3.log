@@ -1,0 +1,7 @@
+fmt exit 0 
+clippy exit 0 
+portable-build exit 0 test result: ok. 88 passed; 0 failed; 18 ignored; 0 measured; 0 filtered out; finished in 123.34s
+portable-gateway-references exit 0 test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 482 filtered out; finished in 23.84s
+workspace-lifecycle exit 0 test result: ok. 274 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.27s
+kernel-routes exit 0 test result: ok. 204 passed; 0 failed; 0 ignored; 0 measured; 5302 filtered out; finished in 43.54s
+done

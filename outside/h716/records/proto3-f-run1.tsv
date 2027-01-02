@@ -1,0 +1,5 @@
+H716	proto3	F	n=100	dead=12000	pass-through-two-gateways	written=100/100
+H716	proto3	F	n=100	dead=12000	floor-first-send	changed(eidnara.floor,1)	writes=1	ms=1980.4	store_bytes=+17247384	dead=20 of each 100th
+H716	proto3	F	n=100	dead=12000	a-live-record-between-the-parts	named=1
+H716	proto3	F	n=100	dead=12000	floor-behind-a-restart	written(eidnara.floor,0)	sends=1	writes=1	ms=774.2	store_bytes=+6565328	dead=0 of each 100th
+H716	proto3	F	n=100	dead=12000	behind-the-floor	late-refer=missing	live-named=1

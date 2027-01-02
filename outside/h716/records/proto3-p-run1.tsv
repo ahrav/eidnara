@@ -1,0 +1,61 @@
+H716	proto3	A	floor	pass	k-busy	1798901011187092	written(k-busy,1)
+H716	proto3	A	floor	pass	k-fields	1798901011198428	written(k-fields,1)
+H716	proto3	A	floor	pass	k-level	1798901011209748	written(k-level,1)
+H716	proto3	A	floor	pass	k-new	1798901011216107	written(k-new,1)
+H716	proto3	A	floor	pass	k-regranted	1798901011220261	written(k-regranted,1)
+H716	proto3	A	floor	pass	k-rev	1798901011224196	written(k-rev,2)
+H716	proto3	A	floor	behind-pass	writes=6	ms=47.9	store_bytes=+770304	differs=2	old_fields=	dead=k-closed,k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	A	floor	floor	1798901011187091	written(eidnara.floor,0)	sends=1
+H716	proto3	A	floor	places-of-words	deadword=0,closedword=0,salaryband=0,oldquay=0,oldbusy=0,levelword=2
+H716	proto3	A	floor	behind-floor	writes=7	ms=111.0	store_bytes=+65536	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	A	floor	late-refer	k-deleted	1010	missing
+H716	proto3	A	floor	late-refer	k-never	1011	missing
+H716	proto3	A	floor	late-refer	k-level	1012	changed(k-level,1)
+H716	proto3	A	floor	floor-again	1798901011187091	written(eidnara.floor,0)
+H716	proto3	A	floor	floor-below	1798901011187090	changed(eidnara.floor,0)
+H716	proto3	A	floor	behind-late-sends	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	A	floor	late-refer-behind-restart	k-deleted	1013	missing
+H716	proto3	A	floor	behind-restart	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	A	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	proto3	A	floor	behind-second-pass	writes=6	ms=35.7	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	B	floor	retire-by-list	k-closed	1005	written(k-closed,1)
+H716	proto3	B	floor	pass	k-busy	1798901012729942	written(k-busy,1)
+H716	proto3	B	floor	pass	k-fields	1798901012741031	written(k-fields,1)
+H716	proto3	B	floor	pass	k-level	1798901012751981	written(k-level,1)
+H716	proto3	B	floor	pass	k-new	1798901012758311	written(k-new,1)
+H716	proto3	B	floor	pass	k-regranted	1798901012762440	written(k-regranted,1)
+H716	proto3	B	floor	pass	k-rev	1798901012766377	written(k-rev,2)
+H716	proto3	B	floor	behind-pass	writes=7	ms=57.9	store_bytes=+774400	differs=1	old_fields=	dead=k-deleted	out=	own_word_finds_not=	stands=k-busy@1,k-deleted@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	B	floor	floor	1798901012729941	written(eidnara.floor,0)	sends=1
+H716	proto3	B	floor	places-of-words	deadword=0,closedword=0,salaryband=0,oldquay=0,oldbusy=0,levelword=2
+H716	proto3	B	floor	behind-floor	writes=8	ms=118.8	store_bytes=+73728	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	B	floor	late-refer	k-deleted	1010	missing
+H716	proto3	B	floor	late-refer	k-never	1011	missing
+H716	proto3	B	floor	late-refer	k-level	1012	changed(k-level,1)
+H716	proto3	B	floor	floor-again	1798901012729941	written(eidnara.floor,0)
+H716	proto3	B	floor	floor-below	1798901012729940	changed(eidnara.floor,0)
+H716	proto3	B	floor	behind-late-sends	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	B	floor	late-refer-behind-restart	k-deleted	1013	missing
+H716	proto3	B	floor	behind-restart	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1,k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	B	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	proto3	B	floor	behind-second-pass	writes=6	ms=35.9	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=k-busy@1,k-fields@1,k-level@1,k-new@1,k-regranted@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	C	floor	pass	v2/k-busy	1798901014252113	written(v2/k-busy,1)
+H716	proto3	C	floor	pass	v2/k-fields	1798901014258706	written(v2/k-fields,1)
+H716	proto3	C	floor	pass	v2/k-level	1798901014263017	written(v2/k-level,1)
+H716	proto3	C	floor	pass	v2/k-new	1798901014267044	written(v2/k-new,1)
+H716	proto3	C	floor	pass	v2/k-regranted	1798901014271043	written(v2/k-regranted,1)
+H716	proto3	C	floor	pass	v2/k-rev	1798901014275120	written(v2/k-rev,2)
+H716	proto3	C	floor	behind-pass	writes=6	ms=34.1	store_bytes=+1087712	differs=9	old_fields=oldquay:k-fields,salaryband:k-fields,oldbusy:k-busy	dead=k-busy,k-closed,k-deleted,k-fields,k-level,k-rev	out=	own_word_finds_not=	stands=k-busy@1,k-closed@1,k-deleted@1,k-fields@1,k-level@1,k-rev@1,v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	C	floor	floor	1798901014252112	written(eidnara.floor,0)	sends=1
+H716	proto3	C	floor	places-of-words	deadword=0,closedword=0,salaryband=0,oldquay=0,oldbusy=0,levelword=2
+H716	proto3	C	floor	behind-floor	writes=7	ms=94.7	store_bytes=+69632	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	C	floor	late-refer	k-deleted	1010	missing
+H716	proto3	C	floor	late-refer	k-never	1011	missing
+H716	proto3	C	floor	late-refer	k-level	1012	missing
+H716	proto3	C	floor	floor-again	1798901014252112	written(eidnara.floor,0)
+H716	proto3	C	floor	floor-below	1798901014252111	changed(eidnara.floor,0)
+H716	proto3	C	floor	behind-late-sends	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	C	floor	late-refer-behind-restart	k-deleted	1013	missing
+H716	proto3	C	floor	behind-restart	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1,v2/k-rev@2	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H716	proto3	C	floor	second-pass	written=5/5	written(eidnara.floor,0)	sends=1
+H716	proto3	C	floor	behind-second-pass	writes=6	ms=35.7	store_bytes=+0	differs=0	old_fields=	dead=	out=	own_word_finds_not=	stands=v2/k-busy@1,v2/k-fields@1,v2/k-level@1,v2/k-new@1,v2/k-regranted@1	report=[{"freshness":"stale","outcome":"complete","source":"host_references"}]

@@ -1,0 +1,25 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 11s
+     Running tests/portable_build.rs (target/release/deps/portable_build-f60bd4a2781ec7b8)
+
+running 1 test
+test h716_fields::the_words_of_a_reference_handed_in_again_with_equal_fields_leave_with_its_change_or_its_retire ... FAILED
+
+failures:
+
+---- h716_fields::the_words_of_a_reference_handed_in_again_with_equal_fields_leave_with_its_change_or_its_retire stdout ----
+
+thread 'h716_fields::the_words_of_a_reference_handed_in_again_with_equal_fields_leave_with_its_change_or_its_retire' (2026170) panicked at crates/daemon/tests/portable_build/h716_fields.rs:1925:5:
+assertion `left == right` failed
+  left: (0, 1)
+ right: (0, 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    h716_fields::the_words_of_a_reference_handed_in_again_with_equal_fields_leave_with_its_change_or_its_retire
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 106 filtered out; finished in 12.53s
+
+error: test failed, to rerun pass `-p daemon --test portable_build`
+exit 101

@@ -14,10 +14,14 @@ one that hands the same record in under two names, and one that never hears an a
   print rows behind the word `H716`; one test, `a_floor_ends_what_a_pass_did_not_hand_in_and_refuses_the_earlier_incarnation`,
   runs with the suite and holds the prototype's rule.
 - `crates/daemon/src/kernel_routes/reference.rs` and `crates/kernel/src/envelope.rs`: the prototype, a floor by `order`
-  for one principal of one workspace, carried through the gateway as a `refer` of the reserved key `eidnara.floor`.
+  for one principal of one workspace, carried through the gateway as a `refer` of the reserved key `eidnara.floor`, and
+  since `be757b6413` a hand-in of equal fields that owes no truncation of the store's log. A second test that runs with
+  the suite, `the_words_of_a_reference_handed_in_again_with_equal_fields_leave_with_its_change_or_its_retire`, holds
+  where the words leave.
 - `records/`: the rows of every run (`*.tsv`), the logs of the series, and the checks (`gates.log`).
 - `requests/`: the seat's requests to the lead as they stood at its end, with the answers that had come.
-- `series-m.sh`, `series-m2.sh`, `gates.sh`: the scripts that made the series and the checks.
+- `series-m.sh` to `series-m4.sh`, `gates.sh`, `gates2.sh`, `gates-proto3.sh`, `rerun-target.sh`: the scripts that made the
+  series and the checks.
 
 ## The runs
 
@@ -49,5 +53,6 @@ Each run starts this checkout's `eidnara-host` as daemon and as gateway under a 
 
 The two programs of the measurements stood aside under `~/research/outside/bin/` on the seat's host: the tip's build
 (sha256 `470c5607adf39b30e746f81b30235bf6849cb4adc59e8d4a47d8913e15d576f4`) and the prototype's at `46cbfaa6d7`
-(`8c829cd6cfe56dbf25827dfc37569a44593a3f695d29d5d50bf2f62cb5380677`), both the release profile with debug assertions.
+(`8c829cd6cfe56dbf25827dfc37569a44593a3f695d29d5d50bf2f62cb5380677`), and its third form at `be757b6413`
+(`db2a1f12b4fe477bfe9c6aceba4ec141f3b76e2db57b25c69db1999c0e269d8f`), all the release profile with debug assertions.
 No run calls a model; the host's model in the capture runs is a few lines of the test.
