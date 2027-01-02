@@ -2839,7 +2839,7 @@ describe("transient-tools fixture", () => {
         transient?: string[];
         cause?: string;
         others?: string[];
-        plugins_refuse?: true;
+        plugins_refuse?: string;
     }
     const fixture = JSON.parse(
         readFileSync(join(import.meta.dir, "__fixtures__", "transient-tools.json"), "utf-8"),
@@ -2860,7 +2860,7 @@ describe("transient-tools fixture", () => {
                 const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
                 expect(load, row.name).toThrow(
                     expect.objectContaining({
-                        message: expect.stringContaining("Unknown Eidnara configuration key"),
+                        message: expect.stringContaining(`"${row.plugins_refuse}"`),
                         unreadTransientTools: expect.stringContaining(`/eidnara.jsonc${line}`),
                     }),
                 );
