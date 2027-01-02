@@ -54,3 +54,8 @@ seeded rule, a `write` or a `capture` ahead of an `end`, version 1.
   `out/summary-binding-end.txt`.
 - `drv/archive-line.ts` prints, word for word, what a gateway that stands answers to a Find written behind an
   archive's exit and behind the restore.
+- `mut/mutate.ts <name>` plants one of five wrong builds of the prototype in the working tree, and `mut/run.sh` runs
+  the three tests of `crates/daemon/tests/portable_gateway/end.rs` against each and restores the tree. `mut/run.log`
+  holds the run of 2 January: no `end` counts (the tip's way) fails two of the three, an `end` that counts by its
+  source alone fails the second, a whole line shed fails the first and the third, the first `end` alone fails the
+  third, and a Read ahead that is read fails the first.

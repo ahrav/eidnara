@@ -1,0 +1,37 @@
+== m1-no-end-counts
+planted m1-no-end-counts
+test end::two_ends_in_a_row_count_together_for_the_lines_ahead_of_both ... FAILED
+test end::a_line_ahead_of_an_end_loses_the_ending_source_and_keeps_its_others ... FAILED
+test end::an_end_that_ends_nothing_of_a_line_leaves_the_line_ahead_of_it_whole ... ok
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+== m2-counts-by-source-alone
+planted m2-counts-by-source-alone
+test end::an_end_that_ends_nothing_of_a_line_leaves_the_line_ahead_of_it_whole ... FAILED
+test end::a_line_ahead_of_an_end_loses_the_ending_source_and_keeps_its_others ... ok
+test end::two_ends_in_a_row_count_together_for_the_lines_ahead_of_both ... ok
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+== m3-sheds-the-whole-line
+planted m3-sheds-the-whole-line
+test end::two_ends_in_a_row_count_together_for_the_lines_ahead_of_both ... FAILED
+test end::a_line_ahead_of_an_end_loses_the_ending_source_and_keeps_its_others ... FAILED
+test end::an_end_that_ends_nothing_of_a_line_leaves_the_line_ahead_of_it_whole ... ok
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+== m4-first-end-alone
+planted m4-first-end-alone
+test end::a_line_ahead_of_an_end_loses_the_ending_source_and_keeps_its_others ... ok
+test end::two_ends_in_a_row_count_together_for_the_lines_ahead_of_both ... FAILED
+test end::an_end_that_ends_nothing_of_a_line_leaves_the_line_ahead_of_it_whole ... ok
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+== m5-read-ahead-is-read
+planted m5-read-ahead-is-read
+test end::a_line_ahead_of_an_end_loses_the_ending_source_and_keeps_its_others ... FAILED
+test end::two_ends_in_a_row_count_together_for_the_lines_ahead_of_both ... ok
+test end::an_end_that_ends_nothing_of_a_line_leaves_the_line_ahead_of_it_whole ... ok
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+== restored
+exit=0
