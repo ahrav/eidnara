@@ -245,6 +245,9 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const workflow = readAs(asked.workflow, readWorkflow);
     const inputs = readAs(asked.inputs, files.parseInputs);
     if (asked.plan) {
+        // A plan prints no cell that the run would refuse at its start: the driver's line says which harness it cannot
+        // live, or which tools the inputs leave out.
+        for (const harness of harnesses) driver.checkHarness({ means, inputs }, harness);
         console.log(usage.comparePlan({ workflow, harnesses, means }));
         return 0;
     }

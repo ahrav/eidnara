@@ -1681,7 +1681,8 @@ repository.
   wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode
   where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends
   with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow, and
-  not at all where a daemon that is there gave the run's last pass no answer. From
+  not at all where a daemon that is there gave the run's last pass no answer, but for a folder that has become another
+  project since a message that is still to be handed in was typed. From
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
   itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
