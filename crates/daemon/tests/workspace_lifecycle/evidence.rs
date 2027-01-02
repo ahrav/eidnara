@@ -40,9 +40,9 @@ use super::claims::{
     NOW, OBJECTS, behind, cite, claims_intent, erased_record, erased_under, evidence_of, live,
     materialize, materialize_within, object, published, spend_claims_key,
 };
-use super::delete::{bind_as, delete};
+use super::delete::{MEMORY_STORE, bind_as, delete};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as, start_under};
-use super::route::{approve, state, write};
+use super::route::{approve, state, write, write_within};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::kernel_daemon::{
@@ -1152,7 +1152,8 @@ async fn an_erase_ends_each_stored_message_that_says_its_words() {
 }
 
 /// The disk refuses at first to remove the file of a message that says the erased words, and the erase is `pending` with
-/// `claim_artifacts` until the file goes. Rejects an erase that hands the file over once and answers `done`.
+/// `claim_artifacts` until a maintenance pass takes it. Rejects an erase that hands the file over once and answers `done`, and
+/// a pass that leaves the file to the repeat.
 #[tokio::test]
 async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_stands() {
     let daemon = start_opencode().await;
@@ -1170,9 +1171,49 @@ async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_sta
     assert_refused(&daemon, &message);
     assert!(published(&daemon, &text));
     store.on_storage_step_for_test(ArtifactStorageStep::Unlink, || None);
+    maintain(&daemon);
+    assert!(!published(&daemon, &text));
     let gone = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(gone["erase"], done());
     assert_ended(&daemon, &message, &text);
+}
+
+/// The search files are built anew between an erase, which a pass at work holds at `pending`, and its cut: they hold a message
+/// that says the words, which the cut then ends. The repeat asks for one more rebuild and is `done` behind it. Rejects a
+/// `done` by the erase's own commit, which those files were built behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn search_files_built_ahead_of_the_cut_hold_the_erase_back() {
+    let daemon = start_as("opencode").await;
+    let (store, said) = (daemon.store(), prose("said", 12));
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    write(&daemon, "note", vec![note]).await;
+    capture(
+        &store,
+        daemon.project(),
+        "msg",
+        &format!("We say: {said}"),
+        now_ms(),
+    );
+    materialize(&store);
+    let memory = daemon.memory_store().unwrap();
+    let at_work = memory.begin_pass(daemon.project());
+    write_within(&daemon, "erase", erase("note"), 3_000).await;
+    materialize(&store);
+    rebuild(&daemon).await;
+    let needle = said.split(' ').next().unwrap();
+    assert_projected(daemon.data_home(), needle);
+    drop((at_work, memory));
+    let held = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(held["erase"], pending("search_projection"));
+    materialize(&store);
+    rebuild(&daemon).await;
+    materialize(&store);
+    let gone = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(gone["erase"], done());
+    let root = daemon.data_home();
+    assert_eq!(projection_files(root, needle), [""; 0]);
+    let stores = [KERNEL_STORE, MEMORY_STORE].map(str::to_owned);
+    assert_eq!(cells(root, stores.to_vec(), needle), []);
 }
 
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It

@@ -1167,6 +1167,29 @@ async fn a_delete_after_the_handoff_publishes_nothing_for_the_queued_window() {
     assert_eq!(live(&store, OccurrenceClass::Messages).len(), 1);
 }
 
+/// A pass left a window to publish, and the publication is at work. An erase of the project waits until it has ended, and one of
+/// another project does not. Rejects a window that no erase waits for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_erase_waits_for_the_publication_of_an_earlier_window() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let (entered, go) = park_source_publish(&handler);
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "said ahead")];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    wait_parked(entered).await;
+    let store = handler.store().unwrap();
+    let are_over = |root: &str, within: u64| {
+        let until = std::time::Instant::now() + Duration::from_millis(within);
+        store.await_passes(root, (until, &|| false))
+    };
+    let root = memory_store::canonical_root(&project);
+    let root = root.to_str().unwrap();
+    assert!(!are_over(root, 100));
+    assert!(are_over("/elsewhere", 100));
+    go.send(()).unwrap();
+    settle(&handler).await;
+    assert!(are_over(root, 20_000));
+}
+
 /// The publication takes a gate that an earlier holder's panic poisoned, holds it while it publishes, and the
 /// window's one source is live. Where it panics at that gate nothing is published, and where it gives the gate up
 /// the gate is free at the commit. The gate keeps the id of a session deleted ahead of the panic, and its poison
