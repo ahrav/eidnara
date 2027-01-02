@@ -1081,7 +1081,8 @@ Each member of a form is required. `key` and `revision` have Read's bounds and a
 for `host_references` the host's own pair, and `order` has the bounds of a revision. A `retire` of `host_references`
 that lacks `order`, and one of any other source that holds it, is refused with `malformed_request`. So are a `refer` and
 an `order` on a binding of version 1 or 2, where `host_references` is a name as any other and a `retire` of it holds none.
-Ahead of Bind and under a handle that names no binding each answers `denied`. `content`
+Ahead of Bind and under a handle that names no binding a `refer`, and a `retire` of `host_references` with or without
+`order`, answer `denied`. `content`
 is an object of the three strings that Read's `content` holds: `category` of 1 to 256 bytes, `summary` of at least 1
 byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. Under version 3 a `put` or a `correct` whose
 `category` consists only of characters with the Unicode `White_Space` property is refused with `malformed_request`. A

@@ -217,7 +217,8 @@ pub struct Case {
     /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists the sources that the contract names alone, so
-    /// a case that needs another source binds version 1 first.
+    /// a case that needs another source binds version 1 first, and one that needs what a build serves from version 3 on alone,
+    /// as `capture` of a build of this source, binds that version first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find counts, or under version 2 of the memory of each source it asks, and of
@@ -2192,9 +2193,9 @@ impl Grant {
     }
 
     /// Whether `unfit`, that of a `write` or a `capture`, tells what the binding's version does not define, so that the
-    /// request is refused as malformed.
+    /// request is refused as malformed. Behind an `end` of the binding its handle names none, and so no version.
     pub(crate) fn is_unfit(&self, unfit: impl Fn(u32) -> Option<Fault>) -> bool {
-        (self.version).is_some_and(|version| unfit(version).is_some())
+        !self.is_over() && (self.version).is_some_and(|version| unfit(version).is_some())
     }
 
     /// Whether the version of the binding names the source.

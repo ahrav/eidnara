@@ -37,7 +37,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 75);
+    assert_eq!(own, 77);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -59,6 +59,8 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-by-no-author", capture),
         ("capture-offer-twice", capture),
         ("capture-behind-a-reach", capture),
+        ("capture-of-equal-parts-is-one-piece", capture),
+        ("capture-without-infer-in-each-form", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -967,6 +969,22 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TellsAnEarlierOffer, "capture-offer-twice", 8),
         (Fault::TakesAnOfferUnderAnyHandle, "capture-offer-twice", 10),
         (Fault::StoresTheParts(4, 0), "capture-offer-twice", 11),
+        (Fault::LeasesAgain, "capture-of-equal-parts-is-one-piece", 6),
+        (
+            Fault::LeasesAPartHandedInAgain,
+            "capture-of-equal-parts-is-one-piece",
+            8,
+        ),
+        (
+            Fault::Says(2, &CaptureOutcome::Idle),
+            "capture-without-infer-in-each-form",
+            3,
+        ),
+        (
+            Fault::Says(3, &CaptureOutcome::Expired),
+            "capture-without-infer-in-each-form",
+            4,
+        ),
         (Fault::LeasesAgain, "capture-offer-twice", 14),
         (Fault::LeasesAPartHandedInAgain, "capture-offer-twice", 16),
         (
@@ -3423,7 +3441,7 @@ fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
     let of_version_2 = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let of_version_2 = (of_version_2.into_iter()).filter(|case| !named.contains(&json!(case.name)));
     let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
-    assert_eq!(cases.len(), 71);
+    assert_eq!(cases.len(), 73);
     cases.extend(of_version_3.iter().cloned());
     let report = run(&mut serving_a_write(), &cases, "version 3");
     for case in &report.cases {

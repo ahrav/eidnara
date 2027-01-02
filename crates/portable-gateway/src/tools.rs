@@ -131,7 +131,9 @@ pub async fn serve_tools<D: Daemon>(
                             calls += 1;
                             let request_id = format!("{numbered}-{calls}");
                             let line = call.line(&request_id, &handle, launch.deadline_ms);
-                            let fault = call.unserved().or_else(|| blank_category(&line));
+                            let writes = call.tool.operation == Operation::Write;
+                            let blank = || writes.then(|| blank_category(&line)).flatten();
+                            let fault = call.unserved().or_else(blank);
                             let answered = if let Some(fault) = fault {
                                 refused(id_of(&line), fault)?
                             } else {

@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, Author, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
-    Capability, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage, DEADLINE_MS, EndAnswer,
-    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
-    LeasedWork, MAX_LINE_BYTES, Operation, Part, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, decode_answer,
-    has_rules_of_2, query_terms,
+    CONTRACT_VERSION_2, Capability, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage,
+    DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    HOST_RECORDS_SOURCE, LeasedWork, MAX_LINE_BYTES, Operation, Part, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Request, SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest,
+    decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1238,9 +1238,8 @@ impl Provider for BuildProvider {
                 let writes = |it: &&Capability| it.operations.contains(&Operation::Write);
                 let written = capabilities.iter().filter(writes);
                 answering.written = written.map(|it| it.source.clone()).collect();
-                let offered = &request.request.versions;
                 answering.is_version_1_alone = *version == CONTRACT_VERSION
-                    && offered.iter().any(|offered| has_rules_of_2(*offered));
+                    && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
             let refused = echoed
                 && valid

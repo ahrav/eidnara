@@ -714,6 +714,36 @@ fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
     assert!(passes(ScriptedProvider::new(), case(steps)));
 }
 
+/// Behind an `end` of the whole binding its handle names none, so a form that the binding's version does not define is
+/// `denied` there and refused ahead of it, as a provider answers it. Rejects a loader that keeps the ended binding's version.
+#[test]
+fn a_form_of_a_later_version_is_denied_behind_the_end_of_its_binding() {
+    let refer = |expect: Value| {
+        let form = json!({"refer": {"key": "k", "revision": 1, "order": 1, "fields": ["delta"]}});
+        json!({"write": {"gateway": "g", "source": "host_references", "write_id": "w", "deadline_ms": 1000,
+            "form": form, "expect": expect}})
+    };
+    let malformed = json!({"refused": "malformed_request"});
+    for is_over in [false, true] {
+        for (expect, loads) in [(json!("denied"), is_over), (malformed.clone(), !is_over)] {
+            let bound = bind("g", &[2], "find write end", json!({"bound": {}}));
+            let ended = is_over.then(|| end("", "ended"));
+            let steps = [
+                vec![bound],
+                Vec::from_iter(ended),
+                vec![refer(expect.clone())],
+            ]
+            .concat();
+            let case = case(steps);
+            assert_eq!(case.check().is_ok(), loads, "{is_over}: {expect}");
+            if loads {
+                let provider = ScriptedProvider::both_versions().with_write();
+                assert!(passes(provider, case), "{is_over}: {expect}");
+            }
+        }
+    }
+}
+
 /// The answer to a well-formed `end` that no binding allows shows whether the build serves version 2, and `ended` shows
 /// that it does, as the answers to a `reach` do.
 #[test]

@@ -14,7 +14,7 @@
     {"reach": {"gateway": "g", "sources": [{"source": "host_team", "workspace": "a"}], "expect": {"refused": "malformed_request"}}},
     {"reach": {"gateway": "g", "sources": [{"source": "host_references", "workspace": "a"}], "expect": {"refused": "malformed_request"}}},
     {"reach": {"gateway": "g", "sources": [{"source": "host_team", "workspace": "b"}, {"source": "x_host", "workspace": "c"}, {"source": "host_references", "workspace": "d"}], "expect": "reached"}},
-    {"find": {"gateway": "g", "query": "delta", "sources": ["host_team", "x_host", "host_references"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 3, "includes": ["in-b", "in-c", "in-d"], "sources": [{"source": "host_team", "outcome": "complete", "freshness": "current"}, {"source": "x_host", "outcome": "complete", "freshness": "current"}, {"source": "host_references", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_team", "x_host", "host_references"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 3, "includes": ["in-b", "in-c", "in-d"], "references": [], "sources": [{"source": "host_team", "outcome": "complete", "freshness": "current"}, {"source": "x_host", "outcome": "complete", "freshness": "current"}, {"source": "host_references", "outcome": "complete", "freshness": "current"}]}}},
     {"read": {"gateway": "g", "source": "host_team", "key": {"latest": "in-b"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "in-b"}}},
     {"read": {"gateway": "g", "source": "host_references", "key": {"latest": "in-d"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "in-d"}}},
     {"workspace": {"name": "e", "directory": "gone", "existing_project": true, "unresolved": true}},

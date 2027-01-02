@@ -127,7 +127,7 @@ const JOINT_REPORTS: &str = "EIDNARA_JOINT_REPORTS";
 /// checkout, whose provider is told the `eidnara-host` that ran, so that the report names its digest. The reports are
 /// written as `<directory>-scripted.json` and `<directory>-real.json`. Each run passes, and the two of a directory name
 /// one host revision, contract version, set of bound versions and case set. The scripted provider serves every case,
-/// and the real build all but the nine of `fixtures` that need Find on `derived` or `cautioned` and the eleven of version
+/// and the real build all but the nine of `fixtures` that need Find on `derived` or `cautioned` and the thirteen of version
 /// 2 that need `select`, `summarize` or `edit`, or `capture` under version 1 or 2: a run that leaves another case not served fails. Run it as
 /// `EIDNARA_JOINT_COMMIT=$(git rev-parse HEAD) EIDNARA_JOINT_REPORTS=<directory> cargo test --locked -p daemon --test
 /// portable_build -- --ignored each_case_directory`; it prints the path of the `eidnara-host` that ran.
@@ -145,7 +145,7 @@ fn each_case_directory_runs_on_the_scripted_provider_and_on_a_real_build() {
     println!("eidnara-host: {BIN}");
     for (dir, unserved) in [
         (fixtures_dir(), 9),
-        (fixtures_version_2_dir(), 11),
+        (fixtures_version_2_dir(), 13),
         (fixtures_version_3_dir(), 0),
     ] {
         let name = dir.file_name().and_then(|name| name.to_str());
