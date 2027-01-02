@@ -52,6 +52,7 @@ import * as logger from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    foreignSessionNotice,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     NativeCaptureError,
     openCodeCaptureMessages,
@@ -6812,6 +6813,167 @@ describe("eidnara hook", () => {
             expect(closed).toBe(false);
             first.resolve({ state: "accepted" });
             await closing;
+        });
+
+        describe("behind a turn that has just ended, as at the end of `opencode run`", () => {
+            const RUN = ["bun", "/$bunfs/root/opencode", "run", "Why does the export fail?"];
+            const TUI = ["bun", "/$bunfs/root/src/cli/tui/worker.js"];
+            const ANSWER = "The export fails on rows with a null owner.";
+            const LEFT =
+                "[eidnara] Eidnara's daemon had not confirmed this session when OpenCode closed, so the agent's last answer may not be read for memory. It is offered again when OpenCode is next opened in this project within 48 hours.";
+            /** A written request that the daemon leaves unanswered: the transport rejects it once its signal aborts. */
+            const silent = ({ signal }: RecordedCall) => {
+                const { promise, reject } = Promise.withResolvers<unknown>();
+                signal?.addEventListener("abort", () =>
+                    reject(new HostCallError("outcome_unknown", "aborted behind the write")),
+                );
+                return promise;
+            };
+            const foreign = () => ({ state: "project_mismatch", accepted: [] });
+            const starting = () => {
+                throw Object.assign(new Error("managed daemon demand failed: lifecycle_busy"), {
+                    code: "lifecycle_busy",
+                });
+            };
+
+            /** A hook whose store holds the answer of the turn; the daemon gives each checkpoint `answer`. */
+            function answeredHook(answer: (call: RecordedCall) => unknown, processArgv = RUN) {
+                useTempDataHome("capture-close-turn-");
+                Object.assign(__nameWaitForTest, NAME_WAIT);
+                __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+                const fake = createFakeModuleClient((call) =>
+                    call.method === "memory.capture" ? answer(call) : { state: "ready" },
+                );
+                const stored = [
+                    assistantMessage("native-answer", [{ type: "text", text: ANSWER }]),
+                ];
+                return { fake, ...createCaptureHook(fake, stored, { processArgv }) };
+            }
+
+            it("hands in the answer, though its checkpoint has not read the session yet", async () => {
+                const { fake, hook, client } = answeredHook(() => ({ state: "accepted" }));
+                const read = Promise.withResolvers<void>();
+                const { messages } = client.session;
+                client.session.messages = mock(async (...asked: never[]) => {
+                    await read.promise;
+                    return (messages as (...asked: never[]) => unknown)(...asked);
+                }) as never;
+                // OpenCode ends the instance beside the event, and does not wait for what that begins.
+                const idle = hook.event(idleOf(SESSION));
+                const closing = hook.closeMemoryCapture();
+                await Bun.sleep(5);
+                expect(fake.calls).toEqual([]);
+                read.resolve();
+                await Promise.all([idle, closing]);
+                expect(capturedMessages(fake)).toEqual([
+                    { id: "native-answer", role: "assistant", text: ANSWER },
+                ]);
+                // A turn that ends behind the close hands nothing in.
+                await hook.event(idleOf(SESSION));
+                expect(capturedMessages(fake)).toHaveLength(1);
+            });
+
+            it.each<[string, (call: RecordedCall) => unknown, string[], string[]]>([
+                ["a run whose daemon gives no answer says so", silent, RUN, [LEFT]],
+                ["a run whose daemon still starts says so", starting, RUN, [LEFT]],
+                ["a run whose daemon took it says nothing", () => ({ state: "accepted" }), RUN, []],
+                [
+                    "a run whose user has capture off says nothing",
+                    () => ({ state: "disabled" }),
+                    RUN,
+                    [],
+                ],
+                [
+                    "a run whose session is another folder's says that alone",
+                    foreign,
+                    RUN,
+                    [`[eidnara] ${foreignSessionNotice()}`],
+                ],
+                ["a terminal's end says nothing over the screen", silent, TUI, []],
+            ])("%s", async (_, answer, processArgv, said) => {
+                const error = spyOn(console, "error").mockImplementation(() => undefined);
+                try {
+                    const { hook } = answeredHook(answer, processArgv);
+                    __closeWaitForTest.forMs = 20;
+                    const idle = hook.event(idleOf(SESSION));
+                    await Bun.sleep(1);
+                    await hook.closeMemoryCapture();
+                    await idle;
+                    expect(error.mock.calls.flat()).toEqual(said);
+                } finally {
+                    error.mockRestore();
+                }
+            });
+
+            it("has the next opening of the project offer the session that a run left, until the daemon has taken it", async () => {
+                const error = spyOn(console, "error").mockImplementation(() => undefined);
+                const run = answeredHook(silent);
+                __closeWaitForTest.forMs = 20;
+                const idle = run.hook.event(idleOf(SESSION));
+                await run.hook.closeMemoryCapture();
+                await idle;
+                /** Opens another session in a new process of OpenCode, and gives what capture offers as a route is answered. */
+                const nextOpening = async (answer: (call: RecordedCall) => unknown) => {
+                    const fake = createFakeModuleClient((call) =>
+                        call.method === "memory.capture" ? answer(call) : { state: "ready" },
+                    );
+                    const { hook, client } = createCaptureHook(fake, [], { processArgv: RUN });
+                    const stored = assistantMessage("native-answer", [
+                        { type: "text", text: ANSWER },
+                    ]);
+                    client.session.messages = mock(async ({ path }: { path: { id: string } }) => ({
+                        data: path.id === SESSION ? [stored] : [],
+                    })) as never;
+                    await hook.event({
+                        event: {
+                            type: "session.created",
+                            properties: { info: hostSession("ses_second") },
+                        },
+                    });
+                    for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+                    // The opening alone hands nothing in: a route that is answered shows a daemon that serves.
+                    expect(capturedMessages(fake)).toEqual([]);
+                    await hook.checkpointWaitingSessions();
+                    await hook.closeMemoryCapture();
+                    return capturedMessages(fake);
+                };
+                const answer = { id: "native-answer", role: "assistant", text: ANSWER } as const;
+                try {
+                    expect(
+                        await nextOpening(() => ({ state: "queue_full", accepted: [] })),
+                    ).toEqual([answer]);
+                    expect(await nextOpening(() => ({ state: "accepted" }))).toEqual([answer]);
+                    expect(await nextOpening(() => ({ state: "accepted" }))).toEqual([]);
+                    // A session of an earlier end is no session of this run.
+                    expect(error).toHaveBeenCalledTimes(1);
+                } finally {
+                    error.mockRestore();
+                }
+            });
+
+            it("waits for no drain whose call stands in the start of a daemon that gives no answer", async () => {
+                let isUp = true;
+                const { fake, hook } = answeredHook((call) =>
+                    isUp ? { state: "accepted" } : silent(call),
+                );
+                const { call } = fake.client;
+                // The transport sends a call of the drain in its turn, and takes no signal for it.
+                fake.client.call = (request) =>
+                    request.method === "memory.capture.next"
+                        ? new Promise(() => {})
+                        : call(request);
+                await hook.event(idleOf(SESSION));
+                isUp = false;
+                __closeWaitForTest.forMs = 20;
+                const error = spyOn(console, "error").mockImplementation(() => undefined);
+                try {
+                    const idle = hook.event(idleOf("ses_second"));
+                    await hook.closeMemoryCapture();
+                    await idle;
+                } finally {
+                    error.mockRestore();
+                }
+            }, 2_000);
         });
 
         describe("with a prompt on its way to the daemon", () => {

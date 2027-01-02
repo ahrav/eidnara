@@ -674,6 +674,19 @@ repository.
   that posts a command into a subagent's session before OpenCode has named it as one speaks as the user. A plugin behind
   this one that rewrites the command's parts can cause a second offer, by a text part that it adds, or a lost line, by
   the text part that it removes.
+- The rest of what a close hands in (#1324, 2 January 2027): the wait of three seconds is also that of the checkpoint
+  that the end of a turn began, so the agent's last answer has it too. `opencode run` ends its instance with the turn,
+  and nobody types in it, so its close had waited for nothing: on a new data root the first answer was lost where the
+  daemon's start outlasted the turn, and the process still stood until that start was over, since a call of the queue's
+  reader stood in it.
+  Where the daemon gave no answer in the three seconds, the close now leaves that call behind, and `opencode run` ends
+  then. A session that is not confirmed by then is noted by its id, project, store and person, with none of its text, and
+  the next session that opens in the project offers it behind the first route that the daemon answers. The note goes once
+  the daemon has taken the session, or behind 48 hours. `opencode run` says so on standard error, and for a terminal the log
+  alone does. The prompt of such a run is still offered by nobody, since a script gives one as a person does. Not taken:
+  a reading by the daemon behind the last exit, which would be optional model work outside the host's own accounting,
+  deadline and cancel. So where every run of a project is shorter than a reading, what the agent said is read in the
+  first longer session, and each run pays for a call that is cut. The rest behind such a call doubles up to 128 seconds.
 - Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
   and in the source of 1.19.6; a run of `opencode serve` 1.19.6 on 23 December 2026, in which a plugin heard its
   `dispose` hook at a reload, no hook at a SIGTERM, and the disposal event at neither; the tests under
