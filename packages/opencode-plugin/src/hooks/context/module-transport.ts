@@ -226,6 +226,8 @@ interface ShownAddresses {
     readonly stated: ProviderAddresses;
     /** {@link AddressSource.names} */
     readonly names: string | undefined;
+    /** Whether the route states that the harness compacts. */
+    readonly compacts: boolean;
 }
 
 /**
@@ -233,14 +235,14 @@ interface ShownAddresses {
  * claims as if each provider were moved, and an answer that names all of them has a version of its own, or nobody would be
  * told of it. The same holds for Bedrock while the daemon has not told its address. The models that are named count as
  * well: the statement is made by these, and the daemon reviews nothing by one that the route's bind did not know beside
- * another one of its provider.
+ * another one of its provider. So does the word on who compacts, which another plugin can change behind the first route.
  */
 function claimVersion(
     env: Record<string, string | undefined>,
-    { addresses, stated, names }: ShownAddresses,
+    { addresses, stated, names, compacts }: ShownAddresses,
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
-    const shown = [version, ...Object.entries(stated).flat(), names].join(" ");
+    const shown = [version, ...Object.entries(stated).flat(), names, compacts].join(" ");
     if (addresses === undefined) return `unknown ${shown}`;
     return Object.values(addresses).includes(NOT_TOLD) ? `not told ${shown}` : shown;
 }
@@ -1607,7 +1609,8 @@ export class HostModuleTransport {
             const byVariable = environments().map((env) => bedrockByVariable(endpoint, env));
             const addresses = named && Object.assign({}, ...byVariable, named);
             const stated = statedAddresses(projectRoot, own, addresses);
-            return { addresses, stated, names: namesOf(projectRoot, own) };
+            const compacts = this.harnessCompacts?.() === true;
+            return { addresses, stated, names: namesOf(projectRoot, own), compacts };
         };
         // Ahead of the route cache too: to a call that waited, the routes of a newer connection look outdated.
         this.assertGoesOn(generation, assertSessionOpen);
@@ -1668,7 +1671,6 @@ export class HostModuleTransport {
                 harness: getHarness(),
                 session: sessionId,
                 ...(person === undefined ? {} : { principal: person.name }),
-                ...(this.harnessCompacts?.() && { consumer_capabilities: [HARNESS_COMPACTS] }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);
@@ -1694,14 +1696,21 @@ export class HostModuleTransport {
                 bindVersion = claimVersion(credentialSource, shown);
                 routeOpening.credentialSourceVersion = bindVersion;
                 // The facade gives the connection up behind a try that it wrote and that is never answered.
-                const trying = client.routeOpen(target, identity, {
-                    ...checked,
-                    sendBy: budget,
-                    credentialSource,
-                    awsSource: managedAwsSource(process.env),
-                    moved: movedProviders(shown.addresses),
-                    addresses: shown.stated,
-                });
+                const capabilities = shown.compacts
+                    ? { consumer_capabilities: [HARNESS_COMPACTS] }
+                    : {};
+                const trying = client.routeOpen(
+                    target,
+                    { ...identity, ...capabilities },
+                    {
+                        ...checked,
+                        sendBy: budget,
+                        credentialSource,
+                        awsSource: managedAwsSource(process.env),
+                        moved: movedProviders(shown.addresses),
+                        addresses: shown.stated,
+                    },
+                );
                 const last = refused;
                 try {
                     // Behind a refusal nobody waits for the next answer past the budget.

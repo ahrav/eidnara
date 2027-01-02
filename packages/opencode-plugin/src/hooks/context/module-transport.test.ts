@@ -606,22 +606,38 @@ describe("the connection of one process", () => {
         });
     });
 
-    // Rejects a route that is silent of it, one that says it where Eidnara folds, and an answer kept from the first opening.
-    test("says at each opening of a route whether the harness compacts", async () => {
-        const stated: unknown[] = [];
+    // Rejects a route that is silent of it, one that says it where Eidnara folds, and one that keeps its first word. With the
+    // two routes of a session open at once the daemon would hold the change back.
+    test("a session's route says whether the harness compacts, and is opened anew where that changes", async () => {
+        const done: string[] = [];
+        let compacts = false;
+        let during = () => {};
         const routeOpen = async (_: unknown, identity: { consumer_capabilities?: unknown }) => {
-            stated.push(identity.consumer_capabilities);
-            return new RouteHandle(6 + stated.length, 1);
+            done.push(`opens ${identity.consumer_capabilities ?? "silent"}`);
+            during();
+            return new RouteHandle(6 + done.length, 1);
         };
+        const closeRoute = async () => void done.push("closes");
         await overOneFile(async ({ bring }) => {
-            bring(asClient(servingClient({ routeOpen }).client));
-            const compacts = () => stated.length > 0;
-            const made = createHostModuleClient("/tmp/none.json", undefined, undefined, compacts);
-            const call = { projectRoot: tmpdir(), method: "session.status" };
-            await made.call({ ...call, sessionId: "folds", body: call });
-            await made.call({ ...call, sessionId: "compacts", body: call });
+            bring(asClient(servingClient({ routeOpen, closeRoute }).client));
+            const word = () => compacts;
+            const made = createHostModuleClient("/tmp/none.json", undefined, undefined, word);
+            const body = { projectRoot: tmpdir(), method: "session.status" };
+            const call = (sessionId = "ses") => made.call({ ...body, sessionId, body });
+            for (const now of [false, false, true, true, false]) {
+                compacts = now;
+                await call();
+            }
+            expect(done.splice(0)).toEqual([
+                "opens silent",
+                ...["closes", "opens harness_compacts"],
+                ...["closes", "opens silent"],
+            ]);
+            // It changes while another session's first route opens.
+            during = () => void (compacts = true);
+            await call("other");
+            expect(done).toEqual(["opens silent", "closes", "opens harness_compacts"]);
         });
-        expect(stated).toEqual([undefined, ["harness_compacts"]]);
     });
 
     test("the client that both harnesses are given asks its transport for the session's person", () => {

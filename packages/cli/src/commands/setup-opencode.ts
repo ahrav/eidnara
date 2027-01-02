@@ -16,8 +16,6 @@ import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import {
     type CompactionPatch,
     type ConflictResult,
-    conflictDisposition,
-    DCP_CONFLICT_REASON,
     detectConflicts,
     hasOmoPlugin,
     openCodeConfigLayerPaths,
@@ -318,20 +316,6 @@ function editsAnotherPlugin(
         conflicts.omoContextWindowMonitor ||
         conflicts.omoAnthropicRecovery
     );
-}
-
-/**
- * Drop the DCP conflict from a detection result so a later "apply automatic
- * fixes" answer cannot remove a plugin the user chose to keep.
- */
-export function withoutDcpConflict(result: ConflictResult): ConflictResult {
-    const conflicts = { ...result.conflicts, dcpPlugin: false };
-    return {
-        ...result,
-        disposition: conflictDisposition(conflicts),
-        reasons: result.reasons.filter((reason) => reason !== DCP_CONFLICT_REASON),
-        conflicts,
-    };
 }
 
 export const EIDNARA_FOLDS_COMPACTION: CompactionPatch = { auto: false, prune: false };
@@ -795,8 +779,13 @@ export async function runSetup(
     // Beside a conflict that the user keeps Eidnara does not fold, so setup leaves OpenCode's compaction flags as they are.
     let keepNativeCompaction = dcpDecision === "keep";
     if (hadExistingSetup && enabled) {
-        const detected = detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds });
-        const conflicts = dcpDecision === "keep" ? withoutDcpConflict(detected) : detected;
+        // Beside an opencode-dcp that the user keeps Eidnara folds nothing, so what stands is no conflict, but for a
+        // session that nothing compacts.
+        const beside =
+            dcpDecision === "keep"
+                ? { compactionEnabled: false, offCause: "opencode-dcp is loaded" }
+                : { compactionEnabled: eidnaraFolds };
+        const conflicts = detectConflicts(process.cwd(), beside);
         if (conflicts.disposition !== "none") {
             log.warn(
                 conflicts.disposition === "disable"

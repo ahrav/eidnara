@@ -150,6 +150,9 @@ export function detectConflicts(
             checkDcpPlugin(directory, readInlineConfig()?.plugin ?? [])
         )
             unresolved.push("opencode-dcp is loaded by a configuration that setup does not edit");
+        // While it stays Eidnara folds nothing, so no repair turns OpenCode's own compaction off.
+        if (unresolved.length > 0)
+            for (const key of ["auto", "prune"] as const) delete compactionPatch[key];
     }
 
     const omoResult: Partial<ReturnType<typeof checkOmoHooks>> =

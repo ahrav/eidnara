@@ -212,7 +212,7 @@ async function pickCopilotThinkingLevel(
 
 /**
  * What the config at `configPath` makes of OpenCode, which reads it too, where OpenCode loads Eidnara: both would compact,
- * and Eidnara is off there then, or neither does. A config that does not load gives no fold, and beside a project config
+ * and Eidnara makes no summary there then, or neither does. A config that does not load gives no fold, and beside a project config
  * that does not, the setup for OpenCode would stop as well.
  */
 function openCodesCompaction(configPath: string): string | undefined {

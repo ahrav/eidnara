@@ -1126,6 +1126,22 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("says what keeps Eidnara from a summary beside a conflict, and not that compaction is disabled", async () => {
+        const conflict = "OpenCode compacts. Turn that off.";
+        const { handlers } = register(
+            {},
+            statusWith("fold authority native; user config none; session ses: idle"),
+            createLiveSessionState(),
+            { ...foldAuthority([]), conflict },
+        );
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-conflict",
+        })) as unknown as StatusDetail;
+        const lines = detail.foldAuthorityLines ?? [];
+        expect(lines).toContain(`- ${conflict}`);
+        expect(lines.some((line) => line.startsWith("- Compaction is disabled"))).toBe(false);
+    });
+
     test("a stalled summarizer and an unknown daemon path render without a conflict", async () => {
         const { authority, published } = recordedAuthority();
         const { handlers } = register(

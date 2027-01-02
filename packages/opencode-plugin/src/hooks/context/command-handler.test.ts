@@ -693,6 +693,23 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("says what keeps Eidnara from a summary in the place of the line on compaction beside a conflict", async () => {
+            const native = { kind: "native", reason: "a cause" } as const;
+            for (const conflict of ["OpenCode compacts. Turn that off.", undefined]) {
+                const { run } = setup(() => STATUS_RESPONSE, {
+                    compactionOff: "a cause",
+                    foldAuthority: {
+                        startup: native,
+                        ...{ conflict, readDisk: () => native, publish: () => {} },
+                        judge: () => ({}) as never,
+                    },
+                });
+                const text = await answerOf(run("eidnara-status", "ses-status"));
+                expect(text.includes("\n\nOpenCode compacts. Turn that off.\n\n")).toBe(!!conflict);
+                expect(text.includes("**Compaction:** disabled")).toBe(!conflict);
+            }
+        });
+
         it("says who compacts in the place of the line on compaction where the agent has its drops alone", async () => {
             const native = { kind: "native", reason: "a cause" } as const;
             const said =

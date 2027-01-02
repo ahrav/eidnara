@@ -6,6 +6,7 @@ import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
 import {
     __ignoredNotificationTest,
     flushIgnoredMessages,
+    sendIgnoredMessage,
 } from "../hooks/context/send-session-notification";
 import type { ConflictResult, ConflictWarning } from "../shared/conflict-detector";
 import { formatConflictShort } from "../shared/conflict-detector";
@@ -249,7 +250,7 @@ describe.if(platform() === "linux")(
         });
 
         // Rejects a second look whose cause nobody hears of, and two warnings where the first one still waits.
-        it("a warning that follows one of the same start takes its place", async () => {
+        it("a warning takes the place of one with another cause, of this start or an earlier one, and of no live one", async () => {
             const directory = seedDesktopSession();
             const deletedUrls: string[] = [];
             const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
@@ -268,20 +269,39 @@ describe.if(platform() === "linux")(
             try {
                 __ignoredNotificationTest.setMidTurnDetector(() => true);
                 const { client } = titledClient();
-                for (const [at, warning] of [first, second].entries())
-                    await sendConflictWarning(client, directory, warning as never, url, at > 0);
-                const [waits, ...others] = __ignoredNotificationTest.pendingTexts(SESSION_ID);
-                expect([waits?.includes("the second cause"), others]).toEqual([true, []]);
+                const live = formatConflictShort({
+                    ...second,
+                    reasons: [AUTHORITY_PENDING_WARNING],
+                } as never);
+                await sendIgnoredMessage(client, SESSION_ID, live, {}, true);
+                const pending = () => __ignoredNotificationTest.pendingTexts(SESSION_ID);
+                await sendConflictWarning(client, directory, first as never, url);
+                const [, before] = pending();
+                await sendConflictWarning(client, directory, second as never, url);
+                const [stays, waits, ...others] = pending();
+                expect([stays, before?.includes("the first cause"), others]).toEqual([
+                    live,
+                    true,
+                    [],
+                ]);
+                expect(waits).toContain("the second cause");
 
                 __ignoredNotificationTest.reset();
                 __ignoredNotificationTest.setMidTurnDetector(() => false);
                 const prompt = mock(async (_: unknown) => ({}));
-                const part = { type: "text", text: waits, ignored: true };
-                const stands = { info: { id: "msg_first", role: "user" }, parts: [part] };
+                const standing = (id: string, text?: string) => ({
+                    info: { id, role: "user" },
+                    parts: [{ type: "text", text, ignored: true }],
+                });
+                const stands = [standing("msg_live", live), standing("msg_first", before)];
                 const get = mock(async () => ({ title: REAL_TITLE }));
-                const messages = mock(async () => [stands]);
+                const messages = mock(async () => stands);
                 const shown = { session: { prompt, get, messages } };
-                await sendConflictWarning(shown, directory, second as never, url, true);
+                // The same cause once more writes nothing, and nothing can take a message out without the server's address.
+                await sendConflictWarning(shown, directory, first as never, url);
+                await sendConflictWarning(shown, directory, second as never);
+                expect([deletedUrls, prompt.mock.calls]).toEqual([[], []]);
+                await sendConflictWarning(shown, directory, second as never, url);
                 expect(deletedUrls).toEqual([`${url}/session/${SESSION_ID}/message/msg_first`]);
                 expect(JSON.stringify(prompt.mock.calls)).toContain("the second cause");
             } finally {
