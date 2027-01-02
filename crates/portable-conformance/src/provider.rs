@@ -96,7 +96,8 @@ pub trait Provider {
     }
 
     /// The client between the suite and this provider, over a scripted one that asks it `rule` under version 1 too, where
-    /// the variations hold it. A provider with no client keeps the default, and one that wraps another hands on its.
+    /// the variations hold it, and `Entries` and `Unreadable` in each case. A provider with no client keeps the default,
+    /// and one that wraps another hands on its.
     fn advises(&self, _rule: Variation) -> Option<Box<dyn Provider>> {
         None
     }

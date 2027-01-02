@@ -494,10 +494,10 @@ pub(crate) struct Decoy {
 const ASKED_PAIR: &str = "key and revision, of `changed` to the pair that was asked";
 
 /// What asks `rule` under version 1 for [`Report::advice`]; `None` where `vary` does not hold it, or holds `Advised`.
-/// `Entries` asks for release 1's own rules, whatever `vary` holds.
+/// `Entries` and `Unreadable` ask for release 1's own rules, whatever `vary` holds.
 pub(crate) fn advised(vary: &[Variation], rule: Variation) -> Option<Vec<Variation>> {
-    if rule == Variation::Entries {
-        return Some(vec![rule]);
+    if matches!(rule, Variation::Entries | Variation::Unreadable) {
+        return Some(vec![Variation::Unreadable, rule]);
     }
     let asked = vary.contains(&rule) && !vary.contains(&Variation::Advised);
     let named = (rule == Variation::OutOfBounds).then_some(Variation::Entries);

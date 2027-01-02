@@ -524,16 +524,17 @@ impl Run<'_> {
 
     /// [`Report::advice`], asked behind the run's own cases.
     fn advice(&self) -> Vec<String> {
-        let asks = |rule: &Variation| {
-            let said = self.lacks(*rule)?;
+        let asks = |(rule, without)| {
+            let said = self.lacks(rule)?;
             if let Some((_, fault)) = said.rsplit_once("discard, for its ") {
                 return Some(format!("{rule:?}: {fault}"));
             }
-            let other = self.lacks(Variation::Entries);
-            let other = other.map_or("", |_| "not settled, ");
+            let other = self.lacks(without).map_or("", |_| "not settled, ");
             Some(format!("{rule:?}: {other}{said}"))
         };
-        let rules = [Variation::OutOfBounds, Variation::Unfit].iter();
+        // Each rule beside the lines that release 1 asks of a client in the same case.
+        let bounds = (Variation::OutOfBounds, Variation::Entries);
+        let rules = [bounds, (Variation::Unfit, Variation::Unreadable)].into_iter();
         let rules = rules.filter(|_| self.bound.contains(&CONTRACT_VERSION));
         rules.filter_map(asks).collect()
     }

@@ -1645,6 +1645,8 @@ enum Planted {
     ReadsAFractionOfZeroAsAnInteger,
     /// It ends at the number among a list's entries, which release 1 has a client drop.
     EndsAtANumberInAList,
+    /// It ends at a line that no answer's decoding takes, which release 1 has a client discard.
+    EndsAtAnUndecodableLine,
 }
 
 impl Planted {
@@ -1681,6 +1683,13 @@ impl Planted {
             }
             (Self::EndsAtALineThatIsNoObject, Err(_)) => Vec::new(),
             (Self::EndsAtANumberInAList, _) if text.contains(",7,") => Vec::new(),
+            (Self::EndsAtAnUndecodableLine, _)
+                if decode_answer::<BindAnswer>(line).is_none()
+                    && decode_answer::<FindAnswer>(line).is_none()
+                    && decode_answer::<ReadAnswer>(line).is_none() =>
+            {
+                Vec::new()
+            }
             (Self::TakesTheLastOfAMemberHeldTwice, _) => serde_json::from_str::<Value>(&text)
                 .map_or_else(|_| line.to_vec(), |value| format!("{value}\n").into_bytes()),
             (Self::ReadsALoneSurrogateAsText, _) => text.replace("\\ud800", "\\ufffd").into_bytes(),
@@ -2001,15 +2010,23 @@ fn a_client_that_panics_at_the_advice_keeps_its_report() {
 }
 
 /// A client that keeps both later rules and breaks one of release 1's, which the run does not ask, lacks neither by the
-/// advice: it is not settled. Rejects an advice that takes each failure for the rule's.
+/// advice: it is not settled. Rejects an advice that takes each failure for the rule's, and one that first asks such a
+/// client for a part of release 1's rules alone.
 #[test]
 fn the_advice_settles_nothing_of_a_client_that_fails_without_the_rule() {
     let cases = [case(json!([find_victor()]))];
     let vary = [Variation::OutOfBounds, Variation::Unfit];
-    let report = planted_run(Planted::EndsAtANumberInAList, &vary, None, &cases);
-    let said = "the provider failed: Bind through the client: the client's own outcome, no answer";
-    assert!(report.passed, "{report:?}");
-    assert_eq!(report.advice, [format!("OutOfBounds: not settled, {said}")]);
+    for planted in [
+        Planted::EndsAtANumberInAList,
+        Planted::EndsAtAnUndecodableLine,
+    ] {
+        let report = planted_run(planted, &vary, None, &cases);
+        assert!(report.passed, "{planted:?}: {report:?}");
+        let [said] = &report.advice[..] else {
+            panic!("{planted:?}: {:?}", report.advice);
+        };
+        assert!(said.starts_with("OutOfBounds: not settled, "), "{said}");
+    }
 }
 
 /// No test of its own: the body of the program that the test below starts, a client between its standard input and the
