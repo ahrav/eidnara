@@ -1503,8 +1503,8 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
 /// one too, so that record counts where `has_a_prompt` says that the message holds another. What was read of the files that the user
 /// gave with a message of Pi stands at the place that the codec marks, ahead of what was typed.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
-    let given =
-        (block.wire.given_file.as_deref()).filter(|place| !place.is_empty() && !is_attached(block));
+    let is_pis = !crate::chunk_text::can_be_an_attachment(opencode_metadata(&block.wire));
+    let given = (block.wire.given_file.as_deref()).filter(|place| !place.is_empty() && is_pis);
     if let Some(output) = block.wire.shell_output.as_deref().or(given) {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
