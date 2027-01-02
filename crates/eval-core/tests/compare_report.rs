@@ -924,7 +924,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // of the product, whether or not the scores hold those of the product, and the store. No more
     // tasks are correct than have an answer in time, over all that the record holds: an answer
     // that is gone, a task more, and an answer that came behind the deadline.
-    let other_runs: [fn(&mut ReportedRun); 11] = [
+    let other_runs: [fn(&mut ReportedRun); 12] = [
         |run| run.records[2].rows[0].answer = None,
         |run| run.scores.scores[0].quality.correctness.denominator += 1,
         |run| {
@@ -944,7 +944,13 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         },
         |run| run.scores.scores[0].upkeep_tokens = None,
         |run| run.scores.scores[0].history_upkeep = None,
-        |run| run.scores.scores[0].harness_history = None,
+        // Another arm's figure, which that one states.
+        |run| {
+            let mut stated = run.scores.scores.iter();
+            let other = stated.find_map(|at| at.harness_history.clone());
+            assert!(other.is_some());
+            run.scores.scores[0].harness_history = other;
+        },
         |run| run.scores.scores[0].indexes = None,
         |run| run.scores.scores[0].index_upkeep = eval_core::Upkeep::Log { bytes: 1 },
     ];
