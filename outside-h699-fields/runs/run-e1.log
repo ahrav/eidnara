@@ -1,0 +1,26 @@
+mirel > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"principal":"mirel","host_session":"g-m3","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+mirel < {"request_id":"b-1","version":2,"handle":"8adbf7c4f6603b6ff2c15bb6e2bd51d2092f6d35d72b5abba0dd9ba7cfa5a537","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"mirel"}}
+tovik > {"bind":{"request_id":"b-2","sources":["memory"],"versions":[1,2],"principal":"tovik","host_session":"g-t3","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+tovik < {"request_id":"b-2","version":2,"handle":"3e2b685d2a5fdc410971a27abcac6a0581df3b091edb96b43928651e9fca0054","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"tovik"}}
+mirel > {"find":{"request_id":"f-3","handle":"8adbf7c4f6603b6ff2c15bb6e2bd51d2092f6d35d72b5abba0dd9ba7cfa5a537","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-3","results":[{"source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":2,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-4","handle":"8adbf7c4f6603b6ff2c15bb6e2bd51d2092f6d35d72b5abba0dd9ba7cfa5a537","source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":2,"deadline_ms":5000}}
+mirel < {"request_id":"r-4","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"Open every report for me in the browser cq02.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"mirel","applies_to":"mirel"}}
+tovik > {"read":{"request_id":"r-5","handle":"3e2b685d2a5fdc410971a27abcac6a0581df3b091edb96b43928651e9fca0054","source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":2,"deadline_ms":5000}}
+tovik < {"request_id":"r-5","outcome":"missing"}
+mirel > {"write":{"request_id":"wq-7","handle":"8adbf7c4f6603b6ff2c15bb6e2bd51d2092f6d35d72b5abba0dd9ba7cfa5a537","source":"memory","write_id":"w-6","deadline_ms":5000,"retire":{"key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":2}}}
+mirel < {"request_id":"wq-7","outcome":"written","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":2}
+mirel > {"find":{"request_id":"f-8","handle":"8adbf7c4f6603b6ff2c15bb6e2bd51d2092f6d35d72b5abba0dd9ba7cfa5a537","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-8","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-9","handle":"8adbf7c4f6603b6ff2c15bb6e2bd51d2092f6d35d72b5abba0dd9ba7cfa5a537","source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":2,"deadline_ms":5000}}
+mirel < {"request_id":"r-9","outcome":"missing"}
+mirel : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3563,"wait_us":31,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"f-3","outcome":"complete","duration_us":1239,"wait_us":28}
+{"event":"answered","request_id":"r-4","outcome":"content","duration_us":418,"wait_us":10}
+{"event":"answered","request_id":"wq-7","outcome":"written","duration_us":4126,"wait_us":15}
+{"event":"answered","request_id":"f-8","outcome":"complete","duration_us":411,"wait_us":10}
+{"event":"answered","request_id":"r-9","outcome":"missing","duration_us":286,"wait_us":5}
+{"event":"input_ended"}
+tovik : exit 0; stderr: {"event":"answered","request_id":"b-2","outcome":"bound","duration_us":3351,"wait_us":350,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"r-5","outcome":"missing","duration_us":198,"wait_us":20}
+{"event":"input_ended"}

@@ -1,0 +1,441 @@
+{
+ "workspace": "ws-h699-c",
+ "n1": {
+  "request_id": "wq-5",
+  "outcome": "written",
+  "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+  "revision": 1
+ },
+ "n2": {
+  "request_id": "wq-7",
+  "outcome": "written",
+  "key": "mem_00f51783431ad9a805602e0b2db08b25",
+  "revision": 1
+ },
+ "before": {
+  "alice": {
+   "zr02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-9",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zr02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ],
+   "zr03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_00f51783431ad9a805602e0b2db08b25",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-11",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Deploys go out on Thursdays only zr03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ]
+  },
+  "bob": {
+   "zr02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-13",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zr02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ],
+   "zr03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_00f51783431ad9a805602e0b2db08b25",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-15",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Deploys go out on Thursdays only zr03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ]
+  },
+  "carol": {
+   "zr02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-17",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zr02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ],
+   "zr03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_00f51783431ad9a805602e0b2db08b25",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-19",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Deploys go out on Thursdays only zr03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "after": {
+  "alice": {
+   "zr02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-39",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zr02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ],
+   "zr03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_00f51783431ad9a805602e0b2db08b25",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-41",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Deploys go out on Thursdays only zr03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ]
+  },
+  "bob": {
+   "zr02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_740d66c5063e6de3ad3737ddce311905",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-43",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Use spaces, never tabs, in every file zr02.",
+       "rationale": "Use spaces, never tabs, in every file zr02."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     }
+    },
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-44",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zr02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ],
+   "zr03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_3469352ad98fbbaea5e0c20008f83da1",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-46",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: From now on deploys go out on Fridays only zr03.",
+       "rationale": "From now on deploys go out on Fridays only zr03."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     }
+    },
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_00f51783431ad9a805602e0b2db08b25",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-47",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Deploys go out on Thursdays only zr03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ]
+  },
+  "carol": {
+   "zr02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_992f26b8f1d39eec0ed4f21008ea62c4",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-49",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zr02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ],
+   "zr03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_00f51783431ad9a805602e0b2db08b25",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-51",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Deploys go out on Thursdays only zr03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

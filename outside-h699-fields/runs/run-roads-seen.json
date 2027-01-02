@@ -1,0 +1,476 @@
+{
+ "directory": "/data/tsw/tmp/h699.wuYfzp/proj2",
+ "put": {
+  "request_id": "wq-45",
+  "outcome": "written",
+  "key": "mem_f983c1cc0df67e338f7891ad5fbeff7a",
+  "revision": 1
+ },
+ "corrected": {
+  "request_id": "wq-47",
+  "outcome": "written",
+  "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+  "revision": 2
+ },
+ "first": {
+  "mirel": {
+   "cq01": [],
+   "cq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_fe3e0e0daa830d80c33ba45a182599ed",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-6",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Open every report for me in the viewer cq02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     }
+    }
+   ],
+   "cq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-8",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The nightly build writes every log below the directory cq03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     }
+    }
+   ],
+   "cq04": [],
+   "cq05": [],
+   "cq06": []
+  },
+  "tovik": {
+   "cq01": [],
+   "cq02": [],
+   "cq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-15",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The nightly build writes every log below the directory cq03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     }
+    }
+   ],
+   "cq04": [],
+   "cq05": [],
+   "cq06": []
+  },
+  "old": {
+   "cq01": [],
+   "cq02": [],
+   "cq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-22",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The nightly build writes every log below the directory cq03.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ],
+   "cq04": [],
+   "cq05": [],
+   "cq06": []
+  }
+ },
+ "second": {
+  "mirel": {
+   "cq01": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_ff6a03b0f201502e443e141a4f98ece2",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-50",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Show me every diff in the pager cq01.",
+       "rationale": "Show me every diff in the pager cq01."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     }
+    }
+   ],
+   "cq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_fe3e0e0daa830d80c33ba45a182599ed",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-52",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Open every report for me in the viewer cq02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     }
+    }
+   ],
+   "cq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+      "revision": 2,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "tovik"
+      }
+     },
+     "read": {
+      "request_id": "r-54",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The nightly build writes every log below the directory cq03 and rotates it weekly.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "tovik"
+      }
+     }
+    }
+   ],
+   "cq04": [],
+   "cq05": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_97731886707be54a8040d33dfce30a39",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-57",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Keep every migration reversible cq05.",
+       "rationale": "Keep every migration reversible cq05."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "mirel",
+       "applies_to": "mirel"
+      }
+     }
+    }
+   ],
+   "cq06": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_f983c1cc0df67e338f7891ad5fbeff7a",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-59",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The staging bucket is emptied every Sunday cq06.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     }
+    }
+   ]
+  },
+  "tovik": {
+   "cq01": [],
+   "cq02": [],
+   "cq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+      "revision": 2,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "tovik"
+      }
+     },
+     "read": {
+      "request_id": "r-63",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The nightly build writes every log below the directory cq03 and rotates it weekly.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "tovik"
+      }
+     }
+    }
+   ],
+   "cq04": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_f282b2cf516d62f6812e211697676cdf",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "tovik",
+       "applies_to": "tovik"
+      }
+     },
+     "read": {
+      "request_id": "r-65",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Start every branch name with the prefix cq04.",
+       "rationale": "Start every branch name with the prefix cq04."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "tovik",
+       "applies_to": "tovik"
+      }
+     }
+    }
+   ],
+   "cq05": [],
+   "cq06": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_f983c1cc0df67e338f7891ad5fbeff7a",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     },
+     "read": {
+      "request_id": "r-68",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The staging bucket is emptied every Sunday cq06.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "mirel"
+      }
+     }
+    }
+   ]
+  },
+  "old": {
+   "cq01": [],
+   "cq02": [],
+   "cq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_98cc0eacaa6516bd33d59f95cb021709",
+      "revision": 2,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-72",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The nightly build writes every log below the directory cq03 and rotates it weekly.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ],
+   "cq04": [],
+   "cq05": [],
+   "cq06": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_f983c1cc0df67e338f7891ad5fbeff7a",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-76",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "The staging bucket is emptied every Sunday cq06.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

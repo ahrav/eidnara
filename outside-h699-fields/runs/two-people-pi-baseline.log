@@ -1,0 +1,37 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/two-people-pi.test.ts:
+(pass) two named people of one project in Pi > gives the first person's block the rule that person typed and the project's [0.33ms]
+(pass) two named people of one project in Pi > lists the first person's file for the first person [0.04ms]
+(pass) two named people of one project in Pi > finds nothing of the other's by the first person's search [0.04ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the first person [0.03ms]
+(pass) two named people of one project in Pi > gives the first person nothing of the other's by its id [0.02ms]
+(pass) two named people of one project in Pi > gives the second person's block the rule that person typed and the project's [0.02ms]
+(pass) two named people of one project in Pi > does not list the first person's file for the second person [0.01ms]
+(pass) two named people of one project in Pi > finds nothing of the other's by the second person's search [0.01ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the second person [0.03ms]
+(pass) two named people of one project in Pi > gives the second person nothing of the other's by its id [0.01ms]
+(pass) two named people of one project in Pi > gives the new person's block the rule that person typed and the project's [0.02ms]
+(pass) two named people of one project in Pi > does not list the first person's file for the new person
+(pass) two named people of one project in Pi > finds nothing of the other's by the new person's search [0.01ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the new person [0.01ms]
+(pass) two named people of one project in Pi > gives the new person nothing of the other's by its id [0.01ms]
+(pass) two named people of one project in Pi > gives the unnamed person's block the rule that person typed and the project's [0.01ms]
+(pass) two named people of one project in Pi > does not list the first person's file for the unnamed person
+(pass) two named people of one project in Pi > finds nothing of the other's by the unnamed person's search [0.01ms]
+(pass) two named people of one project in Pi > lists nothing of the other's for the unnamed person [0.01ms]
+(pass) two named people of one project in Pi > gives the unnamed person nothing of the other's by its id [0.01ms]
+(pass) two named people of one project in Pi > shows the extractor her preferences beside the first person's sentence, and not beside the second's [0.11ms]
+(pass) two named people of one project in Pi > sends the second person's model neither preference [0.39ms]
+(pass) two named people of one project in Pi > sends the first person's file to neither the second person's model nor the one with no name [0.44ms]
+(skip) two named people, in Pi: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+1 tests skipped:
+(skip) two named people, in Pi: prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 23 pass
+ 1 skip
+ 0 fail
+ 30 expect() calls
+Ran 24 tests across 1 file. [12.88s]
+exit=0

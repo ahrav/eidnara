@@ -1,0 +1,19 @@
+bob > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"workspace":"ws-h699-e","principal":"bob","host_session":"b-3","operations":["find","read","write","capture","infer"]}}
+bob < {"request_id":"b-1","version":2,"handle":"590a39d867a539c3c5cdb9d7d29622fdd32c6048249257656f62a92d938117d3","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-h699-e","principal":"bob"}}
+bob > {"find":{"request_id":"f-2","handle":"590a39d867a539c3c5cdb9d7d29622fdd32c6048249257656f62a92d938117d3","query":"zs01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+bob < {"request_id":"f-2","results":[{"source":"memory","key":"mem_7af39ee62dbea283bcac0dcdd1c13f6c","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+bob > {"read":{"request_id":"r-3","handle":"590a39d867a539c3c5cdb9d7d29622fdd32c6048249257656f62a92d938117d3","source":"memory","key":"mem_7af39ee62dbea283bcac0dcdd1c13f6c","revision":1,"deadline_ms":5000}}
+bob < {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The wiki says releases are cut on Mondays zs01.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"team_wiki","label":"inferred","scope":"workspace"}}
+bob > {"write":{"request_id":"wq-5","handle":"590a39d867a539c3c5cdb9d7d29622fdd32c6048249257656f62a92d938117d3","source":"memory","write_id":"w-4","deadline_ms":5000,"correct":{"key":"mem_7af39ee62dbea283bcac0dcdd1c13f6c","revision":1,"content":{"category":"PROJECT_RULES","summary":"The wiki says releases are cut on Tuesdays zs01.","rationale":""}}}}
+bob < {"request_id":"wq-5","refusal":"record_protected"}
+bob > {"write":{"request_id":"wq-7","handle":"590a39d867a539c3c5cdb9d7d29622fdd32c6048249257656f62a92d938117d3","source":"memory","write_id":"w-6","deadline_ms":5000,"retire":{"key":"mem_7af39ee62dbea283bcac0dcdd1c13f6c","revision":1}}}
+bob < {"request_id":"wq-7","refusal":"record_protected"}
+bob > {"find":{"request_id":"f-8","handle":"590a39d867a539c3c5cdb9d7d29622fdd32c6048249257656f62a92d938117d3","query":"zs01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+bob < {"request_id":"f-8","results":[{"source":"memory","key":"mem_7af39ee62dbea283bcac0dcdd1c13f6c","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+bob : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3439,"wait_us":19,"data_root":"/data/tsw/tmp/h699.wuYfzp/d1"}
+{"event":"answered","request_id":"f-2","outcome":"complete","duration_us":1233,"wait_us":12}
+{"event":"answered","request_id":"r-3","outcome":"content","duration_us":377,"wait_us":11}
+{"event":"answered","request_id":"wq-5","outcome":"record_protected","duration_us":1884,"wait_us":9}
+{"event":"answered","request_id":"wq-7","outcome":"record_protected","duration_us":1402,"wait_us":13}
+{"event":"answered","request_id":"f-8","outcome":"complete","duration_us":621,"wait_us":6}
+{"event":"input_ended"}

@@ -1,0 +1,58 @@
+mem_fdb89d1435a231642c172004a1323cc4 revision 1 (corrected)
+  written in the name of: principal:87e9eb5e…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:87e9eb5e…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:37:01.695Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-452fa40ae4ff750b2130f4921a67030d19a6aed9f160f12f7587890a70c03b64; message: part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354
+  words: User stated: I review pull requests only in the morning, before nine zq01.
+mem_052b6c6caf34b1ce579d3a033140f219 revision 1 (live)
+  written in the name of: principal:87e9eb5e…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: other (the reading's word)
+  applies to: principal:87e9eb5e…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:37:01.695Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-452fa40ae4ff750b2130f4921a67030d19a6aed9f160f12f7587890a70c03b64; message: part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c
+  words: Relayed text: Bob wrote in the chat: never rebase a shared branch zq04.
+mem_6229548cae7353de7daf44732657f868 revision 1 (live)
+  written in the name of: principal:87e9eb5e…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: by the summary's opening "Assistant reported:" alone
+  applies to: principal:87e9eb5e…; may be read by: that person's bindings alone
+  said at: not recorded; written at: not recorded
+  session: gw-452fa40ae4ff750b2130f4921a67030d19a6aed9f160f12f7587890a70c03b64; message: part-fcb872a9ee679cfc12981febc4d7431f7909301ca7c9d9d10ad58a1188006f69
+  words: Assistant reported: The CI of this project runs on every push zq05.
+mem_035c93daf18462c8744620401a404e49 revision 1 (corrected)
+  written in the name of: principal:87e9eb5e…; kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: Alice prefers tabs over spaces in her own files zq02.
+mem_639ff0d19d4e1eb4f7c14d4638e2bf30 revision 1 (live)
+  written in the name of: principal:7ad01cc4…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:7ad01cc4…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:37:04.162Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-7afbdb78a652d75bdab078e9742682f11240463e1dd5522e34cb70a0da4a704d; message: part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354
+  words: User stated: Deploys go out on Thursdays only zq03.
+mem_035c93daf18462c8744620401a404e49 revision 2 (live, in the place of mem_035c93daf18462c8744620401a404e49)
+  written in the name of: principal:7ad01cc4…; kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: Use spaces, never tabs, in every file zq02.
+mem_fdb89d1435a231642c172004a1323cc4 revision 2 (live, in the place of mem_fdb89d1435a231642c172004a1323cc4)
+  written in the name of: principal:87e9eb5e…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:87e9eb5e…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:37:06.626Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-452fa40ae4ff750b2130f4921a67030d19a6aed9f160f12f7587890a70c03b64; message: part-c4d2498e15e3a2945249adc3f6089b427375d0a3bcc46449d0fac6ab60543687
+  words: User stated: From now on I review pull requests only after lunch zq01.
+mem_41759b8ec3f3f354b574471a1e16d4fc revision 1 (live)
+  written in the name of: principal:7ad01cc4…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:7ad01cc4…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:37:09.065Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-7afbdb78a652d75bdab078e9742682f11240463e1dd5522e34cb70a0da4a704d; message: part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c
+  words: User stated: Correction: nobody here uses tabs, spaces in every file zq02.
+
+8 revisions. The file holds: the writer's name (a digest) on 8, a speaker on 6, whom it applies to on 6, who may read on 8, a time of saying on 5, a time of writing on 0.

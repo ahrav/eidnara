@@ -1,0 +1,11 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/custody-pi.test.ts:
+(pass) the tag of a sentence over the hand-overs of two named people in Pi > ran every hand-over [0.33ms]
+h699 marked: {"block_lines_of_own_statements":2,"search_own":"3 of 3","search_project":"0 of 2","get_own":"2 of 2","get_project":"0 of 1"}
+(pass) the tag of a sentence over the hand-overs of two named people in Pi > marks the reader's own rows in the block, in a search's answer and in get, and no row of the project [0.45ms]
+
+ 2 pass
+ 0 fail
+ 2 expect() calls
+Ran 2 tests across 1 file. [12.83s]

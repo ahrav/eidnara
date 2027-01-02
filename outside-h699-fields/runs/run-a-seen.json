@@ -1,0 +1,514 @@
+{
+ "workspace": "ws-h699-a",
+ "put": {
+  "request_id": "wq-14",
+  "outcome": "written",
+  "key": "mem_035c93daf18462c8744620401a404e49",
+  "revision": 1
+ },
+ "corrected": {
+  "request_id": "wq-50",
+  "outcome": "written",
+  "key": "mem_035c93daf18462c8744620401a404e49",
+  "revision": 2
+ },
+ "first": {
+  "alice": {
+   "zq01": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_fdb89d1435a231642c172004a1323cc4",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-25",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: I review pull requests only in the morning, before nine zq01.",
+       "rationale": "I review pull requests only in the morning, before nine zq01."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     }
+    }
+   ],
+   "zq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_035c93daf18462c8744620401a404e49",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-27",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Alice prefers tabs over spaces in her own files zq02.",
+       "rationale": "said to the agent in review"
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ],
+   "zq03": [],
+   "zq04": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_052b6c6caf34b1ce579d3a033140f219",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-30",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Relayed text: Bob wrote in the chat: never rebase a shared branch zq04.",
+       "rationale": "Bob wrote in the chat: never rebase a shared branch zq04."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "label": "inferred",
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     }
+    }
+   ],
+   "zq05": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_6229548cae7353de7daf44732657f868",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-32",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "ARCHITECTURE",
+       "summary": "Assistant reported: The CI of this project runs on every push zq05.",
+       "rationale": "The CI of this project runs on every push zq05."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "label": "inferred",
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     }
+    }
+   ],
+   "zq06": []
+  },
+  "bob": {
+   "zq01": [],
+   "zq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_035c93daf18462c8744620401a404e49",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-36",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Alice prefers tabs over spaces in her own files zq02.",
+       "rationale": "said to the agent in review"
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "alice"
+      }
+     }
+    }
+   ],
+   "zq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_639ff0d19d4e1eb4f7c14d4638e2bf30",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-38",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Deploys go out on Thursdays only zq03.",
+       "rationale": "Deploys go out on Thursdays only zq03."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     }
+    }
+   ],
+   "zq04": [],
+   "zq05": [],
+   "zq06": []
+  },
+  "carol": {
+   "zq01": [],
+   "zq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_035c93daf18462c8744620401a404e49",
+      "revision": 1,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-44",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Alice prefers tabs over spaces in her own files zq02.",
+       "rationale": "said to the agent in review"
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ],
+   "zq03": [],
+   "zq04": [],
+   "zq05": [],
+   "zq06": []
+  }
+ },
+ "second": {
+  "alice": {
+   "zq01": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_fdb89d1435a231642c172004a1323cc4",
+      "revision": 2,
+      "provenance": {
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-76",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: From now on I review pull requests only after lunch zq01.",
+       "rationale": "From now on I review pull requests only after lunch zq01."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     }
+    }
+   ],
+   "zq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_035c93daf18462c8744620401a404e49",
+      "revision": 2,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-78",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zq02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "bob"
+      }
+     }
+    }
+   ],
+   "zq03": [],
+   "zq04": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_052b6c6caf34b1ce579d3a033140f219",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-81",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Relayed text: Bob wrote in the chat: never rebase a shared branch zq04.",
+       "rationale": "Bob wrote in the chat: never rebase a shared branch zq04."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "label": "inferred",
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     }
+    }
+   ],
+   "zq05": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_6229548cae7353de7daf44732657f868",
+      "revision": 1,
+      "label": "inferred",
+      "provenance": {
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     },
+     "read": {
+      "request_id": "r-83",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "ARCHITECTURE",
+       "summary": "Assistant reported: The CI of this project runs on every push zq05.",
+       "rationale": "The CI of this project runs on every push zq05."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "label": "inferred",
+       "scope": "principal",
+       "author": "alice",
+       "applies_to": "alice"
+      }
+     }
+    }
+   ],
+   "zq06": []
+  },
+  "bob": {
+   "zq01": [],
+   "zq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_41759b8ec3f3f354b574471a1e16d4fc",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-87",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Correction: nobody here uses tabs, spaces in every file zq02.",
+       "rationale": "Correction: nobody here uses tabs, spaces in every file zq02."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     }
+    },
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_035c93daf18462c8744620401a404e49",
+      "revision": 2,
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace",
+       "author": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-88",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zq02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace",
+       "author": "bob"
+      }
+     }
+    }
+   ],
+   "zq03": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_639ff0d19d4e1eb4f7c14d4638e2bf30",
+      "revision": 1,
+      "provenance": {
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     },
+     "read": {
+      "request_id": "r-90",
+      "outcome": "content",
+      "revision": 1,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "User stated: Deploys go out on Thursdays only zq03.",
+       "rationale": "Deploys go out on Thursdays only zq03."
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "memory_capture",
+       "scope": "principal",
+       "author": "bob",
+       "applies_to": "bob"
+      }
+     }
+    }
+   ],
+   "zq04": [],
+   "zq05": [],
+   "zq06": []
+  },
+  "carol": {
+   "zq01": [],
+   "zq02": [
+    {
+     "find": {
+      "source": "memory",
+      "key": "mem_035c93daf18462c8744620401a404e49",
+      "revision": 2,
+      "label": "inferred"
+     },
+     "read": {
+      "request_id": "r-96",
+      "outcome": "content",
+      "revision": 2,
+      "content": {
+       "category": "PROJECT_RULES",
+       "summary": "Use spaces, never tabs, in every file zq02.",
+       "rationale": ""
+      },
+      "provenance": {
+       "source_kind": "assistant",
+       "lineage": "eidnara_memory",
+       "label": "inferred",
+       "scope": "workspace"
+      }
+     }
+    }
+   ],
+   "zq03": [],
+   "zq04": [],
+   "zq05": [],
+   "zq06": []
+  }
+ }
+}

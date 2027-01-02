@@ -1,0 +1,51 @@
+mem_fe3e0e0daa830d80c33ba45a182599ed revision 1 (live)
+  written in the name of: principal:503b3b99…; kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: principal:503b3b99…; may be read by: that person's bindings alone
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: Open every report for me in the viewer cq02.
+mem_98cc0eacaa6516bd33d59f95cb021709 revision 1 (corrected)
+  written in the name of: principal:503b3b99…; kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: The nightly build writes every log below the directory cq03.
+mem_ff6a03b0f201502e443e141a4f98ece2 revision 1 (live)
+  written in the name of: principal:503b3b99…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:503b3b99…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:59:55.084Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a; message: part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354
+  words: User stated: Show me every diff in the pager cq01.
+mem_97731886707be54a8040d33dfce30a39 revision 1 (live)
+  written in the name of: principal:503b3b99…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:503b3b99…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:59:55.084Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a; message: part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c
+  words: User stated: Keep every migration reversible cq05.
+mem_f282b2cf516d62f6812e211697676cdf revision 1 (live)
+  written in the name of: principal:2ee09ce1…; kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: principal:2ee09ce1…; may be read by: that person's bindings alone
+  said at: 2027-01-02T10:59:57.530Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-36f7f1775bbdc62aec78668846c51392ed930433334bd317084b0eb1f48891e7; message: part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354
+  words: User stated: Start every branch name with the prefix cq04.
+mem_f983c1cc0df67e338f7891ad5fbeff7a revision 1 (live)
+  written in the name of: principal:503b3b99…; kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: The staging bucket is emptied every Sunday cq06.
+mem_98cc0eacaa6516bd33d59f95cb021709 revision 2 (live, in the place of mem_98cc0eacaa6516bd33d59f95cb021709)
+  written in the name of: principal:2ee09ce1…; kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: The nightly build writes every log below the directory cq03 and rotates it weekly.
+
+7 revisions. The file holds: the writer's name (a digest) on 7, a speaker on 3, whom it applies to on 4, who may read on 7, a time of saying on 3, a time of writing on 0.

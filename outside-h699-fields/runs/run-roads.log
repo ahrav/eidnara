@@ -1,0 +1,210 @@
+mirel > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"principal":"mirel","host_session":"g-m","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+mirel < {"request_id":"b-1","version":2,"handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"mirel"}}
+tovik > {"bind":{"request_id":"b-2","sources":["memory"],"versions":[1,2],"principal":"tovik","host_session":"g-t","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+tovik < {"request_id":"b-2","version":2,"handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"tovik"}}
+reader-v1 > {"bind":{"request_id":"b-3","sources":["memory"],"versions":[1],"principal":"reader","host_session":"g-r","operations":["find","read"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+reader-v1 < {"request_id":"b-3","version":1,"handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-roads","principal":"reader"}}
+## first pass: the notes that mirel's agent wrote in Pi, as the gateway answers them
+mirel > {"find":{"request_id":"f-4","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-4","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"find":{"request_id":"f-5","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-5","results":[{"source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-6","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"deadline_ms":5000}}
+mirel < {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"Open every report for me in the viewer cq02.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"mirel","applies_to":"mirel"}}
+mirel > {"find":{"request_id":"f-7","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq03","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-7","results":[{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-8","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"deadline_ms":5000}}
+mirel < {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}
+mirel > {"find":{"request_id":"f-9","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq04","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-9","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"find":{"request_id":"f-10","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq05","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-10","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"find":{"request_id":"f-11","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq06","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-11","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel SEEN {"cq01":[],"cq02":[{"find":{"source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}},"read":{"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"Open every report for me in the viewer cq02.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"mirel","applies_to":"mirel"}}}],"cq03":[{"find":{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}},"read":{"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}}],"cq04":[],"cq05":[],"cq06":[]}
+tovik > {"find":{"request_id":"f-12","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-12","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-13","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-13","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-14","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq03","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-14","results":[{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"read":{"request_id":"r-15","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"deadline_ms":5000}}
+tovik < {"request_id":"r-15","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}
+tovik > {"find":{"request_id":"f-16","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq04","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-16","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-17","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq05","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-17","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-18","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq06","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-18","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik SEEN {"cq01":[],"cq02":[],"cq03":[{"find":{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}},"read":{"request_id":"r-15","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}}],"cq04":[],"cq05":[],"cq06":[]}
+reader-v1 > {"find":{"request_id":"f-19","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-19","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-20","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-20","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-21","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq03","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-21","results":[{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"read":{"request_id":"r-22","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"deadline_ms":5000}}
+reader-v1 < {"request_id":"r-22","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+reader-v1 > {"find":{"request_id":"f-23","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq04","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-23","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-24","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq05","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-24","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-25","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq06","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-25","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 SEEN {"cq01":[],"cq02":[],"cq03":[{"find":{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"label":"inferred"},"read":{"request_id":"r-22","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}}],"cq04":[],"cq05":[],"cq06":[]}
+## typed sentences by `capture`, a note by `put`, and tovik's correction of the project's note
+mirel > {"capture":{"request_id":"c-26","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","deadline_ms":5000,"offer":{"parts":[{"id":"p1","by":"user","text":"Show me every diff in the pager cq01."},{"id":"p2","by":"user","text":"Keep every migration reversible cq05."}]}}}
+mirel < {"request_id":"c-26","outcome":"accepted"}
+mirel work: prompt {"existing_memories":[{"id":"m1","category":"PROJECT_RULES","content":"Open every report for me in the viewer cq02.","can_replace":true,"user_statement":false},{"id":"m2","category":"PROJECT_RULES","content":"The nightly build writes every log below the directory cq03.","can_replace":false,"user_statement":false}],"messages":[{"id":"source_1","role":"user","text":"Show me every diff in the pager cq01."},{"id":"source_2","role":"user","text":"Keep every migration reversible cq05."}]}
+mirel work: scripted output {"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"Show me every diff in the pager cq01.","quote":"Show me every diff in the pager cq01.","speaker":"user","lifetime":"lasting"}]},{"message_id":"source_2","memories":[{"category":"PROJECT_RULES","content":"Keep every migration reversible cq05.","quote":"Keep every migration reversible cq05.","speaker":"user","lifetime":"lasting"}]}]}
+mirel > {"capture":{"request_id":"c-28","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","deadline_ms":5000,"result":{"work_id":"e93fa1e8a65d34304271bce95cd6fbb7","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Show me every diff in the pager cq01.\",\"quote\":\"Show me every diff in the pager cq01.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Keep every migration reversible cq05.\",\"quote\":\"Keep every migration reversible cq05.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]}]}"}}}
+mirel < {"request_id":"c-28","outcome":"taken"}
+tovik > {"capture":{"request_id":"c-35","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","deadline_ms":5000,"offer":{"parts":[{"id":"p1","by":"user","text":"Start every branch name with the prefix cq04."}]}}}
+tovik < {"request_id":"c-35","outcome":"accepted"}
+tovik work: prompt {"existing_memories":[{"id":"m1","category":"PROJECT_RULES","content":"The nightly build writes every log below the directory cq03.","can_replace":false,"user_statement":false}],"messages":[{"id":"source_1","role":"user","text":"Start every branch name with the prefix cq04."}]}
+tovik work: scripted output {"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"Start every branch name with the prefix cq04.","quote":"Start every branch name with the prefix cq04.","speaker":"user","lifetime":"lasting"}]}]}
+tovik > {"capture":{"request_id":"c-37","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","deadline_ms":5000,"result":{"work_id":"65e35b3a17ff735a4d34330191972bb1","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Start every branch name with the prefix cq04.\",\"quote\":\"Start every branch name with the prefix cq04.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]}]}"}}}
+tovik < {"request_id":"c-37","outcome":"taken"}
+mirel > {"write":{"request_id":"wq-45","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","write_id":"w-44","deadline_ms":5000,"put":{"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""}}}}
+mirel < {"request_id":"wq-45","outcome":"written","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1}
+tovik > {"write":{"request_id":"wq-47","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","source":"memory","write_id":"w-46","deadline_ms":5000,"correct":{"key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":1,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""}}}}
+tovik < {"request_id":"wq-47","outcome":"written","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2}
+tovik > {"read":{"request_id":"r-48","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"deadline_ms":5000}}
+tovik < {"request_id":"r-48","outcome":"missing"}
+## second pass
+mirel > {"find":{"request_id":"f-49","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-49","results":[{"source":"memory","key":"mem_ff6a03b0f201502e443e141a4f98ece2","revision":1,"provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-50","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_ff6a03b0f201502e443e141a4f98ece2","revision":1,"deadline_ms":5000}}
+mirel < {"request_id":"r-50","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Show me every diff in the pager cq01.","rationale":"Show me every diff in the pager cq01."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"mirel","applies_to":"mirel"}}
+mirel > {"find":{"request_id":"f-51","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-51","results":[{"source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-52","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"deadline_ms":5000}}
+mirel < {"request_id":"r-52","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"Open every report for me in the viewer cq02.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"mirel","applies_to":"mirel"}}
+mirel > {"find":{"request_id":"f-53","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq03","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-53","results":[{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"tovik"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-54","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"deadline_ms":5000}}
+mirel < {"request_id":"r-54","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"tovik"}}
+mirel > {"find":{"request_id":"f-55","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq04","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-55","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"find":{"request_id":"f-56","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq05","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-56","results":[{"source":"memory","key":"mem_97731886707be54a8040d33dfce30a39","revision":1,"provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-57","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_97731886707be54a8040d33dfce30a39","revision":1,"deadline_ms":5000}}
+mirel < {"request_id":"r-57","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Keep every migration reversible cq05.","rationale":"Keep every migration reversible cq05."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"mirel","applies_to":"mirel"}}
+mirel > {"find":{"request_id":"f-58","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","query":"cq06","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-58","results":[{"source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+mirel > {"read":{"request_id":"r-59","handle":"aa972e8a10ec47af8fdc1652c5f4d08c5be43e1155df6192606efc2e51a4c264","source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"deadline_ms":5000}}
+mirel < {"request_id":"r-59","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}
+mirel SEEN {"cq01":[{"find":{"source":"memory","key":"mem_ff6a03b0f201502e443e141a4f98ece2","revision":1,"provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}},"read":{"request_id":"r-50","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Show me every diff in the pager cq01.","rationale":"Show me every diff in the pager cq01."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"mirel","applies_to":"mirel"}}}],"cq02":[{"find":{"source":"memory","key":"mem_fe3e0e0daa830d80c33ba45a182599ed","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}},"read":{"request_id":"r-52","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"Open every report for me in the viewer cq02.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"principal","author":"mirel","applies_to":"mirel"}}}],"cq03":[{"find":{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"tovik"}},"read":{"request_id":"r-54","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"tovik"}}}],"cq04":[],"cq05":[{"find":{"source":"memory","key":"mem_97731886707be54a8040d33dfce30a39","revision":1,"provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}},"read":{"request_id":"r-57","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Keep every migration reversible cq05.","rationale":"Keep every migration reversible cq05."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"mirel","applies_to":"mirel"}}}],"cq06":[{"find":{"source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}},"read":{"request_id":"r-59","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}}]}
+tovik > {"find":{"request_id":"f-60","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-60","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-61","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-61","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-62","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq03","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-62","results":[{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"tovik"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"read":{"request_id":"r-63","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"deadline_ms":5000}}
+tovik < {"request_id":"r-63","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"tovik"}}
+tovik > {"find":{"request_id":"f-64","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq04","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-64","results":[{"source":"memory","key":"mem_f282b2cf516d62f6812e211697676cdf","revision":1,"provenance":{"scope":"principal","author":"tovik","applies_to":"tovik"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"read":{"request_id":"r-65","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","source":"memory","key":"mem_f282b2cf516d62f6812e211697676cdf","revision":1,"deadline_ms":5000}}
+tovik < {"request_id":"r-65","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Start every branch name with the prefix cq04.","rationale":"Start every branch name with the prefix cq04."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"tovik","applies_to":"tovik"}}
+tovik > {"find":{"request_id":"f-66","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq05","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-66","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"find":{"request_id":"f-67","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","query":"cq06","sources":["memory"],"limit":8,"deadline_ms":5000}}
+tovik < {"request_id":"f-67","results":[{"source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+tovik > {"read":{"request_id":"r-68","handle":"7c3f41adb02520b42e98548cab17a90e218a33adcb6c43b14714c4ad16c7b150","source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"deadline_ms":5000}}
+tovik < {"request_id":"r-68","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}
+tovik SEEN {"cq01":[],"cq02":[],"cq03":[{"find":{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"tovik"}},"read":{"request_id":"r-63","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"tovik"}}}],"cq04":[{"find":{"source":"memory","key":"mem_f282b2cf516d62f6812e211697676cdf","revision":1,"provenance":{"scope":"principal","author":"tovik","applies_to":"tovik"}},"read":{"request_id":"r-65","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Start every branch name with the prefix cq04.","rationale":"Start every branch name with the prefix cq04."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"tovik","applies_to":"tovik"}}}],"cq05":[],"cq06":[{"find":{"source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"mirel"}},"read":{"request_id":"r-68","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"mirel"}}}]}
+reader-v1 > {"find":{"request_id":"f-69","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq01","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-69","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-70","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq02","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-70","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-71","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq03","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-71","results":[{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"read":{"request_id":"r-72","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"deadline_ms":5000}}
+reader-v1 < {"request_id":"r-72","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+reader-v1 > {"find":{"request_id":"f-73","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq04","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-73","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-74","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq05","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-74","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"find":{"request_id":"f-75","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","query":"cq06","sources":["memory"],"limit":8,"deadline_ms":5000}}
+reader-v1 < {"request_id":"f-75","results":[{"source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+reader-v1 > {"read":{"request_id":"r-76","handle":"1519df5305e5a94e6b575a628b27aebfedd4f440e2079144df6736378cd188e8","source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"deadline_ms":5000}}
+reader-v1 < {"request_id":"r-76","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+reader-v1 SEEN {"cq01":[],"cq02":[],"cq03":[{"find":{"source":"memory","key":"mem_98cc0eacaa6516bd33d59f95cb021709","revision":2,"label":"inferred"},"read":{"request_id":"r-72","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"The nightly build writes every log below the directory cq03 and rotates it weekly.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}}],"cq04":[],"cq05":[],"cq06":[{"find":{"source":"memory","key":"mem_f983c1cc0df67e338f7891ad5fbeff7a","revision":1,"label":"inferred"},"read":{"request_id":"r-76","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The staging bucket is emptied every Sunday cq06.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}}]}
+mirel : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3766,"wait_us":339,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"f-4","outcome":"complete","duration_us":596,"wait_us":23}
+{"event":"answered","request_id":"f-5","outcome":"complete","duration_us":1026,"wait_us":6}
+{"event":"answered","request_id":"r-6","outcome":"content","duration_us":368,"wait_us":11}
+{"event":"answered","request_id":"f-7","outcome":"complete","duration_us":844,"wait_us":4}
+{"event":"answered","request_id":"r-8","outcome":"content","duration_us":367,"wait_us":4}
+{"event":"answered","request_id":"f-9","outcome":"complete","duration_us":183,"wait_us":5}
+{"event":"answered","request_id":"f-10","outcome":"complete","duration_us":179,"wait_us":4}
+{"event":"answered","request_id":"f-11","outcome":"complete","duration_us":177,"wait_us":4}
+{"event":"answered","request_id":"c-26","outcome":"accepted","duration_us":6764,"wait_us":16}
+{"event":"answered","request_id":"c-27","outcome":"work","duration_us":2484,"wait_us":10}
+{"event":"answered","request_id":"c-28","outcome":"taken","duration_us":23876,"wait_us":12}
+{"event":"answered","request_id":"c-29","outcome":"idle","duration_us":690,"wait_us":5}
+{"event":"answered","request_id":"c-30","outcome":"idle","duration_us":1109,"wait_us":20}
+{"event":"answered","request_id":"c-31","outcome":"idle","duration_us":1178,"wait_us":15}
+{"event":"answered","request_id":"c-32","outcome":"idle","duration_us":1129,"wait_us":19}
+{"event":"answered","request_id":"c-33","outcome":"idle","duration_us":1171,"wait_us":16}
+{"event":"answered","request_id":"c-34","outcome":"idle","duration_us":1192,"wait_us":18}
+{"event":"answered","request_id":"wq-45","outcome":"written","duration_us":5014,"wait_us":34}
+{"event":"answered","request_id":"f-49","outcome":"complete","duration_us":5682,"wait_us":10}
+{"event":"answered","request_id":"r-50","outcome":"content","duration_us":823,"wait_us":9}
+{"event":"answered","request_id":"f-51","outcome":"complete","duration_us":858,"wait_us":5}
+{"event":"answered","request_id":"r-52","outcome":"content","duration_us":358,"wait_us":5}
+{"event":"answered","request_id":"f-53","outcome":"complete","duration_us":668,"wait_us":5}
+{"event":"answered","request_id":"r-54","outcome":"content","duration_us":399,"wait_us":5}
+{"event":"answered","request_id":"f-55","outcome":"complete","duration_us":231,"wait_us":4}
+{"event":"answered","request_id":"f-56","outcome":"complete","duration_us":1279,"wait_us":4}
+{"event":"answered","request_id":"r-57","outcome":"content","duration_us":706,"wait_us":4}
+{"event":"answered","request_id":"f-58","outcome":"complete","duration_us":630,"wait_us":5}
+{"event":"answered","request_id":"r-59","outcome":"content","duration_us":331,"wait_us":5}
+{"event":"input_ended"}
+tovik : exit 0; stderr: {"event":"answered","request_id":"b-2","outcome":"bound","duration_us":3575,"wait_us":269,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"f-12","outcome":"complete","duration_us":329,"wait_us":20}
+{"event":"answered","request_id":"f-13","outcome":"complete","duration_us":190,"wait_us":6}
+{"event":"answered","request_id":"f-14","outcome":"complete","duration_us":660,"wait_us":4}
+{"event":"answered","request_id":"r-15","outcome":"content","duration_us":345,"wait_us":8}
+{"event":"answered","request_id":"f-16","outcome":"complete","duration_us":170,"wait_us":5}
+{"event":"answered","request_id":"f-17","outcome":"complete","duration_us":173,"wait_us":5}
+{"event":"answered","request_id":"f-18","outcome":"complete","duration_us":161,"wait_us":4}
+{"event":"answered","request_id":"c-35","outcome":"accepted","duration_us":4048,"wait_us":46}
+{"event":"answered","request_id":"c-36","outcome":"work","duration_us":7752,"wait_us":17}
+{"event":"answered","request_id":"c-37","outcome":"taken","duration_us":11407,"wait_us":14}
+{"event":"answered","request_id":"c-38","outcome":"idle","duration_us":704,"wait_us":8}
+{"event":"answered","request_id":"c-39","outcome":"idle","duration_us":1204,"wait_us":23}
+{"event":"answered","request_id":"c-40","outcome":"idle","duration_us":1207,"wait_us":22}
+{"event":"answered","request_id":"c-41","outcome":"idle","duration_us":1191,"wait_us":22}
+{"event":"answered","request_id":"c-42","outcome":"idle","duration_us":1217,"wait_us":22}
+{"event":"answered","request_id":"c-43","outcome":"idle","duration_us":1137,"wait_us":22}
+{"event":"answered","request_id":"wq-47","outcome":"written","duration_us":5842,"wait_us":32}
+{"event":"answered","request_id":"r-48","outcome":"missing","duration_us":317,"wait_us":13}
+{"event":"answered","request_id":"f-60","outcome":"complete","duration_us":287,"wait_us":7}
+{"event":"answered","request_id":"f-61","outcome":"complete","duration_us":200,"wait_us":6}
+{"event":"answered","request_id":"f-62","outcome":"complete","duration_us":671,"wait_us":6}
+{"event":"answered","request_id":"r-63","outcome":"content","duration_us":349,"wait_us":6}
+{"event":"answered","request_id":"f-64","outcome":"complete","duration_us":1183,"wait_us":6}
+{"event":"answered","request_id":"r-65","outcome":"content","duration_us":684,"wait_us":7}
+{"event":"answered","request_id":"f-66","outcome":"complete","duration_us":189,"wait_us":6}
+{"event":"answered","request_id":"f-67","outcome":"complete","duration_us":605,"wait_us":7}
+{"event":"answered","request_id":"r-68","outcome":"content","duration_us":336,"wait_us":7}
+{"event":"input_ended"}
+reader-v1 : exit 0; stderr: {"event":"answered","request_id":"b-3","outcome":"bound","duration_us":3029,"wait_us":287,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"f-19","outcome":"complete","duration_us":283,"wait_us":24}
+{"event":"answered","request_id":"f-20","outcome":"complete","duration_us":207,"wait_us":11}
+{"event":"answered","request_id":"f-21","outcome":"complete","duration_us":671,"wait_us":8}
+{"event":"answered","request_id":"r-22","outcome":"content","duration_us":352,"wait_us":15}
+{"event":"answered","request_id":"f-23","outcome":"complete","duration_us":173,"wait_us":5}
+{"event":"answered","request_id":"f-24","outcome":"complete","duration_us":159,"wait_us":5}
+{"event":"answered","request_id":"f-25","outcome":"complete","duration_us":156,"wait_us":5}
+{"event":"answered","request_id":"f-69","outcome":"complete","duration_us":399,"wait_us":21}
+{"event":"answered","request_id":"f-70","outcome":"complete","duration_us":221,"wait_us":6}
+{"event":"answered","request_id":"f-71","outcome":"complete","duration_us":755,"wait_us":4}
+{"event":"answered","request_id":"r-72","outcome":"content","duration_us":432,"wait_us":5}
+{"event":"answered","request_id":"f-73","outcome":"complete","duration_us":216,"wait_us":5}
+{"event":"answered","request_id":"f-74","outcome":"complete","duration_us":194,"wait_us":5}
+{"event":"answered","request_id":"f-75","outcome":"complete","duration_us":646,"wait_us":5}
+{"event":"answered","request_id":"r-76","outcome":"content","duration_us":358,"wait_us":5}
+{"event":"input_ended"}

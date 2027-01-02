@@ -1,0 +1,23 @@
+# Outside seat h699 (explore, fields): the runs behind the custody table
+
+The seat asked, for the source's statement O2.5, what tag one typed sentence still carries at five hand-overs (read and
+stored, corrected by somebody else, exported, found by a search, shown in a block) for four properties (speaker, whom it
+applies to, who may read, when said). These are its programs and what they printed, on a release build of
+`82266fc3867a48761d4e347161375b82691a5d8a` on an x86_64 host, with a scripted reading and no real model. The table and
+the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-table`, `OUTSIDE-explore-result`).
+
+| File in `runs/` | What it is |
+| --- | --- |
+| `host.sh`, `host2.sh` | the build under the seat's two data roots, each with a home and a configuration directory of its own |
+| `gw.ts` | a line client for `eidnara-host gateway` and its tool mode; prints each line sent and answered |
+| `run-a.ts`, `run-a.log`, `run-a-seen.json`, `run-a-works.jsonl` | one workspace, alice, bob and a version 1 reader: `capture` (offer, work, result), `put`, a second person's `correct`, Find and Read by each |
+| `export-a.jsonl`, `sheet-a.txt` | `workspace export` of that workspace, and the custody sheet made of it |
+| `run-tools.ts`, `run-tools.log`, `run-tools-seen.json` | the same records through `gateway --tools` |
+| `run-c.ts`, `run-c.log` | one person's typed sentence against the workspace's note of another (`duplicate_of`, `replaces`) |
+| `run-d.ts`, `run-d1.log`, `run-d2.log`, `run-e.ts`, `run-e1.log`, `run-e2.log` | a `retire` by somebody else; a `correct` and a `retire` of a person's own note; a workspace record of another lineage |
+| `custody-pi-seen2.json`, `custody-pi-seen3-tip.json`, `custody-pi3-tip.log` | `packages/e2e-tests/tests/custody-pi.test.ts` on the tip: what two named people are handed in Pi |
+| `custody-pi-seen4-proto.json`, `custody-pi4-proto.log` | the same test on the prototype commit |
+| `roads-phase1.json`, `run-roads.ts`, `run-roads.log`, `export-roads.jsonl`, `sheet-roads.txt`, `roads-phase2.json` | one project on a daemon of the built payload: Pi, then the gateway and the export, then Pi again |
+| `custody-sheet.ts` | the sheet: one entry for each revision of an export file, `not recorded` where the file holds no tag |
+| `two-people-pi-baseline.log` | the repository's own `two-people-pi` test on the same build: 23 pass, 0 fail |
+| `probe1.ts`, `probe1.log` | the first look at the work that `capture` hands out |
