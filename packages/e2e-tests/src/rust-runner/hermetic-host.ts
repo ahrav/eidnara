@@ -204,6 +204,7 @@ type ControlCommand =
     | "review-witness"
     | "live-source-descriptors"
     | "source-capture-report"
+    | "held-captures"
     | "review-drain"
     | "graceful-shutdown";
 
@@ -1059,6 +1060,14 @@ class FixtureControlClient {
         return { counters, idle: object.idle };
     }
 
+    /** The ids of what `memory.capture` was offered and holds back until a pass shows whose words it is. */
+    async heldCaptures(): Promise<string[]> {
+        const held = await this.request("held-captures");
+        if (!Array.isArray(held) || !held.every((id) => typeof id === "string"))
+            throw new Error("fixture control held captures were malformed");
+        return held;
+    }
+
     gracefulShutdown(): Promise<void> {
         return this.ack("graceful-shutdown");
     }
@@ -1434,6 +1443,10 @@ export class HermeticHostStack {
             if (Date.now() > deadline) throw new Error("source capture never settled");
             await Bun.sleep(50);
         }
+    }
+
+    heldCaptures(): Promise<string[]> {
+        return this.requireControl().heldCaptures();
     }
 
     async backendRequestCount(): Promise<number> {

@@ -202,7 +202,7 @@ impl Hold {
         });
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     pub(crate) fn held_ids(&self) -> Vec<String> {
         let held = self.fragments.iter();
         held.map(|held| held.message.id.clone()).collect()

@@ -20,6 +20,7 @@ import {
     readFileSync,
     realpathSync,
     rmSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -205,23 +206,52 @@ const isLog = (bytes: Buffer): boolean =>
 /** The path of the store that a log or a journal stands beside, and any other path as it is. */
 const storeOf = (path: string): string => path.replace(/-(wal|journal)$/, "");
 
+/** A descriptor of this process for each file that it has open, by the file's device and inode. */
+function openHere(): Map<string, string> {
+    const open = new Map<string, string>();
+    for (const fd of readdirSync("/proc/self/fd")) {
+        // The one of the listing itself is closed by now.
+        const stat = statSync(`/proc/self/fd/${fd}`, { bigint: true, throwIfNoEntry: false });
+        if (stat?.isFile()) open.set(`${stat.dev} ${stat.ino}`, fd);
+    }
+    return open;
+}
+
+/**
+ * The bytes of a file that this process has open as `fd`, read by another process. A process that closes any descriptor of a
+ * file loses each POSIX lock that it holds on it, and with them those of its own SQLite connections.
+ */
+function readApart(fd: string): Buffer {
+    const { stdout, exitCode } = Bun.spawnSync(["cat", `/proc/${process.pid}/fd/${fd}`]);
+    if (exitCode !== 0)
+        throw new Error(`a file that this process has open was not read: ${exitCode}`);
+    return stdout;
+}
+
 /** One pass over the files, or `undefined` where they changed under it. */
 function readOnce(
     root: string,
     leftOut: ReadonlySet<string>,
-    read: (file: Buffer) => Buffer,
+    given?: (file: Buffer) => Buffer,
 ): Contents | undefined {
+    const open = openHere();
     try {
         const listed = listing(root, leftOut);
+        const read = (path: string): Buffer => {
+            const file = fileAt(root, path);
+            if (given) return given(file);
+            const fd = open.get((listed.get(path) ?? "").split(" ", 2).join(" "));
+            return fd === undefined ? readFileSync(file) : readApart(fd);
+        };
         const contents: Contents = new Map();
         for (const [path, written] of listed)
-            contents.set(path, written === undefined ? undefined : read(fileAt(root, path)));
+            contents.set(path, written === undefined ? undefined : read(path));
         // Each read is done ahead of the first of these, so a store and its log stood together in equal bytes.
         for (const [path, bytes] of contents)
             if (
                 bytes &&
                 (isStore(bytes) || isStore(contents.get(storeOf(path)))) &&
-                !read(fileAt(root, path)).equals(bytes)
+                !read(path).equals(bytes)
             )
                 return undefined;
         const again = listing(root, leftOut);
@@ -311,8 +341,16 @@ function readCells(store: Database, see: (at: string, bytes: Uint8Array) => void
     const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
     for (const { name } of [...tables, { name: "sqlite_master" }]) {
         const table = `main.${quoted(name)}`;
+        // Bun's `columnNames` leaves out columns where one of them has an empty name. SQLite gives no column of a table that it
+        // does not find, and of a virtual one its hidden columns too, which hold nothing of their own.
+        const columns = store
+            .query<{ column: string }, [string]>(
+                "SELECT name AS column FROM pragma_table_xinfo(?1, 'main') WHERE hidden <> 1",
+            )
+            .all(name);
+        if (columns.length === 0) throw new Error(`${name} shows no column`);
         // A column at a time, since a table can have as many as a query can return.
-        for (const column of store.query(`SELECT * FROM ${table}`).columnNames) {
+        for (const { column } of columns) {
             const held = quoted(column);
             // SQLite spells a number itself, and gives a text's bytes as they stand, also those that are no UTF-8.
             const rows = store.query<{ type: string; bytes: Uint8Array | null }, []>(
@@ -335,7 +373,7 @@ function readCells(store: Database, see: (at: string, bytes: Uint8Array) => void
 export interface ScanOptions {
     /** Paths below the root that are neither listed nor read. */
     readonly leftOut?: readonly string[];
-    /** Reads a file in the place of the file system. */
+    /** Reads a file in the place of the scan, which reads one that this process has open through another process. */
     readonly read?: (file: Buffer) => Buffer;
     /** Texts that are searched beside the files, each with the name that its places get for a path. They are never exempt. */
     readonly records?: (held: Held) => readonly (readonly [name: string, text: string])[];
@@ -369,12 +407,7 @@ export type Marker = readonly [value: string, ...texts: string[]];
 export async function scanEach(
     start: string,
     markers: readonly Marker[],
-    {
-        leftOut = [],
-        read = (file) => readFileSync(file),
-        records = () => [],
-        isExempt = () => false,
-    }: ScanOptions = {},
+    { leftOut = [], read, records = () => [], isExempt = () => false }: ScanOptions = {},
 ): Promise<Scanned[]> {
     // The copies stand beside what the path leads to, and the root of a file system has no place beside it.
     const root = realpathSync(start);

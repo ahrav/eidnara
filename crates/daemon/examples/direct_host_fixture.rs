@@ -722,6 +722,8 @@ mod unix {
         LiveSourceDescriptors,
         /// The live `source_capture` metrics block and whether every capture job has settled.
         SourceCaptureReport,
+        /// The ids of what `memory.capture` was offered and holds back, in memory alone.
+        HeldCaptures,
         GracefulShutdown,
     }
 
@@ -1095,6 +1097,10 @@ mod unix {
                                     ),
                                     false,
                                 ))
+                            }
+                            ControlCommand::HeldCaptures => {
+                                let held = serde_json::json!(core.held_captures_for_test());
+                                Ok((ControlResult::Source(held), false))
                             }
                             ControlCommand::ReviewWitness { project_root } => {
                                 crate::review_witness::run(&core, &project_root)

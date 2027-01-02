@@ -86,7 +86,7 @@ export function piTalk(
         );
         if (typeof data?.sessionId !== "string")
             throw new Error(`Pi began no session\n${diagnostics()}`);
-        if (data.sessionFile) files.set(data.sessionId, data.sessionFile);
+        if (typeof data.sessionFile === "string") files.set(data.sessionId, data.sessionFile);
         return data.sessionId;
     };
     const client = (): PiRpcClient => {

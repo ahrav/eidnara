@@ -7,7 +7,8 @@
  *
  * - `ANSWERED` stands in the result and in the model's first answer, and in no other text. No byte of the product's may
  *   hold it where the tool is listed.
- * - `REPEATED` stands in a later answer too, which is kept as any text is.
+ * - `REPEATED` stands in a later answer too, which is kept as any text is. That answer is searched for whole as well, so that
+ *   a copy of it is told from what was left of the result.
  * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, of which the text is kept in a
  *   control session alone (#2361).
  *
@@ -31,7 +32,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
 import { UNSEARCHED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { requireTrustedAncestors } from "./atomic-publish";
@@ -58,6 +59,7 @@ import {
     type Point,
     type Searched,
     type Shown,
+    WORDS,
 } from "./retention-report";
 import { type Held, scanEach } from "./retention-scan";
 import { type CaptureJob, captureJobs, jobsIn } from "./rust-runner/capture-jobs";
@@ -77,9 +79,12 @@ const REPEATED = "a made up cobalt kettle on the pier";
 const SUMMARIZED = "a made up saffron anchor in the shed";
 const ADDED = "a made up ivory compass near the mast";
 const LOGGED = "a made up copper whistle at the lock";
-/** Words of `ANSWERED` and `ADDED`, and of `REPEATED`. Ahead of the searches for them no text of a session has one but with the value. */
-const FIRST_WORDS = "vermilion lantern compass";
-const LATER_WORDS = "cobalt kettle pier";
+/**
+ * The words of `CAPTURED_FACT`, `REPEATED`, and `ANSWERED` and `ADDED` that the searches ask for. Ahead of them no text of a
+ * session has one of the last two but with the value.
+ */
+const FIRST_WORDS = WORDS.first.join(" ");
+const EVERY_WORD = Object.values(WORDS).flat().join(" ");
 
 /** `ANSWERED` stands in the first line and in the last, since what is cut keeps one of them. */
 const LEDGER = [
@@ -95,7 +100,9 @@ const BESIDE = `Beside the rows the clerk wrote down ${ANSWERED}.`;
 const FIRST_ANSWER = `${ANSWERED} heads the ledger, and row four is ${REPEATED}. The model adds ${ADDED}.`;
 const ANSWER_AGAIN = new RegExp(`§\\d+§ ${FIRST_ANSWER}`, "g");
 const LOG = `The harbor log, made up as well, names ${LOGGED}.`;
-const LATER_ANSWER = `Row four of the ledger was ${REPEATED}.`;
+/** Without its full stop, which the search index leaves out. */
+const LATER = `Row four of the ledger was ${REPEATED}`;
+const LATER_ANSWER = `${LATER}.`;
 const OWN_SUMMARY = `The session read a ledger, and its row five was ${SUMMARIZED}.`;
 
 /** What the daemon and the plugin's search say in the place of what they left out (#2491), and what heads a summary. */
@@ -199,11 +206,10 @@ export default (pi) => {
     try {
         const sessionId = await talk.open();
         const { data } = await talk.client().sendCommand<PiState>("get_state");
-        const sessionFile = data?.sessionFile;
-        if (!sessionFile) throw new Error(`Pi names no session file\n${talk.diagnostics()}`);
+        const sessionFile = requireTranscript(data?.sessionFile, join(pi.agentDir, "sessions"));
         const rpc = talk.client();
         const transcript = relative(dirname(env.dataDir), sessionFile);
-        const entries = () => piEntries(readFileSync(sessionFile, "utf8"));
+        const entries = () => piEntriesOf(readFileSync(sessionFile, "utf8"), sessionId);
         const block = (text: string) => ({
             kind: { type: "text", text },
             provider_extras: { pi: { rawResultPart: { type: "text", text } } },
@@ -246,6 +252,7 @@ export default (pi) => {
 }
 
 interface PiEntry {
+    readonly type: string;
     readonly id: string;
     readonly message?:
         | { readonly role: "assistant"; readonly content: { readonly text?: string }[] }
@@ -260,6 +267,34 @@ const piEntries = (transcript: string): PiEntry[] =>
         .split("\n")
         .filter((line) => line !== "")
         .map((line) => JSON.parse(line));
+
+/**
+ * The entries of Pi's session `session` behind its header. Throws where the file is another session's, and where a message of
+ * the model's has no id of its own, by which the walk looks for it in the capture queue.
+ */
+export function piEntriesOf(transcript: string, session: string): PiEntry[] {
+    const [header, ...entries] = piEntries(transcript);
+    if (header?.type !== "session" || header.id !== session)
+        throw new Error(`Pi's file is not the one of session ${session}`);
+    const ids = new Set<unknown>();
+    for (const [at, { id, message }] of entries.entries()) {
+        if (message?.role !== "assistant") continue;
+        if (typeof id !== "string" || id === "" || ids.has(id))
+            throw new Error(
+                `line ${at + 2} of Pi's file is a message of the model's with no id of its own`,
+            );
+        ids.add(id);
+    }
+    return entries;
+}
+
+/** The file that Pi names for its session. Throws where that is none below `sessions`, since the search counts it as Pi's own. */
+export function requireTranscript(named: unknown, sessions: string): string {
+    const below = typeof named === "string" && isAbsolute(named) ? relative(sessions, named) : "";
+    if (below === "" || below.split(sep)[0] === "..")
+        throw new Error(`Pi names ${named} for its session, which is no file below ${sessions}`);
+    return named as string;
+}
 
 /** Whether Eidnara's plugin wrote the entry: one of its own, or a summary that it gave Pi. */
 const isPlugins = ({ customType, details }: PiEntry): boolean =>
@@ -477,7 +512,8 @@ export function readSearch(
     ).exec(text);
     if (!heading)
         return {
-            isHit: false,
+            inMemories: [],
+            inSummaries: [],
             isMiss: false,
             saysWithheld: false,
             isWhole: false,
@@ -490,9 +526,11 @@ export function readSearch(
         .filter((line) => line.startsWith("Memory: "));
     // The heading repeats the words and names the project's path. What is given stands behind it.
     const given = text.slice(heading.index + heading[0].length).trim();
-    const found = given.toLowerCase();
+    const [memories = "", ...summaries] = given.toLowerCase().split(SUMMARIES.toLowerCase());
+    const standIn = (part: string) => words.split(" ").filter((word) => part.includes(word));
     return {
-        isHit: words.split(" ").some((word) => found.includes(word)),
+        inMemories: standIn(memories),
+        inSummaries: standIn(summaries.join("\n")),
         isMiss: heading[1] === "No results" && !given.includes(SUMMARIES),
         saysWithheld: given.split("\n").at(-1) === WITHHELD_FROM_SEARCH,
         notes: notes.join(" "),
@@ -673,7 +711,8 @@ async function walk(
                 words,
                 payloadManifest !== undefined,
             );
-            if (isWhole || (read.isHit && !mayHit)) return { ...read, refused };
+            const isHit = read.inMemories.length + read.inSummaries.length > 0;
+            if (isWhole || (isHit && !mayHit)) return { ...read, refused };
             said = notes;
             await settle();
         }
@@ -723,7 +762,8 @@ async function walk(
             [
                 [ANSWERED, ...answered, ...again()],
                 [ADDED],
-                [REPEATED, LATER_ANSWER],
+                [REPEATED],
+                [LATER, LATER_ANSWER],
                 [SUMMARIZED, OWN_SUMMARY],
                 [LOGGED, LOG],
             ],
@@ -756,14 +796,18 @@ async function walk(
             [PRINTED]: session.prints,
             [DAEMON]: "daemon: ",
         });
-        const [answeredAt, added, repeated, summarized, logged] = found.map(byOwner) as [
+        const [answeredAt, added, repeated, later, summarized, logged] = found.map(byOwner) as [
+            Places,
             Places,
             Places,
             Places,
             Places,
             Places,
         ];
-        return { found: { answered: answeredAt, added, repeated, summarized, logged }, queue };
+        return {
+            found: { answered: answeredAt, added, repeated, later, summarized, logged },
+            queue,
+        };
     };
     /**
      * Whether the queue has a row of the message. In a listed session a row of any session or role counts, since none may be
@@ -776,11 +820,18 @@ async function walk(
                 (isListed || (session_id === sessionId && role === "assistant")),
         );
     const newestAnswer = () => session.answers().at(-1)?.id ?? "";
-    /** Waits for the row of the newest answer, which a control session queues at once. A listed one has none to wait for. */
-    const newestQueued = () =>
+    /**
+     * Waits until the daemon was offered the newest answer. A control session's is queued at once. A listed one's has no row
+     * until a pass shows whose words it is, so the daemon is asked for what it holds back.
+     */
+    const newestOffered = () =>
         waitFor(
-            "the newest answer in the capture queue",
-            () => isListed || hasRow(captureJobs(env.dataDir), newestAnswer()) || undefined,
+            "the newest answer offered for memory",
+            async () => {
+                const id = newestAnswer();
+                const isHeld = isListed && (await host.heldCaptures()).includes(id);
+                return isHeld || hasRow(captureJobs(env.dataDir), id) || undefined;
+            },
             WAIT_MS,
             talk.diagnostics,
         );
@@ -808,8 +859,9 @@ async function walk(
             30_000,
             talk.diagnostics,
         );
-    await newestQueued();
+    await newestOffered();
     await settle();
+    const { transient_source_capture: passedOver = 0 } = await host.settledSourceCapture();
     const behindOneTurn = await look("behind one turn");
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
@@ -821,7 +873,7 @@ async function walk(
     live.holds = undefined;
     isQueueSearched.resolve();
     await turn("What comes next?", "Nothing does.");
-    await newestQueued();
+    await newestOffered();
     await readForMemory(talk, sessionId, behindFold.queue.length);
     await settle();
 
@@ -844,8 +896,8 @@ async function walk(
     await turn("Is the ledger closed?", "It is.");
     await settle();
 
+    const every = await finds(EVERY_WORD, true);
     const first = await finds(FIRST_WORDS, !isListed);
-    const later = await finds(LATER_WORDS, true);
     await settle();
     const behindSearches = await look("behind the searches");
     live.says = (caller) => (caller === "conversation" ? OWN_SUMMARY : undefined);
@@ -854,7 +906,7 @@ async function walk(
     await turn("Go on behind the summary.", "Going on.");
     const projection = await settle();
     // The plugin writes its last when the harness ends, and the daemon when it stops.
-    await newestQueued();
+    await newestOffered();
     await session.end();
     await host.settledSourceCapture();
     await stopCleanly();
@@ -881,7 +933,8 @@ async function walk(
             result: identities.includes(sha256(resultBlock)),
             answer: identities.includes(sha256(answerBlock)),
         },
-        searched: { first, later },
+        searched: { first, every },
+        passedOver,
         isHistoryMarked: WITHHELD_FROM_HISTORY.test(segments),
         projection,
     };

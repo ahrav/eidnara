@@ -210,6 +210,48 @@ describe("the scan of a run's directory", () => {
         }
     });
 
+    it.each([
+        'payload BLOB, "" TEXT',
+        '"" TEXT, payload BLOB',
+        'payload BLOB, "" TEXT, last TEXT',
+    ])("reads each column of a table in which one has no name: %s", async (columns) => {
+        const store = openStore(`CREATE TABLE pending(${columns})`);
+        store
+            .query('INSERT INTO pending(payload, "") VALUES (?1, ?2)')
+            .run(deflateRawSync(TEXT), `the nameless one holds ${VALUE}`);
+        store.close();
+        expect((await scanned()).places).toEqual([
+            "store: bytes: value",
+            "store: cell pending.: value",
+            ...PLACES.deflated,
+        ]);
+    });
+
+    it.each([
+        "DELETE",
+        "WAL",
+    ])("leaves this process the locks of its own open store, mode %s", async (mode) => {
+        const store = openStore(`PRAGMA journal_mode = ${mode}`, "CREATE TABLE held(text TEXT)");
+        // Another process, since SQLite itself keeps two connections of one apart.
+        const write = `
+            const { Database } = require("bun:sqlite");
+            const store = new Database(${JSON.stringify(join(root, "store"))});
+            try { store.run("BEGIN IMMEDIATE"); console.log("began"); }
+            catch (error) { console.log(error.code); }`;
+        const other = () => Bun.spawnSync([process.execPath, "-e", write]).stdout.toString().trim();
+        store.run("BEGIN IMMEDIATE");
+        store.run(`INSERT INTO held VALUES ('${VALUE}')`);
+        expect(other()).toBe("SQLITE_BUSY");
+        // `scanned` reads the files itself as well, and so gives the locks up.
+        expect(await scan(root, VALUE, [])).toEqual(NONE);
+        expect(other()).toBe("SQLITE_BUSY");
+        store.run("COMMIT");
+        expect(other()).toBe("began");
+        const { places } = await scan(root, VALUE, []);
+        expect(places).toContain("store: cell held.text: value");
+        store.close();
+    });
+
     it("reads names that are no UTF-8 by their bytes, and spells two of them apart", async () => {
         const named = (...bytes: number[]) =>
             Buffer.concat([Buffer.from(`${root}/`), Buffer.from(bytes)]);
