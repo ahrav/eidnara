@@ -196,36 +196,41 @@ export function noteRequestUnread(sessionId?: string): void {
 }
 
 /**
- * The calls whose results each of `rows` answers, messages of one conversation in their order, and under `undefined` those
- * that no step has answered yet. A step answers what stands behind the last one that ended. One whose id or tool the row
- * does not give is left out.
+ * A reader of the messages of one conversation, each in its turn: `answeredIn` says which calls' results it answers, and
+ * `waiting` which no step has answered yet. A step answers what stands behind the last one that ended. A result whose id or
+ * tool the row does not give is left out.
  */
-export function callsAnswered(rows: Iterable<unknown>): Map<unknown, readonly AnsweredCall[]> {
-    const answered = new Map<unknown, readonly AnsweredCall[]>();
-    let waiting: AnsweredCall[] = [];
-    for (const row of rows) {
-        if (!isRecord(row)) continue;
-        const own: AnsweredCall[] = [];
-        for (const { isStep, results } of stretchesOf(row, new Map())) {
-            if (isStep) own.push(...waiting.splice(0));
+export function answerReader() {
+    const waiting: AnsweredCall[] = [];
+    const answeredIn = (row: unknown): readonly AnsweredCall[] => {
+        const answered: AnsweredCall[] = [];
+        for (const { isStep, results } of isRecord(row) ? stretchesOf(row, new Map()) : []) {
+            if (isStep) answered.push(...waiting.splice(0));
             for (const { call: id, tools } of results)
                 if (isSendable(id) && isSendable(tools[0])) waiting.push({ id, tool: tools[0] });
         }
-        if (own.length > 0) answered.set(row, own.slice(-MAX_ANSWERED));
-    }
-    return answered.set(undefined, waiting.slice(-MAX_ANSWERED));
+        return answered.slice(-MAX_ANSWERED);
+    };
+    return { answeredIn, waiting: (): readonly AnsweredCall[] => waiting.slice(-MAX_ANSWERED) };
 }
 
-/** The end of `rows` from the last message in which a step ended, or all of them. `undefined` for a row of no plain data. */
-function fromLastStep(rows: readonly unknown[]): unknown[] | undefined {
+/** The calls whose results the next step of `rows` answers: those from the last message on in which a step ended. None where a row cannot be read. */
+function callsWaiting(rows: readonly unknown[]): readonly AnsweredCall[] {
     const read: unknown[] = [];
-    for (let index = rows.length - 1; index >= 0; index -= 1) {
-        const row = readOwnDataProperty(rows, index);
-        if (!inspectReferenceableMessages([row]).ok || !isRecord(row)) return undefined;
-        read.unshift(row);
-        if (stretchesOf(row, new Map()).some(({ isStep }) => isStep)) break;
+    try {
+        for (let index = rows.length - 1; index >= 0; index -= 1) {
+            const row = readOwnDataProperty(rows, index);
+            if (!inspectReferenceableMessages([row]).ok || !isRecord(row)) return [];
+            read.unshift(row);
+            if (stretchesOf(row, new Map()).some(({ isStep }) => isStep)) break;
+        }
+    } catch {
+        // A row larger than a capture can be.
+        return [];
     }
-    return read;
+    const reader = answerReader();
+    for (const row of read) reader.answeredIn(row);
+    return reader.waiting();
 }
 
 /** The host's array of a request that goes out, whose message at `index` has the id `idAt(index)`. */
@@ -234,9 +239,7 @@ export function noteRequestRead(
     rows: readonly unknown[],
     idAt: (index: number) => unknown,
 ): void {
-    const end = fromLastStep(rows);
-    if (end) calls.set(sessionId, callsAnswered(end).get(undefined) ?? []);
-    else calls.delete(sessionId);
+    calls.set(sessionId, callsWaiting(rows));
     const last = kept.get(sessionId);
     if (!last) return;
     kept.set(sessionId, {});

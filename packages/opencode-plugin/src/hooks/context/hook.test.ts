@@ -8486,6 +8486,31 @@ describe("eidnara hook", () => {
             ]);
             expect(limits).toEqual([undefined, 32, 32]);
         });
+
+        it("names the call of a result that an earlier checkpoint has read", async () => {
+            useTempDataHome("capture-answered-call-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const start = { type: "step-start" };
+            const state = { status: "completed", input: {}, output: "made" };
+            const part = { type: "tool", callID: "call-1", tool: "vault", state };
+            const transcript = [assistantMessage("looks", [start, part])];
+            const { hook } = createCaptureHook(fake, transcript);
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            transcript.push(assistantMessage("answers", [start, { type: "text", text: "Seven." }]));
+            await hook.event(idle);
+            await hook.memoryCaptureDrain.settle();
+            const offers = fake.calls.filter(({ method }) => method === "memory.capture");
+            const offered = offers.flatMap(
+                ({ body }) => (body as { messages: CaptureMessage[] }).messages,
+            );
+            const calls = [{ id: "call-1", tool: "vault" }];
+            expect(offered.map(({ id, answered_calls: of }) => [id, of])).toEqual([
+                ["answers", calls],
+            ]);
+        });
     });
 
     for (const entry of ["hook", "wrapper"] as const) {
@@ -11259,6 +11284,40 @@ describe("eidnara hook", () => {
                     owner_message_id: "msg-owner",
                 },
             },
+        ]);
+    });
+
+    it("names the calls that the step of a todowrite answers, of the request that it came from", async () => {
+        useTempDataHome("hook-todo-answers-");
+        const fake = createFakeModuleClient();
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        const sessionID = "ses-todo-answers";
+        const time = { created: 1, completed: 2 };
+        const row = (id: string, parts: object[], role = "assistant") => ({
+            info: { id, role, sessionID, time },
+            parts: [{ type: "step-start" }, ...parts],
+        });
+        const state = { status: "completed", input: {}, output: "made" };
+        const part = { type: "tool", callID: "call-1", tool: "vault", state };
+        const messages = [row("m0", [{ type: "text", text: "Look." }], "user"), row("m1", [part])];
+        const todos = async () => {
+            const args = { todos: [{ status: "pending", priority: "high", content: "Keep it" }] };
+            await hook["tool.execute.after"]({ tool: "todowrite", sessionID, args });
+        };
+        const transform = hook["experimental.chat.messages.transform"];
+        await transform({}, { messages: messages as never });
+        // OpenCode waits for the hook, and the next request can go out ahead of the call that it leaves.
+        await todos();
+        messages.push(row("m2", [{ type: "text", text: "Seven." }]));
+        await transform({}, { messages: messages as never });
+        await todos();
+        await Bun.sleep(0);
+        const sets = fake.calls.filter(({ method }) => method === "todo_state.set");
+        expect(sets.map(({ body }) => (body as Record<string, unknown>).answered_calls)).toEqual([
+            [{ id: "call-1", tool: "vault" }],
+            undefined,
         ]);
     });
 

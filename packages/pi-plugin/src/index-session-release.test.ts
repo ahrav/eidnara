@@ -7282,6 +7282,46 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("names the call of a result that an earlier checkpoint has read", async () => {
+        const offered: { id: string; answered_calls?: unknown }[] = [];
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method, body }) => {
+                const isOffer = method === "memory.capture";
+                if (isOffer) offered.push(...(body as { messages: typeof offered }).messages);
+                return { state: isOffer ? "accepted" : "ready" };
+            },
+        );
+        try {
+            const entry = (id: string, message: object) => {
+                const timestamp = Date.now();
+                const time = new Date(timestamp).toISOString();
+                return { type: "message", id, timestamp: time, message: { ...message, timestamp } };
+            };
+            const says = (text: string, stopReason: string) => ({
+                role: "assistant",
+                stopReason,
+                content: [{ type: "text", text }],
+            });
+            const result = { role: "toolResult", toolCallId: "c1", toolName: "vault", content: [] };
+            const branch: unknown[] = [
+                entry("looks", says("I look.", "toolUse")),
+                entry("result", result),
+                entry("aborted", says("half", "aborted")),
+            ];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            branch.push(userEntry("asks", "Go on."), entry("answers", says("Seven.", "stop")));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            const named = new Map(offered.map(({ id, answered_calls: calls }) => [id, calls]));
+            expect(named.get("looks")).toBeUndefined();
+            expect(named.get("asks")).toBeUndefined();
+            expect(named.get("answers")).toEqual([{ id: "c1", tool: "vault" }]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("pairs an entry no model call has read at the shutdown, and writes a failed record again", async () => {
         const { offered, call } = captureCalls();
         try {
