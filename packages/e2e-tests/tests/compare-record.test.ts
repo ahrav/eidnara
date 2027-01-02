@@ -125,6 +125,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             const status = await main([...argv, "--out", out, ...more], {
                 ...{ repo, start, platform },
                 isSandboxed: () => true,
+                hasOtherUser: () => true,
                 upstream,
             });
             return { status, out, printed, heard, said };
@@ -571,6 +572,7 @@ const mark = (what) => appendFileSync(${JSON.stringify(marks)}, what + "\\n");
 process.exitCode = await main(process.argv.slice(2), {
     repo: ${JSON.stringify(repo)},
     isSandboxed: () => true,
+    hasOtherUser: () => true,
     platform: () => ({ ok: true, target: "linux-x64-gnu" }),
     build: () => mark("bundles"),
     runner: async () => { mark("runner"); return "/bin/true"; },

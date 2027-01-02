@@ -357,7 +357,7 @@ fn read_case<'a>(
     for (place, record) in held.into_iter().enumerate() {
         for (name, report) in &record.probes {
             // A second record is the fixture daemon's. It adds its report of a probe that the build's
-            // record names, which alone stands where the build did not run it, and of no other.
+            // record names, and of no other.
             let left_out = place > 0 && !probes.contains_key(&**name);
             let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
             let reads = probes.entry(name).or_default();
@@ -685,7 +685,7 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
     }
     for ((limit, refused), count) in stopped {
         let (were, limit) = (if count == 1 { "was" } else { "were" }, flat(limit));
-        let by = refused.map_or_else(String::new, |of| format!(", ahead of a call of the {of}"));
+        let by = refused.map_or_else(String::new, |of| format!(", by a call of the {of}"));
         text += &format!("- {count} of {tasks} tasks {were} stopped at `{limit}`{by}\n");
     }
     let work = stated(run.work_turns.as_ref().map(work_text));
@@ -1016,7 +1016,8 @@ const NOT_THE_README: &str = "- The figures of this arm are on the production ro
 /// In the place of the search route, for an arm whose harness has no plugin of Eidnara's.
 const BY_ITS_TOOLS: &str = "- Eidnara by its tools alone: nothing is captured in this harness, and the scripted agent \
 of the history called `memory_write` with each typed message, whole. So this arm shows what tools alone can hold where \
-the agent writes down every message: the best case of that road and not its ordinary one.\n";
+the agent writes down every message, and corrects none that an earlier one left: the best case of that road for what \
+is kept, and not its ordinary one.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
 - each arm was lived once; this run does not measure how far two runs of one arm differ

@@ -54,12 +54,17 @@ export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
 export const ownerOf = ({ role, caller }: Pick<CallRecord, "role" | "caller">) =>
     role === "closure" || PRODUCT_CALLERS.includes(caller) ? "product" : "harness";
 
+/** What a text leaves of itself in a request that quotes, escapes or wraps it. */
+const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+
 export interface CallRecord {
     ts: number;
     arm: string;
     role: "main" | "closure";
     caller: Caller;
     turn: string | null;
+    /** For a read for memory of a message that an earlier turn's budget held back, that turn. */
+    madeFor?: string;
     status: number;
     ms: number;
     firstByteMs: number | null;
@@ -103,7 +108,7 @@ export function deliveredToken(haystack: string, token: string | undefined): boo
 }
 
 /** HTTP status a ConverseStream exception member would have carried as a rejected request. */
-const STREAM_EXCEPTION_STATUS: Record<string, number> = {
+export const STREAM_EXCEPTION_STATUS: Record<string, number> = {
     throttlingException: 429,
     validationException: 400,
     serviceUnavailableException: 503,
@@ -132,6 +137,7 @@ export interface ConverseBody {
     system?: Array<Record<string, unknown>>;
     messages?: Array<{ role: string; content: Array<Record<string, unknown>> }>;
     toolConfig?: {
+        toolChoice?: unknown;
         tools?: Array<{
             toolSpec?: {
                 name: string;
@@ -366,6 +372,11 @@ export interface TurnScope {
     probe: { answer: string; stale?: string } | null;
     /** Epoch milliseconds when the harness stops waiting for this turn; `Infinity` for closure work. */
     deadlineAt: number;
+    /**
+     * How many messages are `left` to the product that the budget of the turn `by` held back. So many reads for memory
+     * that do not hold the open turn's `prompt` are of those.
+     */
+    held?: { by: string; prompt: string; left: number };
     /** What the turn may spend at both gateways. No turn of history has one. */
     budget?: TaskBudget;
 }
@@ -618,7 +629,9 @@ export class BedrockGateway {
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );
+        const madeFor = this.heldBy(body, caller);
         const base: CallBase = {
+            ...(madeFor && { madeFor }),
             invalidToolPairing: orphanToolResult(body),
             ts: Date.now(),
             arm: this.options.arm,
@@ -662,7 +675,8 @@ export class BedrockGateway {
             });
             return;
         }
-        const budget = scope?.budget;
+        // What an earlier task's budget held back is no work of the task that is open when the product asks again.
+        const budget = madeFor ? undefined : scope?.budget;
         // The model is not asked, so this is no call of the task: no record holds it.
         if (budget && !budget.takes(projected, ownerOf(base)))
             return refuse(sink, 400, "ValidationException", spentBy(budget));
@@ -716,6 +730,17 @@ export class BedrockGateway {
             Date.now() + REQUEST_DEADLINE_MS,
         );
         await this.forward(modelId, streaming, body, sink, base, started, deadlineAt, budget);
+    }
+
+    /** The earlier turn whose message a read for memory holds, where a budget kept the product from it then. */
+    private heldBy(body: ConverseBody, caller: Caller): string | undefined {
+        const { held } = this.scope ?? {};
+        if (!held?.left || caller !== "memory_capture") return undefined;
+        // A message stands in a string of JSON, where a line break is two characters.
+        const shown = squeezed(requestText(body).replace(/\\[nrt]/g, " "));
+        if (shown.includes(squeezed(held.prompt))) return undefined;
+        held.left -= 1;
+        return held.by;
     }
 
     /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */
@@ -814,7 +839,7 @@ export class BedrockGateway {
         if (isLowered) body.inferenceConfig = { ...inference, maxTokens };
         let isCut = false;
         const open = new AbortController();
-        const isHarness = !PRODUCT_CALLERS.includes(base.caller);
+        const isHarness = ownerOf(base) === "harness";
         if (isHarness) this.openCalls.add(open);
         if (isHarness && base.turn !== null && base.turn === this.abandonedTurn) open.abort();
         const signal = AbortSignal.any([sink.signal, open.signal]);

@@ -1,11 +1,11 @@
 /**
  * The interface `anthropic-messages` at a gateway's door. Behind it the gateway counts, scripts and records in the form of
  * Bedrock's Converse alone: a request is put into that form ahead of all else, and each event of the answer goes back in the
- * harness's own. What the other form has no place for is refused by its name. `thinking` and the beta members of a request
- * are left out, so the model answers without thinking, as it does in an arm of Pi.
+ * harness's own. A block, a tool or a choice of tools that the other form has no place for is refused by its name.
+ * `thinking` and the beta members of a request are left out, so the model answers without thinking, as in an arm of Pi.
  */
 import { decodeMessages } from "../bedrock-peer/eventstream";
-import type { ConverseBody, Received, Sink } from "./gateway";
+import { type ConverseBody, type Received, type Sink, STREAM_EXCEPTION_STATUS } from "./gateway";
 
 /** A block of a request, or an event of an answer, by whatever members its kind has. */
 type Block = Record<string, any>;
@@ -28,9 +28,25 @@ function converseBlock(block: Block): Block[] {
     return marked(block, { toolResult: { toolUseId: tool_use_id, content, status } });
 }
 
+function converseTool(tool: Block): Block[] {
+    const { type, name, description, input_schema: json } = tool;
+    if (!json) throw new Error(`no place for a tool ${type ?? name}`);
+    return marked(tool, { toolSpec: { name, description, inputSchema: { json } } });
+}
+
+function converseChoice({ type, name }: Block): Block {
+    if (!["auto", "any", "tool"].includes(type)) throw new Error(`no place for a choice ${type}`);
+    return { [type]: type === "tool" ? { name } : {} };
+}
+
+/** The harness's name for a failure, by which it knows whether to ask again. */
+const failureOf = (status: number) =>
+    status === 429 ? "rate_limit_error" : status < 500 ? "invalid_request_error" : "api_error";
+
 /** A request in the form of Converse, by its route there. It throws for one that asks for no stream. */
 function converseOf({ body: asked }: Received): Received {
-    const { model, system, messages, tools = [], max_tokens, stream } = JSON.parse(`${asked}`);
+    const given = JSON.parse(`${asked}`);
+    const { model, system, messages, tools = [], tool_choice, stream } = given;
     if (stream !== true) throw new Error("the gateway answers in a stream alone");
     const turns: { role: string; content: Block[] }[] = [];
     for (const { role, content } of messages) {
@@ -39,15 +55,18 @@ function converseOf({ body: asked }: Received): Received {
         if (turns.at(-1)?.role !== said) turns.push({ role: said, content: [] });
         turns.at(-1)?.content.push(...blocksOf(content).flatMap(converseBlock));
     }
-    const specs = tools.flatMap((tool: Block) => {
-        const { name, description, input_schema: json } = tool;
-        return marked(tool, { toolSpec: { name, description, inputSchema: { json } } });
-    });
+    const specs = tools.flatMap(converseTool);
+    const toolChoice = tool_choice && converseChoice(tool_choice);
     const body: ConverseBody = {
         system: blocksOf(system).flatMap(converseBlock),
         messages: turns,
-        inferenceConfig: { maxTokens: max_tokens },
-        ...(specs.length > 0 && { toolConfig: { tools: specs } }),
+        inferenceConfig: {
+            maxTokens: given.max_tokens,
+            temperature: given.temperature,
+            topP: given.top_p,
+            stopSequences: given.stop_sequences,
+        },
+        ...(specs.length > 0 && { toolConfig: { tools: specs, toolChoice } }),
     };
     const path = `/model/${encodeURIComponent(model)}/converse-stream`;
     return { path, body: Buffer.from(JSON.stringify(body)) };
@@ -102,8 +121,10 @@ function anthropicSink(sink: Sink): Sink {
             const read = { input_tokens, cache_read_input_tokens, cache_creation_input_tokens };
             send("message_delta", { delta: { stop_reason }, usage: { ...read, output_tokens } });
             send("message_stop", {});
-        } else if (type.endsWith("Exception"))
-            send("error", { error: { type: "invalid_request_error", message: event.message } });
+        } else if (type.endsWith("Exception")) {
+            const failure = failureOf(STREAM_EXCEPTION_STATUS[type] ?? 500);
+            send("error", { error: { type: failure, message: event.message } });
+        }
     };
     return {
         ...sink,
@@ -117,11 +138,7 @@ function anthropicSink(sink: Sink): Sink {
                 for (const { headers, payload } of decodeMessages(chunk))
                     pass(headers[":event-type"], JSON.parse(`${payload}`));
             else {
-                const refused = code === 429 ? "rate_limit_error" : "invalid_request_error";
-                const error = {
-                    type: code < 500 ? refused : "api_error",
-                    ...JSON.parse(`${chunk}`),
-                };
+                const error = { type: failureOf(code), ...JSON.parse(`${chunk}`) };
                 sink.write(Buffer.from(JSON.stringify({ type: "error", error })));
             }
         },

@@ -10,6 +10,7 @@ import {
     compare,
     fusedOf,
     type Heard,
+    hasRead,
     livedRun,
     type Means,
     marksOf,
@@ -109,6 +110,30 @@ describe("recordText", () => {
             productCalls: 3,
             productTokens: { ...tokens, lower_bound: true },
         });
+    });
+
+    it("tells a message that a turn left from those that an earlier task's budget had held", () => {
+        const read = (...madeFor: (string | undefined)[]) =>
+            madeFor.map((of) => ({ caller: "memory_capture" as const, status: 200, madeFor: of }));
+        const refused = { ...read(undefined)[0], status: 400 } as ReturnType<typeof read>[0];
+        // Two were held ahead of the turn, behind four that were done, and the turn left one of its own.
+        const left = { awaited: 5, held: 2 };
+        for (const [done, pending, calls, isDone] of [
+            [4, 3, [], false],
+            [5, 2, read(undefined), true],
+            // One of the held was read, and the own one waits beside the other.
+            [5, 2, read("0:1"), false],
+            [5, 2, [...read("0:1"), refused], false],
+            // Another went without a read, and which one of the two that were left waits is not told.
+            [6, 1, read("0:1"), false],
+            [6, 1, read("0:1", undefined), true],
+            [6, 0, read("0:1", "0:1", undefined), true],
+            [7, 0, read("0:1"), true],
+        ] as const)
+            expect(hasRead(left, { done, pending }, calls), `${done} ${pending}`).toBe(isDone);
+        // A turn whose message never reached the model left none, and nothing was held.
+        expect(hasRead({ awaited: 0, held: 0 }, { done: 4, pending: 0 }, [])).toBe(true);
+        expect(hasRead({ awaited: 0, held: 0 }, { done: 4, pending: 1 }, [])).toBe(false);
     });
 
     it("takes from each search of the product's what its result says of the route", () => {

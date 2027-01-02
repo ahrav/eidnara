@@ -314,7 +314,7 @@ pub struct ComparisonRow {
     pub answer: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     pub censored: Option<CensorReason>,
-    /// Whose call would have passed the budget that censored the task, which then ended ahead of that call.
+    /// Whose call passed the budget that censored the task, or would have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<CallOwner>,
     pub elapsed_ms: u64,

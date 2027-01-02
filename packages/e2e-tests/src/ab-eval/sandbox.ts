@@ -177,9 +177,9 @@ export function isByTools({ harness, memory }: Pick<ArmSpec, "harness" | "memory
 /** Whether the arm's harness loads Eidnara's plugin, its memory on or off. */
 export const hasPlugin = (spec: ArmSpec) => runsEidnara(spec) && !isByTools(spec);
 
-/** A Pi arm runs Pi under Node, and an Eidnara arm's harness closures hold the Node runtime. */
+/** A Pi arm runs Pi under Node, and the harness closures of an arm with Eidnara's plugin hold the Node runtime. */
 export function launchesNode(spec: ArmSpec): boolean {
-    return runsEidnara(spec) || spec.harness === "pi";
+    return hasPlugin(spec) || spec.harness === "pi";
 }
 
 /** The directory that a kept path names; one that is not there throws. Pi can be still to install. */
@@ -189,8 +189,8 @@ function realKept(path: string): string {
 
 /**
  * The paths the selected arms need visible: the repository, the Node runtime and the pinned Pi
- * install for arms that launch Node, the OpenCode install for OpenCode arms, both for an Eidnara
- * arm, whose harness closures hold both, and the directory of the driver's Bun for a keyed arm,
+ * install for arms that launch Node, the OpenCode install for OpenCode arms, both for an arm with
+ * Eidnara's plugin, whose harness closures hold both, and the directory of the driver's Bun for a keyed arm,
  * whose tool server it runs. `own` holds those of a harness that its file alone describes.
  * Every kept path lies beside or below the masked paths; one that contains a masked path would
  * expose it. Nothing is installed here.
@@ -198,7 +198,7 @@ function realKept(path: string): string {
 export function sharedKeep(specs: readonly ArmSpec[], own: readonly string[] = []): string[] {
     const keep = [REPO_ROOT, ...own];
     if (specs.some(launchesNode)) keep.push(nodeRoot(), piInstallRoot());
-    if (specs.some((spec) => runsEidnara(spec) || spec.harness === "opencode")) {
+    if (specs.some((spec) => hasPlugin(spec) || spec.harness === "opencode")) {
         keep.push(opencodeKeepRoot(opencodeBinary()));
     }
     if (specs.some((spec) => spec.memory === "keyed")) keep.push(dirname(process.execPath));
@@ -265,4 +265,14 @@ export function sandboxAvailable(): boolean {
         { env: { ...process.env, PATH: launcher.path, AB_SANDBOX_PROBE: "preserved" } },
     );
     return probe.status === 0;
+}
+
+/** Whether `PORTABLE_ISOLATION_OTHER_USER` names a user beside this one and root, whom `sudo` reaches as probe 5.17 does. */
+export function otherUserAvailable(): boolean {
+    const { PORTABLE_ISOLATION_OTHER_USER: user } = process.env;
+    if (!user) return false;
+    const env = { ...process.env, PATH: launcher.path };
+    const asked = spawnSync("sudo", ["-n", "-u", user, "env", "id", "-u"], { env });
+    const id = asked.stdout?.toString().trim();
+    return asked.status === 0 && !["", "0", String(process.getuid?.())].includes(id);
 }

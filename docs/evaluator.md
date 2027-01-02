@@ -4727,8 +4727,11 @@ optional `value` for a person to read. The `value` is open: it holds any JSON
 but null, a name that stands twice in it is read as its last, and no reader
 checks its members or holds it against the digest. `budget` holds the
 `task_budgets` and the `context_window_tokens`. The budgets of a task are over
-the harness's own calls and the product's together, in every means, and a row
-ends ahead of the call that would pass one. The pause and the budgets entered
+the harness's own calls and the product's together, in every means. A call that
+would pass one is not sent, and the row ends there; a row ends behind a call that
+only its own usage shows to have passed one, or whose answer was cut at what was
+left. A message that the budget of one task kept the product from reading, and that
+it reads in a later turn, is charged to no later task. The pause and the budgets entered
 with the form of 2 January 2027: in the two runs that were published before it
 the arms with memory alone paused, behind each turn, and no budget but the
 deadline ended a task, so their figures and those of a later run are not laid in one table
@@ -4770,7 +4773,7 @@ upkeep:
 | `task`, `prompt_digest` | The task's id and the lower-hex SHA-256 digest of its prompt. |
 | `answer` | The answer, or null. |
 | `censored` | The `CensorReason` that ended the task, or null. |
-| `refused` | Left out but for a task that another budget than the deadline ended: whose call would have passed it, `harness` or `product`. |
+| `refused` | Left out but for a task that another budget than the deadline ended: whose call passed it or would have, `harness` or `product`. |
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
@@ -4786,8 +4789,9 @@ In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
 `eidnara` it also calls `memory_write` once in each turn of history, with what
 the user typed, whole. The harness makes each of these calls on the arm's own
-daemon. So such an arm shows what tools alone can hold where the agent writes
-down every message, and not what an agent does of its own accord. Its `capture`
+daemon, and a turn whose call is not answered `written` ends the run. So such an
+arm shows what tools alone can hold where the agent writes down every message and
+corrects none, and not what an agent does of its own accord. Its `capture`
 holds the texts of the store; `retrieval` those that the task's searches named
 and its reads gave; and `selection` those of the reads that the request shows,
 of an earlier task too. A record that the model itself corrected keeps its first
@@ -5160,10 +5164,19 @@ cause. The line holds `report` and, with an object, `gate`, each a `path` and a
 were set aside among them. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
 
-A run of record needs a host with a second system user: probe 5.17 of the isolation
-target runs only where `PORTABLE_ISOLATION_OTHER_USER` names one that the run's user
-reaches by `sudo -n -u`, and without it the record reports the probe as not run, the
-case `revoked-membership` is short, and no object is written.
+A run of record needs a host that gives the run's user passwordless `sudo` and has a
+second system user. The command asks for both ahead of its start and refuses a run of
+record where one is lacking. These two commands have to answer there, the first with
+status 0 and the second with a user id that is neither root's nor the run's own:
+
+```
+sudo -n --preserve-env unshare --mount --pid --fork --mount-proc --propagation private /bin/sh -c true
+sudo -n -u "$PORTABLE_ISOLATION_OTHER_USER" env id -u
+```
+
+The first is the sandbox that hides each arm from the others. The second is what probe
+5.17 of the isolation target asks: without it the target's record reports the probe as
+not run, the case `revoked-membership` is short, and no object is written.
 
 ### A harness as a file
 
