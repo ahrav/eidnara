@@ -573,6 +573,21 @@ describe("deletions the daemon has not confirmed", () => {
         expect(deletedSessionsOf(client).sort()).toEqual(["kept", longest]);
     });
 
+    // A mode stops nothing of root's. Rejects a confirmed deletion that is open again once nobody can look for its note.
+    it.if(process.getuid?.() !== 0)("knows nothing of a note that it has removed", async () => {
+        await deleteWhileOff("confirmed");
+        const client = daemon();
+        await resendDeletions(client);
+        const directory = join(getEidnaraStorageDir(), "deletions");
+        chmodSync(directory, 0);
+        try {
+            expect(deletedSessionsOf(client)).toEqual([]);
+        } finally {
+            chmodSync(directory, 0o700);
+        }
+        expect(client.deleted()).toEqual(["confirmed"]);
+    });
+
     // A mode stops nothing of root's. Rejects a list without a note that this process wrote and has not read since, one that
     // keeps a note which is gone, and one that loses each other note where the directory can be listed and not looked into.
     it.if(process.getuid?.() !== 0)(
