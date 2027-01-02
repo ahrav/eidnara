@@ -2323,9 +2323,9 @@ place on a file system that has hard links, which FAT and exFAT have not, and ca
 carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. A workspace that
 holds more is written as several such files, each with whole memories, under the name that you gave with `.1`, `.2`
 and so on behind it, and a list of them at the name itself, which is written last: a set with no list was cut off.
-An earlier build reads each of those files by itself and not the list, and stores one only while the workspace that
-receives it stays within the bound of one file, since its import reads that workspace whole. A set has 512 files at
-the most. A memory that alone has more
+An earlier build reads each of those files by itself and not the list, and stores one where the workspace that
+receives it holds no more than one file carries when that import begins, since it reads that workspace whole. A set
+has 512 files at the most. A memory that alone has more
 than 8,192 revisions, or more than 8 MiB of them, goes into no file: the export of its workspace ends with nothing
 written. To hand the others over, restore the workspace, mark that memory as stale, which leaves it out and keeps it
 where it is, or erase it, which alone leaves out one that is retired and takes no mark, and archive and export again.

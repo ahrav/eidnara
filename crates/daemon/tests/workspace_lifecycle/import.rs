@@ -963,11 +963,12 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
 /// does not name, another person there or the author herself. With another name for that author than the one that
 /// stands it is refused as another author's. With
 /// her own name the retirement goes through, and the memory is live no longer. A memory that she keeps for herself is
-/// held alike: a file that has it retired is refused where nobody names her, though such a line is left behind.
+/// held alike: a file that has it retired is refused where nobody names her, though such a line is left behind, and
+/// is not where the run names the line's author and not the person whom the file keeps the line for.
 ///
 /// Rejects an import that retires or corrects a named person's memory by a file that does not know her or by a run that
-/// names nobody for it, one that refuses such a file where it changes nothing, and one that refuses a retirement whose
-/// author it names.
+/// names nobody for it, one that refuses such a file where it changes nothing, one that refuses a retirement whose
+/// author it names, and one that asks for the name of an author whom the run names.
 #[tokio::test]
 async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     let roots = roots();
@@ -1020,6 +1021,10 @@ async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     assert_eq!((kept, stored(&roots.to)), (unnamed, before));
     let left = import(&[line("own", 1, "", "live", ADA), shared], &[]);
     assert_eq!(left, done([1, 1, 0], 1));
+    // A run that names the author of such a line, and not the person whom the file keeps it for, leaves it behind.
+    let author = |of: &str| format!("\"author\":\"{of}\"");
+    let theirs = line("own", 1, "", "retired", BOB).replace(&author(BOB), &author(ADA));
+    assert_eq!(import(&[theirs], &["ada=ada"]), done([0, 0, 0], 1));
     daemon.shutdown();
 }
 

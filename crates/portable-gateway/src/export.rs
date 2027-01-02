@@ -137,11 +137,9 @@ impl WorkspaceExport {
             return tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)));
         }
         let (mut placed, mut digests) = (Vec::new(), Vec::new());
-        // What was placed last is taken back first: the list, so that none stands without its files.
-        let back = |placed: &[(File, PathBuf)]| {
-            let taken = |all, (file, to): &(File, PathBuf)| withdraw(file, to) && all;
-            placed.iter().rev().fold(true, taken)
-        };
+        // What was placed last is taken back first, the list ahead of its files, and nothing behind a name that stays.
+        let back =
+            |placed: &[(File, PathBuf)]| (placed.iter().rev()).all(|(file, to)| withdraw(file, to));
         for (nth, rows) in (1..).zip(parts) {
             let (file, to) = (written(&workspace, &rows), numbered(&self.to, nth));
             digests.push(format!("{:x}", Sha256::digest(&file)));
@@ -174,11 +172,15 @@ pub(crate) fn numbered(to: &Path, nth: usize) -> PathBuf {
 fn parted(rows: Vec<Revision>) -> Result<Vec<Vec<Revision>>, String> {
     let [most, mebibytes] = EXPORT_BOUNDS;
     // The record of each revision, and each record's revisions and their bytes as a page counts them.
-    let (mut of, mut records) = (HashMap::new(), Vec::new());
+    let (mut of, mut records, mut seconds) = (HashMap::new(), Vec::new(), HashSet::new());
     let mut weights: Vec<(usize, usize)> = Vec::new();
     for row in &rows {
-        let before = row.replaces.as_deref().and_then(|before| of.get(before));
-        let record = *before.unwrap_or(&weights.len());
+        let before = row.replaces.as_deref().map(|before| of.get(before));
+        // No answer gives a correction ahead of the row that it replaces, or one second id twice.
+        if before == Some(None) || !seconds.insert(row.decision_id.as_str()) {
+            return Err(refused(UNRECOGNIZED));
+        }
+        let record = *before.flatten().unwrap_or(&weights.len());
         of.insert(row.object_id.as_str(), record);
         weights.resize(weights.len().max(record + 1), (0, 0));
         let line = serde_json::to_string(row).map_or(usize::MAX >> 1, |line| line.len() + 1);
@@ -316,12 +318,15 @@ pub(crate) async fn pages_of(
         let mut page = page_behind(route, "", "").await?;
         let (mut rows, mut seen) = (Vec::new(), HashSet::new());
         loop {
-            // The rows carry no place in the export's order, so a row behind the pages ahead is one that none of them
-            // held: pages neither overlap nor turn back.
-            if !(page.rows.iter()).all(|row| seen.insert(row.object_id.clone())) {
+            // The rows carry no place in the export's order, so a kept row behind the pages ahead is one that none of
+            // them held, and a page ends with another row than each of them: pages neither overlap nor turn back.
+            let kept: Vec<Revision> = page.rows.drain(..).filter(&keeps).collect();
+            let ids = kept.iter().map(|row| (false, &row.object_id));
+            let mut ids = ids.chain(page.next.iter().map(|end| (true, end)));
+            if !ids.all(|(is_end, id)| seen.insert((is_end, id.clone()))) {
                 return Err(UNRECOGNIZED.to_owned());
             }
-            rows.extend(page.rows.drain(..).filter(&keeps));
+            rows.extend(kept);
             let Some(next) = page.next.take().filter(|_| page.is_archived != until) else {
                 page.rows = rows;
                 return Ok(Some(page));

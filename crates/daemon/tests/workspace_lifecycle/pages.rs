@@ -199,15 +199,21 @@ async fn a_page_ends_with_its_8192nd_row_and_judges_a_record_whole() {
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
     std::fs::write(&second, &parts[0]).unwrap();
     assert_eq!(import_in(&roots.to, &roots.file, &[]), lacks);
-    // A list that names the first file twice, by its digest, is no list of an export.
+    // A list that names the first file twice, by its digest, is no list of an export. Neither is one that names an
+    // empty file twice, which holds no line that a second time would show.
     let twice = roots.state.path().join("twice");
-    for nth in [".1", ".2"] {
-        std::fs::write(format!("{}{nth}", twice.display()), &parts[0]).unwrap();
-    }
-    let repeated = list.replace(&digests[1], &digests[0]);
-    std::fs::write(&twice, repeated).unwrap();
     let formless = because("the file is of another form");
-    assert_eq!(import_in(&roots.to, &twice, &[]), formless);
+    for file in [&parts[0], &whole(&[])] {
+        for nth in [".1", ".2"] {
+            std::fs::write(format!("{}{nth}", twice.display()), file).unwrap();
+        }
+        let digest = format!("{:x}", Sha256::digest(file));
+        let repeated = list
+            .replace(&digests[0], &digest)
+            .replace(&digests[1], &digest);
+        std::fs::write(&twice, repeated).unwrap();
+        assert_eq!(import_in(&roots.to, &twice, &[]), formless);
+    }
     // So is one whose two files hold one second id under two first ones.
     let both = ["one", "two"]
         .map(|id| whole(&[line(id, 1, "", "live", "").replace("dec-two", "dec-one")]));
@@ -452,15 +458,19 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 /// and a `snapshot` of its own, and an import whose first reading showed its one line sends that line where the second
 /// does not. The first page is asked with two empty strings, and a second page behind the first one's last row and
 /// under its `snapshot`; one that fails with another word, one of another `snapshot`, one that holds no row or the row
-/// ahead of it again, a `next` that is no string or not the page's last row, and a row with a `null` in a person's
-/// place each end the command with nothing written. A workspace that is open at
+/// ahead of it again, pages that end with one row twice, a `next` that is no string or not the page's last row, and a
+/// row with a `null` in a person's place each end the command with nothing written, and so do an export's pages that
+/// give one second id twice or a correction ahead of the row that it replaces. A workspace that is open at
 /// the second reading is told to be archived, an archived target ends the import at its first page, a file that stands
-/// at the place ends the export ahead of its first, and the answers of today's method and of a page that the host gives
+/// at the place ends the export ahead of its first, the list of a set that was read behind a refusal names the state
+/// of that reading, a set whose list cannot be taken back keeps its files, and the answers of today's method, of a
+/// first page and of the page behind it that the host gives
 /// behind the 30 seconds of a request's default are waited for.
 ///
 /// Rejects a command that reads on without end, one that keeps the rows of a reading that was refused, one that gives up
 /// at the first refusal, a second page that names no state, a part of the pages taken as the whole, a row written
-/// twice, and a request of either method under the default limit.
+/// twice, a list with the state of a reading that was refused, files taken away behind a name that stays, and a request
+/// of either method, or for a later page, under the default limit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     let state = super::support::gateway_process::private_dir();
@@ -564,12 +574,19 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         (numbered["next"], elsewhere["next"]) = (json!(7), json!("zebrine"));
         let mut nobodys = last(1, archive);
         nobodys["rows"][0]["own"] = Value::Null;
-        // A page behind a `next` that holds no row, and one that holds the row ahead of it again.
+        // A page behind a `next` that holds no row, and one that holds the row ahead of it again. Pages that end with
+        // one row twice turn back, with rows among them that the import's file does not name.
         let again = page(&[id(1), "second".to_owned()], archive, 1);
+        let turn = |id: &str| {
+            let mut turn = page(&[id.to_owned()], archive, 1);
+            turn["next"] = json!(id);
+            turn
+        };
         let unrecognized = [
             vec![first(1, archive), last(2, archive)],
             vec![first(1, archive), page(&[], archive, 1)],
             vec![first(1, archive), again],
+            vec![turn("x"), turn("y"), turn("x")],
             vec![numbered],
             vec![elsewhere],
             vec![nobodys],
@@ -596,6 +613,22 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         let ended = said(&format!("import refused with {word}; nothing was written"));
         assert_eq!((import_in(&root, &file, &[]), asked().len()), (ended, asks));
     }
+    // No export's pages give one second id under two rows, or a correction ahead of the row that it replaces.
+    let mut shared = last(1, &archived);
+    shared["rows"][0]["decision_id"] = json!(format!("dec-{}", id(1)));
+    let mut early = page(&[], &archived, 1);
+    early["rows"] = json!([row(line("newer", 2, "older", "retired", ALICE))]);
+    early["next"] = json!("newer");
+    let late = page(&["older".to_owned()], &archived, 1);
+    for pages in [vec![first(1, &archived), shared], vec![early, late]] {
+        queue(pages);
+        let ended = refused("export refused with unrecognized_answer");
+        assert_eq!(export_in(&root, &other), ended);
+        assert_eq!(
+            (asked().len(), names(scratch.path())),
+            (2, stand.map(str::to_owned).to_vec())
+        );
+    }
     // An archived target ends the import at its first page, and a file that stands at the export's place ends the
     // export ahead of its first.
     queue(vec![first(1, &archived)]);
@@ -608,17 +641,60 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         (export_in(&root, &to), asked().len()),
         (refused("the file exists"), 0)
     );
-    queue(vec![first(1, &archived), conflict, first(2, &open)]);
+    queue(vec![first(1, &archived), conflict.clone(), first(2, &open)]);
     assert_eq!(
         export_in(&root, &other),
         refused("archive the workspace first")
     );
     assert_eq!(asked().len(), 3);
-    // The host answers the method of today, and then the one page, each behind the 30 seconds that a request has by
-    // default.
+    // Behind a refusal, a memory of two files: its list names the state of the reading that was written.
+    let wide = |id: &str| {
+        let mut wide = page(&[], &archived, 2);
+        wide["rows"] = json!([row(plain(id, &"w".repeat(5 << 20)))]);
+        wide
+    };
+    let two = || {
+        let mut ahead = wide("wide1");
+        ahead["next"] = json!("wide1");
+        [ahead, wide("wide2")]
+    };
+    let [ahead, behind] = two();
+    queue(vec![first(1, &archived), conflict, ahead, behind]);
+    let set = scratch.path().join("set");
+    assert_eq!(export_in(&root, &set).0, 0);
+    let list: Value = serde_json::from_str(&std::fs::read_to_string(&set).unwrap()).unwrap();
+    assert_eq!(
+        (&list["snapshot"], &list["count"], asked().len()),
+        (&json!(format!("{:064x}", 2)), &json!(2), 4)
+    );
+    // The line of such a set cannot be printed, and another file stands in the list's place by then: nothing is taken
+    // back behind a name that stays, so the set's files stand beside it.
+    queue(two().into());
+    let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
+    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+    let config = portable_gateway::GatewayConfig::new(publication);
+    let kept = portable_gateway::WorkspaceExport {
+        workspace: SUBJECT.to_owned(),
+        directory: None,
+        to: scratch.path().join("kept"),
+    };
+    let said = kept.send(&config, |_| {
+        std::fs::remove_file(&kept.to).unwrap();
+        std::fs::write(&kept.to, "theirs").unwrap();
+        Err(std::io::Error::other("no reader"))
+    });
+    let remains = "export refused with line_not_printed; a file of this export may remain at the place that --to names or beside it: delete it";
+    assert_eq!(said.await, Err(remains.to_owned()));
+    let stay = ["file", "kept", "kept.1", "kept.2", "memories"];
+    assert_eq!(names(scratch.path())[..5], stay);
+    taken();
+    // The host answers the method of today, the first page and the one behind it, each behind the 30 seconds that a
+    // request has by default.
     *host.wait.lock().unwrap() = std::time::Duration::from_secs(31);
+    queue(vec![first(1, &archived)]);
     *host.answer.lock().unwrap() = Ok(last(1, &archived));
     assert_eq!(export_in(&root, &other).0, 0);
+    assert_eq!(asked().len(), 2);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }
@@ -628,7 +704,6 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
 /// the export ends with its line and leaves no name. Marked as stale it is left out and stays where it is, and the other
 /// memories go as two files: a memory whose correction is the last revision of all stands whole in the first, and the
 /// files are handed over. Retired, the long memory takes no further mark, and an erase leaves it out as well.
-/// whose correction is the last revision of all stands whole in the first, and the files are handed over.
 ///
 /// Rejects an export that stops at its first page, a file that holds a part of a memory, a line that counts the last
 /// file alone, and a memory that is cut where a file ends.

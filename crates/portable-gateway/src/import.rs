@@ -129,7 +129,9 @@ impl WorkspaceImport {
         let unread = |_| refused_with(ACT, "file_not_read");
         let mut files = vec![bounded(&self.from).map_err(unread)?];
         let is_list = |list: &Vec<String>| (1..=MOST_FILES).contains(&list.len());
-        if let Some(digests) = list_of(&files[0]).filter(is_list) {
+        // No list of an export names one file twice: its files hold no line alike.
+        let is_set = |list: &Vec<String>| HashSet::<&String>::from_iter(list).len() == list.len();
+        if let Some(digests) = list_of(&files[0]).filter(is_list).filter(is_set) {
             files.clear();
             for (nth, digest) in (1..).zip(&digests) {
                 let file = bounded(&numbered(&self.from, nth)).ok();
@@ -409,10 +411,11 @@ fn compared<'a>(
     let (mut missing, mut stand, mut classes, mut dropped) = (Vec::new(), 0, HashMap::new(), 0);
     for &(number, row) in lines {
         let stands = held.get(row.object_id.as_str()).copied();
-        let is_authored = stands
-            .is_some_and(|stands| stands.state == RevisionState::Live && stands.author.is_some());
+        let is_authored =
+            |held: &Revision| held.state == RevisionState::Live && held.author.is_some();
+        let is_changed = row.state != RevisionState::Live && stands.is_some_and(is_authored);
         if row.own.is_some() && named(people, &row.own).is_none() {
-            if is_authored && row.state != RevisionState::Live {
+            if is_changed && named(people, &row.author).is_none() {
                 return Err(unnamed(number, row));
             }
             continue;
@@ -449,7 +452,7 @@ fn compared<'a>(
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
             return Err(ANOTHER_TEXT.into());
         }
-        if is_authored && row.state != RevisionState::Live && author.is_none() {
+        if is_changed && author.is_none() {
             return Err(unnamed(number, row));
         }
         // Of the two words, `sensitive` is the greater one.
