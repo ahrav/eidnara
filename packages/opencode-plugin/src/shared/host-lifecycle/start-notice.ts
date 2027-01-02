@@ -225,7 +225,7 @@ export const newStoreNotice = (directory: string, limit = 512): string => {
     const about = (shown: string): string =>
         `${NEW_STORE_LEAD}${shown} and begins a new, empty one. If you had memory here before, its disk may not be mounted, or ` +
         `\`XDG_DATA_HOME\` is not set as it was then: close every harness and run ${stop}. Once it says ` +
-        "`Daemon stop: stopped (stopped)`, mount the disk or set the variable, and open the harness again. What was saved until then " +
+        "`(stopped)` or `(already_stopped)`, mount the disk or set the variable, and open the harness again. What was saved until then " +
         "stays in the new store.";
     const room = limit - about("").length;
     const shown = shownFilePath(directory, room);

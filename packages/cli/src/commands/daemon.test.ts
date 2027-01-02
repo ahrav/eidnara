@@ -10,7 +10,10 @@ import {
     type LifecycleCommand,
 } from "@eidnara/opencode/shared/host-lifecycle";
 import * as hostContract from "@eidnara/opencode/shared/host-lifecycle/contract";
-import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import {
+    newStoreNotice,
+    OTHER_INSTALL_REMEDY,
+} from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
@@ -271,7 +274,7 @@ describe("daemon command contract", () => {
             expect(second).toBe(
                 `Eidnara found no store at ${scratch}/${root}/eidnara/context and begins a new, empty one. If you had memory ` +
                     "here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set as it was then: close every " +
-                    `harness and run ${stops}. Once it says \`Daemon stop: stopped (stopped)\`, mount the disk or set the variable, and ` +
+                    `harness and run ${stops}. Once it says \`(stopped)\` or \`(already_stopped)\`, mount the disk or set the variable, and ` +
                     "open the harness again. What was saved until then stays in the new store.",
             );
             expect(rest.join("\n")).not.toContain("store");
@@ -281,6 +284,25 @@ describe("daemon command contract", () => {
         writeFileSync(join(scratch, "unmounted/eidnara/context/store.db"), "");
         for (const command of ["start", "restart"] as const)
             expect(await printed(linked, command)).not.toContain("Eidnara found");
+    });
+
+    // Rejects a notice that waits for a word which the stop of a daemon that somebody stopped ahead never says, and one that
+    // takes the answer of a stop that failed.
+    test("a stop says what the notice of a new store waits for where no daemon runs, and not where it failed", async () => {
+        const named = newStoreNotice("/srv/eidnara/context").matchAll(/`(\(\w+\))`/g);
+        const words = [...named].map(([, word]) => String(word));
+        for (const [reason, line, isOver] of [
+            ["stopped", "Daemon stop: stopped (stopped)", true],
+            ["already_stopped", "Daemon stop: stopped (already_stopped)", true],
+            ["internal_error", "Daemon stop: stopped (internal_error)", false],
+        ] as const) {
+            const h = harness((command) =>
+                result(command, { ok: isOver, state: "stopped", reason }),
+            );
+            expect(await runDaemonCommand(["stop"], h.dependencies)).toBe(isOver ? 0 : 1);
+            expect(h.stdout[0]?.split("\n")[0]).toBe(line);
+            expect([reason, words.some((word) => line.endsWith(word))]).toEqual([reason, isOver]);
+        }
     });
 
     test("default human output reports an operational failure and exits 1", async () => {

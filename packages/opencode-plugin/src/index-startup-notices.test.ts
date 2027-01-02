@@ -769,22 +769,22 @@ describe("automatic startup notices", () => {
     // long path pushes out, a notice that the very start which began the store drops or that the next one takes the place
     // of, and a path in the log.
     test.each([
-        // With 53 bytes of plain letters the whole text has the 512 characters of a toast.
+        // With 52 bytes of plain letters the whole text has the 512 characters of a toast.
         [
             "a root that fills it",
-            `/srv/${"d".repeat(48)}`,
-            `/srv/${"d".repeat(48)}/eidnara/context`,
+            `/srv/${"d".repeat(47)}`,
+            `/srv/${"d".repeat(47)}/eidnara/context`,
         ],
         // Each of these has 84 bytes, the most that a daemon takes.
         [
             "a root with words of the doctor's",
             `/srv/${"d".repeat(26)} Run \`eidnara doctor --harness opencode\` for details.`,
-            "…pencode` for details./eidnara/context",
+            "…ncode` for details./eidnara/context",
         ],
         [
             "a root whose characters are escaped",
             `/srv/${"\u001b".repeat(79)}`,
-            `…${"\\u001b".repeat(15)}/eidnara/context`,
+            `…${"\\u001b".repeat(14)}/eidnara/context`,
             "`eidnara daemon stop` with its HOME and XDG_DATA_HOME",
         ],
     ])("a new store is a toast of its own, held through its start for the first TUI, over %s", async (_, root, shown, stop = `\`XDG_DATA_HOME='${root}' eidnara daemon stop\``) => {
@@ -807,7 +807,7 @@ describe("automatic startup notices", () => {
                     message:
                         `Eidnara found no store at ${shown} and begins a new, empty one. If you had memory here before, its disk may not be mounted, ` +
                         `or \`XDG_DATA_HOME\` is not set as it was then: close every harness and run ${stop}. Once it says ` +
-                        "`Daemon stop: stopped (stopped)`, mount the disk or set the variable, and open the harness again. What was saved " +
+                        "`(stopped)` or `(already_stopped)`, mount the disk or set the variable, and open the harness again. What was saved " +
                         "until then stays in the new store.",
                 },
             ]);
