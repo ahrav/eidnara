@@ -15927,6 +15927,9 @@ describe("rust-mode guidance fetch", () => {
                 const home = client.home ?? useTempDataHome("hook-noted-");
                 process.env.XDG_DATA_HOME = home;
                 const project = join(home, "repo");
+                // Each a checkout, so that none above the temporary directory decides their roots.
+                for (const checkout of ["repo", "elsewhere"])
+                    mkdirSync(join(home, checkout, ".git"), { recursive: true });
                 const failing = new Map<string, Error>();
                 const daemon = { answers: Promise.resolve(), claimed: Promise.resolve() };
                 /** What reached the daemon, each with its session. */
@@ -16344,9 +16347,6 @@ describe("rust-mode guidance fetch", () => {
             /** The two tools of the memories as the process registers them, called `from` a directory, over a kernel that holds
              * one memory of the project of the notes and one of another. */
             function memoryTools({ hook, home }: ReturnType<typeof laterProcess>, from = "repo") {
-                // Each a checkout, so that none above the temporary directory decides their roots.
-                for (const project of ["repo", "elsewhere"])
-                    mkdirSync(join(home, project, ".git"), { recursive: true });
                 const transport = new FakeKernelTransport();
                 const seeded = { object_id: MEMORY, decision_kind: "ARCHITECTURE" };
                 const own = { ...seeded, projectRoot: join(home, "repo") };
@@ -16512,6 +16512,13 @@ describe("rust-mode guidance fetch", () => {
                     "repo",
                     "repo",
                     "repo/tree",
+                    MEMORY,
+                ],
+                [
+                    "came back in the checkout around its worktree, which was gone ahead of the deletion,",
+                    "repo",
+                    "repo",
+                    "repo/gone",
                     MEMORY,
                 ],
                 ["is in what was its worktree", "repo/tree", "repo/tree", "repo/tree", MEMORY],

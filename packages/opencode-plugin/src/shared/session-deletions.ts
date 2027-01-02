@@ -59,8 +59,8 @@ export const RECORD_UNREAD =
 interface Deletion {
     sessionId: string;
     projectRoot: string;
-    /** The root of the checkout around `projectRoot` as it was noted, by which the tools of the memories went. A note of an
-     * earlier build has none. */
+    /** The root of the checkout around `projectRoot` as it was noted, by which the tools of the memories went, and the root
+     * itself where that was gone. A note of an earlier build has none. */
     checkout: string | undefined;
     notedAt: number;
     /** The `store` of the client it was asked through. A note of an earlier build has none, and any client sends it. */
@@ -226,9 +226,9 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string, unre
 const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion) =>
     note.sessionId === sessionId && isForStoreOf(client, note) !== false;
 
-/** The open deletions of the session, each at a root of its own. One whose request is under way counts also where its note
- * is gone, since it can still arrive. A note that cannot be read is no session's, but for the `last` one that was read of
- * this session: that stays open while its file stands and cannot be read. */
+/** The open deletions of the session at its roots. One whose request is under way counts also where its note is gone, since
+ * it can still arrive. A note that cannot be read is no session's, but for the `last` one that was read of this session:
+ * that stays open while its file stands and cannot be read, and comes first, so that the caller goes on remembering it. */
 export function openDeletionsOf(client: DeletingClient, sessionId: string, last?: Deletion) {
     // By its own names, where the directory cannot be listed.
     const files = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
@@ -236,8 +236,8 @@ export function openDeletionsOf(client: DeletingClient, sessionId: string, last?
     const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
     const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
     if (again) known.push(again);
-    const open = known.filter(isOpenOf(client, sessionId));
-    return isUnread && last ? [...open, last] : open;
+    if (isUnread && last) known.unshift(last);
+    return known.filter(isOpenOf(client, sessionId));
 }
 
 /** One of {@link openDeletionsOf}, where the session has any. */
@@ -313,7 +313,8 @@ export async function deleteDaemonSession(
     const deletion: Deletion = {
         sessionId,
         projectRoot,
-        checkout: resolveProjectRootDirectory(projectRoot),
+        // What holds the place of a removed worktree is another project.
+        checkout: existsSync(projectRoot) ? resolveProjectRootDirectory(projectRoot) : projectRoot,
         notedAt: Date.now(),
         store: client.store,
     };

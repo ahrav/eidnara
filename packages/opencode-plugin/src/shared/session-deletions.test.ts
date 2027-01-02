@@ -793,7 +793,15 @@ describe("deletions the daemon has not confirmed", () => {
             for (const file of noteFiles()) chmodSync(file, 0);
             await deleteWhileOffIn("/second", "back");
             const roots = openDeletionsOf(off(), "back", last).map((note) => note.projectRoot);
-            expect(roots.sort()).toEqual(["/first", "/second"]);
+            expect(roots).toEqual(["/first", "/second"]);
+            // One for a store that is told apart from the client's is none of its, read or not.
+            const own = off(standing("own.json"));
+            const gone = off(join(project, "gone.json"));
+            await expect(deleteDaemonSession(gone, "apart", "/first")).rejects.toThrow("off");
+            const apart = openDeletionOf(gone, "apart");
+            for (const file of noteFiles()) chmodSync(file, 0);
+            expect(openDeletionsOf(gone, "apart", apart)).toEqual([apart]);
+            expect(openDeletionsOf(own, "apart", apart)).toEqual([]);
         },
     );
 
