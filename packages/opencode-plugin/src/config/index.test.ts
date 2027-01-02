@@ -2860,7 +2860,9 @@ describe("transient-tools fixture", () => {
                 const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
                 expect(load, row.name).toThrow(
                     expect.objectContaining({
-                        message: expect.stringContaining(`"${row.plugins_refuse}"`),
+                        message: expect.stringContaining(
+                            `Unknown Eidnara configuration key "${row.plugins_refuse}"`,
+                        ),
                         unreadTransientTools: expect.stringContaining(`/eidnara.jsonc${line}`),
                     }),
                 );
