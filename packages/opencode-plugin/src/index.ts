@@ -85,6 +85,7 @@ import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-no
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
+import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./shared/with-timeout";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
 /**
@@ -452,6 +453,10 @@ const server: Plugin = async (ctx) => {
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
         withholdsResults: loadedPluginConfig.withholdsResults,
+        messagesOf: async (id) => {
+            const read = ctx.client.session.messages({ path: { id } });
+            return (await withTimeout(read, HOST_SDK_READ_TIMEOUT_MS, "messages not read")).data;
+        },
     });
 
     // The function-scope handle lets the `server.instance.disposed` cleanup handler stop the server.
@@ -689,6 +694,7 @@ const server: Plugin = async (ctx) => {
         "experimental.chat.messages.transform": createMessagesTransformHandler({
             eidnara,
             getEidnara: () => eidnara,
+            withholdsResults: loadedPluginConfig.withholdsResults,
         }) as unknown as NonNullable<Hooks["experimental.chat.messages.transform"]>,
         "experimental.chat.system.transform": async (input, output) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);

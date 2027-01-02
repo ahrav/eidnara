@@ -152,6 +152,7 @@ import {
     watchAddresses,
 } from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file";
+import { forgetRequest, noteRequest } from "@eidnara/opencode/shared/request-answers";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import {
     KEEPS_FAILING_NOTICE,
@@ -1496,6 +1497,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     >();
     pi.on("context", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
+        const goesOut = noteRequest(sessionId);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
         // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
@@ -1588,6 +1590,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     })),
             });
+            if (deps.withholdsResults) goesOut(result.messages ?? event.messages);
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
@@ -1673,6 +1676,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
             warnFailed(sessionId, "context transform declined:", error);
+            goesOut(event.messages);
             showPass(ctx, sessionId, false);
             return undefined;
         }
@@ -3190,6 +3194,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             if (sessionId) {
                 releaseSessionResources(sessionId);
+                forgetRequest(sessionId);
                 // A reload re-creates the extension for the same live session, and no `fork` start event follows to isolate it again, so its fork tokens must survive. Every other reason ends this runtime's use of the session.
                 if (event.reason !== "reload") forgetPiSessionKernelTokens(sessionId);
             }

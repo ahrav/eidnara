@@ -26,6 +26,7 @@ import {
 } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { createCountingPi, fakeKernelResolver } from "../__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "../index";
+import type { StepAnswers } from "../rust-tool-backends";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 import { createEidnaraMemoryTool, PI_EIDNARA_MEMORY_ACTOR } from "./eidnara-memory";
 import { createEidnaraSearchTool } from "./eidnara-search";
@@ -56,6 +57,7 @@ function harness(
     options: {
         kernelClient?: ReturnType<typeof fakeKernelResolver>["kernelClient"];
         allowedActions?: readonly EidnaraMemoryAction[];
+        answersAt?: StepAnswers;
     } = {},
 ) {
     const fake = fakeKernelResolver(kernel);
@@ -63,6 +65,7 @@ function harness(
         kernelClient: options.kernelClient ?? fake.kernelClient,
         resolveProjectPath: () => PROJECT,
         ...(options.allowedActions ? { allowedActions: options.allowedActions } : {}),
+        ...(options.answersAt && { answersAt: options.answersAt }),
     });
     const execute = async (args: Record<string, unknown>, callId: string) =>
         tool.execute(callId, args as never, new AbortController().signal, undefined, {
@@ -132,6 +135,25 @@ describe("Pi eidnara_memory provider schema", () => {
 });
 
 describe("Pi eidnara_memory create", () => {
+    it("asks what its step answers as its call begins, for a write alone, and says it with each commit", async () => {
+        const asked: unknown[] = [];
+        const answers = { results: [], tools: ["vault"], sessions: [] };
+        const answersAt: StepAnswers = async (_ctx, root, callId) => {
+            asked.push([root, callId]);
+            return answers;
+        };
+        const { execute, transport } = harness(undefined, { answersAt });
+        const written = execute(createArgs("Keep it lit."), "call-says");
+        expect(asked).toEqual([[CWD, "call-says"]]);
+        parseResult(await written);
+        const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+        expect(commits.map(({ body }) => (body as Record<string, unknown>).answers)).toEqual([
+            answers,
+        ]);
+        await execute({ action: "get", objectIds: ["mem_a"] }, "call-reads");
+        expect(asked).toHaveLength(1);
+    });
+
     it("returns a commit receipt and stores the decision in the kernel", async () => {
         const tool = harness();
         const created = parseResult<CommitJson>(

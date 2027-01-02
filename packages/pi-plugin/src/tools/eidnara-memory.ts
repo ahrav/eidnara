@@ -28,6 +28,7 @@ import {
 } from "@eidnara/opencode/tools/eidnara-memory/write-shape";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
 import { type Static, Type } from "typebox";
+import type { StepAnswers } from "../rust-tool-backends";
 
 const AntiMemorySchema = Type.Object(
     {
@@ -160,6 +161,7 @@ export interface EidnaraMemoryToolDeps {
     captureOff?: (projectRoot: string) => string | undefined;
     /** Whether the user's file names a person, for the description and the schema alone. */
     namesPerson?: boolean;
+    answersAt?: StepAnswers;
 }
 
 export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition<ParamsSchema> {
@@ -221,6 +223,8 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                 }
                 const projectRoot = resolveProjectRootDirectory(ctx.cwd);
                 const client = deps.kernelClient({ sessionId, projectRoot });
+                if (isEidnaraMemoryMutation(action))
+                    client.answers = await deps.answersAt?.(ctx, projectRoot, toolCallId);
                 const text = await executeEidnaraMemory({
                     client,
                     args,

@@ -8,6 +8,7 @@ import {
     type RustToolSessionDeletedError,
     toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
+import type { Answers } from "../../shared/request-answers";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import { EIDNARA_NOTE_DESCRIPTION } from "./constants";
 import type { EidnaraNoteArgs } from "./types";
@@ -16,6 +17,8 @@ export { EIDNARA_NOTE_LIGHT_DESCRIPTION } from "../light-descriptions";
 
 export interface EidnaraNoteToolDeps {
     rustToolBackends: RustToolBackends;
+    /** What a write says that a call of the session makes, where the user lists a tool. */
+    answersAt?: (sessionId: string, callId: string | undefined) => Promise<Answers>;
 }
 
 /**
@@ -173,6 +176,8 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
                 return `Error: eidnara_note ${action} requires a stable tool-call identity from the host; the note was not ${outcome}.`;
             }
             const commandId = callId ? boundedCommandId(callId) : undefined;
+            const answers =
+                action === "read" ? undefined : await deps.answersAt?.(sessionId, callId);
             // When `wakePlaneStatus()` returns `"present"`, scheduled wakes evaluate `surface_condition`.
             const wakePlaneActive =
                 (action === "write" || action === "update") &&
@@ -197,6 +202,7 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
                 limit: pageNumber(args.limit, 1),
                 offset: pageNumber(args.offset, 0),
                 noteId: args.note_id,
+                answers,
             };
             try {
                 const text = moduleNoteText(await rustNote(request), args, action);

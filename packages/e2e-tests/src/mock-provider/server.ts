@@ -48,6 +48,8 @@ export interface MockResponse {
      */
     usage?: MockUsage;
     delayMs?: number;
+    /** The answer waits for this too. A failure of it is the caller's to tell. */
+    until?: Promise<unknown>;
     /** `model` overrides the response model; otherwise the response echoes the request model. */
     model?: string;
     /** The stream closes after this many SSE frames, before `message_stop`, as a provider disconnect does. */
@@ -165,6 +167,8 @@ export class MockProvider {
             port,
             // Bun defaults to `0.0.0.0`; bind `127.0.0.1` to restrict the scripted provider to the local host.
             hostname: "127.0.0.1",
+            // An answer can wait longer than Bun keeps an idle connection, for a daemon's start as well.
+            idleTimeout: 0,
             maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
             fetch: async (req) => this.handle(req),
             // Bun's default error page carries the message, stack, and cwd; a fixed body carries nothing.
@@ -382,6 +386,7 @@ export class MockProvider {
             if (scripted.delayMs && scripted.delayMs > 0) {
                 await Bun.sleep(scripted.delayMs);
             }
+            await scripted.until?.catch(() => undefined);
             captured.responseCompletedAt = Date.now();
             return serve(produced);
         }

@@ -56,6 +56,7 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
+import { answersAt, forgetRequest, noteRequest } from "@eidnara/opencode/shared/request-answers";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
@@ -196,6 +197,44 @@ describe("Pi fork token caches across session lifecycle events", () => {
         await beforeSwitch({ reason: "resume" }, contextFor("ses-fork"));
 
         expect(piSessionTokenCacheForTest("ses-fork")).toBeDefined();
+    });
+});
+
+describe("what the newest request leaves for a session's writes, across its lifecycle events", () => {
+    const given = { role: "user", content: '<file name="/made/a">\nten\n</file>' };
+    /** What a write says whose session's messages cannot be read, so that the request tells alone. */
+    const told = async () => (await answersAt("ses-names", "c1", () => undefined)).tools;
+
+    it.each([
+        "reload",
+        "quit",
+        "new",
+        "resume",
+        "fork",
+    ])("is released at a shutdown for %s", async (reason) => {
+        const { shutdown } = await registeredHandlers();
+        noteRequest("ses-names")([given]);
+        expect(await told()).toEqual(["read"]);
+        await shutdown({ reason }, contextFor("ses-names"));
+        expect(await told()).toEqual(["tool"]);
+    });
+
+    it("is of the request that goes out as it is where the project's configuration cannot be resolved", async () => {
+        const { registrations } = await registeredHandlers();
+        const send = registrations.handlers.get("context") as (
+            event: object,
+            ctx: object,
+        ) => Promise<unknown>;
+        try {
+            // Without a directory there is no project.
+            noteRequest("ses-names")([given]);
+            await send({ messages: [] }, contextFor("ses-names"));
+            expect(await told()).toEqual([]);
+            await send({ messages: [given] }, contextFor("ses-names"));
+            expect(await told()).toEqual(["read"]);
+        } finally {
+            forgetRequest("ses-names");
+        }
     });
 });
 

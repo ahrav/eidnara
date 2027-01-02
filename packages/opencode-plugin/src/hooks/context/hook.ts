@@ -78,6 +78,7 @@ import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-tur
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
+import { forgetRequest } from "../../shared/request-answers";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -1581,6 +1582,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             limit,
             offset,
             noteId,
+            answers,
         }) => {
             const projectRoot = await projectRootForLiveSession(sessionId);
             const memoryProject = resolveProjectIdentityForSession(
@@ -1607,6 +1609,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
+                    answers,
                 },
             });
         },
@@ -2177,6 +2180,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             markCheckpointsDeleted(sessionId);
             if (directory) namedDirectoryBySession.set(sessionId, directory);
             rustTransform.clearSession(sessionId);
+            forgetRequest(sessionId);
             foreignWarned.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);

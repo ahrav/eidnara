@@ -1,7 +1,8 @@
 /// <reference types="bun-types" />
 
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as logger from "../shared/logger";
+import { answersAt, forgetRequest } from "../shared/request-answers";
 import { createMessagesTransformHandler } from "./messages-transform";
 
 type Handler = ReturnType<typeof createMessagesTransformHandler>;
@@ -18,6 +19,99 @@ function makeOutput(): Output {
         ],
     };
 }
+
+/** What a write of the session says whose own messages cannot be read, so that the request tells alone. */
+const told = async () => (await answersAt("ses_test", "c1", () => undefined)).tools;
+const given = { type: "file", mime: "text/plain", url: "data:text/plain;base64,AAAA" };
+const givenOutput = (): Output => {
+    const output = makeOutput();
+    (output.messages[0] as { parts: unknown[] }).parts.push(given);
+    return output;
+};
+
+describe("what a request leaves for the writes of its step", () => {
+    afterEach(() => forgetRequest("ses_test"));
+
+    it("is what goes out, whatever the hook made of it, and nothing of one whose array is refused", async () => {
+        let run = async (_output: Output) => {};
+        const handler = createMessagesTransformHandler({
+            eidnara: { "experimental.chat.messages.transform": (_input, output) => run(output) },
+            withholdsResults: true,
+        });
+        // A session that is held: the hook leaves at once, and the request goes out as it is.
+        await handler({}, givenOutput());
+        expect(await told()).toEqual(["read"]);
+        run = async (output) => {
+            (output.messages[0] as { parts: unknown[] }).parts.push(given);
+        };
+        await handler({}, makeOutput());
+        expect(await told()).toEqual(["read"]);
+        // The array that the hook leaves behind is none that goes out as it is read.
+        run = async (output) => {
+            output.messages = new Proxy(output.messages, {});
+        };
+        await handler({}, makeOutput());
+        expect(await told()).toEqual(["tool"]);
+        // The session is opened again under an empty list.
+        run = async () => {};
+        await handler({}, givenOutput());
+        expect(await told()).toEqual(["read"]);
+        await createMessagesTransformHandler({ eidnara: null })({}, givenOutput());
+        expect(await told()).toEqual(["tool"]);
+    });
+
+    it("is left alone by a request whose session has an id of no letters", async () => {
+        const handler = createMessagesTransformHandler({ eidnara: null, withholdsResults: true });
+        const other = givenOutput();
+        (other.messages[0] as { info: { sessionID: string } }).info.sessionID = "ses_other";
+        await handler({}, givenOutput());
+        await handler({}, other);
+        const nobodys = makeOutput();
+        (nobodys.messages[0] as { info: { sessionID: string } }).info.sessionID = "";
+        await handler({}, nobodys);
+        for (const session of ["ses_test", "ses_other"])
+            expect((await answersAt(session, "c1", () => undefined)).tools).toEqual(["read"]);
+        expect((await answersAt("", "c1", () => undefined)).tools).toEqual(["tool"]);
+        forgetRequest("ses_other");
+    });
+
+    it("is of the request that began last, whichever goes out last", async () => {
+        const waits = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        let begun = 0;
+        const handler = createMessagesTransformHandler({
+            eidnara: {
+                "experimental.chat.messages.transform": async () => waits[begun++]?.promise,
+            },
+            withholdsResults: true,
+        });
+        const first = handler({}, makeOutput());
+        const second = handler({}, givenOutput());
+        waits[1]?.resolve();
+        await second;
+        waits[0]?.resolve();
+        await first;
+        expect(await told()).toEqual(["read"]);
+    });
+
+    it("runs no accessor of a message, and leaves one without a session to itself", async () => {
+        const handler = createMessagesTransformHandler({ eidnara: null, withholdsResults: true });
+        let reads = 0;
+        const planted = Object.defineProperty({ parts: [] }, "info", {
+            get: () => {
+                reads += 1;
+                throw new Error("made");
+            },
+            enumerable: true,
+        });
+        for (const row of [planted, null, { parts: [] }]) {
+            await handler({}, givenOutput());
+            const messages = [row as unknown as Message];
+            expect(await handler({}, { messages })).toBe(messages);
+            expect(await told()).toEqual(["tool"]);
+        }
+        expect(reads).toBe(0);
+    });
+});
 
 describe("createMessagesTransformHandler", () => {
     it.each([

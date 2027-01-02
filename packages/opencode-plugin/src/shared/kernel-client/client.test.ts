@@ -452,6 +452,29 @@ describe("KernelClient transport mapping", () => {
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
     });
 
+    test("each send of a write and of a preview says what its tool set, also where the answer is lost", async () => {
+        const lost = () => {
+            throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        };
+        const mark = { op: "disposition", object_id: "mem_a", event: "mark_stale" } as const;
+        const previews = { state: { kind: "available" }, previews: [] };
+        for (const answers of [{ results: [], tools: [], sessions: ["child"] }, undefined]) {
+            const written = new FakeTransport().queue(lost, commitReply(5, true, "mem_a"));
+            const previewed = new FakeTransport().queue(lost, previews);
+            const [writing, previewing] = [client(written), client(previewed)];
+            writing.answers = answers;
+            previewing.answers = answers;
+            await writing.create(spec, intent);
+            await previewing.previewDispositions({ ...intent, operations: [mark] });
+            for (const transport of [written, previewed]) {
+                const sent = JSON.parse(JSON.stringify(transport.bodies("kernel.commit")));
+                expect(
+                    sent.map((body: object) => ("answers" in body ? body.answers : undefined)),
+                ).toEqual([answers, answers]);
+            }
+        }
+    });
+
     test("a refusal ahead of the receipt or a used key settles a first send and leaves a reissued write outcome_unknown", async () => {
         // A route whose memory is off, or whose window holds a transient result, refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
         const refused = { state: { kind: "invalid", reason: "admission_policy" } };

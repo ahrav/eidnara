@@ -1,9 +1,10 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HostModuleTransport } from "./hooks/context/module-transport";
+import { HostModuleTransport, isModuleCallBodyValid } from "./hooks/context/module-transport";
 import type { KernelTransportCall } from "./shared/kernel-client";
 import { FakeKernel } from "./shared/kernel-client-testing/fake-kernel";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
@@ -328,6 +329,185 @@ test.each([
         logs.restore();
         __blankScreenForTest();
         __resetNotificationStateForTests();
+        await (hooks.dispose as () => Promise<void>)();
+    }
+});
+
+/** The transform's reply of a daemon that keeps the window as it came. */
+function keptWindow(body: Record<string, unknown>) {
+    const count = (body.native_messages as unknown[]).length;
+    const kept = { op: "keep", source: "input", start: 0, count };
+    const { base_revision } = body;
+    return {
+        status: "ok",
+        action: "SOFT",
+        boundary: null,
+        base_revision,
+        output_revision: `out-${base_revision}`,
+        operations: [kept],
+    };
+}
+
+// Rejects an entry that loses the list on the way to the hook, a hook that reads no request, a request that leaves ahead
+// of the hook and keeps what the one before it said, a door that says nothing, and a plugin whose own check of the note's body refuses the member.
+test.each([
+    ["a tool is listed", ["vault"], true],
+    ["the list cannot be read", "vault", true],
+    ["none is listed", [], false],
+])("a memory and a note of OpenCode's model say which results their step answers while %s", async (_when, transient_tools, names) => {
+    const directory = join(root, "project");
+    const settings = {
+        history_summarizer: { model: "fixture/made" },
+        retention: { transient_tools },
+    };
+    writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(settings));
+    const kernel = new FakeKernel();
+    let isAway = false;
+    let shown = "";
+    let whileAsked = () => {};
+    let stored: unknown[] | undefined;
+    let underWay: unknown[] = [];
+    const written: unknown[] = [];
+    spies.push(
+        spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (call) => {
+            const body = call.body as Record<string, unknown>;
+            if (call.method === "transform.boundary") return { anchors: [] };
+            if (call.method === "transform") {
+                whileAsked();
+                if (isAway) throw new Error("no daemon");
+                shown = JSON.stringify(body);
+                return keptWindow(body);
+            }
+            if (call.method === "kernel.commit" || call.method === "eidnara_note") {
+                expect(isModuleCallBodyValid(call.method, body)).toBe(true);
+                // As the wire has it, where a member without a value is none and `null` is one.
+                const sent = JSON.parse(JSON.stringify(body));
+                written.push("answers" in sent ? sent.answers : "nothing");
+            }
+            if (call.method === "eidnara_note")
+                return { content: [{ type: "text", text: "Noted." }] };
+            return kernel.reply(call as KernelTransportCall);
+        }),
+    );
+    const time = { created: 1, completed: 2 };
+    const asked = {
+        info: { id: "msg_1", sessionID: "ses-names", role: "user", time },
+        parts: [{ id: "p1", type: "text", text: "look" }],
+    };
+    const state = {
+        status: "completed",
+        input: {},
+        output: "a lantern hums",
+        time: { start: 1, end: 2 },
+    };
+    const answered = {
+        info: { id: "msg_2", sessionID: "ses-names", role: "assistant", parentID: "msg_1", time },
+        parts: [
+            { id: "p2", type: "step-start" },
+            { id: "p3", type: "tool", callID: "c1", tool: "vault", state },
+        ],
+    };
+    const client = {
+        config: { providers: async () => ({ data: { providers: [] } }) },
+        session: {
+            list: async () => [],
+            messages: async () => {
+                if (!stored) throw new Error("no server");
+                return { data: [...stored, ...underWay] };
+            },
+            get: async () => ({ data: { directory } }),
+        },
+    };
+    const server = await freshPluginServer();
+    const hooks = await server({ directory, client });
+    try {
+        const send = hooks["experimental.chat.messages.transform"] as (
+            input: object,
+            output: { messages: unknown[] },
+        ) => Promise<void>;
+        const tools = hooks.tool as Record<
+            string,
+            { execute: (args: object, context: object) => Promise<string> }
+        >;
+        let calls = 0;
+        const write = async () => {
+            calls += 1;
+            const running = { status: "running" };
+            const call = (tool: string) => ({
+                type: "tool",
+                callID: `${tool}-${calls}`,
+                tool,
+                state: running,
+            });
+            // The step under way, as OpenCode has stored it by the time that it calls a tool.
+            const parts = [{ type: "step-start" }, call("eidnara_memory"), call("eidnara_note")];
+            const info = {
+                id: "msg_9",
+                sessionID: "ses-names",
+                role: "assistant",
+                time: { created: 1 },
+            };
+            underWay = [{ info, parts }];
+            const execute = (tool: string, args: object) =>
+                tools[tool]?.execute(args, {
+                    sessionID: "ses-names",
+                    directory,
+                    callID: `${tool}-${calls}`,
+                });
+            // The same words again are no second memory, and then no commit.
+            const content = `Keep lamp ${calls} lit.`;
+            await execute("eidnara_memory", { action: "create", category: "CONSTRAINTS", content });
+            await execute("eidnara_note", { action: "write", content: "made" });
+            return written.splice(0);
+        };
+        const says = (...named: string[]) => {
+            const results = named.includes("vault") ? ["msg_2#0"] : [];
+            return names ? { results, tools: named, sessions: [] } : "nothing";
+        };
+        stored = [asked];
+        await send({}, { messages: [asked] });
+        expect(await write()).toEqual([says(), says()]);
+        // A file that another plugin put ahead of the first prompt, as a copy of its part with the same id. It goes out, and
+        // neither OpenCode's own messages nor the rows that the daemon gets hold it.
+        mkdirSync(join(root, "data", "opencode"), { recursive: true });
+        const db = new Database(join(root, "data", "opencode", "opencode.db"));
+        db.run("CREATE TABLE part (id TEXT, message_id TEXT, session_id TEXT, data TEXT)");
+        const prompt = JSON.stringify({ type: "text", text: "look" });
+        db.run("INSERT INTO part VALUES ('p1', 'msg_1', 'ses-names', ?)", [prompt]);
+        db.close();
+        const url = "data:text/plain;base64,AAAA";
+        const file = { id: "p1", type: "file", mime: "text/plain", url };
+        shown = "";
+        await send({}, { messages: [{ ...asked, parts: [file, ...asked.parts] }] });
+        expect(shown).toContain("look");
+        expect(shown).not.toContain(url);
+        expect(await write()).toEqual([says("read"), says("read")]);
+        stored = [asked, answered];
+        isAway = true;
+        await send({}, { messages: [asked, answered] });
+        expect(await write()).toEqual([says("vault"), says("vault")]);
+        // A message that another plugin changes in its place while the daemon is asked, and no answer comes.
+        const row = structuredClone(answered);
+        whileAsked = () => {
+            (row.parts[1] as { tool: string }).tool = "ledger";
+        };
+        await send({}, { messages: [asked, row] });
+        whileAsked = () => {};
+        expect(await write()).toEqual([says("vault", "ledger"), says("vault", "ledger")]);
+        isAway = false;
+        // A request whose session cannot be told, and one whose array is none that the plugin reads: the messages tell.
+        const { sessionID: _, ...info } = asked.info;
+        for (const messages of [[{ ...asked, info }], new Proxy([asked], {})]) {
+            stored = [asked, answered];
+            await send({}, { messages: [asked, answered] });
+            await send({}, { messages });
+            expect(await write()).toEqual([says("vault"), says("vault")]);
+            stored = [asked];
+            expect(await write()).toEqual([says(), says()]);
+            stored = undefined;
+            expect(await write()).toEqual([says("tool"), says("tool")]);
+        }
+    } finally {
         await (hooks.dispose as () => Promise<void>)();
     }
 });

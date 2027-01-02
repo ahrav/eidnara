@@ -26,6 +26,27 @@ function recordingNote(response: unknown = "module note result") {
 describe("createEidnaraNoteTools", () => {
     beforeEach(() => __wakePlaneTest.reset());
 
+    it("asks what its step answers ahead of each other wait, for a write alone", async () => {
+        const order: string[] = [];
+        __wakePlaneTest.setCatalogProbe(async () => {
+            order.push("wakes");
+            return [];
+        });
+        const { requests, note } = recordingNote("Saved session note #1.");
+        const answers = { results: [], tools: ["vault"], sessions: [] };
+        const answersAt = async (...call: unknown[]) => {
+            order.push(call.join(" "));
+            return answers;
+        };
+        const tool = createEidnaraNoteTools({ rustToolBackends: { note }, answersAt }).eidnara_note;
+        const write = { action: "write", content: "body", surface_condition: "later" } as const;
+        await tool.execute(write, toolContext());
+        await tool.execute({ action: "read" }, toolContext());
+        const { sessionID, callID } = toolContext() as unknown as Record<string, string>;
+        expect(order).toEqual([`${sessionID} ${callID}`, "wakes"]);
+        expect(requests.map((request) => request.answers)).toEqual([answers, undefined]);
+    });
+
     it("routes ordinary note actions directly to Rust", async () => {
         const { requests, note } = recordingNote();
         const tool = createEidnaraNoteTools({ rustToolBackends: { note } }).eidnara_note;

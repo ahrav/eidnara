@@ -8707,13 +8707,10 @@ impl HandlerCore {
             return false;
         };
         let (session, store) = (binding.session.clone(), self.store());
-        if binding.config.transient_tools.is_empty() {
-            let is_told = self.wait_is_told(&session);
-            if !is_told
-                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
-            {
-                return false;
-            }
+        if binding.config.transient_tools.is_empty()
+            && (!self.wait_is_told(&session) || self.is_anothers(&session, &binding).await)
+        {
+            return false;
         }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
@@ -8727,6 +8724,41 @@ impl HandlerCore {
                 true
             }
         }
+    }
+
+    /// Whether a memory or note write in the session of `channel` is refused: where `transient_result_waits`, and on a
+    /// route that lists a tool where the write says that it `answers` a result that is kept out.
+    pub(crate) async fn refuses_a_write(
+        &self,
+        channel: RouteHandle,
+        answers: Option<transient::Answers>,
+    ) -> bool {
+        if self.transient_result_waits(channel).await {
+            return true;
+        }
+        let (Some(answers), Ok(binding)) = (answers, self.facade_binding(channel)) else {
+            return false;
+        };
+        let tools = &binding.config.transient_tools;
+        if tools.is_empty() || answers.tools.iter().any(|tool| tools.matches(tool)) {
+            return !tools.is_empty();
+        }
+        let (store, session) = (self.store(), binding.session.clone());
+        let read = move || store.and_then(|store| answers.waiting(&store, &session));
+        let Ok(Some(waiting)) = kernel_routes::blocking(read).await else {
+            return true;
+        };
+        for session in waiting {
+            if !self.is_anothers(&session, &binding).await {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether the route of `binding` is refused `session`, as one of another root or person.
+    async fn is_anothers(&self, session: &str, binding: &SessionBinding) -> bool {
+        matches!(self.ask_lineage(session, binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
     }
 
     async fn handle_todo_state_set_value(
@@ -15977,6 +16009,10 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
+        let said = request.get("answers");
+        let Ok(answers) = said.map_or(Ok(None), transient::read_answers) else {
+            return invalid_params_error("eidnara_note carries malformed answers");
+        };
         // Ahead of the look for a waiting step: a first pass behind that can leave one.
         let looked = Some(self.first_marks());
         // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing. A route that lists no tool asks it where the session's wait is told: what a pass withheld stays withheld behind an emptied list.
@@ -15984,7 +16020,7 @@ impl HandlerCore {
             && let Ok(binding) = self.facade_binding(channel)
             && (!binding.config.transient_tools.is_empty() || self.wait_is_told(&binding.session))
             && let lineage = self.ask_lineage(&binding.session, &binding).await
-            && self.transient_result_waits(channel).await
+            && self.refuses_a_write(channel, answers).await
         {
             #[cfg(test)]
             self.at_step(&format!("transient_looked:{}", binding.session));

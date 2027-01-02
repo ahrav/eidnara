@@ -5,7 +5,7 @@ import {
 } from "@eidnara/opencode/features/context/conditional-notes/wake-plane";
 
 import { fakeContext } from "../__tests__/test-utils";
-import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
+import type { PiRustNoteToolRequest, PiRustToolBackends, StepAnswers } from "../rust-tool-backends";
 import { createEidnaraNoteTool } from "./eidnara-note";
 
 const CWD = "/workspace/project-a";
@@ -26,11 +26,13 @@ async function callNote(args: {
     resolveProjectPath?: (directory: string) => string | undefined;
     callId?: string;
     signal?: AbortSignal;
+    answersAt?: StepAnswers;
     params: Record<string, unknown>;
 }) {
     const tool = createEidnaraNoteTool({
         resolveProjectPath: args.resolveProjectPath ?? (() => "git:project-a"),
         rustToolBackends: args.rustToolBackends,
+        ...(args.answersAt && { answersAt: args.answersAt }),
     });
     const result = await tool.execute(
         args.callId ?? "call-1",
@@ -70,6 +72,25 @@ describe("Pi eidnara_note", () => {
             noteId: undefined,
             signal,
         });
+    });
+
+    it("asks what its step answers ahead of each other wait, for a write alone", async () => {
+        const order: string[] = [];
+        __wakePlaneTest.setCatalogProbe(async () => {
+            order.push("wakes");
+            return [];
+        });
+        const answers = { results: [], tools: ["vault"], sessions: [] };
+        const answersAt = async (_ctx: unknown, root: string, callId: string | undefined) => {
+            order.push(`${root} ${callId}`);
+            return answers;
+        };
+        const { requests, note } = recordingNote("Saved session note #1.");
+        const write = { action: "write", content: "body", surface_condition: "later" };
+        await callNote({ rustToolBackends: { note }, answersAt, params: write });
+        await callNote({ rustToolBackends: { note }, answersAt, params: { action: "read" } });
+        expect(order).toEqual([`${CWD} call-1`, "wakes"]);
+        expect(requests.map((request) => request.answers)).toEqual([answers, undefined]);
     });
 
     it("forwards conditioned writes uncompiled so Rust owns refusal and no-write semantics", async () => {

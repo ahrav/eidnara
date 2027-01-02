@@ -4,6 +4,7 @@ import {
     rootArrayRejection,
 } from "../hooks/context/transform-capture";
 import { log } from "../shared/logger";
+import { forgetRequest, noteRequest } from "../shared/request-answers";
 
 type MessageWithParts = {
     info: import("@opencode-ai/sdk").Message;
@@ -39,6 +40,7 @@ export function createMessagesTransformHandler(args: {
     eidnara: EidnaraTransformHooks;
     /** `getEidnara` lets a later hook instance replace `eidnara` without rebuilding the handler. */
     getEidnara?: () => EidnaraTransformHooks;
+    withholdsResults?: boolean;
 }): (
     input: Record<string, never>,
     output: MessagesTransformOutput,
@@ -48,8 +50,16 @@ export function createMessagesTransformHandler(args: {
         const entryRejection = rootArrayRejection(readOwnDataProperty(output, "messages"));
         if (entryRejection) {
             logRootDecline(entryRejection, "entry");
+            noteRequest(undefined);
             return;
         }
+        const first = readOwnDataProperty(readOwnDataProperty(output, "messages"), "0");
+        const session = readOwnDataProperty(readOwnDataProperty(first, "info"), "sessionID");
+        const id = typeof session === "string" ? session : undefined;
+        // One that an instance with a list kept of the session is of an earlier request.
+        if (id !== undefined) forgetRequest(id);
+        // An id of no letters names nobody.
+        const goesOut = args.withholdsResults && id !== "" ? noteRequest(id) : undefined;
         const eidnara = args.getEidnara ? args.getEidnara() : args.eidnara;
         try {
             await eidnara?.["experimental.chat.messages.transform"]?.(input, output);
@@ -68,6 +78,7 @@ export function createMessagesTransformHandler(args: {
             logRootDecline(returnRejection, "return");
             return;
         }
+        goesOut?.(result);
         return result;
     };
 }
