@@ -541,13 +541,15 @@ and lie in a directory that only its owner can write. Make it and a directory `e
 copy `eidnara/context` and `opencode` whole into it, where neither may exist yet. Then set the variable in your shell's
 profile and open the harness from a new terminal.
 
-To keep the data on another disk under the same name, close every harness, run `eidnara daemon stop`, and wait until
-`eidnara daemon status` says `stopped (not_running)`. Then move the data home itself, `~/.local/share`, and leave a link
-of your own in its place; the data of other programs in it moves too. `~/.local` must not be writable by its group:
-`chmod g-w ~/.local` takes that away. A link at `eidnara` or at `eidnara/context` is refused, and Eidnara is off until
-the directory is back in its place. Close every harness and run `eidnara daemon stop` before you move it back, then open
-the harness again. On a day when that disk is not mounted, Eidnara does not start where you cannot write its mount
-point. Where you can, it begins with an empty store there and says so once; what you type then is not in the other store.
+To keep the data on another disk under the same name, close every harness, run `eidnara daemon stop` with the `HOME` and
+`XDG_DATA_HOME` that the harness has, and wait until `eidnara daemon status` with the same two says
+`stopped (not_running)`. Then move the data home itself, `~/.local/share`, and leave a link of your own in its place;
+the data of other programs in it moves too. `~/.local` must not be writable by its group: `chmod g-w ~/.local` takes
+that away. A link at `eidnara` or at `eidnara/context` is refused, and Eidnara is off until the directory is back in its
+place. Close every harness and run `eidnara daemon stop` with the same two before you move it back, then open the
+harness again. On a day when that disk is not mounted, Eidnara does not start where it cannot make or write the
+directory there. Where it can, it begins with an empty store there and says so that first time; what you type then is
+not in the other store.
 
 ### What to look at before the first session
 
