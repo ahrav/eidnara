@@ -5186,11 +5186,16 @@ fn apply_once(
         // The store scans each text by itself. Without the tool the rows are new with OpenCode's own sessions, so a message
         // whose texts tell together of a secret that none of them tells alone keeps its numbers there and stores no text.
         let of = |row: &Arc<TagRow>| split_block_id(&row.block_id).map(|(mid, _)| mid.to_owned());
-        for rows in (pending_overlays.tag_mints).chunk_by_mut(|a, b| of(a) == of(b)) {
+        // Only OpenCode without the tool stores such rows, so no other pass reads the stored texts for them.
+        let minted = match opencode_mints {
+            true => &mut pending_overlays.tag_mints[..],
+            false => &mut [],
+        };
+        for rows in minted.chunk_by_mut(|a, b| of(a) == of(b)) {
             let mid = of(&rows[0]).unwrap_or_default();
             let mut texts = stored_texts(&tag_rows, &mid);
             texts.extend(stored_texts(rows, &mid));
-            if opencode_mints && tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
+            if tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
                 (rows.iter_mut()).for_each(|row| Arc::make_mut(row).source_bytes.clear());
             }
         }
