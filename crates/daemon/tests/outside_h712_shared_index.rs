@@ -38,6 +38,26 @@ struct Neighbour {
 }
 
 impl Neighbour {
+    /// B's project as the Kernel names it, read from B's own route.
+    async fn scope(&self, fixture: &Fixture) -> kernel::ProjectScope {
+        let read = fixture
+            .daemon
+            .call_on(
+                self.route,
+                json!({
+                    "method": "kernel.read",
+                    "session_id": support::kernel_daemon::SESSION,
+                    "project_root": self.root.to_str().unwrap(),
+                    "surface": "explicit_search",
+                    "as_of": null,
+                    "gated": false,
+                }),
+            )
+            .await;
+        let scope = read["rows"][0]["scope_id"].as_str().unwrap().to_string();
+        kernel::ProjectScope::new(scope.strip_prefix("project:").unwrap()).unwrap()
+    }
+
     async fn bind(fixture: &Fixture, channel: u16) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("project");
@@ -437,5 +457,315 @@ async fn with_a_data_root_each_a_neighbours_writes_change_nothing() {
     );
     assert_eq!(before, after);
     other.daemon.shutdown().await;
+    fixture.daemon.shutdown().await;
+}
+
+/// A projection built anew from all the Kernel holds, under bounds wide enough for tens of thousands of rows.
+/// The fixture's own `rebuild_projection` stops at 1,024 rows.
+fn rebuild_wide(fixture: &mut Fixture) -> tempfile::TempDir {
+    use kernel::{SourceHoldAdmission, SourceHoldBinding, SourceHoldBounds, SourcePageBounds};
+    use retrieval::batch::{
+        BatchBounds, MutationIdentity, batch_from_rows, register_generation, row_identities,
+    };
+    use std::num::NonZeroU64;
+    use support::query_route::{
+        CONSUMER, DAY_MS, GENERATION, POLICY, generation, projection_identity,
+    };
+
+    published(fixture);
+    let wide = NonZeroUsize::new(1 << 24).unwrap();
+    let wide_bytes = NonZeroU64::new(1 << 32).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let projection = daemon::search_projection::SearchProjection::open(dir.path()).unwrap();
+    projection
+        .write(|conn| {
+            retrieval::install_identity(
+                conn,
+                &projection_identity(&fixture.kernel_incarnation),
+                1,
+            )?;
+            register_generation(conn, &generation(), 1).map(|_| ())
+        })
+        .unwrap();
+    let binding = SourceHoldBinding {
+        consumer_id: CONSUMER.to_string(),
+        lease_epoch: fixture.store.lease_epoch(),
+        source_policy_version: POLICY.to_string(),
+    };
+    let hold = fixture
+        .store
+        .capture_source_hold(
+            &binding,
+            SourceHoldBounds {
+                max_descriptor_rows: wide,
+                admission: SourceHoldAdmission {
+                    max_references: wide,
+                    max_encoded_bytes: wide_bytes,
+                },
+                expiry_ms: NonZeroU64::new((20 * DAY_MS) as u64).unwrap(),
+            },
+        )
+        .unwrap();
+    let mut rows = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = fixture
+            .store
+            .export_source_page(
+                &binding,
+                &hold.hold_id,
+                hold.captured_at,
+                kernel::ExportWindow::Snapshot,
+                cursor.as_ref(),
+                SourcePageBounds {
+                    max_rows: NonZeroUsize::new(4096).unwrap(),
+                    max_encoded_bytes: wide_bytes,
+                    max_decoded_bytes: wide_bytes,
+                    max_row_bytes: NonZeroU64::new(1 << 16).unwrap(),
+                },
+            )
+            .unwrap();
+        rows.extend(page.rows);
+        match page.next {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+    }
+    let identities = row_identities(&rows);
+    let batch = batch_from_rows(
+        &rows,
+        &identities,
+        MutationIdentity {
+            kernel_incarnation_id: fixture.kernel_incarnation.clone(),
+            hold_id: hold.hold_id.clone(),
+            snapshot_commit_seq: hold.snapshot,
+            through_commit_seq: hold.snapshot,
+        },
+        Some(GENERATION),
+    )
+    .unwrap();
+    projection
+        .apply_batch(
+            &batch,
+            BatchBounds {
+                persist: retrieval::PersistBounds {
+                    max_records: wide,
+                    max_payload_bytes: NonZeroUsize::new(1 << 30).unwrap(),
+                    max_tuple_bytes: NonZeroUsize::new(2048).unwrap(),
+                },
+                max_source_bytes: NonZeroUsize::new(1 << 30).unwrap(),
+                max_local_mutations: wide,
+                max_pending: wide,
+            },
+            2,
+        )
+        .unwrap();
+    fixture
+        .store
+        .release_source_hold(&binding, &hold.hold_id, hold.captured_at)
+        .unwrap();
+    fixture.projection = projection;
+    dir
+}
+
+/// The fixture's limits with the lexical lane's bounds as production has them.
+fn production_lexical_limits() -> QueryRouteLimits {
+    let production = QueryRouteLimits::production();
+    let mut limits = limits();
+    limits.lexical_scan_rows = production.lexical_scan_rows;
+    limits.lexical_accepted = production.lexical_accepted;
+    limits.lexical_qualifying_matches = production.lexical_qualifying_matches;
+    limits.lexical_rank_budget = production.lexical_rank_budget;
+    limits.validation_batch = production.validation_batch;
+    limits.fused_union = production.fused_union;
+    limits.result_rows = production.result_rows;
+    limits.response_bytes = production.response_bytes;
+    limits
+}
+
+/// Mechanisms 2 and 3 at production's bounds (4,096 kept matches, 10,000 qualifying matches): how many of A's six
+/// rows that hold `deploy` A is served as B's memories with the word grow. Each memory of B's gives two rows.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn at_production_bounds_a_neighbours_rows_decide_what_one_finds_of_ones_own() {
+    let mut fixture = Fixture::build_with(&[
+        (
+            "a-d1",
+            "PROJECT_RULES",
+            "deploy only behind a green build of the main branch",
+        ),
+        (
+            "a-d2",
+            "PROJECT_RULES",
+            "deploy notes go to the release channel first",
+        ),
+        (
+            "a-d3",
+            "PROJECT_RULES",
+            "never deploy on a friday afternoon without the release owner",
+        ),
+    ])
+    .await;
+    let limits = production_lexical_limits();
+    let neighbour = Neighbour::bind(&fixture, 9).await;
+    let mut written = 0usize;
+    let mut seen = Vec::new();
+    let mut dirs = Vec::new();
+    let steps: Vec<usize> = std::env::var("H712_STEPS")
+        .ok()
+        .map(|steps| steps.split(',').map(|step| step.parse().unwrap()).collect())
+        .unwrap_or_else(|| vec![0, 2045, 2046, 2047, 2048, 4997, 4998]);
+    for target in steps {
+        let started = std::time::Instant::now();
+        let rows: Vec<(String, String)> = (written..target)
+            .map(|n| (format!("b-deploy-{n}"), format!("deploy {n}")))
+            .collect();
+        neighbour
+            .writes(&fixture, &format!("b{target}"), &rows)
+            .await;
+        written = target;
+        dirs.push(rebuild_wide(&mut fixture));
+        let built = started.elapsed();
+        let table = lexical_rows(&fixture);
+        let held = table
+            .iter()
+            .filter(|(original, _)| original.split(' ').any(|word| word == "deploy"))
+            .count();
+        let asked_at = std::time::Instant::now();
+        let body = asked(&fixture, &limits, "deploy");
+        let took = asked_at.elapsed();
+        let own = objects(&body);
+        println!(
+            "RESULT production: B's memories with the word {written}; table rows {}; rows with the word {held} (6 are \
+             A's); A is served {} of its 6 rows {:?}; lane {}; degraded {}; build {:.1?}, question {:.1?}",
+            table.len(),
+            own.len(),
+            own,
+            lexical_lane(&body),
+            body["degraded"],
+            built,
+            took
+        );
+        assert!(
+            own.iter().all(|object| object.starts_with("a-")),
+            "A is served nothing of B's"
+        );
+        seen.push((written, own.len(), lexical_lane(&body)));
+    }
+    let alone = &seen[0];
+    for (written, own, lane) in &seen {
+        assert_eq!(
+            (own, lane),
+            (&alone.1, &alone.2),
+            "with {written} memories of B's that hold the word, A's answer is not the one A had alone"
+        );
+    }
+    fixture.daemon.shutdown().await;
+}
+
+/// What the project `project` is answered for `query` with the dense lane ready.
+fn asked_dense(
+    fixture: &Fixture,
+    project: &kernel::ProjectScope,
+    limits: &QueryRouteLimits,
+    query: &str,
+) -> Value {
+    use daemon::query_route::{DenseLane, ExactAuthority, ExhaustiveProducer, execute};
+    use support::query_route::{GENERATION, NOW_MS, query_vector};
+    let producer = ExhaustiveProducer {
+        limits: limits.dense.unwrap(),
+    };
+    let (_token, budget) = request_budget(20_000);
+    let vector = query_vector();
+    execute(
+        &fixture.projection,
+        &fixture.store,
+        retrieval::eligibility::Authority {
+            project,
+            destination: kernel::ArtifactDestination::Local,
+        },
+        ExactAuthority::NOT_SOUGHT,
+        limits,
+        budget.shared(),
+        query,
+        DenseLane::Ready {
+            query: &vector,
+            generation_id: GENERATION,
+            producer: &producer,
+        },
+        NOW_MS,
+        |_| {},
+    )
+    .unwrap()
+    .body
+}
+
+/// Gives every row a vector: B's rows the question's own vector, A's record one close to it, every other row the
+/// fixture's vector of its identifier.
+fn vectors(fixture: &Fixture) {
+    use support::query_route::{query_vector, unit, vector_for};
+    let texts: std::collections::HashMap<String, String> = lexical_rows(fixture)
+        .into_iter()
+        .map(|(original, id)| (id, original))
+        .collect();
+    fixture.store_vectors(|id| match texts.get(id).map(String::as_str) {
+        Some(text) if text.starts_with("granite") => query_vector(),
+        Some("quartz ledger entries stay append only") => {
+            unit([0.9, 0.1, 0.6, 0.2, 0.3, 0.7, 0.1, 0.0])
+        }
+        _ => vector_for(id),
+    });
+}
+
+/// Mechanism 2 on the dense lane: the lane takes the `k` nearest vectors of the whole table (8 here, 64 in
+/// production). A asks a question that no word of its records holds, so the dense lane alone answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_neighbours_vectors_leave_ones_own_record_in_the_dense_answer() {
+    let mut fixture = Fixture::build_with(&[(
+        "a-one",
+        "PROJECT_RULES",
+        "quartz ledger entries stay append only",
+    )])
+    .await;
+    let mut limits = limits();
+    limits.dense = Some(support::query_route::dense_limits(8));
+    vectors(&fixture);
+    let before = asked_dense(&fixture, &fixture.project, &limits, "mineral bookkeeping");
+    let neighbour = Neighbour::bind(&fixture, 9).await;
+    neighbour
+        .writes(
+            &fixture,
+            "b",
+            &neighbours_rows("b-granite", "granite survey of the north face", 4),
+        )
+        .await;
+    fixture.rebuild_projection();
+    vectors(&fixture);
+    let after = asked_dense(&fixture, &fixture.project, &limits, "mineral bookkeeping");
+    // The control: asked as B, the same question is answered B's eight rows, so they are the nearest of the table.
+    let as_b = asked_dense(
+        &fixture,
+        &neighbour.scope(&fixture).await,
+        &limits,
+        "mineral bookkeeping",
+    );
+    println!("RESULT dense asked as B {:?}", objects(&as_b));
+    assert_eq!(objects(&as_b).len(), 8);
+    assert!(
+        objects(&as_b)
+            .iter()
+            .all(|object| object.starts_with("b-granite"))
+    );
+    let lane = |body: &Value| body["lanes"]["dense"].to_string();
+    println!(
+        "RESULT dense before {} {:?}",
+        lane(&before),
+        objects(&before)
+    );
+    println!("RESULT dense after  {} {:?}", lane(&after), objects(&after));
+    assert_eq!(
+        objects(&before),
+        objects(&after),
+        "B's eight nearer vectors took the places of A's records in the dense lane"
+    );
     fixture.daemon.shutdown().await;
 }
