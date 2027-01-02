@@ -428,6 +428,8 @@ enum Command {
     },
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
+    /// Answers each question of standard input by several ways of search over a workspace or an existing project.
+    CompareSearch(portable_gateway::SearchCompare),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
     Gateway(GatewayMode),
     /// Erases one memory of a workspace or an existing project through the running daemon.
@@ -557,7 +559,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
                 reason: flag("--reason", &reason)?,
             })
         }
-        _ => Err("search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>".to_owned()),
+        _ => Err("search takes status, rebuild, disable, recover --authorization <ref>, abandon --operator <id> --reason <text>, or compare --workspace <id> [--directory <dir>] [--principal <name>]".to_owned()),
     }
 }
 
@@ -760,6 +762,37 @@ fn parse_memory_order(act: MemoryAct, name: &str, args: &[&str]) -> Result<Comma
     check_workspace(&order.workspace, order.directory.as_deref())?;
     check_operator(&order.operator)?;
     Ok(Command::Memory(order))
+}
+
+/// The arguments of `search compare`. A principal's name is held to its bounds by the Bind.
+fn parse_compare(args: &[&str]) -> Result<portable_gateway::SearchCompare, String> {
+    let names = ["--workspace", "--directory", "--principal"];
+    let [workspace, directory, principal] = workspace_values(args, names)?;
+    let workspace = workspace.ok_or("search compare requires --workspace")?;
+    check_workspace(&workspace, directory.as_deref())?;
+    Ok(portable_gateway::SearchCompare {
+        workspace,
+        directory,
+        principal,
+    })
+}
+
+/// Answers each line of standard input with one JSON line; the status is 0 where each has its line. Every other end has one
+/// line on standard error, without a value of the run's, and the status 1, and the answers ahead of it stand.
+fn search_compare(compare: &portable_gateway::SearchCompare) -> i32 {
+    let answered = (|| {
+        let (_, connection_file) = admitted_paths()?;
+        let runtime = Runtime::for_gateway()?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let run = compare.run(&config, std::io::stdin().lines(), print_line);
+        let answered = runtime.inner.block_on(run);
+        runtime.inner.shutdown_background();
+        answered
+    })();
+    if let Err(reason) = &answered {
+        errln!("eidnara-host: search compare: {reason}");
+    }
+    i32::from(answered.is_err())
 }
 
 /// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
@@ -1434,6 +1467,11 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
+  search compare --workspace <id> [--directory <dir>] [--principal <name>]
+      (answers each line of standard input, a JSON object of query and at most limit, candidates and
+       fetched_at_ms, with the keys that an exact and a lexical search find; writes nothing)
+      (not_in names the ways that do not show a record within the limit)
+      (--principal also searches the memories kept for that principal)
   workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
@@ -1570,6 +1608,7 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .map(|arg| arg.ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
         return match (first, rest.as_slice()) {
+            ("search", ["compare", rest @ ..]) => parse_compare(rest).map(Command::CompareSearch),
             ("search", rest) => parse_search(rest).map(Command::Search),
             ("workspace", rest) => parse_workspace(rest),
             (_, ["--help" | "-h"]) => Ok(Command::Help),
@@ -4044,6 +4083,7 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
+        Command::CompareSearch(compare) => search_compare(&compare),
         Command::Gateway(GatewayMode::Serve { scan_bound, tools }) => {
             gateway_serve(scan_bound, tools.as_ref())
         }

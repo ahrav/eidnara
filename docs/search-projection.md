@@ -510,6 +510,9 @@ The operator drives these through `eidnara-host search`, which sends the
 | `eidnara-host search recover --authorization <ref>` | Records an authorized recovery of a Disabled record. |
 | `eidnara-host search abandon --operator <id> --reason <text>` | Abandons a Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, then settles the disable's record. |
 
+`eidnara-host search compare` is no operation of the lifecycle: it reads the stored rows and no projection, as
+[the README](../README.md#ways-of-search-side-by-side) says.
+
 A rebuild answers `not_current` over every record but a current one and an
 operator's rebuild that is already recorded; a disabled one is reopened by
 `search recover`.

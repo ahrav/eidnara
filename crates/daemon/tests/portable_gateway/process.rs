@@ -1382,7 +1382,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["search", "--help"],
-            "search takes status, rebuild, disable, recover --authorization <ref>, or abandon --operator <id> --reason <text>",
+            "search takes status, rebuild, disable, recover --authorization <ref>, abandon --operator <id> --reason <text>, or compare --workspace <id> [--directory <dir>] [--principal <name>]",
         ),
         (
             &["workspace", "--help"],

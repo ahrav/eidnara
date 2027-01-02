@@ -1784,6 +1784,48 @@ These are the names that the model sees; a headless run denies a call that needs
 
 **Removing it.** `claude mcp remove eidnara --scope local`, from the same directory. A server that runs keeps its binding until it ends. It binds once, from its launch, and no tool call and no line on its input ends that binding or adds a workspace to it: where a launch of version 2 lists an alias, the alias answers `denied`, since no tool sends `reach`.
 
+### Ways of search side by side
+
+`eidnara-host search compare --workspace <id>`, with `--directory <directory>` for a project that a harness works in and
+`--principal <name>` for the person whose search it is, lays two ways of search side by side over one workspace's
+memory, for questions of your own. Run it while the daemon runs, as [Erasing one memory](#erasing-one-memory) says of
+its command, which also says what the three arguments name. It reads one question a line on standard input and prints one
+JSON line for each. It writes nothing into the store, and its lines hold keys and no stored text. The pinned build of
+release 1 does not have the command.
+
+```bash
+printf '%s\n' '{"query":"when do we deploy","limit":5}' '{"query":"retry budget"}' |
+  "<eidnara-host>" search compare --workspace any --directory "$PWD" | jq .
+```
+
+A question is an object with a `query` of at most 4,096 bytes. `limit`, 1 to 32 and 10 where you give none, is the most
+records that each way shows.
+
+- **`exact`** shows the memory whose key the query is, and behind it each memory of which one text holds the query as it
+  is written, byte for byte, the newest first.
+- **`lexical`** is the contract's own [Find](docs/portable-contract.md#find), which ranks by the query's words.
+
+`results` holds each record that a way shows, once, with its `source`, `key` and `revision`, its place in each way that
+shows it, and `not_in`. `not_in` names the ways that do not show the record within the limit. It does not say
+that such a way cannot find the record: ask again with a higher limit. `ways` says of each way, for each source, how far
+it was read and how fresh it is, by `outcome`, `gap` and `freshness`, in the words of
+[Find's answer](docs/portable-contract.md#finds-answer). The store is read anew for each question. Where memory is off or
+the workspace is archived, no way finds a memory, as no Find does.
+
+**Records of another system.** A question can carry them as `candidates`, up to 1,024, in the form that a
+[Find](docs/portable-contract.md#records-the-host-owns) takes:
+`{"source":"host_records","key":"T-9","revision":4,"fields":["deploy window moved to Thursday"]}`. You fetch them
+yourself, and only what this person may read. Each way ranks them beside the memories. The report on them is never
+`complete`: it is `partial` with the gap `beyond_candidates` and the freshness `unknown`, since what the command holds
+says nothing of what else that system holds, or of a change there since. `fetched_at_ms` beside `candidates`, in Unix
+milliseconds, is your word for when you fetched them, and the report repeats it. The references that a host handed in for
+the person, `host_references`, are ranked too, and their report is `stale`, as in each Find.
+
+The status is 0 where each question has its line. A line of the input that is no
+question ends the run with status 1 and a line on standard error that names its place; the answers ahead of it stand.
+No answer tells of a memory that the workspace keeps for another person. The time of a run can: on the x86-64 machine
+where this was measured, each read of the store took 17 ms longer beside 2,500 such memories.
+
 ## Turning Eidnara off
 
 In OpenCode, run `/compact` before you turn Eidnara off, in each long session that you want to go on with: without

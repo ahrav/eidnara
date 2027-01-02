@@ -60,7 +60,7 @@ const DECISION: &str = "decision";
 
 /// The daemon's domain of the references that hosts handed in, and the source kind of its rows, by which one is told from a
 /// row that a caller of an earlier build stored in the domain. Section 7.22 of `docs/host-wire-protocol.md` states both.
-const REFERENCES_DOMAIN: &str = "host-references";
+pub(crate) const REFERENCES_DOMAIN: &str = "host-references";
 const REFERENCE_KIND: &str = "host_reference";
 
 /// A term that finds each reference whose fields a page does not show: one that was retired or handed in again since the
@@ -486,10 +486,24 @@ impl Row {
             })
     }
 
+    /// The memory of a row that the contract serves and that has not expired at `unix_ms`, as a candidate: under its object
+    /// id, with the two texts that Read answers.
+    pub(crate) fn memory(self, unix_ms: u64) -> Option<Candidate> {
+        let revision = u64::try_from(self.object.source_revision).ok()?;
+        let decision = (self.in_contract().then_some(self.decision)?)?;
+        let (summary, rationale) = decision.payload.answered();
+        (!expired(&decision.decision_kind, &summary, unix_ms)).then_some(Candidate {
+            source: crate::MEMORY_SOURCE.to_owned(),
+            key: self.object.object_id,
+            revision,
+            fields: vec![summary, rationale],
+        })
+    }
+
     /// The object id and the reference of a row that keeps one, as a candidate of its source. `None` for a row of another
     /// writer, for one that the page serves masked or overwritten, which shows no field to match or no key to name, and for a
     /// key or a revision that no answer can carry.
-    fn reference(self) -> Option<(String, Candidate)> {
+    pub(crate) fn reference(self) -> Option<(String, Candidate)> {
         let payload = self.decision?.payload;
         let key = payload.summary;
         if self.object.source_kind != REFERENCE_KIND || is_masked(&key) || !named(&key) {
@@ -510,7 +524,7 @@ impl Row {
     }
 
     /// Whether the row keeps a reference whose fields the page does not show; it shows each as a JSON array.
-    fn is_withheld(&self) -> bool {
+    pub(crate) fn is_withheld(&self) -> bool {
         let payload = self.decision.as_ref().map(|decision| &decision.payload);
         self.object.source_kind == REFERENCE_KIND
             && payload.is_some_and(|it| !it.rationale.starts_with('['))
@@ -526,7 +540,7 @@ impl Row {
 /// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's
 /// length. A record never corrected has its object id as its key, so the bound leaves out no such record that the
 /// contract serves, and it bounds the bytes of the two requests, which name at most [`LOOKUP_IDS`] and 32 ids.
-fn named(id: &str) -> bool {
+pub(crate) fn named(id: &str) -> bool {
     (KEY_BYTES.0..=KEY_BYTES.1).contains(&id.len())
 }
 
@@ -1709,6 +1723,33 @@ pub(crate) fn decoded<T: DeserializeOwned>(
         Err(CallFailed::RouteEnded) if !is_own => Err(Lost::Source),
         Err(CallFailed::RouteEnded | CallFailed::Unanswered) => Err(budget.lose()),
         Err(CallFailed::Answered | CallFailed::InvalidParams) => Ok(None),
+    }
+}
+
+/// Every row that the surface serves the route of `source`, newest first, at the one state that its first page stood at;
+/// `None` where a page is no answer that can be used or the budget ended.
+pub(crate) async fn every_row<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Result<Option<Vec<Row>>, Lost> {
+    let (mut every, mut cursor): (Vec<Row>, Option<NextPage>) = (Vec::new(), None);
+    loop {
+        let rows = (cursor.as_ref()).map_or(Rows::Tip(None), |next| Rows::Next(next, None));
+        let page = page(daemon, source, budget, rows).await?;
+        let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
+            return Ok(None);
+        };
+        let (as_of, is_last) = (page.known_as_of, !page.truncated);
+        every.extend(page.rows);
+        if is_last {
+            return Ok(Some(every));
+        }
+        cursor = every.last().map(|row| NextPage {
+            as_of,
+            created_commit_seq: row.object.created_commit_seq,
+            object_id: row.object.object_id.clone(),
+        });
     }
 }
 

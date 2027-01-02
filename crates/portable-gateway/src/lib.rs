@@ -224,6 +224,7 @@
 )]
 
 mod capture;
+mod compare;
 mod delete;
 mod erase;
 mod export;
@@ -256,6 +257,7 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use capture::LEASE_MS;
+pub use compare::SearchCompare;
 pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
