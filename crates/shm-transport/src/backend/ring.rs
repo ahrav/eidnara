@@ -2164,7 +2164,7 @@ mod miri {
     use std::os::fd::AsFd;
     use std::rc::Rc;
     use std::sync::Arc;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, Instant};
 
     use super::tests::publish;
@@ -2424,6 +2424,48 @@ mod miri {
     #[test]
     fn a_block_reclaimed_by_its_cell_alone_is_written_after_its_last_read() {
         exchange_in_place(if cfg!(miri) { 12 } else { 20_000 }, true);
+    }
+
+    /// A signal that found no marker is visible to the arm behind it, or that arm would sleep over
+    /// its frame. Each end takes its turn by a `Relaxed` word, which says when and orders
+    /// nothing, so only the accesses of the epoch can show the frame. Under Miri it fails where
+    /// the bump, or both loads of the generation, are weaker than `SeqCst`. The capacity side
+    /// needs no such witness: its arm takes the return summary by a swap, which reads the last
+    /// return whatever the epoch says.
+    #[test]
+    fn an_arm_sees_the_frame_whose_signal_found_no_marker() {
+        let rounds: u64 = if cfg!(miri) { 200 } else { 20_000 };
+        let turn = AtomicU64::new(0);
+        let pass = |to| turn.store(to, Ordering::Relaxed);
+        let wait = |to| spin(|| (turn.load(Ordering::Relaxed) == to).then_some(()));
+        let ends = retained_pair();
+        let [producer, consumer] = ends.clone();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let ring = ring_over(producer);
+                for round in 0..rounds {
+                    wait(2 * round);
+                    let header = body_header(1).unwrap();
+                    let mut room = spin(|| ring.try_reserve(1, header).ok());
+                    room.write(&[7]).unwrap();
+                    room.commit(1).unwrap();
+                    pass(2 * round + 1);
+                }
+            });
+            scope.spawn(move || {
+                let ring = ring_over(consumer);
+                for round in 0..rounds {
+                    wait(2 * round + 1);
+                    assert!(
+                        !ring.arm_data_wait().unwrap() || rings(&ring.data_ready),
+                        "frame {round} is unseen and rang nobody"
+                    );
+                    ring.complete_data_wait().unwrap();
+                    drop(spin(|| ring.try_receive().unwrap()));
+                    pass(2 * round + 2);
+                }
+            });
+        });
     }
 
     /// Both ends park on their doorbells and the payload returns from a third thread. Each
