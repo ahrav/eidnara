@@ -2334,7 +2334,8 @@ receives it stays within the bound of one file, since its import reads that work
 the most. A memory that alone has more
 than 8,192 revisions, or more than 8 MiB of them, goes into no file: the export of its workspace ends with nothing
 written. To hand the others over, restore the workspace, mark that memory as stale, which leaves it out and keeps it
-where it is, and archive and export again. Where the workspace changes while the command
+where it is, or erase it, which alone leaves out one that is retired and takes no mark, and archive and export again.
+Where the workspace changes while the command
 reads for a set, as by an erase, it begins again, up to three times; if that happens once more, it ends with nothing
 written: run it again when the changes have stopped. Where the workspace is restored meanwhile, archive it and run the
 command again. It ends so at once where the workspace changes between the reads of two persons. A command that was killed can leave files of a set with no list, and a file `.eidnara-export-...`
