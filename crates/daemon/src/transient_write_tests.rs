@@ -504,7 +504,7 @@ async fn a_write_is_refused_for_what_was_withheld_before_and_lets_itself_in_nowh
         );
     }
 
-    let listed = says("m9", "another");
+    let listed = says("m2", "another");
     let mark = json!({ "op": "disposition", "object_id": "mem-one", "event": "mark_stale" });
     let erase = json!({ "op": "erase_decision", "object_id": "mem-one", "operator_id": "made" });
     bind(&handler, 8, &project, "pi", &[]);
