@@ -16,7 +16,7 @@ use crate::history_summarizer_producer::{
 };
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::UserConsent;
-use crate::memory_capture::switch::{CaptureWord, LastRestore};
+use crate::memory_capture::switch::CaptureWord;
 use crate::model_usage::{self, AttachedCall, Call, ModelUsage, PendingCall, ProjectKind};
 use crate::{HandlerCore, HistorySummarizerProducerFactory, RouteBindings, TaskAdmission};
 
@@ -232,9 +232,8 @@ impl Starter {
             return;
         };
         run.rooms.extend(self.open_rooms(&run.project));
-        let (bindings, digest) = (Arc::clone(&self.bindings), run.project.digest().to_owned());
-        let last_restore = LastRestore { bindings, digest };
-        run.consent = run.consent.unless_archived(last_restore);
+        let (kernel, digest) = (Arc::clone(&run.kernel), run.project.digest().to_owned());
+        run.consent = run.consent.unless_archived(kernel, digest);
         let factory = Arc::clone(&self.factory);
         let usage = Arc::clone(&self.model_usage);
         let _ = self.admission.spawn(async move {

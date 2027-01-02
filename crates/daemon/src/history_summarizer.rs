@@ -530,11 +530,20 @@ pub fn chunk_fault(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
     }
     match err {
         HistorySummarizerProducerError::TimedOut => Some(ChunkFault::Overran),
-        HistorySummarizerProducerError::RunFailed { detail, .. }
-            if host_runtime::model_execution::backend::is_run_timeout(detail) =>
-        {
-            Some(ChunkFault::Overran)
-        }
+        _ => (model_words(err))
+            .filter(|words| host_runtime::model_execution::backend::is_run_timeout(words))
+            .map(|_| ChunkFault::Overran),
+    }
+}
+
+/// What the run's own error says, where it is one of the model. That of a credential source or of a scope that nobody knows says nothing of the text, whatever its words are.
+fn model_words(err: &HistorySummarizerProducerError) -> Option<&str> {
+    match without_cleanup(err) {
+        HistorySummarizerProducerError::RunFailed {
+            detail,
+            classification: Some(found),
+            ..
+        } if found.scope == ErrorScope::Model => Some(detail),
         _ => None,
     }
 }
@@ -558,16 +567,12 @@ fn is_over_host_bound(err: &HistorySummarizerProducerError) -> bool {
 
 /// Whether the content filter of the model's provider ended the answer of the run, by a word that is known for one.
 fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
-    matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
+    model_words(err).is_some_and(is_content_filter)
 }
 
-/// Whether the run ended on a provider's error that can be about the content of the request. An error of another scope is none, whatever its words are. It is told as no refusal of the content. The chunk goes to no further model in that firing, and the next one is built under half of the budget ([`ChunkFault::Doubted`]).
+/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing, and the next one is built under half of the budget ([`ChunkFault::Doubted`]).
 fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
-    matches!(
-        without_cleanup(err),
-        HistorySummarizerProducerError::RunFailed { detail, classification: Some(found), .. }
-            if found.scope == ErrorScope::Model && is_content_doubt(detail)
-    )
+    model_words(err).is_some_and(is_content_doubt)
 }
 
 /// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between.
@@ -6014,9 +6019,9 @@ mod tests {
         }
     }
 
-    /// An error that can be about the content goes to one model a firing and shortens the next chunk, and it counts toward
-    /// no note and is not told as a filter's stop. Rejects a further model that gets the same chunk, a failure that is
-    /// counted, and a chunk that is asked about again at the same length.
+    /// An error that can be about the content goes to one model a firing, and it has a count of its own, which is that of no
+    /// failure, and is not told as a filter's stop. Rejects a further model that gets the same chunk and a failure that is
+    /// counted. What the count does to the next chunk is for `a_chunk_behind_doubts_is_shortened_each_time_and_never_leaves_the_request`.
     #[tokio::test]
     async fn a_chunk_behind_a_doubt_goes_to_one_model_a_firing_and_counts_toward_no_note() {
         let dir = tempfile::tempdir().unwrap();
@@ -7418,16 +7423,17 @@ mod tests {
         let certain = Some(ChunkFault::Certain);
         let ended_by_the_host = "pi backend timed out after 660s";
         let doubt = "pi provider reported an error that can be about the request's content";
-        let doubt_of = |scope: Option<ErrorScope>| HistorySummarizerProducerError::RunFailed {
-            run_id: "run-1".to_owned(),
-            detail: doubt.to_owned(),
-            classification: scope.map(|scope| ErrorClassification {
-                class: ErrorClass::Permanent,
-                retry_after_secs: None,
-                scope,
-            }),
-            class_field_present: true,
-        };
+        let of_scope =
+            |detail: &str, scope: Option<ErrorScope>| HistorySummarizerProducerError::RunFailed {
+                run_id: "run-1".to_owned(),
+                detail: detail.to_owned(),
+                classification: scope.map(|scope| ErrorClassification {
+                    class: ErrorClass::Permanent,
+                    retry_after_secs: None,
+                    scope,
+                }),
+                class_field_present: true,
+            };
         for (error, fault) in [
             (HistorySummarizerProducerError::TimedOut, overran),
             (wrapped(HistorySummarizerProducerError::TimedOut), overran),
@@ -7463,12 +7469,9 @@ mod tests {
             ),
             (over_the_hosts_bound(), certain),
             (
-                wrapped(doubt_of(Some(ErrorScope::Model))),
+                wrapped(of_scope(doubt, Some(ErrorScope::Model))),
                 Some(ChunkFault::Doubted),
             ),
-            // The source of a key, or a scope that nobody knows, says nothing of the text in the same words.
-            (doubt_of(Some(ErrorScope::CredentialSource)), None),
-            (doubt_of(None), None),
             // Nobody named a filter, so a second try can pass.
             (provider_stop(backend::PI_PROVIDER_STOP_MESSAGE), None),
             (
@@ -7477,6 +7480,14 @@ mod tests {
             ),
         ] {
             assert_eq!(chunk_fault(&error), fault, "{error:?}");
+        }
+        // The source of a key, or a scope that nobody knows, says nothing of the text in the same words.
+        for words in [doubt, ended_by_the_host, backend::PI_CONTENT_FILTER_MESSAGE] {
+            for scope in [Some(ErrorScope::CredentialSource), None] {
+                let error = of_scope(words, scope);
+                assert_eq!(chunk_fault(&error), None, "{error:?}");
+                assert!(!ended_by_content_filter(&error), "{error:?}");
+            }
         }
     }
 

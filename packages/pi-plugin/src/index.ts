@@ -1473,6 +1473,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
+    const unwrittenNoticed = new Set<string>();
     const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
@@ -1620,10 +1622,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
+            const isUnwritten = declined?.refusedFor === "unwritten";
             // Behind a return that was told, the next outage is told anew.
             for (const [isDue, noticed, notice, told] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
-                [refused, refusedNoticed, refused ?? ""],
+                [refused, isUnwritten ? unwrittenNoticed : refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE],
                 [isBack, undefined, UP_AGAIN_NOTICE, notUpNoticed],
@@ -2308,8 +2311,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const told = foreignSessions.get(scope.sessionId)?.told ?? false;
         const refused = { projectRoot: scope.projectRoot, told };
         foreignSessions.set(scope.sessionId, refused);
-        if (!ctx.hasUI || told) return;
         try {
+            if (!ctx.hasUI || told) return;
             ctx.ui.notify(foreignSessionNotice(), "warning");
             refused.told = true;
         } catch {
@@ -2560,7 +2563,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
      * later, unless the session is opened again. It calls `onUnread` where the daemon has not confirmed that, with the
-     * reason where the daemon takes the session for another one's and no screen has said so. */
+     * reason where the daemon takes the session for another one's and no screen has said so before. */
     async function checkpointMemory(
         ctx: ExtensionContext,
         turn?: Turn,
@@ -2628,8 +2631,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
             if (scope && refusesForeignSession(error)) {
+                // A quit comes behind the screen, which then shows nothing more.
+                const wasTold = foreignSessions.get(scope.sessionId)?.told;
                 tellForeignSession(ctx, scope);
-                if (!ctx.hasUI) onUnread?.(foreignSessionNotice());
+                if (!wasTold) onUnread?.(foreignSessionNotice());
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
             } else {
                 if (scope) unconfirmedCheckpoints.add(scope.projectRoot);
@@ -3145,6 +3150,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         bareNoticed.delete(sessionId);
         pipedFileNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
+        unwrittenNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);

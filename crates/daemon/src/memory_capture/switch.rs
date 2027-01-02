@@ -39,7 +39,7 @@ use crate::config::{
     CaptureConsent, CaptureModels, CaptureSetting, Changed, SessionKeys, SummaryWord,
 };
 use crate::dispatch::PreparedOutcome;
-use crate::kernel_routes::STORE_JOBS;
+use crate::kernel_routes::{KernelOpenCoordinator, STORE_JOBS, archive};
 use crate::{SessionBinding, now_ms, respond};
 
 /// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
@@ -145,16 +145,23 @@ impl UserConsent<CaptureWord> {
         Self(Arc::new(move || consent.word().for_session(&keys)))
     }
 
-    /// This consent as it holds for work on a project that goes on with no route of it: no yes while the project is
-    /// archived. The look at the file can last, so the archive is asked behind it.
-    pub(crate) fn unless_archived(&self, last_restore: LastRestore) -> Self {
+    /// This consent as it holds for work on the project `digest` that goes on with no route of it: no yes while the project
+    /// is archived, or while the store does not say. The store is asked and not the routes, which learn of an archive behind
+    /// its commit. The look at the file can last, so this comes behind it.
+    pub(crate) fn unless_archived(
+        &self,
+        kernel: Arc<KernelOpenCoordinator>,
+        digest: String,
+    ) -> Self {
         let consent = self.clone();
         Self(Arc::new(move || {
             let word = consent.word();
-            if last_restore.is_archived() {
-                return CaptureWord::No { unread: false };
+            let store = kernel.kernel_store();
+            if store.is_ok_and(|store| archive::refuse(&store, &digest).is_ok()) {
+                word
+            } else {
+                CaptureWord::No { unread: false }
             }
-            word
         }))
     }
 }

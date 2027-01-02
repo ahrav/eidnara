@@ -7228,7 +7228,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         ["says nothing where the daemon has taken all of it", "quit", "taken"],
         ["says nothing where nothing was said", "quit", "empty"],
         ["says nothing where the session cannot be read", "quit", "unreadable"],
-        ["says nothing more where a screen has told the refusal", "quit", "foreign"],
+        ["says a refusal that is first met behind the screen", "quit", "foreign"],
+        ["says nothing more where a screen has told the refusal", "quit", "foreign, told"],
         ["says the refusal where there is no screen", "quit", "foreign, no screen"],
         ["says nothing at a reload, behind which the session goes on", "reload", "file"],
     ])("a session's end %s", async (_case, reason, left) => {
@@ -7273,6 +7274,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             if (left === "replaced") session.getSessionFile = isReplaced;
             if (left === "unreadable") session.getSessionId = isReplaced;
             __test.endWait.forMs = 61;
+            if (left === "foreign, told") {
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                call.mockClear();
+            }
             await handlerOf(registrations, "session_shutdown")({ reason }, ctx);
             expect(call).toHaveBeenCalledTimes(["empty", "unreadable"].includes(left) ? 0 : 1);
             expect(end).toHaveBeenCalledTimes(1);
@@ -7285,13 +7290,15 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "[eidnara] Eidnara's daemon had not confirmed all of this session when Pi closed, so its last messages may not be read for memory.";
             const later =
                 "What is less than 48 hours old by then is read once you go on in this session.";
+            const refused =
+                "[eidnara] Eidnara took what was said in this session earlier for another folder,";
             const said: Record<string, string> = {
                 file: `${lost} ${later}`,
                 "no file": lost,
                 gone: lost,
                 replaced: lost,
-                "foreign, no screen":
-                    "[eidnara] Eidnara took what was said in this session earlier for another folder,",
+                foreign: refused,
+                "foreign, no screen": refused,
             };
             const lines = stderr.mock.calls.map(([line]) => String(line));
             const expected = reason === "quit" ? said[left] : undefined;
