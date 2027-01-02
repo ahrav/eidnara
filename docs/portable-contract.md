@@ -14,10 +14,12 @@ also names four operations that a host turns on for a binding, each by a word of
 others. Version 2 names `infer` as well, by which a host allows the provider to hand the binding model work that the
 host runs. What this document says with no version, or of version 1, holds for version 2 too, unless a sentence on
 version 2 says otherwise.
-Version 3 is version 2 with one source beside it, `host_references`: references to records of its own that a host hands
-in by a `write` of the form `refer`, and retires. What this document says of version 2 holds for version 3 too, unless a
-sentence on version 3 says otherwise. What it says of the source `host_references`, of a reference, of a `refer` and of
-an `order` is said of version 3 alone. It is normative. A client and a provider that keep every rule here work together, and the
+Version 3 is version 2 with one source and one member of an answer beside it. The source is `host_references`:
+references to records of its own that a host hands in by a `write` of the form `refer`, and retires. The member is
+`said_at_ms` of a Find's result: when the user said what the record states. What this document says of version 2 holds
+for version 3 too, unless a sentence on version 3 says otherwise. What it says of the source `host_references`, of a
+reference, of a `refer`, of an `order` and of `said_at_ms` is said of version 3 alone. It is normative. A client and a
+provider that keep every rule here work together, and the
 crate `portable-contract` holds the same messages as Rust types.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
@@ -777,10 +779,20 @@ Each result is an object:
 | `revision` | integer | 0 to 2^53-1: the record's revision as it was ranked | yes |
 | `label` | string | a label word, below; left out for a record with no caution, but for the case the paragraph on `label` gives | no |
 | `provenance` | object | the members `scope`, `author` and `applies_to` of Read's `provenance`, by the rules given there, and none of its others | under version 2 alone |
+| `said_at_ms` | integer | 0 to 2^53-1: when the user said the statement that the record holds, below | no; under version 3 alone |
 
 A result of `host_records` carries no `provenance`, also under version 2, since the provider keeps nothing of a
 candidate and states nothing of it. A result of `host_references` carries the key and the revision as handed in, no
-`label` and no `provenance`.
+`label` and no `provenance`. Neither carries `said_at_ms`.
+
+Under version 3 `said_at_ms` says when the user said the statement that the record holds, in milliseconds since
+1970-01-01T00:00:00Z, by the clock of the machine where it was typed: the latest time where the store keeps that the
+user said it again. Of a statement that a host handed in by `capture` it is the arrival of the `offer` by the provider's
+clock, since an `offer` gives no time at which a part was said, and the provider sends it for each such statement that
+it stored as the user's, unless it was restarted between the `offer` and the `result`. Of every other record the member
+is left out where the provider does not know the time, and it is never the time at which the record was written. A host
+can show it with the record to its model or to a person, who can judge. What it does not say stands where this document
+says how two records that no link joins are read, under [Keys and revisions](#keys-and-revisions).
 
 Each source report is an object:
 
@@ -1353,7 +1365,11 @@ The key follows the stored link between a record and the record that replaced it
 may see, as the section on Read gives. A writer that retires a memory
 and writes a new one in its place starts a new key, since no link joins the two. Two records that no link joins can
 say different things of one subject, and both stand: a Find can answer both, and a caller takes neither their places
-in its list nor any other member of an answer for the order in which they were said or written. So a caller that
+in its list nor any other member of an answer for the order in which they were said or written. Under version 3 a result
+can say when the user said it. Two machines' clocks can differ, so the greater number is not the newer word, and a
+result without the member is neither earlier nor later. A caller takes no place and no member, `said_at_ms` included,
+for which record holds; both stand. A `correct` joins two records, and a Read of the saved pair then answers `changed`.
+So a caller that
 means to replace what a record says sends a `correct` of that record, where the binding serves `write` and the record
 is not protected, and no second `put`: the record keeps its key, and a Read of the earlier pair answers `changed`, as
 the item on a correction gives. Where the build protects a record that a `capture` stored, the item on a `write` of
@@ -1515,6 +1531,8 @@ A client keeps these rules whatever the provider does:
   label on the content it receives. A Read that answers `content` confirms the saved pair alone: it says nothing of a
   separate record that was stored or corrected since. A Find of the saved query can name such a record only where it
   matches a term of the query, makes the cut at the limit and is reached ahead of the scan bound and of any other gap.
+  A host that wants to know sends that Find once behind the `content` and shows its model or a person the other results
+  beside the record, under version 3 each with its `said_at_ms`. It calls neither settled: no answer says which holds.
 
 ## Evolution
 
@@ -1547,7 +1565,8 @@ Requests are closed and answers are open.
   no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
   provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
   store names no principal the record applies to. A result with no `provenance` decodes, and tells the client none of
-  the three.
+  the three. Under version 3 a line is undecodable where a result's `said_at_ms` is present and is no integer from 0 to
+  2^53-1, and a result without one decodes.
   A refusal word of Bind's other than `malformed_request` on a Find, Read, `end` or `capture` answer is
   an unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
   every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those
@@ -2073,6 +2092,11 @@ says so.
   where its `versions` holds 3, else of version 2 where it holds 2, and `unsupported_version` lists `[1,2,3]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory and for
   `host_references`, for each by itself, so a Find over several of them can count up to the bound in each.
+- `said_at_ms` under version 3: of each record that the product's capture stored as a statement of the user, with the
+  label `User stated:`, by the time that the harness gave the message, where the record holds it. It is left out for one
+  that an earlier build stored without a time, and for one whose message waited for its extraction across a restart of
+  the daemon. No member and no time changes the order of the results, which is that of the item on the ranking: of
+  memories that hold equally many terms the newest record stands first, and not the statement that was said last.
 - A bound on how long an `end` waits on the deadlines of the lines ahead of it, where the section on [End](#end)
   promises none. This build answers a Find, a Read, a `write` or a `capture` `unavailable`, with no call to the
   daemon, where it waited longer than its deadline and the client's grace of 250 milliseconds, as

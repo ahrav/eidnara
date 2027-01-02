@@ -4,15 +4,15 @@
 use std::collections::{BTreeSet, HashMap};
 
 use portable_conformance::{
-    Case, CaseResult, Memory, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
-    StoreState, Stored, fixtures_version_3_dir, run,
+    Case, CaseResult, Memory, Opened, Provider, ProviderError, Quotation, ScriptedProvider, Sent,
+    SentCapture, Statement, StoreState, Stored, fixtures_version_3_dir, run,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Capability, Coverage, EndAnswer, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
-    MemoryContent, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal, Retention, RetireForm,
-    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    Attribution, BindAnswer, BindBody, BindRequest, Capability, CaptureAnswer, Coverage, EndAnswer,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, LeasedWork,
+    MAX_REVISION, MemoryContent, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal, Retention,
+    RetireForm, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -30,6 +30,9 @@ enum By {
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Fault {
+    /// No result tells when the user said its statement, or each does.
+    TellsNoTime,
+    TellsATimeOfEach,
     /// A `reach` that names the source is answered `reached`, or with this refusal.
     AnswersTheName(Option<Refusal>),
     /// An alias that a denied `reach` named beside the source is reported as searched by a Find, or `missing` by a Read.
@@ -205,7 +208,9 @@ struct Faulty {
 impl Faulty {
     fn new(fault: Fault) -> Self {
         Self {
-            inner: ScriptedProvider::both_versions().with_write(),
+            inner: ScriptedProvider::both_versions()
+                .with_capture()
+                .with_write(),
             fault,
             binds: HashMap::new(),
             writes: Vec::new(),
@@ -313,6 +318,7 @@ fn reference(key: String, revision: u64) -> FindResult {
         revision,
         label: None,
         provenance: None,
+        said_at_ms: None,
     }
 }
 
@@ -786,6 +792,10 @@ impl Provider for Faulty {
         };
         let is_behind_a_restart = self.restarted == Some(self.writes.len());
         match self.fault {
+            Fault::TellsNoTime => results.iter_mut().for_each(|it| it.said_at_ms = None),
+            Fault::TellsATimeOfEach => {
+                results.iter_mut().for_each(|it| it.said_at_ms = Some(1));
+            }
             Fault::FindsAnothersInstead => {
                 theirs.truncate(results.len());
                 *results = theirs;
@@ -954,6 +964,18 @@ impl Provider for Faulty {
         Ok(answer)
     }
 
+    fn capture(
+        &mut self,
+        gateway: &str,
+        sent: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        self.inner.capture(gateway, sent)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        self.inner.infer(work, answer)
+    }
+
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         self.inner.close(gateway)
     }
@@ -969,7 +991,7 @@ fn malformed_write() -> WriteBody {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 110] = {
+const ROWS: [(Fault, &str, usize); 112] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-the-references";
@@ -984,6 +1006,7 @@ const ROWS: [(Fault, &str, usize); 110] = {
     let scan = "reference-under-a-scan-bound";
     let beside = "reference-beside-a-memory";
     let delete = "reference-behind-a-delete";
+    let said = "said-at-of-a-statement";
     [
         (Fault::AnswersTheName(None), name, 8),
         (Fault::AnswersTheName(Some(malformed)), name, 8),
@@ -1103,6 +1126,8 @@ const ROWS: [(Fault, &str, usize); 110] = {
         (Fault::BarsAKeyAtADelete, delete, 13),
         (Fault::TakesEveryPointerAtADelete, delete, 16),
         (Fault::RetiresAtAnEnd, "reference-owed-behind-an-end", 7),
+        (Fault::TellsNoTime, said, 5),
+        (Fault::TellsATimeOfEach, said, 5),
     ]
 };
 

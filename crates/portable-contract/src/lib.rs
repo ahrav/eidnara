@@ -94,6 +94,8 @@ pub const fn has_rules_of_2(version: u32) -> bool {
 pub enum Addition {
     /// The source [`HOST_REFERENCES_SOURCE`], a `write` of the form `refer` and the `order` of a `retire`.
     References,
+    /// The member `said_at_ms` of a Find's result.
+    SaidAt,
 }
 
 impl Addition {
@@ -101,7 +103,7 @@ impl Addition {
     #[must_use]
     pub const fn is_in(self, version: u32) -> bool {
         let first = match self {
-            Self::References => CONTRACT_VERSION_3,
+            Self::References | Self::SaidAt => CONTRACT_VERSION_3,
         };
         first <= version && version <= CONTRACT_VERSION_3
     }

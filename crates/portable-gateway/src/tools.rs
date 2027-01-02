@@ -836,7 +836,8 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     and once for the act, such as a commit or a push. The \
     JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when \
     available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`; under version 2 also \
-    `provenance` with `scope`, `author` and `applies_to`), not record text; \
+    `provenance` with `scope`, `author` and `applies_to`, and under version 3 `said_at_ms`, when the user said it in \
+    Unix milliseconds, where that is known), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
     after the user's `mark_stale`, or as work in progress that was ended, such as finished or cancelled, or as a \
@@ -844,7 +845,8 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     or `disputed` (rely on it only \
     where another source confirms it); a result \
     without one is served with no caution and holds over a labeled one, whatever their order; where one labeled \
-    `inferred` on the same matter says something else, tell the user that both stand. \
+    `inferred` on the same matter says something else, tell the user that both stand. Two machines' clocks can differ, so \
+    `said_at_ms` settles nothing between two results: where two cannot both hold, show the user both with their times. \
     Each source has a report with `source` and `outcome`, `gap` for \
     `partial`, and `freshness` for `complete` or `partial`. Zero results means no match in the searched state only if \
     every report is `complete`. For `partial`, use the results but check `gap`: more may match. Use `current` results \

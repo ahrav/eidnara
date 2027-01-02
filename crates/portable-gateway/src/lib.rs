@@ -1292,7 +1292,7 @@ impl<D: Daemon> Gateway<D> {
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
         let candidates =
             asks_host_records.then(|| request.candidates.as_deref().unwrap_or_default());
-        let orders_by_key = binding.is_some_and(|it| has_rules_of_2(it.version));
+        let version = binding.map(|it| it.version);
         let asks_references = (request.sources.iter()).any(|it| it == HOST_REFERENCES_SOURCE);
         let references =
             (binding.filter(|_| asks_references)).and_then(Binding::references_to_find);
@@ -1302,7 +1302,7 @@ impl<D: Daemon> Gateway<D> {
             references.as_ref(),
             &self.clock,
             &self.met,
-            &find::Query::new(request, received, candidates, orders_by_key),
+            &find::Query::new(request, received, candidates, version),
             self.scan_bound,
         )
         .await;

@@ -35,17 +35,18 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
-    CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS, Scope, SourceReport, WorkForm,
-    WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    choose_version, decode_request, expired, has_rules_of_2, query_terms, rank,
+    Addition, Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope,
+    CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody,
+    CaptureForm, CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
+    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS,
+    Scope, SourceReport, WorkForm, WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm,
+    WriteOutcome, WriteRequest, choose_version, decode_request, expired, has_rules_of_2,
+    query_terms, rank,
 };
 use serde_json::json;
 
@@ -120,6 +121,8 @@ struct Row {
     live: bool,
     /// The caution stated since the row's latest correction.
     caution: Option<Caution>,
+    /// For a statement of the user's that a `result` left, the time at which its part was handed in.
+    said_at_ms: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -172,6 +175,8 @@ struct Store {
     /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
     /// outlive the gateway that took them and a restart.
     parts: HashMap<[String; 3], Vec<Part>>,
+    /// When each of those parts was handed in, in the same order.
+    arrivals: HashMap<[String; 3], Vec<u64>>,
     /// How many of those parts, from the first, wait no more: those of a piece that came back with an output, usable or not,
     /// or `refused`. Behind `cancelled` and `failed` the parts wait again.
     worked: HashMap<[String; 3], usize>,
@@ -459,15 +464,26 @@ impl ScriptedProvider {
         };
         let start = self.store.worked.insert(of.clone(), end).unwrap_or(0);
         let piece = &self.store.parts[of][start..end];
-        let summaries = answer.iter().filter_map(|entry| summary(piece, entry));
-        for summary in summaries.collect::<Vec<_>>() {
+        let arrivals = &self.store.arrivals[of][start..end];
+        let summaries = answer.iter().filter_map(|entry| {
+            let summary = summary(piece, entry)?;
+            let holds = |part: &Part| {
+                part.id == entry.id && part.by == Author::User && part.text.contains(&entry.quote)
+            };
+            let said_at = piece.iter().zip(arrivals).find(|(part, _)| holds(part));
+            let said_at = said_at.filter(|_| summary.starts_with(USER_STATED));
+            Some((summary, said_at.map(|(_, at_ms)| *at_ms)))
+        });
+        for (summary, said_at_ms) in summaries.collect::<Vec<_>>() {
             let content = MemoryContent {
                 category: "DECISION".into(),
                 summary,
                 rationale: String::new(),
             };
             let form = WriteForm::Put(PutForm { content });
-            self.apply(owner.clone(), Some(principal.clone()), form)?;
+            let Stored { key, revision } =
+                self.apply(owner.clone(), Some(principal.clone()), form)?;
+            self.row(&key, revision)?.said_at_ms = said_at_ms;
         }
         Ok(CaptureOutcome::Taken)
     }
@@ -546,6 +562,7 @@ impl ScriptedProvider {
         row.revision = corrected;
         row.written = written;
         row.caution = None;
+        row.said_at_ms = None;
         Ok(row)
     }
 
@@ -565,6 +582,7 @@ impl ScriptedProvider {
             memory,
             live: true,
             caution: None,
+            said_at_ms: None,
         });
         Ok(Stored {
             key,
@@ -1301,12 +1319,14 @@ impl Provider for ScriptedProvider {
                 let owner = binding.owner.clone();
                 match request.form {
                     CaptureForm::Offer(OfferForm { parts }) => {
+                        let arrivals = self.store.arrivals.entry(of.clone()).or_default();
                         let held = self.store.parts.entry(of).or_default();
                         for mut part in parts {
                             // A kept part is content of `memory`, whether or not it says so, and is told again without it.
                             part.source = None;
                             if !held.contains(&part) {
                                 held.push(part);
+                                arrivals.push(now_ms());
                             }
                         }
                         CaptureOutcome::Accepted
@@ -1429,6 +1449,7 @@ impl Provider for ScriptedProvider {
                         revision: entry.revision,
                         label: None,
                         provenance: None,
+                        said_at_ms: None,
                     };
                 };
                 let record = (self.store.rows.iter()).find(|record| record.key == row.key);
@@ -1438,6 +1459,9 @@ impl Provider for ScriptedProvider {
                     revision: row.revision,
                     label: Some(record.unwrap_or(row).label()),
                     provenance: binding.and_then(Binding::reader).map(|_| row.attribution()),
+                    said_at_ms: row
+                        .said_at_ms
+                        .filter(|_| binding.is_some_and(|it| Addition::SaidAt.is_in(it.version))),
                 }
             })
             .collect();

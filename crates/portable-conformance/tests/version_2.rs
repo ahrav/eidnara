@@ -568,6 +568,8 @@ enum Fault {
     /// one that lacks its `order`.
     DeniesALaterForm,
     AsksAnAliasForAnOrder,
+    /// A result tells when the user said its statement, which version 3 alone defines.
+    TellsWhenItWasSaid,
 }
 
 #[test]
@@ -626,6 +628,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         ),
         (Fault::DeniesALaterForm, "write-of-a-reference", 4),
         (Fault::AsksAnAliasForAnOrder, "write-of-a-reference", 7),
+        (Fault::TellsWhenItWasSaid, "capture-by-user", 5),
         (Fault::TellsAnUnwrittenKey, "sources-not-reached", 15),
         (Fault::ReadsAcrossSources, "sources-not-reached", 23),
         (Fault::FindsUnderAnyHandle, "sources-not-reached", 29),
@@ -3374,7 +3377,7 @@ fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> St
 #[test]
 fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
-    assert_eq!(of_version_3.len(), 13);
+    assert_eq!(of_version_3.len(), 14);
     let named = OF_THE_ALIAS.map(|file| text_of(file)["name"].clone());
     let of_version_2 = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let of_version_2 = (of_version_2.into_iter()).filter(|case| !named.contains(&json!(case.name)));
@@ -4629,6 +4632,9 @@ impl Provider for Faulty {
                 let mut kept = HashSet::new();
                 results.retain(|result| kept.insert(result.source.clone()));
             }
+            if self.has(Fault::TellsWhenItWasSaid) {
+                results.iter_mut().for_each(|it| it.said_at_ms = Some(1));
+            }
             if self.has(Fault::NamesAnotherRevision) {
                 results.iter_mut().for_each(|result| result.revision += 1);
             }
@@ -4679,6 +4685,7 @@ impl Provider for Faulty {
                         revision: entry.revision,
                         label: None,
                         provenance: None,
+                        said_at_ms: None,
                     })
                     .collect();
                 results.extend(left_out);

@@ -115,6 +115,52 @@ describe("memoryResultFromRow", () => {
         );
     });
 
+    // Fails today's build, which shows no time, one that shows the recording or the arrival, and one that reads the first saying for the newest.
+    test("a statement of the user says when it was said last, and a row whose record holds no such time says none", () => {
+        const at = Date.UTC(2027, 0, 2, 6, 43, 31, 551);
+        const fieldOf = (
+            record: Record<string, unknown>,
+            input: Partial<Parameters<typeof readRow>[0]> = {},
+        ) => {
+            const row = readRow({
+                objectId: OBJECT_A,
+                decisionKind: "NAMING",
+                summary: "User stated: Use tabs.",
+                sourceId: "memory_capture",
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    quote: "Use tabs.",
+                    ...record,
+                }),
+                ...input,
+            });
+            const hit = memoryResultFromRow(row, 1, "lexical");
+            const header = packSearchResults("q", [hit], "/repo").text.split("\n")[2];
+            return /<project-memory>\)(.*)$/.exec(header ?? "")?.[1];
+        };
+        const said = { said_at_ms: at };
+        const repeat = { said_at_ms: at + 6_000 };
+        expect(fieldOf(said)).toBe(" said=2027-01-02T06:43:31Z");
+        expect(fieldOf({ ...said, stated_again: repeat })).toBe(" said=2027-01-02T06:43:37Z");
+        expect(fieldOf({ ...said, lifetime: "current_work" })).toBe(
+            " said=2027-01-02T06:43:31Z lifetime=current_work",
+        );
+        for (const record of [
+            {},
+            { arrived_at_ms: at },
+            { ...said, stated_again: { arrived_at_ms: at } },
+            { ...said, stated_again: "m" },
+            { ...said, source: "agent" },
+            { said_at_ms: -1 },
+            { said_at_ms: String(at) },
+            { said_at_ms: Date.UTC(10_000, 0) },
+            { said_at_ms: Number.MAX_SAFE_INTEGER },
+        ])
+            expect({ record, field: fieldOf(record) }).toEqual({ record, field: "" });
+        expect(fieldOf(said, { summary: "Relayed text: Use tabs." })).toBe("");
+        expect(fieldOf(said, { sourceId: "eidnara_memory_import" })).toBe("");
+    });
+
     test("a rejected-approach row surfaces as an anti-memory warning with the parsed fields", () => {
         const summary = renderAntiMemoryContent({
             trigger: "session caching",

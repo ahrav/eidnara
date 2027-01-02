@@ -13,15 +13,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody,
-    FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
-    KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope, SourceReport, WorkResult,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, decode_answer,
-    decode_request, has_rules_of_2,
+    Addition, Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
+    CONTRACT_VERSION_2, Capability, CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome,
+    EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
+    ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, ResultForm, Retention, Scope,
+    SourceReport, WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
+    decode_answer, decode_request, has_rules_of_2,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -1904,14 +1904,33 @@ impl Run<'_> {
         {
             return Err("a result's provenance is not its memory's scope, author and applicability, which a binding of version 2 is sent, or stands on a binding of version 1 or on a candidate".into());
         }
+        let version = state.grants.get(&find.gateway).and_then(|it| it.version);
+        let tells = version.is_some_and(|version| Addition::SaidAt.is_in(version));
+        let may_tell = |result: &FindResult| {
+            tells
+                && state.of_records(&find.gateway, &result.source)
+                && !supplied(&sent.request, result)
+        };
+        if let FindBody::Found { results, .. } = &answer.body
+            && (results.iter()).any(|it| it.said_at_ms.is_some() && !may_tell(it))
+        {
+            return Err("a result tells when the user said its statement on a binding of version 1 or 2, or of a record of the host's own".into());
+        }
         if let Some(stated) = find.expect.user_stated
             && let FindBody::Found { results, .. } = &answer.body
-            && let opens = self.user_stated(&find.gateway, &sent.request, results)?
-            && opens != stated
         {
-            return Err(format!(
-                "{opens} of the results read with a summary that opens with {USER_STATED:?}, not {stated}"
-            ));
+            let opens = self.user_stated(&find.gateway, &sent.request, results)?;
+            if opens.iter().filter(|opens| **opens).count() != stated {
+                return Err(format!(
+                    "{opens:?} says which of the results read with a summary that opens with {USER_STATED:?}, and {stated} are to"
+                ));
+            }
+            // What a `result` left is of a part that the provider took in at a time it knows.
+            let left = |result: &FindResult| !state.memories.values().any(|m| m.key == result.key);
+            let mut told = results.iter().zip(&opens).filter(|(it, _)| left(it));
+            if tells && told.any(|(result, opens)| result.said_at_ms.is_some() != *opens) {
+                return Err("a result of a `capture` under version 3 tells when the user said it exactly where it is a statement of the user".into());
+            }
         }
         if let Some(name) = &find.name {
             state.finds.insert(name.clone(), answer.body);
@@ -1920,14 +1939,14 @@ impl Run<'_> {
     }
 
     /// Reads each result of the Find, holds it to a content of its pair in the contract's bounds under the result's label
-    /// and names, and counts those whose summary opens with [`USER_STATED`].
+    /// and names, and tells of each whether its summary opens with [`USER_STATED`].
     fn user_stated(
         &mut self,
         gateway: &str,
         find: &FindRequest,
         results: &[FindResult],
-    ) -> Result<usize, String> {
-        let mut opens = 0;
+    ) -> Result<Vec<bool>, String> {
+        let mut opens = Vec::new();
         for result in results {
             let request = ReadRequest {
                 request_id: self.request_id(),
@@ -1951,7 +1970,7 @@ impl Run<'_> {
                     && provenance.label == result.label
                     && Some(provenance.attribution()) == result.provenance =>
                 {
-                    opens += usize::from(content.summary.starts_with(USER_STATED));
+                    opens.push(content.summary.starts_with(USER_STATED));
                 }
                 _ => return Err("a Read of a result answers no content of its pair under the result's label and names".into()),
             }

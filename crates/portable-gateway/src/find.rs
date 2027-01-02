@@ -23,10 +23,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use context_core::redaction::first_redaction_token;
 use portable_contract::{
-    Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
+    Addition, Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
     HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_CANDIDATE_FIELDS, MAX_QUERY_BYTES,
     MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, NAME_BYTES, ScannedRow, Scope, TermMatcher,
-    expired, query_terms, rank_counted,
+    expired, has_rules_of_2, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -57,6 +57,12 @@ const LOOKUP_IDS: usize = 64;
 const MAX_ROOM: u64 = (1 << 53) - 1;
 
 const DECISION: &str = "decision";
+
+/// The source id and the source kind of the rows that the product's capture stores, and what opens the summary of one that
+/// holds a statement of the user: `CAPTURE_SOURCE_ID`, `CAPTURE_SOURCE_KIND` and `USER_STATED` of the daemon's
+/// `memory_capture.rs`.
+const CAPTURED: [&str; 2] = ["memory_capture", "assistant"];
+const USER_STATED: &str = "User stated: ";
 
 /// The daemon's domain of the references that hosts handed in, and the source kind of its rows, by which one is told from a
 /// row that a caller of an earlier build stored in the domain. Section 7.22 of `docs/host-wire-protocol.md` states both.
@@ -134,6 +140,8 @@ pub(crate) struct Query<'a> {
     /// Whether two equal memories of one source stand in the order of their keys, as version 2 of the contract orders
     /// them; on a version 1 binding they stand in the order of their object ids.
     orders_by_key: bool,
+    /// Whether a result tells when the user said its statement, as one under version 3 does.
+    tells_when_said: bool,
     terms: OnceLock<(String, TermMatcher)>,
 }
 
@@ -142,13 +150,14 @@ impl<'a> Query<'a> {
         request: &'a FindRequest,
         received: Received,
         candidates: Option<&'a [Candidate]>,
-        orders_by_key: bool,
+        version: Option<u32>,
     ) -> Self {
         Self {
             request,
             received,
             candidates,
-            orders_by_key,
+            orders_by_key: version.is_some_and(has_rules_of_2),
+            tells_when_said: version.is_some_and(|version| Addition::SaidAt.is_in(version)),
             terms: OnceLock::new(),
         }
     }
@@ -288,6 +297,19 @@ impl Payload {
             Some(Label::Inferred) if labeled && self.is_past() => Some(Label::Outdated),
             _ => caution,
         }
+    }
+
+    /// When the user said the statement, by a rationale that is a capture's record ([`captured`]): the time of the newest
+    /// repeat that it holds, and with none its own. The daemon's block reads the same members (`said_at` in its
+    /// `memory_capture.rs`). `None` for a record that holds no time, as of a build that kept none or behind a restart of the
+    /// daemon ahead of the extraction, where the record holds the message's arrival under another name.
+    fn said_at_ms(&self) -> Option<u64> {
+        let record = captured(&self.rationale)?;
+        let newest = match record.get("stated_again") {
+            Some(again) => serde_json::from_str(again.get()).ok()?,
+            None => record,
+        };
+        member(&newest, "said_at_ms").filter(|&at_ms| at_ms <= MAX_REVISION)
     }
 
     /// Whether the rationale is a capture's record ([`captured`]) of what holds no longer. One form is work in
@@ -601,6 +623,8 @@ struct Memory {
     revision: u64,
     /// As the scan's row holds it, which the result answers.
     attribution: Option<Attribution>,
+    /// When the user said the row's statement, where the Find tells it and the record holds it.
+    said_at_ms: Option<u64>,
     /// The scan ended with `read_interrupted` and the memory stood on a page that it did not use, or such a page can have
     /// left out an equal of it or of one ranked ahead of it: the memory holds a place in the ranking and is no result.
     is_undecided: bool,
@@ -617,26 +641,32 @@ impl Memory {
         self.attribution.as_ref().is_none_or(names_fit)
     }
 
-    /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
-    /// holds a term of `terms`.
-    fn of<R>(row: Row, source: &Source<'_, R>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
+    /// The memory of a row of `source` that [`Row::ranks`], where it has not expired as the Find was received and its
+    /// answered text holds a term of `query`.
+    fn of<R>(row: Row, source: &Source<'_, R>, query: &Query<'_>) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let mut decision = row.decision?;
-        if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
+        let (kind, payload) = (&decision.decision_kind, &decision.payload);
+        if expired(kind, &payload.summary, query.received.unix_ms) {
             return None;
         }
+        let is_stated = query.tells_when_said
+            && [&*row.object.source_id, &*row.object.source_kind] == CAPTURED
+            && payload.summary.starts_with(USER_STATED);
+        let said_at_ms = is_stated.then(|| payload.said_at_ms()).flatten();
         let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
         let (mut text, rationale) = decision.payload.answered();
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
-        let matched = terms.matched(&text);
+        let matched = query.terms().1.matched(&text);
         (matched > 0).then_some(Self {
             matched,
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
             attribution,
+            said_at_ms,
             is_undecided: false,
         })
     }
@@ -706,6 +736,7 @@ fn candidates(
                 revision: sent[position].revision,
                 label: None,
                 provenance: None,
+                said_at_ms: None,
             };
             (counted[position].matched, result)
         })
@@ -1293,6 +1324,7 @@ pub(crate) async fn search<D: Daemon>(
                 revision: keyed.memory.revision,
                 label: keyed.label,
                 provenance: keyed.memory.attribution,
+                said_at_ms: keyed.memory.said_at_ms,
             });
         }
     }
@@ -1532,7 +1564,7 @@ async fn scan<D: Daemon>(
                     break;
                 }
                 counted += 1;
-                memories.extend(Memory::of(row, source, terms, query.received.unix_ms));
+                memories.extend(Memory::of(row, source, query));
             }
         }
         let over = cut.is_some_and(|count| count > left);
@@ -1980,7 +2012,100 @@ async fn served<D: Daemon>(
 mod tests {
     use std::collections::BTreeSet;
 
+    use serde_json::{Value, json};
+
     use super::*;
+
+    /// Under version 3 a statement of the user that the product's capture stored tells when it was said, at its newest repeat
+    /// on record. No other row does: one under an earlier version, one whose record holds no time of its newest saying or one
+    /// past the number's range, though the record says when the message arrived, and one of another writer, of another
+    /// person's words or whose rationale is no such record. Rejects a gateway that answers the arrival or the first saying
+    /// for the newest, and one that takes the word of a record that capture did not write.
+    #[test]
+    fn a_statement_tells_when_the_user_said_it_last() {
+        const SAID: u64 = 1_798_872_211_551;
+        let stated = "User stated: Use tabs.";
+        let record = |more: Value| {
+            let mut record = json!({"source": "memory_capture", "quote": "Use tabs.", "message": "m", "session": "s"});
+            (record.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+            record.to_string()
+        };
+        let said = record(json!({"said_at_ms": SAID}));
+        let again = |repeat: Value| record(json!({"said_at_ms": SAID, "stated_again": repeat}));
+        let captured = ["memory_capture", "assistant"];
+        for (version, [lineage, kind], summary, rationale, expected) in [
+            (3, captured, stated, said.clone(), Some(SAID)),
+            (
+                3,
+                captured,
+                stated,
+                again(json!({"said_at_ms": SAID + 9})),
+                Some(SAID + 9),
+            ),
+            (
+                3,
+                captured,
+                stated,
+                again(json!({"arrived_at_ms": SAID + 9})),
+                None,
+            ),
+            (3, captured, stated, again(json!("m")), None),
+            (
+                3,
+                captured,
+                stated,
+                record(json!({"arrived_at_ms": SAID})),
+                None,
+            ),
+            (
+                3,
+                captured,
+                stated,
+                record(json!({"said_at_ms": MAX_REVISION})),
+                Some(MAX_REVISION),
+            ),
+            (
+                3,
+                captured,
+                stated,
+                record(json!({"said_at_ms": MAX_REVISION + 1})),
+                None,
+            ),
+            (3, captured, stated, record(json!({"said_at_ms": -1})), None),
+            (3, captured, stated, format!("{said} tabs"), None),
+            (3, captured, "Relayed text: Use tabs.", said.clone(), None),
+            (
+                3,
+                ["eidnara_memory", "assistant"],
+                stated,
+                said.clone(),
+                None,
+            ),
+            (3, ["memory_capture", "user"], stated, said.clone(), None),
+            (2, captured, stated, said.clone(), None),
+            (1, captured, stated, said.clone(), None),
+        ] {
+            let request = json!({"request_id": "r", "handle": "h", "query": "tabs", "sources": ["memory"], "limit": 5, "deadline_ms": 1000});
+            let request: FindRequest = serde_json::from_value(request).unwrap();
+            let query = Query::new(&request, Received::now(), None, Some(version));
+            let source = Source {
+                name: "memory",
+                route: &(),
+                is_own: true,
+                shared_scope: None,
+            };
+            let case = format!("{version} {lineage} {kind} {summary} {rationale}");
+            let row = json!({
+                "decision": {"decision_kind": "NAMING", "payload": {"summary": summary, "rationale": rationale}},
+                "labeled": false, "scope_id": "s", "visibility": "visible",
+                "object": {"created_commit_seq": 1, "domain_id": "memory", "object_id": "mem_1", "object_kind": "decision",
+                    "sensitivity": "normal", "source_id": lineage, "source_kind": kind, "source_revision": 1},
+            });
+            let row = serde_json::from_value(row).unwrap();
+            let memory = Memory::of(row, &source, &query).expect("the row holds the term");
+            assert_eq!(memory.said_at_ms, expected, "{case}");
+        }
+    }
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
     /// [`scan_query`] holds the kept terms to, so neither changes alone.

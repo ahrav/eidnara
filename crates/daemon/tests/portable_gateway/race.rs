@@ -586,6 +586,7 @@ fn a_key_that_no_write_returned_is_no_memory_of_the_race() {
             revision,
             label: None,
             provenance: None,
+            said_at_ms: None,
         };
         Answer::Find(FindBody::Found {
             results: vec![result],

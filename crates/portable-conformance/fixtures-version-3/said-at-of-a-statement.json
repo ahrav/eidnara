@@ -1,0 +1,12 @@
+{
+  "name": "under version 3 a result tells when the user said the statement that a capture stored, and none does for words of another",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {"version": 3}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-first-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-second-kite", "by": "assistant", "text": "delta kites need no tail"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-first-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}, {"id": "a-second-kite", "quote": "delta kites need no tail", "speaker": "other"}]}}, "expect": "taken"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

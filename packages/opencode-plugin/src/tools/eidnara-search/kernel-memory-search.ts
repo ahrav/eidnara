@@ -67,6 +67,8 @@ export interface MemorySearchResult {
     contestingMemoryId?: string;
     /** Present when capture recorded an observation that contradicts this user statement and the daemon serves that observation on explicit search. */
     contestedBy?: MemoryContest;
+    /** When the user said the statement, where capture's record of it holds the time: milliseconds since the Unix epoch, by the clock of the machine where it was typed. */
+    saidAtMs?: number;
     /** `work` is present when the capture rationale specifies `lifetime: "current_work"`. */
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
@@ -356,6 +358,19 @@ export function typedStatementSeq(row: ReadRow): number | undefined {
     return isEarlier ? seq : undefined;
 }
 
+/**
+ * When the user said the statement of the row, by `record`, the row's `captureRecordOf`: the time of the newest repeat that
+ * it holds, and with none its own. `undefined` for any other row and where the record holds no time. The daemon's block and
+ * the gateway's Find read the same members (`said_at` in `memory_capture.rs`, `said_at_ms` in the gateway's `find.rs`).
+ */
+function saidAtOf(row: ReadRow, record: Record<string, unknown> | undefined): number | undefined {
+    if (!record || !row.decision?.payload.summary.match(CAPTURE_LABEL)?.groups?.typed)
+        return undefined;
+    const newest = record.stated_again === undefined ? record : record.stated_again;
+    const at = isRecord(newest) ? newest.said_at_ms : undefined;
+    return typeof at === "number" && Number.isSafeInteger(at) && at >= 0 ? at : undefined;
+}
+
 /** Reads `record`, the row's `captureRecordOf`: the state of the work that it classes `current_work`. A rationale that does not name capture as its source is no such record. */
 function workInProgressOf(
     row: ReadRow,
@@ -539,7 +554,9 @@ export function memoryResultFromRow(
         };
     }
     const contestingMemoryId = decision ? contestingMemoryOf(row, decision) : undefined;
-    const work = workInProgressOf(row, captureRecordOf(row));
+    const record = captureRecordOf(row);
+    const work = workInProgressOf(row, record);
+    const saidAtMs = saidAtOf(row, record);
     const changedBy = decision ? changeOf(row, decision) : undefined;
     return {
         source: "memory",
@@ -556,6 +573,7 @@ export function memoryResultFromRow(
             : {}),
         ...(policyLabel ? { policyLabel } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
+        ...(saidAtMs === undefined ? {} : { saidAtMs }),
         ...(work === undefined ? {} : { work }),
         ...(changedBy === undefined ? {} : { changedBy }),
     };

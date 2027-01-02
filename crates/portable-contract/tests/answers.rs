@@ -167,6 +167,7 @@ fn find_answers_decode_and_encode_back() {
                     revision: 3,
                     label: None,
                     provenance: None,
+                    said_at_ms: None,
                 },
                 FindResult {
                     source: "memory".to_owned(),
@@ -174,6 +175,7 @@ fn find_answers_decode_and_encode_back() {
                     revision: 0,
                     label: Some(Label::Inferred),
                     provenance: None,
+                    said_at_ms: None,
                 },
             ],
             sources: vec![
@@ -331,6 +333,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     revision: 1,
                     label: None,
                     provenance: None,
+                    said_at_ms: None,
                 }],
                 sources: vec![SourceReport {
                     source: "memory".to_owned(),
@@ -1422,6 +1425,36 @@ fn the_scope_the_author_and_the_applicability_decode_and_encode_back() {
     assert_eq!(first_provenance(later), Some(unknown));
 }
 
+/// Under version 3 a result carries when the user said its statement, as a whole number from 0 to 2^53-1. One without it says
+/// that the provider does not know, which no broken value says, so such a line does not decode. Rejects a decoder that reads
+/// a broken one as absent, one that is off by one at the bound and one that takes a text for the number.
+#[test]
+fn the_time_of_a_statement_decodes_and_encodes_back_and_a_broken_one_does_not_decode() {
+    let said_at = |answer: FindAnswer| {
+        let FindBody::Found { mut results, .. } = answer.body else {
+            panic!("a found answer decodes as found")
+        };
+        results.remove(0).said_at_ms
+    };
+    for at_ms in [0, 1_798_872_217_104, 9_007_199_254_740_991] {
+        let line = found_with(&format!(r#","said_at_ms":{at_ms}"#));
+        assert_eq!(said_at(round_trip(&line)), Some(at_ms));
+    }
+    assert_eq!(said_at(round_trip(&found_with(""))), None);
+    for broken in [
+        "9007199254740992",
+        "-1",
+        "1.5",
+        "null",
+        r#""1""#,
+        "[1]",
+        "{}",
+    ] {
+        let line = found_with(&format!(r#","said_at_ms":{broken}"#));
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+    }
+}
+
 fn found_with(members: &str) -> String {
     format!(
         r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":1{members}}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
@@ -2134,6 +2167,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 revision: 4,
                 label: Some(Label::Outdated),
                 provenance: None,
+                said_at_ms: None,
             }],
             sources: vec![SourceReport {
                 source: "memory".to_owned(),

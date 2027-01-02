@@ -780,6 +780,7 @@ impl Provider for Stub {
                             revision,
                             label,
                             provenance: None,
+                            said_at_ms: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -1116,6 +1117,7 @@ impl Stub {
                         _ => row.revision,
                     },
                     label: self.label(row),
+                    said_at_ms: None,
                 };
                 ranked.push((matched, number, result));
             }

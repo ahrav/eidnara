@@ -3280,7 +3280,8 @@ outside the years 0000 to 9999 reads `[recorded at an unknown time]`. A line wit
 neither mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose rationale
 holds no `said_at_ms` and whose first commit has none in the log or is later than the commit that wrote its row keeps
 its line without a mark, including its two spans when its rationale holds a `lead`. The facts take these marks even when
-the budget admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass
+the budget admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark: it gives the time of `said_at_ms`
+in a field of its own (below). A summarizer that fires on a pass
 whose read serves it holds the facts as that read rendered them, the order, the times and the contest marks included; a
 summarizer read that no pass read serves lists no file and so carries no `recorded` mark. A harness's clock dates a
 message, the daemon's clock a record and a committer's clock a commit, so two machines whose clocks disagree can order
@@ -3743,7 +3744,11 @@ serves the fact as approved and by ` state=ended` when it is labeled and its
 rationale holds `ended_by` with a string `memory` and a string `session`, in
 which case a line `Ended by <fact id>` follows its text, the
 fact id shown by the block's rule for a fact id; a fact stored labeled with
-no `ended_by` carries the class alone. Among results of one score that are not marked stale, the plugins' own scan ranks a fact that serves with no label first and a fact with ` state=ended` last. A session review
+no `ended_by` carries the class alone. Ahead of these fields the header line of a fact that capture stored as the user's
+statement holds ` said=<time>`, the UTC second (`2026-03-01T09:30:07Z`) of the `said_at_ms` that its rationale holds, in
+its `stated_again` where it has one; a fact with no such time, or with one past the year 9999, has no such field, and
+none orders a result. Among results of one score that are not marked stale, the plugins' own scan ranks a fact that
+serves with no label first and a fact with ` state=ended` last. A session review
 (`memory_reviewer.review` `session`, `docs/memory-reviewer-operations.md`)
 supersedes a fact it finds replaced or made moot by a later user message, under the grounding and confidence conditions that document states, with
 a fact of the same text and category, admitted labeled, whose rationale holds

@@ -229,7 +229,8 @@ fn is_name(text: &Text) -> bool {
     word_ok(text.word(&mut [0; WORD_BYTES.1]))
 }
 
-/// Reads the value of a member defined as a revision; `None` within stands for a value that is none.
+/// Reads the value of a member defined as a revision, or as a time, which has the same range; `None` within stands for a
+/// value that is none.
 fn revision(line: &mut Reader) -> Option<Option<u64>> {
     let revision = line.raw()?.parse().ok();
     Some(revision.filter(|revision| *revision <= MAX_REVISION))
@@ -397,8 +398,15 @@ impl Sealed for FindAnswer {
 /// Reads one entry of `results`; `None` within stands for an entry that is no result.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision) = (None, None, None);
-    let (mut label, mut provenance) = (None, None);
-    let members = ["source", "key", "revision", "label", "provenance"];
+    let (mut label, mut provenance, mut said_at_ms) = (None, None, None);
+    let members = [
+        "source",
+        "key",
+        "revision",
+        "label",
+        "provenance",
+        "said_at_ms",
+    ];
     line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
@@ -409,6 +417,7 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
                 let names = ["scope", "author", "applies_to"];
                 provenance = Some(strings(line, names, [ANY_LENGTH, NAME_BYTES, NAME_BYTES])?);
             }
+            5 => said_at_ms = Some(self::revision(line)?),
             _ => return None,
         }
         Some(())
@@ -425,12 +434,16 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
         },
         None => None,
     };
+    if said_at_ms == Some(None) {
+        return Some(None);
+    }
     Some(Some(FindResult {
         source: source.into_string(),
         key: key.into_string(),
         revision,
         label,
         provenance,
+        said_at_ms: said_at_ms.flatten(),
     }))
 }
 
@@ -1000,6 +1013,16 @@ pub struct FindResult {
         deserialize_with = "present"
     )]
     pub provenance: Option<Attribution>,
+    /// Under version 3 ([`Addition::SaidAt`](crate::Addition::SaidAt)), when the user said the statement that the record
+    /// holds, in milliseconds since 1970-01-01T00:00:00Z by the clock of the machine where it was typed. `None` where the
+    /// provider does not know it, and never the time at which the record was written. Two machines' clocks can differ, so the
+    /// greater number is not the newer word, and a result without one is neither earlier nor later than another.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub said_at_ms: Option<u64>,
 }
 
 /// What a Find did with one requested source.

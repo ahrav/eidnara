@@ -285,7 +285,8 @@ async fn state(
 /// A host saves the key of a rule that the user typed in Pi. A sentence that the user typed ahead of it in OpenCode is
 /// then handed in and names the rule as replaced. A Read of the saved pair still answers the rule's content, and a Find
 /// finds the rule and the sentence. It rejects a daemon that orders the two by their arrival, on which the pair is
-/// gone.
+/// gone. Under version 3 each result tells when the user typed it, so the older sentence, which the Find names first, bears
+/// the earlier time; under versions 1 and 2 none tells one. It rejects a gateway that tells the time of the recording.
 #[tokio::test]
 async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() {
     let chain = json!({"history_summarizer": {"model": MODEL}}).to_string();
@@ -323,9 +324,31 @@ async fn a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last() 
     let both = found(&gateway, &handle, "4321").await;
     assert!(both.len() == 2 && both.contains(key), "{both:?}");
     let other = both.iter().find(|found| *found != key).unwrap();
+    let older = other.clone();
     let other = answer(&gateway, &handle, other).await;
     assert_eq!(other["content"]["rationale"], OLDER_PORT, "{other}");
     gateway.close().await;
+    for version in [1, 2, 3] {
+        let mut gateway = daemon.gateway().with_clock(start);
+        let bound = gateway
+            .bind(&bind_request("b-1", &[version], "ws-alpha", "p-1"))
+            .await;
+        let find = find_request(&handle_of(&bound), "4321", 32);
+        let answer = decoded(&super::find(&gateway, &find).await);
+        let results = answer["results"].as_array().unwrap().iter();
+        let told: Vec<_> = (results.clone())
+            .map(|it| (it["key"].as_str().unwrap(), it["said_at_ms"].as_u64()))
+            .collect();
+        let of = |at_ms: u64| (version == 3).then_some(at_ms);
+        let expected = [(&*older, of(typed_first)), (&**key, of(typed_last))];
+        assert_eq!(told, expected, "{version}");
+        let holds = |it: &Value| it.get("said_at_ms").is_some();
+        assert_eq!(
+            results.filter(|it| holds(it)).count(),
+            if version == 3 { 2 } else { 0 }
+        );
+        gateway.close().await;
+    }
 }
 
 const PLAN: &str = "Next, move the retry budget into the client config.";

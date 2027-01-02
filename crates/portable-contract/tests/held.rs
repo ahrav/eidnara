@@ -152,6 +152,7 @@ fn result(source: &str, key: &str, revision: u64, label: Option<Label>) -> FindR
         revision,
         label,
         provenance: None,
+        said_at_ms: None,
     }
 }
 

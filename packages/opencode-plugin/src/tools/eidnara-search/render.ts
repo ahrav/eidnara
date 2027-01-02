@@ -52,6 +52,15 @@ function readIdOf(objectId: string): string | undefined {
     return isWhole && objectId.trim() === objectId ? shown : undefined;
 }
 
+/** The last millisecond of the year 9999, behind which a UTC time has no four-digit year. */
+const LAST_SHOWN_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+
+/** When the user said the result's statement, to the UTC second, as the `<project-memory>` block writes it. */
+function saidField(atMs: number | undefined): string {
+    if (atMs === undefined || atMs > LAST_SHOWN_MS) return "";
+    return ` said=${new Date(atMs).toISOString().slice(0, 19)}Z`;
+}
+
 function formatResult(result: KernelMemorySearchResult, index: number, hasGet: boolean): string {
     const readId = hasGet ? readIdOf(result.objectId) : undefined;
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
@@ -95,7 +104,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${saidField(result.saidAtMs)}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
