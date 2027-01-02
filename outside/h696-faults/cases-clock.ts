@@ -1513,3 +1513,52 @@ cases["xk-daemon-killed-inside-delete"] = { build: "plain", run: async (at) => {
     }
     return `${rounds} rounds, the daemon killed 0 to 60 ms into the operator's delete-memory: ${JSON.stringify(seen)}; rounds in which the command said done and the deleted rule or the waiting one was there behind the new start: ${broken}`;
 }};
+
+// EN1: the host ends its binding while it holds a lease (the integration turned off), and comes back on a new gateway.
+cases["en1-binding-ended-under-a-lease"] = { build: "plain", run: async (at) => {
+    const marker = "en1wort";
+    let host = await evening(at);
+    await ready(host, part(marker));
+    const work = await host.work();
+    const ended = await host.ask({ end: { request_id: host.id(), handle: host.handle } });
+    const late = await host.result(work.work_id, scripted(work));
+    const more = await host.work();
+    await host.close();
+    host = await evening(at, "host2");
+    const old = await host.result(work.work_id, scripted(work));
+    const next = await until_work(at, host, 200_000, 5_000);
+    const taken = next.work ? await next.gateway.result(next.work.work_id, scripted(next.work)) : null;
+    await next.gateway.close();
+    return `end of the binding under a lease: ${word(ended)}; the result on the ended binding: ${word(late)}; a work on it: ${word(more)}; a new gateway of the session: the old lease's result ${word(old)}; then ${next.work ? `the piece again after ${next.seconds.toFixed(0)} s, result ${word(taken)}` : "idle"}; records: ${await morning(at, marker)}`;
+}};
+// EN2: capture turned off in the user's file while a lease is out (the integration turned off), then on again.
+cases["en2-capture-off-under-a-lease"] = { build: "plain", run: async (at) => {
+    const marker = "en2wort";
+    const said: string[] = [];
+    let host = await evening(at);
+    await ready(host, part(marker));
+    const work = await host.work();
+    at.userFile('{ "memory": { "auto_capture": false } }\n');
+    await sleep(1_500);
+    const off_result = await host.result(work.work_id, scripted(work));
+    said.push(`the result while capture is off: ${word(off_result)}`);
+    const off_work = await host.work();
+    said.push(`work: ${word(off_work)}`);
+    const off_find = await morning(at, marker, "morning-while-off");
+    said.push(`records while off: ${off_find}`);
+    at.userFile('{ "memory": { "auto_capture": true } }\n');
+    await sleep(1_500);
+    await host.close();
+    host = await evening(at, "host2");
+    const old = await host.result(work.work_id, scripted(work));
+    said.push(`on again; the old lease's result: ${word(old)}`);
+    const next = await until_work(at, host, 30_000, 3_000);
+    if (next.work) said.push(`work holds the rule: ${holds(next.work, marker)}; result ${word(await next.gateway.result(next.work.work_id, scripted(next.work)))}`);
+    else said.push("work idle");
+    const again = await next.gateway.offer([part(marker)]);
+    const more = await until_work(at, next.gateway, 10_000, 3_000);
+    said.push(`the same part handed in again: ${word(again)}, work ${more.work ? `work (holds the rule: ${holds(more.work, marker)})` : "idle"}`);
+    if (more.work) await more.gateway.result(more.work.work_id, scripted(more.work));
+    await more.gateway.close();
+    return `capture turned off in the user's file under a lease, then on again: ${said.join("; ")}; records: ${await morning(at, marker)}`;
+}};
