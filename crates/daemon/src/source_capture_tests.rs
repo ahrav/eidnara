@@ -2583,12 +2583,12 @@ async fn a_session_delete_ends_at_most_128_descriptors_in_one_commit() {
     assert_eq!(pages, [(128, 256), (2, 4)]);
 }
 
-/// `session.delete` through a link, or by a spelling that ends with a slash, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under that spelling has sources under that as well, and they retire too. It rejects a bind that takes the two spellings of one path for one name: their digests differ.
+/// `session.delete` through a link, or by another spelling of the same path, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under that spelling has sources under that as well, and they retire too. It rejects a deletion that takes the two spellings of one path for one project: their digests differ. The directory is named by its real path, so that a spelling differs from it in the bytes alone.
 #[cfg(unix)]
 #[tokio::test]
 async fn session_delete_by_another_spelling_of_a_removed_root_retires_what_the_session_captured_there()
  {
-    let spellings = ["home/{}", "{}/", "{}/.", "/{}"];
+    let spellings = ["home/{}", "{}/", "{}/.", "/{}", "./{}"];
     for (spelling, goes_on) in spellings
         .into_iter()
         .flat_map(|at| [(at, false), (at, true)])
@@ -2621,8 +2621,9 @@ async fn session_delete_by_another_spelling_of_a_removed_root_retires_what_the_s
 
         std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
         std::fs::remove_dir_all(&project).unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
         let name = project.file_name().unwrap().to_str().unwrap();
-        let spelled = format!("{}/{}", dir.path().display(), spelling.replace("{}", name));
+        let spelled = format!("{}/{}", real.display(), spelling.replace("{}", name));
         let spelled = PathBuf::from(spelled);
         rebind(&handler, &spelled, capture_config(true));
         let by_spelling = digest_of(&spelled);

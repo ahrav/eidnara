@@ -60,7 +60,7 @@ impl ProjectBinding {
 
     /// The project of `root` as it is spelled, with no look at the file system and no second name: a second look at a
     /// noted name could find another directory there, or lose a name that holds a `..`.
-    fn at(root: PathBuf) -> Self {
+    pub(crate) fn at(root: PathBuf) -> Self {
         let digest = root_digest(&root);
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
         Self {

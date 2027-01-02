@@ -9181,8 +9181,23 @@ impl HandlerCore {
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
                 core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
-                if let Some(named) = binding.kernel_project.named.take() {
-                    binding.kernel_project = *named;
+                let named = binding.kernel_project.named.take().map(|named| *named);
+                // The lineage rule compares roots as paths, and a project's digest is of the bytes. So a proven session can have captured under another spelling of these roots, as one without the slash that a root which is gone keeps behind it: its own rows say which.
+                let rows = match asked.is_proven {
+                    true => store.session_roots(&session_id),
+                    false => Ok(Vec::new()),
+                };
+                let known = [&binding.kernel_project].into_iter().chain(&named);
+                let known = Vec::from_iter(known.map(|project| project.root().to_owned()));
+                let is_other = |row: &PathBuf| {
+                    let mut known = known.iter().map(|root| root.as_os_str());
+                    known.all(|root| root != row.as_os_str())
+                };
+                let others = (rows.map_err(|_| store_unavailable_error())?.into_iter())
+                    .filter(|row| known.contains(row) && is_other(row))
+                    .map(kernel_routes::ProjectBinding::at);
+                for project in named.into_iter().chain(others) {
+                    binding.kernel_project = project;
                     core.delete_kernel_step(&binding, &session_id, &mut ended.1, &mut ahead)?;
                 }
                 #[cfg(test)]
@@ -31696,28 +31711,21 @@ mod tests {
         }
     }
 
-    /// A root that was gone at its bind and is a spelling through a link, or one that ends with a slash, stands for the
-    /// directory's own project. A
+    /// A root that was gone at its bind and is a spelling through a link stands for the directory's own project. A
     /// deletion of a session with no lineage takes what a person queued under that name, and one that the directory's own
     /// route sent keeps out what such a root's route hands in later, and what its passes hold. Fails for a route that asks
-    /// by its spelling alone, and for one that asks by the directory's name and leaves its person out.
+    /// by its spelling alone, for one that asks by the directory's name and leaves its person out, and for one that takes the
+    /// directory's queue by a spelling of its own path, where no lineage shows it.
     #[cfg(unix)]
     #[tokio::test]
     async fn a_spelling_of_a_directory_that_is_gone_deletes_and_is_kept_out_by_its_own_name() {
-        for spelling in ["link/app", "real/app/"] {
-            a_gone_spelling_deletes_and_is_kept_out(spelling).await;
-        }
-    }
-
-    #[cfg(unix)]
-    async fn a_gone_spelling_deletes_and_is_kept_out(spelling: &str) {
         let (handler, store, dir, _) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let (real, link) = (dir.path().join("real"), dir.path().join("link"));
         let app = real.join("app");
         std::fs::create_dir_all(&app).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
-        let spelled = dir.path().join(spelling);
+        let spelled = link.join("app");
         let bound = |root: &Path, session: &str| SessionBinding {
             session: session.to_owned(),
             principal: Some("alice".to_owned()),
@@ -31757,6 +31765,13 @@ mod tests {
         bind(9, &spelled, "taken");
         bind(10, &spelled, "kept-out");
         assert_ne!(bound(&spelled, "taken").reader().reader_key(), key);
+
+        // With a slash behind it the same path is another project, and the session has no lineage on the directory's own.
+        let own = std::fs::canonicalize(&real).unwrap().join("app/");
+        bind(11, &own, "taken");
+        let none = json!({"ok": true, "deleted_rows": 0});
+        assert_eq!(delete(11, "taken").await, none);
+        assert_eq!(store.memory_capture_status(&key).unwrap().pending, 1);
 
         assert_eq!(
             delete(9, "taken").await,
