@@ -2959,12 +2959,12 @@ async fn notes_behind(
 }
 
 /// A message belongs to the reader on whose route the daemon met it first. In one session id that alice's routes and those
-/// that name nobody use by turns, a message that her route has shown first is no use on the other, and each message that
-/// the other has shown first is, also while her route is open and once her mark stands. A message of nobody's that her
-/// route then shows too is recorded for her once more. Behind a restart the last message is hers by her mark on the
-/// session, whichever route asks first, also where the session goes on in another folder. Rejects a recorder that takes each message of the
-/// window for the reader's own, one that records nothing for a reader once another has used the id, and one that asks the
-/// marks alone.
+/// that name nobody use by turns, a message that her route has shown first is no use on the other, and one that the other
+/// has shown first is, also while her route is open. A message of nobody's that her route then shows too is recorded for her
+/// once more. Once her mark stands on the session, the other route records nothing there, no new message either: her name was
+/// taken out of it. Behind a restart the last message is hers by that mark, whichever route asks first. Rejects a recorder that takes
+/// each message of the window for the reader's own, one that records nothing for a reader once another has opened the id,
+/// one that goes by the first look alone once a name is taken out, and one that asks the marks alone.
 #[tokio::test]
 async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
     let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
@@ -2981,15 +2981,16 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
     assert_eq!(sends(&handler, WRITER, "s1", &hers).await, (1, 0));
     assert_eq!(sends(&handler, READER, "s1", &hers).await, (1, 0));
     let nobodys = [hers.clone(), turn_of("nobodys")].concat();
-    assert_eq!(sends(&handler, READER, "s1", &nobodys).await, (1, 1));
-    assert!(delivered_lines(&handler, &project, "s1").is_empty());
-    assert_eq!(delivered_paths(&handler, &project, "s2"), [NOTES]);
+    assert_eq!(sends(&handler, READER, "s1", &nobodys).await, (1, 0));
+    assert!(delivered_lines(&handler, &project, "s2").is_empty());
 
     bind(&handler, WRITER, Some("alice"), "s3");
     bind(&handler, READER, None, "s3");
     let nobodys = turn_of("first");
-    assert_eq!(sends(&handler, READER, "s3", &nobodys).await, (1, 2));
-    assert_eq!(sends(&handler, WRITER, "s3", &nobodys).await, (2, 2));
+    assert_eq!(sends(&handler, READER, "s3", &nobodys).await, (1, 1));
+    assert!(delivered_lines(&handler, &project, "s3").is_empty());
+    assert_eq!(delivered_paths(&handler, &project, "s2"), [NOTES]);
+    assert_eq!(sends(&handler, WRITER, "s3", &nobodys).await, (2, 1));
 
     let (older, last) = (turn_of("older"), turn_of("last"));
     let behind_the_older = |turns: &[&[Value]]| [&older[..1], &turns.concat()].concat();
@@ -3002,22 +3003,22 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
         bind(&handler, READER, None, session);
         for channel in channels {
             let met = sends(&handler, channel, session, &behind_the_older(&[&last[..1]])).await;
-            assert_eq!(met, (2, 2), "{session}");
+            assert_eq!(met, (2, 1), "{session}");
         }
     }
     let handler = restarted_over(handler, &dir).await;
-    for (session, recorded) in [("s4", 2), ("s5", 3)] {
+    for session in ["s4", "s5"] {
         bind(&handler, READER, None, session);
-        let shown = sends(&handler, READER, session, &behind_the_older(&[&last])).await;
-        assert_eq!(shown, (2, recorded), "{session}");
-        let next = behind_the_older(&[&last, &turn_of("next")]);
-        let next = sends(&handler, READER, session, &next).await;
-        assert_eq!(next, (2, recorded + 1), "{session}");
+        for next in [&[][..], &turn_of("next")] {
+            let shown = behind_the_older(&[&last, next]);
+            let shown = sends(&handler, READER, session, &shown).await;
+            assert_eq!(shown, (2, 1), "{session}");
+        }
     }
     // That another route has asked first tells nothing: the session's mark says that the message is hers.
     bind(&handler, WRITER, Some("alice"), "s4");
     let hers = sends(&handler, WRITER, "s4", &behind_the_older(&[&last])).await;
-    assert_eq!(hers, (3, 4));
+    assert_eq!(hers, (3, 1));
     let moved = dir.path().join("moved");
     std::fs::create_dir_all(moved.join("docs")).unwrap();
     std::fs::write(moved.join(NOTES), BODY).unwrap();
@@ -3025,19 +3026,37 @@ async fn a_message_is_the_readers_on_whose_route_it_was_first_met() {
     handler.bind_route(test_route(READER), elsewhere);
     // The second pass goes back to an older message: that the folder is proven by then tells nothing of its first reader.
     for shown in [behind_the_older(&[&last]), older.clone()] {
-        assert_eq!(sends(&handler, READER, "s6", &shown).await, (3, 4));
+        assert_eq!(sends(&handler, READER, "s6", &shown).await, (3, 1));
     }
 }
 
+/// A pass that shows `rows` and fails as it commits: it leaves nothing in the store, no mark of its route either.
+async fn fails_with(
+    handler: &Handler,
+    dir: &tempfile::TempDir,
+    session: &str,
+    rows: &[Value],
+    members: Value,
+) {
+    let beside = hold_store_writer(dir.path());
+    let fails = "ROLLBACK; CREATE TRIGGER fails BEFORE INSERT ON cache_state
+        BEGIN SELECT RAISE(ABORT, 'the pass fails'); END";
+    beside.execute_batch(fails).unwrap();
+    let failed = serve_pi_with(handler, WRITER, session, rows, members).await;
+    assert!(failed.is_err(), "{failed:?}");
+    beside.execute_batch("DROP TRIGGER fails").unwrap();
+}
+
 /// An edit keeps the message's id. Alice's edit of a message of nobody's names another file: it is hers, and the route that
-/// names nobody records none for it, also where a message that stood behind it then is shown no more. The words from before
+/// names nobody records none for it, also where a message that stood behind it then is shown no more, and where the store
+/// has no mark of her since her pass with it failed. The words from before
 /// the edit stay nobody's. And a message that her route has shown stays hers behind the delete of her session. Rejects a
 /// first reader that goes by the message's id alone, one that is asked for a window's last message alone, and one that is
 /// forgotten with the session.
 #[tokio::test]
 async fn an_edit_is_its_first_readers_and_a_deleted_message_stays_hers() {
     let plan = "docs/plan.md";
-    let (handler, _dir, project) = project_with(&[(NOTES, BODY), (plan, BODY)]).await;
+    let (handler, dir, project) = project_with(&[(NOTES, BODY), (plan, BODY)]).await;
     let bind = |session| {
         for (channel, person) in [(WRITER, Some("alice")), (READER, None)] {
             let binding = persons_binding(&project, "pi", person, session);
@@ -3053,13 +3072,11 @@ async fn an_edit_is_its_first_readers_and_a_deleted_message_stays_hers() {
         sends(READER, "s1", &[&first[..1], &behind[..1]]).await,
         (0, 0)
     );
-    assert_eq!(
-        sends(WRITER, "s1", &[&edited[..1], &behind[..1]]).await,
-        (0, 0)
-    );
+    let shown = [&edited[..1], &behind[..1]].concat();
+    fails_with(&handler, &dir, "s1", &shown, json!({})).await;
     assert_eq!(sends(READER, "s1", &[&edited]).await, (0, 0));
-    assert_eq!(sends(WRITER, "s1", &[&edited]).await, (1, 0));
-    assert_eq!(sends(READER, "s1", &[&first]).await, (1, 1));
+    assert_eq!(sends(READER, "s1", &[&first]).await, (0, 1));
+    assert_eq!(sends(WRITER, "s1", &[&edited]).await, (1, 1));
 
     bind("s2");
     let turn = turn_of("c");
@@ -3084,17 +3101,11 @@ async fn a_message_is_its_first_readers_also_where_her_pass_fails_and_records_no
             binding.config.memory_auto_capture = capture;
             handler.bind_route(test_route(channel), binding);
         };
-        let beside = hold_store_writer(dir.path());
-        let fails = "ROLLBACK; CREATE TRIGGER fails BEFORE INSERT ON cache_state
-            BEGIN SELECT RAISE(ABORT, 'the pass fails'); END";
-        beside.execute_batch(fails).unwrap();
         bind(WRITER, Some("alice"), capture);
         let members = json!({ "working_directory": directory });
         let shown = pi_turn(true);
         let both = [&shown[..], &turn_of("next")[..1]].concat();
-        let failed = serve_pi_with(&handler, WRITER, "s1", &both, members).await;
-        assert!(failed.is_err(), "{failed:?}");
-        beside.execute_batch("DROP TRIGGER fails").unwrap();
+        fails_with(&handler, &dir, "s1", &both, members).await;
         handler.unbind_route(test_route(WRITER));
         let case = format!("{capture}, {directory:?}");
         bind(READER, None, true);
@@ -3161,7 +3172,8 @@ async fn two_persons_of_one_session_id_each_record_the_files_of_their_own_messag
 }
 
 /// Behind a restart the marks of the session that holds a message tell whose it is: bob's, where his alone stands there, and
-/// of no reader where another person's stands beside it or cannot be read. Alice's open route tells nothing. A message that
+/// of no reader where another person's stands beside it or cannot be read, or where another person's capture queue holds the
+/// message. Alice's open route tells nothing. A message that
 /// his route has shown since the start is his whatever stands there. Rejects a look at the first mark alone, a failed read
 /// that is taken for no mark, and a recorder that gives way to another person's open route.
 #[tokio::test]
@@ -3169,6 +3181,7 @@ async fn the_marks_beside_a_stored_message_tell_whose_it_is_behind_a_restart() {
     for (stored, is_known, is_his) in [
         ("hers", false, false),
         ("unread", false, false),
+        ("queued", false, false),
         ("none", false, true),
         ("hers", true, true),
         ("unread", true, true),
@@ -3185,7 +3198,8 @@ async fn the_marks_beside_a_stored_message_tell_whose_it_is_behind_a_restart() {
         }
         let hers = persons_binding(&project, "pi", Some("alice"), "ses");
         handler.bind_route(test_route(READER), hers);
-        let mut messages = vec![ck("ses-u1", 1, &format!("Read {NOTES} first."))];
+        let text = shown[0]["message"]["content"].as_str().unwrap();
+        let mut messages = vec![ck("ses-u1", 1, text)];
         if is_known {
             let asked = handler.observe_named_files(&his, &window("ses", &messages));
             assert!(asked.is_none());
@@ -3196,13 +3210,17 @@ async fn the_marks_beside_a_stored_message_tell_whose_it_is_behind_a_restart() {
         let hers = root_values(&project, &[ALICES_TERM]).pop().unwrap();
         let value = match stored {
             "hers" => Some(hers.into_bytes()),
-            "unread" => Some([&[0xff][..], hers.as_bytes()].concat()),
+            "unread" => Some([hers.as_bytes(), &[0xff]].concat()),
+            "queued" => Some(format!("{}:{ALICES_TERM}", capture_key(&project)).into_bytes()),
             _ => None,
         };
         if let Some(value) = value {
-            let insert =
-                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
-                          VALUES ('ses', CAST(?1 AS TEXT), 0)";
+            let insert = match stored {
+                "queued" => "INSERT INTO memory_capture_jobs(job_id, project, harness, session_id, message_id, role, text, created_at_ms)
+                             VALUES ('job', CAST(?1 AS TEXT), 'pi', 'ses', 'ses-u1', 'user', '', 1)",
+                _ => "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                      VALUES ('ses', CAST(?1 AS TEXT), 0)",
+            };
             let store = handler.store().unwrap();
             let stored = store.with_fenced_conn_for_test(|conn| conn.execute(insert, [value]));
             assert_eq!(stored.unwrap(), 1);

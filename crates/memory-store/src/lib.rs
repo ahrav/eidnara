@@ -10474,8 +10474,9 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
-    /// The persons of each of the messages `mids` that the store holds in the session: the terms of the marks that stand
-    /// there. A message is left out where the store does not hold it, or no mark stands.
+    /// The persons of each of the messages `mids` of the session: the terms of the marks that stand there, where the store
+    /// holds the message as one that a pass showed, and of each person whose capture queue holds it. A message of none is left
+    /// out.
     pub fn persons_of_messages(
         &self,
         session_id: &str,
@@ -10484,18 +10485,22 @@ impl MemoryStore {
         let mids = serde_json::json!(mids).to_string();
         let held: Vec<(String, String)> = self.inner.with_conn(|conn| {
             conn.prepare_cached(
-                "SELECT mid, project_root FROM block_identities JOIN transform_session_roots USING(session_id)
-                  WHERE session_id = ?1 AND mid IN (SELECT value FROM json_each(?2)) AND instr(project_root, ?3) > 0",
+                "SELECT mid, person FROM block_identities JOIN (
+                     SELECT DISTINCT CAST(substr(mark, instr(mark, ?3) + 1) AS TEXT) AS person
+                       FROM (SELECT CAST(project_root AS BLOB) AS mark FROM transform_session_roots WHERE session_id = ?1)
+                      WHERE instr(mark, ?3) > 0)
+                  WHERE session_id = ?1 AND mid IN (SELECT value FROM json_each(?2))
+                 UNION SELECT message_id, substr(project, instr(project, ':') + 1) FROM memory_capture_jobs
+                  WHERE session_id = ?1 AND message_id IN (SELECT value FROM json_each(?2)) AND instr(project, ':') > 0",
             )?
-            .query_map(params![session_id, mids, MARK.to_string()], |row| {
+            .query_map(params![session_id, mids, [MARK as u8]], |row| {
                 Ok((row.get(0)?, row.get(1)?))
             })?
             .collect()
         })?;
         let mut persons = BTreeMap::<_, BTreeSet<String>>::new();
-        for (mid, mark) in held {
-            let person = marked_person(Path::new(&mark)).map(str::to_owned);
-            persons.entry(mid).or_default().extend(person);
+        for (mid, person) in held {
+            persons.entry(mid).or_default().insert(person);
         }
         Ok(persons)
     }
