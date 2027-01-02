@@ -11,8 +11,11 @@
  * start. The machine goes down: every harness is closed and the daemon is stopped. Night: the task is started again
  * with no daemon running. Then, with `cron`, a line of the timer starts the daemon with `eidnara daemon start`, in an
  * environment that has her home, her data root and her configuration directory and none of her keys, and the task is
- * started again; with `harness` nothing starts the daemon. Next morning she opens Pi, types the correction, and the
+ * started again; with `harness` nothing starts the daemon; with `warm` the daemon runs before her first session, as
+ * with `cron` behind it. Next morning she opens Pi, types the correction, and the
  * task is started again until it prints the correction or two minutes are over.
+ *
+ * The project is a folder with no repository, or with `NIGHT_GIT` set a checkout.
  *
  * It prints what each step showed, as JSON lines, and judges nothing. The model is scripted and stands on the loopback.
  */
@@ -44,7 +47,7 @@ function extraction(prompt: string): string {
 async function main(): Promise<number> {
     const release = process.env.EIDNARA_E2E_UPDATE_TO ?? "";
     const taskBin = process.env.NIGHT_TASK_BIN ?? "";
-    const way = process.argv[2] === "harness" ? "harness" : "cron";
+    const way = ["harness", "warm"].find((one) => one === process.argv[2]) ?? "cron";
     if (release === "" || missingPackages(release).length > 0 || !existsSync(taskBin))
         throw new Error("EIDNARA_E2E_UPDATE_TO names no install, or NIGHT_TASK_BIN no program");
     const pi = piClosureEntrypoint(ensurePiInstall());
@@ -57,6 +60,11 @@ async function main(): Promise<number> {
     const install = new Install();
     install.replaceWith(release);
     const user = piUser(install, peer, () => pi);
+    // With NIGHT_GIT the project is a checkout, and else a folder with no repository.
+    if (process.env.NIGHT_GIT)
+        spawnSync("git", ["init", "--quiet", user.workdir], {
+            env: { PATH: process.env.PATH ?? "" },
+        });
     const configDir = dirname(dirname(user.settingsFile));
     const home = dirname(configDir);
     const host = join(install.package("host-linux-x64-gnu"), "payload/bin/eidnara-host");
@@ -160,6 +168,12 @@ async function main(): Promise<number> {
     const opened: Terminal[] = [];
     try {
         say("the way of this run", way);
+        // With `warm` the daemon runs before her first session, started as the timer starts it.
+        if (way === "warm")
+            say(
+                "before her first session: eidnara daemon start",
+                cli("daemon", "start").split("\n")[0],
+            );
         // Morning: the decision, in Pi, which starts the daemon of its install.
         const morning = await user.open();
         opened.push(morning);
