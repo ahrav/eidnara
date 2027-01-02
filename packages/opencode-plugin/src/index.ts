@@ -91,28 +91,32 @@ const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode")
  */
 let isWithoutDaemon = false;
 /** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
-let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean } | undefined;
+let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
 /** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
 let isRefusalShown = false;
 /** Behind a good start or the answer to a route, what was said of a start before it is over. */
 function endRefusal(): void {
     isRefusalShown = false;
-    heldRefusal = undefined;
+    if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
 }
+/** The notice of a new store until it has had its time on a screen. No later start tells of that store. */
+let newStoreToast: TuiToast | undefined;
+/** Whether a terminal has it, and no other start notice has taken its place since. */
+let isNewStoreShown = false;
 /**
- * The notices of good starts that no terminal has taken yet. The process tells each once, so none takes another's place, and
- * it owns their turns, since the instance that hears of a start can end ahead of them.
+ * Tells it by `show` at its turn, and at a later one again where another start notice took its place. The process owns the
+ * turns, since the instance that hears of a start can end ahead of them.
  */
-const goodStartToasts: TuiToast[] = [];
-/** Tells them by `show`, one behind another, until it shows none. */
-function tellGoodStarts(show: (toast: TuiToast) => boolean): void {
-    const first = (): boolean => {
-        const isShown = goodStartToasts[0] !== undefined && show(goodStartToasts[0]);
-        if (isShown) goodStartToasts.shift();
-        return isShown;
+function tellNewStore(show: (toast: TuiToast) => boolean): void {
+    if (newStoreToast === undefined) return;
+    const tell = (): boolean => {
+        // The screen is free again, so what stood there had its time.
+        if (isNewStoreShown) newStoreToast = undefined;
+        isNewStoreShown = newStoreToast !== undefined && show(newStoreToast);
+        return isNewStoreShown;
     };
     const turn = { isAhead: true, holds: () => true };
-    void inTurn(goodStartToasts, turn, first).then((isShown) => isShown && tellGoodStarts(show));
+    void inTurn(startRefusals, turn, tell).then((isShown) => isShown && tellNewStore(show));
 }
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
@@ -260,17 +264,19 @@ const server: Plugin = async (ctx) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
-        // A notice of a good start comes once, so it takes its turn, and no later word on the daemon takes its place.
-        if (networkNoticeTitle(notice) ?? newStoreTitle(notice)) {
-            goodStartToasts.push(toast);
-            return tellGoodStarts(showLong);
+        if (newStoreTitle(notice) !== undefined) {
+            newStoreToast = toast;
+            return tellNewStore(showLong);
         }
+        // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
+        const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
         const isShown = showLong(toast);
+        if (isShown) isNewStoreShown = false;
         if (saysNoDaemon) isRefusalShown = isShown;
         // A start that only ran out of its time says less than the refusal that waits.
-        else if (!isShown && heldRefusal?.saysNoDaemon) return;
-        heldRefusal = isShown ? undefined : { toast, saysNoDaemon };
+        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
@@ -453,7 +459,7 @@ const server: Plugin = async (ctx) => {
                 isRefusalShown ||= heldRefusal.saysNoDaemon;
                 heldRefusal = undefined;
             }
-            tellGoodStarts(show);
+            tellNewStore(show);
             tellRoutes(show);
         });
 
@@ -571,7 +577,7 @@ const server: Plugin = async (ctx) => {
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
                 heldRefusal = undefined;
-                goodStartToasts.length = 0;
+                newStoreToast = undefined;
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.

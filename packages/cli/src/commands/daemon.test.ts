@@ -257,18 +257,22 @@ describe("daemon command contract", () => {
         // The data home is a link to a directory that is not there.
         symlinkSync(join(scratch, "unmounted"), join(scratch, "data-home"));
         const linked = { XDG_DATA_HOME: join(scratch, "data-home") };
-        for (const [env, command, root] of [
+        const stop = (root: string) => `\`XDG_DATA_HOME='${scratch}/${root}' eidnara daemon stop\``;
+        const unnamed = "`eidnara daemon stop` with its HOME and XDG_DATA_HOME";
+        for (const [env, command, root, stops = stop(root)] of [
             [linked, "start", "unmounted"],
             [linked, "restart", "unmounted"],
             [{ HOME: join(scratch, "home") }, "start", "home/.local/share"],
-            [{ XDG_DATA_HOME: join(scratch, "a\u001b[2Kb") }, "start", "a\\u001b[2Kb"],
+            [{ XDG_DATA_HOME: join(scratch, "a\u001b[2Kb") }, "start", "a\\u001b[2Kb", unnamed],
+            [{ XDG_DATA_HOME: join(scratch, "it's") }, "start", "it's", unnamed],
         ] as const) {
             const [first, second, ...rest] = (await printed(env, command)).split("\n");
             expect(first).toBe(`Daemon ${command}: running (started)`);
             expect(second).toBe(
                 `Eidnara found no store at ${scratch}/${root}/eidnara/context and begins a new, empty one. If you had memory ` +
-                    "here before, the disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: " +
-                    "close every harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness again.",
+                    "here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: close every " +
+                    `harness and run ${stops}. Once it says \`Daemon stop: stopped\`, mount the disk or set the variable, and ` +
+                    "open the harness again. What was saved until then stays in the new store.",
             );
             expect(rest.join("\n")).not.toContain("store");
             expect(JSON.parse(await printed(env, command, "--json"))).toEqual(started[command]);

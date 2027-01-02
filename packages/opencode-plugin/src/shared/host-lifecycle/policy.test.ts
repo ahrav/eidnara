@@ -3930,8 +3930,8 @@ grep -q '"ok":true' answer.json`,
     }
 
     /** The notice as it is shown and as it is logged. Eidnara is not off with it. */
-    const noticeOf = (store: string) => [
-        expect.stringContaining(`Eidnara found no store at ${store} and begins a new`),
+    const NOTICE = [
+        expect.stringContaining("/unmounted/eidnara/context and begins a new, empty one."),
         "Eidnara found no store and begins a new, empty one.",
         false,
     ];
@@ -3946,7 +3946,7 @@ grep -q '"ok":true' answer.json`,
         for (const outcome of await Promise.all(ten))
             expect(outcome).toMatchObject({ ok: true, reason: "started" });
         expect(heard).toEqual([store]);
-        expect(told).toEqual([noticeOf(store)]);
+        expect(told).toEqual([NOTICE]);
         await start(demand);
         expect([starts(), heard.length]).toEqual([2, 1]);
         expect(logs.text()).not.toContain(store);
@@ -3954,7 +3954,7 @@ grep -q '"ok":true' answer.json`,
 
     // Rejects a word that is made from the caller's outcome, since neither caller gets one.
     test("tells of it where the caller left before the start answered", async () => {
-        const { policy, store, hold, letGo, ends } = overNoStore(STARTED);
+        const { policy, hold, letGo, ends } = overNoStore(STARTED);
         const { start, told } = sessionOver(policy);
         hold();
         const late = { cause_kind: "deadline" };
@@ -3962,7 +3962,7 @@ grep -q '"ok":true' answer.json`,
         expect(told).toEqual([]);
         letGo();
         await ends();
-        expect(told).toEqual([noticeOf(store)]);
+        expect(told).toEqual([NOTICE]);
     });
 
     // Rejects one that is made from the start which a caller's error carries: behind the start's end it carries none.
@@ -3970,13 +3970,13 @@ grep -q '"ok":true' answer.json`,
         const build = Promise.withResolvers<ReturnType<typeof compatibleObservation>>();
         onTestFinished(() => build.resolve(compatibleObservation()));
         const compatibilityProbe = mock(() => build.promise);
-        const { policy, store } = overNoStore(STARTED, { compatibilityProbe });
+        const { policy } = overNoStore(STARTED, { compatibilityProbe });
         const { start, told } = sessionOver(policy);
         const caller = new AbortController();
         const left = start({ ...demand, signal: caller.signal });
         await waitFor(() => compatibilityProbe.mock.calls.length === 1, "the look at the build");
         caller.abort();
         await expect(left).rejects.toMatchObject({ cause_kind: "aborted" });
-        expect(told).toEqual([noticeOf(store)]);
+        expect(told).toEqual([NOTICE]);
     });
 });

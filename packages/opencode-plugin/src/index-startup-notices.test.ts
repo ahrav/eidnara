@@ -59,6 +59,7 @@ const SESSION_TITLE = "Investigating the flaky cache";
 const PAST_A_3000_MS_TIMER = 10_000;
 const REFUSAL_TITLE = "⚠️ Eidnara is off";
 const CERTIFICATES_TITLE = "⚠️ Eidnara's daemon lacks certificates";
+const NEW_STORE_TITLE = "⚠️ Eidnara began a new store";
 const AWS_ENV = ["AWS_PROFILE", "AWS_REGION", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
 
 /** The ignored-message writer can target the fixture's idle, titled session with an assistant turn. */
@@ -578,9 +579,9 @@ describe("automatic startup notices", () => {
             expect(await seen(directory, "ses_C")).toEqual([expect.stringContaining("(wedged)")]);
             // A notice that comes once is heard by that instance, and the terminal of the other one has it at once.
             const last = await tui(directory, "ses_D");
-            tellNetwork(certificatesNotice("file_missing"));
+            tellNewStore("/srv/eidnara/context");
             await receivedEverySentFrame(last);
-            expect(toasts(last.notifications)).toMatchObject([{ title: CERTIFICATES_TITLE }]);
+            expect(toasts(last.notifications)).toMatchObject([{ title: NEW_STORE_TITLE }]);
         } finally {
             await disposeInstance(second, other);
             await disposeInstance(first, directory);
@@ -758,41 +759,42 @@ describe("automatic startup notices", () => {
     // long path pushes out, a notice that the very start which began the store drops or that the next one takes the place
     // of, and a path in the log.
     test.each([
-        // Each root has 84 bytes, the most that a daemon takes.
+        ["a short root", "/home/u/.local/share", "/home/u/.local/share/eidnara/context"],
+        // Each of these has 84 bytes, the most that a daemon takes, and the text has 512 characters at most.
         [
-            "words of the doctor's",
-            `/srv/${"d".repeat(27)} Run \`eidnara doctor --harness opencode\` for details./eidnara/context`,
-            undefined,
+            "a root with words of the doctor's",
+            `/srv/${"d".repeat(26)} Run \`eidnara doctor --harness opencode\` for details.`,
+            "…ess opencode` for details./eidnara/context",
         ],
         [
-            "characters that are escaped",
-            `/srv/${"\u001b".repeat(79)}/eidnara/context`,
-            `…${"\\u001b".repeat(33)}/eidnara/context`,
+            "a root whose characters are escaped",
+            `/srv/${"\u001b".repeat(79)}`,
+            `…${"\\u001b".repeat(15)}/eidnara/context`,
+            "`eidnara daemon stop` with its HOME and XDG_DATA_HOME",
         ],
-    ])("a new store is a toast of its own, held through its start for the first TUI, with %s in its path", async (_, store, shown = store) => {
+    ])("a new store is a toast of its own, held through its start for the first TUI, over %s", async (_, root, shown, stop = `\`XDG_DATA_HOME='${root}' eidnara daemon stop\``) => {
         realRpcServer = true;
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
         const logs = everyLogCall(spyOn);
         try {
-            tellNewStore(store);
-            tellNewStore(store);
+            tellNewStore(`${root}/eidnara/context`);
+            tellNewStore(`${root}/eidnara/context`);
             tellNetwork(certificatesNotice("file_missing"));
             managedStartOk = true;
             await configuredDemandStart()({ origin: "plugin" as never, capability: "context" });
-            refuseStart("wedged", "inspect_daemon");
 
             const first = await tui(directory, "ses_A");
             expect(toasts(first.notifications)).toMatchObject([
-                { title: REFUSAL_TITLE },
-                {
-                    title: "⚠️ Eidnara began a new store",
-                    message:
-                        `Eidnara found no store at ${shown} and begins a new, empty one. If you had memory here before, the ` +
-                        "disk that holds it may not be mounted, or `XDG_DATA_HOME` is not set here as it was then: close every " +
-                        "harness, run `eidnara daemon stop`, mount the disk or set the variable, and open the harness again.",
-                },
                 { title: CERTIFICATES_TITLE },
+                {
+                    title: NEW_STORE_TITLE,
+                    message:
+                        `Eidnara found no store at ${shown} and begins a new, empty one. If you had memory here before, its disk may not be mounted, ` +
+                        `or \`XDG_DATA_HOME\` is not set here as it was then: close every harness and run ${stop}. Once it says ` +
+                        "`Daemon stop: stopped`, mount the disk or set the variable, and open the harness again. What was saved " +
+                        "until then stays in the new store.",
+                },
             ]);
             const second = await tui(directory, "ses_B");
             expect(toasts(second.notifications)).toEqual([]);
@@ -1126,12 +1128,21 @@ describe("automatic startup notices", () => {
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
             await comeInTurn([off, route, off], [off, route, off, route]);
 
-            // Two that one start brings have the screen one behind the other, the store's first.
-            const store = [off, route, off, route, "⚠️ Eidnara began a new store"];
-            await move(20_000);
+            // A terminal that says hello meanwhile, with nothing to take, takes nothing from this one.
+            const others: unknown[] = [];
+            handoff((notification) => others.push(notification) > 0);
             tellNewStore("/srv/eidnara/context");
+            const before = [off, route, off, route];
+            await comeInTurn(before, [...before, NEW_STORE_TITLE]);
+            expect(others).toEqual([]);
+            // What the same start says of the network comes at once, and the store's comes again behind it.
             tellNetwork(certificatesNotice("file_missing"));
-            await comeInTurn(store, [...store, CERTIFICATES_TITLE]);
+            const both = [...before, NEW_STORE_TITLE, CERTIFICATES_TITLE];
+            expect(shown).toEqual(both);
+            await comeInTurn(both, [...both, NEW_STORE_TITLE]);
+            await move(20_000);
+            await move(20_000);
+            expect(shown).toHaveLength(7);
         } finally {
             clientSpy.mockRestore();
             handoffSpy.mockRestore();
