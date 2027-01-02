@@ -84,3 +84,11 @@ member `spaced` of a base line). `runs/bytes-and-white-space/` is their 416 sing
 prototype's second commit: the prototype names no other member and no other entry than the one at fault, and its
 count of bytes stands in the fault's own text in 332 of the 336 lines that have one; the other four are a second
 member behind the operation, where the count stands at the comma ahead of it.
+
+## Two faults in one line
+
+`pairs/pairs.ts` writes 80 Finds with two faults each, in two of five members, as a value of another type or a value
+past its bound, in two orders of the members; `pairs/faults-tip.jsonl` and `pairs/faults-proto2.jsonl` are what the
+log of the tip and of the prototype's second commit names for each. Each line names one member, which is at fault:
+the value of another type ahead of the value past its bound, and of two values past their bounds the first by the
+contract's table, whatever the line's own order.
