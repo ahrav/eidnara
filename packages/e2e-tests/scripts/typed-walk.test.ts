@@ -605,13 +605,13 @@ describe("the typed walk", () => {
     it("reads each result of one whole Find, and takes a Find that can lack one for a failure", async () => {
         const calls: string[] = [];
         const content = (key: string) => ({ summary: `of ${key}`, rationale: "" });
-        const reads = (count: number, outcome = "complete", revision = 7) =>
+        const reads = (count: number, outcome = "complete", revision = 7, unreached?: boolean) =>
             readAll(async (name, args) => {
                 calls.push(`${name} ${JSON.stringify(args)}`);
                 const { key = "" } = args as { key?: string };
                 const keys = [...Array(count).keys()].map((at) => `k${at}`);
                 return {
-                    sources: [{ outcome }],
+                    sources: [{ outcome, reaches_no_memory: unreached }],
                     results: keys.map((key) => ({ source: "memory", key, revision: 7 })),
                     outcome: "content",
                     revision,
@@ -624,7 +624,12 @@ describe("the typed walk", () => {
             'memory_read {"source":"memory","key":"k0","revision":7}',
             'memory_read {"source":"memory","key":"k1","revision":7}',
         ]);
-        const lacks: Parameters<typeof reads>[] = [[8], [1, "partial"], [1, "complete", 8]];
+        const lacks: Parameters<typeof reads>[] = [
+            [8],
+            [1, "partial"],
+            [1, "complete", 8],
+            [0, "complete", 7, true],
+        ];
         for (const lacking of lacks) await expect(reads(...lacking)).rejects.toThrow("memory_");
     });
 

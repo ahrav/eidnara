@@ -873,9 +873,9 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
 
 /// "Reject … mismatched responses": under the request's own id a gateway answers the Find with two results at a limit of
 /// one, with a result of a source that was not asked and with a report of one, and the Read with `content` at another
-/// revision and with a `changed` that names the pair asked for. The client prints none of them and ends with 1 once its
-/// own wait is over, behind the lines of the answers that came ahead. Beside each, the answer that fits is printed. Rejects
-/// a client that matches an answer by its id alone, as the one in release 1's pinned build does: it prints each.
+/// revision and with a `changed` that names the pair asked for. Right behind each it sends the answer that fits. The client
+/// prints none of the first, waits on, and prints each of the second. Rejects a client that matches an answer by its id
+/// alone, as the one in release 1's pinned build does, and one that gives the request up at the first.
 #[test]
 fn the_reference_client_prints_no_answer_that_does_not_fit_its_request() {
     let client = example("reference_client");
@@ -884,44 +884,43 @@ fn the_reference_client_prints_no_answer_that_does_not_fit_its_request() {
         let report = json!({"source": source, "outcome": "complete", "freshness": "current"});
         json!({"request_id": "c2", "results": results, "sources": [report]})
     };
-    let good = found(&[result("memory", "k")], "memory");
     let content = |revision: u64| {
         json!({"request_id": "c3", "outcome": "content", "revision": revision,
             "content": {"category": "FACT", "summary": "s", "rationale": ""},
             "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"}})
     };
-    let changed = json!({"request_id": "c3", "outcome": "changed", "key": "k", "revision": 5});
-    let two = found(&[result("memory", "k"), result("memory", "l")], "memory");
     let bound = json!({"request_id": "c1", "version": 1, "handle": "h",
         "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
         "scope": {"workspace": "ws", "principal": "reference-client"}});
-    let unfit = [
-        (&good, content(9), 2),
-        (&good, changed, 2),
-        (&two, content(5), 1),
-        (&found(&[result("team", "k")], "memory"), content(5), 1),
-        (&found(&[], "team"), content(5), 1),
-        // The control: each answer fits.
-        (&good, content(5), 3),
-    ];
-    let runs = unfit.map(|(found, read, printed)| {
-        let answers = [&bound, found, &read].map(|answer| format!("read -r l; echo '{answer}'"));
-        let script = answers.join("\n") + "\nread -r l";
-        let running = Command::new(&client)
-            .args(["ws", "harbor", "sh", "-c", &script])
-            .stdout(std::process::Stdio::piped())
-            .spawn()
+    let fitting = [bound, found(&[result("memory", "k")], "memory"), content(5)];
+    let changed = json!({"request_id": "c3", "outcome": "changed", "key": "k", "revision": 5});
+    for (of, unfit) in [
+        (
+            1,
+            found(&[result("memory", "k"), result("memory", "l")], "memory"),
+        ),
+        (1, found(&[result("team", "k")], "memory")),
+        (1, found(&[], "team")),
+        (2, content(9)),
+        (2, changed),
+    ] {
+        let mut script = String::new();
+        for (at, answer) in fitting.iter().enumerate() {
+            script += "read -r l\n";
+            if at == of {
+                script += &format!("echo '{unfit}'\n");
+            }
+            script += &format!("echo '{answer}'\n");
+        }
+        let output = Command::new(&client)
+            .args(["ws", "harbor", "sh", "-c", &(script + "read -r l")])
+            .output()
             .expect("the reference client runs");
-        (running, [bound.clone(), found.clone(), read], printed)
-    });
-    for (running, answers, printed) in runs {
-        let output = running.wait_with_output().expect("the client ends");
         let lines: Vec<Value> = (String::from_utf8_lossy(&output.stdout).lines())
             .map(|line| serde_json::from_str(line).expect("a JSON line"))
             .collect();
-        assert_eq!(lines, answers[..printed], "{answers:?}");
-        let code = i32::from(printed < answers.len());
-        assert_eq!(output.status.code(), Some(code), "{answers:?}");
+        assert_eq!(lines, fitting, "{unfit}");
+        assert_eq!(output.status.code(), Some(0), "{unfit}");
     }
 }
 
@@ -3302,13 +3301,29 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             provider
                 .set_store(&StoreState::Unavailable)
                 .expect("the store goes down");
-            let wordless = find_by("", 1000);
+            let wordless = find_by("", 5000);
             provider.find("g", &wordless).expect("the gateway answers");
             let next = match closes {
                 true => provider.close("g").map(drop),
-                false => provider.find("g", &wordless).map(drop),
+                false => provider.find("g", &wordless).map(|answer| {
+                    let body = answer.body;
+                    assert!(
+                        matches!(&body, FindBody::Found { sources, .. } if sources[0].coverage == Coverage::Unavailable),
+                        "{body:?}"
+                    );
+                }),
             };
-            assert_eq!(next.is_ok(), version == 2, "version {version}: {next:?}");
+            match version {
+                2 => assert!(next.is_ok(), "{next:?}"),
+                _ => assert!(
+                    (next.as_ref()).is_err_and(|error| error.0.contains(if closes {
+                        "status: 1"
+                    } else {
+                        "ended before it answered"
+                    })),
+                    "closes {closes}: {next:?}"
+                ),
+            }
         }
     }
     // Nor does a Find of `host_records` alone whose budget ended, which reads no daemon, or one of both whose

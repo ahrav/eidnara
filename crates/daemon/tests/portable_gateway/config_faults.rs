@@ -603,6 +603,36 @@ async fn a_binding_made_once_the_directory_of_an_accepted_json_leads_nowhere_ser
     assert_eq!(beside.both(&daemon).await, [none.clone(), none]);
 }
 
+/// The user's file leaves memory on and is cut short, and the daemon is started anew behind that. It knows no whole version of
+/// the file then, so each binding says that its memory was not searched, and not that nothing matched, though both memories
+/// stand. The file is repaired: a new binding is served, and one that was made meanwhile says the same until it ends. The
+/// first daemon is the control: it holds the whole version and serves behind the cut. Rejects the release of 29 December,
+/// whose Find is a whole search with no match.
+#[tokio::test]
+async fn a_daemon_started_behind_a_cut_of_the_users_file_says_that_no_memory_was_searched() {
+    let beside = Beside::new();
+    beside.write("cfg", "eidnara.jsonc", ON);
+    let daemon = Daemon::start_under(private_dir(), &beside.at("cfg")).await;
+    beside.fill(&daemon).await;
+    beside.assert_both_served(&daemon).await;
+    beside.write("cfg", "eidnara.jsonc", &ON[..ON.len() / 2]);
+    beside.assert_both_served(&daemon).await;
+
+    let state = daemon.into_state().await;
+    let daemon = Daemon::start_under(state, &beside.at("cfg")).await;
+    assert_both_stored(&daemon);
+    for told in beside.both(&daemon).await {
+        assert_none(&told);
+    }
+    let mut meanwhile = daemon.unhurried().with_clock(start);
+    let request = bind_request("b-3", &[1], "ws-alpha", "p-1");
+    let handle = handle_of(&meanwhile.bind(&request).await);
+    beside.write("cfg", "eidnara.jsonc", ON);
+    beside.assert_both_served(&daemon).await;
+    assert_none(&answers(&meanwhile, &handle, UNMAPPED).await);
+    end(&daemon, meanwhile).await;
+}
+
 /// A gateway process whose own environment names a user's file that turns memory off serves what its daemon serves, whose
 /// file turns it on. A gateway that follows that switch of its own finds nothing here.
 #[tokio::test]

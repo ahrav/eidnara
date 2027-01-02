@@ -334,6 +334,7 @@ impl Seam for Workspaces {
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
         answer["known_as_of"] = json!(if is_off { 0 } else { as_of });
+        answer["tip"] = json!(if is_off { 0 } else { tip });
         Ok(self.answered(route, kind, answer))
     }
 
@@ -1253,12 +1254,14 @@ async fn a_find_that_the_stores_first_commit_races_is_of_the_store_without_it() 
                     store.write(&workspace, 1, &format!("in-{workspace}"), "alpha");
                 }
             };
-            double.store().behind = Some((0, "look", Box::new(commit)));
+            double.store().behind = Some((0, "page", Box::new(commit)));
             let answer = bound.find(&[first, second, HOST], "alpha", 1).await;
             let is_lost = reports[0] != complete(first);
             let results: &[_] = if is_lost { &[] } else { &[(HOST, "mine")] };
             assert_eq!(answer, found(results, reports), "{written:?}");
-            assert!(double.store().calls.iter().all(|(_, kind)| *kind == "look"));
+            let calls = double.store().calls.clone();
+            let paged = calls.iter().filter(|(_, kind)| *kind == "page");
+            assert_eq!(paged.count(), 1, "{calls:?}");
             if is_lost || is_off {
                 continue;
             }
@@ -1302,26 +1305,47 @@ async fn a_restore_in_the_middle_of_a_find_leaves_its_source_unsearched() {
     }
 }
 
-/// The first commit of a store lands behind the question that the references ask. The Find is of the store that they met:
-/// neither source names the memory of that commit, and both are searched whole. Rejects a Find whose references are of the
-/// store without the commit and whose memory is of the one with it.
+/// The binding's first record lands behind the question that the references ask, behind their page or behind the one of
+/// `memory`, in a store that holds no commit and in one that holds another workspace's. A Find answers the same bytes of
+/// both: a record that stands ahead of the first page is a result, and one that lands behind it is none, in neither source.
+/// So it is of an archive that lands beside the record. Rejects a Find that takes its state from the question where the store
+/// is empty, which tells of the other workspace, and one that reads the references of one state and the memory of another.
 #[tokio::test]
-async fn a_first_commit_behind_the_references_is_no_result_of_the_memory_beside_them() {
+async fn a_first_record_is_found_alike_beside_another_workspaces_commit_and_without_one() {
     let sources = ["memory", "host_references"];
-    let double = Workspaces::default();
-    let bound = Bound::new(&double, &bind_of("ws-own", &sources[1..])).await;
-    double.store().calls.clear();
-    let commit = |store: &mut Store| store.write("ws-own", 1, "own", "alpha");
-    double.store().behind = Some((0, "look", Box::new(commit)));
     let mut of_references = complete("host_references");
     of_references["freshness"] = json!("stale");
     let reports = vec![complete("memory"), of_references];
+    for (ahead, kind, is_result) in [(0, "look", true), (0, "page", false)] {
+        for is_shared in [false, true] {
+            let double = Workspaces::default();
+            if is_shared {
+                double.write("w-other", 1, "theirs", "alpha");
+            }
+            let bound = Bound::new(&double, &bind_of("ws-own", &sources[1..])).await;
+            let lands = |store: &mut Store| store.write("ws-own", 2, "own", "alpha");
+            double.store().behind = Some((ahead, kind, Box::new(lands)));
+            let own: &[_] = if is_result { &[("memory", "own")] } else { &[] };
+            let answer = bound.find(&sources, "alpha", 4).await;
+            assert_eq!(answer, found(own, reports.clone()), "{kind}, {is_shared}");
+            let answer = bound.find(&sources, "alpha", 4).await;
+            assert_eq!(answer, found(&[("memory", "own")], reports.clone()));
+        }
+    }
+    // An archive behind the references' page finds the store as they met it, and the next Find hears of it.
+    let double = Workspaces::default();
+    let bound = Bound::new(&double, &bind_of("ws-own", &sources[1..])).await;
+    let lands = |store: &mut Store| {
+        store.write("ws-own", 1, "own", "alpha");
+        store.archived = [unmapped_root("ws-own")].into();
+    };
+    double.store().behind = Some((0, "page", Box::new(lands)));
     let answer = bound.find(&sources, "alpha", 4).await;
-    assert_eq!(answer, found(&[], reports.clone()));
-    let own = unmapped_root("ws-own");
-    assert_eq!(double.store().calls, [(own.clone(), "look"), (own, "look")]);
+    assert_eq!(answer, found(&[], reports));
+    let mut of_references = off("host_references");
+    of_references["freshness"] = json!("stale");
     let answer = bound.find(&sources, "alpha", 4).await;
-    assert_eq!(answer, found(&[("memory", "own")], reports));
+    assert_eq!(answer, found(&[], vec![off("memory"), of_references]));
 }
 
 /// The references and `memory` stand behind one route, so the Find hears once whether it is off: a restore that lands behind

@@ -1205,10 +1205,24 @@ fn check_refuses_a_result_of_a_source_that_was_not_searched() {
         r#""labels": {"kept": "inferred"}"#,
     ] {
         assert_eq!(refusal(&find(expect, complete)), None, "{expect}");
-        let refused = refusal(&find(expect, &unreached));
-        assert!(refused.is_some(), "{expect}");
+        let refused = refusal(&find(expect, &unreached)).expect(expect);
+        let reason = match expect.contains("all_or_none") {
+            true => "a Find that does not search the memory source",
+            false => "a Find that searches no source answers no results",
+        };
+        assert!(refused.contains(reason), "{expect}: {refused}");
     }
     assert_eq!(refusal(&find(r#""count": 0"#, &unreached)), None);
+    // No answer that a client decodes holds the member beside another word.
+    let beside = r#""outcome": "unavailable", "reaches_no_memory": true"#;
+    let refused = refusal(&find(r#""count": 0"#, beside));
+    assert!(refused.is_some_and(|it| it.contains("beside `complete` alone")));
+    // Nor does a source that takes candidates hold it.
+    let entry = r#"{"source": "memory", "key": "k", "revision": 1, "fields": ["f"]}"#;
+    let with = format!(r#""candidates": [{entry}], "expect""#);
+    let hosted = find(r#""count": 0"#, &unreached).replace(r#""expect""#, &with);
+    let refused = refusal(&hosted);
+    assert!(refused.is_some_and(|it| it.contains("takes candidates")));
     let bind = bind("h", "[1]", r#""expect": {"bound": {"version": 1}}"#);
     let both = (bind + &find(r#""count": 1"#, &unreached).replace(r#""g""#, r#""h""#))
         .replace(r#"["memory"]"#, r#"["memory", "derived"]"#)
@@ -1217,6 +1231,16 @@ fn check_refuses_a_result_of_a_source_that_was_not_searched() {
             &format!(r#"true}}, {{"source": "derived", {complete}}}]"#),
         );
     assert_eq!(refusal(&both), None, "{both}");
+    // The other way round each memory listed is of the source that was searched, so a provider finds all of them.
+    let all = both
+        .replace(r#""count": 1"#, r#""all_or_none": ["kept", "other"]"#)
+        .replace(&unreached, "of memory")
+        .replace(
+            &format!(r#""derived", {complete}"#),
+            &format!(r#""derived", {unreached}"#),
+        )
+        .replace("of memory", complete);
+    assert_eq!(refusal(&all), None, "{all}");
 }
 
 #[test]

@@ -281,16 +281,19 @@ async fn with_memory_off_no_answer_tells_whether_a_project_holds_memory() {
     let none = mapped("b-3", "ws-empty", &empty);
     assert_served(&served(&daemon, &holding, KEPT).await, KEPT);
     assert_served(&served(&daemon, &unmapped, UNMAPPED).await, UNMAPPED);
-    let of_empty = served(&daemon, &none, KEPT).await;
-    let of_empty = of_empty.map(|answer| decoded(answer.as_bytes()));
+    let [of_empty, read_of_empty] = served(&daemon, &none, KEPT).await;
+    let of_empty = decoded(of_empty.as_bytes());
     let complete = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
-    assert_eq!(of_empty[0]["sources"], complete);
-    assert_eq!(of_empty[0]["results"], json!([]));
-    assert_eq!(of_empty[1]["outcome"], "missing");
+    assert_eq!(of_empty["sources"], complete);
+    assert_eq!(of_empty["results"], json!([]));
 
     switch_memory(&daemon, &empty, &tier, OFF_BESIDE_A_VALUE).await;
     let of_none = served(&daemon, &none, KEPT).await;
     assert_none(&of_none);
+    assert_eq!(
+        read_of_empty, of_none[1],
+        "a Read tells no memory that is off from an empty one"
+    );
     for (request, key) in [(&holding, KEPT), (&unmapped, UNMAPPED), (&none, KEPT)] {
         let answers = served(&daemon, request, key).await;
         assert_eq!(answers, of_none, "{}", request.workspace);

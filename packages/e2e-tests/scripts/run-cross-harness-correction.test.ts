@@ -674,6 +674,17 @@ describe("the three runs in a scripted world", () => {
             "the second workspace's answers",
         ],
         [
+            "the second workspace's memory is not searched",
+            {
+                tools: (answer, { name, isMapped }) =>
+                    name === "memory_find" && !isMapped
+                        ? { ...answer, sources: [{ ...answer.sources[0], reaches_no_memory: true }] }
+                        : answer,
+            },
+            all("FAILED at step 7"),
+            "the second workspace's answers",
+        ],
+        [
             "the second workspace's Find names no list of results",
             { tools: onFind({ isMapped: false }, () => undefined) },
             all("FAILED at step 7"),

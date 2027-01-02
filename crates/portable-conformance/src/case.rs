@@ -3794,6 +3794,17 @@ impl FindExpect {
         {
             return Err("a source the binding does not allow answers denied".into());
         }
+        let is_read = |it: &SourceReport| matches!(it.coverage, Coverage::Complete { .. });
+        if (reports.clone()).any(|report| report.reaches_no_memory && !is_read(report)) {
+            return Err("`reaches_no_memory` stands beside `complete` alone".into());
+        }
+        let takes = |source: &String| {
+            let mut entries = find.candidates.iter().flatten();
+            source == HOST_RECORDS_SOURCE || entries.any(|entry| entry.source == *source)
+        };
+        if (reports.clone()).any(|report| report.reaches_no_memory && takes(&report.source)) {
+            return Err("no source that takes candidates holds `reaches_no_memory`".into());
+        }
         let searches = |report: &SourceReport| !gives_none(report);
         let searched = match &self.sources {
             None => find.sources.iter().any(|source| allowed(source)),
@@ -3830,7 +3841,7 @@ impl FindExpect {
         }
         let current = |report: &SourceReport| {
             let freshness = Freshness::Current;
-            report.coverage == Coverage::Complete { freshness } && !gives_none(report)
+            report.coverage == Coverage::Complete { freshness }
         };
         let reported = (self.sources.as_ref()).is_some_and(|reports| reports.iter().all(current));
         let puts = declared.memories.len();

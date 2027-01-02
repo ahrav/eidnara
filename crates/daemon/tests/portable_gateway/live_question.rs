@@ -397,6 +397,8 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     let denies: Change = |held| held.readers.clear();
     let mut off = with("denied");
     off[0]["reaches_no_memory"] = json!(true);
+    // The contract gives the member to no source that takes candidates.
+    let unvouched = json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current", "reaches_no_memory": true}]);
     #[rustfmt::skip]
     let (searched, partial, content, read) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
@@ -408,7 +410,8 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, Vec<Value>, End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 9] = [
+    let rows: [Row; 10] = [
+        ("records that the gateway says it did not reach", |_| {}, true, vec![found(&[], unvouched)], Ok(found(&[], with("unavailable"))), 2),
         ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 1),
         ("no candidates taken and none sent", denies, false, vec![found(&[], json!([memory]))], Ok(found(&[], with("denied"))), 1),
         ("no candidates taken and some to send", |_| {}, false, vec![], Err("the gateway takes no candidates"), 2),

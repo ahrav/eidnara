@@ -123,6 +123,10 @@ async fn a_binding_made_before_the_archive_is_answered_the_same() {
     let empty = nobody.look();
     drop(nobody);
     assert_ne!(empty[..2], searched[..2], "the Finds");
+    for found in &empty[..2] {
+        assert!(found.contains(r#""results":[]"#), "{found}");
+        assert!(found.contains(r#""reaches_no_memory":true"#), "{found}");
+    }
     assert_eq!(empty[2..], searched[2..], "the Reads");
     let mut before = Reader::bound(&root, SUBJECT);
     let served = before.look();

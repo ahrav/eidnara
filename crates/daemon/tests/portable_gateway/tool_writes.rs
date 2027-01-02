@@ -449,7 +449,7 @@ pub(super) fn sentence(word: &str) -> String {
                 ),
                 (
                     "of this contract names that cause, and none but that of a Find tells that it has ended, as the row \
-                     `reaches_no_memory` gives, so the host sends it again, under a new request id and with the same `write_id`, form, pair and content, order or fields, on a later binding",
+                     `reaches_no_memory` gives and only where an earlier Find of the same build held that member, so the host sends it again, under a new request id and with the same `write_id`, form, pair and content, order or fields, on a later binding",
                     "names that cause, and none but that of a search tells that it has ended, so tell the person, and send it \
                      again with the same `write_id`, form, pair and content, on a binding",
                 ),

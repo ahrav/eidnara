@@ -1705,6 +1705,9 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let mut with_nul = bind("m", word);
     with_nul["bind"]["versions"] = json!([2]);
     with_nul["bind"]["principal"] = json!(format!("{word}\0"));
+    let unknown_first = bind("m", word).to_string();
+    let unknown_first =
+        unknown_first.replacen(r#"{"bind":{"#, &format!(r#"{{"bind":{{"{word}":1,"#), 1);
     let twice = format!(r#"{{"read":{{"request_id":"m","handle":"{word}","handle":"{word}"}}}}"#);
     #[rustfmt::skip]
     let rows = [
@@ -1713,8 +1716,7 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (bind_with("sources", json!([format!("{word}-1")])), "out_of_range", Some("sources")),
         (bind_with("operations", json!([word, word])), "out_of_range", Some("operations")),
         (bind_with("directory", json!(word)), "out_of_range", Some("directory")),
-        // The JSON library writes an object's members in the order of their names, here ahead of `host_session`.
-        (bind_with(word, json!(1)), "unknown_member", Some("#1")),
+        (unknown_first.into_bytes(), "unknown_member", Some("#1")),
         (find_with(word, "limit", json!(word)), "wrong_type", Some("limit")),
         (find_with(word, "sources", json!({word: word})), "wrong_type", Some("sources")),
         (twice.into_bytes(), "repeated_member", Some("handle")),
@@ -1722,7 +1724,7 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (unknown_operation.to_string().into_bytes(), "no_operation", None),
         (json!([word]).to_string().into_bytes(), "no_operation", None),
         (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates[0].source")),
-        (candidates(json!({"source": word, word: word})), "unknown_member", Some("candidates[0]#1")),
+        (candidates(json!({word: word})), "unknown_member", Some("candidates[0]#1")),
         (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),

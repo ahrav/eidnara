@@ -391,7 +391,10 @@ export function makePlace(place: Place, workdir: string): string {
 
 /** What the tool mode answers to a Find and to a Read, as far as it is read here. */
 interface Answer {
-    readonly sources: readonly { readonly outcome: string }[];
+    readonly sources: readonly {
+        readonly outcome: string;
+        readonly reaches_no_memory?: boolean;
+    }[];
     readonly results: readonly { source: string; key: string; revision: number }[];
     readonly outcome: string;
     readonly revision: number;
@@ -407,7 +410,9 @@ export async function readAll(
 ): Promise<Memory[]> {
     const args = { query, sources: ["memory"], limit: FIND_LIMIT };
     const { results, sources } = await call("memory_find", args);
-    if (sources[0]?.outcome !== "complete" || results.length >= FIND_LIMIT)
+    const [report] = sources;
+    const isSearched = report?.outcome === "complete" && report.reaches_no_memory !== true;
+    if (!isSearched || results.length >= FIND_LIMIT)
         throw new Error(`memory_find: ${results.length} results, ${JSON.stringify(sources)}`);
     const memories: Memory[] = [];
     for (const { source, key, revision } of results) {

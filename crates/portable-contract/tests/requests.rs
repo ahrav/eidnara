@@ -2171,6 +2171,15 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
             r#"{"write":{"put":{"content":{"summary":"\ud800"}}}}"#,
             "put.content.summary",
         ),
+        // A list that lacks its end is at fault, and no entry that never began.
+        (r#"{"find":{"candidates":["#, "candidates"),
+        (
+            r#"{"find":{"candidates":[{"source":"a","key":"k","revision":1,"fields":[]}, "#,
+            "candidates",
+        ),
+        (r#"{"bind":{"sources":["memory" "#, "sources"),
+        (r#"{"bind":{"sources":["memory"}"#, "sources"),
+        (r#"{"bind":{"sources":["mem"#, "sources[0]"),
     ] {
         faults(line, "not_json", Some(member));
     }
@@ -2192,7 +2201,12 @@ fn a_fault_of_a_list_or_of_an_object_names_it_and_no_member_of_it() {
     };
     let whole = r#"{"source":"memory","key":"k","revision":1,"fields":[]}"#;
     let versions = BIND.replace("[1,2]", "[1,4294967296]");
-    faults(&versions, "out_of_range", Some("versions"));
+    faults(&versions, "out_of_range", Some("versions[1]"));
+    // A list of strings or of numbers names its entry as a list of objects does.
+    let operations = BIND.replace(r#"["find","read"]"#, r#"["find",{}]"#);
+    faults(&operations, "wrong_type", Some("operations[1]"));
+    let fields = candidates(&format!("{whole},{}", whole.replace("[]", r#"["a",7]"#)));
+    faults(&fields, "wrong_type", Some("candidates[1].fields[1]"));
     let sources = BIND.replace(r#"["memory"]"#, r#"["memory",7]"#);
     faults(&sources, "wrong_type", Some("sources[1]"));
     // What stands behind the value at fault is not read, also where it is no JSON.

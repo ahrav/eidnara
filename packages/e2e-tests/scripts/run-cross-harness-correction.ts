@@ -127,9 +127,11 @@ function pairsOf(found: Json): Pair[] | undefined {
     return found.results.map(({ source, key, revision }: Pair) => ({ source, key, revision }));
 }
 
-/** The outcome that a Find's answer reports of `memory`. */
-const outcomeOf = ({ sources }: Json): unknown =>
-    Array.isArray(sources) ? sources.find((it) => it.source === "memory")?.outcome : undefined;
+/** The outcome that a Find's answer reports of `memory`, and `undefined` for the `complete` of a memory that was not searched. */
+const outcomeOf = ({ sources }: Json): unknown => {
+    const report = Array.isArray(sources) ? sources.find((it) => it.source === "memory") : undefined;
+    return report?.reaches_no_memory === true ? undefined : report?.outcome;
+};
 
 const FIND = { query: QUERY, sources: ["memory"], limit: 8 };
 const contentOf = (summary: string) => ({ category: CATEGORY, summary, rationale: "" });

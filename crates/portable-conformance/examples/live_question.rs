@@ -314,7 +314,12 @@ impl<'a> Question<'a> {
             say("the memory could not be searched");
         }
         let source = HOST_RECORDS_SOURCE.to_owned();
-        let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
+        // The contract gives the member to no source that takes candidates, so the gateway vouches for no search of them.
+        let of_gateway = || match reports[1].reaches_no_memory {
+            true => Coverage::Unavailable,
+            false => reports[1].coverage,
+        };
+        let of_service = match closed.unwrap_or_else(of_gateway) {
             Coverage::Complete { .. } => {
                 let outcome = if all { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})

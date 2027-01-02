@@ -195,6 +195,9 @@ pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 pub(crate) struct Page {
     state: State,
     known_as_of: u64,
+    /// The store's newest commit, 0 where it has none or the route's memory is off.
+    #[serde(default)]
+    tip: u64,
     pub(crate) rows: Vec<Row>,
     pub(crate) truncated: bool,
     /// The position a truncated page of a scan answers to read on from.
@@ -390,7 +393,8 @@ impl Page {
     /// Whether the page is whole, holds no row and stands at `seq`. At 0 it is the page of a route whose memory
     /// is off, or of a store ahead of its first commit.
     fn is_empty_at(&self, seq: u64) -> bool {
-        self.known_as_of == seq && self.rows.is_empty() && self.is_whole()
+        let is_at = self.known_as_of == seq && (seq > 0 || self.tip == 0);
+        is_at && self.rows.is_empty() && self.is_whole()
     }
 
     /// Whether the page continues a scan after the position `after` names: its `known_as_of` equals `after.as_of`,
@@ -856,9 +860,15 @@ async fn without_term<D: Daemon>(
     let met = if is_version_1 { &unmarked } else { budget.met };
     let is_off = match begun.is_off(source) {
         Some(is_off) => is_off,
-        None => match standing(daemon, source, &Budget { met, ..*budget }).await {
+        None => match asked_again(daemon, source, &Budget { met, ..*budget }).await {
             Err(Lost::Daemon) if is_version_1 => false,
-            told => told? == Some(Standing::Off),
+            told => {
+                let told = told?;
+                if told == Some(Standing::On) {
+                    budget.met.has_commit.store(true, Ordering::Relaxed);
+                }
+                told == Some(Standing::Off)
+            }
         },
     };
     begun.told(source, is_off);
@@ -874,8 +884,8 @@ async fn without_term<D: Daemon>(
 /// What a Find met of its sources ahead of their pages.
 #[derive(Default)]
 struct Begun {
-    /// The store had no commit as the Find began. Then the Find is of that state, where no record exists, and reads no page,
-    /// whatever lands meanwhile.
+    /// A page of the Find told that the store has no commit. Then the Find is of that state, where no record exists, and reads
+    /// no further page, whatever lands meanwhile.
     is_bare: bool,
     /// Whether the memory behind the Bind's own route is off, once the daemon was asked or a page told it. The references and
     /// `memory` both stand behind it, so what the first of the two met holds for the other, also where an archive or a
@@ -903,24 +913,32 @@ impl Begun {
         source: &Source<'_, D::Route>,
         budget: &Budget<'_>,
     ) -> Result<Standing, Lost> {
-        if self.is_off(source) == Some(true) {
-            return Ok(Standing::Off);
+        match self.is_off(source) {
+            Some(true) => return Ok(Standing::Off),
+            Some(false) if self.is_bare => return Ok(Standing::NoCommit),
+            _ if !self.is_bare && budget.met.has_commit.load(Ordering::Relaxed) => {
+                return Ok(Standing::On);
+            }
+            _ => {}
         }
-        if !self.is_bare && budget.met.has_commit.load(Ordering::Relaxed) {
-            return Ok(Standing::On);
-        }
-        let told = match standing(daemon, source, budget).await? {
-            Some(Standing::On) if self.is_bare => Standing::NoCommit,
-            told => told.unwrap_or(Standing::NoStore),
-        };
+        let told = asked_again(daemon, source, budget).await?;
+        let told = told.unwrap_or(Standing::NoStore);
         match told {
             Standing::On => budget.met.has_commit.store(true, Ordering::Relaxed),
-            Standing::NoCommit => self.is_bare = true,
             Standing::Off => self.told(source, true),
             Standing::NotTaken => budget.met.another_build.store(true, Ordering::Relaxed),
-            Standing::NoStore => {}
+            Standing::NoCommit | Standing::NoStore => {}
         }
         Ok(told)
+    }
+
+    /// Whether the first page of `source`, which stands at 0, is of a store with no commit, as `met` told it ahead of the page,
+    /// and no memory that is off. Only the page sets the Find's state, as it does on a store that holds another workspace's
+    /// commit: what lands between the question and the page is told alike on both.
+    fn is_bare_at<R>(&mut self, source: &Source<'_, R>, met: Standing) -> bool {
+        self.is_bare = met == Standing::NoCommit;
+        self.told(source, !self.is_bare);
+        self.is_bare
     }
 }
 
@@ -942,16 +960,34 @@ pub(crate) enum Standing {
 
 impl Standing {
     /// The report of a source that stands so and of which no page is to be read, where its coverage has `freshness`; `None`
-    /// where its memory is on. A budget that is spent by then ended ahead of any page.
-    fn ahead_of_a_page(self, budget: &Budget<'_>, freshness: Freshness) -> Option<Report> {
+    /// where its memory is on and no page told yet that the store has no commit. A budget that is spent by then ended ahead of any page.
+    fn ahead_of_a_page(
+        self,
+        begun: &Begun,
+        budget: &Budget<'_>,
+        freshness: Freshness,
+    ) -> Option<Report> {
         let report = match self {
-            Self::On => return None,
-            Self::NoCommit => Report::Decided(Coverage::Complete { freshness }),
+            Self::On | Self::NoCommit if !begun.is_bare => return None,
+            Self::On | Self::NoCommit => Report::Decided(Coverage::Complete { freshness }),
             Self::Off => Report::NoMemory(freshness),
             Self::NoStore | Self::NotTaken => Report::UNAVAILABLE,
         };
         let is_late = budget.left().is_zero();
         Some(if is_late { Report::UNAVAILABLE } else { report })
+    }
+}
+
+/// [`standing`], asked once more where the first ask gives no verdict and time is left, as [`page`] asks again for a ranked
+/// page that failed.
+async fn asked_again<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Result<Option<Standing>, Lost> {
+    match standing(daemon, source, budget).await? {
+        None => standing(daemon, source, budget).await,
+        told => Ok(told),
     }
 }
 
@@ -968,11 +1004,12 @@ pub(crate) async fn standing<D: Daemon>(
         let is_whole =
             page["rows"] == json!([]) && page["truncated"] == false && page["next"].is_null();
         let known_as_of = page["known_as_of"].as_u64().filter(|_| is_whole);
+        let tip = page["tip"].as_u64().unwrap_or_default();
         let reason = page["state"]["reason"].as_str().unwrap_or_default();
         let is_bare = page.as_object().is_some_and(|it| it.len() == 1) && !reason.is_empty();
         match (page["state"]["kind"].as_str(), known_as_of) {
-            (Some(AVAILABLE), Some(0)) => Some(Standing::Off),
-            (Some(AVAILABLE), Some(1)) => Some(Standing::On),
+            (Some(AVAILABLE), Some(0)) if tip == 0 => Some(Standing::Off),
+            (Some(AVAILABLE), Some(1)) if tip > 0 => Some(Standing::On),
             (Some("unavailable"), _) if is_bare && reason == "snapshot_diverged" => {
                 Some(Standing::NoCommit)
             }
@@ -1008,8 +1045,8 @@ pub(crate) async fn standing<D: Daemon>(
 /// is asked for these rows too, and where it serves one, a reference can be missing and the report is `read_interrupted`. So
 /// it is for a query whose terms leave that word no room, more than 4,087 bytes of them, which is asked alone.
 ///
-/// A first page that fails is `unavailable`, and no page is read where the memory is off or the store has no commit
-/// ([`Begun::meets`]). One that stands at 0 is of a memory that is off. A later page that fails ends the read with
+/// A first page that fails is `unavailable`, and no page is read where the memory is off ([`Begun::meets`]). One that stands at 0
+/// is of a store with no commit where the daemon said so ahead of it, and else of a memory that is off. A later page that fails ends the read with
 /// `read_interrupted` and the references of the pages ahead of it, and a budget that ends leaves none. The first page's
 /// state stands in `snapshot` also where the source is lost behind it.
 async fn read_references<D: Daemon>(
@@ -1029,7 +1066,7 @@ async fn read_references<D: Daemon>(
         return Ok(Referred::none(report));
     }
     let met = begun.meets(daemon, source, budget).await?;
-    if let Some(report) = met.ahead_of_a_page(budget, Freshness::Stale) {
+    if let Some(report) = met.ahead_of_a_page(begun, budget, Freshness::Stale) {
         return Ok(Referred::none(report));
     }
     let (terms, matcher) = query.terms();
@@ -1055,11 +1092,14 @@ async fn read_references<D: Daemon>(
             break Some(budget.gap());
         };
         if page.is_empty_at(0) {
-            begun.told(source, true);
+            let is_bare = begun.is_bare_at(source, met);
             return Ok(Referred::none(if budget.left().is_zero() {
                 Report::Open(Some(Gap::Deadline))
-            } else {
+            } else if !is_bare {
                 Report::NoMemory(Freshness::Stale)
+            } else {
+                // No reference is missing here, but a store that holds another workspace's commit does not tell that.
+                Report::Open((!fits).then_some(Gap::ReadInterrupted))
             }));
         }
         snapshot.get_or_insert(page.known_as_of);
@@ -1264,7 +1304,7 @@ impl<R> Source<'_, R> {
 enum Scan {
     /// The scan read no page it could use, or the budget ended behind one: the source has no row.
     Decided(Coverage),
-    /// The source's first page stood at 0 ([`Page::is_empty_at`]): its memory is off.
+    /// The source's first page stood at 0 ([`Page::is_empty_at`]): its memory is off, or the store has no commit.
     AtZero,
     /// The best rows, as [`Query::kept`] holds them, and the first cause met.
     Read { kept: Vec<Memory>, gap: Option<Gap> },
@@ -1572,17 +1612,24 @@ async fn memories<D: Daemon>(
     for (position, source) in sources.iter().enumerate() {
         let ahead = if has_term {
             let met = begun.meets(daemon, source, budget).await;
-            met.map(|met| met.ahead_of_a_page(budget, Freshness::Current))
+            met.map(|met| (met, met.ahead_of_a_page(begun, budget, Freshness::Current)))
         } else {
             let report = without_term(daemon, source, budget, query, begun).await;
-            report.map(Some)
+            report.map(|report| (Standing::On, Some(report)))
         };
         let scanned = match ahead {
-            Ok(Some(report)) => {
+            Ok((_, Some(report))) => {
                 reports.push(report);
                 continue;
             }
-            Ok(None) => scan(daemon, source, budget, query, scan_bound, &mut snapshot).await,
+            Ok((met, None)) => {
+                match scan(daemon, source, budget, query, scan_bound, &mut snapshot).await {
+                    Ok(Scan::AtZero) if begun.is_bare_at(source, met) => {
+                        Ok(Scan::Decided(coverage(None, budget.left().is_zero())))
+                    }
+                    scanned => scanned,
+                }
+            }
             Err(lost) => Err(lost),
         };
         reports.push(match scanned {

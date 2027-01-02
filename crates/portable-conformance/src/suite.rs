@@ -1800,6 +1800,12 @@ impl Run<'_> {
             if (sources.iter()).any(|it| it.reaches_no_memory && taking(&it.source)) {
                 return Err("a source that takes candidates reports that the binding reached no memory of it".into());
             }
+            let is_read = |it: &SourceReport| matches!(it.coverage, Coverage::Complete { .. });
+            if (sources.iter()).any(|it| it.reaches_no_memory && !is_read(it)) {
+                return Err(
+                    "a report holds `reaches_no_memory` beside another word than `complete`".into(),
+                );
+            }
             let of_lost = |source: &String| {
                 state.lost_to(&find.gateway)
                     && (source == HOST_REFERENCES_SOURCE

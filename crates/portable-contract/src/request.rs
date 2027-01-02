@@ -820,12 +820,15 @@ const MEMBERS: [&str; 38] = [
     "outcome",
 ];
 
-/// Those of [`MEMBERS`] whose value is an object, and those whose value is a list of objects with the most entries that the
-/// decode reads of it. The `sources` of a Bind and of a Find are strings, which the read for the member passes over as such.
+/// Those of [`MEMBERS`] whose value is an object, and those whose value is a list, with the most entries that the
+/// decode reads of it. Some of the lists hold strings or integers, which the read for the member passes over as such.
 const OBJECTS: [&str; 8] = [
     "put", "correct", "retire", "refer", "offer", "work", "result", "content",
 ];
-const LISTS: [(&str, usize); 3] = [
+const LISTS: [(&str, usize); 6] = [
+    ("versions", MAX_LIST_ENTRIES),
+    ("operations", MAX_LIST_ENTRIES),
+    ("fields", MAX_CANDIDATE_FIELDS),
     ("candidates", MAX_CANDIDATES),
     ("sources", MAX_LIST_ENTRIES),
     ("parts", MAX_OFFER_PARTS),
@@ -1059,6 +1062,10 @@ impl Walk {
         for entry in 0.. {
             if line.take(b']') {
                 break;
+            }
+            // The list lacks its end, and no entry has begun.
+            if matches!(line.peek(), None | Some(b'}')) {
+                return Some(Stop::Value);
             }
             self.path.push_str(&format!("[{entry}]"));
             let is_excess = entry >= most;

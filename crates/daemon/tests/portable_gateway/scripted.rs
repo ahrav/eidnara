@@ -264,6 +264,8 @@ struct Script {
     /// [`Kind::Whole`] one: so a script states a page's fault once. No other ask for a whole page is taken without its
     /// step, one behind a ranked call that took its whole limit among them.
     failed: Option<(Option<Cursor>, Ask)>,
+    /// How often the gateway asked with no step for it whether memory is on.
+    looks: usize,
 }
 
 #[derive(Clone)]
@@ -388,16 +390,13 @@ impl Daemon for Scripted {
             }
             Rows::Objects { ids, as_of } => {
                 let is_look = ids.is_empty() && as_of == Some(1);
-                let next = self
-                    .script
-                    .lock()
-                    .unwrap()
-                    .steps
-                    .front()
-                    .map(|step| step.kind);
+                let mut script = self.script.lock().unwrap();
+                let next = script.steps.front().map(|step| step.kind);
                 if is_look && next != Some(Kind::Look) {
+                    script.looks += 1;
                     return Ok(memory_is_on().to_string().into());
                 }
+                drop(script);
                 let kind = if is_look { Kind::Look } else { Kind::Heads };
                 let ids = ids.iter().map(|id| (*id).to_owned()).collect();
                 self.answer(Call::Heads(ids, as_of, limit), kind, limit)
@@ -1454,7 +1453,10 @@ pub(super) fn memory_is_on() -> Value {
 /// and 0 where it is off, or a state alone with its `reason`.
 fn look(answer: Result<u64, &str>) -> Step {
     let body = match answer {
-        Ok(known_as_of) => edited(vec![], |body| body["known_as_of"] = json!(known_as_of)),
+        Ok(known_as_of) => edited(vec![], |body| {
+            body["known_as_of"] = json!(known_as_of);
+            body["tip"] = json!(known_as_of);
+        }),
         Err(reason) => Some(json!({"state": {"kind": "unavailable", "reason": reason}})),
     };
     Step {
@@ -1464,7 +1466,7 @@ fn look(answer: Result<u64, &str>) -> Step {
 }
 
 /// A query with no term reads no record and is `complete`, and the report says beside it that the binding reached no memory
-/// where the daemon says so, and not where the store gives no state or the question fails: the memory can be on. Behind a
+/// where the daemon says so, and not where the store gives no state or the question fails twice: the memory can be on. Behind a
 /// daemon that is gone a version 1 binding answers `complete` and serves on, as the published case file of an outage has it,
 /// and a version 2 binding answers `unavailable` and is lost. A project's root that the daemon refuses is `unavailable` on
 /// either, and the gateway serves on. Rejects a build that answers such a query without a question, as the release of 29
@@ -1481,17 +1483,26 @@ async fn a_query_with_no_term_is_answered_by_what_the_daemon_says_of_the_memory(
         ..look(Ok(1))
     };
     for (told, of_version_1, of_version_2) in [
-        (look(Ok(1)), complete(), complete()),
-        (look(Err("snapshot_diverged")), complete(), complete()),
-        (look(Ok(0)), off("memory"), off("memory")),
-        (look(Err("store_starting")), complete(), complete()),
-        (look(Err("store_unavailable")), complete(), complete()),
-        (failed, complete(), complete()),
-        (look(Ok(2)), complete(), complete()),
-        (refused, outcome("unavailable"), outcome("unavailable")),
-        (lost(Kind::Look), complete(), outcome("unavailable")),
+        (vec![look(Ok(1))], complete(), complete()),
+        (vec![look(Err("snapshot_diverged"))], complete(), complete()),
+        (vec![look(Ok(0))], off("memory"), off("memory")),
+        (vec![look(Err("store_starting"))], complete(), complete()),
+        (vec![look(Err("store_unavailable"))], complete(), complete()),
+        (
+            vec![failed.clone(), look(Ok(0))],
+            off("memory"),
+            off("memory"),
+        ),
+        (vec![failed.clone(), failed], complete(), complete()),
+        (vec![look(Ok(2)), look(Ok(2))], complete(), complete()),
+        (
+            vec![refused],
+            outcome("unavailable"),
+            outcome("unavailable"),
+        ),
+        (vec![lost(Kind::Look)], complete(), outcome("unavailable")),
     ] {
-        let is_lost = told.lost.is_some();
+        let is_lost = told[0].lost.is_some();
         for (version, report) in [(1, of_version_1), (2, of_version_2)] {
             let (fixture, handle) = if version == 1 {
                 Fixture::bound(usize::MAX).await
@@ -1499,11 +1510,11 @@ async fn a_query_with_no_term_is_answered_by_what_the_daemon_says_of_the_memory(
                 bound_at_version_2(usize::MAX).await
             };
             fixture.calls();
-            fixture.script(vec![told.clone()]);
+            fixture.script(told.clone());
             let found = fixture.find(&find_request(&handle, "?", 5, 1000)).await;
             assert_eq!(found, answer(vec![], report), "version {version}");
-            let asked = Call::Heads(vec![], Some(1), limit_ms(1000));
-            assert_eq!(fixture.calls(), [asked], "version {version}");
+            let asked = vec![Call::Heads(vec![], Some(1), limit_ms(1000)); told.len()];
+            assert_eq!(fixture.calls(), asked, "version {version}");
             assert_eq!(fixture.gateway.lost(), is_lost && version == 2);
         }
     }
@@ -1511,14 +1522,22 @@ async fn a_query_with_no_term_is_answered_by_what_the_daemon_says_of_the_memory(
 
 /// A gateway that read no state above 0 yet asks whether memory is on ahead of its first page, and reads none where the
 /// answer decides the source: a store with no commit is a search with no match, and a memory that is off says so. A question
-/// that fails, and a store that gives no state, leave the source `unavailable`, and so does a deadline that ends the wait for
-/// the answer or passes behind it. Once the daemon said that memory is on, a page at 0 is of a memory that was archived
+/// that fails is asked once more. One that fails twice, and a store that gives no state, leave the source `unavailable`, and so
+/// does a deadline that ends the wait for the answer or passes behind it. Once the daemon said that memory is on, a page at 0 is of a memory that was archived
 /// since, and the gateway asks no more. Behind a page that failed it tells nothing, since the daemon can have searched for
 /// that one. Rejects a build that takes a page at 0 for a search with no match, as the release of 29 December does, and one
 /// that says of a memory that may be on that the binding reached none.
 #[tokio::test]
 async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
-    let page_at_0 = || edited(vec![], |body| body["known_as_of"] = json!(0));
+    let at_0 = |tip: u64| {
+        edited(vec![], |body| {
+            body["known_as_of"] = json!(0);
+            body["tip"] = json!(tip);
+        })
+    };
+    let page_at_0 = || at_0(0);
+    // No daemon answers so: a memory that is off has no tip.
+    let contradicted = || at_0(7);
     let failed = Step {
         body: None,
         ..look(Ok(1))
@@ -1532,25 +1551,51 @@ async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
         ..step
     };
     for (told, report) in [
-        (look(Err("snapshot_diverged")), complete()),
-        (look(Ok(0)), off("memory")),
-        (look(Err("store_unavailable")), outcome("unavailable")),
-        (failed, outcome("unavailable")),
-        (late, outcome("unavailable")),
-        (just(look(Ok(0))), outcome("unavailable")),
-        (just(look(Err("snapshot_diverged"))), outcome("unavailable")),
-        (lost(Kind::Look), outcome("unavailable")),
+        (vec![look(Ok(0))], off("memory")),
+        (vec![look(Err("store_unavailable"))], outcome("unavailable")),
+        (
+            vec![
+                Step {
+                    body: contradicted(),
+                    ..look(Ok(0))
+                };
+                2
+            ],
+            outcome("unavailable"),
+        ),
+        (vec![failed.clone(), look(Ok(0))], off("memory")),
+        (vec![failed.clone(), failed], outcome("unavailable")),
+        (vec![late], outcome("unavailable")),
+        (vec![just(look(Ok(0)))], outcome("unavailable")),
+        (vec![lost(Kind::Look)], outcome("unavailable")),
     ] {
         let (fixture, handle) = Fixture::bound(usize::MAX).await;
         fixture.calls();
-        let is_lost = told.lost.is_some();
-        fixture.script(vec![told]);
+        let is_lost = told[0].lost.is_some();
+        let asked = vec![Call::Heads(vec![], Some(1), limit_ms(1000)); told.len()];
+        fixture.script(told);
         let request = find_request(&handle, "alpha", 5, 1000);
         assert_eq!(fixture.find(&request).await, answer(vec![], report));
-        let asked = [Call::Heads(vec![], Some(1), limit_ms(1000))];
         assert_eq!(fixture.calls(), asked);
         assert_eq!(fixture.gateway.lost(), is_lost);
     }
+    // A store with no commit, which the daemon tells ahead of the page.
+    for (is_late, report) in [(false, complete()), (true, partial("deadline"))] {
+        let (fixture, handle) = Fixture::bound(usize::MAX).await;
+        let page = read(0, page_at_0());
+        let page = if is_late { just(page) } else { page };
+        fixture.script(vec![look(Err("snapshot_diverged")), page]);
+        let found = fixture.find(&find_request(&handle, "alpha", 5, 1000)).await;
+        assert_eq!(found, answer(vec![], report));
+    }
+    // A query with no term tells of a commit as well, so the next Find asks no more.
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    for (query, step) in [("?", look(Ok(1))), ("alpha", read(0, page(vec![], false)))] {
+        fixture.script(vec![step]);
+        let found = fixture.find(&find_request(&handle, query, 5, 1000)).await;
+        assert_eq!(found, answer(vec![], complete()), "{query}");
+    }
+    assert_eq!(fixture.double.script.lock().unwrap().looks, 0);
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     let request = find_request(&handle, "alpha", 5, 1000);
     let fails = || Step {
@@ -1565,6 +1610,7 @@ async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
         (vec![look(Ok(1)), read(0, page_at_0())], off("memory")),
         (vec![read(0, page(vec![], false))], complete()),
         (vec![read(0, page_at_0())], off("memory")),
+        (vec![read(0, contradicted())], outcome("unavailable")),
         (vec![just(read(0, page_at_0()))], partial("deadline")),
         (vec![fails(), whole(page_at_0())], outcome("unavailable")),
         (vec![fails(), whole(page(vec![], false))], complete()),
@@ -1575,6 +1621,7 @@ async fn a_first_page_at_0_is_no_search_unless_the_store_has_no_commit() {
         assert_eq!(fixture.find(&request).await, answer(vec![], report));
         assert_eq!(fixture.calls().len(), calls);
     }
+    assert_eq!(fixture.double.script.lock().unwrap().looks, 0);
 }
 
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
@@ -4669,8 +4716,9 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
     };
     let mut holding = find("f-hold");
     holding.deadline_ms = 2000;
-    let mut named = serde_json::to_value(Request::Find(find("f-named"))).unwrap();
-    named["find"]["project"] = json!("opencode");
+    // First among the members, whatever order the JSON library writes an object's in.
+    let named = json!(Request::Find(find("f-named"))).to_string();
+    let named = named.replacen(r#"{"find":{"#, r#"{"find":{"project":"opencode","#, 1);
     let candidates = FindRequest {
         candidates: Some(vec![]),
         ..find("f-candidates")
@@ -4692,7 +4740,7 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
     let arrivals = [
         arrival(Request::Find(holding), at),
         Ok(Arrival {
-            line: Some(serde_json::to_vec(&named).unwrap()),
+            line: Some(named.into_bytes()),
             at,
         }),
         arrival(Request::Find(candidates), at),
@@ -4737,8 +4785,7 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         json_lines(log),
         [
             held,
-            // Behind `deadline_ms`, `handle` and `limit`, as the JSON library orders an object's members by their names.
-            faulted("f-named", json!({"what": "unknown_member", "place": 4})),
+            faulted("f-named", json!({"what": "unknown_member", "place": 1})),
             faulted(
                 "f-candidates",
                 json!({"what": "not_served", "member": "candidates"})

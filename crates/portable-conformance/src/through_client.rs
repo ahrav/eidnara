@@ -521,7 +521,7 @@ const DECOYS_OF_FIND: Rows = [
         (0, "results[0].key, held twice", r#""results":[{SOURCE,"key":"MARK","key":"MARK","revision":1}],"sources":[REPORTS]"#),
         (0, "results[0].key, with the escape of a lone surrogate", r#""results":[{SOURCE,"key":"MARK\ud800","revision":1}],"sources":[REPORTS]"#),
         (0, "results[0].revision, written `1.0`", r#""results":[{SOURCE,"key":"MARK","revision":1.0}],"sources":[REPORTS]"#),
-        (0, "sources[0].reaches_no_memory, written `1`", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[{SOURCE,"outcome":"complete","freshness":"current","reaches_no_memory":1}REST]"#),
+        (0, "sources[0].reaches_no_memory, written `0`", r#""results":[{SOURCE,"key":"MARK","revision":1}],"sources":[{SOURCE,"outcome":"complete","freshness":"current","reaches_no_memory":0}REST]"#),
     ],
     &[
         (0, "results[0].key, of no byte", r#""results":[{SOURCE,"key":"","revision":1}],"sources":[REPORTS]"#),
@@ -1649,7 +1649,7 @@ mod tests {
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, held twice","key":"varied results[0].key, held twice","revision":1}],SOURCES"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].key, with the escape of a lone surrogate\ud800","revision":1}],SOURCES"#,
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied results[0].revision, written `1.0`","revision":1.0}],SOURCES"#,
-                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].reaches_no_memory, written `1`","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":1},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
+                r#"{"request_id":"q\"1","results":[{"source":"memory","key":"varied sources[0].reaches_no_memory, written `0`","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current","reaches_no_memory":0},{"source":"notes","outcome":"complete","freshness":"current"}]}"#,
             ])),
             (&two, Variation::OutOfBounds, of_both, vec![
                 r#"{"request_id":"q\"1","results":[{"source":"memory","key":"","revision":1}],SOURCES"#.to_owned(),

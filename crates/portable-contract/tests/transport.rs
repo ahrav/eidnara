@@ -1307,6 +1307,20 @@ fn every_other_answer_of_a_find_or_a_read_fits_its_request() {
             ),
             None,
         ),
+        // Beside another word the member says nothing, so the source may have a result.
+        (
+            BOTH,
+            found_line(
+                &[memory("k-1")],
+                &both(
+                    r#""partial","gap":"deadline","freshness":"current","reaches_no_memory":true"#,
+                ),
+            ),
+            Some(found_line(
+                &[memory("k-1")],
+                &both(r#""partial","gap":"deadline","freshness":"current""#),
+            )),
+        ),
         (
             BOTH,
             found_line(&same_key, &both(r#""sampled""#)),
