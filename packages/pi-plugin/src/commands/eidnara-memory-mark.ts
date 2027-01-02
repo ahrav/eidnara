@@ -51,6 +51,7 @@ const DROP_LEVEL: Record<DropWaitingAnswer["kind"], CtxStatusLevel> = {
     needs_confirmation: "warning",
     declined: "warning",
     outdated: "warning",
+    busy: "warning",
     no_project: "warning",
     failed: "error",
 };
