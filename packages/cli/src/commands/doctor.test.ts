@@ -8,7 +8,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import { OWN_PLATFORM } from "@eidnara/opencode/testing/own-platform";
@@ -238,6 +238,11 @@ describe("eidnara doctor", () => {
                 expect(lines()).toEqual(alone);
                 rmSync(host, { recursive: true });
                 expect(lines()).toEqual(alone);
+                const gate = checkPlatform();
+                for (const harness of ["opencode", "pi"])
+                    expect(run("doctor", "--harness", harness).stdout.toString()).toContain(
+                        `Platform ${gate.ok && gate.target} (kernel ${release()}, glibc `,
+                    );
             } finally {
                 rmSync(root, { recursive: true, force: true });
             }
