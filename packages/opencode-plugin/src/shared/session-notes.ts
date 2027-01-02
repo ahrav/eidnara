@@ -10,13 +10,13 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
 import { log } from "./logger";
-import { type HeldSession, readHeldSessions } from "./opencode-sessions";
+import { type HeldSession, readHeldSessions, warnOnce } from "./opencode-sessions";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
 
@@ -24,13 +24,23 @@ const MAX_NOTE_BYTES = 64 * 1024;
 
 export type NotingClient = Pick<RustModeModuleClient, "store" | "personOf">;
 
+/** A session as its row was when it was noted, and the path of the database that held it. */
+interface SessionNote extends HeldSession {
+    path: string;
+}
+
 const digest = (words: string): string => createHash("sha256").update(words).digest("hex");
 const notesDirectory = () => join(getEidnaraStorageDir(), "sessions");
 
-/** Whose notes they are, by which each name ends. The person is the one whom the next route names. */
-const ownerOf = (client: NotingClient, database: string): string =>
-    digest(JSON.stringify([database, client.store, client.personOf?.("", "")?.name]));
+/** Whose notes they are, by which each name ends. The person is the one whom the session's route names, and without a route
+ * the one whom the next route names. */
+const ownerOf = (client: NotingClient, database: string, sessionId = "", root = ""): string =>
+    digest(JSON.stringify([database, client.store, client.personOf?.(sessionId, root)?.name]));
 const nameOf = (sessionId: string, owner: string): string => `${digest(sessionId)}-${owner}`;
+
+/** The owners whose sessions this process has noted whole. */
+const notedWhole = new Set<string>();
+export const __sessionNotesTest = { endProcess: () => notedWhole.clear() };
 
 /** The names of all notes, and none where nothing was noted. */
 function noteNames(): string[] {
@@ -43,78 +53,120 @@ function noteNames(): string[] {
 }
 
 /** The note of that name. One that is gone, damaged or cannot be read gives none, and stays. */
-function readNote(name: string): HeldSession | undefined {
+function readNote(name: string): SessionNote | undefined {
     try {
-        const text = readRegularFileSync(join(notesDirectory(), name), MAX_NOTE_BYTES);
-        const { id, directory, changedAt } = JSON.parse(text) as HeldSession;
-        const isWhole = typeof directory === "string" && typeof changedAt === "number";
-        return isWhole && name.startsWith(digest(id)) ? { id, directory, changedAt } : undefined;
+        const file = join(notesDirectory(), name);
+        const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
+        const { id, directory, changedAt, path } = JSON.parse(text) as SessionNote;
+        const isWhole =
+            isAbsolute(directory) && isAbsolute(path) && Number.isSafeInteger(changedAt);
+        const isNamed = nameOf(id, name.slice(name.indexOf("-") + 1)) === name;
+        return isWhole && isNamed ? { id, directory, changedAt, path } : undefined;
     } catch {
         return undefined;
     }
 }
 
-/** Notes the session as OpenCode's database has it, unless the note says so already. */
-function write({ id, directory, changedAt }: HeldSession, owner: string): void {
-    const name = nameOf(id, owner);
-    const noted = readNote(name);
-    if (noted?.changedAt === changedAt && noted.directory === directory) return;
-    mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
-    const file = join(notesDirectory(), name);
-    writeFileAtomicSync(file, JSON.stringify({ id, directory, changedAt }));
+function write(note: SessionNote, owner: string): void {
+    try {
+        mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
+        writeFileAtomicSync(join(notesDirectory(), nameOf(note.id, owner)), JSON.stringify(note));
+    } catch (error) {
+        warnOnce("a session is not noted, so its deletion can be missed:", error);
+    }
+}
+
+/** Brings a session's note to its row. A note that is newer than the row tells of an older copy of the database, so it
+ * stays until {@link goneSessions} has seen it. A session with no folder of its own has no root to be deleted at. */
+function refresh(note: SessionNote, owner: string): void {
+    const noted = readNote(nameOf(note.id, owner));
+    const isNoted = noted?.changedAt === note.changedAt && noted.directory === note.directory;
+    if (isNoted || (noted?.changedAt ?? 0) > note.changedAt || !isAbsolute(note.directory)) return;
+    write(note, owner);
 }
 
 /** Notes a session ahead of a call that names it, with the time of its last change by then, unless OpenCode's database does
  * not hold it. */
-export function noteSession(client: NotingClient, sessionId: string): void {
-    readHeldSessions(({ database, one }) => {
+export function noteSession(client: NotingClient, sessionId: string, projectRoot: string): void {
+    readHeldSessions(({ database, path, one }) => {
         const session = one(sessionId);
-        if (session) write(session, ownerOf(client, database));
-    });
-}
-
-/** Notes every session that OpenCode's database holds: an earlier release, which noted none, can have stored any of them. */
-export function noteHeldSessions(client: NotingClient): void {
-    readHeldSessions(({ database, all }) => {
-        const owner = ownerOf(client, database);
-        for (const session of all()) write(session, owner);
+        const owner = ownerOf(client, database, sessionId, projectRoot);
+        if (session) refresh({ ...session, path }, owner);
     });
 }
 
 /** Takes away the note of a session whose deletion is noted. */
 export function forgetSession(client: NotingClient, sessionId: string): void {
-    readHeldSessions(({ database }) =>
-        rmSync(join(notesDirectory(), nameOf(sessionId, ownerOf(client, database))), {
-            force: true,
-        }),
-    );
+    readHeldSessions(({ database }) => {
+        const name = nameOf(sessionId, ownerOf(client, database));
+        rmSync(join(notesDirectory(), name), { force: true });
+    });
 }
 
+/** Whether the notes of `owner` are the client's over OpenCode's present database, and `undefined` while that cannot be
+ * read. */
+export const isOwner = (client: NotingClient, owner: string): boolean | undefined =>
+    readHeldSessions(({ database }) => ownerOf(client, database) === owner);
+
+/** Whether the session that {@link goneSessions} gave is still gone, and `undefined` where nothing says so now. */
+export const isStillGone = (client: NotingClient, sessionId: string, owner: string) =>
+    readHeldSessions(({ database, one, hasMessage }) =>
+        ownerOf(client, database) === owner ? !one(sessionId) && !hasMessage(sessionId) : undefined,
+    );
+
 /**
- * The sessions that were noted and that OpenCode's database holds no more. One of which a message is left there is none of
- * them, since OpenCode deletes both. Where a session that stands was changed last ahead of the time in its note, the
- * database is an older copy of itself, and what it lacks can have begun behind the copy. So nothing counts as deleted then,
- * and the notes of what it lacks go.
+ * The sessions that were noted and that OpenCode's database holds no more, each with the owner of its note. The first look of
+ * a process notes every session that the database holds, too: an earlier release, which noted none, can have stored any.
+ *
+ * Not among them is one of which a message is left there, since OpenCode deletes both, and one that was noted in another
+ * database as well which still stands, as behind a copy: the daemon holds one session of the id for both. Where a session
+ * that stands was changed last ahead of the time in its note, the database is an older copy of itself, and what it lacks can
+ * have begun behind the copy. So nothing counts as deleted then, the notes of what it lacks go, and the others are laid anew.
  */
-export function goneSessions(client: NotingClient): HeldSession[] {
-    const gone = readHeldSessions(({ database, all, one, hasMessage }) => {
+export function goneSessions(client: NotingClient): (HeldSession & { owner: string })[] {
+    const gone = readHeldSessions(({ database, path, all, one, hasMessage }) => {
         const owner = ownerOf(client, database);
-        const names = noteNames().filter((name) => name.endsWith(owner));
-        const standing = new Set(all().map(({ id }) => nameOf(id, owner)));
+        const every = noteNames();
+        const names = every.filter((name) => name.endsWith(owner));
+        const sessions = all();
+        const standing = new Set(sessions.map(({ id }) => nameOf(id, owner)));
         const lacking = names.filter((name) => !standing.has(name));
-        // The session is read behind its note: another process can change both in this moment.
-        const isOlder = (name: string) => {
-            const noted = readNote(name);
-            return noted !== undefined && (one(noted.id)?.changedAt ?? Infinity) < noted.changedAt;
+        const isFirst = !notedWhole.has(owner);
+        const notes = new Map<string, SessionNote | undefined>();
+        const noteOf = (name: string) => {
+            if (!notes.has(name)) notes.set(name, readNote(name));
+            return notes.get(name);
         };
-        if (lacking.length > 0 && names.some(isOlder)) {
-            log.warn(
-                "OpenCode's database is an older copy of itself, so no session that it lacks counts as deleted",
-            );
+        const missed = lacking
+            .flatMap((name) => noteOf(name) ?? [])
+            .filter(({ id }) => !hasMessage(id));
+        if (!isFirst && missed.length === 0) return [];
+        // The row is read behind its note: another process can change both in this moment.
+        const older = names.flatMap((name) => {
+            const noted = noteOf(name);
+            const session = noted && one(noted.id);
+            return session && session.changedAt < noted.changedAt ? [session] : [];
+        });
+        if (older.length > 0) {
+            if (lacking.length > 0)
+                log.warn(
+                    "OpenCode's database is an older copy of itself, so no session that it lacks counts as deleted",
+                );
             for (const name of lacking) rmSync(join(notesDirectory(), name), { force: true });
-            return [];
+            for (const session of older) write({ ...session, path }, owner);
         }
-        return lacking.flatMap((name) => readNote(name) ?? []).filter(({ id }) => !hasMessage(id));
+        for (const session of isFirst ? sessions : [])
+            if (noteOf(nameOf(session.id, owner))?.changedAt !== session.changedAt)
+                refresh({ ...session, path }, owner);
+        notedWhole.add(owner);
+        const isElsewhere = (id: string) =>
+            every.some((name) => {
+                if (!name.startsWith(digest(id)) || name.endsWith(owner)) return false;
+                const other = readNote(name)?.path ?? path;
+                return other !== path && existsSync(other);
+            });
+        const deleted = older.length > 0 ? [] : missed.filter(({ id }) => !isElsewhere(id));
+        return deleted.map((session) => ({ ...session, owner }));
     });
     return gone ?? [];
 }

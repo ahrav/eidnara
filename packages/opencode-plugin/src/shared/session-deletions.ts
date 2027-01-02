@@ -31,9 +31,16 @@ import { isHostCallError } from "./host-client/errors";
 import { defaultConnectionFilePath } from "./host-lifecycle/paths";
 import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
 import { log, sessionLog } from "./logger";
+import { areSessionsUnread } from "./opencode-sessions";
 import { isRecord } from "./record-type-guard";
 import { readRegularFileSync } from "./regular-file";
-import { forgetSession, goneSessions, type NotingClient } from "./session-notes";
+import {
+    forgetSession,
+    goneSessions,
+    isOwner,
+    isStillGone,
+    type NotingClient,
+} from "./session-notes";
 import { withTimeout } from "./with-timeout";
 
 const MAX_NOTE_BYTES = 64 * 1024;
@@ -61,6 +68,9 @@ interface Deletion {
     notedAt: number;
     /** The `store` of the client it was asked through. A note of an earlier build has none, and any client sends it. */
     store: string | undefined;
+    /** Whose notes told of a deletion that nobody heard of. Only a client of that database, store and person sends it, and
+     * only while the session is still gone there. */
+    owner?: string;
 }
 
 /** The one spelling of a root that no link takes part in, or `root` as given where nothing stands there. */
@@ -97,10 +107,12 @@ function notesDirectory(): string {
 
 /** The name for each root of a session in its store, so that a later deletion of it there writes over the file, and the
  * name that an earlier build gave its one note: of the store and the session's id, or of the id alone where it names none. */
-function noteNames({ sessionId, store, projectRoot }: Omit<Deletion, "notedAt">): [string, string] {
+function noteNames(deletion: Omit<Deletion, "notedAt">): [string, string] {
+    const { sessionId, store, projectRoot, owner } = deletion;
     const named = (words: string) => `${createHash("sha256").update(words).digest("hex")}.json`;
     const earlier = store === undefined ? sessionId : JSON.stringify([store, sessionId]);
-    return [named(JSON.stringify([store, sessionId, projectRoot])), named(earlier)];
+    const own = JSON.stringify([store, sessionId, projectRoot].concat(owner ?? []));
+    return [named(own), named(earlier)];
 }
 
 /** When `path` was last touched, and `undefined` where nothing stands there. A lookup that is refused gives 0, since
@@ -156,11 +168,13 @@ function readNote(file: string): Deletion | undefined {
             typeof note.sessionId === "string" &&
             typeof note.projectRoot === "string" &&
             typeof note.notedAt === "number" &&
-            (note.store === undefined || typeof note.store === "string")
+            (note.store === undefined || typeof note.store === "string") &&
+            (note.owner === undefined || typeof note.owner === "string")
         ) {
-            const { sessionId, projectRoot, notedAt, store } = note;
-            if (noteNames({ sessionId, store, projectRoot }).includes(basename(file)))
-                return { sessionId, projectRoot, notedAt, store };
+            const { sessionId, projectRoot, notedAt, store, owner } = note;
+            const deletion: Deletion = { sessionId, projectRoot, notedAt, store };
+            if (owner !== undefined) deletion.owner = owner;
+            if (noteNames(deletion).includes(basename(file))) return deletion;
         }
     } catch {
         // The line below says so.
@@ -191,7 +205,8 @@ const hasFile = (store: string | undefined) => existsSync(namedFile(store) ?? ""
 
 /** Two names are one store where they lead to one file. While no file stands at either, nothing tells them apart, and
  * the answer is `undefined`. */
-function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean | undefined {
+function isForStoreOf(client: DeletingClient, { store, owner }: Deletion): boolean | undefined {
+    if (owner !== undefined) return isOwner(client, owner);
     if (store === undefined || store === client.store) return true;
     // Asked on both sides of the comparison, so that a file which comes or goes meanwhile leaves the answer to the next look.
     const hasOne = () => client.store === undefined || hasFile(store) || hasFile(client.store);
@@ -201,11 +216,15 @@ function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean | un
     return isTold && hasOne() ? false : undefined;
 }
 
+/** The roots of deletions that the last look found and that could not be noted. */
+const unnotedRoots = new Set<string>();
+
 /** Whether a deletion of a session of the project is noted for the client's store, for none, or for one that cannot be
  * told apart from the client's, and not confirmed. A note that cannot be read now can be of any project and any store,
  * and answers `unread`. */
 export function isDeletionOpen(client: DeletingClient, projectRoot: string, unread = true) {
     const own = physical(projectRoot);
+    if (unnotedRoots.has(own) || areSessionsUnread()) return true;
     return noteFiles().some((file) => {
         const note = readNote(file);
         if (!note) return unread && touchedAt(file) !== undefined;
@@ -252,16 +271,19 @@ function writeNote(deletion: Deletion): void {
     writeFileAtomicSync(noteFile(deletion), JSON.stringify(deletion));
 }
 
-/** Notes the deletion of each session that was deleted while nobody heard of it, at the roots of its directory, as of one
- * whose daemon did not answer. One whose note cannot be written is found again. */
+/** Notes the deletion of each session that was deleted while nobody heard of it, at the roots of its directory. One whose
+ * note cannot be written is found again, and counts as open until then. */
 export function noteGoneSessions(client: DeletingClient): void {
-    for (const { id: sessionId, directory } of goneSessions(client)) {
+    const { store } = client;
+    unnotedRoots.clear();
+    for (const { id: sessionId, directory, owner } of goneSessions(client)) {
+        const roots = [directory, resolveProjectRootDirectory(directory)].map(physical);
         try {
-            const roots = [directory, resolveProjectRootDirectory(directory)].map(physical);
             for (const projectRoot of new Set(roots))
-                writeNote({ sessionId, projectRoot, notedAt: Date.now(), store: client.store });
+                writeNote({ sessionId, projectRoot, notedAt: Date.now(), store, owner });
             forgetSession(client, sessionId);
         } catch (error) {
+            for (const root of roots) unnotedRoots.add(root);
             sessionLog.warn(sessionId, "its deletion while Eidnara was away is not noted:", error);
         }
     }
@@ -290,6 +312,11 @@ async function send(
     let isWithdrawn = false;
     const mayGo = () => {
         isWithdrawn = isNoted && !isDeepStrictEqual(readNote(file), deletion);
+        // One that nobody heard of goes only while the session is still gone. Where it is back, nothing was deleted.
+        const isGone =
+            deletion.owner === undefined || isStillGone(client, sessionId, deletion.owner);
+        if (isGone === false) dropNote(file, deletion);
+        isWithdrawn ||= isGone !== true;
         return !isWithdrawn;
     };
     try {
@@ -316,7 +343,7 @@ export async function deleteDaemonSession(
     sessionId: string,
     projectRoot: string,
     earlier?: Promise<void>,
-    unnoted = "so it is sent now, and found again in a later round",
+    unnoted = "so it is sent now, and found again only where the session was noted",
 ): Promise<void> {
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
@@ -345,7 +372,7 @@ export function noteDeletion(store: string | undefined, sessionId: string, roots
     const signs = run ? [run, join(dirname(run), STORAGE_SUBDIRECTORY)] : [getEidnaraStorageDir()];
     if (store === "managed-default" && signs.every((at) => touchedAt(at) === undefined)) return;
     const off = { store, deleteSession: () => Promise.reject(new Error("no daemon is asked")) };
-    const unnoted = "so the next start with Eidnara on has to find it";
+    const unnoted = "so the next start has to find it, where the session was noted";
     for (const root of roots)
         deleteDaemonSession(off, sessionId, root, undefined, unnoted).catch(() => {});
 }
@@ -358,7 +385,6 @@ export function noteDeletion(store: string | undefined, sessionId: string, roots
  * of them up. A `sessionId` has the deletions of that session alone sent.
  */
 async function sendNoted(client: DeletingClient, sessionId?: string): Promise<void> {
-    noteGoneSessions(client);
     for (const file of noteFiles()) {
         const deletion = readNote(file);
         if (!deletion || !isForStoreOf(client, deletion)) continue;
@@ -369,8 +395,9 @@ async function sendNoted(client: DeletingClient, sessionId?: string): Promise<vo
             await send(client, file, deletion);
         } catch (error) {
             if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
-                // A process that did not run the session knows only the root that it finds now.
-                const former = formerRoot(deletion.projectRoot);
+                // A process that did not run the session knows only the root that it finds now. What nobody heard of was
+                // noted at the checkout's root already.
+                const former = deletion.owner ? undefined : formerRoot(deletion.projectRoot);
                 if (former) {
                     await deleteDaemonSession(client, deletion.sessionId, former).catch(() => {});
                     dropNote(file, deletion);
@@ -423,6 +450,8 @@ export async function resendDeletionOf(client: CallingClient, sessionId: string)
  */
 export async function resendDeletions(client: DeletingClient, roundMs = ROUND_MS): Promise<void> {
     if (!client.deleteSession) return;
+    // For each caller: one that joins a round has a store and a name of its own, and its drain comes next.
+    noteGoneSessions(client);
     round ??= sendNoted(client)
         .catch((error) => log.warn("the noted deletions of sessions are not sent:", error))
         .finally(() => {

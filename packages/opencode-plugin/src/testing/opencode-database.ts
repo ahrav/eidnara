@@ -26,7 +26,7 @@ export const makesDatabase = (born = BORN): string => `
 
 /** Adds a session with one message. */
 export const addsSession = (id: string, directory: string): string =>
-    `INSERT INTO session VALUES ('${id}', '${directory}', 'a secret title', ${BORN});
+    `INSERT INTO session VALUES ('${id}', '${directory.replaceAll("'", "''")}', 'a secret title', ${BORN});
      INSERT INTO message VALUES ('msg_${id}', '${id}');`;
 
 /** A turn of a session, `later` milliseconds behind its beginning. */

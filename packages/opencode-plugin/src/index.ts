@@ -82,7 +82,7 @@ import { openCodeAddressSource, watchAddresses } from "./shared/provider-address
 import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, noteGoneSessions, settleDeletions } from "./shared/session-deletions";
-import { noteHeldSessions, noteSession } from "./shared/session-notes";
+import { noteSession } from "./shared/session-notes";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -383,7 +383,7 @@ const server: Plugin = async (ctx) => {
     );
     const { call } = moduleClient;
     moduleClient.call = (args) => {
-        noteSession(moduleClient, args.sessionId);
+        noteSession(moduleClient, args.sessionId, args.projectRoot);
         return call(args);
     };
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
@@ -401,11 +401,8 @@ const server: Plugin = async (ctx) => {
         pluginUrl: import.meta.url,
     });
     const eidnara = hooks.eidnara;
-    if (pluginConfig.enabled && eidnara) {
-        // Ahead of every drain, which could read what a session has said that was deleted while Eidnara was away.
-        noteGoneSessions(moduleClient);
-        noteHeldSessions(moduleClient);
-    }
+    // Ahead of every drain, which could read what a session has said that was deleted while Eidnara was away.
+    if (pluginConfig.enabled && eidnara) noteGoneSessions(moduleClient);
 
     const tools = createToolRegistry({
         directory: ctx.directory,

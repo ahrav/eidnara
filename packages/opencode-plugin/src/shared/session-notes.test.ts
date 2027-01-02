@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import {
     chmodSync,
     copyFileSync,
+    cpSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -19,7 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeReadOnlySessionDb } from "../hooks/context/read-session-db";
+import * as sessionDb from "../hooks/context/read-session-db";
 import {
     addsSession,
     BORN,
@@ -33,8 +34,8 @@ import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
 import { log } from "./logger";
 import * as regularFile from "./regular-file";
-import { deleteDaemonSession, resendDeletions } from "./session-deletions";
-import { noteHeldSessions, noteSession } from "./session-notes";
+import { deleteDaemonSession, isDeletionOpen, resendDeletions } from "./session-deletions";
+import { __sessionNotesTest, noteSession } from "./session-notes";
 import { Database } from "./sqlite";
 
 const isRoot = process.getuid?.() === 0;
@@ -54,14 +55,18 @@ function aProcess(its: { store?: string; person?: string; isOff?: boolean } = {}
     return {
         store: its.store ?? "managed-default",
         personOf: () => (person === undefined ? undefined : { name: person }),
-        deleteSession: async (sessionId: string, projectRoot: string) => {
+        deleteSession: async (sessionId: string, projectRoot: string, mayGo?: () => boolean) => {
             if (its.isOff) throw new HostCallError("not_sent", "the daemon is off", "connect");
+            if (mayGo?.() === false) throw new HostCallError("not_sent", "withdrawn", "aborted");
             asked.push([sessionId, projectRoot]);
         },
         closeSession: () => undefined,
         asked,
     };
 }
+/** Notes a session as ahead of a call that names it. */
+const note = (client: ReturnType<typeof aProcess>, id: string) =>
+    noteSession(client, id, at("code"));
 const filesIn = (name: string) => {
     const directory = join(getEidnaraStorageDir(), name);
     if (!existsSync(directory)) return [];
@@ -74,12 +79,17 @@ const noted = () =>
         .map((file) => JSON.parse(readFileSync(file, "utf8")).id)
         .sort();
 
-/** What a later process of the plugin has the daemon delete. Each process ends with its hold of OpenCode's database. */
+/** Ends the process, with its hold of OpenCode's database and what it knows to have noted. */
+function endProcess(): void {
+    sessionDb.closeReadOnlySessionDb();
+    __sessionNotesTest.endProcess();
+}
+/** What a later process of the plugin has the daemon delete. */
 async function atTheReturn(its?: Parameters<typeof aProcess>[0]): Promise<string[][]> {
-    closeReadOnlySessionDb();
+    endProcess();
     const later = aProcess(its);
     await resendDeletions(later);
-    closeReadOnlySessionDb();
+    endProcess();
     return later.asked.sort();
 }
 
@@ -88,12 +98,14 @@ beforeEach(() => {
     restoreEnv = isolateEnv(["XDG_DATA_HOME", "OPENCODE_DB"]);
     process.env.XDG_DATA_HOME = at("data");
     mkdirSync(at("data", "opencode"), { recursive: true });
+    // A checkout of its own, whatever lies above the temporary directory.
+    mkdirSync(at("code", ".git"), { recursive: true });
     openCode(makesDatabase());
 });
 
 afterEach(() => {
     mock.restore();
-    closeReadOnlySessionDb();
+    endProcess();
     restoreEnv();
     rmSync(home, { recursive: true, force: true });
 });
@@ -102,10 +114,9 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     // Rejects the build of today, which goes by what it heard, one that deletes every noted session, one that asks at the
     // session's folder or at its checkout's root alone, and one that asks for a deletion again at each start.
     test("is deleted at the return, at its folder and its checkout's root, once, and no other session is", async () => {
-        mkdirSync(at("code", ".git"), { recursive: true });
         mkdirSync(at("code", "sub"));
         openCode(adds("ses_gone", at("code", "sub")) + adds("ses_kept"));
-        for (const id of ["ses_gone", "ses_kept"]) noteSession(aProcess(), id);
+        for (const id of ["ses_gone", "ses_kept"]) note(aProcess(), id);
         expect(await atTheReturn()).toEqual([]);
 
         openCode(deletesSession("ses_gone"));
@@ -121,13 +132,14 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     // Rejects a note that holds more of a session than its deletion needs.
     test("leaves no word of it in its note", () => {
         openCode(adds("ses_kept") + changesSession("ses_kept", 7));
-        noteSession(aProcess({ person: "ana" }), "ses_kept");
+        note(aProcess({ person: "ana" }), "ses_kept");
         const [name = ""] = filesIn("sessions");
         const text = readFileSync(join(getEidnaraStorageDir(), "sessions", name), "utf8");
         expect(JSON.parse(text)).toEqual({
             id: "ses_kept",
             directory: at("code"),
             changedAt: BORN + 7,
+            path: database(),
         });
         expect(name).toMatch(/^[0-9a-f]{64}-[0-9a-f]{64}$/);
     });
@@ -135,7 +147,7 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     // Rejects a build that knows the sessions of its own processes alone: an earlier release noted none.
     test("is deleted where an earlier release alone had served it", async () => {
         openCode(adds("ses_gone") + adds("ses_kept"));
-        noteHeldSessions(aProcess());
+        expect(await atTheReturn()).toEqual([]);
         expect(noted()).toEqual(["ses_gone", "ses_kept"]);
         openCode(deletesSession("ses_gone"));
         expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
@@ -146,7 +158,7 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     test("is found by a process that runs on, in the next round", async () => {
         openCode(adds("ses_gone"));
         const running = aProcess();
-        noteSession(running, "ses_gone");
+        note(running, "ses_gone");
         await resendDeletions(running);
         expect(running.asked).toEqual([]);
         openCode(deletesSession("ses_gone"));
@@ -157,13 +169,13 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     // Rejects a look that compares a note with the row as it stood ahead of it, and so takes the database for an older copy.
     test("is found while another process goes on with a session and notes that", async () => {
         openCode(adds("ses_gone") + adds("ses_kept"));
-        for (const id of ["ses_gone", "ses_kept"]) noteSession(aProcess(), id);
+        for (const id of ["ses_gone", "ses_kept"]) note(aProcess(), id);
         openCode(deletesSession("ses_gone"));
         const { readRegularFileSync } = regularFile;
         const reads = spyOn(regularFile, "readRegularFileSync").mockImplementationOnce(
             (...args) => {
                 openCode(changesSession("ses_kept", 60_000));
-                noteSession(aProcess(), "ses_kept");
+                note(aProcess(), "ses_kept");
                 return readRegularFileSync(...args);
             },
         );
@@ -178,7 +190,7 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
         const named = at("other", "connection.json");
         mkdirSync(at("other"));
         writeFileSync(named, "");
-        noteSession(aProcess({ store: named }), "ses_gone");
+        note(aProcess({ store: named }), "ses_gone");
         openCode(deletesSession("ses_gone"));
         expect([await atTheReturn(), filesIn("deletions")]).toEqual([[], []]);
         expect(await atTheReturn({ store: named })).toEqual([["ses_gone", at("code")]]);
@@ -187,13 +199,16 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     // Rejects one that lets go of a session ahead of its note, and one that takes the failure of the daemon for an answer.
     test.skipIf(isRoot)("is found again where its note could not be written", async () => {
         openCode(adds("ses_gone"));
-        noteSession(aProcess(), "ses_gone");
+        note(aProcess(), "ses_gone");
         openCode(deletesSession("ses_gone"));
         const notes = join(getEidnaraStorageDir(), "deletions");
         mkdirSync(notes);
         chmodSync(notes, 0o500);
-        expect(await atTheReturn()).toEqual([]);
-        expect(noted()).toHaveLength(1);
+        const running = aProcess();
+        await resendDeletions(running);
+        // Its words still wait, so nothing of the project is read for memory until then.
+        expect(isDeletionOpen(running, at("code"))).toBe(true);
+        expect([running.asked, noted().length]).toEqual([[], 1]);
         chmodSync(notes, 0o700);
         expect(await atTheReturn({ isOff: true })).toEqual([]);
         expect([noted(), filesIn("deletions").length]).toEqual([[], 1]);
@@ -208,7 +223,7 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
     ])("%s", async (_, isNoted) => {
         openCode(adds("ses_gone"));
         const running = aProcess({ isOff: !isNoted });
-        noteSession(running, "ses_gone");
+        note(running, "ses_gone");
         openCode(deletesSession("ses_gone"));
         const notes = join(getEidnaraStorageDir(), "deletions");
         mkdirSync(notes);
@@ -217,6 +232,62 @@ describe("a session that OpenCode deleted while nobody heard of it", () => {
         chmodSync(notes, 0o700);
         expect(running.asked).toEqual(isNoted ? [["ses_gone", at("code")]] : []);
         expect(await atTheReturn()).toEqual(isNoted ? [] : [["ses_gone", at("code")]]);
+    });
+
+    // Rejects a look for the caller that begins a round alone: the drain of one that joins it comes next.
+    test("is found for a caller that joins a round which still waits for the daemon", async () => {
+        mkdirSync(at("other", ".git"), { recursive: true });
+        openCode(adds("ses_slow") + adds("ses_gone", at("other")));
+        for (const id of ["ses_slow", "ses_gone"]) note(aProcess(), id);
+        openCode(deletesSession("ses_slow"));
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const first = { ...aProcess(), deleteSession: () => promise };
+        await resendDeletions(first, 1);
+        openCode(deletesSession("ses_gone"));
+        const second = aProcess();
+        await resendDeletions(second, 1);
+        expect(isDeletionOpen(second, at("other"))).toBe(true);
+        const isOver = resendDeletions(first);
+        resolve();
+        await isOver;
+        expect(await atTheReturn()).toEqual([["ses_gone", at("other")]]);
+    });
+
+    // Rejects a note under the name that the next route gets: a file with another name can have been read since.
+    test("is noted for the person whom its route names", async () => {
+        openCode(adds("ses_gone"));
+        const personOf = (id: string) => ({ name: id === "" ? "ben" : "ana" });
+        note({ ...aProcess(), personOf } as ReturnType<typeof aProcess>, "ses_gone");
+        openCode(deletesSession("ses_gone"));
+        expect(await atTheReturn({ person: "ben" })).toEqual([]);
+        expect(await atTheReturn({ person: "ana" })).toEqual([["ses_gone", at("code")]]);
+    });
+
+    // Rejects a pending deletion that another person's process sends: the daemon refuses it there, and it is given up. And
+    // one that holds back what that person's messages wait for.
+    test("waits for the person for whom it was found, and holds up nobody else", async () => {
+        openCode(adds("ses_gone"));
+        note(aProcess({ person: "ana" }), "ses_gone");
+        openCode(deletesSession("ses_gone"));
+        expect(await atTheReturn({ person: "ana", isOff: true })).toEqual([]);
+        expect(await atTheReturn({ person: "ben" })).toEqual([]);
+        expect(isDeletionOpen(aProcess({ person: "ben" }), at("code"))).toBe(false);
+        expect(isDeletionOpen(aProcess({ person: "ana" }), at("code"))).toBe(true);
+        expect(await atTheReturn({ person: "ana" })).toEqual([["ses_gone", at("code")]]);
+    });
+
+    // Rejects a look that goes by the notes of Eidnara's own past alone: with a copy of its directory that is put back, what
+    // was stored of the session is back as well.
+    test("is deleted again behind a copy of Eidnara's directory from before its deletion", async () => {
+        openCode(adds("ses_gone"));
+        note(aProcess(), "ses_gone");
+        cpSync(getEidnaraStorageDir(), at("backup"), { recursive: true });
+        openCode(deletesSession("ses_gone"));
+        expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
+        expect(await atTheReturn()).toEqual([]);
+        rmSync(getEidnaraStorageDir(), { recursive: true });
+        cpSync(at("backup"), getEidnaraStorageDir(), { recursive: true });
+        expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
     });
 });
 
@@ -301,13 +372,15 @@ describe("a session that was not deleted", () => {
     // session is deleted there, and the same look finds it: nothing but the case had held the deletion back.
     test.each(WAYS)("is left alone %s", async (_, lay, person = "ana") => {
         openCode(adds("ses_gone") + adds("ses_kept"));
-        for (const id of ["ses_gone", "ses_kept"]) noteSession(aProcess({ person: "ana" }), id);
-        closeReadOnlySessionDb();
+        for (const id of ["ses_gone", "ses_kept"]) note(aProcess({ person: "ana" }), id);
+        endProcess();
         const before = noted();
         spyOn(log, "warn").mockImplementation(() => {});
         const restore = lay();
         const asked = await atTheReturn({ person });
-        expect([asked, noted(), filesIn("deletions")]).toEqual([[], before, []]);
+        expect([asked, filesIn("deletions")]).toEqual([[], []]);
+        // A later process can note what another database holds beside them.
+        expect(noted()).toEqual(expect.arrayContaining(before));
 
         restore();
         openCode(deletesSession("ses_gone"));
@@ -317,7 +390,7 @@ describe("a session that was not deleted", () => {
     // Rejects one that goes by whatever a call names: a daemon that two machines share is asked for the other one's too.
     test("is left alone where OpenCode's database never held it, as one of another machine", async () => {
         openCode(adds("ses_here"));
-        for (const id of ["ses_far", "ses_here"]) noteSession(aProcess(), id);
+        for (const id of ["ses_far", "ses_here"]) note(aProcess(), id);
         expect(await atTheReturn()).toEqual([]);
         openCode(deletesSession("ses_here"));
         expect(await atTheReturn()).toEqual([["ses_here", at("code")]]);
@@ -325,32 +398,35 @@ describe("a session that was not deleted", () => {
 
     /** Two sessions of an earlier day, of which one `goesOn` today, and one that begins today. Each is noted ahead of its
      * calls. Then a copy of the earlier day is written over the database. */
-    async function anOlderCopy(goesOn: boolean): Promise<string[][]> {
+    async function anOlderCopy(goesOn: boolean, callsFirst = false): Promise<string[][]> {
         openCode(adds("ses_old") + adds("ses_still"));
-        for (const id of ["ses_old", "ses_still"]) noteSession(aProcess(), id);
-        closeReadOnlySessionDb();
+        for (const id of ["ses_old", "ses_still"]) note(aProcess(), id);
+        endProcess();
         copyFileSync(database(), aside());
         openCode(adds("ses_new") + (goesOn ? changesSession("ses_old", 60_000) : ""));
-        for (const id of ["ses_old", "ses_new"]) noteSession(aProcess(), id);
-        closeReadOnlySessionDb();
+        for (const id of ["ses_old", "ses_new"]) note(aProcess(), id);
+        endProcess();
         copyFileSync(aside(), database());
+        if (callsFirst) note(aProcess(), "ses_old");
         return atTheReturn();
     }
 
     // Rejects a look that takes the sessions which the copy lacks for deleted, notes that keep the time of their first
     // writing, a look that says nothing of the copy or says it again in each round, and one that takes those sessions for
     // deleted later, once the session that told of the copy has gone on.
-    test("is left alone where an older copy was written over the database, which a session tells that had gone on", async () => {
+    test.each([
+        ["", false],
+        [", also behind a call of that session", true],
+    ])("is left alone where an older copy was written over the database, which a session tells that had gone on%s", async (_, callsFirst) => {
         const warned = spyOn(log, "warn").mockImplementation(() => {});
-        expect(await anOlderCopy(true)).toEqual([]);
-        noteHeldSessions(aProcess());
+        expect(await anOlderCopy(true, callsFirst)).toEqual([]);
         expect(await atTheReturn()).toEqual([]);
         const lines = warned.mock.calls.map(([words]) => String(words));
         expect(lines.filter((line) => line.includes("an older copy"))).toHaveLength(1);
         expect(noted()).toEqual(["ses_old", "ses_still"]);
 
         // The notes were laid anew from what stands, so a deletion behind it is found again.
-        openCode(changesSession("ses_old", 90_000) + deletesSession("ses_still"));
+        openCode(deletesSession("ses_still"));
         expect(await atTheReturn()).toEqual([["ses_still", at("code")]]);
     });
 
@@ -363,7 +439,111 @@ describe("a session that was not deleted", () => {
     test("is told of once in the log where the database cannot say it", () => {
         openCode("ALTER TABLE message RENAME TO messages; DROP TABLE migration;");
         const warned = spyOn(log, "warn").mockImplementation(() => {});
-        for (const id of ["ses_gone", "ses_kept"]) noteSession(aProcess(), id);
+        for (const id of ["ses_gone", "ses_kept"]) note(aProcess(), id);
+        expect(warned).toHaveBeenCalledTimes(1);
+    });
+
+    // Rejects a deletion that is sent by what the look had found, however long ago: the daemon can be off for days.
+    test("is left alone where it is back by the time that the daemon answers", async () => {
+        openCode(adds("ses_back"));
+        note(aProcess(), "ses_back");
+        openCode(deletesSession("ses_back"));
+        expect(await atTheReturn({ isOff: true })).toEqual([]);
+        expect(filesIn("deletions")).toHaveLength(1);
+        openCode(adds("ses_back"));
+        expect(await atTheReturn()).toEqual([]);
+        expect(filesIn("deletions")).toEqual([]);
+        openCode(deletesSession("ses_back"));
+        expect(await atTheReturn()).toEqual([["ses_back", at("code")]]);
+    });
+
+    // Rejects a look that goes by its own database alone: the daemon holds one session of the id for both.
+    test("is left alone where a copy of the database lacks it, while the other one stands", async () => {
+        openCode(adds("ses_both"));
+        expect(await atTheReturn()).toEqual([]);
+        copyFileSync(database(), at("copy.db"));
+        process.env.OPENCODE_DB = at("copy.db");
+        expect(await atTheReturn()).toEqual([]);
+        expect(noted()).toEqual(["ses_both", "ses_both"]);
+        openCode(deletesSession("ses_both"), at("copy.db"));
+        expect([await atTheReturn(), filesIn("deletions")]).toEqual([[], []]);
+        rmSync(database());
+        expect(await atTheReturn()).toEqual([["ses_both", at("code")]]);
+    });
+
+    // Rejects a look that names the database by a second lookup of its path, and so takes the rows of a copy for those of
+    // the database that is back in its place by then.
+    test("is left alone where the file is replaced between its opening and its look", async () => {
+        openCode(adds("ses_gone"));
+        note(aProcess(), "ses_gone");
+        endProcess();
+        const made = copy();
+        const restore = away(() => renameSync(made, database()));
+        spyOn(log, "warn").mockImplementation(() => {});
+        const { withReadOnlySessionDb } = sessionDb;
+        const looked = spyOn(sessionDb, "withReadOnlySessionDb").mockImplementationOnce((read) =>
+            withReadOnlySessionDb((...opened) => {
+                rmSync(database());
+                restore();
+                return read(...opened);
+            }),
+        );
+        expect([await atTheReturn(), filesIn("deletions")]).toEqual([[], []]);
+        expect(looked).toHaveBeenCalled();
+        openCode(deletesSession("ses_gone"));
+        expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
+    });
+
+    // Each rejects a reader of notes without the one check that holds its case. No message is left of any session here.
+    test.each([
+        ["is damaged", "{"],
+        ["lacks the time of the last change", { changedAt: undefined }],
+        ["names a folder by no whole path", { directory: "code" }],
+        ["is of another session than its name says", { id: "ses_here" }],
+    ])("is left alone by a note that %s", async (_, change) => {
+        openCode(`${adds("ses_gone") + adds("ses_here")} DELETE FROM message;`);
+        note(aProcess(), "ses_gone");
+        const [name = ""] = filesIn("sessions");
+        const file = join(getEidnaraStorageDir(), "sessions", name);
+        const text = readFileSync(file, "utf8");
+        const isText = typeof change === "string";
+        writeFileSync(file, isText ? change : JSON.stringify({ ...JSON.parse(text), ...change }));
+        openCode(deletesSession("ses_gone"));
+        // With no daemon, what the look found would stand.
+        expect([await atTheReturn({ isOff: true }), filesIn("deletions")]).toEqual([[], []]);
+        writeFileSync(file, text);
+        expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
+    });
+
+    // Rejects a failed look that reads as one which found nothing: what a deleted session said could then be read. And a
+    // hold for a database of another release, which would keep back for good what is typed.
+    test("keeps what waits unread while the database cannot be read, and not for one of another form", async () => {
+        spyOn(log, "warn").mockImplementation(() => {});
+        const running = aProcess();
+        const restore = away(() => writeFileSync(database(), "no database".repeat(1_000)));
+        await resendDeletions(running);
+        expect(isDeletionOpen(running, at("code"))).toBe(true);
+        sessionDb.closeReadOnlySessionDb();
+        rmSync(database());
+        restore();
+        await resendDeletions(running);
+        expect(isDeletionOpen(running, at("code"))).toBe(false);
+        openCode("DELETE FROM migration;");
+        await resendDeletions(running);
+        expect(isDeletionOpen(running, at("code"))).toBe(false);
+        openCode("ALTER TABLE session RENAME TO sessions;");
+        await resendDeletions(running);
+        expect(isDeletionOpen(running, at("code"))).toBe(false);
+    });
+
+    // Rejects a line for each call where a note cannot be written, whose failure names another file each time.
+    test.skipIf(isRoot)("is told of once in the log where it cannot be noted", () => {
+        openCode(adds("ses_one") + adds("ses_two"));
+        const notes = join(getEidnaraStorageDir(), "sessions");
+        mkdirSync(notes, { recursive: true });
+        chmodSync(notes, 0o500);
+        const warned = spyOn(log, "warn").mockImplementation(() => {});
+        for (const id of ["ses_one", "ses_two"]) note(aProcess(), id);
         expect(warned).toHaveBeenCalledTimes(1);
     });
 });

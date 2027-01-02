@@ -14,6 +14,7 @@ import { getDataDir } from "./shared/data-path";
 import { defaultConnectionFilePath } from "./shared/host-lifecycle/paths";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
+import { __sessionNotesTest } from "./shared/session-notes";
 import { Database } from "./shared/sqlite";
 import {
     addsSession,
@@ -53,6 +54,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
     /** Loads the plugin for `directory`, hands it a session of `lies` that is made and changed, then the deletions of
      * two there and one that names no session, and ends it. */
     async function hear(directory = at("checkout"), lies = folder()): Promise<void> {
+        __sessionNotesTest.endProcess();
         const hooks = await (await plugin.freshPluginServer())({ directory, client });
         const send = hooks.event as (input: unknown) => Promise<void>;
         const record = (session: object) => ({ info: { ...session, directory: lies } });
@@ -230,8 +232,10 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         openCode(makesDatabase());
         openCode(addsSession("ses_old", folder()) + addsSession("ses_kept", folder()));
         configure({});
-        const load = async () =>
-            (await plugin.freshPluginServer())({ directory: at("checkout"), client });
+        const load = async () => {
+            __sessionNotesTest.endProcess();
+            return (await plugin.freshPluginServer())({ directory: at("checkout"), client });
+        };
         const first = await load();
         expect(noted()).toEqual(["ses_kept", "ses_old"]);
         // A session of this process, which is noted by the time of its first call.

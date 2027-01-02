@@ -182,7 +182,7 @@ function closeCachedReadOnlyDb(): void {
     }
 }
 
-function getReadOnlySessionDb(): SqliteReader {
+function getReadOnlySessionDb(): ReadOnlySessionDb {
     const dbPath = getOpenCodeDbPath();
     try {
         const { dev, ino } = statSync(dbPath, { bigint: true });
@@ -203,8 +203,12 @@ function getReadOnlySessionDb(): SqliteReader {
     }
 }
 
-export function withReadOnlySessionDb<T>(fn: (db: SqliteReader) => T): T {
-    return fn(getReadOnlySessionDb());
+/** Hands `fn` the database and which file it is that was opened. */
+export function withReadOnlySessionDb<T>(
+    fn: (db: SqliteReader, opened: Pick<ReadOnlySessionDb, "path" | "dev" | "ino">) => T,
+): T {
+    const db = getReadOnlySessionDb();
+    return fn(db, db);
 }
 
 export function closeReadOnlySessionDb(): void {
