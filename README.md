@@ -1789,8 +1789,8 @@ While it is archived a seeding statement, also one sent again, is refused with `
 An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
 has read the archive. An open OpenCode session can send its last block until the daemon has answered it once, or you
 close OpenCode or leave that session. An archive takes nothing else: the session's stored history keeps the text, and
-its summaries and its own `eidnara_search` can still state it, until that session is deleted as
-[Erasing one memory](#erasing-one-memory) says. Its notes stay.
+its summaries, and its own `eidnara_search` of the source `session`, can still state it, until that session is deleted
+as [Erasing one memory](#erasing-one-memory) says. Its notes stay.
 
 A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
 yes again.
