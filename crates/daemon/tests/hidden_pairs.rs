@@ -12,8 +12,8 @@
 //! Each store is a data root with a daemon of its own, which this crate's `eidnara-host start` starts with a development
 //! payload. An answer's time is not compared.
 //!
-//! Like the other targets that start a real build's daemon with no switch, this file compiles for Linux on x86-64 with
-//! glibc alone.
+//! Like the other targets that start a real build's daemon with no switch, this file compiles for the supported
+//! platforms alone.
 //!
 //! Run, with the count of questions a kind in the output:
 //!

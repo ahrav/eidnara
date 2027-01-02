@@ -5,7 +5,7 @@
 //!
 //! Two test roots include this file by its path: `portable_gateway.rs`, whose `planted.rs` holds the lane in memory
 //! and whose `draws.rs` runs it on the gateway library in process with the draws a sequence can name, and
-//! `portable_build.rs`, which holds it on a real build and compiles for Linux on x86-64 with glibc alone. `race.rs` of
+//! `portable_build.rs`, which holds it on a real build and compiles for the supported platforms alone. `race.rs` of
 //! the first takes the random source, the words and `sent` alone. So the
 //! file reaches into neither root, and each of its public items serves `compare`, which both roots call.
 //!

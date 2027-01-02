@@ -14,7 +14,7 @@
 //!
 //! The malformed envelope test requires `strace` on `PATH`; `strace` traces its own child process.
 //!
-//! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
+//! Like the lifecycle tests that start the binary, this file compiles for the supported platforms alone.
 
 #![cfg(supported_platform)]
 #![forbid(unsafe_code)]

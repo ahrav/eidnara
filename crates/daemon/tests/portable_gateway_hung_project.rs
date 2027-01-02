@@ -45,7 +45,7 @@
 //! `OUTSIDE-attack-hung-route-open-ends-daemon`, `OUTSIDE-attack-route-close-holds-bindings` and
 //! `OUTSIDE-attack-ending-the-held-gateway-ends-daemon`.
 //!
-//! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
+//! Like the lifecycle tests that start the binary, this file compiles for the supported platforms alone.
 
 #![cfg(supported_platform)]
 #![forbid(unsafe_code)]
