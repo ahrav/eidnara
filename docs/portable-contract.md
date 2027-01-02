@@ -2439,8 +2439,8 @@ says so.
   made before the archive; nothing sent to that workspace writes a memory there while it is archived. A Find or a
   Read that is under way as the archive lands holds no record of the workspace that the daemon had not given by then.
   What the daemon made ready ahead of the archive is given, and can reach the host behind the command's exit. So a Find
-  goes, for each workspace, by the last question that it puts to the daemon there: one over several can hold a result of
-  a workspace that was archived behind that question. Of 960 requests to one workspace that were under way at the exit of
+  goes, for each source, by the last question that it puts to the daemon for that source, and can hold a result of one
+  whose workspace was archived behind that question. Of 960 requests to one workspace that were under way at the exit of
   its archive, on a release build and under load, none held a record. An erase and a delete work on it as on any other,
   and `eidnara-host workspace show` prints the operator's id and the time of the archive. `eidnara-host
   workspace restore` ends the archive; each binding is then served the records that remain under its usual Find and Read

@@ -178,11 +178,12 @@ pub(super) fn set(
         let (_, commits) = store.preview(until, |preview| preview.commits_of(PRODUCER, digest))?;
         Ok(read(commits).remove(digest).unwrap_or_default())
     };
+    // The answer is what the routes then have, which is a later act's state where one overtook this call.
     let publish = |archive: Archive| {
-        let member = archive.member();
         let mut bindings = bindings.lock().expect("bindings mutex");
         bindings.set_archive(digest, archive);
-        member
+        let held = bindings.archives.get(digest);
+        held.map_or_else(|| Archive::default().member(), Archive::member)
     };
     // No publication holds a plan of what is abandoned under the gate. It is held until the routes have the restore's time:
     // nothing is queued meanwhile, each writer that waits for it meets that time, and of two restores the later one reads
@@ -207,13 +208,16 @@ pub(super) fn set(
     let committed =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
             // The log holds this commit too by now, so what stood is what the others say.
-            let commits = envelope.commits_of(PRODUCER, digest)?;
-            let state_of = |commits| read(commits).remove(digest).unwrap_or_default();
-            let mut others = commits.clone();
-            others.retain(|commit| commit.operation_key != operation_key);
-            let before: Archive = state_of(others);
-            stood = before.is_archived() == archived;
-            seen = Some(if stood { before } else { state_of(commits) });
+            let mut commits = envelope.commits_of(PRODUCER, digest)?;
+            let own = commits.pop_if(|commit| commit.operation_key == operation_key);
+            let mut state = read(commits).remove(digest).unwrap_or_default();
+            stood = state.is_archived() == archived;
+            if !stood && archived {
+                state.archived = own;
+            } else if !stood {
+                state.restored = own;
+            }
+            seen = Some(state);
             if stood {
                 return Err(KernelError::NotFound);
             }
@@ -376,18 +380,30 @@ pub(crate) mod tests {
 
     /// An archive whose commit stands withholds the project also where no reader of the Kernel is free behind the commit
     /// for as long as the read of the log may wait, and so does a repeat behind an archive that the routes never learned
-    /// of. Each answers with the act that stands. Rejects a daemon that leaves the routes open there until somebody
-    /// repeats the request: each read served the archived project's memory meanwhile.
+    /// of. Each answers with the act that stands. Where a later restore is at the routes by then, they keep it, and the
+    /// answer is that state. Rejects a daemon that leaves the routes open there until somebody repeats the request, as each
+    /// read served the archived project's memory meanwhile, and one that answers a state which the routes do not have.
     #[test]
     fn an_archive_that_stands_is_at_the_routes_where_the_log_cannot_be_read_behind_it() {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
-        let projects = ["new", "stood"].map(|name| {
+        let projects = ["new", "stood", "overtaken"].map(|name| {
             std::fs::create_dir(dir.path().join(name)).unwrap();
             ProjectBinding::new(&dir.path().join(name))
         });
         log_archive(&store, projects[1].digest(), ARCHIVED, 0);
-        let bindings = Mutex::default();
+        let bindings = Mutex::<RouteBindings>::default();
+        let later = Archive {
+            archived: None,
+            restored: Some(LoggedCommit {
+                commit_seq: i64::MAX,
+                operation_key: String::new(),
+                actor: "operator-3".to_owned(),
+                recorded_at: 0,
+            }),
+        };
+        let overtaken = projects[2].digest();
+        bindings.lock().unwrap().set_archive(overtaken, later);
         let archive = |project: &ProjectBinding| {
             let waiting = WaitingMessages {
                 store: None,
@@ -407,10 +423,12 @@ pub(crate) mod tests {
                 acts.map(|act| act.join().unwrap().unwrap())
             })
         });
+        assert_eq!(answers[2], json!({"state": OPEN}));
         let operators = answers.map(|answer| answer["operator_id"].clone());
-        assert_eq!(operators, ["operator-2", "operator-1"]);
+        assert_eq!(operators[..2], ["operator-2", "operator-1"]);
         let bindings = bindings.into_inner().unwrap();
-        for project in &projects {
+        assert!(!bindings.is_archived(overtaken));
+        for project in &projects[..2] {
             assert!(bindings.is_archived(project.digest()));
             let stored = load(&store, project.digest()).unwrap();
             let newest = stored[project.digest()].newest();
