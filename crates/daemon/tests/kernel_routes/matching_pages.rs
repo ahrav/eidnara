@@ -756,14 +756,25 @@ fn commit_hidden(daemon: &Daemon, scope_id: &str, prefix: &str, count: usize) {
         .unwrap();
 }
 
+/// Commits `count` admitted decisions of the scope `scope_id` in one commit, none of which holds the needle.
+fn commit_fillers(daemon: &Daemon, scope_id: &str, prefix: &str, count: usize) {
+    let specs = (0..count)
+        .map(|index| {
+            let id = format!("{prefix}-{index:05}");
+            decision(&id, DOMAIN, scope_id, "a thread", "")
+        })
+        .collect();
+    commit_admitted(&daemon.store(), prefix, specs);
+}
+
 /// A walk past its bound ends between two commits, and its page answers the newest commit it did not test with
-/// an empty object id, also where it holds no row and where its last decision tested is one the project may not
-/// see. Two writes of rows the surface hides stand between the project's served rows, each beside as many rows of
-/// another writer's scope, which the scope terms' statement keeps and the project's scope filter refuses, so the
-/// walk does not test them: the first page tests the newer write alone and holds no row, and the second tests the
+/// an empty object id, also where it holds no row. Two writes of served rows with no needle stand between the
+/// project's rows, and ahead of each a write of 300 rows that the surface hides, beside as many rows of
+/// another writer's scope, which the scope terms' statement keeps and the project's scope filter refuses. None of
+/// these six hundred moves a cut: the first page tests the newer write alone and holds no row, and the second tests the
 /// project's newer rows and the older write, 8,192 decisions, its bound exactly, and is cut before a commit of one
-/// decision, so a bound of one decision more or fewer moves that cut. The pages together list each served row that
-/// holds the needle once.
+/// decision, so a bound of one decision more or fewer moves that cut, and so does a walk that counts one decision that
+/// the surface hides. The pages together list each served row that holds the needle once.
 #[tokio::test]
 async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -775,10 +786,12 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     let single = decision("single-row", DOMAIN, &scope_id, "a thread", "");
     commit_admitted(&store, "single", vec![single]);
     let single = daemon.tip();
-    commit_hidden(&daemon, &scope_id, "hidden-older", MAX_READ_ROWS - 100);
+    commit_fillers(&daemon, &scope_id, "filler-older", MAX_READ_ROWS - 100);
+    commit_hidden(&daemon, &scope_id, "hidden-older", 300);
     commit_rows(&daemon, &scope_id, "project-newer", 100);
     let newer = daemon.tip();
-    commit_hidden(&daemon, &scope_id, "hidden-newer", MAX_READ_ROWS);
+    commit_fillers(&daemon, &scope_id, "filler-newer", MAX_READ_ROWS);
+    commit_hidden(&daemon, &scope_id, "hidden-newer", 300);
     let as_of = daemon.tip();
     let (plain, tip) = plain_rows(&daemon, as_of).await;
     let expected = holding_a_term(&plain, "needle");
@@ -1611,8 +1624,8 @@ async fn asked(daemon: &Daemon, query: &str, as_of: i64, members: &Value) -> Val
 /// expiry would hold another row in its place. A row outside a clause is
 /// left out though its two long texts, together past a text's bound, do not tell whether each is within it. With a
 /// `room` of the
-/// decisions the walk kept, the one the surface hides for want of an admission and one of another domain among them and
-/// not the secret one, whose own admission hides it, the page holds the same
+/// decisions the walk kept that a surface serves, the one of another domain among them and neither the one hidden for
+/// want of an admission nor the secret one, the page holds the same
 /// rows and answers that number; with one less, or none, it answers the count. A page read behind a later commit
 /// counts and holds what its own snapshot serves. Three of the rows outside hold a word of their own, of which the walk
 /// keeps two: the page asked
@@ -1700,7 +1713,7 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         "in-lineage",
         "in-lowest",
     ];
-    let (ranked, kept) = (("ranked", 10), ("ranked_at_most", 15));
+    let (ranked, kept) = (("ranked", 10), ("ranked_at_most", 14));
     for (top, best) in [
         (3, within[..3].to_vec()),
         (6, [&within[..], &["old-a"]].concat()),
@@ -1709,7 +1722,7 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
             [&within[..], &["one-a", "one-b", "old-a", "old-b"]].concat(),
         ),
         (
-            14,
+            13,
             [&within[..], &["one-a", "one-b", "one-c", "old-a", "old-b"]].concat(),
         ),
     ] {
@@ -1718,8 +1731,8 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
             (json!({"top": top}), ranked),
             (json!({"top": top, "max_rows": 1}), ranked),
             (json!({"top": top, "room": 0}), ranked),
-            (json!({"top": top, "room": 14}), ranked),
-            (json!({"top": top, "room": 15}), kept),
+            (json!({"top": top, "room": 13}), ranked),
+            (json!({"top": top, "room": 14}), kept),
             (json!({"top": top, "room": 9_007_199_254_740_991_u64}), kept),
         ] {
             let page = asked(&daemon, "needle thread", tip, &members).await;
@@ -1749,11 +1762,16 @@ async fn a_page_asked_with_top_holds_the_best_rows_a_scan_counts_and_their_count
         })
         .unwrap();
     let later = daemon.tip();
-    for (as_of, counted, best) in [
-        (tip, 10, &within[..3]),
-        (later, 11, &["out-unadmitted", "in-class", "in-highest"][..]),
+    for (as_of, counted, served, best) in [
+        (tip, 10, 14, &within[..3]),
+        (
+            later,
+            11,
+            15,
+            &["out-unadmitted", "in-class", "in-highest"][..],
+        ),
     ] {
-        for (room, count, number) in [(0, "ranked", counted), (15, "ranked_at_most", 15)] {
+        for (room, count, number) in [(0, "ranked", counted), (15, "ranked_at_most", served)] {
             let members = json!({"top": 3, "room": room});
             let page = asked(&daemon, "needle thread", as_of, &members).await;
             assert_eq!(
@@ -1831,11 +1849,11 @@ async fn a_row_of_its_records_own_words_is_counted_and_stands_behind_each_row_th
 }
 
 /// A page that answers a count ends where its walk ends and not at its rows, and the page behind it goes on there:
-/// 100 newer rows of which 50 hold the needle, behind 8,092 newer decisions of the project that the surface hides and
-/// that hold it, and 100 older rows past the walk's bound of 8,192. The first page holds the ten best of the
+/// 100 newer rows of which 50 hold the needle, behind 8,092 newer decisions of the project that do not hold it, and 100
+/// older rows past the walk's bound of 8,192. The first page holds the ten best of the
 /// newer 50 and answers the older commit; the second holds the ten best of the older 50 and says that nothing
-/// follows, though it ranked 40 more. The hidden decisions stand in no `ranked`; `ranked_at_most` counts them, and
-/// the page that answers it reads past them to the same rows. A `before` ahead of every row of the snapshot asks for
+/// follows, though it ranked 40 more. The newest 300 decisions hold the needle and the surface hides them: they stand in
+/// neither count and move no end. A `before` ahead of every row of the snapshot asks for
 /// the first page.
 #[tokio::test]
 async fn a_page_that_answers_a_count_ends_where_its_walk_ends() {
@@ -1846,7 +1864,8 @@ async fn a_page_that_answers_a_count_ends_where_its_walk_ends() {
     commit_rows(&daemon, &scope_id, "older", 100);
     let older = daemon.tip();
     commit_rows(&daemon, &scope_id, "newer", 100);
-    commit_hidden(&daemon, &scope_id, "hidden", MAX_READ_ROWS - 100);
+    commit_fillers(&daemon, &scope_id, "filler", MAX_READ_ROWS - 100);
+    commit_hidden(&daemon, &scope_id, "hidden", 300);
     let as_of = daemon.tip();
     let (plain, _) = plain_rows(&daemon, as_of).await;
     let holding = holding_a_term(&plain, "needle");
@@ -1855,11 +1874,11 @@ async fn a_page_that_answers_a_count_ends_where_its_walk_ends() {
     let ahead = json!({"created_commit_seq": as_of + 7, "object_id": ""});
     for (members, count, number, best, next) in [
         (json!({}), "ranked", 50, &holding[..10], &cut),
-        (json!({"room": 8_141}), "ranked", 50, &holding[..10], &cut),
+        (json!({"room": 49}), "ranked", 50, &holding[..10], &cut),
         (
-            json!({"room": 8_142}),
+            json!({"room": 50}),
             "ranked_at_most",
-            8_142,
+            50,
             &holding[..10],
             &cut,
         ),
@@ -1897,7 +1916,7 @@ async fn a_page_that_answers_a_count_ends_where_its_walk_ends() {
 /// A page that cannot rank its rows ahead of its reads by id is the page asked without `top`: here, where each walk
 /// reaches the oldest decision, its rows whole behind one another, to `max_rows`, a position its last row holds, and
 /// neither count. Each case is a store of its own: no
-/// more candidates than `top`; a hidden candidate whose payload does not decode; a served row of two texts within the
+/// more candidates than `top`, beside hidden ones; a served row of two texts within the
 /// contract's bound whose payload is longer than it; a served row whose kind, longer than a commit takes one, passes
 /// that bound; and 17 rows whose payloads fit the byte budget and whose encodings do not. In the last three those rows
 /// are the oldest and hold both terms, so a page that gathered its rows and kept the best of them would hold them,
@@ -1905,13 +1924,7 @@ async fn a_page_that_answers_a_count_ends_where_its_walk_ends() {
 /// 15 of them, within the budget, and then the two that pass it.
 #[tokio::test]
 async fn a_page_that_cannot_rank_ahead_of_its_reads_is_the_page_asked_without_top() {
-    for (case, top) in [
-        ("few", 5),
-        ("undecoded", 2),
-        ("long", 2),
-        ("kind", 2),
-        ("heavy", 17),
-    ] {
+    for (case, top) in [("few", 5), ("long", 2), ("kind", 2), ("heavy", 17)] {
         let (daemon, value, scope_id) = project_store().await;
         let store = daemon.store();
         commit_range_scope(&store, &value);
@@ -1922,13 +1935,7 @@ async fn a_page_that_cannot_rank_ahead_of_its_reads_is_the_page_asked_without_to
             assert_eq!(core_connection(&daemon).execute(statement, []).unwrap(), 1);
         };
         match case {
-            "undecoded" => {
-                commit_hidden(&daemon, &scope_id, "hidden", 1);
-                edit(
-                    "UPDATE decisions SET decision_payload=CAST('' AS BLOB)
-                     WHERE object_id='hidden-00000'",
-                );
-            }
+            "few" => commit_hidden(&daemon, &scope_id, "hidden", 3),
             "long" => {
                 let filler = "z".repeat(300 * 1_024);
                 let long = of("long", &format!("needle thread {filler}"), &filler);

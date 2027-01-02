@@ -487,9 +487,10 @@ async fn two_walks_with_hidden_candidates(daemon: &Daemon) {
 
 /// G2: a hidden record moves no stop of a ranked scan. Of the 60 newest memories 40 are served, so under a bound of 60
 /// a scan counts those and the memories 0 to 19 of the oldest commit, and stops at its memory 20: the memory 19 leads,
-/// of both terms, and the newest served memory follows. The first page's 60 decisions fit its room of 60, so it answers
-/// their number for its count, and no room is left for the second page's 30. A scan that stopped there would rank no
-/// memory of the oldest commit. This one starts again and counts, 40 and then 30, past the bound, and reads the second
+/// of both terms, and the newest served memory follows. The first page's 40 decisions that a surface serves fit its room
+/// of 60, so it answers their number for its count; one that counted the hidden 20 would leave the second page's 30 no
+/// room, and a scan that stopped there would rank no memory of the oldest commit. The second page's pass the 20 left,
+/// so the scan starts again and counts, 40 and then 30, past the bound, and reads the second
 /// page whole: five pages.
 #[tokio::test]
 async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
@@ -498,7 +499,7 @@ async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
     let expected = ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound());
     for (asker, pages, first_at_most) in [
         (Asker::bound(&daemon, false, 60).await, (2, 0), None),
-        (Asker::ranked(&daemon, 60).await, (5, 0), Some(60)),
+        (Asker::ranked(&daemon, 60).await, (5, 0), Some(40)),
     ] {
         let (found, read) = asker.find("halfterm rareterm", 2).await;
         assert_eq!((found, read.pages), (expected.clone(), pages));
@@ -571,7 +572,7 @@ async fn a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass() {
         during,
         ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound())
     );
-    assert_eq!((read.pages, read.first_at_most), ((5, 0), Some(60)));
+    assert_eq!((read.pages, read.first_at_most), ((5, 0), Some(40)));
     let (behind, _) = asker.find(both, 2).await;
     assert_eq!(
         behind,
@@ -808,10 +809,10 @@ fn words(rng: &mut Rng, least: usize, most: usize) -> String {
 }
 
 /// G1, G2: a Find through ranked pages answers byte for byte as a scan of whole pages on the same daemon, for generated
-/// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 8,448 generated
-/// memories, more than one walk tests, of which each seventh is hidden and, of the others, each eleventh has a
+/// queries of 1 to 6 words at four limits, each fourth under a scan bound of 80. The store holds 9,984 generated
+/// memories, of which each seventh is hidden and the others are more than one walk counts; of these each eleventh has a
 /// revision past the contract's; and 64 of another workspace. Of the hidden ones every second is secret, whose text no
-/// walk tests, and the others have no admission, so a walk keeps those that hold a term. The counts at the end say that
+/// walk tests, and the others have no admission, so a walk tests theirs. The counts at the end say that
 /// the queries reached what they are for: answers at their limit and below it, stops at the scan bound, pages asked again
 /// whole, scans that started again, and scans that were served fewer rows. A page is asked again here where the bound
 /// falls among the rows it left out. No row is an expired approach, for which one is asked again too, as
@@ -821,7 +822,7 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
     const QUERIES: usize = 400;
     let mut rng = Rng(1_602);
     let daemon = Daemon::start().await;
-    for commit in 0..33 {
+    for commit in 0..39 {
         let operations = (0..COMMIT_ROWS)
             .map(|row| {
                 let index = commit * COMMIT_ROWS + row;
@@ -852,7 +853,7 @@ async fn generated_queries_answer_through_ranked_pages_as_through_whole_pages() 
     daemon
         .commit(Path::new(BETA_ROOT), "foreign", foreign)
         .await;
-    take_admissions(&daemon, (10..33 * COMMIT_ROWS).step_by(14).map(key));
+    take_admissions(&daemon, (10..39 * COMMIT_ROWS).step_by(14).map(key));
 
     let mut askers = Vec::new();
     for scan_bound in [usize::MAX, 80] {

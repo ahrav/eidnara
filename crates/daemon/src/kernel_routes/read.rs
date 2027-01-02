@@ -873,8 +873,8 @@ fn ids_of<'a>(candidates: impl IntoIterator<Item = &'a MatchingCandidate>) -> Ve
 enum RankedCount {
     /// The member `ranked`: the rows a scan counts among the decisions the page's walk kept.
     Ranked(usize),
-    /// The member `ranked_at_most`: the decisions the page's walk kept, one the surface hides among them where its own
-    /// newest admission does not hide it on every surface.
+    /// The member `ranked_at_most`: the decisions the page's walk kept that some surface serves, one that the
+    /// page's own surface hides among them.
     AtMost(usize),
 }
 
@@ -1098,8 +1098,8 @@ fn ranked_rows(
 /// them ahead of its reads ([`ranked_rows`]). What follows is of a page with no count.
 ///
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
-/// stored payload with the query's terms, but that of a decision whose own newest admission hides it on every surface,
-/// which it counts and leaves untested; a walk counts at most [`MAX_READ_ROWS`] decisions, the rows a plain page
+/// stored payload with the query's terms, but that of a decision whose own newest admission hides it on every surface;
+/// a walk counts at most [`MAX_READ_ROWS`] decisions that a surface serves, the rows a plain page
 /// holds, past which it counts only a first commit that alone holds more, goes on to no further commit once their
 /// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The walk and the reads by id take the scopes they read by from
 /// `lists`, the route's slot. The candidates it keeps are read by id through [`read_visible_page`], so
@@ -1108,7 +1108,7 @@ fn ranked_rows(
 /// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
 /// budget with the page's first row kept, ahead of a row behind its first whose stored text passes the frame, behind the walk's last commit where its bound ended it, or at the end of
 /// the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve shapes no
-/// such end; the walk's cut follows each decision it counted, served or not.
+/// such end, and no decision that no surface serves shapes the walk's cut.
 /// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
 /// a decision the walk would count and did not, with an empty object id, where the walk's bound ended the page.
 ///
@@ -1137,7 +1137,7 @@ fn matching_page(
     // that ranks. A payload that does not decode is kept with no number, so the read by id fails the page that serves it among its
     // rows, as a plain page's read fails.
     let mut matched: HashMap<String, usize> = HashMap::new();
-    let walk = store.matching_decisions_within_budget(
+    let mut walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
         project.scope_term(),
@@ -1160,6 +1160,15 @@ fn matching_page(
         },
         budget,
     )?;
+    // A page that ranks counts what the walk kept, so a decision that no surface serves for another cause than its own
+    // admission leaves first: no count, and no call that a count makes necessary, then follows it.
+    if matching.top.is_some_and(|top| walk.candidates.len() > top) {
+        let ids: Vec<&str> = (walk.candidates.iter())
+            .map(|candidate| candidate.object_id.as_str())
+            .collect();
+        let served = store.served_among_within_budget(requested, &ids, budget)?;
+        (walk.candidates).retain(|candidate| served.contains(&candidate.object_id));
+    }
     let listed: HashMap<&str, &MatchingCandidate> = walk
         .candidates
         .iter()

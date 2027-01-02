@@ -501,6 +501,20 @@ impl Walks<'_, '_> {
         }
     }
 
+    /// The entry of an id that a bound leaves without its walks' ends. Where
+    /// the way from it leads to nothing served, a request that asks for
+    /// `head_hidden` is told of no bound, as for an id never written.
+    fn past_a_bound(&mut self, object_id: &str) -> Result<ChainEntry, KernelError> {
+        if !self.asked {
+            return Ok(ChainEntry::Unresolved);
+        }
+        match self.leads_to_nothing_served(object_id) {
+            Ok(true) => Ok(ChainEntry::Absent),
+            Err(KernelError::Deadline) => Err(KernelError::Deadline),
+            Ok(false) | Err(_) => Ok(ChainEntry::Unresolved),
+        }
+    }
+
     /// Walks from `named` along the supersession link to the object that has
     /// none, the head. Each step onto an object is charged one row of the
     /// request's total, whether or not [`Self::in_project`] finds the object
@@ -789,7 +803,7 @@ pub(crate) fn chain_entries(
                 Err(error) => return walks.past_damage(object_id, error),
             };
             if spent {
-                return Ok(ChainEntry::Unresolved);
+                return walks.past_a_bound(object_id);
             }
             let entry = walks.resolve(object_id, named).and_then(|entry| {
                 let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
@@ -800,10 +814,10 @@ pub(crate) fn chain_entries(
             match entry {
                 Ok(entry) => Ok(entry),
                 Err(Stop::Outside) => Ok(ChainEntry::Absent),
-                Err(Stop::HopBound) => Ok(ChainEntry::Unresolved),
+                Err(Stop::HopBound) => walks.past_a_bound(object_id),
                 Err(Stop::Spent) => {
                     spent = true;
-                    Ok(ChainEntry::Unresolved)
+                    walks.past_a_bound(object_id)
                 }
                 Err(Stop::Kernel(error)) => walks.past_damage(object_id, error),
             }

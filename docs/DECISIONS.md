@@ -3414,7 +3414,7 @@ serve versions 1 and 2 already.
     query. It still tells how many there are: by the figures of #2769, taken on one host, 5,000 quarantined records
     added 3.1 ms to a Find for a word that none of them holds and 35.7 ms for one that they hold, and add 16.9 and 17.2
     ms now. Evidence:
-    `crates/kernel/tests/kernel_matching.rs#a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is_not_tested`.
+    `crates/kernel/tests/kernel_matching.rs#a_decision_its_own_admission_hides_everywhere_counts_toward_no_bound_and_is_not_tested`.
   - **The daemon leaves an expired rejected approach out of a search ahead of the cut of its ranking, and the index
     keeps the row (#2766).** The plugins had dropped such a row behind the cut, so 40 expired ones took all 32 places of
     the answer from two live memories. A read by its id answers the text as before, and one instant judges the whole

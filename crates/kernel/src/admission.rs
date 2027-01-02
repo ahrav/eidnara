@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "c8b881dfbce6a4af37e94ce1c5b4b0abdc8ee119f42391ccf72c73298e08482e";
+    "ea8237f7fba998299dcf8c03582718764b286424cd040bec3c9dcf4e6a622044";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3787,14 +3787,17 @@ impl KernelStore {
     /// at its own admissions, with its registry row where one of them hides it, and the caller's test of its payload,
     /// and no join of the served read. It does not compare that commit with the decision's own.
     /// A decision whose own newest admission at the snapshot hides it on every surface (one rejected, contradicted or
-    /// quarantined, or of the class `secret`) is no candidate, and `keeps` is not handed its payload; it counts toward
-    /// both bounds as one tested does. The walk tests no other visibility and no snapshot bound beyond the creating and
+    /// quarantined, or of the class `secret`) is no candidate, and `keeps` is not handed its payload. The walk tests no
+    /// other visibility and no snapshot bound beyond the creating and
     /// the invalidating commit: a candidate is a row to read by id, and that read decides what a surface serves, at the
     /// snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
     /// the decisions it counted past `bounds.decisions`, or that follows once their stored payloads pass
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
-    /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
+    /// more is tested whole, so each call goes on past `after`. Where a bound would end the walk, it first asks the
+    /// served read for the decisions it counted and those of that commit, and takes each that no surface serves, whatever
+    /// hides it, out of the count and out of the candidates. So a walk ends where it would end in a store without them; a
+    /// walk that no bound ends asks nothing and can hold such a candidate. A payload longer than `bounds.largest_payload` is
     /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
     /// the read by id judges it, and it counts toward both bounds.
     ///
@@ -3964,6 +3967,19 @@ impl KernelStore {
             .map(|(_, found)| found)
     }
 
+    /// The objects of `ids` that some surface serves at the snapshot `requested`, whatever hides the others, on a reader
+    /// that `budget` limits. Ids whose served read fails for another cause than the budget count as served.
+    pub fn served_among_within_budget(
+        &self,
+        requested: i64,
+        ids: &[&str],
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<HashSet<String>, KernelError> {
+        let reader = SnapshotReader::Limited(budget);
+        let read = |tx: &Transaction<'_>, _| served_among(tx, requested, ids);
+        Ok(self.read_snapshot_with(requested, reader, read)?.1)
+    }
+
     /// Everything a dispatch decision for `candidates` needs, read in one
     /// snapshot at the tip: each object's state, the sensitivity the serving
     /// view folds onto it from its admission history, and the egress facts of
@@ -4125,7 +4141,7 @@ impl CommitTests<'_, '_> {
 
     /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
     /// keeps. One whose own newest admission hides it on every surface is none, and its payload is not tested, so that
-    /// the time of a walk does not follow whether it holds a term of the query; its length still counts. `read` is its
+    /// the time of a walk does not follow whether it holds a term of the query. `read` is its
     /// payload where the listing read it with the row; any other is read here by its row.
     fn keeps(&mut self, row: &ListedDecision, read: Option<&[u8]>) -> Result<bool, KernelError> {
         // The progress handler asks the budget once in a thousand steps of a statement, and a payload's lookup
@@ -4170,6 +4186,8 @@ struct MatchingWalk<'a> {
     from: i64,
     bounds: WalkBounds,
     listed: Vec<ListedDecision>,
+    /// How many of `listed`, from the first on, the served read has answered for ([`Self::leave_out_unserved`]).
+    known_served: usize,
     /// The payloads read with their rows of the commit the walk is in, one behind the other; emptied at its close.
     payloads: Vec<u8>,
     /// The decisions listed of the commit the walk is in.
@@ -4186,6 +4204,7 @@ impl<'a> MatchingWalk<'a> {
             from: after.map_or(requested, |after| after.created_commit_seq.min(requested)),
             bounds,
             listed: Vec::new(),
+            known_served: 0,
             payloads: Vec::new(),
             commit: Vec::new(),
             current: None,
@@ -4220,14 +4239,12 @@ impl<'a> MatchingWalk<'a> {
     /// the walk ends before that commit; the first commit a walk lists and one with none left to count end no walk. The
     /// decisions of a listed commit are tested here, by their ids; those of the commit the walk ends before are not.
     fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
-        let untested = self.commit.len();
-        if untested > 0
-            && !self.listed.is_empty()
-            && (tests.tested + untested > self.bounds.decisions
-                || tests.tested_bytes > self.bounds.payload_bytes)
-        {
-            self.cut = self.current;
-            return Ok(false);
+        if self.is_past_its_bound(tests) {
+            self.leave_out_unserved(tests)?;
+            if self.is_past_its_bound(tests) {
+                self.cut = self.current;
+                return Ok(false);
+            }
         }
         self.commit
             .sort_unstable_by(|left, right| left.object_id.cmp(&right.object_id));
@@ -4240,6 +4257,37 @@ impl<'a> MatchingWalk<'a> {
         self.payloads.clear();
         self.listed.append(&mut self.commit);
         Ok(true)
+    }
+
+    /// Whether the decisions of the commit the walk is in would bring those counted past a bound.
+    fn is_past_its_bound(&self, tests: &CommitTests<'_, '_>) -> bool {
+        let untested = self.commit.len();
+        untested > 0
+            && !self.listed.is_empty()
+            && (tests.tested + untested > self.bounds.decisions
+                || tests.tested_bytes > self.bounds.payload_bytes)
+    }
+
+    /// Takes out of the walk, and out of what it counted, each decision that no surface serves at the snapshot, whatever
+    /// hides it, as the served read answers for them. So no such decision says where the walk ends, nor how many calls
+    /// read on behind it. A walk asks where a bound would end it, so one that reads to its last row asks nothing.
+    fn leave_out_unserved(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<(), KernelError> {
+        let asked = self.listed.split_off(self.known_served);
+        let ids: Vec<&str> = (asked.iter().chain(&self.commit))
+            .map(|row| row.object_id.as_str())
+            .collect();
+        let served = served_among(tests.tx, self.requested, &ids)?;
+        for row in asked {
+            if served.contains(&row.object_id) {
+                self.listed.push(row);
+            } else {
+                tests.tested -= 1;
+                tests.tested_bytes -= row.payload_bytes;
+            }
+        }
+        self.known_served = self.listed.len();
+        self.commit.retain(|row| served.contains(&row.object_id));
+        Ok(())
     }
 
     /// Whether a decision stands at or before the walk's position, which the walk passes over before it judges the
@@ -5584,9 +5632,10 @@ fn approval_validity_sql() -> String {
     )
 }
 
-/// The objects of `ids` that some surface serves at the snapshot `requested`, whatever hides the others. Where the
-/// served read fails for another cause than its budget, as on a damaged row, the ids it was asked for count as served:
-/// who reads one of them by its id meets the failure.
+/// The objects of `ids` that some surface serves at the snapshot `requested`, whatever hides the others. An id that the
+/// served read fails on for another cause than its budget, as on a damaged row, counts as served: who reads it by its id
+/// meets the failure. A read of several ids that fails is made again for each half of them, so the damage of one tells
+/// nothing of another.
 fn served_among(
     tx: &Transaction<'_>,
     requested: i64,
@@ -5595,7 +5644,8 @@ fn served_among(
     // What the widest surface hides, each surface does.
     let widest = Surface::ExplicitSearch;
     let mut served = HashSet::new();
-    for asked in ids.chunks(SERVED_PER_STATEMENT) {
+    let mut left: Vec<&[&str]> = ids.chunks(SERVED_PER_STATEMENT).collect();
+    while let Some(asked) = left.pop() {
         let named = serde_json::to_string(asked).map_err(|_| KernelError::InvalidInput)?;
         let named = ServedSelection::Named(&named);
         match served_classes_selected(tx, requested, named, None, Some(widest)) {
@@ -5605,7 +5655,10 @@ fn served_among(
                     .map(|row| row.object.object_id),
             ),
             Err(KernelError::Deadline) => return Err(KernelError::Deadline),
-            Err(_) => served.extend(asked.iter().map(|id| (*id).to_owned())),
+            Err(_) => match asked {
+                [id] => served.extend([(*id).to_owned()]),
+                _ => left.extend(<[_; 2]>::from(asked.split_at(asked.len() / 2))),
+            },
         }
     }
     Ok(served)

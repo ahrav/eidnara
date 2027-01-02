@@ -833,7 +833,8 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
 /// one that does not ask is charged none and is told none: at the exact budget
 /// of the entry without the member the second resolves, and the first needs
 /// 19 bytes more. The fixture's decisions have no admission, so no surface
-/// serves `s`. Rejects a lookup that says the member unasked or charges it to
+/// serves `s`, and the request that asks is told of no bound that such an id
+/// meets. Rejects a lookup that says the member unasked or charges it to
 /// a request that did not ask, and one that charges the asker nothing.
 #[test]
 fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
@@ -862,7 +863,7 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
     }
     assert_eq!(entries(S_ENTRY.len(), false), [plain]);
     assert_eq!(entries(S_ENTRY.len() - 1, false), [ChainEntry::Unresolved]);
-    assert_eq!(entries(S_ENTRY.len() + 18, true), [ChainEntry::Unresolved]);
+    assert_eq!(entries(S_ENTRY.len() + 18, true), [ChainEntry::Absent]);
     assert_eq!(entries(S_ENTRY.len() + 19, true), [said]);
 }
 
@@ -981,6 +982,52 @@ fn damage_on_a_way_is_told_where_the_project_is_served_its_end() {
         answer(&fixture, &["c0"], LIFTED, true),
         Err(KernelError::Io)
     );
+}
+
+/// A request that asks for `head_hidden` is told of a bound where a surface
+/// serves the end of the way, and of none that it is not served. `c0` is asked
+/// with a hop bound that its way to `c3` passes, with a row total that the way
+/// passes, with a reply that holds no entry, and behind itself, whose first
+/// walk spends the total. Where `c3` is served each answers `unresolved`, as in
+/// every case for a request that does not ask; else `c0` answers as an id nobody
+/// wrote. Rejects a lookup that says `unresolved` of each id that meets a bound,
+/// one that says so behind a spent total alone, and one that hides a bound that
+/// a record of the project's own met.
+#[test]
+fn a_bound_on_a_way_is_told_where_the_project_is_served_its_end() {
+    for end in ENDS {
+        let fixture = way_to(end);
+        let hops = Bounds {
+            max_hops: 2,
+            ..LIFTED
+        };
+        let rows = |rows| Bounds { rows, ..LIFTED };
+        let reply = Bounds {
+            reply_bytes: 1,
+            ..LIFTED
+        };
+        for (case, before, bounds) in [
+            ("hops", vec![], hops),
+            ("rows", vec![], rows(2)),
+            ("reply", vec![], reply),
+            ("spent", vec!["c0"], rows(2)),
+        ] {
+            // The walks of a way with no end, or with its end in the other project, end ahead of the reply.
+            if case == "reply" && matches!(end, "ring" | "foreign") {
+                continue;
+            }
+            let ids = [before, vec!["c0"]].concat();
+            for asks in [true, false] {
+                let entries = answer(&fixture, &ids, bounds, asks).unwrap();
+                let expected = match end {
+                    "served" => ChainEntry::Unresolved,
+                    _ if asks => ChainEntry::Absent,
+                    _ => ChainEntry::Unresolved,
+                };
+                assert_eq!(entries.last(), Some(&expected), "{end}, {case}, {asks}");
+            }
+        }
+    }
 }
 
 /// The row total as a walk's one bound: `usize::MAX` hops stand for a walk

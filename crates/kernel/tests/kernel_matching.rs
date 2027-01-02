@@ -14,6 +14,7 @@ use kernel::{
     ScopeListSlot, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity, ServingPosition,
     SourceClass, Surface, TaintClass, WalkBounds,
 };
+use rusqlite::config::DbConfig;
 
 /// Commits of the store, each of [`COMMIT_ROWS`] decisions.
 const COMMITS: usize = 12;
@@ -119,7 +120,8 @@ fn store_of_no_decision(root: &std::path::Path, alphas: usize) -> KernelStore {
 }
 
 /// A store of [`COMMITS`] commits behind its domain and scopes, `alphas` of them of the project `alpha`, and each
-/// decision it holds, in the order written. Each payload's rationale is [`rationale`]'s.
+/// decision it holds, in the order written. Each payload's rationale is [`rationale`]'s. Each is
+/// admitted, as the daemon admits what it writes, and served.
 fn store(root: &std::path::Path, alphas: usize) -> (KernelStore, Vec<Row>) {
     let store = store_of_no_decision(root, alphas);
     let mut written = Vec::new();
@@ -148,10 +150,11 @@ fn store(root: &std::path::Path, alphas: usize) -> (KernelStore, Vec<Row>) {
                             rationale: rationale(scope, &object),
                         },
                         source_kind: "fixture".to_string(),
-                        source_id: object,
+                        source_id: object.clone(),
                         source_revision: 1,
                         sensitivity: Sensitivity::Normal,
                     })?;
+                    envelope.record_admission(judged(&object, EventKind::Other, None))?;
                 }
                 Ok(String::new())
             })
@@ -596,6 +599,7 @@ fn a_candidate_carries_the_bytes_of_its_served_texts_and_of_its_unserved_ids() {
     store
         .commit(intent("texts"), |envelope| {
             envelope.insert_decision(spec)?;
+            envelope.record_admission(judged("öbject", EventKind::Other, None))?;
             Ok(String::new())
         })
         .unwrap();
@@ -1017,7 +1021,7 @@ fn store_of_scopes(root: &std::path::Path, count: usize) -> KernelStore {
     store
 }
 
-/// Commits one decision under each of `scopes`, holding the needle and naming its scope in its rationale.
+/// Commits one admitted decision under each of `scopes`, holding the needle and naming its scope in its rationale.
 fn commit_under(store: &KernelStore, key: &str, scopes: &[String]) {
     store
         .commit(intent(key), |envelope| {
@@ -1037,10 +1041,11 @@ fn commit_under(store: &KernelStore, key: &str, scopes: &[String]) {
                         rationale: format!("under {scope}"),
                     },
                     source_kind: "fixture".to_string(),
-                    source_id: object,
+                    source_id: object.clone(),
                     source_revision: 1,
                     sensitivity: Sensitivity::Normal,
                 })?;
+                envelope.record_admission(judged(&object, EventKind::Other, None))?;
             }
             Ok(String::new())
         })
@@ -1982,6 +1987,7 @@ fn generated(root: &std::path::Path, seed: u64) -> (KernelStore, Vec<Row>) {
         let committed = store.commit(intent(&key), |envelope| {
             for row in &rows {
                 envelope.insert_decision(spec_of(row))?;
+                envelope.record_admission(judged(&row.object_id, EventKind::Other, None))?;
             }
             Ok(String::new())
         });
@@ -2252,11 +2258,11 @@ fn stored_text(spec: &DecisionSpec) -> String {
 /// A walk hands its test no text of a decision that its own newest admission hides on every surface: one rejected,
 /// contradicted or quarantined, or of the class `secret`, each holding the needle. At the snapshot ahead of its
 /// rejection, contradiction or quarantine, read behind it, the walk still hands it over. The decision stands between a
-/// newer and an older one and counts toward both bounds as one tested does: a bound met ahead of it cuts the walk at its
-/// commit, and one that it meets itself cuts the walk at the older commit. One too long to read is no candidate either. A
-/// walk that tests the text fails here, and so does one that leaves such a decision out of its bounds.
+/// newer and an older one and counts toward neither bound: each bound cuts the walk where it cuts one of the other two
+/// alone, and so at no commit of the hidden one. One too long to read is no candidate either. A
+/// walk that tests the text fails here, and so does one that counts such a decision where a bound would end it.
 #[test]
-fn a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is_not_tested() {
+fn a_decision_its_own_admission_hides_everywhere_counts_toward_no_bound_and_is_not_tested() {
     for alphas in 1..=3 {
         for (kind, event) in [
             ("quarantined", Some(EventKind::Quarantine)),
@@ -2281,7 +2287,7 @@ fn a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is
                     Ok(())
                 })
             };
-            let [oldest, middle, newest] = [older, hidden, newer].map(write);
+            let [oldest, _, newest] = [older, hidden, newer].map(write);
             let mut tip = newest;
             if let Some(event) = event {
                 tip = commit(&store, "event", |envelope| {
@@ -2305,14 +2311,11 @@ fn a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is
             for (bounds, expected) in [
                 (UNBOUNDED, &whole),
                 (of(3, u64::MAX, u64::MAX), &whole),
-                (of(2, u64::MAX, u64::MAX), &cut_at(oldest)),
-                (of(1, u64::MAX, u64::MAX), &cut_at(middle)),
-                (of(usize::MAX, of_newer + of_hidden, u64::MAX), &whole),
-                (
-                    of(usize::MAX, of_newer + of_hidden - 1, u64::MAX),
-                    &cut_at(oldest),
-                ),
-                (of(usize::MAX, of_newer - 1, u64::MAX), &cut_at(middle)),
+                (of(2, u64::MAX, u64::MAX), &whole),
+                (of(1, u64::MAX, u64::MAX), &cut_at(oldest)),
+                (of(usize::MAX, of_newer + of_hidden - 1, u64::MAX), &whole),
+                (of(usize::MAX, of_newer, u64::MAX), &whole),
+                (of(usize::MAX, of_newer - 1, u64::MAX), &cut_at(oldest)),
                 (of(usize::MAX, u64::MAX, 0), &(listed, vec![], None)),
             ] {
                 let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
@@ -2325,6 +2328,174 @@ fn a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is
             }
         }
     }
+}
+
+/// A served decision whose rows the served read fails on keeps its place where a bound ends a walk, so that who reads it
+/// by its id meets the damage, and a hidden one asked for beside it keeps none. Four commits hold a decision each, of
+/// the needle: `older`, `damaged`, whose registry row holds a domain that is no text, `hidden`, which has no admission,
+/// and `newest`. By hand: a bound of one decision ends the walk before `damaged`, and one of two before `older`. Rejects
+/// a walk that takes what it cannot read for hidden, which goes on past both, and one that lets one damaged row keep
+/// each decision asked for with it, which ends the second walk at `damaged`.
+#[test]
+fn a_served_decision_that_does_not_read_keeps_its_place_at_a_bound_and_a_hidden_one_none() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_no_decision(root.path(), 1);
+    let [older, damaged, _, newest] = ["older", "damaged", "hidden", "newest"].map(|object| {
+        commit(&store, object, |envelope| {
+            envelope.insert_decision(under_scope_a(object, "the needle", String::new()))?;
+            if object != "hidden" {
+                envelope.record_admission(judged(object, EventKind::Other, None))?;
+            }
+            Ok(())
+        })
+    });
+    let connection = connection(root.path());
+    for check in [
+        DbConfig::SQLITE_DBCONFIG_ENABLE_FKEY,
+        DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER,
+    ] {
+        connection.set_db_config(check, false).unwrap();
+    }
+    let damage =
+        "UPDATE object_registry SET domain_id=CAST(x'ff' AS TEXT) WHERE object_id='damaged'";
+    assert_eq!(connection.execute(damage, []), Ok(1));
+    let of = |decisions| WalkBounds {
+        decisions,
+        ..UNBOUNDED
+    };
+    for (bounds, listed, cut) in [
+        (of(1), &[(newest, "newest")][..], damaged),
+        (of(2), &[(newest, "newest"), (damaged, "damaged")], older),
+    ] {
+        let (found, _) = walk_within(&store, newest, None, None, bounds).unwrap();
+        let listed = listed.iter().map(|(at, id)| (*at, (*id).to_string()));
+        let by_hand = (listed.collect(), Some(cut));
+        assert_eq!((ids(&found), found.cut), by_hand, "under {bounds:?}");
+    }
+}
+
+/// Over generated stores, the walks that go on behind each cut end where they end in the same store without its hidden
+/// decisions, under every bound in rows and in bytes, and keep the same decisions of those that a surface serves. A
+/// decision is hidden by its own rejection, by an older admission of the class `secret`, which only the served read
+/// tells, or for want of an admission; in the other store it stands under the other project's scope. So neither the
+/// number of a Find's pages nor what each holds says that such a decision is there. It rejects a walk that counts one
+/// of the three kinds, and one that takes a decision that a surface serves out of what it counted.
+#[test]
+fn hidden_decisions_move_no_end_of_a_walk() {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind {
+        Seen,
+        Rejected,
+        Folded,
+        Unadmitted,
+    }
+    const KINDS: [Kind; 6] = [
+        Kind::Seen,
+        Kind::Seen,
+        Kind::Seen,
+        Kind::Rejected,
+        Kind::Folded,
+        Kind::Unadmitted,
+    ];
+    let mut cuts = 0;
+    for seed in 0..6_u64 {
+        let alphas = seed as usize % 3 + 1;
+        let mut state = seed;
+        let mut below = |bound: usize| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as usize % bound
+        };
+        let rows: Vec<Vec<(Kind, bool, usize)>> = (0..10)
+            .map(|_| {
+                let of_one = |_| (KINDS[below(KINDS.len())], below(3) > 0, below(40));
+                (0..3).map(of_one).collect()
+            })
+            .collect();
+        let laid = |has_hidden: bool| {
+            let root = tempfile::tempdir().unwrap();
+            let store = store_of_no_decision(root.path(), alphas);
+            for (at, rows) in rows.iter().enumerate() {
+                commit(&store, &format!("rows-{at}"), |envelope| {
+                    for (row, (kind, needle, width)) in rows.iter().enumerate() {
+                        let id = format!("object-{at:02}-{row}");
+                        let text = if *needle { "the needle" } else { "a line" };
+                        let mut spec = under_scope_a(&id, text, "x".repeat(*width));
+                        let scope = ["scope-a", "scope-a2", "scope-a3"][row % alphas];
+                        spec.scope_id = Some(scope.to_string());
+                        if !has_hidden && *kind != Kind::Seen {
+                            spec.scope_id = Some("scope-b".to_string());
+                        }
+                        envelope.insert_decision(spec)?;
+                        if *kind == Kind::Unadmitted {
+                            continue;
+                        }
+                        envelope.record_admission(judged(&id, EventKind::Other, None))?;
+                        match kind {
+                            Kind::Rejected => {
+                                envelope.record_admission(judged(
+                                    &id,
+                                    EventKind::ExplicitReject,
+                                    None,
+                                ))?;
+                            }
+                            Kind::Folded => {
+                                envelope.record_admission(judged(
+                                    &id,
+                                    EventKind::MarkStale,
+                                    None,
+                                ))?;
+                            }
+                            Kind::Seen | Kind::Unadmitted => {}
+                        }
+                    }
+                    Ok(())
+                });
+                for (row, _) in (rows.iter().enumerate()).filter(|(_, row)| row.0 == Kind::Folded) {
+                    let secret = "UPDATE admission_decisions SET sensitivity_class='secret'
+                         WHERE subject_object_id=?1 AND admission_decision_id=(SELECT MIN(admission_decision_id)
+                                 FROM admission_decisions WHERE subject_object_id=?1)";
+                    let id = format!("object-{at:02}-{row}");
+                    assert_eq!(connection(root.path()).execute(secret, [id]), Ok(1));
+                }
+            }
+            (root, store)
+        };
+        let is_seen = |id: &str| {
+            let at = |range: std::ops::Range<usize>| id[range].parse::<usize>().unwrap();
+            rows[at(7..9)][at(10..11)].0 == Kind::Seen
+        };
+        let stores = [laid(true), laid(false)];
+        for (most, bytes) in (1..12)
+            .map(|most| (most, u64::MAX))
+            .chain((1..12).map(|step| (usize::MAX, step * 60)))
+        {
+            let bounds = WalkBounds {
+                decisions: most,
+                payload_bytes: bytes,
+                largest_payload: u64::MAX,
+            };
+            let pages = stores.each_ref().map(|(_, store)| {
+                let tip = store.tip().unwrap();
+                let (mut pages, mut after) = (Vec::new(), None);
+                loop {
+                    let behind = after.map(|commit| (commit, ""));
+                    let (found, _) = walk_within(store, tip, behind, None, bounds).unwrap();
+                    let mut kept = ids(&found);
+                    kept.retain(|(_, id)| is_seen(id));
+                    pages.push((kept, found.cut));
+                    after = found.cut;
+                    if after.is_none() {
+                        return pages;
+                    }
+                }
+            });
+            cuts += pages[1].len() - 1;
+            assert_eq!(pages[0], pages[1], "store {seed} under {bounds:?}");
+        }
+    }
+    assert!(cuts > 100, "{cuts} cuts");
 }
 
 /// Over generated stores, which hide a decision by its own admission or for want of one alone, and at each of their
@@ -2487,20 +2658,20 @@ fn a_walk_judges_by_the_admission_of_the_greatest_id_and_by_no_older_one() {
 }
 
 /// A walk of two scopes' rows holds the rule on a decision that its own admission hides everywhere, for a hidden
-/// decision of each scope: it hands its test the text of neither, lists neither, and counts both toward its bounds
-/// where they stand in the one list of the two scopes' rows. Five decisions stand in five commits, each holding the
+/// decision of each scope: it hands its test the text of neither, lists neither, and counts neither toward its bounds
+/// in the one list of the two scopes' rows. Five decisions stand in five commits, each holding the
 /// needle: `older` and `rejected` under `scope-a`, `middle` and `secret` under `scope-a2`, `newer` under `scope-a`,
 /// and behind them a commit of `beta`'s alone. By hand: the candidates are `newer`, `middle` and `older`. A bound of
-/// one decision ends the walk before `secret`'s commit, one of two before `middle`'s, one of three before
-/// `rejected`'s, one of four before `older`'s, and one of five nowhere. A bound in bytes one short of the payloads
-/// of `newer` and `secret` ends it before `middle`'s commit, and one that those two meet before `rejected`'s. The
+/// one decision ends the walk before `middle`'s commit, one of two before `older`'s, and one of three nowhere. A bound
+/// in bytes one short of the payload of `newer` ends it before `middle`'s commit, one that it meets before `older`'s,
+/// and one that `newer` and `middle` meet nowhere. The
 /// walk steps to its five rows and to two of them again, under a budget of seven rows, which a walk by the commits
 /// spends on `beta`'s three.
 ///
-/// Rejects a walk of two scopes that tests a hidden decision's text or lists one; one whose statement leaves a hidden
-/// decision out, which moves each cut behind it by a commit; and one that counts for each scope by itself.
+/// Rejects a walk of two scopes that tests a hidden decision's text or lists one; one that counts a hidden decision of
+/// either scope, which moves a cut to a newer commit; and one that counts for each scope by itself.
 #[test]
-fn a_walk_of_two_scopes_counts_a_hidden_decision_of_each_and_tests_neither() {
+fn a_walk_of_two_scopes_counts_and_tests_no_hidden_decision_of_either() {
     let root = tempfile::tempdir().unwrap();
     let store = store_of_no_decision(root.path(), 2);
     let of = |object: &str, scope: &str| DecisionSpec {
@@ -2515,8 +2686,8 @@ fn a_walk_of_two_scopes_counts_a_hidden_decision_of_each_and_tests_neither() {
         of("newer", "scope-a"),
     ];
     specs[3].sensitivity = Sensitivity::Secret;
-    let [older_text, _, middle_text, secret_text, newer_text] = specs.each_ref().map(stored_text);
-    let [older, rejected, middle, secret, newer] = specs.map(|spec| {
+    let [older_text, _, middle_text, _, newer_text] = specs.each_ref().map(stored_text);
+    let [older, _, middle, _, newer] = specs.map(|spec| {
         let object = spec.object_id.clone();
         commit(&store, &object, |envelope| {
             envelope.insert_decision(spec)?;
@@ -2543,7 +2714,7 @@ fn a_walk_of_two_scopes_counts_a_hidden_decision_of_each_and_tests_neither() {
     );
     let all = (
         kept(&[(newer, "newer"), (middle, "middle"), (older, "older")]),
-        vec![newer_text.clone(), middle_text, older_text],
+        vec![newer_text.clone(), middle_text.clone(), older_text],
     );
     let decisions = |decisions| WalkBounds {
         decisions,
@@ -2553,16 +2724,16 @@ fn a_walk_of_two_scopes_counts_a_hidden_decision_of_each_and_tests_neither() {
         payload_bytes,
         ..UNBOUNDED
     };
-    let of_two = (newer_text.len() + secret_text.len()) as u64;
+    let of_one = newer_text.len() as u64;
+    let of_two = of_one + middle_text.len() as u64;
     for (bounds, (listed, tested), cut) in [
         (UNBOUNDED, &all, None),
-        (decisions(5), &all, None),
-        (decisions(4), &two, Some(older)),
-        (decisions(3), &two, Some(rejected)),
-        (decisions(2), &first, Some(middle)),
-        (decisions(1), &first, Some(secret)),
-        (bytes(of_two - 1), &first, Some(middle)),
-        (bytes(of_two), &two, Some(rejected)),
+        (decisions(3), &all, None),
+        (decisions(2), &two, Some(older)),
+        (decisions(1), &first, Some(middle)),
+        (bytes(of_one - 1), &first, Some(middle)),
+        (bytes(of_one), &two, Some(older)),
+        (bytes(of_two), &all, None),
     ] {
         let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
         let answered = (ids(&found), handed, found.cut, found.by_scope);

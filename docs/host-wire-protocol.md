@@ -4706,8 +4706,8 @@ request order, so a repeated id is answered at each of its positions. For the
 | Entry | Meaning |
 | --- | --- |
 | `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_hops": u64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge; or, for a request whose `head_hidden` is `true`, its walks met damage on a way that leads to nothing the project is served, as stated at the end of this section. No `absent` entry tells one cause from another: on a store whose registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
-| `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
+| `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge; or, for a request whose `head_hidden` is `true`, a bound below or damage left its walks without their ends on a way that leads to nothing the project is served, as stated at the end of this section. No `absent` entry tells one cause from another: on a store whose registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
+| `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. A request whose `head_hidden` is `true` is answered `absent` in its place for an id that leads to nothing the project is served, as stated at the end of this section. |
 
 `head_id` is the object that the supersession links from the named id lead to
 and that has no link of its own, `head_revision` its `source_revision`, and
@@ -4807,7 +4807,11 @@ the project, to one that a commit retired, to one that the explicit-search
 surface does not serve, or to no end; the daemon's log tells of such a record
 once in a run and names none. Every other failure of a Kernel read, on any id,
 fails the request, a stored value of that admission that does not decode among them: the
-answer is that failure's state alone, with no `chains` member.
+answer is that failure's state alone, with no `chains` member. The same links
+are followed, in a request whose `head_hidden` is `true`, for an id that a
+bound above would answer `unresolved`: it answers `absent` where they lead to
+one of these, and `unresolved` else. What the route reads on that way is
+charged to no bound but the request's time.
 
 ### 7.13 `kernel.read` matching pages
 
@@ -4884,16 +4888,21 @@ stated for a store whose decision rows its one writer wrote, which stand in
 commit order. A matching page answers `gated: false`.
 
 A page's walk tests at most 8,192 of the decisions that the snapshot holds
-behind `before` under the project's scopes, of every domain and every
-visibility, whole commits newest first, and ends between two commits; a first
+behind `before` under the project's scopes, of every domain,
+whole commits newest first, and ends between two commits; a first
 commit that alone holds more is tested whole. Once the stored payloads of the
 decisions it has tested pass 64 MiB (67,108,864 bytes) it likewise ends before
-the next commit that holds a decision it would test. A decision whose own newest
-admission hides it on every surface counts toward both numbers, and for the
-commit that the walk ends before, as a decision it tests does, and its text is
-not tested. An own newest admission hides so where its class is `secret` or its
-stored visibility is neither `automatic` nor `explicit_labeled`; a decision
-hidden in another way is tested. It tests a decision only under a
+the next commit that holds a decision it would test. A decision that no surface
+serves at the snapshot, whatever hides it, counts toward neither number and for
+no commit that the walk ends before: where a number would end the walk, the
+route asks its served read for the decisions counted and for those of the next
+commit, takes each such decision out, and goes on where the rest is within both.
+So the pages of a snapshot end where they would in a store that never held
+these decisions. One that the served read fails on counts as served. A decision
+whose own newest admission hides it on every surface is not tested; that
+admission hides so where its class is `secret` or its
+stored visibility is neither `automatic` nor `explicit_labeled`. A decision
+hidden in another way is tested, and a walk that no number ends can keep it. It tests a decision only under a
 scope that names the route's project as the route's scope filter judges it: of
 the scopes whose project term the Kernel's scope-term statement keeps for the
 project (an exact or set value that names it, a redacted value, or any other
@@ -4946,11 +4955,10 @@ number of rows it holds:
 | Member | Value |
 | --- | --- |
 | `ranked` | The number of rows a scan counts among the decisions the walk kept. The page asks the route's serving view which of those decisions the surface serves, and reads by id the rows it holds alone. |
-| `ranked_at_most` | The number of decisions the walk kept, of every domain, and of every visibility but that of a decision whose own newest admission hides it on every surface, whose text the walk does not test. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count from the serving view and reads the kept decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
+| `ranked_at_most` | The number of decisions the walk kept that some surface serves, of every domain. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count of its own surface from the serving view and reads those decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
 
-`ranked` counts no row that the surface does not serve. `ranked_at_most` counts
-each decision the walk kept, one the surface hides among them where its own
-newest admission does not hide it on every surface: it is an upper
+`ranked` counts no row that the surface does not serve, and `ranked_at_most`
+none that no surface serves: it is an upper
 bound of the caller's own count. A caller MUST NOT carry it, or a count made
 with it, into an answer it gives; one that needs the count itself asks the page
 again with `room` 0.
@@ -4981,7 +4989,7 @@ every row of its page, strictly behind the request's `before` in serving
 order, and never names
 an object the route's project may not see. A page asked without `top` whose
 walk's bound ended it, having tested only
-decisions that the project's surface does not serve, answers:
+decisions that hold no term of the query, answers:
 
 ```json
 {"gated":false,"known_as_of":40,"next":{"created_commit_seq":31,"object_id":""},"rows":[],"state":{"kind":"available"},"tip":40,"truncated":true}

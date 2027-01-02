@@ -51,7 +51,8 @@ pub(super) fn answer(results: Vec<Value>) -> Value {
 /// Another workspace's newer rows, more than the first page of a scan asks for and each with more of the words than any
 /// record of the answer, move no byte of it, and nor do four newer rows of the workspace's own that the store hides, one
 /// `secret`, one rejected and two with no admission: a gateway or a page that gives one a place, or counts one, changes
-/// it. The walk of a page keeps those with no admission alone, and two of them beside the kept memory have it rank.
+/// it. A page asked for its best two ranks none: the two with no admission, which the walk of a page tests, are no more
+/// candidates of it than the others, so one stands there.
 #[tokio::test]
 async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_rows() {
     let daemon = Daemon::start().await;
@@ -108,7 +109,8 @@ async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_ro
     page["decisions_of"] = json!("memory");
     (page["top"], page["room"]) = (json!(2), json!(1));
     let page = request_json(&daemon.client, route, page).await;
-    assert_eq!(page["ranked"], 1, "{page}");
+    let counts = ["ranked", "ranked_at_most"].map(|count| page.get(count));
+    assert_eq!(counts, [None, None], "{page}");
     let after = find(&gateway, &request).await;
     assert_eq!(after, before, "{}", String::from_utf8_lossy(&after));
     gateway.close().await;

@@ -914,13 +914,13 @@ async fn a_correction_under_a_long_id_is_read_under_its_key() {
 }
 
 /// K10, IS2: with the binding, the store and the deadline fixed, a key of the binding's memory whose chain passes
-/// the lookup's bound of 65,536 hops answers `unavailable` for a visible head and for a hidden head alike, and that
-/// key read from another workspace answers `missing`, equal in every field to a key never written. `bound-0` to
+/// the lookup's bound of 65,536 hops answers `unavailable` for a visible head, and `missing` once the head is hidden; and
+/// that key read from another workspace answers `missing`, equal in every field to a key never written. `bound-0` to
 /// `bound-65537` are written first and each but the last is then folded into the next, so `bound-0` walks 65,537
 /// hops to the head and `bound-1` one hop fewer: `bound-1` resolves, and answers `changed` naming the head while
-/// the head is served and `missing` once it is rejected, which shows the bound alone makes the other answer.
+/// the head is served, which shows the bound alone makes the other answer.
 #[tokio::test]
-async fn a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not() {
+async fn a_key_whose_chain_passes_the_lookups_bound_is_unavailable_while_its_head_is_served() {
     let daemon = Daemon::start().await;
     let alpha = Path::new(ALPHA_ROOT);
     let last: u64 = 65_537;
@@ -969,7 +969,7 @@ async fn a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not
     let inside = read_at(&gateway, &handle, &id(1), 1).await;
     assert_eq!(inside, missing(), "inside the bound, the hidden head");
     let hidden = read_at(&gateway, &handle, &id(0), 1).await;
-    assert_eq!(hidden, unavailable, "past the bound, a hidden head");
+    assert_eq!(hidden, unwritten, "past the bound, a hidden head");
     let foreign = read_at(&beta, &beta_handle, &id(0), 1).await;
     assert_eq!(
         foreign, unwritten,

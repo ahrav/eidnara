@@ -29,7 +29,7 @@ use super::{
 
 /// What happens at one call of a write, by its place among them.
 #[derive(Clone)]
-enum Act {
+pub(super) enum Act {
     /// The call waits until the test lets it go on.
     Wait,
     /// The call is not made and fails so.
@@ -43,7 +43,7 @@ enum Act {
 }
 
 /// The fixture daemon's seam with one [`Act`] at the call `at`, counted from 0, of each gateway on it.
-struct Script {
+pub(super) struct Script {
     wire: Unhurried,
     at: usize,
     act: Act,
@@ -51,8 +51,8 @@ struct Script {
 }
 
 #[derive(Default)]
-struct Turns {
-    calls: AtomicUsize,
+pub(super) struct Turns {
+    pub(super) calls: AtomicUsize,
     limits: Mutex<Vec<Duration>>,
     waits: Notify,
     goes_on: Notify,
@@ -139,7 +139,7 @@ impl Seam for Script {
 }
 
 /// A gateway of `p-1` whose write meets `act` at its call `at`.
-async fn scripted(daemon: &Daemon, at: usize, act: Act) -> (Writer<Script>, Arc<Turns>) {
+pub(super) async fn scripted(daemon: &Daemon, at: usize, act: Act) -> (Writer<Script>, Arc<Turns>) {
     let turns = Arc::new(Turns::default());
     let script = Script {
         wire: Unhurried(Wire::at(daemon.fixture.connection_file().as_ref())),

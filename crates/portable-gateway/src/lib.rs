@@ -113,11 +113,11 @@
 //!   its chain and reads the surface, so its time can differ from that of a key never written. That concerns records of
 //!   the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
 //!   timing.
-//! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
-//!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
-//!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
-//!   with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of such rows and stays
-//!   inside the binding's own workspace.
+//! - A key that the lookup answers `unresolved` (its hop bound, its row total or
+//!   its reply's byte cap) answers `unavailable`. The lookup answers so only of a key that leads to a head which explicit
+//!   search serves; of any other it says what it says of a key never written. The backward step counts rows the binding may
+//!   not see, so a visible record with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of
+//!   such rows and stays inside the binding's own workspace.
 //! - On a damaged store the lookup fails, and Read answers `unavailable`, for a key that leads to a record the binding may
 //!   see. A key under another reader's scope that does not load, and one that leads to a hidden record whose rows do not
 //!   load, answer as a key never written.
