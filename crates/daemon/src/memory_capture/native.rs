@@ -440,9 +440,9 @@ struct NativePlan {
     existing: Vec<ExistingCaptureMemory>,
     /// The stored rows that were selected for a source's request at the failure stage of two, which its prompt leaves
     /// out; on a route that names a principal those alone that the route's capture may change. Empty at the earlier
-    /// stages, and where none was selected. They reach no model. Acceptance looks among them for the row that a frozen
-    /// memory copies word for word and for the statements that the message says again, and publication judges the link
-    /// like one the extractor named.
+    /// stages, and where none was selected. Those that a correction may replace stand first. Acceptance looks among them for
+    /// the row that a frozen memory copies word for word and for the statements that the message says again, and publication
+    /// judges the link like one the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
     /// The model that the work names; none on an observational route, whose host runs the work on one of its own.
     model: Option<String>,
@@ -2380,6 +2380,8 @@ impl CaptureWork {
             let mut withheld = std::mem::take(&mut existing);
             // A row that a named person's capture may not change answers for none of the person's words.
             withheld.retain(|row| row.can_replace || self.reader.principal().is_none());
+            // Of two rows with the same words a repeat names the one that capture can write anew, where it settles a contest.
+            withheld.sort_by_key(|row| !row.can_replace);
             withheld
         } else {
             Vec::new()

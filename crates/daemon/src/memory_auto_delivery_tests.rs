@@ -8204,36 +8204,43 @@ async fn no_target_of_an_answer_behind_two_failures_is_kept() {
 }
 
 /// Two approved rows hold the same words. A repeat behind two failures names the one that
-/// was selected first for its request.
+/// was selected first for its request, but for a row of another writer: that one settles no
+/// contest for a repeat, so the row behind it is named.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_names_the_first_of_two_equal_rows() {
     let twin = "Use port 5000 for the staging server.";
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    approve_each(&handler, [OLD_PORT, twin]).await;
-    let message = [("twin", "user", twin)];
-    capture(&handler, FIRST, "s1", &message, |_, existing| {
-        vec![Extracted {
-            replaces: ids_containing(existing, "4321"),
-            ..fact(twin)
-        }]
-    })
-    .await;
-    let twins = || {
-        let mut twins = memory_rows(&handler, &project);
-        twins.retain(|row| row.1 == stated(twin));
-        twins.sort_by_key(|row| std::cmp::Reverse(row.2));
-        twins
-    };
-    let stored = twins();
-    assert_eq!(stored.len(), 2);
-    let message = ("again", "user", twin);
-    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
-        assert!(existing.is_empty(), "{existing:?}");
-        vec![fact(twin)]
-    })
-    .await;
-    assert_eq!(plan["memories"][0]["duplicate_of"], stored[0].0.as_str());
-    assert_eq!(twins(), stored);
+    for of_another_writer in [false, true] {
+        let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [OLD_PORT, twin]).await;
+        let message = [("twin", "user", twin)];
+        capture(&handler, FIRST, "s1", &message, |_, existing| {
+            vec![Extracted {
+                replaces: ids_containing(existing, "4321"),
+                ..fact(twin)
+            }]
+        })
+        .await;
+        let twins = || {
+            let mut twins = memory_rows(&handler, &project);
+            twins.retain(|row| row.1 == stated(twin));
+            twins.sort_by_key(|row| std::cmp::Reverse(row.2));
+            twins
+        };
+        if of_another_writer {
+            give_to_another_writer(&unguarded_kernel(dir.path()), &twins()[0].0);
+        }
+        let stored = twins();
+        assert_eq!(stored.len(), 2);
+        let message = ("again", "user", twin);
+        let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+            assert!(existing.is_empty(), "{existing:?}");
+            vec![fact(twin)]
+        })
+        .await;
+        let named = &stored[usize::from(of_another_writer)].0;
+        assert_eq!(plan["memories"][0]["duplicate_of"], named.as_str());
+        assert_eq!(twins(), stored);
+    }
 }
 
 const STAGING: &str = "The staging deploy fails on startup";

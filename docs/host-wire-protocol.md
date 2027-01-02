@@ -2265,7 +2265,7 @@ request. At zero, the source is extracted with the other ripe sources at
 that stage, beside the reference memories selected for the batch. At one,
 it is extracted alone, so each source of a failed batch gets its own request
 and the others are captured while one keeps failing. At two, it is extracted alone and its prompt carries an empty `existing_memories`. Every target an answer to that request names is released.
-The rows selected for the request are its withheld rows, in the order of their selection; on a route that names a principal, they include only rows the route may replace.
+The rows selected for the request are its withheld rows, those that a correction may replace ahead of the others and else in the order of their selection; on a route that names a principal, they include only rows the route may replace.
 When the daemon looks for a copy to freeze a memory at that stage, it takes the first match among the withheld rows. The daemon marks a frozen
 memory a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
