@@ -41,11 +41,10 @@ import {
 } from "./invocation-budget";
 import {
     answersLater,
+    gotNoAnswer,
     isModuleTransportGenerationChangedResult,
     isNotUp,
     type Later,
-    type NoAnswer,
-    noAnswerOf,
     TRANSFORM_SEND_TIMEOUT_MS,
     untilAborted,
     wasSent,
@@ -922,8 +921,8 @@ export class PassDeclined extends Error {
     wasSent = false;
     /** Whether the daemon's look for the boundary failed by a {@link STORE_FAULT}. */
     isStoreFault = false;
-    /** What {@link noAnswerOf} says of the call that failed, or that the end of a wait cut off a call that was sent. */
-    noAnswer: NoAnswer | undefined;
+    /** Whether {@link gotNoAnswer} says so of the call that failed, or the end of a wait cut off a call that was sent. */
+    noAnswer = false;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1357,6 +1356,8 @@ export type TransformPassOutcome =
           /** The pass declined or failed; `servedLastApplied` names a fail-open publication. */
           readonly kind: "declined";
           readonly servedLastApplied: boolean;
+          /** The last output that went out once more holds the project's memory of then. */
+          readonly hasMemoryBlock?: true;
           /** What was served so has a placeholder in the place of the history. */
           readonly isWithoutHistory?: true;
           /** What was served so lacks the project's memory that it had. */
@@ -1383,7 +1384,7 @@ export type TransformPassOutcome =
            * The last run of the pass got no answer, whatever went out. It stands in the place of `isNotUp`, and a plugin that
            * says so says nothing else of what the request lacks.
            */
-          readonly noAnswer?: NoAnswer;
+          readonly noAnswer?: true;
       };
 
 export interface TransformSessionClient {
@@ -1874,7 +1875,7 @@ export function createTransformSessionClient(
             );
             const isCut = isHostCallError(cut) && cut.code === "aborted" && wasSent(cut);
             end.wasSent = wasSent(cut) || isRefusal(cut);
-            end.noAnswer = isCut ? "silent" : noAnswerOf(cut);
+            end.noAnswer = isCut || gotNoAnswer(cut);
             return end;
         };
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
@@ -2254,6 +2255,7 @@ export function createTransformSessionClient(
          * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
          * so it goes out only where the whole of it would.
          */
+        let servesMemory = false;
         const serveLastApplied = (isWithoutMemory = false): boolean => {
             const failOpen = failOpenSource;
             const applied = failOpen?.previous.applied;
@@ -2329,6 +2331,7 @@ export function createTransformSessionClient(
                     );
                     return false;
                 }
+                servesMemory = textsAhead(served).some(endsInMemory);
                 if (judged) noteServed(judged, applied.boundary);
                 const endId = source.requestTokensAt ? source.idOf(members.at(-1)) : undefined;
                 if (endId !== undefined) servedAs = { endId, bytes: textBytesOf(served) };
@@ -2535,7 +2538,7 @@ export function createTransformSessionClient(
                     failed.later = answersLater(error);
                     failed.wasSent = wasSent(error);
                     failed.isStoreFault = isStoreFault(error, "store_load_failed");
-                    failed.noAnswer = noAnswerOf(error);
+                    failed.noAnswer = gotNoAnswer(error);
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3462,6 +3465,9 @@ export function createTransformSessionClient(
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
+                ...(servedFrom === "last_applied" && servesMemory
+                    ? { hasMemoryBlock: true as const }
+                    : {}),
                 ...(servedFrom === "last_applied" &&
                 failOpenSource?.previous.applied?.isWithoutHistory
                     ? { isWithoutHistory: true as const }
@@ -3542,8 +3548,8 @@ export function createTransformSessionClient(
                 const wasMet = met ? met.wasSent : wasSent(refusal);
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
                 const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                const noAnswer = met ? met.noAnswer : noAnswerOf(refusal);
-                if (noAnswer) deliveries.outcome = { ...deliveries.outcome, noAnswer };
+                if (met ? met.noAnswer : gotNoAnswer(refusal))
+                    deliveries.outcome = { ...deliveries.outcome, noAnswer: true };
                 else if (!wasMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
