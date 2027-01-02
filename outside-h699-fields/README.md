@@ -20,4 +20,9 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `roads-phase1.json`, `run-roads.ts`, `run-roads.log`, `export-roads.jsonl`, `sheet-roads.txt`, `roads-phase2.json` | one project on a daemon of the built payload: Pi, then the gateway and the export, then Pi again |
 | `custody-sheet.ts` | the sheet: one entry for each revision of an export file, `not recorded` where the file holds no tag |
 | `two-people-pi-baseline.log` | the repository's own `two-people-pi` test on the same build: 23 pass, 0 fail |
-| `probe1.ts`, `probe1.log` | the first look at the work that `capture` hands out |
+| `probe1.ts`, `probe1.log`, `work1.json` | the first look at the work that `capture` hands out |
+| `run-f.ts`, `run-f.log` | a reading that names the user as the speaker of the assistant's sentence |
+| `run-tools2.ts`, `run-tools2.log`, `run-tools2-seen.json`, `tools-list.ts`, `tools-list.json` | the tool mode's `memory_write` on a person's own note and on the workspace's; the listing of the three tools |
+| `export-c.jsonl`, `sheet-c.txt`, `export-roads2.jsonl`, `sheet-roads2.txt` | the export behind a `retire` by somebody else, and behind a person's `correct` and `retire` of her own note |
+| `roads-phase1b.json`, `roads-phase1b.log` | a second note of Pi's memory tool for the tool mode's run |
+| `custody-pi-seen5-proto.json`, `custody-pi5-proto.log` | the Pi run with the answers of the two `create` calls |

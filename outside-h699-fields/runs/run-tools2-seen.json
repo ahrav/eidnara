@@ -1,0 +1,89 @@
+{
+ "own_found": {
+  "key": "mem_043c1bc1f72040e5ab12662220e0ecab",
+  "label": "inferred",
+  "provenance": {
+   "applies_to": "mirel",
+   "author": "mirel",
+   "scope": "principal"
+  },
+  "revision": 1,
+  "source": "memory"
+ },
+ "own_correct": {
+  "content": [
+   {
+    "text": "{\"request_id\":\"call-2\",\"outcome\":\"written\",\"key\":\"mem_043c1bc1f72040e5ab12662220e0ecab\",\"revision\":2,\"next_steps\":[\"For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. Where the record's `scope` is `workspace`, the change holds for every user of the workspace.\"]}",
+    "type": "text"
+   },
+   {
+    "text": "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. Where the record's `scope` is `workspace`, the change holds for every user of the workspace.",
+    "type": "text"
+   }
+  ],
+  "structuredContent": {
+   "key": "mem_043c1bc1f72040e5ab12662220e0ecab",
+   "next_steps": [
+    "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. Where the record's `scope` is `workspace`, the change holds for every user of the workspace."
+   ],
+   "outcome": "written",
+   "request_id": "call-2",
+   "revision": 2
+  }
+ },
+ "put": {
+  "content": [
+   {
+    "text": "{\"request_id\":\"call-3\",\"outcome\":\"written\",\"key\":\"mem_a44914373f9158864f863b8625767995\",\"revision\":1,\"next_steps\":[\"For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone.\"]}",
+    "type": "text"
+   },
+   {
+    "text": "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone.",
+    "type": "text"
+   }
+  ],
+  "structuredContent": {
+   "key": "mem_a44914373f9158864f863b8625767995",
+   "next_steps": [
+    "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone."
+   ],
+   "outcome": "written",
+   "request_id": "call-3",
+   "revision": 1
+  }
+ },
+ "shared_correct": {
+  "content": [
+   {
+    "text": "{\"request_id\":\"call-5\",\"outcome\":\"written\",\"key\":\"mem_a44914373f9158864f863b8625767995\",\"revision\":2,\"next_steps\":[\"For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. Where the record's `scope` is `workspace`, the change holds for every user of the workspace.\"]}",
+    "type": "text"
+   },
+   {
+    "text": "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. Where the record's `scope` is `workspace`, the change holds for every user of the workspace.",
+    "type": "text"
+   }
+  ],
+  "structuredContent": {
+   "key": "mem_a44914373f9158864f863b8625767995",
+   "next_steps": [
+    "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. Where the record's `scope` is `workspace`, the change holds for every user of the workspace."
+   ],
+   "outcome": "written",
+   "request_id": "call-5",
+   "revision": 2
+  }
+ },
+ "own_after": [
+  {
+   "key": "mem_043c1bc1f72040e5ab12662220e0ecab",
+   "label": "inferred",
+   "provenance": {
+    "applies_to": "mirel",
+    "author": "mirel",
+    "scope": "principal"
+   },
+   "revision": 2,
+   "source": "memory"
+  }
+ ]
+}

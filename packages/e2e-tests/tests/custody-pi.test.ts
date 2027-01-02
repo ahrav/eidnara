@@ -193,21 +193,21 @@ describe.skipIf(!prereqs.ok)(
             await mirel1.type(SAID.typed);
             // A file that her message names and Pi reads: the block of a later session of hers then lists it.
             await mirel1.tool("read", { path: FILE }, `Read ${FILE} first.`);
-            const notedId = createdId(
-                await mirel1.tool("eidnara_memory", {
-                    action: "create",
-                    category: "PROJECT_RULES",
-                    content: SAID.noted,
-                }),
-            );
-            const factId = createdId(
-                await mirel1.tool("eidnara_memory", {
-                    action: "create",
-                    category: "PROJECT_RULES",
-                    content: SAID.fact,
-                    forProject: true,
-                }),
-            );
+            const noted = await mirel1.tool("eidnara_memory", {
+                action: "create",
+                category: "PROJECT_RULES",
+                content: SAID.noted,
+            });
+            const fact = await mirel1.tool("eidnara_memory", {
+                action: "create",
+                category: "PROJECT_RULES",
+                content: SAID.fact,
+                forProject: true,
+            });
+            // Each answer says whom the memory is kept for.
+            seen.create_answers = { noted: untagged(noted), fact: untagged(fact) };
+            const notedId = createdId(noted);
+            const factId = createdId(fact);
             await awaitCapture(model, stack, mirel1.identity, mirel1.session);
             const typedId =
                 (await storedRows(stack, mirel1.identity)).find(({ summary }) =>

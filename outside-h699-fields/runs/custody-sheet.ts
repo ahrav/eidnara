@@ -1,6 +1,8 @@
 // custody-sheet.ts: a read-only sheet for the records of one export file (`eidnara-host workspace export`), as an
 // evidence room keeps it: one line for each hand that wrote a revision, and `not recorded` where the file holds no tag.
-// It reads the file alone. Usage: bun run custody-sheet.ts <export.jsonl> [key]
+// It reads the file alone. Usage: bun run custody-sheet.ts <export.jsonl> [key] [--names a,b,...]
+// The file names a person by a digest; behind --names stand guesses, and a guess that the digest confirms is printed.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 interface Line {
@@ -16,12 +18,23 @@ interface Line {
     author?: string;
 }
 
-const [file, only] = process.argv.slice(2);
-if (!file) throw new Error("usage: custody-sheet.ts <export.jsonl> [key]");
+const args = process.argv.slice(2);
+const at = args.indexOf("--names");
+const guesses = at < 0 ? [] : (args.splice(at, 2)[1] ?? "").split(",").filter(Boolean);
+const [file, only] = args;
+if (!file) throw new Error("usage: custody-sheet.ts <export.jsonl> [key] [--names a,b,...]");
+/** The term of a principal's name, as `principal_term` of `crates/daemon/src/kernel_routes/project.rs` makes it. */
+function term(name: string): string {
+    const length = Buffer.alloc(8);
+    length.writeBigUInt64BE(BigInt(Buffer.byteLength(name)));
+    return `principal:${createHash("sha256").update("eidnara.principal.v1").update(length).update(name).digest("hex")}`;
+}
+const confirmed = new Map(guesses.map((name) => [term(name), name]));
 const lines = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
 const revisions = lines.slice(1, -1) as Line[];
 const NONE = "not recorded";
-const short = (digest: string | undefined) => (digest === undefined ? undefined : `${digest.slice(0, 18)}…`);
+const short = (digest: string | undefined) =>
+    digest === undefined ? undefined : confirmed.has(digest) ? `${confirmed.get(digest)} (a guess that the file's digest confirms)` : `${digest.slice(0, 18)}…`;
 
 /** The key of each revision: the first id of its chain. */
 const keyOf = new Map<string, string>();

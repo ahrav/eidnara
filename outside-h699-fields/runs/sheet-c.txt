@@ -1,0 +1,30 @@
+mem_992f26b8f1d39eec0ed4f21008ea62c4 revision 1 (retired)
+  written in the name of: alice (a guess that the file's digest confirms); kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: Use spaces, never tabs, in every file zr02.
+mem_00f51783431ad9a805602e0b2db08b25 revision 1 (live)
+  written in the name of: alice (a guess that the file's digest confirms); kind of writer: assistant; lineage: eidnara_memory
+  speaker of the words: not recorded
+  applies to: no one person (the workspace's); may be read by: every binding of the workspace
+  said at: not recorded; written at: not recorded
+  session: not recorded; message: not recorded
+  words: Deploys go out on Thursdays only zr03.
+mem_740d66c5063e6de3ad3737ddce311905 revision 1 (live)
+  written in the name of: bob (a guess that the file's digest confirms); kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: bob (a guess that the file's digest confirms); may be read by: that person's bindings alone
+  said at: 2027-01-02T10:52:15.446Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-65294096369e5e1541958ca474f717c14fb6cee36f98b932d4c0ab505fa22f89; message: part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354
+  words: User stated: Use spaces, never tabs, in every file zr02.
+mem_3469352ad98fbbaea5e0c20008f83da1 revision 1 (live)
+  written in the name of: bob (a guess that the file's digest confirms); kind of writer: assistant; lineage: memory_capture
+  speaker of the words: user (the reading's word)
+  applies to: bob (a guess that the file's digest confirms); may be read by: that person's bindings alone
+  said at: 2027-01-02T10:52:17.879Z (the arrival of the host's hand-in, by the contract); written at: not recorded
+  session: gw-65294096369e5e1541958ca474f717c14fb6cee36f98b932d4c0ab505fa22f89; message: part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c
+  words: User stated: From now on deploys go out on Fridays only zr03.
+
+4 revisions. The file holds: the writer's name (a digest) on 4, a speaker on 2, whom it applies to on 2, who may read on 4, a time of saying on 2, a time of writing on 0.

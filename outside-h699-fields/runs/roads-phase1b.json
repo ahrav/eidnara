@@ -1,0 +1,704 @@
+{
+ "ids": {
+  "notedId": "mem_043c1bc1f72040e5ab12662220e0ecab",
+  "factId": "mem_bcb5aaab9ff17704ab68770a9a1b8d8b"
+ },
+ "mirel": {
+  "sessionId": "01a2d61f-1e25-7277-b602-34d5a6173620",
+  "block": "<project-memory>\n<PROJECT_RULES>\nmem_97731886707be54a8040d33dfce30a39: (for this user alone) User stated: Keep every migration reversible cq05.\nmem_ff6a03b0f201502e443e141a4f98ece2: (for this user alone) User stated: Show me every diff in the pager cq01.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "searches": {
+   "cq01": "§4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"cq01\":\n\n[1] [memory] score=1.00 id=mem_ff6a03b0f201502e443e141a4f98ece2 category=PROJECT_RULES match=lexical (for this user alone)\n  User stated: Show me every diff in the pager cq01.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354\",\"model\":\"\",\"quote\":\"Show me every diff in the pager cq01.\",\"said_at_ms\":1798887595084,\"session\":\"gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+   "cq02": "§7§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"cq02\":\n\n[1] [memory] score=1.00 id=mem_043c1bc1f72040e5ab12662220e0ecab category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) (for this user alone)\n  Open every report for me in the viewer cq02.",
+   "cq03": "§10§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 2 results for \"cq03\":\n\n[1] [memory] score=1.00 id=mem_bcb5aaab9ff17704ab68770a9a1b8d8b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The nightly build writes every log below the directory cq03.\n\n[2] [memory] score=1.00 id=mem_46736ede1f423584d4a3910cdd640294 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The nightly build writes every log below the directory cq03 and rotates it weekly.",
+   "cq04": "§13§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"cq04\" in the memories of /data/tsw/tmp/h699.wuYfzp/proj2.",
+   "cq05": "§16§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"cq05\":\n\n[1] [memory] score=1.00 id=mem_97731886707be54a8040d33dfce30a39 category=PROJECT_RULES match=lexical (for this user alone)\n  User stated: Keep every migration reversible cq05.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c\",\"model\":\"\",\"quote\":\"Keep every migration reversible cq05.\",\"said_at_ms\":1798887595084,\"session\":\"gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+   "cq06": "§19§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"cq06\":\n\n[1] [memory] score=1.00 id=mem_f983c1cc0df67e338f7891ad5fbeff7a category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging bucket is emptied every Sunday cq06."
+  },
+  "get": "{\"action\":\"get\",\"knownAsOf\":35,\"memories\":[{\"objectId\":\"mem_bcb5aaab9ff17704ab68770a9a1b8d8b\",\"category\":\"PROJECT_RULES\",\"content\":\"The nightly build writes every log below the directory cq03.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":35},{\"objectId\":\"mem_043c1bc1f72040e5ab12662220e0ecab\",\"category\":\"PROJECT_RULES\",\"content\":\"Open every report for me in the viewer cq02.\",\"labeled\":true,\"keptFor\":\"this user alone\",\"sensitivity\":\"normal\",\"knownAsOf\":35}],\"missingObjectIds\":[]}",
+  "list": "## Eidnara Memory\n\n6 memories of /data/tsw/tmp/h699.wuYfzp/proj2, page 1 of 2.\nThis session reads as \"mirel\": 3 of them are kept under that name, 3 for the project.\n\n- mem_97731886707be54a8040d33dfce30a39\n  block, yours: User stated: Keep every migration reversible cq05.\n- mem_ff6a03b0f201502e443e141a4f98ece2\n  block, yours: User stated: Show me every diff in the pager cq01.\n- mem_bcb5aaab9ff17704ab68770a9a1b8d8b\n  not in block (written with the memory tool; a search finds it), the project's: The nightly build writes every log below the directory cq03.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule.\n\"yours\": kept under the name \"mirel\", for the sessions of this project that name it. A mark changes it for them alone.\n\"the project's\": kept for every session of this project, whatever name it has. A mark changes it for all of them.\nA memory written with the memory tool is not in the block. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+  "read": {
+   "gated": false,
+   "known_as_of": 35,
+   "rows": [
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 35,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:1f6b008ce000bcdcbebd0d0db3105b6ae1d9836ff590b6594f3903936cbaaf55:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "1f6b008ce000bcdcbebd0d0db3105b6ae1d9836ff590b6594f3903936cbaaf55",
+      "source_kind": "canonical_claims",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "srcdesc:1f6b008ce000bcdcbebd0d0db3105b6ae1d9836ff590b6594f3903936cbaaf55:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 35,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:65ef6eeb3caeee742d35e40ec86a6e157d8f479bfb707c5a2262b4a486dea9ad:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "65ef6eeb3caeee742d35e40ec86a6e157d8f479bfb707c5a2262b4a486dea9ad",
+      "source_kind": "promoted_memory",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "srcdesc:65ef6eeb3caeee742d35e40ec86a6e157d8f479bfb707c5a2262b4a486dea9ad:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "author": "mirel",
+       "rationale": "",
+       "summary": "The nightly build writes every log below the directory cq03."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 32,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_bcb5aaab9ff17704ab68770a9a1b8d8b",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "mem_bcb5aaab9ff17704ab68770a9a1b8d8b"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "applies_to": "mirel",
+       "author": "mirel",
+       "rationale": "",
+       "summary": "Open every report for me in the viewer cq02."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 31,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_043c1bc1f72040e5ab12662220e0ecab",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:503b3b99a464bcfde5c680b44680a114fe2fbe50372d43d09c6c24b7c2c61a14",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "mem_043c1bc1f72040e5ab12662220e0ecab"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:3665f936d409e04a177ecc8f4ee628bd03fc9a8c037f18305a1c212295e8793a:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "3665f936d409e04a177ecc8f4ee628bd03fc9a8c037f18305a1c212295e8793a",
+      "source_kind": "promoted_memory",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "srcdesc:3665f936d409e04a177ecc8f4ee628bd03fc9a8c037f18305a1c212295e8793a:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:97f383d1dc66874c22b49fdcdf3e99b8d772bd21973d1f0c120dcfa371c8a3e5:2",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "97f383d1dc66874c22b49fdcdf3e99b8d772bd21973d1f0c120dcfa371c8a3e5",
+      "source_kind": "canonical_claims",
+      "source_revision": 2,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "srcdesc:97f383d1dc66874c22b49fdcdf3e99b8d772bd21973d1f0c120dcfa371c8a3e5:2"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:c70ca0c48e4ccf066f1e525ccfc8cf69cd8294ac8f3d3dd31f31b5a703e87e7d:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "c70ca0c48e4ccf066f1e525ccfc8cf69cd8294ac8f3d3dd31f31b5a703e87e7d",
+      "source_kind": "canonical_claims",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "srcdesc:c70ca0c48e4ccf066f1e525ccfc8cf69cd8294ac8f3d3dd31f31b5a703e87e7d:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:ed52b7d2c104580a7e1ed9843722ffe7a4d5b30eafe0173773a99dae235c1db2:2",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "ed52b7d2c104580a7e1ed9843722ffe7a4d5b30eafe0173773a99dae235c1db2",
+      "source_kind": "promoted_memory",
+      "source_revision": 2,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "srcdesc:ed52b7d2c104580a7e1ed9843722ffe7a4d5b30eafe0173773a99dae235c1db2:2"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "author": "tovik",
+       "rationale": "",
+       "summary": "The nightly build writes every log below the directory cq03 and rotates it weekly."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 13,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_46736ede1f423584d4a3910cdd640294",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 2,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "mem_46736ede1f423584d4a3910cdd640294"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "author": "mirel",
+       "rationale": "",
+       "summary": "The staging bucket is emptied every Sunday cq06."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 12,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_f983c1cc0df67e338f7891ad5fbeff7a",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "mem_f983c1cc0df67e338f7891ad5fbeff7a"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "applies_to": "mirel",
+       "author": "mirel",
+       "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c\",\"model\":\"\",\"quote\":\"Keep every migration reversible cq05.\",\"said_at_ms\":1798887595084,\"session\":\"gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+       "summary": "User stated: Keep every migration reversible cq05."
+      }
+     },
+     "labeled": false,
+     "object": {
+      "created_commit_seq": 10,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_97731886707be54a8040d33dfce30a39",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "memory_capture",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:503b3b99a464bcfde5c680b44680a114fe2fbe50372d43d09c6c24b7c2c61a14",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "mem_97731886707be54a8040d33dfce30a39"
+     },
+     "visibility": "visible"
+    },
+    {
+     "decision": {
+      "decision_kind": "adr_accepted",
+      "payload": {
+       "applies_to": "mirel",
+       "author": "mirel",
+       "rationale": "{\"memory\":\"mem_97731886707be54a8040d33dfce30a39\",\"message\":\"part-8e36bfd93f1ad878049d8d980e106d682f98a46f3a17ee136b916db1f8f2e90c\",\"session\":\"gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a\",\"source\":\"memory_capture\"}",
+       "summary": "User stated: Keep every migration reversible cq05."
+      }
+     },
+     "labeled": false,
+     "object": {
+      "created_commit_seq": 10,
+      "domain_id": "user-statements",
+      "invalidated_commit_seq": null,
+      "object_id": "stm_97731886707be54a8040d33dfce30a39",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "memory_capture_statement:7eb5a256aad26b173d344d8d9729bdf6",
+      "source_kind": "user",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:503b3b99a464bcfde5c680b44680a114fe2fbe50372d43d09c6c24b7c2c61a14",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "stm_97731886707be54a8040d33dfce30a39"
+     },
+     "visibility": "visible"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "applies_to": "mirel",
+       "author": "mirel",
+       "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354\",\"model\":\"\",\"quote\":\"Show me every diff in the pager cq01.\",\"said_at_ms\":1798887595084,\"session\":\"gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+       "summary": "User stated: Show me every diff in the pager cq01."
+      }
+     },
+     "labeled": false,
+     "object": {
+      "created_commit_seq": 9,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_ff6a03b0f201502e443e141a4f98ece2",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "memory_capture",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:503b3b99a464bcfde5c680b44680a114fe2fbe50372d43d09c6c24b7c2c61a14",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "mem_ff6a03b0f201502e443e141a4f98ece2"
+     },
+     "visibility": "visible"
+    },
+    {
+     "decision": {
+      "decision_kind": "adr_accepted",
+      "payload": {
+       "applies_to": "mirel",
+       "author": "mirel",
+       "rationale": "{\"memory\":\"mem_ff6a03b0f201502e443e141a4f98ece2\",\"message\":\"part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354\",\"session\":\"gw-1e506a2b7305dc6f307c7946c32a0466350d9f03f9d7c6d5147c2879d97e301a\",\"source\":\"memory_capture\"}",
+       "summary": "User stated: Show me every diff in the pager cq01."
+      }
+     },
+     "labeled": false,
+     "object": {
+      "created_commit_seq": 9,
+      "domain_id": "user-statements",
+      "invalidated_commit_seq": null,
+      "object_id": "stm_ff6a03b0f201502e443e141a4f98ece2",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "memory_capture_statement:f92ca00b8bb3272f78ea9e6704b78a09",
+      "source_kind": "user",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:503b3b99a464bcfde5c680b44680a114fe2fbe50372d43d09c6c24b7c2c61a14",
+     "token": {
+      "known_as_of": 35,
+      "object_id": "stm_ff6a03b0f201502e443e141a4f98ece2"
+     },
+     "visibility": "visible"
+    }
+   ],
+   "state": {
+    "kind": "available"
+   },
+   "tip": 35,
+   "truncated": false
+  }
+ },
+ "tovik": {
+  "sessionId": "01a2d61f-2353-7663-b7d1-344e3fb6409c",
+  "block": "<project-memory>\n<PROJECT_RULES>\nmem_f282b2cf516d62f6812e211697676cdf: (for this user alone) User stated: Start every branch name with the prefix cq04.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "searches": {
+   "cq01": "§4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"cq01\" in the memories of /data/tsw/tmp/h699.wuYfzp/proj2.",
+   "cq02": "§7§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"cq02\" in the memories of /data/tsw/tmp/h699.wuYfzp/proj2.",
+   "cq03": "§10§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 2 results for \"cq03\":\n\n[1] [memory] score=1.00 id=mem_bcb5aaab9ff17704ab68770a9a1b8d8b category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The nightly build writes every log below the directory cq03.\n\n[2] [memory] score=1.00 id=mem_46736ede1f423584d4a3910cdd640294 category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The nightly build writes every log below the directory cq03 and rotates it weekly.",
+   "cq04": "§13§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"cq04\":\n\n[1] [memory] score=1.00 id=mem_f282b2cf516d62f6812e211697676cdf category=PROJECT_RULES match=lexical (for this user alone)\n  User stated: Start every branch name with the prefix cq04.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354\",\"model\":\"\",\"quote\":\"Start every branch name with the prefix cq04.\",\"said_at_ms\":1798887597530,\"session\":\"gw-36f7f1775bbdc62aec78668846c51392ed930433334bd317084b0eb1f48891e7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+   "cq05": "§16§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nNo results found for \"cq05\" in the memories of /data/tsw/tmp/h699.wuYfzp/proj2.",
+   "cq06": "§19§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"cq06\":\n\n[1] [memory] score=1.00 id=mem_f983c1cc0df67e338f7891ad5fbeff7a category=PROJECT_RULES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging bucket is emptied every Sunday cq06."
+  },
+  "get": "{\"action\":\"get\",\"knownAsOf\":37,\"memories\":[{\"objectId\":\"mem_bcb5aaab9ff17704ab68770a9a1b8d8b\",\"category\":\"PROJECT_RULES\",\"content\":\"The nightly build writes every log below the directory cq03.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":37}],\"missingObjectIds\":[\"mem_043c1bc1f72040e5ab12662220e0ecab\"]}",
+  "list": "## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h699.wuYfzp/proj2, page 1 of 2.\nThis session reads as \"tovik\": 1 of them are kept under that name, 3 for the project.\n\n- mem_f282b2cf516d62f6812e211697676cdf\n  block, yours: User stated: Start every branch name with the prefix cq04.\n- mem_bcb5aaab9ff17704ab68770a9a1b8d8b\n  not in block (written with the memory tool; a search finds it), the project's: The nightly build writes every log below the directory cq03.\n- mem_46736ede1f423584d4a3910cdd640294\n  not in block (written with the memory tool; a search finds it), the project's: The nightly build writes every log below the directory cq03 and rotates it weekly.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule.\n\"yours\": kept under the name \"tovik\", for the sessions of this project that name it. A mark changes it for them alone.\n\"the project's\": kept for every session of this project, whatever name it has. A mark changes it for all of them.\nA memory written with the memory tool is not in the block. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+  "read": {
+   "gated": false,
+   "known_as_of": 37,
+   "rows": [
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 35,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:1f6b008ce000bcdcbebd0d0db3105b6ae1d9836ff590b6594f3903936cbaaf55:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "1f6b008ce000bcdcbebd0d0db3105b6ae1d9836ff590b6594f3903936cbaaf55",
+      "source_kind": "canonical_claims",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "srcdesc:1f6b008ce000bcdcbebd0d0db3105b6ae1d9836ff590b6594f3903936cbaaf55:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 35,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:65ef6eeb3caeee742d35e40ec86a6e157d8f479bfb707c5a2262b4a486dea9ad:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "65ef6eeb3caeee742d35e40ec86a6e157d8f479bfb707c5a2262b4a486dea9ad",
+      "source_kind": "promoted_memory",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "srcdesc:65ef6eeb3caeee742d35e40ec86a6e157d8f479bfb707c5a2262b4a486dea9ad:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "author": "mirel",
+       "rationale": "",
+       "summary": "The nightly build writes every log below the directory cq03."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 32,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_bcb5aaab9ff17704ab68770a9a1b8d8b",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "mem_bcb5aaab9ff17704ab68770a9a1b8d8b"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:3665f936d409e04a177ecc8f4ee628bd03fc9a8c037f18305a1c212295e8793a:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "3665f936d409e04a177ecc8f4ee628bd03fc9a8c037f18305a1c212295e8793a",
+      "source_kind": "promoted_memory",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "srcdesc:3665f936d409e04a177ecc8f4ee628bd03fc9a8c037f18305a1c212295e8793a:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:97f383d1dc66874c22b49fdcdf3e99b8d772bd21973d1f0c120dcfa371c8a3e5:2",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "97f383d1dc66874c22b49fdcdf3e99b8d772bd21973d1f0c120dcfa371c8a3e5",
+      "source_kind": "canonical_claims",
+      "source_revision": 2,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "srcdesc:97f383d1dc66874c22b49fdcdf3e99b8d772bd21973d1f0c120dcfa371c8a3e5:2"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:c70ca0c48e4ccf066f1e525ccfc8cf69cd8294ac8f3d3dd31f31b5a703e87e7d:1",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "c70ca0c48e4ccf066f1e525ccfc8cf69cd8294ac8f3d3dd31f31b5a703e87e7d",
+      "source_kind": "canonical_claims",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "srcdesc:c70ca0c48e4ccf066f1e525ccfc8cf69cd8294ac8f3d3dd31f31b5a703e87e7d:1"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": null,
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 14,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "srcdesc:ed52b7d2c104580a7e1ed9843722ffe7a4d5b30eafe0173773a99dae235c1db2:2",
+      "object_kind": "observation",
+      "sensitivity": "sensitive",
+      "source_id": "ed52b7d2c104580a7e1ed9843722ffe7a4d5b30eafe0173773a99dae235c1db2",
+      "source_kind": "promoted_memory",
+      "source_revision": 2,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "srcdesc:ed52b7d2c104580a7e1ed9843722ffe7a4d5b30eafe0173773a99dae235c1db2:2"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "author": "tovik",
+       "rationale": "",
+       "summary": "The nightly build writes every log below the directory cq03 and rotates it weekly."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 13,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_46736ede1f423584d4a3910cdd640294",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 2,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "mem_46736ede1f423584d4a3910cdd640294"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "author": "mirel",
+       "rationale": "",
+       "summary": "The staging bucket is emptied every Sunday cq06."
+      }
+     },
+     "labeled": true,
+     "object": {
+      "created_commit_seq": 12,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_f983c1cc0df67e338f7891ad5fbeff7a",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "eidnara_memory",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "mem_f983c1cc0df67e338f7891ad5fbeff7a"
+     },
+     "visibility": "labeled"
+    },
+    {
+     "decision": {
+      "decision_kind": "PROJECT_RULES",
+      "payload": {
+       "applies_to": "tovik",
+       "author": "tovik",
+       "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354\",\"model\":\"\",\"quote\":\"Start every branch name with the prefix cq04.\",\"said_at_ms\":1798887597530,\"session\":\"gw-36f7f1775bbdc62aec78668846c51392ed930433334bd317084b0eb1f48891e7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+       "summary": "User stated: Start every branch name with the prefix cq04."
+      }
+     },
+     "labeled": false,
+     "object": {
+      "created_commit_seq": 11,
+      "domain_id": "memory",
+      "invalidated_commit_seq": null,
+      "object_id": "mem_f282b2cf516d62f6812e211697676cdf",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "memory_capture",
+      "source_kind": "assistant",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:2ee09ce1ac7b8b52eb26b835daf9106f265f71c13188ac0ecf019ececf79af0d",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "mem_f282b2cf516d62f6812e211697676cdf"
+     },
+     "visibility": "visible"
+    },
+    {
+     "decision": {
+      "decision_kind": "adr_accepted",
+      "payload": {
+       "applies_to": "tovik",
+       "author": "tovik",
+       "rationale": "{\"memory\":\"mem_f282b2cf516d62f6812e211697676cdf\",\"message\":\"part-7e6afb9a7e7c21d730ee91d4c5c8d7cfc2cb45a16a6bf8f56c55a6f9e9339354\",\"session\":\"gw-36f7f1775bbdc62aec78668846c51392ed930433334bd317084b0eb1f48891e7\",\"source\":\"memory_capture\"}",
+       "summary": "User stated: Start every branch name with the prefix cq04."
+      }
+     },
+     "labeled": false,
+     "object": {
+      "created_commit_seq": 11,
+      "domain_id": "user-statements",
+      "invalidated_commit_seq": null,
+      "object_id": "stm_f282b2cf516d62f6812e211697676cdf",
+      "object_kind": "decision",
+      "sensitivity": "normal",
+      "source_id": "memory_capture_statement:ad0633f6db90d52638975bc4dc87ae70",
+      "source_kind": "user",
+      "source_revision": 1,
+      "superseded_by": null
+     },
+     "scope_id": "project:16254834bdfefc6414af88c78b803c6be6732a3c07bb1dd5cb2cccf505e1538f:principal:2ee09ce1ac7b8b52eb26b835daf9106f265f71c13188ac0ecf019ececf79af0d",
+     "token": {
+      "known_as_of": 37,
+      "object_id": "stm_f282b2cf516d62f6812e211697676cdf"
+     },
+     "visibility": "visible"
+    }
+   ],
+   "state": {
+    "kind": "available"
+   },
+   "tip": 37,
+   "truncated": false
+  }
+ }
+}
