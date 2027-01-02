@@ -1614,7 +1614,7 @@ fn deliver(
     let mut pending = candidates;
     if store.tip()? > tip {
         let ids = candidates.iter().map(|row| row.object.object_id.clone());
-        let erased = store.erased_decisions(&ids.collect::<Vec<_>>(), tip, None)?;
+        let erased = store.erased_decisions(&ids.collect::<Vec<_>>(), tip)?;
         let stands = |row: &&kernel::VisibleRow| !erased.contains(&row.object.object_id);
         left = candidates.iter().filter(stands).cloned().collect();
         pending = &left;

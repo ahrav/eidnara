@@ -417,20 +417,18 @@ impl KernelStore {
         .map(|(_, sizes)| sizes)
     }
 
-    /// Those of the decisions `object_ids`, live at `requested`, that are erased by now, as [`DecisionRow::erased`] says it. It reads no payload of another length than the marker's. Under a `budget` it reads as
-    /// [`Self::decisions_for_objects_as_of_limited`] does.
+    /// Those of the decisions `object_ids`, live at `requested`, that are erased by now, as [`DecisionRow::erased`] says it.
+    /// It reads no payload of another length than the marker's.
     ///
     /// # Errors
     ///
-    /// [`KernelError::Deadline`] where the budget ends first, [`KernelError::FutureSnapshot`] where `requested` exceeds the
-    /// tip, and else the SQLite classification of a read that fails.
+    /// [`KernelError::FutureSnapshot`] where `requested` exceeds the tip, and else the SQLite classification of a read that
+    /// fails.
     pub fn erased_decisions(
         &self,
         object_ids: &[String],
         requested: i64,
-        budget: Option<&crate::applicability::EvalBudget>,
     ) -> Result<HashSet<String>, KernelError> {
-        use crate::envelope::SnapshotReader::{Limited, Pooled};
         let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
         let sql = format!(
             "SELECT object_id FROM decisions
@@ -438,7 +436,7 @@ impl KernelStore {
                AND created_commit_seq<=?2 AND ?2<invalidated_commit_seq AND {}",
             erased_sql("decisions")
         );
-        self.read_snapshot_with(requested, budget.map_or(Pooled, Limited), |tx, _| {
+        self.read_snapshot(requested, |tx, _| {
             let mut statement = tx.prepare_cached(&sql).map_err(crate::map_sqlite)?;
             let rows = statement.query_map(rusqlite::params![ids, requested], |row| row.get(0));
             let rows = rows.and_then(Iterator::collect);

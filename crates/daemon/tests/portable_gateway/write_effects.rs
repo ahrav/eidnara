@@ -187,7 +187,8 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
         directory: None,
         operator: "an operator".to_owned(),
     };
-    order.send(&daemon.config()).await.expect("the act");
+    let (_, is_done) = order.send(&daemon.config()).await.expect("the act");
+    assert!(is_done, "{act:?}");
 }
 
 /// Sets a column of the one row of a table that `at` names by the object id `id`.

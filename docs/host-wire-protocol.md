@@ -4891,9 +4891,8 @@ the walk's bound ended it. A page can hold no row.
 `overtaken` is the number of decisions of the page's domain that its walk
 reached within the rows that the page sends, that the surface served this route
 at `known_as_of`, and whose text was overwritten since, before the walk tested
-it or, for a decision that the walk kept, before the page had its rows. It is
-absent where there is none. It does not say which they are, or whether one held
-a term of the query.
+it or before the page read it. It is absent where there is none. It does not say
+which they are, or whether one held a term of the query.
 
 A page asked with `top` ranks the rows a scan of the portable gateway counts,
 where it can rank them ahead of its reads by id, and holds at most `top` of
