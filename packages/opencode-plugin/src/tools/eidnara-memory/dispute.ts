@@ -32,7 +32,8 @@ function isDisputeEvent(value: unknown): value is (typeof EIDNARA_MEMORY_DISPUTE
 
 /** What a dispute adds to an answer whose text says that nothing was written, where its preview read no receipt: the mark of an earlier delivery can stand. No read tells whose it is: a `get` names the mark that stands now, and lists a contradicted memory as missing. */
 function earlierMarkText(objectId: string): string {
-    return ` An earlier delivery of this call may have put its mark on \`${objectId}\`. A dispute sent as a new call is recorded a second time.`;
+    const mark = ` An earlier delivery of this call may have put its mark on \`${objectId}\`.`;
+    return `${mark} A dispute sent as a new call is recorded a second time.`;
 }
 
 export async function executeDispute(input: ExecuteDisputeArgs): Promise<string> {

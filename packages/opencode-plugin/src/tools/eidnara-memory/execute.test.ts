@@ -2659,14 +2659,73 @@ describe("executeEidnaraMemory get of a marked memory", () => {
             transport.calls.length === 1
                 ? reply(call)
                 : { state: { kind: "unavailable", reason: "store_starting" } };
-        const answer = JSON.parse(await run(client, "get", { objectIds: [id("c")] }, "call-gone"));
+        // The lookup of the id that no row answers is not sent to the daemon that came behind either.
+        const args = { objectIds: [id("c"), id("a")] };
+        const answer = JSON.parse(await run(client, "get", args, "call-gone"));
         expect(answer.memories).toStrictEqual([view("c", true)]);
+        expect(answer.missingObjectIds).toEqual([id("a")]);
         expect(answer.notes).toEqual([UNREAD]);
         expect(transport.methods()).toEqual(["kernel.read", "kernel.read"]);
     });
 
+    test("where both reads fail, the answer tells the failure of the daemon that is there now", async () => {
+        const { kernel, transport, client } = seeded(["c", true, "stale"]);
+        Object.assign(transport, { connectionIdentity: () => String(transport.calls.length > 0) });
+        const reasons = ["store_busy", "store_starting"];
+        kernel.reply = () => ({ state: { kind: "unavailable", reason: reasons.shift() } });
+        const text = await run(client, "get", { objectIds: [id("c")] }, "call-both");
+        expect(text).toBe(
+            "Error: Memory is unavailable while the store opens; it becomes available once opening completes.",
+        );
+        expect(reasons).toEqual([]);
+    });
+
+    // Rejects a memory of the person whom the route named when the call began, given to the one whom it names at the end.
+    const BOB = { ...ALICE, name: "bob" };
+    test.each([
+        ["the first read", 1, 1, BOB],
+        ["the first read", 1, 1, undefined],
+        ["the lookup of a newer version", 2, 3, BOB],
+        ["the second read", 3, 3, BOB],
+        ["the question for the marks", 4, 4, BOB],
+        ["the whole call", 5, 4, BOB],
+    ])("a memory that is kept for one person is given to no other whom the route names behind %s", async (_what, changesAt, sent, next) => {
+        const { kernel, transport, client } = harness();
+        const version = (letter: string) => ({
+            object_id: id(letter),
+            decision_kind: "ARCHITECTURE",
+            summary: `Kept for alice: ${letter}.`,
+        });
+        kernel.seedDecision(version("a"));
+        kernel.seedCorrection(id("a"), version("d"));
+        kernel.seedDecision(version("c"));
+        transport.person = ALICE;
+        // The name changes with the connection, as where a daemon ends and the route is opened anew. Alice's memories are served to her alone.
+        Object.assign(transport, {
+            connectionIdentity: () => String(transport.calls.length >= changesAt),
+        });
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            const isHers = transport.person === ALICE;
+            const body = { ...(call.body as object), object_ids: [id("9")] };
+            const answer = reply(
+                call.method === "kernel.read" && !isHers ? { ...call, body } : call,
+            );
+            if (transport.calls.length === changesAt) transport.person = next;
+            return answer;
+        };
+        const args = { objectIds: [id("c"), id("a")] };
+        const text = await run(client, "get", args, "call-reader");
+        if (changesAt < 5)
+            expect(text).toBe(
+                "Error: Memory is unavailable because the known snapshot is ahead of the store; cached tokens were dropped.",
+            );
+        else expect(text).toContain("Kept for alice: c.");
+        expect(transport.calls).toHaveLength(sent);
+    });
+
     // Rejects a memory that nobody asked for, returned or named in the question for the marks, and one that is returned twice.
-    test("a row that the read of a newest version was not asked for is neither returned nor asked about", async () => {
+    test("a row that neither read was asked for is neither returned nor asked about", async () => {
         const { kernel, transport, client } = harness();
         const version = (letter: string) => ({
             object_id: id(letter),
@@ -2680,8 +2739,10 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         const reply = kernel.reply.bind(kernel);
         kernel.reply = (call) => {
             const body = call.body as { object_ids?: string[] };
-            if (!body.object_ids?.includes(id("d"))) return reply(call);
-            return reply({ ...call, body: { ...body, object_ids: ["b", "d", "e"].map(id) } });
+            if (!body.object_ids) return reply(call);
+            const more = body.object_ids.includes(id("d")) ? ["b", "e"] : ["e"];
+            const object_ids = [...body.object_ids, ...more.map(id)];
+            return reply({ ...call, body: { ...body, object_ids } });
         };
         const args = { objectIds: [id("a"), id("b")] };
         const answer = JSON.parse(await run(client, "get", args, "call-get-extra"));
@@ -2695,11 +2756,53 @@ describe("executeEidnaraMemory get of a marked memory", () => {
         expect(transport.calls[3]?.body).toMatchObject({ ids: [id("b"), id("d")] });
     });
 
+    // Rejects a row that answers in the place of the read which was asked for it and served none.
+    test.each([
+        ["the newest version", "d", ["a"], ["a"]],
+        ["a requested memory", "b", ["a", "b"], ["b"]],
+    ])("%s that the other read alone returned does not stand in the answer", async (_what, stray, wanted, missing) => {
+        const { kernel, transport, client } = harness();
+        const version = (letter: string) => ({
+            object_id: id(letter),
+            decision_kind: "ARCHITECTURE",
+            summary: `Text ${letter}.`,
+        });
+        kernel.seedDecision(version("a"));
+        kernel.seedCorrection(id("a"), version("d"));
+        kernel.seedDecision(version("b"));
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            const body = call.body as { object_ids?: string[] };
+            if (!body.object_ids) return reply(call);
+            const others = body.object_ids.filter((asked) => asked !== id(stray));
+            const isAskedForIt = others.length < body.object_ids.length;
+            const object_ids = isAskedForIt ? others : [...others, id(stray)];
+            return reply({ ...call, body: { ...body, object_ids } });
+        };
+        const args = { objectIds: wanted.map(id) };
+        const text = await run(client, "get", args, "call-get-stray");
+        expect(text).not.toContain(`Text ${stray}.`);
+        expect(JSON.parse(text).missingObjectIds).toEqual(missing.map(id));
+        expect(transport.methods().slice(0, 3)).toEqual([
+            "kernel.read",
+            "kernel.chain",
+            "kernel.read",
+        ]);
+        expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("d")] });
+    });
+
     // Rejects a note that is paid for out of the text of another memory, and one about a memory that is left out.
     test.each([
-        ["the marks were read", true],
-        ["the marks got no answer", false],
-    ])("a memory keeps its whole text where the one that needs the note finds no room, and %s", async (_what, answers) => {
+        ["finds no room", "the marks were read", 20, true],
+        ["finds no room", "the marks got no answer", 20, false],
+        ["finds room for its text and not for the note", "the marks were read", undefined, true],
+        [
+            "finds room for its text and not for the note",
+            "the marks got no answer",
+            undefined,
+            false,
+        ],
+    ])("a memory keeps its whole text where the one that needs the note %s, and %s", async (_room, _marks, left, answers) => {
         const { kernel, client } = harness();
         const seed = (letter: string, summary: string, labeled: boolean) =>
             kernel.seedDecision({
@@ -2715,16 +2818,17 @@ describe("executeEidnaraMemory get of a marked memory", () => {
             const args = { objectIds: letters.map(id) };
             return JSON.parse(await run(client, "get", args, "call-get-room"));
         };
-        seed("a", "", false);
-        const empty = bytes((await get("a")).memories[0]);
-        // The newest, so it is served first. It leaves 20 bytes of the budget.
-        const text = "x".repeat(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES - empty - 20);
-        seed("b", text, false);
         const reply = kernel.reply.bind(kernel);
         kernel.reply = (call) =>
             call.method === "kernel.chain" && !answers
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : reply(call);
+        seed("a", "", false);
+        const empty = bytes((await get("a")).memories[0]);
+        // The newest, so it is served first. It leaves `left` bytes of the budget, or what the other one takes alone.
+        const room = left ?? bytes((await get("c")).memories[0]);
+        const text = "x".repeat(EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES - empty - room);
+        seed("b", text, false);
         const answer = await get("b", "c");
         expect(answer.memories).toHaveLength(1);
         expect(answer.memories[0].content).toBe(text);
@@ -2747,9 +2851,10 @@ describe("executeEidnaraMemory get of a marked memory", () => {
             }).object_id;
         const get = async (objectIds: string[]) =>
             JSON.parse(await run(client, "get", { objectIds }, "call-get-budget"));
-        const cut = (await get([seed(99, "x".repeat(20_000))])).memories[0];
-        expect(cut.content).toEndWith("… [truncated]");
-        expect(cut.marked).toBe("stale");
+        const long = await get([seed(99, "x".repeat(20_000))]);
+        expect(long.memories[0].content).toEndWith("… [truncated]");
+        expect(long.memories[0].marked).toBe("stale");
+        expect(long.notes).toEqual([MARKED]);
 
         // Twenty views of this length find room in the budget, and with the note one of them does not.
         const bytes = (value: object) => Buffer.byteLength(JSON.stringify(value), "utf8");

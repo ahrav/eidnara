@@ -27,6 +27,7 @@ import {
     type SourceKind,
     sha256Hex,
     stateKey,
+    unavailable,
 } from "../../shared/kernel-client";
 import {
     ANTI_MEMORY_CATEGORY,
@@ -621,6 +622,14 @@ export interface ExecuteEidnaraMemoryArgs {
     captureOff?: () => string | undefined;
 }
 
+/** The memories of a reply to a read of `objectIds`, each once. A row that the read did not ask for answers no id. Without ids every row was asked for. */
+function askedMemoryRows(rows: readonly ReadRow[], objectIds?: readonly string[]): ReadRow[] {
+    const asked = objectIds && new Set(objectIds);
+    return rows.filter(
+        (row) => isMemoryDecisionRow(row) && (!asked || asked.delete(row.object.object_id)),
+    );
+}
+
 /** `objectIds` scopes the read to the named objects, so a preflight or replay probe reaches a target beyond the daemon's row cap. */
 async function readMemoryRows(
     client: KernelClient,
@@ -639,7 +648,7 @@ async function readMemoryRows(
     if (!isAvailable(read)) return { ok: false, state: read.state };
     return {
         ok: true,
-        rows: read.rows.filter(isMemoryDecisionRow),
+        rows: askedMemoryRows(read.rows, objectIds),
         knownAsOf: read.known_as_of,
         truncated: read.truncated,
     };
@@ -666,7 +675,7 @@ async function readMemoryRowsChunked(
     if (!read.ok) return read;
     return {
         ok: true,
-        rows: read.rows.filter(isMemoryDecisionRow),
+        rows: askedMemoryRows(read.rows, objectIds),
         knownAsOf: read.knownAsOf,
         truncated: read.unresolvedObjectIds.length > 0,
     };
@@ -1112,30 +1121,34 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             );
         }
         let connection = client.connectionIdentity();
+        // A memory that is kept for one reader is given to no other: where the session's route names another one behind a read than it did ahead of it, the call answers no memory. A name that changes and changes back between two looks is not seen. The connection is asked first, since that lets go of a route that has ended.
+        const reader = client.person()?.name;
+        const isOtherReader = () => client.person()?.name !== reader;
+        const diverged = renderEidnaraMemoryStateText(unavailable("snapshot_diverged"), []);
         let read = await readMemoryRows(client, signal, wanted);
+        if (isOtherReader()) return diverged;
         const current = client.connectionIdentity();
         if (current !== connection) {
             // Another daemon can have served these rows, so they are read once more, from the one that is there now. Where that gives none, the first ones stand. The lookup and the marks behind them count for the connection of the rows alone.
             const again = await readMemoryRows(client, signal, wanted);
-            if (again.ok) [connection, read] = [current, again];
+            if (again.ok || !read.ok) [connection, read] = [current, again];
         }
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
         const unread = wanted.filter((id) => !returnedIds.has(id));
-        let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
+        const sought = client.connectionIdentity() === connection ? unread : [];
+        let newest = await readNewestVersions(client, sought, returnedIds, read.knownAsOf, signal);
         if (unread.length > 0 && signal?.aborted)
             return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
         if (client.connectionIdentity() !== connection)
             newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
-        // A row that neither read was asked for answers no id, one that both gave answers once, and one that has expired is asked about no more.
-        const asked = new Set([...wanted, ...newest.heads.map(([, head]) => head)]);
-        const askedAt = Date.now();
-        const rows = [...read.rows, ...newest.rows].filter(
-            (row) => asked.delete(row.object.object_id) && isServedMemoryDecisionRow(row, askedAt),
+        const rows = [...read.rows, ...newest.rows].filter((row) =>
+            isServedMemoryDecisionRow(row, Date.now()),
         );
         const marks = await readMarks(client, rows, connection, signal);
+        if (isOtherReader()) return diverged;
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
         const nowMs = Date.now();
         const found = rows
@@ -1147,14 +1160,14 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const headNotes = heads.map(([id, head]) => earlierVersionText(id, head));
         const markNote = marks ? MARKED_NOTE : MARKS_UNREAD_NOTE;
         const firstNoted = found.findIndex((row) => (marks ? row.marked : row.labeled));
-        const pack = (rows: readonly MarkedRow[], notes: string[]) => {
+        const pack = (packedRows: readonly MarkedRow[], notes: string[]) => {
             const noteBytes = notes.length > 0 ? serializedBytes({ notes }) : 0;
             const budgetBytes = EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES - noteBytes;
-            return { ...packMemoryViews(rows, memoryView, budgetBytes), notes, budgetBytes };
+            return { ...packMemoryViews(packedRows, memoryView, budgetBytes), notes, budgetBytes };
         };
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
         let packed = pack(found, firstNoted < 0 ? headNotes : [...headNotes, markNote]);
-        if (found.length - packed.elidedRows.length <= firstNoted) {
+        if (packed.views.length <= firstNoted) {
             // No row that the note speaks of found room beside it, so the rows ahead of the first one are packed without it, and none is cut for the note of a row that is elided.
             packed = pack(found.slice(0, firstNoted), headNotes);
             packed.elidedRows.push(...found.slice(firstNoted));
