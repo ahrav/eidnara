@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { layPlugin, openCodeLayers } from "./__tests__/opencode-layers";
-import { openCodePluginLists } from "./opencode-plugin-lists";
+import { openCodePluginLists, projectFileOfPlugin } from "./opencode-plugin-lists";
 
 const KEYS = [
     "HOME",
@@ -143,6 +143,32 @@ describe("openCodePluginLists", () => {
         expect(above(cwd)).toEqual([ofRoot]);
         process.env.OPENCODE_CONFIG_DIR = ofRoot;
         expect(above(cwd)).toEqual([]);
+    });
+
+    it("names_the_projects_file_only_where_no_file_for_every_project_loads_the_plugin", () => {
+        const text = JSON.stringify({ plugin: [layPlugin(join(home, "plugin"))] });
+        const unbuilt = JSON.stringify({ plugin: [layPlugin(join(home, "bare"), ["tui"])] });
+        const { cwd, layers } = openCodeLayers(home);
+        const here = layers.filter(({ kind, project }) => kind === "server" && project === "here");
+        expect(here).toHaveLength(2);
+        for (const near of here)
+            for (const other of layers) {
+                other.put(text);
+                const isOwn = other.kind === "server" && other.project === "here";
+                expect(projectFileOfPlugin(cwd)).toBe(isOwn ? other.source : undefined);
+                near.put(text);
+                const isOfAll = other.kind === "server" && other.project === undefined;
+                const last = isOwn ? here[1]?.source : near.source;
+                const found = { name: other.name, file: projectFileOfPlugin(cwd) };
+                other.put(unbuilt);
+                const beside = projectFileOfPlugin(cwd);
+                other.take();
+                if (near !== other) {
+                    expect(found).toEqual({ name: other.name, file: isOfAll ? undefined : last });
+                    expect(beside).toBe(near.source);
+                    near.take();
+                }
+            }
     });
 
     it("takes_the_last_list_alone_of_the_persons_own_directory", () => {

@@ -1957,6 +1957,8 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(after).toContain("/* kept */");
         const native = await run({ [opencodeConfig]: {}, [project]: { plugin } }, false);
         expect(native).toMatchObject({ code: 0, settings: [{ auto: true }, undefined] });
+        const odd = { [opencodeConfig]: {}, [project]: { plugin, compaction: 7 } };
+        expect(await run(odd)).toMatchObject({ code: 0, settings: [undefined, off] });
         const above = await run({
             [opencodeConfig]: {},
             [project]: { plugin },
@@ -1964,6 +1966,37 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         });
         expect(above).toMatchObject({ code: 1, settings: [undefined, off, { auto: true }] });
         expect(above.said).toContain("OpenCode auto-compaction is enabled");
+        rmSync(named);
+
+        const before = JSON.stringify({ plugin, compaction: { auto: true } });
+        const attempt = async (io: ScriptedPrompts, dryRun = false) => {
+            writeFileSync(opencodeConfig, "{}");
+            writeFileSync(project, before);
+            const code = await runSetup(dryRun, { io });
+            expect(readFileSync(project, "utf8")).toBe(before);
+            expect(readJson(opencodeConfig).compaction).toBeUndefined();
+            return code;
+        };
+        const failing = new ScriptedPrompts([false, false, true], ["model", MODEL]);
+        let written = "";
+        failing.log.success = (message) => {
+            if (message.startsWith("TUI")) {
+                written = readFileSync(project, "utf8");
+                throw new Error("simulated failure behind the repair");
+            }
+            return failing.messages.push(`success:${message}`);
+        };
+        expect(await attempt(failing)).toBe(1);
+        expect(JSON.parse(written).compaction).toEqual(off);
+        expect(failing.transcript()).toContain(`${project} → compaction.auto=true`);
+        const dry = new ScriptedPrompts([false, false], ["model", MODEL]);
+        expect(await attempt(dry, true)).toBe(0);
+        expect(dry.transcript()).toMatch(new RegExp(`compaction\\.auto=false.* in ${project}`));
+        writeFileSync(eidnaraConfig, JSON.stringify({ history_summarizer: { model: MODEL } }));
+        const declined = new EnterPrompts();
+        declined.confirm = async (message, initial) =>
+            message.startsWith("Apply automatic") ? false : (initial ?? true);
+        expect(await attempt(declined)).toBe(1);
     });
 
     // Rejects a setup after which nobody folds: beside an entry without its module, here or in the project, and behind an
@@ -2008,6 +2041,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             plugin: [bare],
             isTold: false,
         });
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
         expect(await run([])).toEqual({ code: 0, auto: false, plugin: [own], isTold: false });
         const meanwhile = new ScriptedPrompts(
             [false, false, true],

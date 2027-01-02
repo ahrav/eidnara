@@ -773,9 +773,9 @@ describe("TUI entry's repair of a conflict", () => {
         writeFileSync(join(own, "opencode.json"), users);
         const file = join(directory, "opencode.json");
         const plugin = [PLUGIN_ROOT];
+        const fake = await startEntry({ nativeAuto: true });
         delete process.env.OPENCODE_CONFIG_CONTENT;
         writeFileSync(file, JSON.stringify({ plugin }));
-        const fake = await startEntry({ nativeAuto: true });
         try {
             answerBehind(2_000, () => fake.questions[0]?.onConfirm?.("yes"));
             expect(readFileSync(join(own, "opencode.json"), "utf8")).toBe(users);

@@ -149,6 +149,27 @@ describe("fixConflicts", () => {
                 top: undefined,
                 named: compaction,
             });
+        expect(run({ top: { plugin }, named: {} })).toEqual({ top: { auto: false } });
+        const theirs = [join(projectDir, "theirs")];
+        mkdirSync(theirs[0] as string);
+        const ofAll = { compaction: on, plugin: theirs };
+        expect(run({ user: ofAll, top: { plugin: [[...plugin, {}]] } })).toEqual({
+            user: on,
+            top: off,
+        });
+        const twice = `{ "plugin": ${JSON.stringify(plugin)}, "theme": "a", "theme": "b" }`;
+        writeFileSync(join(projectDir, "opencode.json"), twice);
+        writeFileSync(user, JSON.stringify({ compaction: on }));
+        const place = placeOfPlugin(projectDir)?.projectFile;
+        expect(place).toBe(join(projectDir, "opencode.json"));
+        const repair = eidnaraRepair({ ...both, ...noOmoConflicts });
+        expect(fixConflicts(projectDir, repair, place)).toEqual([]);
+        expect(JSON.parse(readFileSync(user, "utf8"))).toEqual({ compaction: on });
+        writeFileSync(join(projectDir, "opencode.json"), JSON.stringify({ plugin }));
+        writeFileSync(user, JSON.stringify({ compaction: { auto: false } }));
+        const turnsOn = { ...repair, compactionPatch: { auto: true } };
+        expect(fixConflicts(projectDir, turnsOn, place)).toHaveLength(1);
+        expect(JSON.parse(readFileSync(user, "utf8"))).toEqual({ compaction: { auto: true } });
         const everywhere = { compaction: on, plugin };
         expect(run({ user: everywhere, top: { plugin } })).toEqual({ user: on, top: off });
         expect(run({ user: everywhere, top: {} })).toEqual({ user: off, top: undefined });
