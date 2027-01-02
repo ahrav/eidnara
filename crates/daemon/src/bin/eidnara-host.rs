@@ -2530,6 +2530,14 @@ fn start_phase(
             if !daemon.compatible() {
                 // The incarnation is this command's child, so it is terminated directly; leaving it running would block a corrected start behind a daemon this command reported as a failure.
                 child.terminate(phase_cap(STOP_TEARDOWN));
+                // The word alone names no way on, and `status` then reads `not_running`, whose remediation is this start.
+                bounded_line(cause_line(
+                    "incompatible_daemon",
+                    "the payload that this command started is of another build than this command, and its daemon \
+                     was ended: name this build's payload with --payload-dir and its digest, or use that build's \
+                     own command",
+                    &staged_payloads(),
+                ));
                 return StartOutcome {
                     ok: false,
                     start_committed: true,
@@ -3792,6 +3800,22 @@ fn cmd_restart(
                 .with_effects(effects(false, false));
         }
     };
+    // A restart whose successor is the generation that a daemon of another build runs from would stop that daemon and
+    // start the same build again, which the start phase ends as incompatible: the root would be left with no daemon.
+    // It is refused ahead of its stop, and the daemon that serves serves on. A restart that brings this build's
+    // payload resolves another generation and goes on.
+    if running_generation == Some(resolved.digest.as_str())
+        && let Some(foreign) = DaemonBuild::foreign(&observed)
+    {
+        bounded_line(cause_line(
+            "incompatible_daemon",
+            "the running daemon is of another build than this command, and so is the payload that this restart \
+             would start: the daemon is left running; name this build's payload with --payload-dir and its \
+             digest, or use that build's own command",
+            &staged_payloads(),
+        ));
+        return foreign.refused(command).with_effects(effects(false, false));
+    }
     let credential_identity_key = if observed.state == LifecycleState::Running {
         let publication = match publication_path() {
             Ok(path) => path,
