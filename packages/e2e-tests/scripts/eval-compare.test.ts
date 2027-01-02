@@ -287,6 +287,7 @@ describe("eval:compare", () => {
         // With no cause stated the run of record is refused ahead of its first arm.
         const live = async ({ dir, stated, onManifest }: Comparison) => {
             mkdirSync(join(dir, "records"), { recursive: true });
+            writeFileSync(join(dir, ".claimed"), "");
             const path = join(dir, "records/manifest.json");
             writeFileSync(path, JSON.stringify({ starts: stated?.starts }));
             onManifest?.();
@@ -295,16 +296,18 @@ describe("eval:compare", () => {
         expect(await command(ofRecord().slice(0, -2), { live, start: during })).toBe(1);
         expect(heard).toEqual([expect.stringContaining("was started 1 times before")]);
         expect(started.length).toBe(1);
-        rmSync(journal);
-        out = join(root, "runs/with-others");
-        started = [];
-        await command(ofRecord(), { live, start: during });
-        const { starts } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
-        expect(starts.map(({ cause }: { cause: string }) => cause)).toEqual([
-            "first",
-            "second",
-            "an invented cause",
-        ]);
+        // Its directory serves again.
+        expect(readdirSync(out)).toEqual([]);
+        const causesOf = async (more: string[]) => {
+            [journal, out].map((path) => rmSync(path, { recursive: true, force: true }));
+            started = [];
+            await command(more, { live, start: during });
+            const { starts } = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+            return starts.map(({ cause }: { cause: string }) => cause);
+        };
+        expect(await causesOf(ofRecord())).toEqual(["first", "second", "an invented cause"]);
+        // A trial needs no cause, and is not the first start where another came ahead of it.
+        expect(await causesOf([])).toEqual(["first", "second", "not stated"]);
     });
 
     it("says that a checkout with a change was not clean, and runs the trial", async () => {
@@ -424,7 +427,7 @@ describe("eval:compare", () => {
             );
             // So is one with no second user, with one whom it does not reach, and with a name for this user or for root.
             const second =
-                "a run of record needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER` and reached by `sudo -n -u`, for probe 5.17 of the isolation set";
+                "a run of record needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, whom `sudo -n -u` reaches and who can read the checkout, for probe 5.17 of the isolation set";
             const ids = {
                 absent: undefined,
                 unreached: "exit 1",
@@ -436,9 +439,19 @@ describe("eval:compare", () => {
                 writeFileSync(sudo, `#!/bin/sh\n${script ?? "echo 4242"}\n`);
                 await refusal(second, ofRecord(), { hasOtherUser: undefined });
             }
-            writeFileSync(sudo, '#!/bin/sh\n[ "$*" = "-n -u invented env id -u" ] && echo 4242\n');
+            // The rest of what it is asked runs here as it would there: it reads the checkout and says who it is.
+            const path = `${join(root, "bin")}:/bin`;
+            const reached = `[ "$1 $2 $3" = "-n -u invented" ] || exit 1; shift 3; PATH=${path} exec "$@"`;
+            writeFileSync(sudo, `#!/bin/sh\n${reached}\n`);
+            const id = join(root, "bin/id");
+            writeFileSync(id, "#!/bin/sh\necho 4242\n");
+            chmodSync(id, 0o755);
             process.env.PORTABLE_ISOLATION_OTHER_USER = "invented";
             expect(otherUserAvailable()).toBe(true);
+            // Where it finds no file of the checkout, it is none that the probe can use.
+            writeFileSync(sudo, `#!/bin/sh\ncd /; ${reached}\n`);
+            expect(otherUserAvailable()).toBe(false);
+            rmSync(id);
         } finally {
             launcher.path = path;
             delete process.env.PORTABLE_ISOLATION_OTHER_USER;

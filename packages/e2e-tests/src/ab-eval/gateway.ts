@@ -53,17 +53,12 @@ export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
 export const ownerOf = ({ role, caller }: Pick<CallRecord, "role" | "caller">) =>
     role === "closure" || PRODUCT_CALLERS.includes(caller) ? "product" : "harness";
 
-/** What a text leaves of itself in a request that quotes, escapes or wraps it. */
-const squeezed = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
-
 export interface CallRecord {
     ts: number;
     arm: string;
     role: "main" | "closure";
     caller: Caller;
     turn: string | null;
-    /** For a read for memory of a message that an earlier turn's budget held back, that turn. */
-    madeFor?: string;
     status: number;
     ms: number;
     firstByteMs: number | null;
@@ -365,11 +360,6 @@ export interface TurnScope {
     probe: { answer: string; stale?: string } | null;
     /** Epoch milliseconds when the harness stops waiting for this turn; `Infinity` for closure work. */
     deadlineAt: number;
-    /**
-     * How many messages are `left` to the product that the budget of the turn `by` held back. So many reads for memory
-     * that do not hold the open turn's `prompt` are of those.
-     */
-    held?: { by: string; prompt: string; left: number };
     /** What the turn may spend at both gateways. No turn of history has one. */
     budget?: TaskBudget;
 }
@@ -622,9 +612,7 @@ export class BedrockGateway {
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );
-        const madeFor = this.heldBy(body, caller);
         const base: CallBase = {
-            ...(madeFor && { madeFor }),
             invalidToolPairing: orphanToolResult(body),
             ts: Date.now(),
             arm: this.options.arm,
@@ -668,10 +656,10 @@ export class BedrockGateway {
             });
             return;
         }
-        // What an earlier task's budget held back is no work of the task that is open when the product asks again.
-        const budget = madeFor ? undefined : scope?.budget;
-        // The model is not asked, so this is no call of the task: no record holds it.
-        if (budget && !budget.takes(projected, ownerOf(base)))
+        const budget = scope?.budget;
+        // The model is not asked, so this is no call of the task: no record holds it. A call of the product's that ends the
+        // task goes out all the same: it would come again in a later task, and be a charge of that one.
+        if (budget && !budget.takes(projected, ownerOf(base)) && ownerOf(base) === "harness")
             return refuse(sink, 400, "ValidationException", spentBy(budget));
         // A subagent offers other tools than the agent, and its request lacks the prompt too.
         const isAgent = start >= 0 || toolsOffered.join() === this.newest.offered.join();
@@ -723,17 +711,6 @@ export class BedrockGateway {
             Date.now() + REQUEST_DEADLINE_MS,
         );
         await this.forward(modelId, streaming, body, sink, base, started, deadlineAt, budget);
-    }
-
-    /** The earlier turn whose message a read for memory holds, where a budget kept the product from it then. */
-    private heldBy(body: ConverseBody, caller: Caller): string | undefined {
-        const { held } = this.scope ?? {};
-        if (!held?.left || caller !== "memory_capture") return undefined;
-        // A message stands in a string of JSON, where a line break is two characters.
-        const shown = squeezed(requestText(body).replace(/\\[nrt]/g, " "));
-        if (shown.includes(squeezed(held.prompt))) return undefined;
-        held.left -= 1;
-        return held.by;
     }
 
     /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */
@@ -822,13 +799,13 @@ export class BedrockGateway {
             delete inference.temperature;
             this.temperatureStripped++;
         }
+        const isHarness = ownerOf(base) === "harness";
         // An answer that ends at a limit which the budget lowered would have passed the budget.
-        const maxTokens = budget?.outputLeft ?? Number.POSITIVE_INFINITY;
+        const maxTokens = (isHarness && budget?.outputLeft) || Number.POSITIVE_INFINITY;
         const isLowered = maxTokens < (inference?.maxTokens ?? Number.POSITIVE_INFINITY);
         if (isLowered) body.inferenceConfig = { ...inference, maxTokens };
         let isCut = false;
         const open = new AbortController();
-        const isHarness = ownerOf(base) === "harness";
         if (isHarness) this.openCalls.add(open);
         if (isHarness && base.turn !== null && base.turn === this.abandonedTurn) open.abort();
         const signal = AbortSignal.any([sink.signal, open.signal]);
@@ -873,7 +850,8 @@ export class BedrockGateway {
                             isCut = (member as { stopReason?: string }).stopReason === "max_tokens";
                         }
                         const isTool = (member as ToolEvent).start?.toolUse !== undefined;
-                        if (isTool && budget && !isEnded && !budget.takesTool(ownerOf(base))) {
+                        const isOver = isTool && budget && !budget.takesTool(ownerOf(base));
+                        if (isOver && isHarness && !isEnded) {
                             // The harness makes no call of an answer that broke off. The rest is read for its usage.
                             status = 400;
                             error = spentBy(budget);
@@ -909,7 +887,7 @@ export class BedrockGateway {
                 isCut = response.stopReason === "max_tokens";
                 for (const { toolUse: use } of response.output?.message?.content ?? []) {
                     if (!use) continue;
-                    if (budget && !budget.takesTool(ownerOf(base)))
+                    if (budget && !budget.takesTool(ownerOf(base)) && isHarness)
                         throw new Error(spentBy(budget));
                     askedTools.push({ turn: base.turn, name: use.name, input: use.input });
                 }

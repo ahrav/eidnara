@@ -259,12 +259,13 @@ export function sandboxAvailable(): boolean {
     return probe.status === 0;
 }
 
-/** Whether `PORTABLE_ISOLATION_OTHER_USER` names a user beside this one and root, whom `sudo` reaches as probe 5.17 does. */
+/** Whether `sudo` reaches the user of probe 5.17, who is neither this one nor root and can read the checkout's files. */
 export function otherUserAvailable(): boolean {
     const { PORTABLE_ISOLATION_OTHER_USER: user } = process.env;
     if (!user) return false;
-    const env = { ...process.env, PATH: launcher.path };
-    const asked = spawnSync("sudo", ["-n", "-u", user, "env", "id", "-u"], { env });
+    const how = { cwd: REPO_ROOT, env: { ...process.env, PATH: launcher.path } };
+    const probe = ["sh", "-c", "test -r Cargo.toml && id -u"];
+    const asked = spawnSync("sudo", ["-n", "-u", user, ...probe], how);
     const id = asked.stdout?.toString().trim();
     return asked.status === 0 && !["", "0", String(process.getuid?.())].includes(id);
 }
