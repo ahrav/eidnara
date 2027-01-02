@@ -183,7 +183,6 @@ import {
     goneNotice,
     noteGoneTold,
     noteOpened,
-    removeMarks,
     unreadSessions,
     untoldGoneSessions,
 } from "./opened-sessions";
@@ -1752,7 +1751,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             passesOver: () =>
                 unreadSessions(
                     deps.projectDir,
-                    sessionId,
                     nameIn({ sessionId, projectRoot: deps.projectDir }),
                 ),
         };
@@ -1795,15 +1793,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         noteInherited(event.reason, sessionId, ctx);
         if (event.reason === "fork")
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
-        // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
-        const file = ctx.sessionManager.getSessionFile?.();
-        try {
-            if (!file || !existsSync(file)) return;
-            const projectRoot = resolveProjectRootDirectory(ctx.cwd);
-            removeMarks(sessionId, nameIn({ sessionId, projectRoot }));
-        } catch (error) {
-            warnFailed(sessionId, "mark of a session that has its file again not removed:", error);
-        }
+        // Pi has a file of it: one that it was moved to is known to every Pi from here on, and a deletion behind a closing
+        // with no turn is found and told of anew, as behind a turn's end.
+        noteSessionFile(sessionId, ctx);
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**
@@ -2799,26 +2791,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     }
 
+    /** For `/eidnara-forget` and for each claim, which find a session that the user deleted by its file. */
+    function noteSessionFile(sessionId: string, ctx: ExtensionContext): void {
+        try {
+            const projectRoot = rootOfProject(ctx);
+            const sessionFile = ctx.sessionManager.getSessionFile?.();
+            if (!sessionId || !projectRoot || !sessionFile) return;
+            const name = nameIn({ sessionId, projectRoot });
+            noteOpened({ sessionId, projectRoot, sessionFile, name });
+        } catch (error) {
+            warnFailed(sessionId, "session file not noted:", error);
+        }
+    }
+
     pi.on("agent_end", async (event, ctx) => {
         // A compaction offered during the previous run has committed or failed by now.
         const ended = sessionIdFromContext(ctx) ?? "";
         offered.delete(ended);
-        try {
-            // For `/eidnara-forget`, which finds a session that the user deleted by its file.
-            const [projectRoot, sessionFile] = [
-                rootOfProject(ctx),
-                ctx.sessionManager.getSessionFile?.(),
-            ];
-            if (ended && projectRoot && sessionFile)
-                noteOpened({
-                    sessionId: ended,
-                    projectRoot,
-                    sessionFile,
-                    name: nameIn({ sessionId: ended, projectRoot }),
-                });
-        } catch (error) {
-            warnFailed(ended, "session file not noted:", error);
-        }
+        noteSessionFile(ended, ctx);
         // While no daemon serves the session its status would take the call's whole time, so the next end asks.
         const isServed = moduleClient.hasSessionRoute?.(ended) !== false;
         const turnsEnd = Promise.all([checkpointTurn(ended, ctx), isServed && bookSummaries(ctx)]);

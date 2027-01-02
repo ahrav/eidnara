@@ -68,7 +68,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
-import { markFile, noteGoneTold, noteOpened } from "./opened-sessions";
+import { markFile, noteGoneTold, noteOpened, unreadSessions } from "./opened-sessions";
 import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -1517,6 +1517,36 @@ describe("Pi daemon transport across runtime teardown", () => {
             writeFileSync(fileOf("gone-b"), "{}\n");
             expect((await open("later")).ui.notify).not.toHaveBeenCalled();
             expect(passedOver().slice(1)).toEqual([undefined, undefined]);
+        });
+    });
+
+    // Rejects a claim that spares the session that makes it, whose file another Pi has deleted, and one that spares none:
+    // what waits of a session is read in its own opening.
+    it("passes over the claiming session itself while its own file is gone", async () => {
+        await behindDeletion(["open-here"], async ({ fileOf, handler, open, passedOver }) => {
+            const opened = await open("open-here");
+            writeFileSync(fileOf("open-here"), "{}\n");
+            await handler("before_agent_start")({ systemPromptOptions: {} }, opened);
+            await __test.settleMemoryCapture();
+            expect(passedOver()).toEqual([["open-here"], ["open-here"], undefined]);
+        });
+    });
+
+    // Rejects a place that the end of a turn alone notes: another Pi would hold back what waits of a session that was
+    // opened at its new place, and read what waits of one that was opened, closed and deleted.
+    it("knows the place of a session from its opening on", async () => {
+        await behindDeletion(["moved"], async ({ fileOf, open, passedOver, projectRoot }) => {
+            const others = () => unreadSessions(projectRoot, undefined);
+            expect(others()).toEqual(["moved"]);
+            // The harness names the file by the session's id, so the new place is the old one of a second note.
+            writeFileSync(fileOf("moved"), "{}\n");
+            writeFileSync(fileOf("never-noted"), "{}\n");
+            await open("moved");
+            await open("never-noted");
+            expect(others()).toEqual([]);
+            rmSync(fileOf("never-noted"));
+            expect(others()).toEqual(["never-noted"]);
+            expect(passedOver()).toEqual(Array(4).fill(undefined));
         });
     });
 

@@ -115,6 +115,39 @@ describe("native capture exchange", () => {
         expect(claims).toEqual([undefined, ["deleted-meanwhile"]]);
     });
 
+    // Rejects a claim whose work goes to a model though a session was deleted while the daemon made it.
+    it("hands back the work of a claim during which a session was deleted, and asks again", async () => {
+        const gone: string[] = [];
+        const calls: unknown[] = [];
+        let isFirst = true;
+        const result = await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const { method, passes_over, lease, error } = body as Record<string, unknown>;
+                    if (method === "memory.capture.submit") {
+                        calls.push({ lease, error });
+                        return { state: "pending" };
+                    }
+                    calls.push({ passes_over });
+                    if (!isFirst) return { state: "ready" };
+                    isFirst = false;
+                    gone.push("deleted-meanwhile");
+                    return work;
+                },
+            },
+            { ...scope, passesOver: () => [...gone] },
+            async () => {
+                throw new Error("a model was asked");
+            },
+        );
+        expect(result).toBe("ready");
+        expect(calls).toEqual([
+            { passes_over: undefined },
+            { lease: work.lease, error: "cancelled" },
+            { passes_over: ["deleted-meanwhile"] },
+        ]);
+    });
+
     it("uses native model execution but trusts only daemon completion", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const replies = [work, { state: "processed" }, { state: "ready" }];

@@ -1383,9 +1383,11 @@ A connected harness requests work with the common envelope and
 identifier. Optional `passes_over` is an array of 1 to 16,384 session ids, and a member of another form is refused with
 `invalid_params`. The call leaves what waits of these sessions in its queue where it is: no work is made of their sources,
 none of their frozen plans is committed, and neither takes a place in a window of the call (below). What waits stays
-pending, counts in `pending`, and ends by its age or by a deletion as any other, but for a frozen plan, which no age ends.
-The host keeps no record of the list, so the next call that does not name a session gets what waits of it. Pi names each
-session whose file is gone, until its user has answered for it or its file is back. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
+pending, counts in `pending` and toward the limits above, and ends by its age or by a deletion as any other, but for a
+frozen plan, which no age ends. The host keeps no record of the list, so the next call that does not name a session gets
+what waits of it. Pi names each session of which it has noted a file that is gone, until its user has answered for it or
+its file is back. Where a further session is to be named once the answer is there, it hands the work back with `cancelled`
+and asks again. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
 reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
 issues no lease, and a call that finds a source waiting answers `pending`.
 Section 8.2 gives the exceptions of an observational route, here and in the rest of this section: its work is made from the queued sources of its own session alone, waits for no chain and names no `model`, its submit carries none, and its drained queue starts no judging.

@@ -92,6 +92,8 @@ interface Said {
     typed?: string;
     /** Where Pi has no terminal, as in print mode, each of its questions answers nothing. */
     hasUI?: boolean;
+    /** What happens while the question stands. */
+    meanwhile?: () => void;
 }
 
 type DeleteSession = (id: string, root: string, mayGo?: () => boolean) => Promise<void>;
@@ -135,7 +137,10 @@ function forgetting(
         projectRoot: ({ cwd }) => (cwd === root ? undefined : cwd),
         drawsEntries: true,
     });
-    const run = async ({ at, typed = "yes", hasUI = true }: Said = {}, cwd = project) => {
+    const run = async (
+        { at, typed = "yes", hasUI = true, meanwhile }: Said = {},
+        cwd = project,
+    ) => {
         let listed: string[] = [];
         let asked: string | undefined;
         const ui = {
@@ -146,6 +151,7 @@ function forgetting(
             },
             input: async (title: string) => {
                 asked = title;
+                meanwhile?.();
                 return hasUI ? typed : undefined;
             },
         };
@@ -171,7 +177,7 @@ describe("/eidnara-forget", () => {
         expect(before.told).toContain("no session of this project whose file is gone");
 
         rmSync(sessionFile);
-        const unread = () => unreadSessions(project, "open-now", undefined);
+        const unread = () => unreadSessions(project, undefined);
         for (const typed of ["", "y", "yes please", "no please"]) {
             const { asked, told } = await run({ typed });
             expect(named(asked)).toBe(sessionFile);
@@ -204,6 +210,19 @@ describe("/eidnara-forget", () => {
         noteGoneTold(project, "open-now", undefined, ["one"]);
         expect(notes()).toHaveLength(1);
         expect((await run()).asked).toBeUndefined();
+    });
+
+    // Rejects a no that is kept for a deletion that the question did not show.
+    it("keeps no answer where the session's file came back while the question stood", async () => {
+        const { sessionFile } = gone("one");
+        const unread = () => unreadSessions(project, undefined);
+        const { told } = await forgetting().run({
+            typed: "no",
+            meanwhile: () => writeFileSync(sessionFile, "{}\n"),
+        });
+        expect(told).toStartWith(`${HEAD}Left alone: 1. ${sessionFile}`);
+        rmSync(sessionFile);
+        expect(unread()).toEqual(["one"]);
     });
 
     // Rejects a question that names the disk for an empty folder alone. This one holds another session's file.

@@ -102,7 +102,7 @@ const isHere = (projectRoot: string) => (place?: Place) => place?.projectRoot ==
  */
 function allGone(
     projectRoot: string,
-    current: string,
+    current: string | undefined,
     person: string | undefined,
     lacksFile: (place: Place) => boolean,
 ): Place[][] {
@@ -164,14 +164,10 @@ const idsOf = (sessions: Place[][]): string[] =>
 /**
  * The sessions whose waiting messages no model reads, since Pi has no file of them: until `/eidnara-forget` is answered
  * for one, its file is back or opened at its new place, or its messages end by their age. One that the command does not
- * show is among them, as where its folder is missing: nothing of it is deleted by this.
+ * show is among them, as where its folder is missing or Pi has it open: nothing of it is deleted by this.
  */
-export const unreadSessions = (
-    projectRoot: string,
-    current: string,
-    person: string | undefined,
-): string[] =>
-    idsOf(allGone(projectRoot, current, person, isAway)).filter(
+export const unreadSessions = (projectRoot: string, person: string | undefined): string[] =>
+    idsOf(allGone(projectRoot, undefined, person, isAway)).filter(
         (sessionId) => !existsSync(markFile(sessionId, person, "kept")),
     );
 

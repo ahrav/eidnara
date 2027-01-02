@@ -1805,14 +1805,14 @@ impl CaptureWork {
         !waits.unwrap_or(true)
     }
 
-    /// How much of what waits in this queue is of the sessions that this claim passes over.
-    fn passed_over(&self) -> i64 {
-        if self.passes_over.is_empty() {
-            return 0;
-        }
-        (self.store)
-            .memory_captures_waiting_of(&self.project(), &self.binding.harness, &self.passes_over)
-            .unwrap_or(0)
+    /// Whether all that waits in the project is of sessions that this claim passes over. It can wait for weeks, and the
+    /// judging does not wait for it. One question, so that no source comes between two counts.
+    fn waits_for_passed_over_alone(&self) -> bool {
+        let (project, harness) = (self.project(), &self.binding.harness);
+        !self.passes_over.is_empty()
+            && !(self.store)
+                .memory_capture_waits_beside(&project, harness, &self.passes_over)
+                .unwrap_or(true)
     }
 
     /// Says in `answer` since when the oldest unread source of this queue waits, and nothing of the other queues.
@@ -1871,8 +1871,7 @@ impl CaptureWork {
                 Ok(status) => {
                     // One condition answers `ready` and starts the judging
                     // of the project's lasting rows: the queue is drained.
-                    // What the claim passes over can wait for weeks, and the judging does not wait for it.
-                    let drained = status.pending <= self.passed_over();
+                    let drained = status.pending == 0 || self.waits_for_passed_over_alone();
                     if drained {
                         self.judge_drained();
                     }

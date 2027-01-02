@@ -41,7 +41,7 @@ const question = (line: string, sessionId: string, name: string | undefined): st
         "A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.",
         "If this session is still open in another Pi, press Esc here and close that one first: it would store the session anew.",
         `A yes deletes what Eidnara's daemon stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them.${name === undefined ? "" : " One that waits under another name can stay."} It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, with source capture on also the records of failed commands, which can quote what a command printed, and your backups.`,
-        "What waits of it is not read for memory until you answer. With a no it stays, and what waits is read again.",
+        "Until you have answered yes or no once, what waits of it is not read for memory. With a no it stays, and what waits is read again. Esc changes nothing.",
         "Type yes to delete, or no:",
     ].join("\n");
 
@@ -72,15 +72,16 @@ async function forget(
     const sessionId = places?.[0]?.sessionId;
     const typed =
         line && sessionId && (await ui.input(question(line, sessionId, name), "yes", { signal }));
+    const isAsShown = () =>
+        !signal.aborted &&
+        goneSessions(projectRoot, current, name).gone.some((one) => isDeepStrictEqual(one, places));
     if (sessionId && typed && /^\s*no\s*$/i.test(typed)) {
+        if (!isAsShown()) return `Left alone: ${line}\n\n${NOT_ASKED}${leftOut}`;
         writeFileAtomicSync(markFile(sessionId, name, "kept"), "");
         return `Nothing was deleted. What still waits of this session is read for memory again: ${line}${leftOut}`;
     }
     if (!sessionId || !typed || !/^\s*yes\s*$/i.test(typed))
         return `Nothing was deleted. Only a yes, typed at the question, deletes.${leftOut}`;
-    const isAsShown = () =>
-        !signal.aborted &&
-        goneSessions(projectRoot, current, name).gone.some((one) => isDeepStrictEqual(one, places));
     let outcome = `Not confirmed: ${line}\n\n${NO_ANSWER}`;
     try {
         await client.deleteSession(sessionId, projectRoot, () => {

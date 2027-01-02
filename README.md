@@ -1878,7 +1878,9 @@ this: its session file holds the newest summaries and keeps every message.
    line to its standard error, and with a daemon named in your configuration, where no line tells you. Run
    `/eidnara-forget` once for each such session: a yes deletes what Eidnara stored of it, with what still waits, and a no
    has what waits read. It is read as well once you bring the file back or open it at its new place. With no answer it
-   ends unread, after seven days once you have worked in the project for an hour by then, and after 30 days in any case.
+   ends unread, after seven days once you have worked in the project for an hour by then, and after 30 days in any case; but
+   what a model had read ahead of the deletion, and had not saved yet, waits until you answer. A memory review, if you
+   turned one on, can still read what was stored of the session.
    Where you only moved a file, its waiting messages are no longer read by themselves. Once you have sent a message behind
    the notice, no later opening tells you of that session again. A message on the command line can come ahead of it and
    does not count then, so the next one has what waits of the others read.
@@ -2106,7 +2108,8 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
 messages that still wait read for memory before you type, but none of a session whose file is gone: those stay unread
-until you answer `/eidnara-forget` for it, until its file is back, or until they end by their age. A Pi that opens with an
+until you answer `/eidnara-forget` for it, until its file is back, or until they end by their age, if no model had read
+them by then. A Pi that opens with an
 interface in the project of a deleted session that `/eidnara-forget` can show says that Pi has no file of a session any
 more and reads nothing that waits. Your next message has what waits of the other sessions read, under your name, or under
 none where you have none. So the command takes the waiting messages too, whenever you type it ahead of their end, but for
@@ -2149,13 +2152,13 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it leaves out: a session that you used in two projects, and it says how many those are; with a `principal` set,
   one that another name noted in this project too, unless yours noted it as well; one whose folder is
   missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
-  before Eidnara noted where its file is, which it does at the end of each turn since the release that brought the
-  command; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
+  before Eidnara noted where its file is, which it does as a session with a file is opened and at the end of each turn; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
   An opening tells of none of these. What waits of one that you used in two projects, or whose folder is missing, stays
   unread all the same, until its file is back or it ends by its age; what waits of the others is read.
 - Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
   data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there, and
-  what waits of one stays unread until its file is back or it ends by its age. It deletes and lists nothing either where your user file could not be read when Pi started:
+  what waits of one stays unread until its file is back or it ends by its age. A Pi with another data folder on that
+  daemon does not know of the file, and can have it read. The command deletes and lists nothing either where your user file could not be read when Pi started:
   correct it and type `/reload`.
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.

@@ -288,7 +288,7 @@ try {
         ["yes", "Deleted: "],
     ] as const) {
         await pi.say(`/${COMMAND}`);
-        await pi.until("Type yes to delete:");
+        await pi.until("Type yes to delete");
         const asked = pi.text().replace(/─+/g, "─").replace(/\s+/g, " ").trim();
         await pi.say(word);
         await pi.until(told);

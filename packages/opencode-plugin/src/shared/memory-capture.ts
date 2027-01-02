@@ -1840,6 +1840,12 @@ export async function flushMemoryCapture(
             await release(lease, "cancelled");
             throw new NativeCaptureError("cancelled");
         }
+        // Nor what can be of a session that was deleted meanwhile: the next claim passes over it too.
+        const named = new Set(passesOver);
+        if (input.passesOver?.().some((sessionId) => !named.has(sessionId))) {
+            await release(lease, "cancelled");
+            continue;
+        }
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
@@ -1901,7 +1907,7 @@ export interface MemoryCaptureScope {
     isOpening?: boolean;
     /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
     isOver?: () => boolean;
-    /** The sessions whose waiting messages no model reads, asked ahead of each claim. The daemon refuses a claim that names
+    /** The sessions whose waiting messages no model reads, asked ahead of each claim and behind it. The daemon refuses a claim that names
      * more than 16,384, so that nothing is read then. */
     passesOver?: () => string[];
 }

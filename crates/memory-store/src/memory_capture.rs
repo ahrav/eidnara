@@ -230,8 +230,8 @@ const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms),COALES
 /// Whether the queue holds anything but what is of the sessions that the JSON array ?5 names, and where ?3 names a session a
 /// frozen plan, a source of it, or one above rowid ?4.
 const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4) AND session_id NOT IN (SELECT value FROM json_each(?5)))";
-/// How much waits in the queue of the sessions that the JSON array ?3 names.
-const WAITING_OF_SESSIONS_SQL: &str = "SELECT COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND session_id IN (SELECT value FROM json_each(?3))";
+/// Whether the project's queues hold anything but what is of the sessions that the JSON array ?3 names in that of harness ?2.
+const WAITS_BESIDE_SESSIONS_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND NOT (harness=?2 AND session_id IN (SELECT value FROM json_each(?3))))";
 /// The pending sources of one harness, `?1`, with a frozen plan and without, over every project, each with its project. As
 /// [`PENDING_OF_PROJECT_SQL`] does, it reads the rows, the finished ones too, and no index: a damaged one can hide a row
 /// that waits, or list one that waits no more. A person asks for it by hand. It names no job: the id of a damaged row can be no
@@ -2288,18 +2288,18 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// How many sources and frozen plans of `sessions` wait in the queue of `project` and `harness`.
-    pub fn memory_captures_waiting_of(
+    /// Whether anything waits in the queues of `project`, whenever it is due, but for what is of `sessions` in that of `harness`.
+    pub fn memory_capture_waits_beside(
         &self,
         project: &str,
         harness: &str,
         sessions: &[String],
-    ) -> Result<i64, MemoryStoreError> {
+    ) -> Result<bool, MemoryStoreError> {
         let sessions = serde_json::Value::from(sessions).to_string();
         self.inner
             .with_conn(|conn| {
                 conn.query_row(
-                    WAITING_OF_SESSIONS_SQL,
+                    WAITS_BESIDE_SESSIONS_SQL,
                     params![project, harness, sessions],
                     |row| row.get(0),
                 )
@@ -7975,7 +7975,7 @@ mod tests {
             let ripe =
                 store.ripe_memory_capture_sources_behind("/project", "pi", 1, None, passes_over, 0);
             let waits = store.memory_capture_waits_for("/project", "pi", None, passes_over);
-            let of = store.memory_captures_waiting_of("/project", "pi", passes_over);
+            let of = store.memory_capture_waits_beside("/project", "pi", passes_over);
             let sessions: Vec<_> = window.map(|job| job.session_id).collect();
             (
                 sessions.join(" "),
@@ -7984,13 +7984,13 @@ mod tests {
                 of.unwrap(),
             )
         };
-        assert_eq!(reads(&gone), ("kept".to_owned(), 1, true, 2));
-        assert_eq!(reads(&[]), ("gone gone kept".to_owned(), 2, true, 0));
+        assert_eq!(reads(&gone), ("kept".to_owned(), 1, true, true));
+        assert_eq!(reads(&[]), ("gone gone kept".to_owned(), 2, true, true));
         freeze(&kept);
         let row = store.capture_row_for_test("/project", &kept);
         assert!(store.complete_memory_capture(row, 7).unwrap());
-        assert_eq!(reads(&gone), (String::new(), 0, false, 2));
-        assert_eq!(reads(&[]), ("gone gone".to_owned(), 1, true, 0));
+        assert_eq!(reads(&gone), (String::new(), 0, false, false));
+        assert_eq!(reads(&[]), ("gone gone".to_owned(), 1, true, true));
     }
 
     /// A session of a contract host gets none of another one's sources, also of those that came since the store was opened,

@@ -2364,12 +2364,16 @@ async fn a_claim_passes_over_a_session_and_gets_what_waits_of_the_others() {
     assert_eq!(alone["state"], "ready", "{alone}");
     queue("pi", "frozen");
     freeze(PNPM);
+    // A whole window of sources stands ahead of the other session's too.
+    for index in 0..32 {
+        rig.offered_at(NOBODY, &format!("later{index}"), now_ms());
+    }
     queue("pi", "kept");
     let work = rig.next_over(NOBODY_LATER, gone).await;
     assert_eq!(work["state"], "work", "{work}");
     let prompt = work["prompt"].as_str().unwrap();
     assert!(prompt.contains(PNPM) && !prompt.contains(RULE), "{prompt}");
-    assert_eq!(counts(), (42, 32, 1), "the other session's plan alone");
+    assert_eq!(counts(), (74, 32, 1), "the other session's plan alone");
 
     let cancelled = json!({"method": "memory.capture.submit", "session_id": NOBODY_LATER.1,
         "lease": work["lease"], "error": "cancelled"});

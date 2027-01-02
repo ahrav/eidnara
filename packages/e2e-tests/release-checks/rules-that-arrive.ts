@@ -263,7 +263,7 @@ class Case {
         try {
             await pi.until(MODEL);
             await pi.say("/eidnara-forget");
-            await pi.until("Type yes to delete:");
+            await pi.until("Type yes to delete");
             await pi.say("yes");
             await pi.until("Deleted: ");
         } finally {
