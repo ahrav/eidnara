@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { BUILD_FILE } from "./build-contract-release";
+import { lockedInputs } from "./host-inputs";
 import { ADDON_SOURCE, addonTable, CONTRACT, contractLists, packageDir, PLATFORMS } from "./platform-table";
 
 const ROOT = join(import.meta.dir, "..");
@@ -119,4 +121,28 @@ describe("platforms.supported is the one list of platforms", () => {
         });
         expect(naming.sort()).toEqual(["cli", "opencode-plugin", "pi-plugin", "shm-native"]);
     });
+});
+
+// Rejects a look at the C library ahead of the first use of the table, and a build that goes on without an answer to it.
+test("where the machine cannot name its C library, the scripts read the table, the lock and the pinned build, and build no payload", () => {
+    const code = `
+        const reports = [() => { throw new Error("no report at this moment"); }, () => ({ header: {} })];
+        process.report.getReport = reports[0];
+        const { BUILD_FILE } = await import("./build-contract-release");
+        const { buildPayload, loadReleaseContext, validatePayloadPackageDir } = await import("./build-host-payload");
+        validatePayloadPackageDir("..");
+        const read = [BUILD_FILE, loadReleaseContext("..").inputs.length];
+        const refused = [];
+        for (const report of reports) {
+            process.report.getReport = report;
+            refused.push(await buildPayload("..", "development", { outDir: "/dev/null/none" }).then(() => "built", String));
+        }
+        console.log(JSON.stringify([read, refused]));`;
+    const ran = spawnSync(process.execPath, ["-e", code], { cwd: import.meta.dir, encoding: "utf8" });
+    const [read, refused] = JSON.parse(ran.stdout || JSON.stringify([ran.stderr]));
+    expect(read).toEqual([BUILD_FILE, lockedInputs(ROOT).length]);
+    expect(refused).toEqual([
+        "Error: no report at this moment",
+        expect.stringMatching(/a \S+ payload must be built on \w+ \w+ with glibc$/),
+    ]);
 });

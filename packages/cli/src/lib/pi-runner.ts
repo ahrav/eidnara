@@ -53,8 +53,11 @@ import { getPiNodeProgram, piEntrypoint } from "./pi-helpers";
 import type { PromptIO } from "./prompts";
 import { printableLine } from "./terminal-text";
 
-/** The releases of Pi that the daemon makes its own Pi calls with on this machine; none where no platform is its. */
-const RELEASES = lockedHarnessClosures("pi");
+/**
+ * The releases of Pi that the daemon makes its own Pi calls with on this machine; none where no platform is its. Each use
+ * asks anew, since a look at the C library can fail once and answer later.
+ */
+const releases = (): HarnessClosure[] => lockedHarnessClosures("pi");
 
 /** The Node.js that runs each of them. */
 export const PINNED_NODE: string = productionInputs.harness_runtimes.node;
@@ -111,7 +114,7 @@ export interface UsersPi {
 }
 
 const pinnedAs = ({ version }: UsersPi): HarnessClosure | undefined =>
-    RELEASES.find((known) => known.version === version);
+    releases().find((known) => known.version === version);
 
 /** What runs that Pi, as a session on it sees itself, or `undefined` where its command does not show it. */
 function runningPi({ path }: UsersPi): RunningPi | undefined {
@@ -181,14 +184,14 @@ export function fetchedPi(directory: string, pi?: UsersPi, manifest = filesOf): 
     const at = inInstall(fetchedPiRoots(directory));
     // An update of Eidnara can pin a newer one than the one that is there.
     return (
-        RELEASES.find((release) => firstOther(manifest(release), at) === undefined)?.version ??
+        releases().find((release) => firstOther(manifest(release), at) === undefined)?.version ??
         "torn"
     );
 }
 
 /** Whether the daemon's own copy of the newest pinned Pi is whole, as from a session of before. */
 function isStored(root: string, manifest: typeof filesOf): boolean {
-    const newest = RELEASES.find(({ version }) => version === NEWEST);
+    const newest = releases().find(({ version }) => version === NEWEST);
     if (newest === undefined) return false;
     const copy = join(managedSubtreePath(root), "harness-closures", newest.manifest_sha256);
     return (
@@ -198,7 +201,7 @@ function isStored(root: string, manifest: typeof filesOf): boolean {
 }
 
 /** Whether this machine is one that the pinned Pi and Node.js are for. */
-export const isRunnersPlatform = (): boolean => RELEASES.length > 0;
+export const isRunnersPlatform = (): boolean => releases().length > 0;
 
 /** The data root, looked at as a start does ahead of its first write, or why a daemon could not use it. */
 export function runnerRoot(): { readonly root: string } | { readonly refused: string } {

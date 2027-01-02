@@ -53,7 +53,7 @@ const FORBIDDEN_PACKAGE_FIELDS = [
     "bin",
 ] as const;
 
-/** The payload that this machine builds. */
+/** The payload whose files are checked here. */
 export const PAYLOAD_TARGET = { ...OWN_PLATFORM, dir: packageDir(OWN_PLATFORM) };
 
 const PATH_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -637,11 +637,18 @@ export function payloadManifest(
 }
 
 export interface BuildPayloadOptions {
-    outDir: string;
+    /** Defaults to the directory of the platform's package. */
+    outDir?: string;
     launcherPath?: string;
     addonPath?: string;
     /** Content-addressed input cache `bun run inputs:fetch` fills; defaults to `target/host-inputs`. */
     inputsDir?: string;
+}
+
+/** The row of this machine. A build stops here without one, ahead of what it compiles and writes. */
+function buildPlatform(): Platform {
+    const { target, os, cpu, libc } = PAYLOAD_TARGET;
+    return hostPlatform() ?? fail(`a ${target} payload must be built on ${os} ${cpu} with ${libc}`);
 }
 
 /** Builds a payload whose manifest names `mode`; development and production builds stage the same verified locked inputs. */
@@ -651,10 +658,8 @@ export async function buildPayload(
     options: BuildPayloadOptions,
 ): Promise<PayloadResult> {
     // Locally built artifacts share the builder host's libc, which the addon's `buildTarget()` (`OS-ARCH` only) cannot report, and the manifest labels them with the row's target.
-    if (hostPlatform() === undefined) {
-        fail(`a ${PAYLOAD_TARGET.target} payload must be built on ${PAYLOAD_TARGET.os} ${PAYLOAD_TARGET.cpu} with ${PAYLOAD_TARGET.libc}`);
-    }
-    const context = loadReleaseContext(rootDir);
+    const platform = buildPlatform();
+    const context = loadReleaseContext(rootDir, platform);
     // Absolute paths keep `readSourceFile` (working-directory relative) and `probeAddon` (`require`, module-directory relative) reading the same file.
     const launcherPath = resolve(
         options.launcherPath ?? defaultLauncherPath(rootDir, mode),
@@ -675,14 +680,14 @@ export async function buildPayload(
         inputSources.push({ input, source: await verifiedCacheEntry(inputsDir, input, input.key) });
     }
 
-    const outDir = resolve(options.outDir);
+    const outDir = resolve(options.outDir ?? join(rootDir, packageDir(platform)));
     const payloadDir = join(outDir, "payload");
     const manifestPath = join(outDir, MANIFEST_FILE_NAME);
     // Removing the output tree prevents files absent from the manifest from surviving.
     rmSync(payloadDir, { recursive: true, force: true });
     rmSync(manifestPath, { force: true });
     mkdirSync(outDir, { recursive: true });
-    if (NOTICE_PATH !== `${PAYLOAD_TARGET.dir}/NOTICE`) copyFileSync(join(rootDir, NOTICE_PATH), join(outDir, "NOTICE"));
+    if (NOTICE_PATH !== `${packageDir(platform)}/NOTICE`) copyFileSync(join(rootDir, NOTICE_PATH), join(outDir, "NOTICE"));
 
     const launcherDest = join(outDir, LAUNCHER_PATH);
     const addonDest = join(outDir, ADDON_PATH);
@@ -701,9 +706,9 @@ export async function buildPayload(
             );
         }
         // `packages/shm-native/index.ts` refuses any other value with `wrong_platform_binary`.
-        if (target !== PAYLOAD_TARGET.native_target) {
+        if (target !== platform.native_target) {
             fail(
-                `payload requires a ${PAYLOAD_TARGET.native_target} addon; ` +
+                `payload requires a ${platform.native_target} addon; ` +
                     `${addonPath} reports ${target}`,
             );
         }
@@ -823,7 +828,8 @@ async function withFloorPrograms<T>(
     rootDir: string,
     build: (paths: { launcherPath: string; addonPath: string }) => Promise<T>,
 ): Promise<T> {
-    const floor = platformFloorFor(loadReleaseContext(rootDir).contract, PAYLOAD_TARGET.target).glibc_min;
+    const platform = buildPlatform();
+    const floor = platformFloorFor(loadReleaseContext(rootDir, platform).contract, platform.target).glibc_min;
     const programs = mkdtempSync(join(tmpdir(), "floor-programs-"));
     const launcherPath = join(programs, "eidnara-host");
     const addonPath = join(programs, "libshm_native.so");
@@ -832,7 +838,7 @@ async function withFloorPrograms<T>(
         { cargo: ["-p", "shm-native"], path: "libshm_native.so" },
     ];
     try {
-        buildForFloor(rootDir, process.env, { rustTarget: PAYLOAD_TARGET.rust_target, floor }, products, (built) => {
+        buildForFloor(rootDir, process.env, { rustTarget: platform.rust_target, floor }, products, (built) => {
             for (const [name, { file, glibc }] of Object.entries(built.products)) {
                 copyFileSync(file, join(programs, name));
                 console.log(`${name}: highest glibc symbol version ${glibc}`);
@@ -905,11 +911,12 @@ async function main(): Promise<void> {
             return;
         }
         const mode: PayloadMode = flags.has("--dev") ? "development" : "production";
+        const out = values["--out"];
         const launcher = values["--launcher"];
         const inputsDir = values["--inputs-dir"];
         const build = (paths: Pick<BuildPayloadOptions, "launcherPath" | "addonPath">) =>
             buildPayload(rootDir, mode, {
-                outDir: values["--out"] ?? join(rootDir, PAYLOAD_TARGET.dir),
+                ...(out === undefined ? {} : { outDir: out }),
                 ...paths,
                 ...(inputsDir === undefined ? {} : { inputsDir }),
             });
