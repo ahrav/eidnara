@@ -8,8 +8,8 @@ use super::Sensitivity;
 
 pub use alignment::{ALIGNMENT_DEPENDENCY_KIND, AlignmentRebuild, AlignmentRow, AlignmentSnapshot};
 pub use read::{
-    DecisionPage, DecisionRow, LINKED_EVENT_WINDOW, LinkedEvidence, ObservationRow, PagedDecision,
-    PayloadScan, SliceSnapshot, StoredDecision,
+    DecisionPage, DecisionRow, LINKED_EVENT_WINDOW, LinkedEvidence, NewestDecisionEvent,
+    ObservationRow, PagedDecision, PayloadScan, SliceSnapshot, StoredDecision,
 };
 pub use write::{
     APPROVAL_REVOKE_KIND, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
@@ -99,8 +99,12 @@ pub struct ObservationSpec {
     pub sensitivity: Sensitivity,
 }
 
+/// The kind of the event that holds, beside a decision, the message that stated the decision again last. An erase of the
+/// decision's text overwrites it too.
+pub const STATED_AGAIN_EVENT_KIND: &str = "stated_again";
+
 /// Human-readable content attached to a decision event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DecisionEventPayload {
     pub summary: String,
 }

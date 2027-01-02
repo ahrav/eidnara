@@ -129,17 +129,23 @@ async fn memories_of(daemon: &KernelDaemon, surface: &str, statement: &str) -> V
         .collect()
 }
 
-/// The id and the record of the one stored memory of `statement`.
+/// The id and the record of the one stored memory of `statement`. A repeat that stands beside the memory's row is read
+/// into the record under `stated_again`, as the row's next rewrite holds it.
 async fn record_of(daemon: &KernelDaemon, statement: &str) -> (Value, Value) {
     let rows = memories_of(daemon, "explicit_search", statement).await;
     let [row] = rows.as_slice() else {
         panic!("one memory holds {statement}: {rows:?}");
     };
     let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
-    (
-        row["object"]["object_id"].clone(),
-        serde_json::from_str(record).unwrap(),
-    )
+    let mut record: Value = serde_json::from_str(record).unwrap();
+    let id = row["object"]["object_id"].as_str().unwrap().to_owned();
+    let repeats = daemon
+        .store()
+        .newest_decision_events(std::slice::from_ref(&id), "stated_again");
+    if let Some(repeat) = repeats.unwrap().get(&id) {
+        record["stated_again"] = serde_json::from_str(&repeat.summary).unwrap();
+    }
+    (json!(id), record)
 }
 
 /// The `<project-memory>` block that a new session of the project begins with, as the answer's JSON spells it: a line
@@ -2310,9 +2316,10 @@ fn none(_: &Value) -> Value {
 /// above a quoted line that holds the mark, where the words as they are stored are no statement of the message. In
 /// the fifth case a
 /// report contests the rule first, and the repeat
-/// settles that contest. In the last the repeat is read behind two answers that could not be. A record that names the rule's first message alone lets the late statement replace the rule
+/// settles that contest. In the last the repeat is read behind two answers that could not be. A record that names the
+/// rule's first message alone lets the late statement replace the rule
 /// in each case, and so does a daemon that judges the repeat by the first message that waits, which was typed ahead
-/// of the rule. A daemon that records every repeat while a message waits writes the row a second time.
+/// of the rule. A daemon that records every repeat while a message waits names the second one.
 #[tokio::test]
 async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_again() {
     if ran_in_a_child("a_statement_read_late_replaces_no_rule_that_a_later_message_states_again") {
@@ -2350,6 +2357,7 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
         offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
         offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
         extract_on(&daemon, PI_SESSION, no_links).await;
+        let (row, _) = record_of(&daemon, RULE).await;
         let first = memories_of(&daemon, "explicit_search", RULE).await;
         let first = &first[0]["object"]["created_commit_seq"];
         offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
@@ -2375,10 +2383,18 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
             "the repeat writes no fact beside the rule and leaves no contest; its answer {case}"
         );
         let (rule, stated) = record_of(&daemon, RULE).await;
+        // A repeat settles a contest in a new row, which keeps the commit that first recorded the rule. It writes no
+        // row where nothing contests the rule.
+        let kept = contested.then_some(first);
         assert_eq!(
-            (&stated["stated_again"], &stated["stated_seq"]),
-            (&json!({"session": SESSION, "message": "typed-3"}), first),
-            "the record names the repeat's message and the commit that first recorded the rule; the repeat's \
+            (rule != row, stated.get("stated_seq")),
+            (contested, kept),
+            "{case}: {stated}"
+        );
+        assert_eq!(
+            stated["stated_again"],
+            json!({"session": SESSION, "message": "typed-3"}),
+            "the repeat's message is recorded beside the rule; the repeat's \
              answer {case}: {stated}"
         );
         offer_on(&daemon, PI_SESSION, ("typed-4", "user", typed)).await;
@@ -2422,10 +2438,14 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
         offer_on(&daemon, opencode, ("typed-5", "user", OTHER)).await;
         offer_on(&daemon, PI_SESSION, ("typed-6", "user", typed)).await;
         extract_on(&daemon, PI_SESSION, answer).await;
-        let (_, stated) = record_of(&daemon, RULE).await;
+        let (again, stated) = record_of(&daemon, RULE).await;
         assert_eq!(
-            (&stated["stated_again"]["message"], &stated["stated_seq"]),
-            (&json!("typed-6"), first),
+            (
+                again,
+                &stated["stated_again"]["message"],
+                stated.get("stated_seq")
+            ),
+            (rule, &json!("typed-6"), kept),
             "a repeat behind a further waiting message is recorded in the first one's place; its answer {case}"
         );
         daemon.shutdown().await;
@@ -2652,20 +2672,20 @@ async fn a_rule_pasted_under_each_prompt_keeps_its_row() {
 
 /// Two messages that paste the rule are typed in Pi and read as one batch whose answers hold no memory. A message of
 /// OpenCode waits ahead of the first, and OpenCode's statement of another port waits between the two. The first repeat
-/// is recorded and writes the rule's row anew. The second was offered the row as it stood before, which that commit
-/// moved: its plan meets a conflict, its message is read again against the row that stands, and it is recorded as the
+/// is recorded beside the rule, whose row stays, so the second commits behind it in the same pass: it is recorded as the
 /// rule's newest statement, since the other port was typed behind the first repeat. That statement then replaces
-/// nothing. A daemon that adds no repeat for a row that a commit of the pass moved leaves the rule with the first
+/// nothing. A daemon that judges the second repeat by the rule's first message alone leaves the rule with the first
 /// repeat, and the statement typed behind it replaces the rule.
 #[tokio::test]
-async fn a_repeat_of_a_batch_is_read_again_behind_a_repeat_that_moved_the_row() {
-    if ran_in_a_child("a_repeat_of_a_batch_is_read_again_behind_a_repeat_that_moved_the_row") {
+async fn two_repeats_of_a_batch_are_recorded_in_their_order() {
+    if ran_in_a_child("two_repeats_of_a_batch_are_recorded_in_their_order") {
         return;
     }
     let daemon = start().await;
     let opencode = (bind_opencode(&daemon).await, SECOND);
     offer_on(&daemon, PI_SESSION, ("typed-a", "user", RULE)).await;
     extract_on(&daemon, PI_SESSION, no_links).await;
+    let (row, _) = record_of(&daemon, RULE).await;
     offer_on(&daemon, opencode, ("typed-0", "user", OTHER)).await;
     offer_on(&daemon, PI_SESSION, ("typed-1", "user", PASTED)).await;
     offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
@@ -2676,13 +2696,9 @@ async fn a_repeat_of_a_batch_is_read_again_behind_a_repeat_that_moved_the_row() 
         Some(2),
         "{prompt}"
     );
-    let (_, stated) = record_of(&daemon, RULE).await;
-    assert_eq!(stated["stated_again"]["message"], "typed-1", "{stated}");
-    kernel::test_clock::step(PAST_THE_BACKOFF_MS);
-    let prompt = extract_on(&daemon, PI_SESSION, none).await;
-    assert_eq!(prompt["messages"][0]["text"], RULE, "{prompt}");
     let (rule, stated) = record_of(&daemon, RULE).await;
     assert_eq!(stated["stated_again"]["message"], "typed-3", "{stated}");
+    assert_eq!(rule, row, "the rule keeps its row");
     extract_on(
         &daemon,
         opencode,
@@ -2777,23 +2793,23 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
         extract_on(&daemon, PI_SESSION, none).await;
         let (row, stated) = record_of(&daemon, RULE).await;
         assert_eq!(
-            (&stated["stated_again"]["message"], row == rule),
-            (&recorded, recorded.is_null()),
+            (&stated["stated_again"]["message"], row),
+            (&recorded, rule),
             "the message {typed}, and the reading answered {read}: {stated}"
         );
         daemon.shutdown().await;
     }
 }
 
-/// A follower's line is dated by the repeat. The rule is stated on one day, contested by the user's statement of
+/// A contested line keeps the day of its contest. The rule is stated on one day, contested by the user's statement of
 /// another port a day later, and that statement is sent again two days after that, while a message of OpenCode waits.
-/// The repeat is recorded and writes the contesting statement anew, the rule follows it to its new row, and the
-/// rule's line in the block gives the day of the rule's first statement and, as its second date, a day at least three
-/// days behind it: the day of the repeat, and not the day of the contest, which lies one day behind the first, or two
-/// where midnight fell between them. The test steps the Kernel's clock in a child process of its own.
+/// The repeat is recorded beside the contesting statement, whose row stays, so the rule's record still names it, and the
+/// rule's line in the block gives the day of the rule's first statement and, as its second date, the day of the
+/// contest, which lies one day behind the first, or two where midnight fell between them, and not the day of the repeat,
+/// at least three days behind it. The test steps the Kernel's clock in a child process of its own.
 #[tokio::test]
-async fn a_followers_line_shows_the_day_of_the_repeat() {
-    if ran_in_a_child("a_followers_line_shows_the_day_of_the_repeat") {
+async fn a_contested_line_keeps_the_day_of_its_contest_behind_a_repeat() {
+    if ran_in_a_child("a_contested_line_keeps_the_day_of_its_contest_behind_a_repeat") {
         return;
     }
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -2816,11 +2832,12 @@ async fn a_followers_line_shows_the_day_of_the_repeat() {
     offer_on(&daemon, opencode, ("typed-3", "user", OTHER)).await;
     offer_on(&daemon, PI_SESSION, ("typed-4", "user", FIRST)).await;
     extract_on(&daemon, PI_SESSION, none).await;
-    let (again, _) = record_of(&daemon, FIRST).await;
+    let (again, repeated) = record_of(&daemon, FIRST).await;
     let (_, followed) = record_of(&daemon, RULE).await;
-    assert_ne!(
+    assert_eq!(repeated["stated_again"]["message"], "typed-4", "{repeated}");
+    assert_eq!(
         again, other,
-        "the repeat writes the contesting statement anew"
+        "the repeat leaves the contesting statement's row"
     );
     assert_eq!(followed["contested_by"]["memory"], again, "{followed}");
     let block = next_block(&daemon).await;
@@ -2833,7 +2850,10 @@ async fn a_followers_line_shows_the_day_of_the_repeat() {
         .expect("the line shows a contest");
     let day = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
     let days = (day(&rest[..10]) - day(stated)).num_days();
-    assert!(days >= 3, "the second date is the repeat's day: {line}");
+    assert!(
+        (1..3).contains(&days),
+        "the second date is the day of the contest: {line}"
+    );
     daemon.shutdown().await;
 }
 
@@ -3321,4 +3341,48 @@ async fn a_newer_plan_outlives_the_late_extraction_of_the_plan_it_replaces() {
     assert!(!block.contains(PLAN), "{block}");
     assert_drained(&daemon, 2).await;
     daemon.shutdown().await;
+}
+/// A repeat of a statement that nothing contests leaves the statement's row as a client holds it: its id, its revision,
+/// its text and its record, on both surfaces, though a message waits between the two. So it is for a rule and for a
+/// plan, and for a second repeat behind a further waiting message. A daemon that supersedes the statement to record its
+/// repeat serves another row under another id, and the one that the client holds is gone.
+#[tokio::test]
+async fn a_repeat_of_an_uncontested_statement_leaves_its_row() {
+    if ran_in_a_child("a_repeat_of_an_uncontested_statement_leaves_its_row") {
+        return;
+    }
+    for (stated, class, repeat) in [
+        (RULE, json!({}), &copy as Answer<'_>),
+        (RULE, json!({}), &none),
+        (
+            PLAN,
+            json!({"lifetime": "current_work"}),
+            &a_copy_of_the_plan,
+        ),
+        (PLAN, json!({"lifetime": "current_work"}), &none),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", stated)).await;
+        extract_on(&daemon, PI_SESSION, |_| class.clone()).await;
+        let rows = || async {
+            [
+                memories_of(&daemon, "explicit_search", stated).await,
+                memories_of(&daemon, "auto_inject", stated).await,
+            ]
+            .map(|rows| {
+                let parts = |row: &Value| ["object", "decision"].map(|part| row[part].clone());
+                rows.iter().map(parts).collect::<Vec<_>>()
+            })
+        };
+        let held = rows().await;
+        assert_eq!(held.each_ref().map(Vec::len), [1, 1], "{held:?}");
+        for (waits, again) in [("typed-2", "typed-3"), ("typed-4", "typed-5")] {
+            offer_on(&daemon, opencode, (waits, "user", OTHER)).await;
+            offer_on(&daemon, PI_SESSION, (again, "user", stated)).await;
+            extract_on(&daemon, PI_SESSION, repeat).await;
+            assert_eq!(rows().await, held, "{again}: {stated}");
+        }
+        daemon.shutdown().await;
+    }
 }

@@ -3068,7 +3068,7 @@ impl CaptureWork {
             let late = (quoted.iter()).filter_map(|memory| memory.typed_before.clone());
             written_beside.extend(late);
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
-                // A user's repeat can write its row anew, and a contested row offered beside it can name that
+                // A user's repeat of a contested row writes it anew, and another contested row offered beside it can name that
                 // row as what contests it: the plan lists the contested rows, for the commit to read.
                 let user = Some(super::Speaker::User);
                 let restates = (memories.iter())

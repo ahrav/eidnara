@@ -3763,7 +3763,10 @@ impl CaptureWork {
                     (waiting.iter()).any(|&said| stated < said && said < said_by(job))
                 })
             };
-            let records: Vec<_> = rows.ok()?.iter().filter_map(newest_record).collect();
+            let repeats = kernel.newest_decision_events(&copies, STATED_AGAIN).ok()?;
+            let newest =
+                |row: &kernel::DecisionRow| newest_record(row, repeats.get(&row.object_id));
+            let records: Vec<_> = rows.ok()?.iter().filter_map(newest).collect();
             let kept = records.iter().filter(|record| is_between(record));
             let kept: HashSet<_> = kept.filter_map(named_message).collect();
             let mut named: Vec<_> = records.iter().filter_map(named_message).collect();
@@ -6402,9 +6405,15 @@ fn select_existing_memories(
         .take_while(|candidate| candidate.relevance > 0.0)
         .count();
     candidates[relevant..].sort_by(|a, b| b.shared.cmp(&a.shared).then_with(|| newest_first(a, b)));
+    candidates.truncate(MAX_EXISTING_CANDIDATES);
+    let ids: Vec<_> = (candidates.iter())
+        .map(|candidate| candidate.row.object.object_id.clone())
+        .collect();
+    let repeats = kernel
+        .newest_decision_events(&ids, STATED_AGAIN)
+        .map_err(|_| "kernel_unavailable")?;
     Ok(candidates
         .into_iter()
-        .take(MAX_EXISTING_CANDIDATES)
         .map(
             |Candidate {
                  row,
@@ -6432,7 +6441,7 @@ fn select_existing_memories(
                 .map(|lead| served(&lead).into_owned()),
                 stated_in: (is_capture_memory(&row.object)
                     && after_user_label(&decision.payload.summary).is_some())
-                .then(|| newest_record(decision))
+                .then(|| newest_record(decision, repeats.get(&row.object.object_id)))
                 .and_then(|record| {
                     let record = record?;
                     // The route asks its own queue alone, which holds no row of a statement of another principal.
@@ -6740,23 +6749,32 @@ pub(crate) fn capture_source(decision: &kernel::DecisionRow) -> RowSource {
     }
 }
 
-/// The rationale key under which a user statement names the session and the message that stated it again last.
-const STATED_AGAIN: &str = "stated_again";
+/// What names the session and the message that stated a user statement again last: the kind of the event that
+/// [`record_repeat`] appends beside the statement's row, and the rationale key under which a rewrite of the row keeps it.
+pub(crate) const STATED_AGAIN: &str = kernel::STATED_AGAIN_EVENT_KIND;
 
 /// The rationale key of the time of the user's message, beside its session and its id.
 const SAID_AT_MS: &str = "said_at_ms";
 
 /// The session and the message of the newest statement of the rule that capture row `decision` records: those of
-/// the repeat that a rewrite recorded under [`STATED_AGAIN`], and with none recorded those the row was stored from.
-pub(crate) fn newest_statement(decision: &kernel::DecisionRow) -> Option<(String, String)> {
-    named_message(&newest_record(decision)?)
+/// `repeat`, its newest [`STATED_AGAIN`] event, else those of the repeat that a rewrite kept in the row, and with none
+/// recorded those the row was stored from.
+pub(crate) fn newest_statement(
+    decision: &kernel::DecisionRow,
+    repeat: Option<&kernel::NewestDecisionEvent>,
+) -> Option<(String, String)> {
+    named_message(&newest_record(decision, repeat)?)
 }
 
-/// The object of capture row `decision` that names its newest statement's message.
-fn newest_record(decision: &kernel::DecisionRow) -> Option<Value> {
+/// The object that names the message of [`newest_statement`].
+fn newest_record(
+    decision: &kernel::DecisionRow,
+    repeat: Option<&kernel::NewestDecisionEvent>,
+) -> Option<Value> {
     let mut record: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
     (record.get("source")?.as_str()? == CAPTURE_SOURCE_ID).then_some(())?;
-    let again = record.get_mut(STATED_AGAIN).map(Value::take);
+    let beside = repeat.and_then(|event| serde_json::from_str(&event.summary).ok());
+    let again = beside.or_else(|| record.get_mut(STATED_AGAIN).map(Value::take));
     Some(again.unwrap_or(record))
 }
 
@@ -6776,9 +6794,9 @@ pub(crate) fn is_contested(decision: &kernel::DecisionRow) -> bool {
 }
 
 /// Whether `decision` is a statement whose row a word-for-word repeat of the
-/// user rewrote, to settle a contest or as the statement's newest
-/// ([`Rewrite::Settled`]): the rewrite keeps the commit that first recorded the
-/// statement.
+/// user rewrote to settle a contest ([`Rewrite::Settled`]), or, in an earlier
+/// build, as the statement's newest: the rewrite keeps the commit that first
+/// recorded the statement.
 pub(crate) fn is_settled(decision: &kernel::DecisionRow) -> bool {
     let recorded = capture_rationale(decision);
     recorded.stated_seq.is_some() && recorded.contested_by.is_none()
@@ -6886,7 +6904,7 @@ const CARRIED_CITATIONS: std::num::NonZeroUsize = std::num::NonZeroUsize::new(25
 /// The record a rewrite leaves on the row that supersedes a statement.
 enum Rewrite {
     Contested(Contest),
-    /// Lifts a contest, where the statement holds one. `Some` names the message of a repeat that is the
+    /// Lifts the contest. `Some` names the message of a repeat that is the
     /// statement's newest, as the superseding row does under [`STATED_AGAIN`], which keeps the commit that first
     /// recorded the statement.
     Settled(Option<Value>),
@@ -6911,6 +6929,9 @@ enum Rewrite {
 /// still live, in the old order, so the statement's evidence stays retained.
 /// When none is live the row records that its citation found no descriptor.
 ///
+/// The new row keeps the repeat that was recorded beside the old one
+/// ([`record_repeat`]), unless `rewrite` names a newer one.
+///
 /// While the project is archived it answers `Busy`: a review that began ahead
 /// of the archive reaches the statement here.
 fn rewrite_statement(
@@ -6921,28 +6942,21 @@ fn rewrite_statement(
     recorded_at: i64,
 ) -> Result<Option<String>, kernel::KernelError> {
     use sha2::{Digest, Sha256};
-    kernel_routes::archive::refuse_write(envelope, project.digest(), kernel::KernelError::Busy)?;
-    let Some((_, Some(approval))) = envelope.subject_admission(&statement.object_id)? else {
+    let Some(approval) = standing_approval(envelope, project, statement)? else {
         return Ok(None);
     };
-    if !approved(envelope, &statement.object_id)? {
-        return Ok(None);
-    }
-    // A statement the Kernel serves above normal sensitivity is hidden from
-    // automatic injection. Its successor would be written at normal
-    // sensitivity, so such a statement keeps its row.
-    if envelope
-        .served_rows_for(&[statement.object_id.as_str()], None)?
-        .get(statement.object_id.as_str())
-        .is_none_or(|row| row.object.sensitivity != kernel::Sensitivity::Normal)
-    {
-        return Ok(None);
-    }
     let Ok(Value::Object(mut rationale)) =
         serde_json::from_str::<Value>(&statement.payload.rationale)
     else {
         return Ok(None);
     };
+    let id = std::slice::from_ref(&statement.object_id);
+    let repeat = envelope.newest_decision_events(id, STATED_AGAIN)?;
+    if let Some(repeat) = repeat.get(&statement.object_id)
+        && let Ok(repeat) = serde_json::from_str(&repeat.summary)
+    {
+        rationale.insert(STATED_AGAIN.to_owned(), repeat);
+    }
     let seed = match &rewrite {
         Rewrite::Contested(contest) => {
             format!("{}:contested:{}", statement.object_id, contest.memory)
@@ -7075,6 +7089,50 @@ fn rewrite_statement(
         retire_statement(envelope, project, &statement.object_id)?;
     }
     Ok(Some(id.to_owned()))
+}
+
+/// The approval of `statement`, where a write of capture may take it for the approved statement of the user that it was
+/// stored as: the Kernel serves it as approved, and at normal sensitivity. One that it serves above that is hidden from
+/// automatic injection, and its successor would be written at normal sensitivity.
+fn standing_approval(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    statement: &kernel::DecisionRow,
+) -> Result<Option<String>, kernel::KernelError> {
+    kernel_routes::archive::refuse_write(envelope, project.digest(), kernel::KernelError::Busy)?;
+    let Some((_, Some(approval))) = envelope.subject_admission(&statement.object_id)? else {
+        return Ok(None);
+    };
+    let served = envelope.served_rows_for(&[statement.object_id.as_str()], None)?;
+    let stands = served.get(&statement.object_id).is_some_and(|row| {
+        is_approved(row) && row.object.sensitivity == kernel::Sensitivity::Normal
+    });
+    Ok(stands.then_some(approval))
+}
+
+/// Records beside the approved user statement `statement` the message of `repeat`, which stated it again last. The
+/// statement's row stays as it is, under its id. The event cites the evidence that the statement cited last, since a read
+/// of that evidence looks at the newest events of a row alone.
+fn record_repeat(
+    envelope: &mut kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    statement: &kernel::DecisionRow,
+    repeat: &Value,
+    recorded_at: i64,
+) -> Result<(), kernel::KernelError> {
+    if standing_approval(envelope, project, statement)?.is_some() {
+        let cited = envelope.linked_decision_evidence(&statement.object_id, CARRIED_CITATIONS)?;
+        let event = kernel::DecisionEventSpec {
+            event_kind: STATED_AGAIN.to_owned(),
+            payload: kernel::DecisionEventPayload {
+                summary: repeat.to_string(),
+            },
+            evidence_id: (cited.into_iter().find(|row| row.live)).map(|row| row.evidence_id),
+            recorded_at,
+        };
+        envelope.append_decision_event(&statement.decision_id, event)?;
+    }
+    Ok(())
 }
 
 /// Refuses a correction whose successor id, derived from a hash, names a row
@@ -9017,7 +9075,10 @@ fn write_captured_memories(
         // It gets a time where both it and the record hold one: the later of
         // the two, so a repeat that was typed ahead of the statement takes no
         // time off it, and no later than its own arrival.
-        let recorded = earlier.get(target).and_then(newest_record);
+        let repeats =
+            envelope.newest_decision_events(std::slice::from_ref(target), STATED_AGAIN)?;
+        let newest = |row| newest_record(row, repeats.get(target));
+        let recorded = earlier.get(target).and_then(newest);
         let stated = recorded.as_ref().and_then(named_message);
         let again = (behind.zip(stated))
             .filter(|(behind, stated)| !behind.contains_key(stated))
@@ -9033,13 +9094,18 @@ fn write_captured_memories(
         // contested, its text equals the repeat's under `statement_text`,
         // and the rewrite succeeds, which needs the target live and served
         // as approved at normal sensitivity. The same rewrite records the
-        // statement's newest repeat.
+        // statement's newest repeat. A statement that nothing contests keeps
+        // its row, and its newest repeat is recorded beside it.
         if let Some(statement) = earlier.get(target)
-            && (again.is_some() || capture_rationale(statement).contested_by.is_some())
+            && (again.is_some() || is_contested(statement))
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
         {
+            if let Some(repeat) = again.as_ref().filter(|_| !is_contested(statement)) {
+                record_repeat(envelope, project, statement, repeat, recorded_at)?;
+                continue;
+            }
             if let Some(id) = rewrite_statement(
                 envelope,
                 (plan.project, &plan.job.job_id),

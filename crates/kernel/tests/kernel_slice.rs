@@ -9,7 +9,8 @@ use kernel::{
     DecisionAttribution, DecisionEventPayload, DecisionEventSpec, DecisionPayload, DecisionSpec,
     DependentObservationQuery, DomainSpec, EventKind, KernelError, KernelStore,
     ObservationDependencySpec, ObservationPayload, ObservationSpec, ProviderEgress,
-    RemediationTarget, RepositoryProvenance, Sensitivity, SourceClass, TaintClass,
+    RemediationTarget, RepositoryProvenance, STATED_AGAIN_EVENT_KIND, Sensitivity, SourceClass,
+    TaintClass,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -198,6 +199,67 @@ fn remediate(
         }
         Ok(String::new())
     })
+}
+
+/// The newest event of a kind is read beside its decision, by the commit that appends it and by the store, and an
+/// overwrite of the decision's text takes that event along. An erase that leaves it keeps which message of the user spoke
+/// of the decision, beside a row that holds nothing.
+#[test]
+fn the_newest_event_of_a_kind_goes_with_the_text_of_its_decision() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let inserted = store.commit(intent("decisions", 'a'), |envelope| {
+        envelope.insert_decision(decision(1))?;
+        envelope.insert_decision(decision(2))?;
+        Ok(String::new())
+    });
+    inserted.unwrap();
+    let ids = ["decision-object-1", "decision-object-2", "unknown"].map(str::to_string);
+    let append = |index: i64, event_kind: &str, summary: &str| {
+        let receipt = store.commit(intent(summary, 'b'), |envelope| {
+            let event = DecisionEventSpec {
+                event_kind: event_kind.to_string(),
+                payload: DecisionEventPayload {
+                    summary: summary.to_string(),
+                },
+                evidence_id: None,
+                recorded_at: 10,
+            };
+            envelope.append_decision_event(&format!("decision-{index}"), event)?;
+            let newest = envelope.newest_decision_events(&ids, event_kind)?;
+            Ok(newest[&ids[index as usize - 1]].summary.clone())
+        });
+        let receipt = receipt.unwrap();
+        assert_eq!(receipt.result, summary, "the commit reads its own event");
+        receipt.commit_seq
+    };
+    let said = STATED_AGAIN_EVENT_KIND;
+    append(1, said, "in message-1");
+    let last = append(1, said, "in message-2");
+    append(1, "other", "in message-3");
+    let beside = append(2, said, "in message-4");
+    let newest = || {
+        let mut newest: Vec<_> = (store.newest_decision_events(&ids, said).unwrap())
+            .into_iter()
+            .map(|(id, event)| (id, event.commit_seq, event.summary))
+            .collect();
+        newest.sort();
+        newest
+    };
+    let of = |index: usize, seq: i64, summary: &str| (ids[index].clone(), seq, summary.to_string());
+    let held = of(1, beside, "in message-4");
+    assert_eq!(newest(), [of(0, last, "in message-2"), held.clone()]);
+
+    remediate(&store, "erase", &["decision-object-1"]).unwrap();
+    assert_eq!(newest(), [of(0, last, "[redacted:operator]"), held]);
+    let raw = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    let left = "SELECT COUNT(*) FROM decision_events WHERE instr(CAST(event_payload AS TEXT),'message-')>0";
+    let left: i64 = raw.query_row(left, [], |row| row.get(0)).unwrap();
+    assert_eq!(
+        left, 2,
+        "an event of another kind, and the other decision's"
+    );
 }
 
 /// A producer of the daemon that sends a commit again gets its receipt, also where the text that the commit wrote was

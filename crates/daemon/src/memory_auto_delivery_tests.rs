@@ -11657,12 +11657,11 @@ async fn a_contest_through_a_plan_is_not_shown_once_a_newer_plan_replaced_it() {
 /// A rule is contested through a live plan that an assistant's message
 /// repeats. A correction of another rule waits, since its derived id holds a
 /// row, and behind it the user states the plan again. The repeat is recorded,
-/// so the plan's row is written anew. Where the repeat's request offered the
-/// contested rule, the rule's record follows the plan to its new row and the
-/// block still shows the contest. Where other memories took every place of
-/// the request, the record keeps the old id and the block shows none.
+/// beside the plan's row, which the rule's record names as before, and the
+/// block still shows the contest, whether the repeat's request offered the
+/// contested rule or other memories took every place of the request.
 #[tokio::test]
-async fn a_contest_through_a_plan_follows_a_recorded_repeat_that_was_offered_the_rule() {
+async fn a_contest_through_a_plan_stands_behind_a_recorded_repeat_of_the_plan() {
     let echo =
         "As planned, the retry budget moves into the client config without the integration suite.";
     let yarn = "Use yarn for installs in this repository.";
@@ -11724,20 +11723,12 @@ async fn a_contest_through_a_plan_follows_a_recorded_repeat_that_was_offered_the
         })
         .await;
         let (again, rule) = (row(RETRY_PLAN), row(INTEGRATION_RULE));
-        assert_eq!(
-            again.3["stated_again"]["message"], "m5",
-            "{offered}: {again:?}"
-        );
-        assert_ne!(again.0, plan);
-        let named = if offered { &again.0 } else { &plan };
-        assert_eq!(
-            rule.3["contested_by"]["memory"],
-            named.as_str(),
-            "{offered}"
-        );
+        assert_eq!(repeat_beside(&handler, &plan), "m5", "{offered}");
+        assert_eq!(again.0, plan, "{offered}");
+        assert_eq!(rule.3["contested_by"]["memory"], plan.as_str(), "{offered}");
         let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
         let line = line_of(&block, &stated(INTEGRATION_RULE));
-        assert_eq!(line.contains("contested"), offered, "{block}");
+        assert!(line.contains("contested"), "{offered}: {block}");
     }
 }
 
@@ -22506,12 +22497,11 @@ async fn a_read_statement_meets_an_earlier_messages_move_behind_a_refused_later_
 /// repeat follows it and nothing else, so it freezes ahead of the later
 /// question, names the statement as it still stands and commits. The
 /// correction still waits ahead of the repeat, so the repeat is recorded as
-/// the release day's newest statement and the day's row is written anew. The
-/// question had given way on that row, and a row that a plan of the pass
-/// moved restores no contest, so the question commits behind the repeat, as
-/// in message order, and the release day holds no contest. In a second batch
-/// with no correction no message waits ahead of the repeat: it writes
-/// nothing, and the later question keeps its contest of the release day.
+/// the release day's newest statement, beside the day's row, which stands as
+/// it was. The question then contests the day, as in message order, and the
+/// row which that writes names the repeat still. In a second batch
+/// with no correction no message waits ahead of the repeat: it records
+/// nothing, and the later question contests the release day too.
 #[tokio::test]
 async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
     for waits in [true, false] {
@@ -22561,36 +22551,29 @@ async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
             committed_at(&store, repeat) < committed_at(&store, question),
             "the repeat commits ahead of the later question"
         );
-        if !waits {
-            let line = line_of(&block, &stated(THURSDAY));
-            assert!(
-                quotes_contest(line, DOUBTED_THURSDAY),
-                "the question contests the release day: {block}"
-            );
-            continue;
-        }
-        let line = (block.lines()).find(|line| line.ends_with(&stated(THURSDAY)));
+        let line = line_of(&block, &stated(THURSDAY));
         assert!(
-            line.is_some_and(|line| !line.starts_with(&day))
-                && shows_as_stated(&block, &stated(THURSDAY)),
-            "the release day's row is written anew and holds no contest: {block}"
+            quotes_contest(line, DOUBTED_THURSDAY),
+            "the question contests the release day: {block}"
         );
+        let (_, _, record) = stored_row(&handler, &project, &stated(THURSDAY));
+        let repeat = if waits { json!("m3") } else { Value::Null };
+        assert_eq!(record["stated_again"]["message"], repeat, "{record}");
     }
 }
 
-/// A statement that a rule contests follows the rule to the row that a recorded repeat writes. Stored: the release
+/// A statement that a rule contests names the rule's row behind a recorded repeat of the rule. Stored: the release
 /// day, the package manager, and the later statement that the release moved to Tuesday, which contests the release
 /// day: by its own answer, which names the day under `contests`, or by a review. One batch of two messages: a
 /// correction of the package manager, whose derived successor id holds a row, so that it waits; and the later
 /// statement again, word for word, with an answer that holds no memory. The repeat is recorded, since the correction
-/// waits ahead of it, and the later statement's row is written anew. The release day's record then names the new row
+/// waits ahead of it, and the later statement keeps its row. The release day's record names that row as before
 /// and keeps the commit of the day's first statement and the session of its contest, where it had one, and the block
 /// still shows the day with its contest. A commit that writes the later statement anew and leaves the day's record
 /// names a row that is gone, and the block shows the day as plain. In a third case the repeat's answer names the
-/// later statement as its copy and the day as contested: the day takes that contest, of the new row, and is written
-/// once. A commit that makes the day follow first meets a conflict on it.
+/// later statement as its copy and the day as contested: the day takes that contest and is written once.
 #[tokio::test]
-async fn a_statement_that_a_rule_contests_follows_the_rule_to_its_recorded_repeat() {
+async fn a_statement_that_a_rule_contests_names_the_rule_behind_its_recorded_repeat() {
     let yarn = "Use yarn for installs in this repository.";
     for (reviewed, named) in [(false, false), (true, false), (false, true)] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -22658,7 +22641,7 @@ async fn a_statement_that_a_rule_contests_follows_the_rule_to_its_recorded_repea
         let (again, day) = (row(&stated(TUESDAY)), row(&stated(THURSDAY)));
         assert_eq!(
             (
-                &again.3["stated_again"]["message"],
+                &repeat_beside(&handler, &again.0),
                 &day.3["contested_by"]["memory"],
                 &day.3["contested_by"]["stated_seq"]
             ),
@@ -22672,7 +22655,7 @@ async fn a_statement_that_a_rule_contests_follows_the_rule_to_its_recorded_repea
                 "the contest keeps its session; {case}"
             );
         }
-        assert_ne!(again.0, first, "{case}");
+        assert_eq!(again.0, first, "{case}");
         let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
         assert!(
             line_of(&block, &stated(THURSDAY)).contains("; contested "),
@@ -22683,9 +22666,11 @@ async fn a_statement_that_a_rule_contests_follows_the_rule_to_its_recorded_repea
 
 const WEDNESDAY: &str = "We moved the release cut again, from Tuesday to Wednesday.";
 const YARN: &str = "Use yarn for installs in this repository.";
+const DOUBTED_TUESDAY: &str = "Did we really move the release cut from Thursday to Tuesday?";
 
-/// The release day, the package manager, and the later statement that the release moved to Tuesday, which contests the
-/// release day by its own answer. Returns the handler, the queue, the project and the id of the later statement's row.
+/// The release day, the package manager, and the later statement that the release moved to Tuesday, which a question
+/// contests and a review names as contesting the release day. A repeat of the later statement settles its contest, which
+/// writes its row anew. Returns the handler, the queue, the project and the id of the later statement's row.
 async fn a_day_contested_by_its_move() -> (
     Handler,
     Arc<MemoryStore>,
@@ -22696,8 +22681,17 @@ async fn a_day_contested_by_its_move() -> (
     let (handler, store, dir, project) = delivery_handler(capture_config()).await;
     let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
-    contest_with(&handler, "m5", TUESDAY, THURSDAY).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m5", "user", TUESDAY)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    contest_with(&handler, "m6", DOUBTED_TUESDAY, TUESDAY).await;
     let moved = memory_id(&handler, &project, &stated(TUESDAY));
+    review_contests(&handler, &project, THURSDAY, &moved);
     (handler, store, dir, project, moved)
 }
 
@@ -22718,6 +22712,16 @@ async fn contest_with(handler: &Handler, message: &str, later: &'static str, ear
     .await;
 }
 
+/// The message that the newest repeat recorded beside the row `id` names, or null where none is.
+pub(super) fn repeat_beside(handler: &Handler, id: &str) -> Value {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let events = kernel.newest_decision_events(&[id.to_owned()], memory_capture::STATED_AGAIN);
+    events.unwrap().get(id).map_or(Value::Null, |event| {
+        let repeat: Value = serde_json::from_str(&event.summary).unwrap();
+        repeat["message"].clone()
+    })
+}
+
 /// The stored memory whose text is `summary`: its id, the commit that wrote its row, and its record.
 fn stored_row(handler: &Handler, project: &Path, summary: &str) -> (String, i64, Value) {
     let rows = memory_rows(handler, project);
@@ -22728,7 +22732,7 @@ fn stored_row(handler: &Handler, project: &Path, summary: &str) -> (String, i64,
 
 /// Queues in the second session a correction of the package manager, whose derived successor id holds a row, so
 /// that it waits, and behind it the message `again`. Takes their one extraction, runs `between`, and answers it
-/// with the correction and with no memory for `again`. Returns the two jobs.
+/// with the correction and, for `again`, with its words as a copy of the stored statement. Returns the two jobs.
 async fn repeat_behind_a_waiting_correction(
     handler: &Handler,
     project: &Path,
@@ -22747,11 +22751,13 @@ async fn repeat_behind_a_waiting_correction(
     let offered = prompt["existing_memories"].as_array().unwrap();
     let decisions: Vec<Value> = (prompt["messages"].as_array().unwrap().iter())
         .map(|message| {
-            let corrects = message["text"] == YARN;
-            let correction = json!({"category": "PROJECT_RULES", "content": YARN, "quote": YARN,
-                "speaker": "user", "replaces": ids_of(offered, &[&stated(PNPM)])[0]});
-            let memories: Vec<Value> = corrects.then_some(correction).into_iter().collect();
-            json!({"message_id": message["id"], "memories": memories})
+            let (text, link, stored) = match message["text"] == YARN {
+                true => (YARN, "replaces", PNPM),
+                false => (again, "duplicate_of", again),
+            };
+            let memory = json!({"category": "PROJECT_RULES", "content": text, "quote": text,
+                "speaker": "user", link: ids_containing(offered, &stated(stored))[0]});
+            json!({"message_id": message["id"], "memories": [memory]})
         })
         .collect();
     between.await;
@@ -22777,7 +22783,7 @@ fn review_contests(handler: &Handler, project: &Path, text: &str, later: &str) {
 
 /// A contested statement follows the fact that contests it only while it stands as the repeat's request read it.
 /// The release day is contested by the later statement, a correction of another rule waits, and the later statement
-/// is sent again, word for word; its answer holds no memory. While the model answers, the user rejects the release
+/// is sent again, word for word, which settles its own contest. While the model answers, the user rejects the release
 /// day, or a review marks it contested by another memory, which writes its row anew. In both cases the repeat is
 /// recorded and commits, and the release day keeps what that gave it: the rejected row stays as it is, and the
 /// row that the review wrote names the other memory. A commit that checks the day's row as a target of the plan
@@ -22818,15 +22824,14 @@ async fn a_contested_statement_that_changed_since_the_claim_keeps_its_row() {
 }
 
 /// The contests that a fact makes are kept along a chain and through a settlement. Stored: the release day and the
-/// statement that the release moved to Tuesday. In the first case the statement that it moved again to Wednesday
-/// contests the second, a review marks the release day contested by the second, and the third statement is sent
-/// again behind a waiting correction: its repeat is recorded, the second statement follows it to its new row, and
-/// the release day follows the second. In the other case a question contests the second statement, a review marks
+/// statement that the release moved to Tuesday. In the first case reviews mark the release day contested by the second,
+/// and the second contested by a third, that it moved again to Wednesday, which a question contests. The user states
+/// the third again, which settles that contest and writes its row anew: the second statement follows it, and the
+/// release day follows the second. In the other case a question contests the second statement, a review marks
 /// the release day contested by it, and the user states the second again: the repeat settles its contest, and the
 /// release day names the settled row.
 #[tokio::test]
 async fn the_contests_of_a_fact_are_kept_along_a_chain_and_through_a_settlement() {
-    let doubt = "Did we really move the release cut from Thursday to Tuesday?";
     for settles in [false, true] {
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
         let stored = [
@@ -22836,25 +22841,37 @@ async fn the_contests_of_a_fact_are_kept_along_a_chain_and_through_a_settlement(
         ];
         capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
         let row = |text: &str| stored_row(&handler, &project, &stated(text));
-        let last = match settles {
-            true => doubt,
-            false => WEDNESDAY,
+        let (again, doubt) = match settles {
+            true => (TUESDAY, DOUBTED_TUESDAY),
+            false => (
+                WEDNESDAY,
+                "Did we move the release cut again, from Tuesday to Wednesday?",
+            ),
         };
-        contest_with(&handler, "m6", last, TUESDAY).await;
+        if !settles {
+            capture(
+                &handler,
+                FIRST,
+                "s1",
+                &[("m5", "user", WEDNESDAY)],
+                |text, _| vec![fact(text)],
+            )
+            .await;
+        }
+        contest_with(&handler, "m6", doubt, again).await;
+        if !settles {
+            review_contests(&handler, &project, TUESDAY, &row(WEDNESDAY).0);
+        }
         review_contests(&handler, &project, THURSDAY, &row(TUESDAY).0);
         let before = (row(TUESDAY).0, row(THURSDAY).0);
-        if settles {
-            let again = [("m8", "user", TUESDAY)];
-            capture(&handler, SECOND, "s2", &again, |_, existing| {
-                vec![Extracted {
-                    duplicate_of: ids_of(existing, &[&stated(TUESDAY)]).into_iter().next(),
-                    ..fact(TUESDAY)
-                }]
-            })
-            .await;
-        } else {
-            repeat_behind_a_waiting_correction(&handler, &project, WEDNESDAY, async {}).await;
-        }
+        let messages = [("m8", "user", again)];
+        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+            vec![Extracted {
+                duplicate_of: ids_of(existing, &[&stated(again)]).into_iter().next(),
+                ..fact(again)
+            }]
+        })
+        .await;
         let (second, _, by) = row(TUESDAY);
         let (day, _, record) = row(THURSDAY);
         assert!(
@@ -22893,13 +22910,11 @@ async fn a_repeat_over_words_settled_as_anothers_is_not_recorded() {
         let beside = dropped.then(|| beside.clone());
         let jobs = send_again(&handler, &store, &project, THURSDAY, last, beside).await;
         let (row, _, record) = stored_row(&handler, &project, &stated(THURSDAY));
-        let recorded = record
-            .get("stated_again")
-            .map(|again| again["message"].clone());
+        let recorded = repeat_beside(&handler, &day);
         let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
         assert_eq!(
             (recorded, row == day),
-            ((!dropped).then(|| json!("m3")), dropped),
+            (if dropped { Value::Null } else { json!("m3") }, true),
             "last: {last}, dropped: {dropped}: {record} {outcomes:?}"
         );
         assert!(outcomes[1].0, "the repeat's source completes: {outcomes:?}");
@@ -22963,7 +22978,7 @@ async fn send_again(
 /// later statement, a correction of another rule waits, and the user sends the later statement again, word for word,
 /// with a question about the release day as a second paragraph. The answer names the later statement as the copy of
 /// the first paragraph, and gives the question as a copy of the release day that contests the later statement. The
-/// repeat is recorded and writes the later statement anew, so that row takes no contest in this commit, and none is
+/// repeat settles the later statement's contest and writes it anew, so that row takes none in this commit, and none is
 /// recorded through the release day: the day follows the later statement to its new row, and the block shows its
 /// contest line. A commit that keeps the day's row for a contest that it does not record leaves the day naming a row
 /// that is gone.
@@ -23009,7 +23024,7 @@ async fn a_statement_follows_where_the_contest_through_it_is_not_recorded() {
 /// A contested statement among the rows that a request withholds follows too. The release day is contested by the
 /// later statement, a correction of another rule waits, and the later statement is sent again in a source on its
 /// last attempt, whose request offers no memory: the daemon links the answer's plain statement to the later
-/// statement by its words, the repeat is recorded, and the release day, read as contested among the withheld rows,
+/// statement by its words, the repeat settles its contest, and the release day, read as contested among the withheld rows,
 /// names the new row.
 #[tokio::test]
 async fn a_contested_statement_among_the_withheld_rows_follows() {
@@ -23141,13 +23156,13 @@ async fn a_settlement_of_the_work_is_followed_by_the_statement_it_contests() {
 }
 
 /// A repeat of the work that the contested statement does not follow. The release day is contested through the
-/// user's unfinished work, and seventy later statements of the user share the work's words, so that the request of
-/// the work's repeat offers them and not the release day. The repeat is recorded behind a waiting correction and
-/// writes the work's row anew; the release day, which the request did not read, keeps the work's old id, and the
+/// user's unfinished work, which a question contests, and seventy later statements of the user share the work's words,
+/// so that the request of the work's repeat offers them and not the release day. The repeat settles the work's contest
+/// and writes its row anew; the release day, which the request did not read, keeps the work's old id, and the
 /// block shows it with no contest.
 #[tokio::test]
 async fn a_repeat_of_the_work_is_not_followed_by_a_statement_its_request_did_not_read() {
-    let (handler, store, _dir, project, work) = a_day_contested_through_work(false).await;
+    let (handler, store, _dir, project, work) = a_day_contested_through_work(true).await;
     let notes: Vec<(String, String)> = (0..70)
         .map(|at| {
             let note = format!("Note {at}: move the release cut from Thursday to Tuesday next.");
@@ -23188,8 +23203,8 @@ async fn a_repeat_of_the_work_is_not_followed_by_a_statement_its_request_did_not
 /// batch: a
 /// correction of the package manager, whose derived successor id holds a row, so that it waits; and the work's
 /// statement again, word for word, as a lasting statement that names the work as its copy. The repeat is recorded
-/// and writes the work's row anew, the rule's record names the new row, and the block still shows the rule with its
-/// contest. A commit that leaves the rule's record ends the contest line with the repeat.
+/// beside the work's row, which the rule's record names as before, and the block still shows the rule with its
+/// contest. A commit that writes the work anew and leaves the rule's record ends the contest line with the repeat.
 #[tokio::test]
 async fn a_contest_that_work_in_progress_makes_outlives_a_repeat_of_the_work() {
     const WORK: &str = "Next, move the release cut from Thursday to Tuesday.";
@@ -23235,10 +23250,11 @@ async fn a_contest_that_work_in_progress_makes_outlives_a_repeat_of_the_work() {
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     assert_eq!(outcomes, [waits_again(), (true, 1, 0, None)]);
     let (again, rule) = (row(&stated(WORK)), row(&stated(THURSDAY)));
-    assert_ne!(again.0, first, "the repeat writes the work's row anew");
+    assert_eq!(repeat_beside(&handler, &first), "m3");
+    assert_eq!(again.0, first, "the work keeps its row");
     assert_eq!(
         rule.3["contested_by"]["memory"], again.0,
-        "the rule names the work's new row: {rule:?}"
+        "the rule names the work's row: {rule:?}"
     );
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
     assert!(

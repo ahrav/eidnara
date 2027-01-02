@@ -402,6 +402,8 @@ pub struct DeliveredStatement {
     pub work: bool,
     /// The commit that first recorded the statement.
     pub stated_seq: i64,
+    /// The session and the message that stated it last (`memory_capture::newest_statement`), as the pass read them.
+    pub newest: Option<(String, String)>,
 }
 
 /// The session a pass covers and what it reads of it.
@@ -709,7 +711,7 @@ pub fn parse_answer(text: &str, chunk: &[usize], messages: usize) -> Option<Vec<
     )
 }
 
-/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, or after the message that stated it again where capture recorded one on the statement's row (`memory_capture::newest_statement`), when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
+/// Whether `finding` holds against the stores: the words stand in the message, no earlier pass covered the message, the message is not the one the statement was taken from and is later than the statement, and the effect fits the statement (only work in progress ends). A message is later by its own time: written after the message the statement was taken from, or after the message that stated it again where capture recorded one (`memory_capture::newest_statement`), when the scan found when that message was written, and otherwise written after the commit that first recorded the statement, whose time `recorded_ms` holds by commit. A message published late, as one of a session resumed after the statement was recorded, is ordered by when the user wrote it. Publication order decides only for a statement whose commit time the store did not give.
 pub fn grounded(
     finding: &Finding,
     statements: &[DeliveredStatement],
@@ -721,7 +723,7 @@ pub fn grounded(
     let source = memory_capture::capture_source(&statement.decision);
     let own = source.session.as_deref() == Some(read.session.as_str())
         && source.message.as_deref() == Some(message.message_id.as_str());
-    let source_written = memory_capture::newest_statement(&statement.decision)
+    let source_written = (statement.newest.clone())
         .or(source.session.zip(source.message))
         .and_then(|key| read.written.get(&key).copied());
     let stated_ms = source_written.or_else(|| recorded_ms.get(&statement.stated_seq).copied());
@@ -1463,18 +1465,22 @@ pub fn read_statements(
     memory_budget_tokens: f64,
     row_handle: RowHandle,
 ) -> Result<Vec<DeliveredStatement>, KernelError> {
-    Ok(
-        delivered_rows(store, project, memory_budget_tokens, row_handle)?
-            .into_iter()
-            .filter(|(row, _)| check_render(row.text_and_mark().as_bytes(), None).is_ok())
-            .map(|(row, decision)| DeliveredStatement {
-                work: row.category == CURRENT_WORK_SECTION,
-                stated_seq: memory_capture::stated_commit(&decision),
-                row,
-                decision,
-            })
-            .collect(),
-    )
+    let delivered = delivered_rows(store, project, memory_budget_tokens, row_handle)?;
+    let ids: Vec<_> = (delivered.iter())
+        .map(|(_, decision)| decision.object_id.clone())
+        .collect();
+    let repeats = store.newest_decision_events(&ids, memory_capture::STATED_AGAIN)?;
+    Ok(delivered
+        .into_iter()
+        .filter(|(row, _)| check_render(row.text_and_mark().as_bytes(), None).is_ok())
+        .map(|(row, decision)| DeliveredStatement {
+            work: row.category == CURRENT_WORK_SECTION,
+            stated_seq: memory_capture::stated_commit(&decision),
+            newest: memory_capture::newest_statement(&decision, repeats.get(&decision.object_id)),
+            row,
+            decision,
+        })
+        .collect())
 }
 
 /// What a pass may write beside a change: whether capture's consent lets it record the user's sentence as a row of its own.
@@ -1603,7 +1609,20 @@ fn message_live(
     Ok(true)
 }
 
-/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key.
+/// The message that stated `statement` last, as the commit of `envelope` finds it.
+fn stated_last(
+    envelope: &kernel::Envelope<'_>,
+    statement: &DecisionRow,
+) -> Result<Option<(String, String)>, KernelError> {
+    let id = std::slice::from_ref(&statement.object_id);
+    let repeats = envelope.newest_decision_events(id, memory_capture::STATED_AGAIN)?;
+    Ok(memory_capture::newest_statement(
+        statement,
+        repeats.get(&statement.object_id),
+    ))
+}
+
+/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote, which no message stated again since; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key.
 fn apply(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -1667,6 +1686,7 @@ fn apply(
         |envelope| {
             if !message_live(envelope, message)?
                 || !memory_capture::reviewed_target(envelope, project, &target.decision)?
+                || stated_last(envelope, &target.decision)? != target.newest
                 || (action == Action::End && !memory_capture::states_current_work(&target.decision))
             {
                 left = Some(Applied::Unchanged);
@@ -2378,6 +2398,7 @@ mod tests {
             ),
             work: section == CURRENT_WORK_SECTION,
             stated_seq: seq,
+            newest: Some(("s".to_string(), "n1".to_string())),
         }
     }
 
@@ -3254,16 +3275,21 @@ mod tests {
         );
     }
 
-    /// The case of a rule stated again, for the session review. The rule was stored from a message of another session and stated again in a third one, and capture recorded the repeat on the rule's row. The pass reads the session in which the user typed another value between the two. That message was written before the repeat, so it grounds no change of the rule; a message written behind the repeat grounds one, and so does the message between where no repeat is recorded. A pass that orders each message against the rule's first message retires the rule that the user stated last.
+    /// The case of a rule stated again, for the session review. The rule was stored from a message of another session and stated again in a third one, and capture recorded the repeat. The pass reads the session in which the user typed another value between the two. That message was written before the repeat, so it grounds no change of the rule; a message written behind the repeat grounds one, and so does the message between where no repeat is recorded. A pass that orders each message against the rule's first message retires the rule that the user stated last.
     #[test]
     fn a_message_written_before_a_recorded_repeat_grounds_no_change() {
         let rule = "User stated: Use port 5000 for the staging server.";
-        let stated = |again: &str| {
+        let stated = |kept: &str, beside: Option<&str>| {
             let record = format!(
-                r#"{{"source":"memory_capture","session":"pi","message":"m10","quote":"Use port 5000 for the staging server."{again}}}"#
+                r#"{{"source":"memory_capture","session":"pi","message":"m10","quote":"Use port 5000 for the staging server."{kept}}}"#
             );
             let mut stated = statement("mem_a", rule, "PROJECT_RULES", 10);
             stated.decision = decision("mem_a", rule, &record, 10);
+            let event = beside.map(|repeat| kernel::NewestDecisionEvent {
+                commit_seq: 30,
+                summary: repeat.to_string(),
+            });
+            stated.newest = memory_capture::newest_statement(&stated.decision, event.as_ref());
             vec![stated]
         };
         let (other, newer) = (
@@ -3271,7 +3297,7 @@ mod tests {
             "Use port 6000 for the staging server.",
         );
         let mut session_read = read(vec![message("n20", other, 20), message("n40", newer, 40)]);
-        for (message, written) in [("m10", 10), ("m30", 30)] {
+        for (message, written) in [("m10", 10), ("m15", 15), ("m30", 30)] {
             let session = if message == "m10" { "pi" } else { "other" };
             let key = (session.to_string(), message.to_string());
             session_read
@@ -3280,16 +3306,28 @@ mod tests {
         }
         let between = finding(0, Effect::Replaced, 0, other);
         let behind = finding(0, Effect::Replaced, 1, newer);
-        let again = r#","stated_again":{"session":"other","message":"m30"}"#;
-        let holds =
-            |finding, again| grounded(finding, &stated(again), &session_read, &HashMap::new());
+        let repeat = r#"{"session":"other","message":"m30"}"#;
+        let kept = format!(r#","stated_again":{repeat}"#);
+        let older = kept.replace("m30", "m15");
+        let holds = |finding, (kept, beside): (&str, Option<&str>)| {
+            grounded(
+                finding,
+                &stated(kept, beside),
+                &session_read,
+                &HashMap::new(),
+            )
+        };
+        // The repeat stands beside the row, or in the row that a rewrite wrote behind it, or beside one that kept an older
+        // repeat.
+        for again in [("", Some(repeat)), (&*kept, None), (&*older, Some(repeat))] {
+            assert!(
+                !holds(&between, again),
+                "typed between the rule and its repeat: {again:?}"
+            );
+            assert!(holds(&behind, again), "typed behind the repeat: {again:?}");
+        }
         assert!(
-            !holds(&between, again),
-            "typed between the rule and its repeat"
-        );
-        assert!(holds(&behind, again), "typed behind the repeat");
-        assert!(
-            holds(&between, ""),
+            holds(&between, ("", None)),
             "typed behind a rule that no message stated again"
         );
     }

@@ -625,6 +625,19 @@ impl Envelope<'_> {
                     .map_err(map_sqlite)?
                     .ok_or(KernelError::NotFound)?;
                 super::review_acceptance::overwrite_accepted_text(self.tx, &object_id)?;
+                // The message that stated the decision again last stands in an event beside it.
+                self.tx
+                    .execute_cached(
+                        "UPDATE decision_events SET event_payload=CAST(json_object('summary',?1) AS BLOB)
+                         WHERE decision_id=(SELECT decision_id FROM decisions WHERE object_id=?2)
+                           AND event_kind=?3",
+                        params![
+                            OPERATOR_REDACTION_PLACEHOLDER,
+                            object_id,
+                            super::STATED_AGAIN_EVENT_KIND
+                        ],
+                    )
+                    .map_err(map_sqlite)?;
                 if stored == marker {
                     return Ok(());
                 }

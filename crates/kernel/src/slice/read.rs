@@ -1,10 +1,11 @@
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use super::{DecisionAttribution, DecisionPayload, ObservationPayload};
+use super::{DecisionAttribution, DecisionEventPayload, DecisionPayload, ObservationPayload};
 use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
 
 /// Decision visible at a requested commit sequence.
@@ -34,6 +35,14 @@ pub const LINKED_EVENT_WINDOW: usize = 4;
 pub struct LinkedEvidence {
     pub evidence_id: String,
     pub live: bool,
+}
+
+/// One event of a decision, as [`KernelStore::newest_decision_events`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewestDecisionEvent {
+    /// The commit that appended it.
+    pub commit_seq: i64,
+    pub summary: String,
 }
 
 /// One keyset page of decisions with their registry rows, from [`KernelStore::decision_page_within_budget`].
@@ -282,6 +291,23 @@ impl KernelStore {
             load_decisions_for_objects(tx, requested, object_ids)
         })
         .map(|(_, rows)| rows)
+    }
+
+    /// The newest event of the kind `event_kind` of each decision of `object_ids` that has one, by object id, as the
+    /// store holds it now. An event stands beside its decision's row and leaves the row as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::CorruptCanonicalRow`] for a stored payload that does not decode, and the SQLite classification
+    /// for a failed read.
+    pub fn newest_decision_events(
+        &self,
+        object_ids: &[String],
+        event_kind: &str,
+    ) -> Result<HashMap<String, NewestDecisionEvent>, KernelError> {
+        let mut reader = self.lock_reader()?;
+        let tx = reader.transaction().map_err(crate::map_sqlite)?;
+        load_newest_events(&tx, object_ids, event_kind)
     }
 
     /// The object ids `observation_id` depends on through `dependency_kind`,
@@ -596,7 +622,7 @@ fn linked_evidence(
           ORDER BY e.event_ordinal DESC",
     )?;
     let mut rows = events.query(rusqlite::params![decision_id, requested])?;
-    // Stepping stops at the window, so the walk reads no older event. An append takes its decision's next ordinal in its own commit, and events are never updated or deleted, so commit sequences never rise along the walk: once `max` ids are cited after this event's commit, no later row can enter or reorder them, and the walk stops there.
+    // Stepping stops at the window, so the walk reads no older event. An append takes its decision's next ordinal in its own commit, and no event is deleted or changes its sequence, so commit sequences never rise along the walk: once `max` ids are cited after this event's commit, no later row can enter or reorder them, and the walk stops there.
     for _ in 0..max.get().saturating_mul(LINKED_EVENT_WINDOW) {
         let Some(row) = rows.next()? else { break };
         let cited_at: i64 = row.get(1)?;
@@ -694,6 +720,15 @@ impl crate::Envelope<'_> {
         load_decisions_for_objects(self.tx, self.commit_seq, object_ids)
     }
 
+    /// [`KernelStore::newest_decision_events`] in the envelope's transaction, with this commit's own events.
+    pub fn newest_decision_events(
+        &self,
+        object_ids: &[String],
+        event_kind: &str,
+    ) -> Result<HashMap<String, NewestDecisionEvent>, KernelError> {
+        load_newest_events(self.tx, object_ids, event_kind)
+    }
+
     /// `linked_decision_evidence` reads the decision's cited evidence in the envelope's
     /// transaction at the committed tip the envelope extends.
     pub fn linked_decision_evidence(
@@ -706,12 +741,48 @@ impl crate::Envelope<'_> {
     }
 }
 
+fn load_newest_events(
+    tx: &Transaction<'_>,
+    object_ids: &[String],
+    event_kind: &str,
+) -> Result<HashMap<String, NewestDecisionEvent>, KernelError> {
+    let ids = serde_json::to_string(object_ids).map_err(|_| KernelError::Io)?;
+    let mut statement = tx
+        .prepare_cached(
+            "SELECT d.object_id,e.commit_seq,e.event_payload
+             FROM decisions d JOIN decision_events e ON e.decision_id=d.decision_id
+             WHERE d.object_id IN (SELECT value FROM json_each(?1))
+               AND e.event_ordinal=(SELECT MAX(n.event_ordinal) FROM decision_events n
+                                    WHERE n.decision_id=d.decision_id AND n.event_kind=?2)",
+        )
+        .map_err(crate::map_sqlite)?;
+    let events = statement
+        .query_map([ids.as_str(), event_kind], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get::<_, Vec<u8>>(2)?))
+        })
+        .map_err(crate::map_sqlite)?;
+    events
+        .map(|event| {
+            let (object_id, commit_seq, payload) = event.map_err(crate::map_sqlite)?;
+            let DecisionEventPayload { summary } =
+                serde_json::from_slice(&payload).map_err(|_| KernelError::CorruptCanonicalRow)?;
+            Ok((
+                object_id,
+                NewestDecisionEvent {
+                    commit_seq,
+                    summary,
+                },
+            ))
+        })
+        .collect()
+}
+
 /// Returns each successor's latest predecessor invalidation commit at or before `requested`. `ids` is a JSON array of successor IDs.
 fn load_latest_folds(
     tx: &Transaction<'_>,
     requested: i64,
     ids: &str,
-) -> Result<std::collections::HashMap<String, i64>, KernelError> {
+) -> Result<HashMap<String, i64>, KernelError> {
     let mut statement = tx
         .prepare_cached(
             "SELECT superseded_by, MAX(invalidated_commit_seq)

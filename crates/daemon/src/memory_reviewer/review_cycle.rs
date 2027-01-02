@@ -38,6 +38,7 @@ use crate::claim_sources::{ClaimMaterializer, ClaimProgress, MaterializationEnd}
 use crate::config::ReviewApply;
 use crate::contradiction_candidates::scorer::matcher_digest;
 use crate::kernel_routes::archive;
+use crate::memory_capture::STATED_AGAIN;
 use crate::memory_render::is_positive_memory_category;
 
 /// The context store the switch's authority rows are recorded under.
@@ -770,6 +771,9 @@ pub fn select_and_enqueue(
         .into_iter()
         .map(|row| (row.object_id.clone(), row))
         .collect();
+    let repeats = kernel
+        .newest_decision_events(&ids, STATED_AGAIN)
+        .map_err(CycleError::Kernel)?;
     let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
     let linked = kernel
         .linked_decisions_evidence_within_budget(
@@ -853,9 +857,12 @@ pub fn select_and_enqueue(
         let work_in_progress = crate::memory_capture::states_current_work(decision);
         let said_by = Writer::of_statement(&decision.payload.summary);
         let mut evidence: Vec<LaterEvidence> = Vec::new();
-        // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest, or stated again in a repeat that capture recorded on its row, is the user's latest word, which sources older than it leave standing.
-        let mut reviewed_through =
-            crate::memory_capture::is_settled(decision).then_some(decision.created_commit_seq);
+        // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest is the user's latest word, which sources older than it leave standing, and so is one the user stated again, from the commit that recorded the repeat beside it.
+        let mut reviewed_through = (repeats.get(&decision.object_id))
+            .map(|repeat| repeat.commit_seq)
+            .max(
+                crate::memory_capture::is_settled(decision).then_some(decision.created_commit_seq),
+            );
         let mut contesting: Option<usize> = None;
         if crate::memory_capture::is_contested(decision)
             && let Some(contest) = crate::memory_capture::capture_rationale(decision).contested_by
@@ -1620,6 +1627,26 @@ pub(super) fn claim_stands(kernel: &KernelStore, evidence_id: &str) -> Result<bo
     Ok(!matches!(own, CitedMessage::Gone) && approved_statement(kernel, object_id, &budget)?)
 }
 
+/// Whether the later reference `evidence_id` was published behind the commit `seq`, as the selection asks it of a floor: a source by the commit that published it, and a statement's claim by the one that first recorded the statement.
+fn published_behind(kernel: &KernelStore, evidence_id: &str, seq: i64) -> Result<bool, CycleError> {
+    let budget = EvalBudget::new(Some(Instant::now() + CYCLE_BUDGET), Arc::default());
+    let read = CycleError::Kernel;
+    let tip = kernel.tip_within_budget(&budget).map_err(read)?;
+    if let CitingDescriptor::Live(source) = source_descriptor(kernel, evidence_id, tip, &budget)? {
+        return Ok(source.created_commit_seq > seq);
+    }
+    let claims = OccurrenceClass::CanonicalClaims;
+    let claim = kernel.source_descriptor_citing_evidence(claims, evidence_id, tip, &budget);
+    let CitingDescriptor::Live(claim) = claim.map_err(read)? else {
+        return Ok(false);
+    };
+    let statement = match decision_of(&claim) {
+        Some(object_id) => decision_row(kernel, object_id).map_err(read)?,
+        None => None,
+    };
+    Ok(statement.is_some_and(|row| crate::memory_capture::stated_commit(&row) > seq))
+}
+
 /// The live decision row of the memory `object_id`; `None` when the store holds none.
 fn decision_row(kernel: &KernelStore, object_id: &str) -> Result<Option<DecisionRow>, KernelError> {
     let budget = EvalBudget::new(
@@ -1830,10 +1857,20 @@ pub fn apply_proposal(
         }
         settled
     };
+    // A statement that the user stated again while the models answered takes as evidence only what was published behind that repeat, as at the selection.
+    let id = std::slice::from_ref(&target.object_id);
+    let repeat = match kernel.newest_decision_events(id, STATED_AGAIN) {
+        Ok(mut repeats) => repeats.remove(&target.object_id),
+        Err(error) => return Applied::Refused(error.to_string()),
+    };
+    let counts = |evidence_id: &str| match &repeat {
+        Some(repeat) if !published_behind(kernel, evidence_id, repeat.commit_seq)? => Ok(false),
+        _ => claim_stands(kernel, evidence_id),
+    };
     // A contradiction that cites a later statement's claim counts while the claim stands, asked again at the write: the statement or its command can change while the models answer.
     let mut cited = Vec::new();
     for contradiction in actionable(proposal.uncertainty, &proposal.contradictions, later) {
-        match claim_stands(kernel, &contradiction.evidence_id) {
+        match counts(&contradiction.evidence_id) {
             Ok(true) => cited.push(contradiction),
             Ok(false) => {}
             Err(error) => return Applied::Refused(error.to_string()),

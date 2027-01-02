@@ -4214,15 +4214,116 @@ async fn a_pasted_block_is_no_subject_of_a_review() {
     assert_eq!(rig.status.activation_state(), ActivationState::Open);
 }
 
+/// The user states [`THURSDAY`] again in the message `id` while a message of the other harness waits, so that capture
+/// records the repeat beside the statement's row.
+async fn thursday_stated_again(rig: &Rig, id: &str) {
+    const OPENCODE: u16 = 34;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "waits");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(OPENCODE), SessionBinding { config, ..binding });
+    let waiting = format!("before-{id}");
+    let waits = [(
+        waiting.as_str(),
+        "user",
+        "Use pnpm for installs in this repository.",
+    )];
+    memory_auto_delivery_tests::enqueue(&rig.handler, OPENCODE, "waits", &waits).await;
+    let again = [(id, "user", THURSDAY)];
+    memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &again, |_, _| Vec::new()).await;
+    let row = memory_id(rig, &stated(THURSDAY)).await;
+    let recorded = memory_auto_delivery_tests::repeat_beside(&rig.handler, &row);
+    assert_eq!(recorded, id, "the repeat is recorded");
+}
+
+/// A review reads the evidence of a statement among the newest events of its row, and each recorded repeat is one. Behind
+/// more repeats than such a read looks at, the message that the rule was taken from is still found. A repeat that cites
+/// nothing takes the evidence out of reach, and the rule then comes to no review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_evidence_of_a_rule_stays_in_reach_behind_many_repeats() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let row = memory_id(&rig, &stated(THURSDAY)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let max = crate::memory_reviewer::selection::MAX_LINKED_EVIDENCE;
+    let cited = || {
+        let budget = kernel::applicability::EvalBudget::unbounded();
+        let tip = kernel.tip().unwrap();
+        let cited = kernel.linked_decision_evidence_within_budget(&row, tip, max, &budget);
+        let ids = cited.unwrap().into_iter().map(|cited| cited.evidence_id);
+        ids.collect::<Vec<_>>()
+    };
+    let before = cited();
+    assert_eq!(before.len(), 1, "{before:?}");
+    for at in 0..=kernel::LINKED_EVENT_WINDOW * max.get() {
+        thursday_stated_again(&rig, &format!("again-{at}")).await;
+    }
+    assert_eq!(cited(), before);
+}
+
+/// The user states a rule again while a review of it is with the model. A review of the session, and one of the memory by
+/// itself, found a later statement and takes the rule out of its place, which it does where nothing came between. Behind
+/// the repeat the rule is what the user said last, so neither writes: the row stands as it was, with no contest. A
+/// review that asks only whether the row it read still stands finds it, since a repeat leaves the row as it is, and
+/// takes out a rule that the user stated a moment ago.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rule_stated_again_while_its_review_runs_keeps_its_place() {
+    for (of_the_session, repeated) in [(true, false), (true, true), (false, false), (false, true)] {
+        let case = format!("of the session: {of_the_session}, repeated: {repeated}");
+        let rig = if of_the_session {
+            let rig = thursday_stated().await;
+            let later = "Release branches are cut on Tuesdays from now on.";
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+            rig
+        } else {
+            let rig = Rig::open(ReviewApply::Contest).await;
+            rig.state_rules(&[THURSDAY]).await;
+            rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+                .await;
+            rig.flagged(&[REVISE_CITING_LATER]);
+            rig
+        };
+        let row = [memory_id(&rig, &stated(THURSDAY)).await];
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let stored = || {
+            let tip = kernel.tip().unwrap();
+            kernel.decisions_for_objects_as_of(&row, tip).unwrap()
+        };
+        let (before, asked) = (stored(), rig.attempts().len());
+        rig.state.block_output.store(true, Ordering::SeqCst);
+        let worker = Arc::clone(&rig.worker);
+        let drain = tokio::spawn(async move { worker.drain(&CancellationToken::new()).await });
+        for _ in 0..1_000 {
+            if rig.attempts().len() > asked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(rig.attempts().len() > asked, "{case}: the review is open");
+        if repeated {
+            thursday_stated_again(&rig, "m8").await;
+        }
+        rig.state.block_output.store(false, Ordering::SeqCst);
+        rig.state.notify.notify_one();
+        drain.await.unwrap();
+        assert_eq!(stored() == before, repeated, "{case}");
+        let block = rig.block().await;
+        let stands =
+            |line: &str| line.ends_with(&stated(THURSDAY)) && !line.contains("; contested ");
+        assert_eq!(block.lines().any(stands), repeated, "{case}: {block}");
+    }
+}
+
 /// A later statement about the same subject brings a statement to review. The user then states the earlier one again while
-/// a message of the other harness waits, so capture records the repeat on its row. The repeat is the user's latest word,
+/// a message of the other harness waits, so capture records the repeat beside its row. The repeat is the user's latest word,
 /// and the later statement's source was published ahead of it, so the statement comes to no review, a rule and a plan
 /// alike. A statement published behind the repeat brings it to review again. A selection that takes no floor from a
 /// recorded repeat reviews what the user said last against what was said before it, and one that passes over a repeated
 /// statement for good reviews it no more.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_recorded_repeat_sets_the_floor_under_a_statements_evidence() {
-    const OPENCODE: u16 = 34;
     for (class, repeated) in [
         ("lasting", false),
         ("lasting", true),
@@ -4230,40 +4331,21 @@ async fn a_recorded_repeat_sets_the_floor_under_a_statements_evidence() {
         ("current_work", true),
     ] {
         let rig = Rig::open(ReviewApply::Contest).await;
-        let state = |id: &'static str| {
-            let rig = &rig;
-            async move {
-                memory_auto_delivery_tests::capture(
-                    &rig.handler,
-                    FIRST,
-                    "s1",
-                    &[(id, "user", THURSDAY)],
-                    |text, _| {
-                        let first = memory_auto_delivery_tests::classed(text, class);
-                        Vec::from_iter((id == "m0").then_some(first))
-                    },
-                )
-                .await;
-            }
-        };
         rig.publish("s1", "m0", "user", STATED_AT_MS, THURSDAY)
             .await;
         rig.settle_capture().await;
-        state("m0").await;
+        let messages = [("m0", "user", THURSDAY)];
+        memory_auto_delivery_tests::capture(&rig.handler, FIRST, "s1", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, class)]
+        })
+        .await;
         let first = memory_id(&rig, &stated(THURSDAY)).await;
         rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
             .await;
         if repeated {
-            let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "waits");
-            let config = rig.config.clone();
-            rig.handler
-                .bind_route(test_route(OPENCODE), SessionBinding { config, ..binding });
-            let waits = [("w0", "user", "Use pnpm for installs in this repository.")];
-            memory_auto_delivery_tests::enqueue(&rig.handler, OPENCODE, "waits", &waits).await;
-            state("m1").await;
+            thursday_stated_again(&rig, "m1").await;
         }
-        let last = memory_id(&rig, &stated(THURSDAY)).await;
-        assert_eq!(last != first, repeated, "{class}: the repeat is recorded");
+        assert_eq!(memory_id(&rig, &stated(THURSDAY)).await, first, "{class}");
         rig.decides(&[KEEP]);
         assert_eq!(
             rig.drain().await,
