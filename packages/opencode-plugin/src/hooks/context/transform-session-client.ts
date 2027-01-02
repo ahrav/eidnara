@@ -1609,7 +1609,7 @@ export function createTransformSessionClient(
             /** A message was edited since the last pass, and with its size the window ends elsewhere. */
             measuresAnew?: boolean;
             /** The daemon gave no answer to a window from the first message on. What was served last can begin at a fold. */
-            ended?: { readonly error: unknown };
+            ended?: { readonly error: unknown; readonly directory: string | undefined };
             /** The request passes the limit by this count, and the pass can wait `until` then. */
             ahead?: {
                 readonly tokens: number;
@@ -2588,11 +2588,13 @@ export function createTransformSessionClient(
         let startsAtFirst = false;
         /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
         let ended = rerun?.ended;
+        /** The folder. Behind the time of a wait its last answer holds, so that nothing is asked past it. */
+        let directory = isLate ? ended?.directory : undefined;
         try {
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
             // has waited goes on behind the stop. This one holds nothing that is charged.
-            const directory = await ((rerun?.ahead || rerun?.absent) && !isLate
+            directory ??= await (rerun?.ahead || rerun?.absent
                 ? untilAborted(source.preflight(), signal)
                 : source.preflight());
             assertCurrentPass();
@@ -2624,8 +2626,7 @@ export function createTransformSessionClient(
                     // daemon as it is, its refusal of the session.
                     const last = isDeclined || isHostCallError(error) ? lastServedAt() : undefined;
                     if (!last) throw error;
-                    ended = { error };
-                    isLate = isOfTime(error);
+                    ended = { error, directory };
                     ({ boundary, index: boundaryIndex } = last);
                 }
                 // The filter of the host's ids is gone with the walk.
@@ -3347,7 +3348,7 @@ export function createTransformSessionClient(
                       : caught;
             if (startsAtFirst && !rerun?.ended) {
                 // A pass that was stopped or overtaken says nothing of its request.
-                const isOver = signal.aborted || source.turn?.aborted === true;
+                const isOver = lease.signal.aborted || source.turn?.aborted === true;
                 if (asksWhole(state.unanswered) && !isOver) {
                     const isRefused = metOf(caught) === "refused";
                     if (doesNotFit(caught) || (isRefused && state.unanswered === "refused"))
@@ -3357,15 +3358,14 @@ export function createTransformSessionClient(
                 const isServable =
                     !(error instanceof PassDeclined) || LAST_APPLIED_DECLINES.has(error.reason);
                 // What was served last began at a fold, so the messages from there on have to be looked at.
-                const isLeft = lease.signal.aborted || source.turn?.aborted;
-                if (isServable && !failOpenSource && !isLeft && lastServedAt()?.boundary) {
+                if (isServable && !failOpenSource && !isOver && lastServedAt()?.boundary) {
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
                         deliveries,
                         timings,
                         startedAt: passStartedAt,
-                        ended: { error: isOfTime(error) ? error : caught },
+                        ended: { error: isOfTime(error) ? error : caught, directory },
                     });
                 }
             }

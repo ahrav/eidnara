@@ -4417,11 +4417,64 @@ describe("a request that the daemon does not answer", () => {
             const before = asked().length;
             let tries = 0;
             const publicationRejection = () => (tries++ === 0 ? "no room" : null);
-            const outcome = await send({ publicationRejection });
+            // The folder is asked for no more once the time is over.
+            const end = performance.now() + wait.forMs;
+            const preflight = () =>
+                performance.now() < end
+                    ? Promise.resolve("/project")
+                    : Promise.reject(new Error("the folder was asked for past the time"));
+            const outcome = await send({ publicationRejection, preflight });
             expect([outcome.kind, told]).toEqual(["declined", ["starting"]]);
             expect(asked().slice(before)).toHaveLength(at.startsWith("a ") ? 3 : 2);
             expect([at, by, outcome]).toMatchObject([at, by, { servedLastApplied: true }]);
             expect((host.published.at(-1)?.[0] as Row).text).toBe("the summary");
+        });
+    });
+
+    // Rejects a look at what was served last for a turn that the user has stopped.
+    it("serves nothing once more for a stopped turn whose pass began at the first message", async () => {
+        const host = longHost(9);
+        const { send, looks, passes, turn } = lone(host, NOW, false);
+        looks.push(page, page);
+        passes.push(
+            foldReply({ mid: "m1", sequence: 1 }, "the summary"),
+            foldReply({ mid: "gone", sequence: 2 }, "the summary"),
+            () => {
+                turn.abort();
+                throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+            },
+        );
+        for (const id of ["m10", "m11"]) {
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id, text: HUNDRED });
+        }
+        expect(await send()).toMatchObject({ kind: "declined", servedLastApplied: false });
+        expect(host.published).toHaveLength(2);
+    });
+
+    // Rejects a question for the folder that holds the request past the time of its wait.
+    it("goes out as the time of the wait ends where the folder's answer never comes", async () => {
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const { send, told, looks } = lone(
+                longHost(11),
+                { forMs: 40, everyMs: 0, lastMs: 0 },
+                false,
+            );
+            looks.push(starts);
+            const began = performance.now();
+            let asks = 0;
+            const preflight = () => {
+                asks += 1;
+                if (asks === 1) return Promise.resolve("/project");
+                queueMicrotask(() => advance(40));
+                return new Promise<never>(() => {});
+            };
+            expect((await send({ preflight })).kind).toBe("declined");
+            expect([asks, performance.now() - began, told]).toEqual([
+                2,
+                40,
+                ["starting", "unanswered"],
+            ]);
         });
     });
 
