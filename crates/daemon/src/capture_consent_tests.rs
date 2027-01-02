@@ -1280,7 +1280,7 @@ async fn a_status_that_looks_waits_for_no_writer() {
     let writer = std::thread::spawn(move || {
         let _held = gate.lock().unwrap();
         taken.send(()).unwrap();
-        is_released.recv_timeout(Duration::from_secs(20))
+        is_released.recv_timeout(Duration::from_secs(120))
     });
     is_taken.recv().unwrap();
     for (yeses, says) in [(usize::MAX, "on"), (0, "off")] {
