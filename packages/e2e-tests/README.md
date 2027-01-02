@@ -660,8 +660,7 @@ file does not hold is printed as `not offered`.
 the product's with it, has not ended by then is waited for and counted as late, and the record and the report say how long an
 arm was waited for. Fix the period ahead of a run so that few turns are late.
 
-For a result that stands, make two runs, the second with `--order turned` and a `--cause` that says so, and lay them beside each
-other with `bun run eval:compare:spread`: a bound is met or not met there only where both runs say so.
+For a result that stands, make two runs, the second with `--order turned` and a `--cause` that says so.
 
 The command keeps a journal beside the workflow's file (`<workflow>.starts.jsonl`), a line at each start ahead of the first
 arm and one at its end. The manifest lists every start of that workflow with its cause and its end, so a run that was thrown

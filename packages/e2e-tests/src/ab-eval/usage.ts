@@ -120,7 +120,7 @@ export const COMPARE_USAGE = [
     "A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u` and that can read the checkout, for the target's probe 5.17: without one it is refused ahead of its start.",
     "The command keeps a journal of each start beside the workflow's file, and the manifest lists every one with its cause and its end. A run of record of a workflow that was started before needs `--cause`.",
     "A harness with Eidnara's tools alone is given the `eidnara-host` of `--payload-manifest`, and captures nothing: the script of the history writes down each typed message with `memory_write`. A means that a harness's file does not hold is not offered there.",
-    "A cell is lived twice for a result that stands: once as written and once with `--order turned`, which lives the means of a cell, and the tasks side by side in a session, from the last to the first. `bun run eval:compare:spread` scores both runs and calls a bound met or not met only where both say so.",
+    "A cell is lived twice for a result that stands: once as written and once with `--order turned`, which lives the means of a cell, and the tasks side by side in a session, from the last to the first.",
     "The means are `none`, the harness alone, `keyed`, a keyed lookup, `eidnara`, and `eidnara_off`, Eidnara installed with its memory turned off.",
     "",
     "Flags:",

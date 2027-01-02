@@ -5272,18 +5272,6 @@ two runs of the same build, workflow, harness files and inputs, one of them with
 from the last to the first: what an arm owes to its place shows then as a difference, and
 so does a task that is answered from what the one ahead of it left in the request.
 
-```
-bun run --cwd packages/e2e-tests eval:compare:spread --runs "$FIRST,$SECOND" --labels "$LABELS" --thresholds "$THRESHOLDS" --out "$FILE"
-```
-
-It scores each run by itself with the scoring step above and writes two tables. The first
-gives each bound the word of each run and the one that the runs prove together: `met`,
-`not_met` or `cannot_tell` only where each says so, and `not_measured` else. The second
-gives each arm's figures in each run and how far they lie apart, its right answers among
-them, and in how many tasks the two answers differ in their words. It repeats no answer. It
-refuses runs whose `build`, `fixed`, harnesses, workflows or cells differ. The verdicts in
-a run's own report are of that run alone.
-
 ### A harness as a file
 
 A harness is a JSON file, and the comparison's driver takes it as its reader

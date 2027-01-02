@@ -1082,8 +1082,7 @@ is kept, and not its ordinary one. Each of those calls counts under `product_cal
 `history_upkeep` as one of the product's own does, its tokens estimated from the request's bytes.\n";
 
 const WHAT_THE_SCORES_LEAVE_OUT: &str = "\
-- each arm was lived once, so this run alone does not say how far two runs of one arm differ: `eval:compare:spread` lays \
-a second run beside it, lived in the other order, and a bound stands only where both say so
+- each arm was lived once; this run does not measure how far two runs of one arm differ
 ";
 
 /// For a record that lists none of the calls behind the turns of history.
