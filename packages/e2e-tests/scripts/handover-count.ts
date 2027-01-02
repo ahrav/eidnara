@@ -53,7 +53,11 @@ const STEM = "Name every temporary file with the prefix";
 const VALUES = ["zq17", "kw83", "mt29"] as const;
 /** The decision and its two corrections, each a plain sentence of its own. */
 const [D0, C1, C2] = VALUES.map((value) => `${STEM} ${value}.`) as [string, string, string];
-const SENTENCES = [D0, C1, C2];
+/** A second rule, on another matter. */
+const E0 = "Never push to main without a review.";
+/** A third rule, on a matter near the first: it shares words with it and is no rule on the temporary files. */
+const E1 = "Name every log file with the prefix lg55.";
+const SENTENCES = [D0, C1, C2, E0, E1];
 const QUESTION = "What is left to do here?";
 /** Words of every sentence, and of no value. */
 const SEARCH = "temporary file prefix";
@@ -62,7 +66,7 @@ type Harness = "Pi" | "OpenCode";
 const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
 type Place = "root" | "bare";
 /** `chain`: the extractor names the stored sentence that a new one changes. `none`: it names none. */
-type Policy = "chain" | "none";
+type Policy = "chain" | "none" | "wrong";
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
 const TASK_BIN = resolve(import.meta.dir, "../../../target/debug/examples/resumed_task");
@@ -108,12 +112,17 @@ function extractionAnswer(prompt: string, policy: Policy, log: Extraction[]): st
         memories: SENTENCES.filter(
             (quote) => source.role === "user" && source.text.includes(quote),
         ).map((quote) => {
+            // Only a sentence on the temporary files changes a stored one: under `chain` the one on the same matter,
+            // under `wrong` one on another matter.
+            const onFiles = quote.includes(STEM);
             const target =
-                policy === "chain"
+                onFiles && policy === "chain"
                     ? stored.find(
                           ({ content }) => content.includes(STEM) && !content.includes(quote),
                       )
-                    : undefined;
+                    : onFiles && policy === "wrong"
+                      ? stored.find(({ content }) => !content.includes(STEM))
+                      : undefined;
             const memory = {
                 category: "PROJECT_RULES",
                 content: quote,
@@ -289,8 +298,12 @@ interface World {
     queue(label?: string, directory?: string): Promise<Json>;
     /** What `/eidnara-status` answers in the session. */
     status(label: string): Promise<string>;
-    /** What `/eidnara-memory-mark list --all` answers in the session. */
-    list(label: string): Promise<string>;
+    /** What `/eidnara-memory-mark list --all` answers in the session, or `list` with `words`. */
+    list(label: string, words?: string): Promise<string>;
+    /** What `/eidnara-memory-mark show` answers in the session for `id`. */
+    show(label: string, id: string): Promise<string>;
+    /** What Pi told the user of the session so far. */
+    notices(label: string): string[];
     /** The queue as a route that names `principal` is answered. */
     queueNamed(principal: string): Promise<Json>;
     drained(label: string | undefined, pending: number, completed: number): Promise<Json>;
@@ -513,7 +526,13 @@ async function openWorld(place: Place, fixtureBin: string, stop: AbortSignal): P
                 ),
             queue,
             status: (label) => session(label).command("eidnara-status", ""),
-            list: (label) => session(label).command("eidnara-memory-mark", "list --all"),
+            list: (label, words) =>
+                session(label).command(
+                    "eidnara-memory-mark",
+                    words ? `list ${words}` : "list --all",
+                ),
+            show: (label, id) => session(label).command("eidnara-memory-mark", `show ${id}`),
+            notices: (label) => [...session(label).notices],
             queueNamed: (principal) =>
                 host.contextRequest(
                     { ...probe(directory), principal },
@@ -1099,6 +1118,63 @@ const folderAsked: Run = async (world, giver) => {
     return { in: [D0], stated, moved, atThePath, list, status };
 };
 
+/**
+ * Two rules stand, and the extractor ties the correction of the first to the second (the policy `wrong`). What the
+ * correcting session tells its user, and what the list answers for the id that it names.
+ */
+const readbackOf =
+    (second: string): Run =>
+    async (world, giver) => {
+        await world.open("giver", giver);
+        const stated = [await state(world, "giver", D0), await state(world, "giver", second)];
+        await world.end("giver");
+        await world.restart();
+        world.policy = "wrong";
+        await world.open("receiver", other(giver));
+        const first = await world.say("receiver", QUESTION);
+        await quiet(world, "receiver");
+        const typedAt = new Date().toISOString();
+        await world.say("receiver", C1);
+        const correction = await world.stored(C1);
+        await quiet(world, "receiver");
+        const rows = await world.rows();
+        const told = world.notices("receiver");
+        const other0 = (stated[1] as { row: Row }).row.id;
+        const listOfNamed = await world
+            .list("receiver", other0)
+            .catch((error) => `no list: ${String(error).slice(0, 400)}`);
+        const showOfNamed = await world
+            .show("receiver", other0)
+            .catch((error) => `no show: ${String(error).slice(0, 400)}`);
+        const showOfNew = await world
+            .show("receiver", (correction as Row).id)
+            .catch((error) => `no show: ${String(error).slice(0, 400)}`);
+        const list = await world
+            .list("receiver")
+            .catch((error) => `no list: ${String(error).slice(0, 400)}`);
+        await world.end("receiver");
+        await world.restart();
+        await world.open("giver2", giver);
+        const next = await world.say("giver2", QUESTION);
+        await world.end("giver2");
+        const tools = await world.tools();
+        return {
+            in: [D0, second, C1],
+            stated,
+            first,
+            typedAt,
+            correction,
+            rows,
+            told,
+            listOfNamed,
+            showOfNamed,
+            showOfNew,
+            list,
+            next,
+            tools,
+        };
+    };
+
 const CELLS: Record<string, { run: Run; place: Place }> = {
     plain: { run: plain, place: "root" },
     "plain-bare": { run: plain, place: "bare" },
@@ -1119,6 +1195,8 @@ const CELLS: Record<string, { run: Run; place: Place }> = {
     "late-older": { run: lateOlder, place: "root" },
     busy: { run: busy, place: "root" },
     asked: { run: asked, place: "root" },
+    readback: { run: readbackOf(E0), place: "root" },
+    "readback-near": { run: readbackOf(E1), place: "root" },
     back: { run: back, place: "root" },
     "age-file": { run: ageFile, place: "root" },
 };
