@@ -629,13 +629,13 @@ async function executeMemoryList(
     const isSubagent = await deps.isSubagentSession(sessionId);
     // As the status asks it, a subagent's session aside.
     const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
-    const notice = isSubagent ? noticeOfNothing(deps.memoryNotice) : deps.memoryNotice;
+    const notice = offers === false ? undefined : deps.memoryNotice;
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
         directory: deps.sessionDirectory?.(sessionId) || undefined,
         request,
-        memoryNotice: offers === false ? undefined : notice,
+        memoryNotice: isSubagent ? noticeOfNothing(notice) : notice,
         offersCapture: offers,
         readStatus: async () => {
             const method = "session.status";
