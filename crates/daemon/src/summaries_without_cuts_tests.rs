@@ -284,7 +284,8 @@ async fn false_leaves_the_summaries_to_be_made_as_true_does() {
             config.compaction_own_cuts = own_cuts;
             let (handler, _store, _dir, project) =
                 handler_with_store(Arc::default(), config.clone());
-            // A host without a harness gets its window in `messages`, and a harness in `native_messages`.
+            // The serializer's profile decides where the window stands: `owned-llmrunner` gets it in `messages`,
+            // under the test's own harness name, and the two harnesses' profiles in `native_messages`.
             let mut bound = binding(project.to_str().unwrap(), "ses");
             let mut member = "messages";
             if let Some(harness) = harness {
