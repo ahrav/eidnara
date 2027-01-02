@@ -2324,15 +2324,24 @@ mod miri {
     }
 
     /// A signaler stopped between the marker and its token hides the marker from the event that
-    /// follows, so nothing rings. Both waits look once more when they expire, and one that finds
-    /// nothing says so.
+    /// follows, so nothing rings. Both waits look once more when their sleep expires, and one
+    /// that finds nothing says so. A wait that finds its event sleeps for the whole of `STEP`, so
+    /// the two run beside each other.
     #[test]
     fn an_expired_wait_finds_the_event_that_no_token_announced() {
-        let after = |millis| Instant::now() + Duration::from_millis(millis);
+        std::thread::scope(|scope| {
+            scope.spawn(an_expired_reserve_finds_the_returned_block);
+            scope.spawn(an_expired_data_wait_finds_the_frame);
+        });
+    }
 
+    const NOTHING_COMES: Duration = Duration::from_millis(20);
+
+    fn an_expired_reserve_finds_the_returned_block() {
         let (producer, consumer, lease) = exhausted_class();
         let header = body_header(ONE_BLOCK_BODY).unwrap();
-        let refused = producer.reserve_until(ONE_BLOCK_BODY, header, after(20));
+        let refused =
+            producer.reserve_until(ONE_BLOCK_BODY, header, Instant::now() + NOTHING_COMES);
         assert!(matches!(refused, Err(ProducerError::Deadline)));
         let signaler = Arc::clone(&consumer);
         steps::BEFORE_SLEEP.set(Some(Box::new(move || {
@@ -2341,19 +2350,24 @@ mod miri {
             drop(lease);
         })));
         producer
-            .reserve_until(ONE_BLOCK_BODY, header, after(1_000))
+            .reserve_until(ONE_BLOCK_BODY, header, Instant::now() + STEP)
             .expect("the block is back")
             .abort();
+        assert!(steps::BEFORE_SLEEP.take().is_none(), "the producer slept");
+    }
 
+    fn an_expired_data_wait_finds_the_frame() {
         let [producer, consumer] = retained_pair().map(|end| Rc::new(ring_over(end)));
-        assert_eq!(consumer.wait_for_data(after(20)), Ok(false));
+        let nothing = consumer.wait_for_data(Instant::now() + NOTHING_COMES);
+        assert_eq!(nothing, Ok(false));
         let signaler = Rc::clone(&producer);
         steps::BEFORE_SLEEP.set(Some(Box::new(move || {
             let wake = signaler.retained.data_wake().unwrap();
             assert_ne!(wake.parked.swap(0, Ordering::SeqCst), 0);
             publish(&signaler, b"late");
         })));
-        assert_eq!(consumer.wait_for_data(after(1_000)), Ok(true));
+        assert_eq!(consumer.wait_for_data(Instant::now() + STEP), Ok(true));
+        assert!(steps::BEFORE_SLEEP.take().is_none(), "the consumer slept");
     }
 
     /// Both ends park on their doorbells and the payload returns from a third thread. Each
