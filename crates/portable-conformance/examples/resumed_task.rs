@@ -77,9 +77,9 @@
 //! itself is not sent again: the line behind it can still occupy the gateway, or the gateway has ended with its daemon,
 //! and this task starts no second one.
 //!
-//! A start walks over at most 10,000 records behind a pair, and its line stays under the 16 MiB of a line of the contract.
-//! Past either it ends with 1, and a start again meets the same bound: then begin the task anew with no state file. At the
-//! half-way line a walk that meets the first bound saves the pair that it reached.
+//! A start sends at most 10,000 Reads for what came behind a pair, and its line stays under the 16 MiB of a line of the
+//! contract. Past either it ends with 1, and a start again meets the same bound: then begin the task anew with no state
+//! file. At the half-way line a walk that meets the first bound saves the pair that it reached.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -140,7 +140,7 @@ const MAX_STATE_BYTES: u64 = 32 * 1024;
 const RESENDS: u32 = 8;
 const RESEND_PAUSE: Duration = Duration::from_millis(250);
 
-/// The most records that a start walks over behind one pair. The contract leaves the bound to the host.
+/// The most Reads that a start sends for what came behind one pair. The contract leaves the bound to the host.
 const MAX_WALKED: usize = 10_000;
 const TOO_MUCH: &str = "more came since than this task prints";
 
@@ -479,9 +479,10 @@ impl Gateway {
         // pair that it reached is saved: more comes behind it, and none less.
         let (mut newest, mut behind) = (None, read.since.unwrap_or_default());
         let mut walked = HashSet::new();
-        while walked.len() < MAX_WALKED
-            && let Some(last) = behind.pop()
-        {
+        for _ in 0..MAX_WALKED {
+            let Some(last) = behind.pop() else {
+                break;
+            };
             if let Some(next) = self.read(&used.source, &last.key, last.revision)?.since {
                 once(&mut walked, &last)?;
                 (newest, behind) = (Some(last), next);
@@ -513,10 +514,14 @@ impl Gateway {
             return Ok(());
         };
         let moved = "the record changed while what came since was read";
-        let mut walked = HashSet::new();
+        let (mut walked, mut reads) = (HashSet::new(), 0);
         while !behind.is_empty() {
             let mut next = None;
             for pair in behind {
+                reads += 1;
+                if reads > MAX_WALKED || came.bytes > MAX_LINE_BYTES {
+                    return Err(TOO_MUCH.into());
+                }
                 let read = self.read(source, &pair.key, pair.revision)?;
                 if let Some(told) = read.since {
                     once(&mut walked, &pair)?;
@@ -538,9 +543,6 @@ impl Gateway {
                         came.bytes += record.content.summary.len() + record.content.rationale.len();
                         records.push(record);
                     }
-                }
-                if walked.len() > MAX_WALKED || came.bytes > MAX_LINE_BYTES {
-                    return Err(TOO_MUCH.into());
                 }
             }
             behind = next.ok_or("no record that came since tells what came behind it")?;

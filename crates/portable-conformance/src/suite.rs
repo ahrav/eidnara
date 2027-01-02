@@ -18,7 +18,7 @@ use portable_contract::{
     EndRequest, FindBody, FindRequest, FindResult, Freshness, HANDLE_BYTES, HOST_RECORDS_SOURCE,
     HOST_REFERENCES_SOURCE, KEY_BYTES, LeasedWork, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
     MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_OUTPUT_BYTES, Malformed,
-    MemoryContent, NAME_BYTES, Operation, PutForm, ReachBody, ReachOutcome, ReachRequest,
+    MemoryContent, NAME_BYTES, Operation, Pair, PutForm, ReachBody, ReachOutcome, ReachRequest,
     ReachSource, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, ResultForm, Retention,
     Scope, SourceReport, WorkResult, WriteBody, WriteForm, WriteOutcome, WriteRequest,
     choose_version, decode_answer, decode_request, has_rules_of_2,
@@ -337,7 +337,8 @@ struct CaseState {
     /// where the answer to a `reach`, an `end`, a `write` or a `capture` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
-    reads: HashMap<String, ReadBody>,
+    /// The body of each named Read's answer, with what it told of what came since.
+    reads: HashMap<String, (ReadBody, Option<Vec<Pair>>)>,
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
     /// Each key of `host_references` that a `write` was `written` under, the newest last, with the names of its gateway's
@@ -2213,14 +2214,15 @@ impl Run<'_> {
         if told != expected {
             return Err("the Read's `since` is not what the case states".into());
         }
+        let answered = (answer.body, answer.since);
         if let Some(earlier) = &read.expect.equal_to
-            && state.reads[earlier] != answer.body
+            && state.reads[earlier] != answered
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
         }
         // The answer passed, so it is of the record: the first for a `put` of a `write` states its source kind and lineage.
         if of_records
-            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answer.body
+            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answered.0
             && let Some(memory) = (state.memories.values_mut()).find(|m| m.key == sent.request.key)
             && memory.is_unstated
         {
@@ -2229,7 +2231,7 @@ impl Run<'_> {
             memory.memory.lineage.clone_from(&provenance.lineage);
         }
         if let Some(name) = &read.name {
-            state.reads.insert(name.clone(), answer.body);
+            state.reads.insert(name.clone(), answered);
         }
         Ok(())
     }

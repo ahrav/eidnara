@@ -99,7 +99,7 @@ pub fn passes_at_version_3(provider: &mut dyn Provider, host_revision: &str) {
     let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
     assert_eq!(cases.len(), 71);
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
-    assert_eq!(of_version_3.len(), 35);
+    assert_eq!(of_version_3.len(), 34);
     cases.extend(of_version_3);
     cases.push(quotes_beside_a_refused_offer());
     let report = run(provider, &cases, host_revision);

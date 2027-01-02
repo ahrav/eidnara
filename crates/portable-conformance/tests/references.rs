@@ -185,6 +185,10 @@ enum Fault {
     /// A Read tells that nothing came since where its Bind did not ask, or was of version 2.
     TellsSinceUnasked,
     TellsSinceOnVersion2,
+    /// A Read tells that nothing came since where its Bind allows no Find.
+    TellsSinceWithNoFind,
+    /// A Read names one record fewer than a list holds.
+    CutsTheList,
 }
 
 /// The scripted provider with the fault, and what it was sent.
@@ -957,9 +961,16 @@ impl Provider for Faulty {
         if self.fault == Fault::TellsAnUnmappedAlias && is_beside && answer.body == denied {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
         }
-        let own = &self.binds[gateway].0;
-        let is_asked = own.operations.iter().any(|word| word == "since");
+        let Some((own, _)) = self.binds.get(gateway) else {
+            return Ok(answer);
+        };
+        let lists = |listed: &str| own.operations.iter().any(|word| word == listed);
+        let is_asked = lists("since");
         match self.fault {
+            Fault::CutsTheList => answer.since.iter_mut().for_each(|told| told.truncate(31)),
+            Fault::TellsSinceWithNoFind if is_asked && !lists("find") => {
+                answer.since = Some(Vec::new());
+            }
             Fault::TellsTheNewestFirst => answer.since.iter_mut().for_each(|told| told.reverse()),
             Fault::TellsNothingSince => answer.since = None,
             Fault::TellsSinceUnasked if own.versions == [3] && !is_asked => {
@@ -988,7 +999,7 @@ fn malformed_write() -> WriteBody {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 114] = {
+const ROWS: [(Fault, &str, usize); 116] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-the-references";
@@ -1126,7 +1137,13 @@ const ROWS: [(Fault, &str, usize); 114] = {
         (Fault::TellsNothingSince, since, 5),
         (Fault::TellsTheNewestFirst, since, 14),
         (Fault::TellsSinceUnasked, since, 27),
-        (Fault::TellsSinceOnVersion2, since, 30),
+        (Fault::TellsSinceWithNoFind, since, 29),
+        (
+            Fault::TellsSinceOnVersion2,
+            "what-came-since-before-version-3",
+            5,
+        ),
+        (Fault::CutsTheList, "what-came-since-in-two-lists", 37),
     ]
 };
 

@@ -1,0 +1,13 @@
+{
+  "name": "a Read on a binding of version 2 or 1 tells nothing of what came since where its Bind listed `since`, and one on a binding of version 3 beside them does",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "decision", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "", "writer": "assistant", "lineage": "decision"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [3], "sources": ["memory"], "operations": ["find", "read", "since"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision", "since": []}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "since"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read", "since"], "expect": {"bound": {"version": 1}}}},
+    {"read": {"gateway": "i", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}}
+  ]
+}

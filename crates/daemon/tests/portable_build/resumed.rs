@@ -285,6 +285,14 @@ pub(super) fn scripted(log: &Path, answers: &[String]) -> Vec<OsString> {
     shell.chain([log.into()]).chain(answers).collect()
 }
 
+/// The command of a gateway that gives each request line the next line of the file `answers`, or what stands in the file
+/// that such a line names behind an `@`: more, and longer, than a command line takes.
+fn filed(answers: &Path) -> Vec<OsString> {
+    let serve = r#"exec 3< "$0"; while read -r l; do IFS= read -r a <&3 || exit 0; case "$a" in @*) cat "${a#@}";; *) printf '%s\n' "$a";; esac; done"#;
+    let shell = ["sh", "-c", serve].map(OsString::from).into_iter();
+    shell.chain([answers.into()]).collect()
+}
+
 /// What one start of a task over a scripted gateway names: its principal, its directory and the variable of its
 /// data root.
 type Start<'a> = (Option<&'a str>, &'a str, Option<(&'a str, &'a str)>);
@@ -1106,5 +1114,59 @@ fn what_a_list_leaves_open_is_said_or_ends_the_task() {
         let (end, sent) = run(PLAIN, (&program, &state), &answers);
         assert_eq!(end, (code, printed, said(&lines)), "{answers:?}");
         assert_eq!(sent.len(), answers.len(), "{sent:?}");
+    }
+}
+
+/// A memory that grows behind the saved pair without end, and one whose records pass the line that a host reads. The first
+/// half saves the pair that it reached, and each later start ends with 1 and prints no part of a list. Rejects a walk with
+/// no bound, and a line past the 16 MiB at which a host's reader stops: the bytes of a text are counted ahead of their
+/// escapes, and the line's own length behind them.
+#[test]
+fn past_its_bounds_the_first_half_saves_what_it_reached_and_the_second_prints_no_part() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let program = example("resumed_task");
+    let at = |name: &str| scratch.path().join(name);
+    let start = |state: &Path, answers: &[String]| {
+        let file = at("answers");
+        std::fs::write(&file, answers.join("\n") + "\n").expect("the answers");
+        let mut command = Command::new(&program);
+        command.env_remove("XDG_DATA_HOME").env_remove("HOME");
+        command.arg(state).args([PROJECT, QUERY]).args(filed(&file));
+        ended(command)
+    };
+    let next = |id, pair: usize| telling(content(id, 1, None), &[(&format!("m{pair}"), 1)]);
+    let endless = |ahead: Vec<String>| {
+        let id = ahead.len();
+        let answers = (1..=10_100).map(|pair| next(id + pair, pair));
+        ahead.into_iter().chain(answers).collect::<Vec<_>>()
+    };
+    let state = at("state");
+    let (code, _, lines) = start(&state, &endless(vec![bound("a"), found(2, &["k"])]));
+    assert_eq!(code, 0, "{lines:?}");
+    let saved = std::fs::read(&state).expect("the state file");
+    let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
+    assert_eq!(saved["newest"], json!({"key": "m10000", "revision": 1}));
+    let more = "more came since than this task prints";
+    assert_eq!(
+        start(&state, &endless(vec![bound("a")])),
+        (1, vec![], said(&[more]))
+    );
+
+    // Twelve records of two fields each at the contract's bound of 512 KiB are 12 MiB, and 24 MiB once they are escaped.
+    for (mark, records, lines) in [("x", 20, &[more][..]), ("\"", 12, &[CAME, more])] {
+        let field = mark.repeat(512 * 1024);
+        let long = json!({"category": "FACT", "summary": field, "rationale": field}).to_string();
+        let mut answers = vec![bound("a"), next(2, 1)];
+        for pair in 1..=records {
+            let (id, file) = (pair + 2, at(&format!("{pair}")));
+            let line = match pair == records {
+                true => content(id, 1, None),
+                false => next(id, pair + 1),
+            };
+            let line = line.replace(&text().to_string(), &long);
+            std::fs::write(&file, line + "\n").expect("an answer");
+            answers.push(format!("@{}", file.display()));
+        }
+        assert_eq!(start(&state, &answers), (1, vec![], said(lines)), "{mark}");
     }
 }

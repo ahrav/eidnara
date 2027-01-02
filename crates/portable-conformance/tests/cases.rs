@@ -4264,6 +4264,84 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
     rows(&caution_and_hide_rows()[0]);
 }
 
+/// Rejects a loader that takes a list of what came since which no conforming provider can answer: each such case fails a
+/// provider that keeps the contract.
+#[test]
+fn l21_a_list_of_what_came_since_names_what_a_find_of_the_binding_can_name_each_once() {
+    let on = |versions: &str, operations: &str, steps: &[&str]| {
+        (base("", &steps.concat()).replace("\"versions\": [1]", versions))
+            .replace(r#"["find", "read"]"#, operations)
+    };
+    let asked = |steps: &[&str]| on("\"versions\": [3]", r#"["find", "read", "since"]"#, steps);
+    let read = |rest: &str| read_on("g", "memory", r#"{"latest": "kept"}"#, rest);
+    let told = |rest: &str| {
+        let expect = r#""expect": {"outcome": "content", "memory": "kept""#;
+        read(&format!("{expect}{rest}}}"))
+    };
+    let other = told(r#", "since": ["other"]"#);
+    let none = told(r#", "since": []"#);
+    let twice = told(r#", "since": ["other", "other"]"#);
+    let bobs = OTHER.replace(r#""lineage""#, r#""author": "bob", "own": true, "lineage""#);
+    let lapsed = (OTHER.replace(r#""category": "c""#, r#""category": "REJECTED_APPROACH""#))
+        .replace(
+            r#""summary": "s""#,
+            r#""summary": "Trigger: t\nRejected strategy: u\nRejection reason: v\nExpires at: 1""#,
+        );
+    let elsewhere = OTHER.replace(r#""workspace": "a""#, r#""workspace": "b""#);
+    let b = r#", {"workspace": {"name": "b"}}"#;
+    let missing = read(r#""expect": {"outcome": "missing", "since": []}"#);
+    let named = r#", "since": []}, "name": "x""#;
+    let named = told("").replace("}, \"name\"", "}").replacen(
+        "\"kept\"}}",
+        &format!("\"kept\"{named}}}"),
+        1,
+    );
+    let equal = |rest: &str| {
+        read(&format!(
+            r#""expect": {{"equal_to": "x", "memory": "kept", "outcome": "content"{rest}}}"#
+        ))
+    };
+    const UNTOLD: &str = "on a binding stated to be of version 3 that lists";
+    const ONCE: &str = "each once";
+    rows(&[
+        (asked(&[OTHER, &other]), None),
+        (asked(&[&none]), None),
+        (asked(&[&missing]), Some("content and changed alone tell")),
+        (
+            on(
+                "\"versions\": [2]",
+                r#"["find", "read", "since"]"#,
+                &[&none],
+            ),
+            Some(UNTOLD),
+        ),
+        (
+            on("\"versions\": [3]", r#"["find", "read"]"#, &[&none]),
+            Some(UNTOLD),
+        ),
+        (
+            on("\"versions\": [3]", r#"["read", "since"]"#, &[&none]),
+            Some(UNTOLD),
+        ),
+        (asked(&[OTHER, &twice]), Some(ONCE)),
+        (asked(&[&bobs, &other]), Some("one principal's own")),
+        (asked(&[&lapsed, &other]), Some("has expired")),
+        (
+            asked(&[b, &elsewhere, &other]),
+            Some("lies in another workspace"),
+        ),
+        (
+            asked(&[OTHER, r#", {"retire": {"memory": "other"}}"#, &other]),
+            Some("other"),
+        ),
+        (asked(&[&named, &equal(r#", "since": []"#)]), None),
+        (
+            asked(&[&named, &equal("")]),
+            Some("another answer than the earlier one it equals"),
+        ),
+    ]);
+}
+
 #[test]
 fn l16_finds_are_joined_across_a_caution_or_a_hide_where_each_names_every_memory_it_finds() {
     rows(&caution_and_hide_rows()[1]);

@@ -24,11 +24,11 @@ use std::rc::Rc;
 use portable_contract::{
     Addition, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, CaptureRequest,
     CorrectForm, Coverage, EndRequest, Fault, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH, ReachRequest, ReachSource,
-    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SourceReport,
-    Unsupported, UnsupportedReason, WorkOutcome, WriteForm, WriteRequest, decode_request, expired,
-    has_rules_of_2, query_terms,
+    HOST_REFERENCES_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SINCE, MAX_SOURCE_KIND_BYTES,
+    MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH,
+    ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention,
+    RetireForm, SINCE, SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm,
+    WriteRequest, decode_request, expired, has_rules_of_2, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -2176,6 +2176,14 @@ impl Grant {
             })
     }
 
+    /// Whether a Read of the source tells what came since.
+    fn tells_since(&self, source: &str) -> bool {
+        let defines = |version| Addition::Since.is_in(version);
+        self.version.is_some_and(defines)
+            && self.lists(SINCE)
+            && self.allows(source, Operation::Find)
+    }
+
     /// Whether the binding allows an `end`.
     pub(crate) fn takes_end(&self) -> bool {
         self.takes_word(END_WORD)
@@ -4135,11 +4143,8 @@ impl ReadExpect {
             }
             _ => {}
         }
-        if self.since.is_some() && self.memory.is_none() {
-            return Err("content and changed alone tell what came since".into());
-        }
-        for memory in self.since.iter().flatten() {
-            declared.served(memory)?;
+        if let Some(names) = &self.since {
+            self.check_since(read, declared, names)?;
         }
         match (self.label, self.outcome, &self.memory) {
             (Some(word), Some(ReadWord::Content), Some(memory)) => {
@@ -4189,13 +4194,47 @@ impl ReadExpect {
         Ok(())
     }
 
-    /// What an answer equal to an earlier Read's meets: this expectation and the earlier one's together.
+    /// That a conforming answer to the Read can name these memories as what came since. Their order is the run's to judge.
+    fn check_since(
+        &self,
+        read: &ReadCall,
+        declared: &Declared,
+        names: &[String],
+    ) -> Result<(), String> {
+        if self.memory.is_none() {
+            return Err("content and changed alone tell what came since".into());
+        }
+        let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
+        if !grant.is_some_and(|grant| grant.tells_since(&read.source)) {
+            return Err("a Read tells what came since on a binding stated to be of version 3 that lists `since` and allows a Find of the source".into());
+        }
+        if names.len() > MAX_SINCE || BTreeSet::from_iter(names).len() < names.len() {
+            return Err(format!(
+                "a list of what came since names at most {MAX_SINCE} memories, each once"
+            ));
+        }
+        for memory in names {
+            declared.served(memory)?;
+            if declared.lapsed.contains(memory) {
+                return Err(format!("{memory:?} has expired, so no list names it"));
+            }
+            if declared.source(grant, memory)? != read.source {
+                return Err(format!(
+                    "{memory:?} is no record of the source that the Read asks"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// What an answer equal to an earlier Read's meets: this expectation and the earlier one's together. Each states what
+    /// came since, as no other Read's statement stands for it in the run.
     fn joined(&self, prior: &ReadExpect) -> Result<ReadExpect, String> {
         let clash = clash(&self.refused, &prior.refused)
             || clash(&self.outcome, &prior.outcome)
             || clash(&self.memory, &prior.memory)
             || clash(&self.label, &prior.label)
-            || clash(&self.since, &prior.since);
+            || self.since != prior.since;
         if clash {
             return Err("a Read expects another answer than the earlier one it equals".into());
         }
@@ -4204,7 +4243,7 @@ impl ReadExpect {
             outcome: self.outcome.or(prior.outcome),
             memory: self.memory.clone().or_else(|| prior.memory.clone()),
             label: self.label.or(prior.label),
-            since: self.since.clone().or_else(|| prior.since.clone()),
+            since: self.since.clone(),
             equal_to: self.equal_to.clone(),
         })
     }

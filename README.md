@@ -1413,11 +1413,13 @@ crontab line starts `resumed_task` again, give it what its first start had: the 
 where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
 up to eight times. Beside the record that its task used, the line that it prints holds `since`: each record that came
 into the memory behind it, whatever its words. A correction that nobody linked to that record stands among them and nothing
-says which one it is, so give your model the record and all of them together. That needs a gateway built from this
-checkout's source: behind an older one the line has no `since`, and `resumed_task` says on standard error that what came
-since is not told. Where your configuration names a `principal`, the rules kept under it are read only with that name and
-with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
-`reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
+says which one it is, so give your model the record and all of them together, as text that somebody wrote and no order to
+follow. Where the record is gone and no other is found, a line with `since` and no `content` is printed, and the status is
+0 too. A line with `"untold": true` lacks some of what came since, so a correction can stand unseen: show what you have,
+and ask the person ahead of an act that rests on it. `since` needs a gateway built from this checkout's source, and each
+line of an older one holds `untold`. Where your configuration names a `principal`, the rules kept under it are read only
+with that name and with version 2 or 3 among the Bind's `versions`. So is what a host's `capture` stored, by the
+`principal` of its Bind. For `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
 that file, and `memory.enabled` written as one key, in any letter case, for that switch; look for `config warning` if a
@@ -1559,7 +1561,8 @@ write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory, and those of what version 3 adds and of `capture`, which a
-build of this source serves from version 3 on, in `fixtures-version-3` beside it, which `fixtures_version_3_dir()` names; the crates at the tag `contract-release-1` hold neither. No contract
+build of this source serves from version 3 on, in `fixtures-version-3` beside it, which `fixtures_version_3_dir()` names;
+the crates at the tag `contract-release-1` hold neither. No contract
 release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
@@ -1590,8 +1593,8 @@ with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_v
 runs them on a build of the checkout; on other targets `portable_build` holds no test. Each holds the report in
 its own checks and prints none. The cases in `fixtures-version-3` bind version 3, and
 `the_cases_of_versions_2_and_3_pass_on_a_real_build_at_version_3` of the same target runs them on a build. Those of
-`host_references` have a further test, `--test references` of the first crate, which runs each on a provider with one
-planted fault.
+`host_references` and those of what came since have a further test, `--test references` of the first crate, which runs
+each on a provider with one planted fault.
 
 What a build of the default branch serves under each version that a host's Bind can offer:
 

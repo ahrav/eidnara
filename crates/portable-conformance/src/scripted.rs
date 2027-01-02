@@ -515,7 +515,7 @@ impl ScriptedProvider {
 
     /// The rows that a Find of the binding can name in the source and whose latest write came behind the one that gave the
     /// row of `key` this `revision`, or its first one where it never held it; `None` where the binding did not ask for
-    /// them or sees no such row.
+    /// them, allows no Find of the source or sees no such row.
     fn since(
         &self,
         binding: &Binding,
@@ -526,8 +526,13 @@ impl ScriptedProvider {
             ..
         }: &ReadRequest,
     ) -> Option<Vec<Pair>> {
-        let asks = Addition::Since.is_in(binding.version) && binding.lists(SINCE);
-        let asked = self.head(binding, source, key).filter(|_| asks)?;
+        let tells = Addition::Since.is_in(binding.version)
+            && binding.lists(SINCE)
+            && self.serves(binding, source, Operation::Find);
+        if !tells {
+            return None;
+        }
+        let asked = self.head(binding, source, key)?;
         let held = (asked.revisions.iter()).find(|(held, _)| held == revision);
         let (_, written) = held.or(asked.revisions.first())?;
         let now = now_ms();
