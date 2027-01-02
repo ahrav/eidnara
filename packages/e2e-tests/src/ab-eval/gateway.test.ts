@@ -1499,6 +1499,8 @@ describe("what a request offers and what its turn did", () => {
                             says("user", `${PI_COMPACTED}\n\n<summary>\n${prompt}\n</summary>`),
                         ]);
                         expect(served.slice(7)).toEqual(["ls one", "ls two", "Two files"]);
+                        // Such a request lacks the turn's prompt, whatever its summary quotes.
+                        expect(gateway.mainRequest("0:4")).toBeUndefined();
                         expect(gateway.scriptMismatches).toBe(0);
                         // A turn of which nothing was served holds its prompt, or the request is none of it.
                         gateway.scope = { ...(gateway.scope as TurnScope), key: "0:3" };
