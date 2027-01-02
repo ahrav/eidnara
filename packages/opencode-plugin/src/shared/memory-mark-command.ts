@@ -248,7 +248,7 @@ type MarkOutcome =
     | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
     /** The user declined the confirmation; this command wrote nothing. */
     | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
-    /** A repeat, or a mark that cites no evidence and has no earlier send open, that would leave the object as it stands; nothing was written. */
+    /** A repeat, or a mark that cites no evidence and has no lost send, that would leave the object as it stands; nothing was written. */
     | { kind: "unchanged"; result: DispositionResult }
     /** A relaxation without a valid approval, refused at the preview or recorded as denied by the commit; the disposition is unchanged. */
     | { kind: "denied"; result: DispositionResult; open?: "sent" }
@@ -289,7 +289,7 @@ export interface MemoryMarkInput {
     /** Separator-free identity of the calling surface: `user:opencode` or `user:pi` for the command, the tool actor for a model dispute. */
     actor: string;
     args: MemoryMarkArgs;
-    /** Asked for a mark that is not `unchanged`, and once more only where a lost mark that was settled behind the yes changed the memory, with the text of `formatMemoryMarkConfirmation`, when `args.confirmed` is false and the preview reports a visibility change or `readReach` answers. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
+    /** Asked at most once, for a mark that is not `unchanged`, with the text of `formatMemoryMarkConfirmation`, when `args.confirmed` is false and the preview reports a visibility change or `readReach` answers. A surface without a dialog leaves it out, and the decision falls to the user's next invocation (`needs_confirmation`). */
     confirm?: (preview: DispositionPreview, question: string) => Promise<boolean>;
     /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
     readListed?: () => Promise<string | undefined>;
@@ -346,42 +346,43 @@ function relaxes(result: DispositionResult): boolean {
 }
 
 /**
- * The commits whose outcome is not known, by their memory and line, the last one of each line. The line given again settles
- * its own under the identity that it was sent with before it can be a new wish. Another line on the memory settles it ahead
- * of its own commit, which `isRecorded` says. An answer with its verdict takes one out. More of them than the bound, and
- * the end of the process, forget it.
+ * The identity of each commit whose outcome is not known, by the project and the identity of the command
+ * line that sent it. The line given again settles that commit under its own identity before it can be a
+ * new wish. An answer with its verdict takes the entry out. More lost commits than the bound, and the end
+ * of the process, forget it.
  */
-const unsettledCommits = new Map<string, LostCommit>();
-type LostCommit = { on: string; commit: MarkCommit; isRecorded?: true };
+const unsettledCommits = new Map<string, string>();
 const MAX_UNSETTLED_COMMITS = 100;
 /** The end of the last command on each memory that one is at work on. */
 const turns = new Map<string, Promise<void>>();
 /** As long as a call of the client waits. */
 const MAX_TURN_MS = 10_000;
 
-/** A session can change its project, and the same id in another one names another memory. A receipt is served to the name alone that it was made under. */
-function keyOf({ client, args }: MemoryMarkInput, name?: string): string {
-    return JSON.stringify([client.projectRoot, args.objectId, name]);
+/** A session can change its project, and the same line in another one names another memory. */
+function unsettledKey({ client, operationId }: MemoryMarkInput): string {
+    return JSON.stringify([client.projectRoot, operationId]);
+}
+
+function keepUnsettled(input: MemoryMarkInput, sentAs: string): void {
+    if (!input.repeats) return;
+    const key = unsettledKey(input);
+    unsettledCommits.delete(key);
+    unsettledCommits.set(key, sentAs);
+    const [oldest] = unsettledCommits.keys();
+    if (unsettledCommits.size > MAX_UNSETTLED_COMMITS && oldest !== undefined) {
+        unsettledCommits.delete(oldest);
+    }
 }
 
 function outcomeUnknown(state: MemoryState): boolean {
     return state.kind === "unavailable" && state.reason === "outcome_unknown";
 }
 
-/** Takes out the lost mark of this line, and keeps `lost` in its place. */
-function setLost(input: MemoryMarkInput, { expectedPerson }: MarkCommit, lost?: MarkCommit): void {
-    const on = keyOf(input, expectedPerson?.name);
-    unsettledCommits.delete(on + input.operationId);
-    if (lost && input.repeats) unsettledCommits.set(on + input.operationId, { on, commit: lost });
-    const [oldest] = unsettledCommits.keys();
-    if (unsettledCommits.size > MAX_UNSETTLED_COMMITS && oldest) unsettledCommits.delete(oldest);
-}
-
 /** One command at a time is at work on a memory, from its first look to its verdict, so that none acts on a look that another made old. The model's tool does not wait: a call of it that is sent again replays beside the first. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     // Each judgment and the commit go by the arguments of now, whatever the caller makes of them meanwhile.
     const mark = { ...input, args: structuredClone(input.args) };
-    const memory = keyOf(mark);
+    const memory = JSON.stringify([mark.client.projectRoot, mark.args.objectId]);
     const ahead = turns.get(memory);
     const work = withTimeout(Promise.resolve(input.repeats && ahead), MAX_TURN_MS, "busy").then(
         () => judgeMark(mark),
@@ -425,10 +426,7 @@ async function judgeWayBack(
     return isSame && second.previous_disposition === first.disposition ? { noWayBack: true } : {};
 }
 
-/** `answeredAs` is the disposition that the yes was for, where a lost mark was settled behind it. */
-type JudgedMark = MemoryMarkInput & { answeredAs?: string };
-
-async function judgeMark(input: JudgedMark, isAnew = false): Promise<MemoryMarkOutcome> {
+async function judgeMark(input: MemoryMarkInput, isAnew = false): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
         op: "disposition",
@@ -447,13 +445,12 @@ async function judgeMark(input: JudgedMark, isAnew = false): Promise<MemoryMarkO
         sourceKind,
         ...(input.signal ? { signal: input.signal } : {}),
     };
+    const unsettled = input.repeats ? unsettledCommits.get(unsettledKey(input)) : undefined;
+    if (unsettled !== undefined) {
+        // Under its own identity a commit that landed replays, and one that did not is judged and asked about.
+        intent.operationId = unsettled;
+    }
     const previewedAs = client.person()?.name;
-    const on = keyOf(input, previewedAs);
-    const unsettled = input.repeats ? unsettledCommits.get(on + input.operationId) : undefined;
-    const isOther = (one: LostCommit) => one.on === on && one !== unsettled && !one.isRecorded;
-    const others = input.repeats ? [...unsettledCommits.values()].filter(isOther) : [];
-    // Under its own identity a lost commit that landed replays, and one that did not is judged and asked about.
-    intent.operationId = unsettled?.commit.operationId ?? input.operationId;
     let previewed = await client.previewDispositions({ ...intent, operations });
     const repeated =
         input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
@@ -469,8 +466,7 @@ async function judgeMark(input: JudgedMark, isAnew = false): Promise<MemoryMarkO
     }
     // An earlier send can still land behind this preview, so nothing but its verdict settles it.
     const earlier = unsettled === undefined ? undefined : ("sent" as const);
-    const isOpen = unsettled !== undefined || others.length > 0 || input.answeredAs !== undefined;
-    const open = isOpen ? { open: "sent" as const } : {};
+    const open = earlier === undefined ? {} : { open: earlier };
     if (!isAvailable(previewed)) return refused("preview", previewed.state, earlier);
     let wayBack: BehindMark | undefined;
     // The preview, or a call that waited behind it, opened the route under another name, so it is judged under that one, once.
@@ -510,9 +506,8 @@ async function judgeMark(input: JudgedMark, isAnew = false): Promise<MemoryMarkO
             };
         }
         visibilityChanged = preview.visibility_changes;
-        const asks = preview.visibility_changes || wayBack.reach !== undefined || others.length > 0;
-        const isMoved = ![undefined, preview.previous_disposition].includes(input.answeredAs);
-        if (isMoved || (asks && !args.confirmed)) {
+        const asks = preview.visibility_changes || wayBack.reach !== undefined;
+        if (asks && !args.confirmed) {
             const isGone = () => input.isCancelled?.() || input.signal?.aborted;
             const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
             if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
@@ -530,26 +525,6 @@ async function judgeMark(input: JudgedMark, isAnew = false): Promise<MemoryMarkO
     if (client.person()?.name !== previewedAs)
         return refused("commit", unavailable("snapshot_diverged"), earlier);
     const recorded = previewed.receipt !== undefined;
-    if (others.length > 0 && !recorded) {
-        // None of them may land behind this mark, and each had its yes. Its line still learns its verdict.
-        const behind = await client.previewDispositions({
-            ...intent,
-            operationId: [intent.operationId, "behind"].join(OPERATION_KEY_SEPARATOR),
-            operations: [...others.map(({ commit }) => commit.operations[0]), operation],
-        });
-        const last = isAvailable(behind) ? verdictFor(behind.previews.slice(-1), operation) : null;
-        // Where they would have this mark denied, they are left as they are: it may be what takes them back.
-        if (last?.denied === false) {
-            for (const lost of others) {
-                const sent = await client.commit({ ...lost.commit, signal: input.signal });
-                if (!isAvailable(sent)) return refused("commit", sent.state, "sent");
-                lost.isRecorded = true;
-            }
-            // Judged by what stands behind them. Where the memory is no longer as the yes was for, it is asked about once more.
-            const answeredAs = previewed.previews[0]?.previous_disposition;
-            return judgeMark({ ...input, args: { ...args, confirmed: true }, answeredAs }, isAnew);
-        }
-    }
     // The commit can still open the route anew, under the name configured by then.
     const expectedPerson = { name: previewedAs };
     const outcome = await commitMark(
@@ -583,7 +558,7 @@ async function commitMark(
     const committed = await input.client.commit(commit);
     if (!isAvailable(committed)) {
         const lost = outcomeUnknown(committed.state);
-        if (lost) setLost(input, commit, commit);
+        if (lost) keepUnsettled(input, commit.operationId);
         return refused("commit", committed.state, lost || earlier ? "sent" : undefined);
     }
     const result = verdictFor(committed.dispositions, commit.operations[0]);
@@ -591,10 +566,11 @@ async function commitMark(
     if (!result) {
         // A receipt that brings no verdict the second time brings none at all, so this send is given up.
         const last = earlier === "recorded";
-        setLost(input, commit, last ? undefined : commit);
+        if (last) unsettledCommits.delete(unsettledKey(input));
+        else keepUnsettled(input, commit.operationId);
         return refused("commit", unavailable("outcome_unknown"), last ? "recorded" : "sent");
     }
-    setLost(input, commit);
+    unsettledCommits.delete(unsettledKey(input));
     // The object can move between the preview and the commit; the commit's verdict is the one recorded.
     if (result.denied) return { kind: "denied", result };
     return {
