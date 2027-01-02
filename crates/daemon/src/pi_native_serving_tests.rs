@@ -3514,7 +3514,9 @@ async fn more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_m
         "{others:?}"
     );
     let [lead, _] = OwnSession::parts_as_sent(&folded);
-    let block = &lead[lead.find("<project-memory>").unwrap()..];
+    // What stands behind the block in the same message is none of its budget.
+    let end = lead.find("</project-memory>").unwrap() + "</project-memory>".len();
+    let block = &lead[lead.find("<project-memory>").unwrap()..end];
     let tokens = crate::token_cache::cached_estimate_tokens(block);
     let budget = s.0.bound.config.memory_budget_tokens;
     assert!(tokens as f64 <= budget, "{tokens}");

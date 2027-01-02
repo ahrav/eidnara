@@ -1134,7 +1134,7 @@ describe("Pi /eidnara-memory-mark", () => {
         for (const [index, [event, disposition]] of events.entries()) {
             const id = memories[index] as string;
             expect((await h.run(`${event} ${id}`)).text).toContain(`active -> ${disposition}`);
-            expect(h.confirmations.at(-1)?.message).toContain(`User stated: Keep ${id}.`);
+            expect(h.confirmations.at(-1)?.message).toContain(`A user stated: Keep ${id}.`);
             expect(sent()).toEqual([
                 judged,
                 // Whether `mark_stale` could take the mark back is a preview of its own.
