@@ -419,7 +419,7 @@ describe("managed observational platform gate", () => {
                 },
                 {
                     platform: "linux" as const,
-                    arch: "arm64",
+                    arch: "riscv64",
                     kernelRelease: () => "6.8.0",
                     glibcVersion: () => "2.39",
                     procSelfFdUsable: () => true,

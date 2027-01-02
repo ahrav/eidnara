@@ -452,8 +452,13 @@ fn lock_platform_blocks_match_the_release_contract() {
 
     let blocks = lock["platforms"].as_object().expect("the lock's platforms");
     assert_eq!(
-        blocks.keys().cloned().collect::<Vec<_>>(),
-        supported_targets(),
+        blocks
+            .keys()
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>(),
+        supported_targets()
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>(),
         "the lock has one block for each supported platform"
     );
 }
