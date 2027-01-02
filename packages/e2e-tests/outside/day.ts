@@ -845,6 +845,65 @@ Object.assign(groups, {
     },
 });
 
+Object.assign(groups, {
+    /** A session whose text is over the window: its next request waits for a summary, and the stop key ends the wait. */
+    async escape() {
+        const session = await open("Esc");
+        const shown: string[] = [];
+        session.talk.client().onEvent((event) => {
+            if (event.type !== "extension_ui_request" || event.method !== "notify") return;
+            shown.push(String(event.message));
+            log(`notice: ${String(event.message).slice(0, 220).replaceAll("\n", " | ")}`);
+        });
+        // Each summary of the session is kept back, and the turn behind the trigger reports a count at the window.
+        const hold = gate();
+        const from = 0;
+        // The session's first summary is answered, and each later one is kept back.
+        rules.push({
+            peer: "closure",
+            match: (one) => one.caller === "history_summarizer" && one.mark === "Esc" && summaryLine("Esc")()?.n !== one.n,
+            fault: () => ({ kind: "hold", release: hold.release }),
+            times: Number.POSITIVE_INFINITY,
+        });
+        await buildUp(session, 40);
+        peers.live.conversationInputTokens = 29_900;
+        const turnEnd = session.talk
+            .client()
+            .waitForEvent((event) => event.type === "agent_end", { timeoutMs: 150_000, label: "agent_end" })
+            .then(() => t(), () => -1);
+        const asked = t();
+        sayAndLeave(session, "a turn that has to wait");
+        const waitsSince = await (async () => {
+            const end = Date.now() + 60_000;
+            while (Date.now() < end) {
+                if (shown.some((notice) => notice.includes("waits for a summary"))) return t();
+                await sleep(50);
+            }
+            return -1;
+        })();
+        const line = peers.closure.lines.find((one) => one.fault === "hold" && one.n > from);
+        log(`the wait's notice came ${waitsSince < 0 ? "not" : `${waitsSince - asked} ms behind the message`}; held: ${line ? `closure#${line.n} read at ${line.t_in}` : "no request"}`);
+        await sleep(10_000);
+        const turnRequests = () =>
+            peers.live.lines.filter((one) => one.caller === "conversation" && one.t_in > asked).length;
+        log(`10 s into the wait: requests of the waiting turn at the meter: ${turnRequests()}`);
+        const at = t();
+        const aborted = await session.talk.client().sendCommand("abort");
+        log(`abort answered ${JSON.stringify(aborted).slice(0, 160)} in ${t() - at} ms`);
+        const ended = await Promise.race([turnEnd, sleep(15_000).then(() => -2)]);
+        log(`the waiting turn ended ${ended < 0 ? `not within 15 s (${ended})` : `${ended - at} ms behind the stop key`}; its requests at the meter: ${turnRequests()}`);
+        await watch(line, at, 20_000, "stop key in the wait for a summary");
+        const let_go = t();
+        hold.open();
+        await watch(line, let_go, 15_000, "held answer let go behind the stop key");
+        peers.live.conversationInputTokens = 500;
+        await sleep(2_000);
+        await say(session, "closing turn");
+        await reading(session, "end");
+        await bill(session, "end");
+    },
+});
+
 const run = groups[group];
 if (!run) throw new Error(`no group ${group}`);
 try {
