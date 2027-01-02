@@ -647,6 +647,14 @@
             ]
         },
         {
+            "path": "tests/misquoted-correction-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a failing test of the outside seat h713, on a branch of its own: a correction typed in Pi whose reading the scripted extractor answers with one word of its own in the quotation is counted by the daemon as a failed try, and Pi tells the session at that first failed reading, as the README says of a call for memory that fails; at the tip the session is told nothing",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one; a later session with eidnara_reduce turned off in OpenCode's configuration is summarized all the same, with the rule behind the fold, and no request of it holds the tool, a tag in a message, the tag that the guidance on the tool shows or the marker of a drop",

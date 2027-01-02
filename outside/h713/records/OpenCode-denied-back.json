@@ -1,0 +1,413 @@
+{
+  "cell": "OpenCode-denied-back",
+  "began": "2027-01-02T12:46:10.002Z",
+  "session2_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_46c029dda4b8a93d3ee4d4ec63ef43a8: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "status_session2": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d299033a (last active 30s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:46 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:46 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_46c029dda4b8a93d3ee4d4ec63ef43a8: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_first_values": "zq17",
+  "next_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_46c029dda4b8a93d3ee4d4ec63ef43a8 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d66fb16d001N2lZS0gpOv0wRm\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798893973869,\"session\":\"ses_d29905113ffeFBSjM1plDdBrrD\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_next": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298fabf (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 6 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:46 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:46 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_later_block": "<project-memory>\n<PROJECT_RULES>\nmem_951137ea16c239e7f7bcd1b57e72f637: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_later_values": "kw83",
+  "after_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_951137ea16c239e7f7bcd1b57e72f637: User stated: Name every temporary file with the prefix kw83.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "after_first_values": "kw83",
+  "after_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_951137ea16c239e7f7bcd1b57e72f637 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix kw83.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d66fd152001MXZRnSa46q8NXO\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix kw83.\",\"said_at_ms\":1798893982034,\"session\":\"ses_d299033abffeTOkJg90q351yMa\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_after": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298f8b2 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 3 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:47 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:46 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 70 tokens read, 70 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "queues": [
+    {
+      "s": 6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 0,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 9,
+      "stage": "session 1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 0,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 0.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 3,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 3.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 6.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 9.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 12.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 15.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 18.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 21.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 24.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 27.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 30.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 35.6,
+      "stage": "session 3",
+      "completed": 3,
+      "failed": 3,
+      "pending": 7,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 38.6,
+      "stage": "session 3",
+      "completed": 10,
+      "failed": 0,
+      "pending": 0,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix kw83."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 44,
+      "stage": "session 4",
+      "completed": 11,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix kw83."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    }
+  ],
+  "seen": [
+    {
+      "s": -8.8,
+      "where": "she",
+      "what": "opens session 1 in OpenCode"
+    },
+    {
+      "s": -8.8,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix zq17.\""
+    },
+    {
+      "s": -6.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision+2 messages] -> 200"
+    },
+    {
+      "s": -4.4,
+      "where": "she",
+      "what": "closes session 1"
+    },
+    {
+      "s": -1.3,
+      "where": "she",
+      "what": "opens session 2 in OpenCode"
+    },
+    {
+      "s": -1.3,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix kw83.\""
+    },
+    {
+      "s": 0.1,
+      "where": "she",
+      "what": "the correction's turn has ended"
+    },
+    {
+      "s": 0.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 403"
+    },
+    {
+      "s": 0.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 403"
+    },
+    {
+      "s": 30.2,
+      "where": "/eidnara-status (session 2, the reading failed)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d299033a (last active 30s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:46 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:46 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 30.3,
+      "where": "she",
+      "what": "closes session 2"
+    },
+    {
+      "s": 30.3,
+      "where": "provider",
+      "what": "serves readings for memory again"
+    },
+    {
+      "s": 33.5,
+      "where": "she",
+      "what": "opens session 3 in OpenCode"
+    },
+    {
+      "s": 33.5,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 35,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 35.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 35.6,
+      "where": "/eidnara-status (session 3)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298fabf (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 6 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:46 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:46 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 35.6,
+      "where": "OpenCode toast (session 3)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 35.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+1 messages] -> 200"
+    },
+    {
+      "s": 35.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 35.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 35.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [4 messages] -> 200"
+    },
+    {
+      "s": 38.6,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 38.7,
+      "where": "she",
+      "what": "closes session 3"
+    },
+    {
+      "s": 41.9,
+      "where": "she",
+      "what": "opens session 4 in OpenCode"
+    },
+    {
+      "s": 41.9,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 43.4,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 43.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 200"
+    },
+    {
+      "s": 44,
+      "where": "/eidnara-status (session 4)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298f8b2 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myef0tjb1kkm/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 3 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:47 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:46 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 70 tokens read, 70 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 44.1,
+      "where": "she",
+      "what": "closes session 4"
+    }
+  ]
+}

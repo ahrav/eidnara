@@ -1,0 +1,23 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/misquoted-correction-pi.test.ts:
+(pass) a correction that the reader misquotes, in Pi > counts a failed try and leaves the first rule standing alone, which is what the run of the tip shows [0.28ms]
+109 |     });
+110 | 
+111 |     it("tells the session at the first failed reading that her last messages could not be read", () => {
+112 |         // The README's sentence on a call for memory that fails. A build that says nothing fails here, and so does one
+113 |         // whose notice does not say that a reading for memory failed.
+114 |         expect(told.join("\n")).toMatch(/could not read your last messages for memory/);
+                                      ^
+error: expect(received).toMatch(expected)
+
+Expected substring or pattern: /could not read your last messages for memory/
+Received: ""
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/misquoted-correction-pi.test.ts:114:33)
+(fail) a correction that the reader misquotes, in Pi > tells the session at the first failed reading that her last messages could not be read [0.20ms]
+
+ 1 pass
+ 1 fail
+ 3 expect() calls
+Ran 2 tests across 1 file. [9.97s]

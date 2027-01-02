@@ -1,0 +1,1258 @@
+{
+  "cell": "OpenCode-fault-obs=150",
+  "began": "2027-01-02T12:41:36.738Z",
+  "session2_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_6421ff2d494d9fbd135b9c399d393d8b: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "status_session2": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc; session ses_d29945f1 (last active 2m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:41 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:41 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_6421ff2d494d9fbd135b9c399d393d8b: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_first_values": "zq17",
+  "next_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_6421ff2d494d9fbd135b9c399d393d8b category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d66b8616001S659VVReMRS4RA\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798893700630,\"session\":\"ses_d29947c60ffeB8GyQTLxPqNjjV\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_next": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc; session ses_d2991ff9 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 7 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:41 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:41 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_later_block": "<project-memory>\n<PROJECT_RULES>\nmem_6421ff2d494d9fbd135b9c399d393d8b: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_later_values": "zq17",
+  "after_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_6421ff2d494d9fbd135b9c399d393d8b: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "after_first_values": "zq17",
+  "after_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_6421ff2d494d9fbd135b9c399d393d8b category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d66b8616001S659VVReMRS4RA\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798893700630,\"session\":\"ses_d29947c60ffeB8GyQTLxPqNjjV\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_after": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc; session ses_d299145c (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 12 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:41 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:41 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "queues": [
+    {
+      "s": 6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 0,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 9,
+      "stage": "session 1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 0,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 0.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 3,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 3.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 6.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 9.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 12.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 15.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 18.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 21.3,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 24.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 27.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 30.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 33.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 36.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 39.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 42.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 45.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 48.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 51.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 54.4,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 57.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 60.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 63.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 66.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 69.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 72.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 75.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 78.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 81.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 84.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 87.5,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 90.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 93.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 96.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 99.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 102.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 105.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 108.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 111.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 114.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 117.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 120.6,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 123.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 126.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 129.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 132.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 135.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 1,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 138.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 141.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 144.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 147.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 150.7,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 4,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 156.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 159.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 162.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 165.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 168.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 171.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 174.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 177.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 180.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 183.1,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 186.2,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 189.2,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 192.2,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 195.2,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 198.2,
+      "stage": "session 3",
+      "completed": 2,
+      "failed": 4,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    },
+    {
+      "s": 203.6,
+      "stage": "session 4",
+      "completed": 2,
+      "failed": 4,
+      "pending": 13,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "(no memory.sqlite below the data root)"
+      ]
+    }
+  ],
+  "seen": [
+    {
+      "s": -9.1,
+      "where": "she",
+      "what": "opens session 1 in OpenCode"
+    },
+    {
+      "s": -9.1,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix zq17.\""
+    },
+    {
+      "s": -7,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision+2 messages] -> 200"
+    },
+    {
+      "s": -4.7,
+      "where": "she",
+      "what": "closes session 1"
+    },
+    {
+      "s": -1.6,
+      "where": "she",
+      "what": "opens session 2 in OpenCode"
+    },
+    {
+      "s": -1.6,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix kw83.\""
+    },
+    {
+      "s": 0.3,
+      "where": "she",
+      "what": "the correction's turn has ended"
+    },
+    {
+      "s": 0.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 2.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 7.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 15.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 32.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 68.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 68.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 70.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 75.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 84.3,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 101.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 137.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 150.8,
+      "where": "/eidnara-status (session 2, the reading failed)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc; session ses_d29945f1 (last active 2m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:41 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:41 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 150.8,
+      "where": "she",
+      "what": "closes session 2"
+    },
+    {
+      "s": 154,
+      "where": "she",
+      "what": "opens session 3 in OpenCode"
+    },
+    {
+      "s": 154,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 155.5,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 155.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 156.1,
+      "where": "/eidnara-status (session 3)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc; session ses_d2991ff9 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 7 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:41 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:41 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 156.1,
+      "where": "OpenCode toast (session 3)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 158.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 162.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 170.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 188.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 198.2,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 198.4,
+      "where": "she",
+      "what": "closes session 3"
+    },
+    {
+      "s": 201.5,
+      "where": "she",
+      "what": "opens session 4 in OpenCode"
+    },
+    {
+      "s": 201.5,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 203.1,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 203.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [1 messages] -> 500"
+    },
+    {
+      "s": 203.6,
+      "where": "/eidnara-status (session 4)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc; session ses_d299145c (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r2/rf-dNJuaC/opencode-e2e-myeeuyoqsf70/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 12 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:41 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:41 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 203.6,
+      "where": "OpenCode toast (session 4)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 203.8,
+      "where": "she",
+      "what": "closes session 4"
+    }
+  ]
+}

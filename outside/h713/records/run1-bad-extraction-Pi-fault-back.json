@@ -1,0 +1,1150 @@
+{
+  "cell": "Pi-fault-back",
+  "began": "2027-01-02T12:32:52.927Z",
+  "session2_first_block": "",
+  "status_session2": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 6 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_first_block": "",
+  "next_first_values": "neither",
+  "next_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"temporary file prefix\" in the memories of /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work.",
+  "status_next": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 10 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 70 tokens read, 70 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 7.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_later_block": "",
+  "next_later_values": "neither",
+  "after_first_block": "",
+  "after_first_values": "neither",
+  "after_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nNo results found for \"temporary file prefix\" in the memories of /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work.",
+  "status_after": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 16 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 6:35 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 16 calls, 160 tokens read, 160 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 16.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "queues": [
+    {
+      "s": 3.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 0,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 6.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 9.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 12.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 15.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 18.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 21.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 24.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 27.5,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 30.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 33.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 36.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 39.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 42.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 45.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 48.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 51.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 54.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 57.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 60.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 63.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 66.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 69.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 72.6,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 75.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 78.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 81.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 84.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 87.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 90.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 93.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 96.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 99.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 102.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 105.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 108.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 111.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 114.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 117.7,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 120.8,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 123.8,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 2,
+      "pending": 2,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 0,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 2,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 3.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 6.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 9.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 12.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 15.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 18.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 21.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 24.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 27.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 30.1,
+      "stage": "session 2",
+      "completed": 0,
+      "failed": 6,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 33.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 36.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 39.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 42.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 45.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 48.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 51.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 54.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 57.6,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 60.7,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 63.7,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 66.7,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 69.7,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 72.7,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 75.7,
+      "stage": "session 3",
+      "completed": 0,
+      "failed": 10,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    },
+    {
+      "s": 78,
+      "stage": "session 4",
+      "completed": 0,
+      "failed": 16,
+      "pending": 16,
+      "prepared": 0,
+      "state": "available",
+      "stored": []
+    }
+  ],
+  "seen": [
+    {
+      "s": -121.5,
+      "where": "Pi status line eidnara (session 1)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": -121.5,
+      "where": "Pi status line eidnara-memory (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -121.5,
+      "where": "she",
+      "what": "opens session 1 in Pi"
+    },
+    {
+      "s": -121.5,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix zq17.\""
+    },
+    {
+      "s": -121.5,
+      "where": "Pi status line eidnara-memory (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -121.4,
+      "where": "Pi status line eidnara-capture (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -121.4,
+      "where": "Pi status line eidnara (session 1)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": -121.3,
+      "where": "Pi status line eidnara (session 1)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": -121.3,
+      "where": "Pi status line eidnara-memory (session 1)",
+      "what": "undefined"
+    },
+    {
+      "s": -121.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision] -> 200"
+    },
+    {
+      "s": -121.2,
+      "where": "Pi status line eidnara-capture (session 1)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": -0.9,
+      "where": "she",
+      "what": "closes session 1"
+    },
+    {
+      "s": -0.2,
+      "where": "Pi status line eidnara (session 2)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": -0.2,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": -0.2,
+      "where": "she",
+      "what": "opens session 2 in Pi"
+    },
+    {
+      "s": -0.2,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": -0.2,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara (session 2)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": 0,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision] -> 200"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara (session 2)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix kw83.\""
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 500"
+    },
+    {
+      "s": 0,
+      "where": "Pi status line eidnara-memory (session 2)",
+      "what": "undefined"
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "the correction's turn has ended"
+    },
+    {
+      "s": 0.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 500"
+    },
+    {
+      "s": 0.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 500"
+    },
+    {
+      "s": 0.2,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: unconfirmed"
+    },
+    {
+      "s": 0.2,
+      "where": "Pi notice (session 2)",
+      "what": "Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many."
+    },
+    {
+      "s": 0.3,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction] -> 500"
+    },
+    {
+      "s": 0.3,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction] -> 500"
+    },
+    {
+      "s": 0.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction] -> 500"
+    },
+    {
+      "s": 0.4,
+      "where": "Pi status line eidnara-capture (session 2)",
+      "what": "Memory capture: unconfirmed"
+    },
+    {
+      "s": 30.2,
+      "where": "Pi notice (session 2)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 6 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 31.3,
+      "where": "/eidnara-status (session 2, the reading failed)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 6 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 2.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 31.3,
+      "where": "she",
+      "what": "closes session 2"
+    },
+    {
+      "s": 31.3,
+      "where": "provider",
+      "what": "serves readings for memory again"
+    },
+    {
+      "s": 32.1,
+      "where": "Pi status line eidnara (session 3)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": 32.1,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 32.1,
+      "where": "she",
+      "what": "opens session 3 in Pi"
+    },
+    {
+      "s": 32.1,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 32.1,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 32.2,
+      "where": "Pi status line eidnara (session 3)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": 32.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision] -> 200"
+    },
+    {
+      "s": 32.3,
+      "where": "Pi status line eidnara (session 3)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": 32.3,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 32.3,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 32.3,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 32.3,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 32.3,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 32.3,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 32.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction] -> 200"
+    },
+    {
+      "s": 32.4,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 32.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 32.4,
+      "where": "Pi notice (session 3)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 10 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 70 tokens read, 70 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 7.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 32.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 32.4,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 32.4,
+      "where": "Pi status line eidnara-capture (session 3)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 33.6,
+      "where": "/eidnara-status (session 3)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 10 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 70 tokens read, 70 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 7.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 75.7,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 75.7,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 75.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 75.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 75.7,
+      "where": "Pi status line eidnara-memory (session 3)",
+      "what": "undefined"
+    },
+    {
+      "s": 75.8,
+      "where": "she",
+      "what": "closes session 3"
+    },
+    {
+      "s": 76.5,
+      "where": "Pi status line eidnara (session 4)",
+      "what": "eidnara: 0 (0%)"
+    },
+    {
+      "s": 76.5,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 76.5,
+      "where": "she",
+      "what": "opens session 4 in Pi"
+    },
+    {
+      "s": 76.5,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 76.6,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 76.7,
+      "where": "Pi status line eidnara (session 4)",
+      "what": "eidnara: 0 (0%) · on"
+    },
+    {
+      "s": 76.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.7,
+      "where": "Pi status line eidnara (session 4)",
+      "what": "eidnara: 20 (0%) · on"
+    },
+    {
+      "s": 76.7,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 76.7,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 76.7,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 76.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction] -> 200"
+    },
+    {
+      "s": 76.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.8,
+      "where": "Pi status line eidnara-memory (session 4)",
+      "what": "undefined"
+    },
+    {
+      "s": 76.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.8,
+      "where": "Pi notice (session 4)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 16 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 6:35 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 16 calls, 160 tokens read, 160 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 16.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 76.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [] -> 200"
+    },
+    {
+      "s": 76.9,
+      "where": "Pi status line eidnara-capture (session 4)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 76.9,
+      "where": "Pi status line eidnara-capture (session 4)",
+      "what": "Memory capture: pending"
+    },
+    {
+      "s": 78,
+      "where": "/eidnara-status (session 4)",
+      "what": "## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r/rf-C2WSfZ/opencode-e2e-myeejqjgz4rd/work\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 16 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:32 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour. Of the messages of all projects on this data root, 1 rests after failed tries until Jan 2, 2027, 6:35 PM; a long one counts as several. Only the harness or the host that a message came from tries it again, in its project and while capture is on.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:32 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 16 calls, 160 tokens read, 160 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 16.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 78,
+      "where": "she",
+      "what": "closes session 4"
+    }
+  ]
+}

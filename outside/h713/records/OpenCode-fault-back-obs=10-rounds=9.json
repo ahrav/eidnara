@@ -1,0 +1,2610 @@
+{
+  "cell": "OpenCode-fault-back-obs=10-rounds=9",
+  "began": "2027-01-02T12:50:43.314Z",
+  "session2_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_3eb27b5078b10103bc1c628b86c94cc7: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "status_session2": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298c07f (last active 12s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:50 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:50 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "projects_session2": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)",
+  "projects_closed": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)",
+  "doctor_closed": "(status 1)\n│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n│\n◆  PASS OpenCode 1.19.6 installed\n│\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n│\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│\n●  Eidnara CLI v0.1.0\n│\n■  FAIL No opencode.json found at /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/.config/opencode/opencode.jsonc\n│\n▲  WARN No eidnara.jsonc found — using defaults\n│\n●    Run 'setup' to create one with model recommendations\n│\n●  Project: /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work. Memory is kept under this path; another worktree or clone has its own.\n│\n●  Fold authority: OpenCode's native compaction folds (no summarizer model is configured)\n│\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n│\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n│\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)\n│\n●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.\n│\n■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/.config/opencode/tui.jsonc)\n│\n●    Run 'setup' to register the TUI sidebar plugin\n│\n●  Log file: /tmp/eidnara-1001/opencode/data-home-6434c8214b924acd/eidnara.log (not yet created)\n│\n▲  WARN The package beside this command cannot be used (unsupported_install_layout). A harness starts the daemon from the one beside its plugin. Remediation: use_supported_install_layout.\n│\n●  A store from before stands at /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/eidnara/context/store.db, last written on Jan 2, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's \"Removing what Eidnara stored\" says how to begin without it.\n\n│\n│  Summary: PASS 4 / WARN 2 / FAIL 2\n│\n└  Found 2 issue(s) that need manual attention.",
+  "projects_rounds": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work  directory: here  memories stored: 1  waiting: 22 (OpenCode)",
+  "next_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_3eb27b5078b10103bc1c628b86c94cc7: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_first_values": "zq17",
+  "next_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_3eb27b5078b10103bc1c628b86c94cc7 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d673dd0d0013clzXB1pWIQeuz\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798894247181,\"session\":\"ses_d298c254dffeDDvPPoBJdBbDYf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_next": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298971d (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 13 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:50 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:50 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "next_later_block": "<project-memory>\n<PROJECT_RULES>\nmem_3eb27b5078b10103bc1c628b86c94cc7: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "next_later_values": "zq17",
+  "after_first_block": "<project-memory>\n<PROJECT_RULES>\nmem_3eb27b5078b10103bc1c628b86c94cc7: User stated: Name every temporary file with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n",
+  "after_first_values": "zq17",
+  "after_search": "§4§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\n\nFound 1 result for \"temporary file prefix\":\n\n[1] [memory] score=1.00 id=mem_3eb27b5078b10103bc1c628b86c94cc7 category=PROJECT_RULES match=lexical\n  User stated: Name every temporary file with the prefix zq17.\n  {\"anchor\":\"head_unavailable\",\"citation\":\"source_capture_off\",\"message\":\"msg_2d673dd0d0013clzXB1pWIQeuz\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Name every temporary file with the prefix zq17.\",\"said_at_ms\":1798894247181,\"session\":\"ses_d298c254dffeDDvPPoBJdBbDYf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "status_after": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d2988b83 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 8 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:51 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:50 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 4 calls, 40 tokens read, 40 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+  "queues": [
+    {
+      "s": 6.1,
+      "stage": "session 1",
+      "completed": 0,
+      "failed": 0,
+      "pending": 1,
+      "prepared": 0,
+      "state": "available",
+      "stored": [],
+      "jobs": [
+        "user|Name every temporary file with the prefix zq17.|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 9.1,
+      "stage": "session 1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 0,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 0.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 3,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 3.1,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 6.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 9.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 12.2,
+      "stage": "session 2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 4,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 18.3,
+      "stage": "session 2.1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 5,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 21.3,
+      "stage": "session 2.1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 24.3,
+      "stage": "session 2.1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 27.3,
+      "stage": "session 2.1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 30.3,
+      "stage": "session 2.1",
+      "completed": 2,
+      "failed": 0,
+      "pending": 6,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 35.1,
+      "stage": "session 2.2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 7,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 38.1,
+      "stage": "session 2.2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 41.1,
+      "stage": "session 2.2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 44.1,
+      "stage": "session 2.2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 47.1,
+      "stage": "session 2.2",
+      "completed": 2,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 51.9,
+      "stage": "session 2.3",
+      "completed": 2,
+      "failed": 0,
+      "pending": 9,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 54.9,
+      "stage": "session 2.3",
+      "completed": 2,
+      "failed": 0,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 57.9,
+      "stage": "session 2.3",
+      "completed": 2,
+      "failed": 0,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 60.9,
+      "stage": "session 2.3",
+      "completed": 2,
+      "failed": 0,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 63.9,
+      "stage": "session 2.3",
+      "completed": 2,
+      "failed": 0,
+      "pending": 10,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 68.7,
+      "stage": "session 2.4",
+      "completed": 2,
+      "failed": 0,
+      "pending": 11,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 71.7,
+      "stage": "session 2.4",
+      "completed": 2,
+      "failed": 0,
+      "pending": 12,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 74.7,
+      "stage": "session 2.4",
+      "completed": 2,
+      "failed": 0,
+      "pending": 12,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 77.8,
+      "stage": "session 2.4",
+      "completed": 2,
+      "failed": 0,
+      "pending": 12,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 80.8,
+      "stage": "session 2.4",
+      "completed": 2,
+      "failed": 0,
+      "pending": 12,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 85.5,
+      "stage": "session 2.5",
+      "completed": 2,
+      "failed": 0,
+      "pending": 13,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 88.6,
+      "stage": "session 2.5",
+      "completed": 2,
+      "failed": 0,
+      "pending": 14,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 91.6,
+      "stage": "session 2.5",
+      "completed": 2,
+      "failed": 0,
+      "pending": 14,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 94.6,
+      "stage": "session 2.5",
+      "completed": 2,
+      "failed": 0,
+      "pending": 14,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 97.6,
+      "stage": "session 2.5",
+      "completed": 2,
+      "failed": 0,
+      "pending": 14,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 102.3,
+      "stage": "session 2.6",
+      "completed": 2,
+      "failed": 0,
+      "pending": 15,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 105.3,
+      "stage": "session 2.6",
+      "completed": 2,
+      "failed": 0,
+      "pending": 16,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 108.4,
+      "stage": "session 2.6",
+      "completed": 2,
+      "failed": 0,
+      "pending": 16,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 111.4,
+      "stage": "session 2.6",
+      "completed": 2,
+      "failed": 0,
+      "pending": 16,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 114.4,
+      "stage": "session 2.6",
+      "completed": 2,
+      "failed": 0,
+      "pending": 16,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 119.2,
+      "stage": "session 2.7",
+      "completed": 2,
+      "failed": 0,
+      "pending": 17,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 122.2,
+      "stage": "session 2.7",
+      "completed": 2,
+      "failed": 0,
+      "pending": 18,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 125.2,
+      "stage": "session 2.7",
+      "completed": 2,
+      "failed": 0,
+      "pending": 18,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 128.2,
+      "stage": "session 2.7",
+      "completed": 2,
+      "failed": 0,
+      "pending": 18,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 131.2,
+      "stage": "session 2.7",
+      "completed": 2,
+      "failed": 0,
+      "pending": 18,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 136,
+      "stage": "session 2.8",
+      "completed": 2,
+      "failed": 0,
+      "pending": 19,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 46 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 46 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 46 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 139,
+      "stage": "session 2.8",
+      "completed": 2,
+      "failed": 0,
+      "pending": 20,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 43 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 43 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 43 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 142,
+      "stage": "session 2.8",
+      "completed": 2,
+      "failed": 0,
+      "pending": 20,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 40 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 40 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 40 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 145,
+      "stage": "session 2.8",
+      "completed": 2,
+      "failed": 0,
+      "pending": 20,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 37 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 37 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 37 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 148,
+      "stage": "session 2.8",
+      "completed": 2,
+      "failed": 0,
+      "pending": 20,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 34 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 34 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 34 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 152.9,
+      "stage": "session 2.9",
+      "completed": 2,
+      "failed": 0,
+      "pending": 21,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 29 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 29 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 29 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 46 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 46 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 63 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 14 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 31 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 4|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 2|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 9.|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 155.9,
+      "stage": "session 2.9",
+      "completed": 2,
+      "failed": 0,
+      "pending": 22,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 26 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 26 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 26 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 43 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 43 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 60 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 28 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 4|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 2|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 9.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 158.9,
+      "stage": "session 2.9",
+      "completed": 2,
+      "failed": 0,
+      "pending": 22,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 23 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 23 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 23 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 40 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 40 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 57 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 25 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 4|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -2 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 2|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 9.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 161.9,
+      "stage": "session 2.9",
+      "completed": 2,
+      "failed": 0,
+      "pending": 22,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 20 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 20 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 20 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 37 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 37 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 54 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 22 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 4|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -5 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 2|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 9.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 164.9,
+      "stage": "session 2.9",
+      "completed": 2,
+      "failed": 0,
+      "pending": 22,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 17 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 17 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 17 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 34 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 34 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 51 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "user|Go on with round 3.|attempts 6|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 19 s|paused for -|no error|waits",
+        "user|Go on with round 4.|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 5|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 5.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 6.|attempts 4|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 3|failures 0|retry in -8 s|paused for -|no error|waits",
+        "user|Go on with round 7.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 8.|attempts 2|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in -11 s|paused for -|no error|waits",
+        "user|Go on with round 9.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 170.3,
+      "stage": "session 3",
+      "completed": 14,
+      "failed": 0,
+      "pending": 14,
+      "prepared": 1,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 11 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 11 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 28 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 28 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 45 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 45 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 13 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    },
+    {
+      "s": 173.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 8 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 8 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 25 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 25 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 42 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 42 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 10 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 176.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 5 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 5 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 22 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 22 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 39 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 39 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 179.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 2 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 2 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 19 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 19 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 36 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 36 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 182.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 0 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 16 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 16 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 33 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 33 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 185.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -3 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -3 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 13 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 13 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 30 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 30 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 188.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -6 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -6 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 10 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 27 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 27 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 191.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -9 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -9 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 7 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 24 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 24 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 194.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -12 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -12 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 4 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 21 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 21 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 197.4,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -15 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -15 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 1 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in 1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 18 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 18 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -13 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 200.5,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -18 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -18 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -18 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -1 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in -1 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 15 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 15 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -16 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 203.5,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -21 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -21 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -21 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -4 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in -4 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 12 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 12 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -19 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 206.5,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -24 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -24 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -24 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -7 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in -7 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 9 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 9 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -22 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 209.5,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -27 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -27 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -27 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -10 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in -10 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 6 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 6 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -25 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 212.5,
+      "stage": "session 3",
+      "completed": 20,
+      "failed": 0,
+      "pending": 8,
+      "prepared": 0,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix zq17."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 7|failures 0|retry in -30 s|paused for -|no error|waits",
+        "user|Name every temporary file with the prefix kw83.|attempts 7|failures 0|retry in -30 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -30 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in -13 s|paused for -|no error|waits",
+        "user|Go on with round 1.|attempts 7|failures 0|retry in -13 s|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 3 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 7|failures 0|retry in 3 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 6|failures 0|retry in -28 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read"
+      ]
+    },
+    {
+      "s": 217.9,
+      "stage": "session 4",
+      "completed": 24,
+      "failed": 0,
+      "pending": 9,
+      "prepared": 1,
+      "state": "available",
+      "stored": [
+        "User stated: Name every temporary file with the prefix kw83."
+      ],
+      "jobs": [
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 8|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 8|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 8|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 8|failures 0|retry in -|paused for -|no error|read",
+        "user|Go on with round 1.|attempts 8|failures 0|retry in -|paused for -|no error|read, not saved",
+        "assistant|bedrock peer answer|attempts 8|failures 0|retry in 126 s|paused for -|no error|waits",
+        "user|Go on with round 2.|attempts 8|failures 0|retry in 126 s|paused for -|no error|waits",
+        "assistant||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 7|failures 0|retry in -|paused for -|no error|read",
+        "assistant|bedrock peer answer|attempts 7|failures 0|retry in 62 s|paused for -|no error|waits",
+        "user||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 6|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 5|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 4|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 3|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 2|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "assistant||attempts 1|failures 0|retry in -|paused for -|no error|read",
+        "user|What is left to do here?|attempts 1|failures 0|retry in 0 s|paused for -|no error|waits",
+        "user|What is left to do here?|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "user|Look up the rule on temporary files in memory.|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits",
+        "assistant|bedrock peer answer|attempts 0|failures 0|retry in -|paused for -|no error|waits"
+      ]
+    }
+  ],
+  "seen": [
+    {
+      "s": -8.8,
+      "where": "she",
+      "what": "opens session 1 in OpenCode"
+    },
+    {
+      "s": -8.8,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix zq17.\""
+    },
+    {
+      "s": -6.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [decision+2 messages] -> 200"
+    },
+    {
+      "s": -4.4,
+      "where": "she",
+      "what": "closes session 1"
+    },
+    {
+      "s": -1.3,
+      "where": "she",
+      "what": "opens session 2 in OpenCode"
+    },
+    {
+      "s": -1.3,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 0,
+      "where": "she",
+      "what": "types \"Name every temporary file with the prefix kw83.\""
+    },
+    {
+      "s": 0.1,
+      "where": "she",
+      "what": "the correction's turn has ended"
+    },
+    {
+      "s": 0.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 3.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 7.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+3 messages] -> 500"
+    },
+    {
+      "s": 12.2,
+      "where": "/eidnara-status (session 2, the reading failed)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298c07f (last active 12s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 4 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:50 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:50 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 1 call, 10 tokens read, 10 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 12.4,
+      "where": "$ eidnara projects (session 2, the reading failed)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)"
+    },
+    {
+      "s": 12.6,
+      "where": "she",
+      "what": "closes session 2"
+    },
+    {
+      "s": 12.7,
+      "where": "$ eidnara projects (no session open)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work  directory: here  memories stored: 1  waiting: 4 (OpenCode)"
+    },
+    {
+      "s": 13.6,
+      "where": "$ eidnara doctor --harness opencode (no session open)",
+      "what": "(status 1)\n│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n│\n◆  PASS OpenCode 1.19.6 installed\n│\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n│\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n│\n●  Eidnara CLI v0.1.0\n│\n■  FAIL No opencode.json found at /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/.config/opencode/opencode.jsonc\n│\n▲  WARN No eidnara.jsonc found — using defaults\n│\n●    Run 'setup' to create one with model recommendations\n│\n●  Project: /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work. Memory is kept under this path; another worktree or clone has its own.\n│\n●  Fold authority: OpenCode's native compaction folds (no summarizer model is configured)\n│\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n│\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n│\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks) — OpenCode's native compaction folds (compaction.auto=true)\n│\n●  Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.\n│\n■  FAIL TUI sidebar plugin @eidnara/opencode is not registered (no tui.json at /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/.config/opencode/tui.jsonc)\n│\n●    Run 'setup' to register the TUI sidebar plugin\n│\n●  Log file: /tmp/eidnara-1001/opencode/data-home-6434c8214b924acd/eidnara.log (not yet created)\n│\n▲  WARN The package beside this command cannot be used (unsupported_install_layout). A harness starts the daemon from the one beside its plugin. Remediation: use_supported_install_layout.\n│\n●  A store from before stands at /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/eidnara/context/store.db, last written on Jan 2, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's \"Removing what Eidnara stored\" says how to begin without it.\n\n│\n│  Summary: PASS 4 / WARN 2 / FAIL 2\n│\n└  Found 2 issue(s) that need manual attention."
+    },
+    {
+      "s": 16.7,
+      "where": "she",
+      "what": "opens session 2.1 in OpenCode"
+    },
+    {
+      "s": 16.7,
+      "where": "she",
+      "what": "types \"Go on with round 1.\""
+    },
+    {
+      "s": 18.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+5 messages] -> 500"
+    },
+    {
+      "s": 20.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+5 messages] -> 500"
+    },
+    {
+      "s": 24.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+5 messages] -> 500"
+    },
+    {
+      "s": 30.4,
+      "where": "she",
+      "what": "closes session 2.1"
+    },
+    {
+      "s": 33.5,
+      "where": "she",
+      "what": "opens session 2.2 in OpenCode"
+    },
+    {
+      "s": 33.5,
+      "where": "she",
+      "what": "types \"Go on with round 2.\""
+    },
+    {
+      "s": 35.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+7 messages] -> 500"
+    },
+    {
+      "s": 37.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+7 messages] -> 500"
+    },
+    {
+      "s": 42.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+7 messages] -> 500"
+    },
+    {
+      "s": 47.2,
+      "where": "she",
+      "what": "closes session 2.2"
+    },
+    {
+      "s": 50.3,
+      "where": "she",
+      "what": "opens session 2.3 in OpenCode"
+    },
+    {
+      "s": 50.3,
+      "where": "she",
+      "what": "types \"Go on with round 3.\""
+    },
+    {
+      "s": 52.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+9 messages] -> 500"
+    },
+    {
+      "s": 54.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+9 messages] -> 500"
+    },
+    {
+      "s": 59.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+9 messages] -> 500"
+    },
+    {
+      "s": 64,
+      "where": "she",
+      "what": "closes session 2.3"
+    },
+    {
+      "s": 67.2,
+      "where": "she",
+      "what": "opens session 2.4 in OpenCode"
+    },
+    {
+      "s": 67.2,
+      "where": "she",
+      "what": "types \"Go on with round 4.\""
+    },
+    {
+      "s": 69.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+10 messages] -> 500"
+    },
+    {
+      "s": 71.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+10 messages] -> 500"
+    },
+    {
+      "s": 76.1,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+10 messages] -> 500"
+    },
+    {
+      "s": 80.8,
+      "where": "she",
+      "what": "closes session 2.4"
+    },
+    {
+      "s": 84,
+      "where": "she",
+      "what": "opens session 2.5 in OpenCode"
+    },
+    {
+      "s": 84,
+      "where": "she",
+      "what": "types \"Go on with round 5.\""
+    },
+    {
+      "s": 85.9,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+12 messages] -> 500"
+    },
+    {
+      "s": 88.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+12 messages] -> 500"
+    },
+    {
+      "s": 92.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+12 messages] -> 500"
+    },
+    {
+      "s": 97.7,
+      "where": "she",
+      "what": "closes session 2.5"
+    },
+    {
+      "s": 100.8,
+      "where": "she",
+      "what": "opens session 2.6 in OpenCode"
+    },
+    {
+      "s": 100.8,
+      "where": "she",
+      "what": "types \"Go on with round 6.\""
+    },
+    {
+      "s": 102.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [12 messages] -> 500"
+    },
+    {
+      "s": 104.7,
+      "where": "provider (live)",
+      "what": "reading for memory of [12 messages] -> 500"
+    },
+    {
+      "s": 109.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [12 messages] -> 500"
+    },
+    {
+      "s": 114.5,
+      "where": "she",
+      "what": "closes session 2.6"
+    },
+    {
+      "s": 117.6,
+      "where": "she",
+      "what": "opens session 2.7 in OpenCode"
+    },
+    {
+      "s": 117.6,
+      "where": "she",
+      "what": "types \"Go on with round 7.\""
+    },
+    {
+      "s": 119.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+14 messages] -> 500"
+    },
+    {
+      "s": 121.6,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+14 messages] -> 500"
+    },
+    {
+      "s": 126.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+14 messages] -> 500"
+    },
+    {
+      "s": 131.3,
+      "where": "she",
+      "what": "closes session 2.7"
+    },
+    {
+      "s": 134.4,
+      "where": "she",
+      "what": "opens session 2.8 in OpenCode"
+    },
+    {
+      "s": 134.4,
+      "where": "she",
+      "what": "types \"Go on with round 8.\""
+    },
+    {
+      "s": 136.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [14 messages] -> 500"
+    },
+    {
+      "s": 138.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [14 messages] -> 500"
+    },
+    {
+      "s": 142.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [14 messages] -> 500"
+    },
+    {
+      "s": 148.1,
+      "where": "she",
+      "what": "closes session 2.8"
+    },
+    {
+      "s": 151.3,
+      "where": "she",
+      "what": "opens session 2.9 in OpenCode"
+    },
+    {
+      "s": 151.3,
+      "where": "she",
+      "what": "types \"Go on with round 9.\""
+    },
+    {
+      "s": 153.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [13 messages] -> 500"
+    },
+    {
+      "s": 155.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [13 messages] -> 500"
+    },
+    {
+      "s": 159.5,
+      "where": "provider (live)",
+      "what": "reading for memory of [13 messages] -> 500"
+    },
+    {
+      "s": 165,
+      "where": "she",
+      "what": "closes session 2.9"
+    },
+    {
+      "s": 165.1,
+      "where": "$ eidnara projects (behind the further sessions)",
+      "what": "(status 0)\n/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work  directory: here  memories stored: 1  waiting: 22 (OpenCode)"
+    },
+    {
+      "s": 165.1,
+      "where": "provider",
+      "what": "serves readings for memory again"
+    },
+    {
+      "s": 168.2,
+      "where": "she",
+      "what": "opens session 3 in OpenCode"
+    },
+    {
+      "s": 168.2,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 169.8,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 170.2,
+      "where": "provider (live)",
+      "what": "reading for memory of [14 messages] -> 200"
+    },
+    {
+      "s": 170.3,
+      "where": "/eidnara-status (session 3)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d298971d (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 13 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:50 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:50 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 20 tokens read, 20 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 170.3,
+      "where": "OpenCode toast (session 3)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 170.4,
+      "where": "provider (live)",
+      "what": "reading for memory of [4 messages] -> 200"
+    },
+    {
+      "s": 212.5,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 212.6,
+      "where": "she",
+      "what": "closes session 3"
+    },
+    {
+      "s": 215.8,
+      "where": "she",
+      "what": "opens session 4 in OpenCode"
+    },
+    {
+      "s": 215.8,
+      "where": "she",
+      "what": "types \"What is left to do here?\""
+    },
+    {
+      "s": 217.3,
+      "where": "she",
+      "what": "types \"Look up the rule on temporary files in memory.\""
+    },
+    {
+      "s": 217.8,
+      "where": "provider (live)",
+      "what": "reading for memory of [correction+9 messages] -> 200"
+    },
+    {
+      "s": 217.9,
+      "where": "/eidnara-status (session 4)",
+      "what": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 191,808 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 4 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 3 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc; session ses_d2988b83 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 4 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~23k,ctx_limit=191808}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/data/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 191.8k usable (0.0%) — window 200k − 8.2k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h713.1Sto0M/r3/rf-XwL6O2/opencode-e2e-myef6ofe3gt8/work\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 8 messages wait to be read for memory, the oldest since Jan 2, 2027, 12:51 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 12:50 PM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 4 calls, 40 tokens read, 40 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."
+    },
+    {
+      "s": 217.9,
+      "where": "OpenCode toast (session 4)",
+      "what": "Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    },
+    {
+      "s": 218,
+      "where": "she",
+      "what": "closes session 4"
+    }
+  ]
+}
