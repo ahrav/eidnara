@@ -3,7 +3,7 @@
 // If the DB cannot be read, the report still includes all other diagnostics.
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
@@ -246,23 +246,23 @@ export function describeProbeText(text: string): string {
  * directory (no home), only the layers that can be located count.
  */
 function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
-    let entries: unknown[];
+    let entries: { entry: unknown; baseDir: string }[];
     try {
-        entries = pluginEntriesOutside(cwd);
+        entries = pluginEntriesOutside(cwd, undefined, (entry, baseDir) => ({ entry, baseDir }));
     } catch {
         return [];
     }
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
-    return entries.flatMap((entry) => {
-        const root = devPathPluginRoot(entry, cwd);
-        const relative = /^\.\.?[\\/]/.test(String(Array.isArray(entry) ? entry[0] : entry));
+    return entries.flatMap(({ entry, baseDir }) => {
+        const root = devPathPluginRoot(entry, baseDir);
+        const relative = String(Array.isArray(entry) ? entry[0] : entry).startsWith(".");
         return root === undefined ? [] : [{ root, relative }];
     });
 }
 
 /**
  * The package directory of the plugin that the host loads, or `undefined` where nobody can tell which copy it is. The
- * host resolves a relative entry beside the file that holds it, and here an entry no longer says which file that is.
+ * CLI's README says that a relative entry counts as one that cannot be located, and doctor warns then and does not fail.
  */
 export function registeredPluginRoot(cwd: string): string | undefined {
     const plugins = registeredPlugins(cwd);
@@ -274,13 +274,13 @@ export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
 }
 
 function readConfigs(paths: string[]): {
-    values: Array<Record<string, unknown> | null>;
+    hasPlugin: boolean;
     error?: string;
 } {
     const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
-        values: parsed.map((entry) => entry.value),
+        hasPlugin: parsed.some(({ value }, at) => configHasPluginEntry(value, dirname(paths[at]))),
         ...(errors.length > 0 ? { error: errors.join("; ") } : {}),
     };
 }
@@ -337,7 +337,7 @@ export function readProjectOpenCodeConfigs(cwd: string): ProjectOpenCodeConfigRe
         report.paths.push(path);
         const parsed = readConfig(path);
         if (parsed.error) report.parseErrors.push(parsed.error);
-        if (configHasPluginEntry(parsed.value, cwd)) report.hasPlugin = true;
+        if (configHasPluginEntry(parsed.value, dirname(path))) report.hasPlugin = true;
     }
     return report;
 }
@@ -611,12 +611,10 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         configPaths,
         ...(userLevel.error ? { configPathsError: userLevel.error } : {}),
         projectDirectory: cwd,
-        opencodeConfigHasPlugin: opencodeConfig.values.some((value) =>
-            configHasPluginEntry(value, cwd),
-        ),
+        opencodeConfigHasPlugin: opencodeConfig.hasPlugin,
         pluginRegisteredInLoadedLayers: pluginRegisteredInLoadedLayers(cwd),
         ...(opencodeConfig.error ? { opencodeConfigParseError: opencodeConfig.error } : {}),
-        tuiConfigHasPlugin: tuiConfig.values.some((value) => configHasPluginEntry(value, cwd)),
+        tuiConfigHasPlugin: tuiConfig.hasPlugin,
         ...(tuiConfig.error ? { tuiConfigParseError: tuiConfig.error } : {}),
         projectOpencodeConfig: readProjectOpenCodeConfigs(cwd),
         eidnaraConfig,

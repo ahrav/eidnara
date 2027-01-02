@@ -96,8 +96,8 @@ describe("CLI hardening helpers", () => {
         writeFileSync(join(plugin, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
         writeFileSync(join(theme, "package.json"), JSON.stringify({ name: "eidnara-theme" }));
 
-        expect(isDevPathPluginEntry(pathToFileURL(plugin).href)).toBe(true);
-        expect(isDevPathPluginEntry(pathToFileURL(theme).href)).toBe(false);
+        expect(isDevPathPluginEntry(pathToFileURL(plugin).href, "/")).toBe(true);
+        expect(isDevPathPluginEntry(pathToFileURL(theme).href, "/")).toBe(false);
     });
 
     it.if(process.platform !== "win32")(
@@ -109,7 +109,7 @@ describe("CLI hardening helpers", () => {
             execFileSync("mkfifo", [join(plugin, "package.json")]);
 
             const started = performance.now();
-            expect(isDevPathPluginEntry(pathToFileURL(plugin).href)).toBe(false);
+            expect(isDevPathPluginEntry(pathToFileURL(plugin).href, "/")).toBe(false);
             expect(performance.now() - started).toBeLessThan(5_000);
         },
     );

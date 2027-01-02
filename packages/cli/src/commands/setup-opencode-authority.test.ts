@@ -1810,6 +1810,43 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         expect(await told()).toEqual([stood]);
     });
 
+    // Rejects a second entry beside one that loads, and a package in the working directory that counts for a file elsewhere.
+    it("setup_adds_no_entry_beside_one_by_which_OpenCode_loads_the_plugin", async () => {
+        const configDir = dirname(opencodeConfig);
+        const tuiConfig = join(configDir, "tui.jsonc");
+        const project = join(process.cwd(), ".opencode", "opencode.json");
+        const lay = (directory: string) => {
+            mkdirSync(join(directory, "dist"), { recursive: true });
+            writeFileSync(join(directory, "package.json"), '{ "name": "@eidnara/opencode" }');
+            writeFileSync(join(directory, "dist", "index.js"), "");
+        };
+        for (const directory of [join(configDir, "beside"), join(configDir, ".hidden"), "here"])
+            lay(directory);
+        lay(join(dirname(project), "own"));
+        symlinkSync(join(configDir, "beside", "dist", "index.js"), join(root, "plugin.js"));
+        const run = async (entry: string, ofProject: string | undefined) => {
+            const plugin = ofProject === undefined ? [entry] : [];
+            writeFileSync(opencodeConfig, JSON.stringify({ plugin }));
+            writeFileSync(tuiConfig, JSON.stringify({ plugin: [entry] }));
+            if (ofProject === undefined) rmSync(project, { force: true });
+            else writeFileSync(project, JSON.stringify({ plugin: [ofProject] }));
+            expect(await runSetup(false, { io: new EnterPrompts() })).toBe(0);
+            return [opencodeConfig, tuiConfig].map((file) => readJson(file).plugin as unknown);
+        };
+        const installed = opencodeAdapter.installedPluginEntry();
+        const linked = pathToFileURL(join(root, "plugin.js")).href;
+
+        for (const entry of ["./beside", ".hidden", linked])
+            expect(await run(entry, undefined)).toEqual([[entry], [entry]]);
+        expect(await run("./here", undefined)).toEqual([
+            ["./here", installed],
+            ["./here", installed],
+        ]);
+        expect(await run("./beside", "./own")).toEqual([[], ["./beside"]]);
+        for (const dead of ["./here", "./beside"])
+            expect(await run("./beside", dead)).toEqual([[installed], ["./beside"]]);
+    });
+
     it("a layer that cannot be looked at stops setup before any write", async () => {
         writeFileSync(join(root, "file"), "");
         process.env.OPENCODE_CONFIG = join(root, "file", "opencode.json");

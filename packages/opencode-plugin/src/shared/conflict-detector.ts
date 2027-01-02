@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { detectConfigFile, parseConfigJsonc, readJsoncFile } from "./jsonc-parser";
 import { log } from "./logger";
 import { getOpenCodeConfigPaths, openCodeConfigDirs } from "./opencode-config-dir";
@@ -461,18 +461,25 @@ export function projectPluginEntries(directory: string): unknown[] {
 /**
  * Raw `plugin` entries from every layer the host loads: the files of
  * `openCodeConfigLayerPaths` and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
- * file it is about to write as `excludePath` to see what is already registered elsewhere.
+ * file it is about to write as `excludePath` to see what is already registered elsewhere. `as` makes
+ * of an entry what the caller needs, with the directory in which the host resolves a relative one.
  */
-export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[] {
+export function pluginEntriesOutside<T = unknown>(
+    directory: string,
+    excludePath?: string,
+    as = (entry: unknown, _baseDir: string) => entry as T,
+): T[] {
     const excluded = excludePath === undefined ? null : resolve(excludePath);
-    const entries: unknown[] = [];
+    const entries: T[] = [];
+    const add = (plugins: unknown, baseDir: string) => {
+        if (Array.isArray(plugins)) entries.push(...plugins.map((entry) => as(entry, baseDir)));
+    };
     for (const configPath of openCodeConfigLayerPaths(directory)) {
         if (excluded !== null && resolve(configPath) === excluded) continue;
         const config = readJsoncFile<unknown>(configPath);
-        if (isRecord(config) && Array.isArray(config.plugin)) entries.push(...config.plugin);
+        if (isRecord(config)) add(config.plugin, dirname(configPath));
     }
-    const inline = readInlineConfig();
-    if (inline && Array.isArray(inline.plugin)) entries.push(...inline.plugin);
+    add(readInlineConfig()?.plugin, directory);
     return entries;
 }
 

@@ -360,11 +360,11 @@ function pluginEntryName(entry: unknown): string {
     return "";
 }
 
-function isUnverifiableLocalPluginEntry(entry: unknown): boolean {
+function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string): boolean {
     return (
         isLocalPathPluginEntry(entry) &&
         String(entry).includes("context") &&
-        !isDevPathPluginEntry(entry)
+        !isDevPathPluginEntry(entry, baseDir)
     );
 }
 
@@ -432,7 +432,8 @@ export async function runDoctor(
             return false;
         }
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
-        if (rawPlugins.some(isUnverifiableLocalPluginEntry)) {
+        const baseDir = dirname(configPath);
+        if (rawPlugins.some((entry) => isUnverifiableLocalPluginEntry(entry, baseDir))) {
             warn(
                 `An unverifiable local ${what} path in ${configName} was ignored because its package name is not Eidnara`,
             );
@@ -440,7 +441,7 @@ export async function runDoctor(
         const packageNameEntry = rawPlugins.find((candidate) =>
             matchesPluginEntry(candidate, PLUGIN_NAME),
         );
-        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate));
+        const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate, baseDir));
         if (packageNameEntry === undefined && localEntry === undefined) return undefined;
         if (packageNameEntry !== undefined) {
             fail(
