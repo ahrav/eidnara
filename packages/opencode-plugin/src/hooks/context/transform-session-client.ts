@@ -3351,10 +3351,7 @@ export function createTransformSessionClient(
                 // A refused retention keeps the pass; the next pass loses its verified prefix, or only its `previous` source.
                 retainedOutputs.retain(sessionId, record);
                 timings.retainedBytes = record.charge;
-                // The answer of a turn that was stopped goes into no request and puts no fold to use: the next request
-                // declares what this pass declared first.
-                const declared = rerun?.ahead ? rerun.ahead.published : boundary;
-                state.boundary = source.turn?.aborted ? declared : nextBoundary;
+                state.boundary = nextBoundary;
                 state.initialized = true;
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;

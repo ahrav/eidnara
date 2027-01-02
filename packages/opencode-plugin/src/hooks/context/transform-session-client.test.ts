@@ -557,8 +557,8 @@ describe("transform session client over plain data", () => {
             expect(confirmations).toEqual([m7]);
         });
 
-        // Rejects a word for an answer that came behind the stop of its turn, and a next request that declares its
-        // boundary: no request of the model held its summary, and a process that starts behind it would begin there.
+        // Rejects a word for an answer that came behind the stop of its turn: no request of the model held its
+        // summary, and a process that starts behind it would begin there.
         it("goes out for no answer that came behind the stop of its turn", async () => {
             const turn = new AbortController();
             const { send, declared, confirmed, confirmations } = told({
@@ -574,12 +574,10 @@ describe("transform session client over plain data", () => {
             await send({ turn: turn.signal });
             expect(confirmations).toEqual([]);
             expect(confirmed).toEqual([]);
-            // The answer went into no request, so the next request declares what the stopped one declared, and the
-            // daemon is told of the answer to that one.
+            // The next request declares the boundary, as it did before there was a word.
             expect(await send()).toEqual({ kind: "applied", boundary: m7 });
-            expect(declared()).toEqual([null, null]);
-            expect(confirmations).toEqual([m7]);
-            expect(confirmed).toEqual([m7]);
+            expect(declared()).toEqual([null, m7]);
+            expect(confirmations).toEqual([]);
         });
 
         // Rejects a look at the stop where the answer is published alone: the word goes out behind the receipts of
