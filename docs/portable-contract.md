@@ -2261,8 +2261,9 @@ says so.
   statement, which has no label for it, and the earlier one is served with `outdated`, whether the product approved it
   or not. The gateway decides this label as the one above, from the record's own stored text, so the earlier
   statement keeps it where the later one is taken back. A Read of the pair of the later statement that a host kept from
-  before answers `changed`, since the store wrote it anew to name the earlier one, and a Read of the pair that this
-  answer names gives the same text.
+  before answers `changed` where the store wrote it anew to name the earlier one, and a Read of the pair that this
+  answer names gives the same text. A later statement that another memory contested already, or that is served for
+  search alone, is not written anew, and its pair gives `content`.
 
 ## Deployment
 

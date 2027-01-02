@@ -326,7 +326,8 @@ async fn words_that_the_user_said_again_behind_the_correction_contest_it_as_newe
 /// ones now: its line names no later rule, and the correction's says no more that they were said before it. The answer
 /// for that repeat names the statement as its copy, or holds no memory, or gives beside the copy what the message says
 /// against the statement, which one row then holds with the repeat. A repeat that waited in the other harness, and
-/// was typed ahead of the correction too, is read first and changes neither line. A daemon that keeps the record of the
+/// was typed ahead of the correction too, is read first and changes neither line. The row keeps the commit that first
+/// recorded the statement, also where nothing waits and no repeat is recorded. A daemon that keeps the record of the
 /// first reading says of what the user said last that it is older than the correction, and one that takes each repeat
 /// for a newer word drops the order for the one that waited.
 #[tokio::test]
@@ -351,6 +352,9 @@ async fn late_words_that_the_user_says_again_behind_the_correction_are_her_newes
         extract_on(&daemon, PI_SESSION, replaces).await;
         assert_the_correction_stands(&daemon).await;
         let late = record_of(&daemon, FIRST).await;
+        let row = memories_of(&daemon, "explicit_search", FIRST)
+            .await
+            .remove(0);
         extract_on(&daemon, opencode, names_it).await;
         assert_eq!(record_of(&daemon, FIRST).await, late);
         assert_the_correction_stands(&daemon).await;
@@ -370,6 +374,7 @@ async fn late_words_that_the_user_says_again_behind_the_correction_are_her_newes
             (None, again.contains(DOUBT), &newest, None),
             "{record} {rule}"
         );
+        assert_eq!(record["stated_seq"], row["object"]["created_commit_seq"]);
         let block = next_block(&daemon).await;
         assert!(
             !block.contains("typed before") && !block.contains("said before"),
@@ -377,6 +382,89 @@ async fn late_words_that_the_user_says_again_behind_the_correction_are_her_newes
         );
         daemon.shutdown().await;
     }
+}
+
+/// The late statement stands beside the correction. The user says its words again, and that message waits while two others
+/// are read: an unrelated rule, and a report that contests it. The repeat was said behind the correction, whatever was
+/// said behind the repeat, so the statement is the user's newest word. A daemon that asks whether any listed statement is
+/// later than the repeat keeps the order that no longer holds.
+#[tokio::test]
+async fn a_repeat_of_late_words_is_dated_by_the_rule_that_they_name() {
+    if ran_in_a_child("typed_early::a_repeat_of_late_words_is_dated_by_the_rule_that_they_name") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    store_the_second_first(&daemon, ("user", CORRECTION), no_links).await;
+    extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_the_correction_stands(&daemon).await;
+    offer_on(&daemon, opencode, ("again", "user", FIRST)).await;
+    offer_on(&daemon, PI_SESSION, ("nightly", "user", NIGHTLY)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("doubt", "user", DOUBT)).await;
+    extract_on(&daemon, PI_SESSION, |offered| {
+        doubts(offered, DOUBT, NIGHTLY)
+    })
+    .await;
+    extract_on(
+        &daemon,
+        opencode,
+        |offered| json!({"duplicate_of": offered_id(offered, FIRST)}),
+    )
+    .await;
+    let (newest, record) = record_of(&daemon, FIRST).await;
+    let (_, rule) = record_of(&daemon, CORRECTION).await;
+    let contest = &rule["contested_by"];
+    assert_eq!(
+        (
+            record.get("typed_before"),
+            &contest["memory"],
+            contest.get("said_before")
+        ),
+        (None, &newest, None),
+        "{record} {rule}"
+    );
+    daemon.shutdown().await;
+}
+
+/// The late statement contests the correction, and a later message states an unrelated rule again and doubts the late
+/// statement, whose row that writes anew. The correction follows it to that row and still says that the words were said
+/// before it. A daemon that takes each new row for a repeat drops the order.
+#[tokio::test]
+async fn a_doubt_of_late_words_leaves_their_order() {
+    if ran_in_a_child("typed_early::a_doubt_of_late_words_leaves_their_order") {
+        return;
+    }
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("nightly", "user", NIGHTLY)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    store_the_second_first(&daemon, ("user", CORRECTION), no_links).await;
+    extract_on(&daemon, PI_SESSION, replaces).await;
+    let (late, _) = record_of(&daemon, FIRST).await;
+    let both = format!("{NIGHTLY} {DOUBT}");
+    offer_on(&daemon, PI_SESSION, ("both", "user", &both)).await;
+    extract_on(&daemon, PI_SESSION, |offered| {
+        json!([
+            against(offered, NIGHTLY, &[]),
+            doubts(offered, DOUBT, FIRST)
+        ])
+    })
+    .await;
+    assert_ne!(record_of(&daemon, FIRST).await.0, late);
+    let (doubted, record) = record_of(&daemon, FIRST).await;
+    let (correction, rule) = record_of(&daemon, CORRECTION).await;
+    let contest = &rule["contested_by"];
+    assert_eq!(
+        (&contest["memory"], &contest["said_before"]),
+        (&doubted, &json!(true)),
+        "{rule}"
+    );
+    assert_eq!(
+        newest(&daemon, &record["typed_before"]),
+        correction,
+        "{record}"
+    );
+    daemon.shutdown().await;
 }
 
 /// The user typed the first statement twice ahead of the correction, and a message of an observed route waits between the
@@ -425,7 +513,7 @@ async fn late_words_said_twice_ahead_of_the_correction_stay_older_than_it() {
 /// The user corrects the rule once more behind the late reading, and then marks that correction stale. The late
 /// statement's line names the rule that stands by now, and none once none stands. A daemon that names the rule of the
 /// record alone says nothing behind the second correction, and one that does not ask whether the rule stands names a rule
-/// that the user took back.
+/// that the user took back. One that looks for the word `ended_by` in the record takes the rule's message id for an end.
 #[tokio::test]
 async fn a_late_statements_line_names_the_rule_that_stands_by_now() {
     if ran_in_a_child("typed_early::a_late_statements_line_names_the_rule_that_stands_by_now") {
@@ -435,7 +523,7 @@ async fn a_late_statements_line_names_the_rule_that_stands_by_now() {
     store_the_second_first(&daemon, ("user", CORRECTION), no_links).await;
     extract_on(&daemon, PI_SESSION, replaces).await;
     assert_the_correction_stands(&daemon).await;
-    offer_on(&daemon, PI_SESSION, ("typed-3", "user", THIRD)).await;
+    offer_on(&daemon, PI_SESSION, ("ended_by", "user", THIRD)).await;
     extract_on(
         &daemon,
         PI_SESSION,

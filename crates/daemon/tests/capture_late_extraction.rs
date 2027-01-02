@@ -235,7 +235,8 @@ async fn assert_kept_for_search(daemon: &KernelDaemon, rule: &str, late: &str) {
     assert_eq!(delivered_of(daemon, late).await, 0);
 }
 
-/// The category of each row that holds `words`. Each names the stored correction under `typed_before`.
+/// The category of each row that holds `words`. Each is the user's quotation and no more, and names the stored correction:
+/// under `typed_before`, and where it holds other words too under `part_typed_before`.
 async fn kept_in_order(daemon: &KernelDaemon, words: &str) -> Vec<String> {
     let (correction, _) = record_of(daemon, CORRECTION).await;
     let mut kept = Vec::new();
@@ -243,7 +244,17 @@ async fn kept_in_order(daemon: &KernelDaemon, words: &str) -> Vec<String> {
         let decision = &row["decision"];
         let record = decision["payload"]["rationale"].as_str().unwrap();
         let record: Value = serde_json::from_str(record).unwrap();
-        assert_eq!(newest(daemon, &record["typed_before"]), correction, "{row}");
+        let quote = record["quote"].as_str().unwrap();
+        assert_eq!(
+            decision["payload"]["summary"],
+            format!("User stated: {quote}")
+        );
+        let (named, other) = match quote == words {
+            true => ("typed_before", "part_typed_before"),
+            false => ("part_typed_before", "typed_before"),
+        };
+        assert_eq!(newest(daemon, &record[named]), correction, "{row}");
+        assert_eq!(record.get(other), None, "{row}");
         kept.push(decision["decision_kind"].as_str().unwrap().to_owned());
     }
     kept.sort();
@@ -1215,8 +1226,9 @@ async fn a_later_statement_leaves_the_further_targets_of_a_replacement() {
 /// rules as replaced. Each row that holds the words names the correction under `typed_before`, whatever else the answer
 /// says of it, and the correction stands. The other links hold as for any statement: the older rules were said before the
 /// late words, so these replace and contest them. Where the words are a clause, the entry with no link is stored as their
-/// sentence, beside the clause that carries the links. A rule that marks the one entry that names the correction stores
-/// the others with no word on the order, and so does one that compares the entries ahead of the widening alone.
+/// sentence, which the correction stands against a part of, beside the clause that carries the links. A rule that marks
+/// the one entry that names the correction stores the others with no word on the order, and one that marks the clause
+/// ahead of the widening says of the whole sentence that it was typed before.
 #[tokio::test]
 async fn the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_them() {
     if ran_in_a_child("the_late_words_name_the_later_rule_whatever_else_the_answer_says_of_them") {
@@ -2545,12 +2557,8 @@ async fn a_statement_read_late_replaces_no_rule_that_a_later_message_states_agai
         offer_on(&daemon, PI_SESSION, ("typed-6", "user", typed)).await;
         extract_on(&daemon, PI_SESSION, answer).await;
         let (_, stated) = record_of(&daemon, RULE).await;
-        let recorded = match stated.get("contested_by") {
-            Some(contest) => &contest["stated_seq"],
-            None => &stated["stated_seq"],
-        };
         assert_eq!(
-            (&stated["stated_again"]["message"], recorded),
+            (&stated["stated_again"]["message"], &stated["stated_seq"]),
             (&json!("typed-6"), first),
             "a repeat behind a further waiting message is recorded in the first one's place; its answer {case}"
         );

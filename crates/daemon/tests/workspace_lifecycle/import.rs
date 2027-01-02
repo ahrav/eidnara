@@ -32,7 +32,7 @@ const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const DROP: &str = "--drop-unnamed-authors";
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
-const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
+const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended, a statement that a later one replaced or made moot, or one that was typed before a later one which speaks against it\n";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 

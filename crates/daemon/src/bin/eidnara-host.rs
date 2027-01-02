@@ -1339,7 +1339,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     }
 }
 
-const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot";
+const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended, a statement that a later one replaced or made moot, or one that was typed before a later one which speaks against it";
 const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every

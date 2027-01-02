@@ -6975,12 +6975,12 @@ struct Repeat {
 
 impl Repeat {
     fn record(self, rationale: &mut serde_json::Map<String, Value>, stated_seq: i64) {
-        if self.is_newest {
-            rationale.remove("typed_before");
-            rationale.remove("part_typed_before");
+        let marks = ["typed_before", "part_typed_before"];
+        let is_freed = self.is_newest && marks.iter().any(|mark| rationale.remove(*mark).is_some());
+        if is_freed || self.message.is_some() {
+            rationale.insert("stated_seq".to_owned(), json!(stated_seq));
         }
         if let Some(message) = self.message {
-            rationale.insert("stated_seq".to_owned(), json!(stated_seq));
             rationale.insert(STATED_AGAIN.to_owned(), message);
         }
     }
@@ -8804,7 +8804,8 @@ fn write_captured_memories(
         // Validation at extraction refuses a duplicate that also replaces
         // and further targets beside no replacement; a stored plan of either
         // shape is refused here the same way.
-        if !shape_commits(memory) || (memory.typed_before.is_some() && !user_source) {
+        let is_marked = memory.typed_before.is_some() || memory.part_typed_before.is_some();
+        if !shape_commits(memory) || (is_marked && !user_source) {
             return Err(kernel::KernelError::InvalidInput);
         }
         // Whatever froze the plan, no statement ends what the user stated behind it.
@@ -9188,6 +9189,7 @@ fn write_captured_memories(
     }
     let mut renamed = HashMap::new();
     let mut repeats = BTreeMap::new();
+    let mut said_again = HashSet::new();
     for (target, text, settles) in reaffirmed {
         if passed_over.contains(target) {
             continue;
@@ -9218,21 +9220,25 @@ fn write_captured_memories(
         // statement's newest repeat.
         // Where it settles none and the same commit contests the statement, one
         // row records both ([`contest_statements`]).
+        // It makes its words the user's newest, unless the rule that the
+        // statement was typed before is listed as later than the repeat too.
+        let rule = (earlier.get(target).and_then(typed_before))
+            .map(|(rule, _)| live_successor(envelope, plan.project, &rule))
+            .transpose()?;
+        let is_newest =
+            !matches!(&rule, Some(Successor::Live(rule)) if output.later.contains(rule));
         if let Some(statement) = earlier.get(target)
             && let contested = (settles && is_contested(statement))
-            && (again.is_some()
-                || contested
-                || output.later.is_empty() && typed_before(statement).is_some())
+            && (again.is_some() || contested || is_newest && rule.is_some())
             && statement_text(&statement.payload.summary) == statement_text(text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
         {
-            // It makes its words the user's newest, unless it was typed before a
-            // listed statement itself.
             let repeat = Repeat {
                 message: again,
-                is_newest: output.later.is_empty(),
+                is_newest,
             };
+            said_again.insert(target.as_str());
             if !contested && pending.iter().any(|it| it.targets.contains(target)) {
                 repeats.insert(target.clone(), repeat);
                 continue;
@@ -9272,7 +9278,9 @@ fn write_captured_memories(
         let statement = earlier.get(&listed.id)?;
         let contest = capture_rationale(statement).contested_by?;
         let memory = renamed.get(&contest.memory)?.clone();
-        let said_before = contest.said_before && !output.later.is_empty();
+        // A repeat behind the listed statement has the words said behind it.
+        let said_before = contest.said_before
+            && (output.later.contains(&listed.id) || !said_again.contains(&*contest.memory));
         let follows =
             listed.can_replace && memory != contest.memory && !observed.contains(&listed.id);
         (follows && !renamed.contains_key(&listed.id) && !passed_over.contains(&listed.id))
@@ -22475,7 +22483,26 @@ mod tests {
         // A statement of the user's that was typed before the target has a
         // class and links as any other, but for one that replaces the target. A
         // plan that lists the target as a later statement is refused for such a
-        // link also where the statement does not name it.
+        // link also where the statement does not name it, and for a further
+        // target beside an older statement that it may replace.
+        let south = "The staging cluster alias was harbor-south.".to_string();
+        let (source, output) = stated_job("job-older", std::slice::from_ref(&south));
+        publish_now(
+            &kernel,
+            &project,
+            &source,
+            &output,
+            &serde_json::to_string(&output).unwrap(),
+            SettlementOutcome::Settled,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let rows = served().rows;
+        let row = rows.iter().find(|row| row.object.object_id != id).unwrap();
+        let mut older = target.clone();
+        older.id.clone_from(&row.object.object_id);
+        older.content = format!("{USER_STATED}: {south}");
+        older.created_commit_seq = row.object.created_commit_seq;
         for (role, lifetime, link, commits) in [
             ("user", Some(Lifetime::Lasting), "replaces", false),
             (
@@ -22486,6 +22513,8 @@ mod tests {
             ),
             ("user", Some(Lifetime::Lasting), "also_replaces", false),
             ("assistant", Some(Lifetime::Request), "", false),
+            ("assistant", Some(Lifetime::Request), "a part", false),
+            ("user", Some(Lifetime::Request), "a part", true),
             ("user", Some(Lifetime::Request), "", true),
             ("user", Some(Lifetime::Lasting), "duplicate_of", true),
         ] {
@@ -22494,9 +22523,11 @@ mod tests {
             let key = format!("job-late-{role}-{link}");
             let (mut source, mut output) = stated_job(&key, std::slice::from_ref(&late));
             source.role = role.into();
-            output.existing = serde_json::from_value(json!([target])).unwrap();
+            output.existing = vec![target.clone(), older.clone()];
             if link == "replaces a listed one" {
                 output.later = vec![id.clone()];
+            } else if link == "a part" {
+                output.memories[0].part_typed_before = Some(id.clone());
             } else {
                 output.memories[0].typed_before = Some(id.clone());
             }
@@ -22505,7 +22536,10 @@ mod tests {
                 "replaces" | "replaces a listed one" => {
                     output.memories[0].replaces = Some(id.clone());
                 }
-                "also_replaces" => output.memories[0].also_replaces = vec![id.clone()],
+                "also_replaces" => {
+                    output.memories[0].replaces = Some(older.id.clone());
+                    output.memories[0].also_replaces = vec![id.clone()];
+                }
                 "duplicate_of" => output.memories[0].duplicate_of = Some(id.clone()),
                 _ => {}
             }
@@ -22528,9 +22562,17 @@ mod tests {
             assert_eq!(kernel.tip().unwrap() > tip, commits, "{case:?}");
         }
         let after = served();
-        assert_eq!(after.rows.len(), 1);
-        assert_eq!(after.rows[0].object.object_id, id);
-        assert_eq!(after.rows[0].visibility, kernel::SurfaceVisibility::Visible);
+        let visible = |row: &kernel::VisibleRow| {
+            (
+                row.object.object_id.clone(),
+                row.visibility == kernel::SurfaceVisibility::Visible,
+            )
+        };
+        let mut standing: Vec<_> = after.rows.iter().map(visible).collect();
+        standing.sort();
+        let mut expected = [(id.clone(), true), (older.id.clone(), true)];
+        expected.sort();
+        assert_eq!(standing, expected);
 
         // A replacement that names the statement and a further target of
         // the valid shape still publishes.
@@ -22549,8 +22591,8 @@ mod tests {
         )
         .unwrap();
         let after = served();
-        assert_eq!(after.rows.len(), 1);
-        assert_ne!(after.rows[0].object.object_id, id);
+        assert_eq!(after.rows.len(), 2);
+        assert!(after.rows.iter().all(|row| row.object.object_id != id));
     }
 
     /// A publish refused after its anchor and first decision were written

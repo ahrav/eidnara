@@ -2011,6 +2011,7 @@ fn show_order(
     response: &mut ReadResponse,
     budget: Option<&EvalBudget>,
 ) -> Result<(), kernel::KernelError> {
+    let (surface, as_of) = (Surface::ExplicitSearch, response.known_as_of);
     let newest = |mut id: String| {
         for _ in 0..=crate::memory_capture::MAX_STATEMENT_REWRITES {
             let asked = std::slice::from_ref(&id);
@@ -2018,11 +2019,14 @@ fn show_order(
                 Some(budget) => store.object_states_within_budget(budget, asked)?,
                 None => store.object_states(asked)?,
             };
-            match states
-                .pop()
-                .flatten()
-                .and_then(|state| state.object.superseded_by)
-            {
+            // A row that took its place behind the snapshot is none that the response can hold.
+            let object = states.pop().flatten().map(|state| state.object);
+            let gone = object.filter(|object| {
+                object
+                    .invalidated_commit_seq
+                    .is_some_and(|seq| seq <= as_of)
+            });
+            match gone.and_then(|object| object.superseded_by) {
                 Some(next) => id = next,
                 None => break,
             }
@@ -2036,13 +2040,15 @@ fn show_order(
         }
     }
     let rules: Vec<String> = orders.iter().map(|(_, rule, _)| rule.clone()).collect();
-    let (surface, as_of) = (Surface::ExplicitSearch, response.known_as_of);
     let served = served_objects(store, project, surface, as_of, &rules, budget)?;
     let marked = store.contest_marked_ids_as_of(as_of, &rules, budget)?;
     let stands = |rule: &String| {
         let is_past = |decision: &kernel::DecisionRow| {
-            (["\"ended_by\"", "\"changed_by\""].iter())
-                .any(|end| decision.payload.rationale.contains(end))
+            let record: serde_json::Value =
+                serde_json::from_str(&decision.payload.rationale).unwrap_or_default();
+            ["ended_by", "changed_by"]
+                .iter()
+                .any(|end| record[*end].is_object())
         };
         !marked.contains(rule)
             && served.iter().any(|(row, decision)| {
@@ -2416,10 +2422,10 @@ fn injectable_snapshot_with(
     )
 }
 
-/// The place in `lasting` of the rule that the mark of `row` says the whole of it was typed before.
-fn rule_of(row: &CanonicalMemory, lasting: &[CanonicalMemory]) -> Option<usize> {
+/// The place in `rows` of the rule that the mark of `row` says the whole of it was typed before.
+fn rule_of(row: &CanonicalMemory, rows: &[CanonicalMemory]) -> Option<usize> {
     let named = Some(&row.mark).filter(|mark| mark.starts_with(" (typed before "))?;
-    (lasting.iter()).position(|rule| named.starts_with(&order_mark(&rule.object_id, false)))
+    (rows.iter()).position(|rule| named.starts_with(&order_mark(&rule.object_id, false)))
 }
 
 /// `lasting` in its order, but a statement that was typed before a rule of it stands behind that rule, so it takes no
@@ -2449,20 +2455,33 @@ fn fitted(
         work: bool,
     }
     let trim = |budget: f64| {
-        let mut rows = trim_block_charging(
-            &unread_docs,
-            &named_files,
-            &lasting,
-            &current_work,
-            budget,
-            estimate,
-            row_handle,
-        );
-        // With no room for the rule there is none for what was typed before it.
-        let kept: Vec<String> = rows.iter().map(|row| row.object_id.clone()).collect();
-        rows.retain(|row| {
-            rule_of(row, &lasting).is_none_or(|at| kept.contains(&lasting[at].object_id))
-        });
+        let mut open = [lasting.clone(), current_work.clone()];
+        let rows = loop {
+            let rows = trim_block_charging(
+                &unread_docs,
+                &named_files,
+                &open[0],
+                &open[1],
+                budget,
+                estimate,
+                row_handle,
+            );
+            // With no room for the rule there is none for what was typed before it, and another row can have that.
+            let holds =
+                |rule: &CanonicalMemory| rows.iter().any(|row| row.object_id == rule.object_id);
+            let lacks = |row: &CanonicalMemory| {
+                let mut rules = [&lasting, &current_work].into_iter();
+                let rule = rules.find_map(|of| rule_of(row, of).map(|at| &of[at]));
+                holds(row) && rule.is_some_and(|rule| !holds(rule))
+            };
+            let before = open[0].len() + open[1].len();
+            for kind in &mut open {
+                kind.retain(|row| !lacks(row));
+            }
+            if open[0].len() + open[1].len() == before {
+                break rows;
+            }
+        };
         let kept_work = rows
             .iter()
             .filter(|row| row.category == CURRENT_WORK_SECTION)
@@ -4440,6 +4459,75 @@ mod tests {
         assert!(some("part", "rule"), "{blocks:?}");
         assert_eq!(blocks.last().unwrap().len(), 4);
         assert!(held(false, 600).contains("late"));
+    }
+
+    /// The rule that a statement was typed before is a longer plan, which has an allowance of its own, or was itself typed
+    /// before a rule that is longer still. No block holds a statement without the rule of its mark, and where one is left
+    /// out for that, a short rule behind it has its room. A trim that looks for the rule among the lasting facts alone
+    /// delivers the statement without the plan, one that looks once keeps the first of the chain when the second goes, and
+    /// one that takes the statement out behind the trim leaves its room empty.
+    #[test]
+    fn a_statement_stands_in_no_block_without_its_rule_whatever_the_rule_is() {
+        let long = |text: &str, times| format!("User stated: {}", text.repeat(times));
+        let plan = long("Next, keep the staging port in the config. ", 24);
+        let early = long("Keep the staging port in the shell. ", 6);
+        let between = long("Keep the staging port in the environment. ", 8);
+        let last = long("Keep the staging port in the settings of the release. ", 20);
+        let other = "User stated: Name each branch after its ticket.";
+        let held = |stored: &[(&str, &str, Option<&str>)], budget: u32| {
+            let (rows, decisions) = (stored.iter())
+                .map(|(id, text, _)| {
+                    let row = visible_row(id, "decision", SurfaceVisibility::Visible);
+                    let mut decision = decision(id, "PROJECT_RULES", text);
+                    if *id == "plan" {
+                        decision.payload.rationale =
+                            r#"{"source":"memory_capture","lifetime":"current_work"}"#.to_owned();
+                    }
+                    (row, decision)
+                })
+                .unzip();
+            let mut read = response(rows, decisions);
+            for (id, _, rule) in stored {
+                if let Some(rule) = rule {
+                    read.line_marks
+                        .insert((*id).to_owned(), order_mark(rule, false));
+                }
+            }
+            let snapshot = injectable_snapshot(read, f64::from(budget));
+            let ids = objects(&snapshot)
+                .into_iter()
+                .map(|row| row.object_id.clone());
+            ids.collect::<std::collections::BTreeSet<_>>()
+        };
+        let work = [
+            ("early", early.as_str(), Some("plan")),
+            ("other", other, None),
+            ("plan", plan.as_str(), None),
+        ];
+        let chain = [
+            ("early", early.as_str(), Some("between")),
+            ("between", between.as_str(), Some("last")),
+            ("other", other, None),
+            ("last", last.as_str(), None),
+        ];
+        for stored in [&work[..], &chain[..]] {
+            let blocks: Vec<_> = (1..1_200).map(|budget| held(stored, budget)).collect();
+            for (id, _, rule) in stored {
+                if let Some(rule) = rule {
+                    let lacks = |block: &&std::collections::BTreeSet<String>| {
+                        block.contains(*id) && !block.contains(*rule)
+                    };
+                    assert_eq!(blocks.iter().find(lacks), None, "{id} without {rule}");
+                }
+            }
+            assert_eq!(blocks.last().unwrap().len(), stored.len());
+            let first = blocks.iter().position(|block| block.contains("other"));
+            let from = &blocks[first.expect("the short rule fits")..];
+            assert!(
+                from.iter().all(|block| block.contains("other")),
+                "{blocks:?}"
+            );
+        }
     }
 
     /// A dated, a contested and a replaced statement: the id, the text, and the mark that a pass gives it.

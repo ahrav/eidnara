@@ -2725,18 +2725,17 @@ impl CaptureWork {
                 true => held_repeats(plan, index, [&memories, &evidence]),
                 false => Vec::new(),
             };
-            let late = late_words(memories.iter());
-            mark_late_words(&job.text, &late, &mut memories);
+            let mut late = late_words(memories.iter());
             let (mut read, mut proposed): (Vec<_>, Vec<_>) = memories
                 .into_iter()
                 .partition(|memory| memory.stands_alone && !super::keeps_quotation(memory));
             if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence, &mut repeated_parts);
                 unify_paragraphs(prose, &mut proposed);
-                let late = late_words(proposed.iter().chain(&read));
-                mark_late_words(&job.text, &late, &mut proposed);
-                mark_late_words(&job.text, &late, &mut read);
+                late.extend(late_words(proposed.iter().chain(&read)));
             }
+            mark_late_words(&job.text, &late, &mut proposed);
+            mark_late_words(&job.text, &late, &mut read);
             share_quotations(prose, &mut proposed);
             // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
