@@ -2211,12 +2211,12 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         }
         for (const message of input.messages) {
             for (const fragment of captureFragments(message)) {
-                const { text, lead = "", tail = "" } = fragment;
+                const { text, lead = "", tail = "", given_bytes = 0 } = fragment;
                 const key = `${prefix}${fragment.id}`;
                 const digest = createHash("sha256")
                     .update(fragment.role)
                     .update("\0")
-                    .update(JSON.stringify([text, lead, tail]))
+                    .update(JSON.stringify([text, lead, tail, given_bytes]))
                     .digest("hex");
                 if (acknowledged.get(key) === digest) continue;
                 const size = Buffer.byteLength(text) + Buffer.byteLength(lead + tail);

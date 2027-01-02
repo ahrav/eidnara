@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, getCurrentTools } from "@earendil-works/pi-ai";
@@ -430,17 +430,29 @@ describe("registerEidnaraTools", () => {
 });
 
 describe("todowrite where the daemon does not keep the list", () => {
-    // Rejects a tool that asks nothing, as it did, one that stores the list by its question, and one that fails with the daemon.
-    it("says so to the agent behind the list, and shows nothing of another failure", async () => {
+    const UNKNOWN = "Eidnara did not say whether it keeps this to-do list.";
+    let checkout = "";
+    beforeEach(() => {
+        checkout = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-todos-")));
+        mkdirSync(join(checkout, ".git"));
+        mkdirSync(join(checkout, "below"));
+    });
+    afterEach(() => rmSync(checkout, { recursive: true, force: true }));
+
+    // Rejects a tool that asks nothing, as it did, one that stores a list by its question or sends the agent's, one that
+    // asks on the folder that Pi stands in, where no session of the checkout is, and one that fails with the daemon.
+    it("says so to the agent behind the list, and where no answer came that nobody knows", async () => {
         const todos = [{ content: "Count the coins", status: "pending", priority: "high" }];
         const list = JSON.stringify(todos, null, 2);
-        for (const [error, shown] of [
-            [
-                new HostCallError("terminal", "Not kept.", "unsupported_retention"),
-                `${list}\n\nNot kept.`,
-            ],
-            [new HostCallError("not_sent", "No daemon.", "deadline_expired"), list],
-            [undefined, list],
+        const refused = new HostCallError("terminal", "Not kept.", "unsupported_retention");
+        for (const [error, withholds, shown] of [
+            [refused, true, `${list}\n\nNot kept.`],
+            [refused, false, `${list}\n\nNot kept.`],
+            [new HostCallError("terminal", "No.", "store_unavailable"), true, list],
+            [new HostCallError("not_sent", "Late.", "deadline_expired"), true, UNKNOWN],
+            [new HostCallError("outcome_unknown", "Lost."), true, UNKNOWN],
+            [new HostCallError("outcome_unknown", "Lost."), false, list],
+            [undefined, true, list],
         ] as const) {
             const asked: unknown[] = [];
             const backends = createPiRustToolBackends({
@@ -449,8 +461,11 @@ describe("todowrite where the daemon does not keep the list", () => {
                     if (error) throw error;
                 },
             } as RustModeModuleClient);
-            const ctx = { cwd: "/made/project", sessionManager: { getSessionId: () => "ses" } };
-            const tool = createTodowriteTool(backends.todos);
+            const ctx = {
+                cwd: join(checkout, "below"),
+                sessionManager: { getSessionId: () => "ses" },
+            };
+            const tool = createTodowriteTool(backends.asksOfTodos, () => withholds);
             const result = await tool.execute(
                 "call-1",
                 { todos },
@@ -458,16 +473,18 @@ describe("todowrite where the daemon does not keep the list", () => {
                 undefined,
                 ctx as never,
             );
-            expect(result.content).toEqual([{ type: "text", text: shown }]);
+            const isUnknown = shown === UNKNOWN;
+            const text = isUnknown ? expect.stringContaining(`${list}\n\n${shown}`) : shown;
+            expect(result.content).toEqual([{ type: "text", text }]);
             expect(asked).toEqual([
                 {
                     sessionId: "ses",
-                    projectRoot: "/made/project",
+                    projectRoot: checkout,
                     method: "todo_state.set",
                     body: {
                         method: "todo_state.set",
                         session_id: "ses",
-                        state_json: JSON.stringify(todos),
+                        state_json: "[]",
                         owner_message_id: "call-1",
                         only_asks: true,
                     },

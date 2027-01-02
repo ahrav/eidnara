@@ -30,13 +30,12 @@ export interface PiRustTodosRequest {
     sessionId: string;
     projectRoot: string;
     callId: string;
-    todos: readonly unknown[];
     signal?: AbortSignal;
 }
 
 export type PiRustToolBackends = {
-    /** Asks the daemon about a list that the agent writes, and rejects where it does not keep the list. */
-    todos?: (args: PiRustTodosRequest) => Promise<unknown>;
+    /** Asks the daemon whether it keeps a list that the agent writes now, and rejects where it does not. */
+    asksOfTodos?: (args: PiRustTodosRequest) => Promise<unknown>;
     reduce?: (args: PiRustReduceRequest) => Promise<unknown>;
     note?: (args: PiRustNoteToolRequest) => Promise<unknown>;
     summaries?: SummarySearch;
@@ -45,8 +44,8 @@ export type PiRustToolBackends = {
 export function createPiRustToolBackends(moduleClient: RustModeModuleClient): PiRustToolBackends {
     return {
         summaries: (request) => moduleClient.call(summariesCall(request)),
-        // A pass reads the list itself from the session, so nothing is stored here.
-        todos: ({ sessionId, projectRoot, callId, todos, signal }) =>
+        // A pass reads the list itself from the session, and the answer does not go by it, so none is sent.
+        asksOfTodos: ({ sessionId, projectRoot, callId, signal }) =>
             moduleClient.call({
                 sessionId,
                 projectRoot,
@@ -54,7 +53,7 @@ export function createPiRustToolBackends(moduleClient: RustModeModuleClient): Pi
                 body: {
                     method: "todo_state.set",
                     session_id: sessionId,
-                    state_json: JSON.stringify(todos),
+                    state_json: "[]",
                     owner_message_id: boundedCommandId(callId),
                     only_asks: true,
                 },

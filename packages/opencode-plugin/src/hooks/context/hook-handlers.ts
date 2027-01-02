@@ -3,6 +3,7 @@ import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { PluginContext } from "../../plugin/types";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { sessionLog } from "../../shared/logger";
+import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
     resolveTodowriteAvailability,
     todowritePermissionDenied,
@@ -11,7 +12,7 @@ import { type ContextUsageEntry, isOlderThanNewestResponse } from "./event-handl
 import { getMessageUpdatedAssistantInfo, getSessionProperties } from "./event-payloads";
 import { resolveSessionId as resolveEventSessionId } from "./event-resolvers";
 import { clearIgnoredMessages, flushIgnoredMessages } from "./send-session-notification";
-import { normalizeTodoStateJson, refusalOfList } from "./todo-view";
+import { normalizeTodoStateJson, wordOnList } from "./todo-view";
 
 export type LiveModelBySession = Map<string, { providerID: string; modelID: string }>;
 export type VariantBySession = Map<string, string | undefined>;
@@ -245,8 +246,8 @@ export function createToolExecuteAfterHook(args: {
         ownerMessageId: string;
     }) => Promise<unknown>;
 }) {
-    /** `output` is what the tool gave, as the model gets it. A list that the daemon does not keep has the reason behind it there. */
-    return async (input: unknown, output?: { output?: unknown }) => {
+    /** `output` is what the tool gave, as the model gets it, and what {@link wordOnList} says stands behind it there. */
+    return async (input: unknown, output?: { output?: unknown }, withholds = false) => {
         const typedInput = input as {
             tool?: string;
             sessionID?: string;
@@ -286,17 +287,19 @@ export function createToolExecuteAfterHook(args: {
             (typeof (typedInput as { callID?: unknown }).callID === "string" &&
                 (typedInput as { callID: string }).callID) ||
             typedInput.sessionID;
+        const answer = args.todoStateSet({
+            sessionId: todoSessionId,
+            stateJson: normalizedTodos,
+            ownerMessageId,
+        });
         try {
-            await args.todoStateSet({
-                sessionId: todoSessionId,
-                stateJson: normalizedTodos,
-                ownerMessageId,
-            });
+            // The agent's step waits no longer than this. The list goes on to the daemon, which can store it.
+            await withTimeout(answer, HOST_SDK_READ_TIMEOUT_MS, "no answer in time");
         } catch (error) {
-            const refusal = refusalOfList(error);
-            if (refusal !== undefined && typeof output?.output === "string")
-                output.output += `\n\n${refusal}`;
-            else sessionLog(todoSessionId, "rust todo_state.set failed (ignored):", error);
+            sessionLog(todoSessionId, "rust todo_state.set failed (ignored):", error);
+            const word = wordOnList(error, withholds);
+            if (word !== undefined && typeof output?.output === "string")
+                output.output += `\n\n${word}`;
         }
     };
 }

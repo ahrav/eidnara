@@ -15,10 +15,15 @@ export class PiScreen {
     private pressedAt = 0;
     private readonly child: Bun.Subprocess;
 
-    /** `command` is the file that the user's `pi` runs. */
-    constructor(command: string, cwd: string, env: Record<string, string>) {
+    /** `command` is the file that the user's `pi` runs, and `typed` what they type behind `pi`. */
+    constructor(
+        command: string,
+        cwd: string,
+        env: Record<string, string>,
+        typed: readonly string[] = [],
+    ) {
         const decoder = new TextDecoder();
-        this.child = Bun.spawn(["node", command], {
+        this.child = Bun.spawn(["node", command, ...typed], {
             cwd,
             env: { ...env, TERM: "xterm-256color" },
             terminal: {

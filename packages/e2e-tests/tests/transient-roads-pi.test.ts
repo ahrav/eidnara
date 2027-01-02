@@ -5,25 +5,24 @@
  */
 
 import { afterEach, describe, expect, it } from "bun:test";
-import {
-    mkdirSync,
-    mkdtempSync,
-    readdirSync,
-    readFileSync,
-    realpathSync,
-    rmSync,
-    writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
+import { filesWith } from "../src/files-with";
+import { waitFor } from "../src/harness-primitives";
+import { MockProvider } from "../src/mock-provider/server";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
+import { PiScreen } from "../src/pi-runner/screen";
 import {
+    childEnv,
     createPiIsolatedEnv,
     detectPiPrereqs,
     PI_CLI,
     type PiIsolatedEnv,
+    writeConfigs,
 } from "../src/pi-runner/spawn";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
@@ -45,21 +44,6 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const PLANTED = "amber lantern folds seven quiet maps";
 const NOT_KEPT = "Eidnara does not keep this to-do list";
 
-/** The files below `root` whose bytes hold `text`. The daemon is at work there, so a file can go between the listing and its read. */
-function filesWith(root: string, text: string): string[] {
-    for (let left = 5; ; left--) {
-        try {
-            const files = readdirSync(root, { recursive: true, withFileTypes: true });
-            return files
-                .filter((entry) => entry.isFile())
-                .map((entry) => join(entry.parentPath, entry.name))
-                .filter((path) => readFileSync(path).includes(text));
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT" || left === 0) throw error;
-        }
-    }
-}
-
 describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara's store", () => {
     let h: PiTestHarness | undefined;
     let env: PiIsolatedEnv | undefined;
@@ -75,7 +59,8 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         h = env = stack = hostRoot = undefined;
     });
 
-    async function open(listed: readonly string[]): Promise<{ pi: PiTestHarness; work: string }> {
+    /** Starts the daemon, and gives Pi's directories and how its user starts it with the tools `listed`. */
+    async function prepare(listed: readonly string[]) {
         hostRoot = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-roads-"))));
         dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
@@ -96,16 +81,31 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         });
         env = createPiIsolatedEnv();
         await awaitStore(stack, env.workdir);
-        h = await PiTestHarness.create({
+        if (PI_CLI === null) throw new Error("Pi is not installed");
+        return {
             env,
             // Started as its user starts it, since a flag of the runner's turns Pi's own extensions off, scripts among them.
-            ...(PI_CLI ? { command: PI_CLI } : {}),
+            command: PI_CLI,
             // Pi saves long outputs there, and the directory goes with the test.
             extraEnv: { TMPDIR: env.baseDir },
             piSettingsExtra: { defaultTools: ["+codemode"] },
             eidnaraConfig: { ...shared, host: { connection_file: stack.connectionFile } },
-        });
-        return { pi: h, work: env.workdir };
+        };
+    }
+
+    async function open(listed: readonly string[]): Promise<{ pi: PiTestHarness; work: string }> {
+        const options = await prepare(listed);
+        h = await PiTestHarness.create(options);
+        return { pi: h, work: options.env.workdir };
+    }
+
+    /** Whether a file below Eidnara's data directory holds `PLANTED`. The plugin's log never does. */
+    async function isPlantedKept(baseDir: string): Promise<boolean> {
+        await Bun.sleep(2 * FLUSH_INTERVAL_MS);
+        const log = readFileSync(join(baseDir, "eidnara.log"), "utf8");
+        expect(log).toContain("fact configuration");
+        expect(log).not.toContain(PLANTED);
+        return filesWith(managedSubtreePath(dataDir), PLANTED).length > 0;
     }
 
     it.each([
@@ -135,27 +135,53 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         await pi.sendPrompt("close the session");
         await pi.sendPrompt("close it again");
         await stack?.settledSourceCapture();
-        const root = managedSubtreePath(dataDir);
-        expect(filesWith(root, "close the session").length).toBeGreaterThan(0);
-        expect(filesWith(root, PLANTED).length > 0).toBe(listed.length === 0);
+        const closed = filesWith(managedSubtreePath(dataDir), "close the session");
+        expect(closed.length).toBeGreaterThan(0);
+        expect(await isPlantedKept(pi.env.baseDir)).toBe(listed.length === 0);
     }, 600_000);
 
     it.each([
         { listed: ["read"] },
         { listed: [] },
-    ])("a file of 200 KiB that was given with a message: $listed", async ({ listed }) => {
-        const { pi } = await open(listed);
+    ])("a file of 200 KiB that is given at the terminal: $listed", async ({ listed }) => {
+        const options = await prepare(listed);
+        const { workdir, baseDir } = options.env;
         const filler = "a made up line of the notes that says nothing at all\n";
-        const ahead = filler.repeat(Math.ceil(120_000 / filler.length));
-        const text = `<file name="/w/notes.md">\n${ahead}We always ${PLANTED}.\n${filler.repeat(1_500)}\n</file>\nCount the coins.`;
-        await pi.sendPrompt(text);
-        const queued = captureJobs(dataDir).filter((job) => job.role === "user");
-        // What was typed behind the file is read for memory in each case.
-        expect(queued.at(-1)?.text).toEndWith("\n</file>\nCount the coins.");
-        const isQueued = queued.some((job) => job.text.includes("a made up line"));
-        expect(isQueued).toBe(listed.length === 0);
-        const found = filesWith(managedSubtreePath(dataDir), PLANTED);
-        expect(found.length > 0).toBe(listed.length === 0);
+        // Behind the first 80 KiB, which the daemon reads as the file's by its opening.
+        const notes = `${filler.repeat(2_300)}We always ${PLANTED}.\n${filler.repeat(1_500)}`;
+        writeFileSync(join(workdir, "notes.md"), notes);
+        const mock = new MockProvider();
+        const { baseURL } = await mock.start();
+        mock.setDefault({ text: "Counted them.", usage: { input_tokens: 100, output_tokens: 10 } });
+        writeConfigs(options.env, { ...options, mockProviderURL: baseURL });
+        const typed = ["@notes.md", "Count the coins."];
+        const screen = new PiScreen(
+            options.command,
+            workdir,
+            childEnv(options.env, options),
+            typed,
+        );
+        try {
+            await screen.until("Counted them.");
+            const sent = JSON.stringify(mock.requests().map(({ body }) => body));
+            expect(sent).toContain(PLANTED);
+            // What was typed behind the file is read for memory in each case.
+            const queued = await waitFor(
+                "the part with the typed words in the queue",
+                () => {
+                    const jobs = captureJobs(dataDir).filter((job) => job.role === "user");
+                    const isLast = jobs.at(-1)?.text.endsWith("\n</file>\nCount the coins.");
+                    return isLast ? jobs : undefined;
+                },
+                30_000,
+                () => screen.text().slice(-1_000),
+            );
+            expect(queued.some((job) => job.text.includes(filler))).toBe(listed.length === 0);
+            expect(await isPlantedKept(baseDir)).toBe(listed.length === 0);
+        } finally {
+            await screen.close();
+            await mock.stop();
+        }
     }, 600_000);
 
     it.each([

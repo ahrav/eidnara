@@ -13,11 +13,12 @@
  */
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
-    refusalOfList,
     TITLE_DONE_STATUSES,
     TODO_PRIORITIES,
     TODO_STATUSES,
+    wordOnList,
 } from "@eidnara/opencode/hooks/context/todo-view";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
 import { type Static, Type } from "typebox";
@@ -63,9 +64,10 @@ function firstDuplicateId(todos: readonly { id?: string }[]): string | undefined
     return undefined;
 }
 
-/** `asks` asks the daemon whether it keeps the list of a call. */
+/** `asks` asks the daemon whether it keeps the list of a call, and `withholds` says of a project what {@link wordOnList} takes. */
 export function createTodowriteTool(
-    asks?: PiRustToolBackends["todos"],
+    asks?: PiRustToolBackends["asksOfTodos"],
+    withholds: (projectRoot: string) => boolean = () => false,
 ): ToolDefinition<typeof TodowriteParams> {
     return {
         name: TODO_TOOL_NAME,
@@ -88,15 +90,17 @@ export function createTodowriteTool(
             }
             // `message_end` captures the tool arguments in `session_meta.last_todo_state`.
             const active = todos.filter((todo) => !TITLE_DONE_STATUSES.has(todo.status)).length;
-            let refusal: string | undefined;
+            let word: string | undefined;
             if (asks) {
                 const sessionId = ctx.sessionManager.getSessionId();
+                const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+                let isListed = false;
                 try {
-                    await asks({ sessionId, projectRoot: ctx.cwd, callId, todos, signal });
+                    isListed = withholds(projectRoot);
+                    await asks({ sessionId, projectRoot, callId, signal });
                 } catch (error) {
-                    refusal = refusalOfList(error);
-                    if (refusal === undefined)
-                        sessionLog(sessionId, "todo_state.set failed (ignored):", error);
+                    sessionLog(sessionId, "todo_state.set failed (ignored):", error);
+                    word = wordOnList(error, isListed);
                 }
             }
             const list = JSON.stringify(todos, null, 2);
@@ -104,7 +108,7 @@ export function createTodowriteTool(
                 content: [
                     {
                         type: "text",
-                        text: refusal === undefined ? list : `${list}\n\n${refusal}`,
+                        text: word === undefined ? list : `${list}\n\n${word}`,
                     },
                 ],
                 details: {

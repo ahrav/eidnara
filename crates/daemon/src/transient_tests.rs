@@ -2484,10 +2484,11 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
 
 /// A row of OpenCode without an id gets one from a hash of what it holds. That is a key of the session's rows, so no part
 /// of it comes of a transient result, and two calls still have two. A result whose record names no tool is of none that
-/// is known to be off the list.
+/// is known to be off the list. One whose call names a file in which Pi saved the output of a listed tool is transient by its
+/// own row as well.
 #[tokio::test]
 async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
-    let stored = async |words: &str, name: Option<&str>, tools: TransientTools| {
+    let stored = async |words: &str, name: Option<&str>, path: &str, tools: TransientTools| {
         let (handler, store, _dir, project) =
             handler_with_store(Arc::default(), default_test_config());
         let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
@@ -2499,6 +2500,7 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
         answer["parts"].as_array_mut().unwrap().truncate(2);
         answer["parts"][1]["state"]["output"] = json!(words);
         answer["parts"][1]["state"]["metadata"]["output"] = json!(words);
+        answer["parts"][1]["state"]["input"]["filePath"] = json!(path);
         match name {
             Some(name) => answer["parts"][1]["tool"] = json!(name),
             None => drop(answer["parts"][1].as_object_mut().unwrap().remove("tool")),
@@ -2521,14 +2523,15 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
         named.sort_by(|a, b| a.0.cmp(&b.0));
         named
     };
-    for name in [Some(VAULT), None] {
+    let notes = "/made/notes.md";
+    for (name, path) in [(Some(VAULT), notes), (None, notes), (Some("read"), OF_BASH)] {
         let of = async |tools: fn() -> TransientTools| {
             (
-                stored("amber maps", name, tools()).await,
-                stored("silver map", name, tools()).await,
+                stored("amber maps", name, path, tools()).await,
+                stored("silver map", name, path, tools()).await,
             )
         };
-        let (ours, others) = of(|| listed(&[VAULT])).await;
+        let (ours, others) = of(|| listed(&[VAULT, "bash"])).await;
         assert_eq!(ours, others, "{name:?}");
         let (ours, others) = of(|| listed(&[])).await;
         assert_ne!(ours, others, "{name:?}");
@@ -5072,6 +5075,18 @@ fn a_file_to_which_pi_1_8_to_1_12_saved_an_output_is_known_by_its_name() {
         ("/made/tmp/pi-bash-00112233445566ffa.log", &["bash"], false),
         ("/made/tmp/pi-bash-notes-of-my-week.log", &["bash"], false),
         ("/made/tmp/pi-bash-", &["bash"], false),
+        ("/made/tmp/pi-bash-00112233445566ff.", &["bash"], false),
+        ("/made/tmp/api-bash-00112233445566ff.log", &["bash"], false),
+        ("/made/tmp/pi--00112233445566ff.log", &["bash"], false),
+        ("/made/tmp/pi-tool-00112233445566ff.log", &["bash"], false),
+        ("/made/pi-backups/a-00112233445566ff.md", &["ba*"], false),
+        // Each tool of a server saves under one word, which names none of them.
+        (
+            "/made/tmp/pi-mcp-00112233445566ff.txt",
+            &["mcp__vault__*"],
+            false,
+        ),
+        ("/made/tmp/pi-mcp-00112233445566ff.txt", &["mcp*"], true),
     ] {
         turn.rows[2]["message"]["content"][0]["arguments"]["path"] = json!(path);
         assert_eq!(is_withheld(&turn, tools), expected, "{path}, {tools:?}");
@@ -5087,6 +5102,23 @@ fn a_file_to_which_pi_1_8_to_1_12_saved_an_output_is_known_by_its_name() {
         turn.rows[3]["message"]["nestedCalls"] = json!({ "calls": [{ "name": "read", "arguments": { "path": path } }], "complete": true });
         assert_eq!(is_withheld(&turn, &["bash"]), expected, "{path}");
     }
+    // The path of a result in the window counts there too, whatever its name.
+    let mut turn = copy_turn("a command that ended");
+    turn.rows[5]["message"]["content"][0]["arguments"]["path"] = json!("/made/notes.md");
+    for (path, expected) in [(COPY, &["a2", "a4", "r2"][..]), ("/made/notes.md", &["a2"])] {
+        turn.rows[6]["message"]["nestedCalls"] = json!({ "calls": [{ "name": "read", "arguments": { "path": path } }], "complete": true });
+        assert_eq!(withheld_in(&turn), expected, "{path}");
+    }
+    // A row with parts is OpenCode's, whatever else it holds, and there each part goes by its own input.
+    let mut turn = copy_turn("opencode");
+    turn.rows[4]["parts"][0]["state"]["input"]["filePath"] = json!("/made/notes.md");
+    turn.rows[4]["message"] = json!({ "nestedCalls": { "calls": [{ "path": [COPY, OF_BASH] }] } });
+    assert_eq!(
+        answers_under(&turn, &[VAULT, "bash"])
+            .mids()
+            .collect::<Vec<_>>(),
+        ["a2"]
+    );
 }
 
 /// The turn of [`copy_turn`] in which `tool` is the one that names the file, with `arguments`, and in Pi fails where `is_error`.

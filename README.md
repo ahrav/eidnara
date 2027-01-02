@@ -2598,9 +2598,10 @@ While a tool is listed, Eidnara stores no to-do list from the request that carri
 session, a later request that goes to the end of the conversation, and for which it renders the history anew, brings the
 newest list that the agent wrote with the to-do tool itself and not from a script, from the messages that no summary
 covers, unless that list was written in an answer that is withheld. The agent does not have such a list behind a summary,
-and the result of its to-do call says so, and that it can write the list once more in a later turn. Like a memory that is
-written in such an answer, the list passes without that word where Eidnara has not seen the listed tool's result yet or
-where later messages already followed it. In Pi a script cannot call Eidnara's `todowrite`.
+and the result of its to-do call says so, and that it can write the list once more in a later turn. Where Eidnara gives
+no answer within two seconds, the result says that the list may be gone. Like a memory that is written in such an answer,
+the list passes without that word where Eidnara has not seen the listed tool's result yet or where later messages already
+followed it. In Pi a script cannot call Eidnara's `todowrite`.
 
 What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
 a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list

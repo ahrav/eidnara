@@ -203,13 +203,21 @@ fn noticed_copy(line: &str) -> Option<&str> {
     Some(path.rsplit_once(" (read").map_or(path, |(path, _)| path))
 }
 
-/// The tools whose output Pi saved to the files that `text` names, by the names of their results. Pi 1.8.0 to 1.12.0 call each
-/// such file `pi-<tool>-<16 hex digits>.<extension>`, and that of a shell line of the user's as the shell tool's.
+/// What Pi 1.8.0 to 1.12.0 put between `pi-` and the number in the name of a file to which they save an output: the shell
+/// tools and a script by the name of their results, where a shell line of the user's counts as `bash`, and each tool of a
+/// server by `mcp` alone, which tells neither the tool nor the server.
+const SAVED_BY: [&str; 4] = ["bash", "powershell", "codemode", "mcp"];
+
+/// Which of [`SAVED_BY`] the files have in their names that `text` names in the form `pi-<tool>-<16 hex digits>.<extension>`.
 pub(crate) fn saved_tools(text: &str) -> impl Iterator<Item = &str> {
-    text.match_indices("pi-").filter_map(|(at, opening)| {
+    let is_of_a_name = |one: char| one.is_alphanumeric() || "-_.".contains(one);
+    text.match_indices("pi-").filter_map(move |(at, opening)| {
         let (tool, rest) = text[at + opening.len()..].split_once('-')?;
         let (number, rest) = rest.split_at_checked(16)?;
-        let is_one = rest.starts_with('.') && number.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let is_one = SAVED_BY.contains(&tool)
+            && !text[..at].ends_with(is_of_a_name)
+            && number.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && (rest.strip_prefix('.')).is_some_and(|end| end.starts_with(char::is_alphanumeric));
         is_one.then_some(tool)
     })
 }

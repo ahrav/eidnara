@@ -98,10 +98,18 @@ export function normalizeTodoStateJson(todos: unknown): string | null {
     return JSON.stringify(normalized);
 }
 
-/** Why the daemon does not keep a list, in its words for the agent, where `error` is that answer to `todo_state.set`. */
-export function refusalOfList(error: unknown): string | undefined {
-    const isRefusal = isHostCallError(error) && error.code === "unsupported_retention";
-    return isRefusal ? error.message : undefined;
+const MAY_BE_GONE =
+    "Eidnara did not say whether it keeps this to-do list. Once this part of the conversation is summarized, you may not have the list. To be sure, write it once more in a later turn.";
+
+/**
+ * What the agent is told of a list whose `todo_state.set` ended in `error`: the daemon's own words where it does not keep the
+ * list, and that nobody knows where no answer of the daemon came and `withholds` says that the user lists a tool, or that the
+ * list cannot be read. Nothing for any other answer.
+ */
+export function wordOnList(error: unknown, withholds: boolean): string | undefined {
+    if (isHostCallError(error) && error.kind === "terminal")
+        return error.code === "unsupported_retention" ? error.message : undefined;
+    return withholds ? MAY_BE_GONE : undefined;
 }
 
 /**

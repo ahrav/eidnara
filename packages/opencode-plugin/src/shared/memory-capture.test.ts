@@ -1233,6 +1233,36 @@ describe("memory capture checkpoint", () => {
         );
     });
 
+    // The line that ends the file lies behind what stands beside the sixth part, whose own text and sides stay as they are.
+    it("offers a fragment again when more or less of it is a given file's", async () => {
+        const offered: [string, number | undefined][] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async ({ body }) => {
+                const { messages } = body as {
+                    messages: (CaptureMessage & { given_bytes?: number })[];
+                };
+                offered.push(
+                    ...messages.map(
+                        ({ id, given_bytes }) =>
+                            [id.replace(/^.*:/, ""), given_bytes] as [string, number | undefined],
+                    ),
+                );
+                return { state: "accepted" };
+            },
+        });
+        const lines = "x".repeat(15).concat("\n");
+        const ahead = `<file name="/w/a">\n${lines.repeat(12_000)}`;
+        const [closed, open] = ["</file>\n", "</fine>\n"].map((line) => ahead + line + lines);
+        const sixth = async (text = "") => {
+            offered.length = 0;
+            await capture({ ...scope, messages: [{ ...message, text }] });
+            return offered.filter(([at]) => at === "81920");
+        };
+        expect(await sixth(open)).toEqual([["81920", undefined]]);
+        expect(await sixth(closed)).toEqual([["81920", 16_384]]);
+        expect(await sixth(closed)).toEqual([]);
+    });
+
     it("offers a fragment again when the text beside it changed", async () => {
         const offered: string[] = [];
         const capture = createMemoryCaptureCheckpoint({

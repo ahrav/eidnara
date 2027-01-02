@@ -253,11 +253,13 @@ impl TransientTools {
         .or(without_files)
     }
 
-    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself.
+    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself, or by that of a file in its input to which Pi saved the output of one.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
+        let input = part.pointer("/state/input");
         (says("type", "tool") || says("role", "toolResult"))
-            && self.matches(&crate::codec::opencode::tool_name(part))
+            && (self.matches(&crate::codec::opencode::tool_name(part))
+                || input.is_some_and(|input| names_a_copy(input, &BTreeSet::new(), self)))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
@@ -459,7 +461,8 @@ impl TransientAnswers {
                         None => naming.get(call).is_some_and(|(_, names_one)| *names_one),
                     };
                     // A script of Pi's can have the name from elsewhere than its own text, and then a call that it made has it.
-                    let made = row.and_then(|row| row.pointer("/message/nestedCalls"));
+                    let pis = row.filter(|row| row.get("parts").is_none());
+                    let made = pis.and_then(|row| row.pointer("/message/nestedCalls"));
                     let names_one =
                         names_one || made.is_some_and(|made| names_a_copy(made, &copies, tools));
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.

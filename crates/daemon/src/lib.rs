@@ -8761,6 +8761,11 @@ impl HandlerCore {
         if owner_message_id.is_empty() || owner_message_id.len() > 128 {
             return invalid_params_error("owner_message_id must contain 1..=128 bytes");
         }
+        let only_asks = match request.get("only_asks") {
+            None => false,
+            Some(Value::Bool(only_asks)) => *only_asks,
+            Some(_) => return invalid_params_error("only_asks must be a boolean"),
+        };
         let Some(normalized) = crate::injection::normalize_todo_state_json(state_json) else {
             return invalid_params_error("state_json must be a JSON todo array");
         };
@@ -8785,9 +8790,7 @@ impl HandlerCore {
             };
         }
         // No pass has shown the call when it comes, so this is no proof that it stands in no such answer. A later pass reads the list in its window.
-        if !binding.config.transient_tools.is_empty()
-            || request.get("only_asks") == Some(&Value::Bool(true))
-        {
+        if only_asks || !binding.config.transient_tools.is_empty() {
             return respond(json!({ "ok": true }));
         }
         match store.set_todo_state_by_route(

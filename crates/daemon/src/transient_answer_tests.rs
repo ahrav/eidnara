@@ -2543,6 +2543,43 @@ async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     assert!(set("c9").await.is_some_and(|state| state.contains(TODO)));
 }
 
+/// A question whether a list is kept stores none, and neither does one in another shape, which is refused. A daemon that takes
+/// each other value for no question writes the list, here an empty one over the session's own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_question_in_another_shape_is_refused_and_stores_no_list() {
+    let (handler, store, _dir, _project) = bound(Arc::default(), "pi", &[]).await;
+    let set = async |list: Value, only_asks: Option<Value>| {
+        let mut request = json!({ "method": "todo_state.set", "session_id": SESSION,
+            "state_json": list.to_string(), "owner_message_id": "c2" });
+        if let Some(only_asks) = only_asks {
+            request["only_asks"] = only_asks;
+        }
+        let code = match handler
+            .handle_todo_state_set_value(test_route(7), &request)
+            .await
+        {
+            PreparedOutcome::Error { code, .. } => code,
+            answer => tool_body(answer)["ok"].to_string(),
+        };
+        let stored = store.load(SESSION).unwrap().meta.last_todo_state;
+        (code, stored.is_some_and(|list| list.contains(TODO)))
+    };
+    let own = json!([{ "content": TODO, "status": "in_progress", "priority": "high" }]);
+    assert_eq!(set(own, None).await, ("true".to_owned(), true));
+    for only_asks in [json!("true"), json!(1), Value::Null] {
+        let refused = ("invalid_params".to_owned(), true);
+        assert_eq!(
+            set(json!([]), Some(only_asks.clone())).await,
+            refused,
+            "{only_asks}"
+        );
+    }
+    let asked = set(json!([]), Some(json!(true))).await;
+    assert_eq!(asked, ("true".to_owned(), true));
+    let written = set(json!([]), Some(json!(false))).await;
+    assert_eq!(written, ("true".to_owned(), false));
+}
+
 /// A pass reads the list that the door of the harness did not take, from the newest durable to-do call of its window: one
 /// that renders anew, of a session that Eidnara folds, whose window goes to the end of the array.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

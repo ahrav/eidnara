@@ -2385,8 +2385,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         state_json: stateJson,
                         owner_message_id: ownerMessageId,
                     },
-                    // The agent's step waits for the answer.
-                    timeoutMs: HOST_SDK_READ_TIMEOUT_MS,
                 });
             },
         }),

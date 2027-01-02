@@ -718,7 +718,8 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, output) => {
-            await eidnara?.["tool.execute.after"]?.(input, output);
+            const { withholdsResults } = loadedPluginConfig;
+            await eidnara?.["tool.execute.after"]?.(input, output, withholdsResults);
         },
         "experimental.session.compacting": async (input) => {
             await eidnara?.["experimental.session.compacting"]?.(input);
