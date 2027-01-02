@@ -929,13 +929,18 @@ mod tests {
     }
 
     /// What is owed stands until it is settled, in no session's answers, and behind another opening of the store. The delete
-    /// of a session whose id spells the root leaves it. Rejects a row that goes with the commands of that session.
+    /// of a session whose id spells the root leaves it. What was settled is still told from an erase that owed nothing, also
+    /// beside one. Rejects a row that goes with the commands of that session, or with the settlement.
     #[test]
     fn what_an_erase_owes_outlasts_the_store() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open_for_test(dir.path(), "erase-cut");
         let (one, other) = (owed("/project"), owed("/other\0person"));
         // The first is the newer one by its time, in the order that they are paid in by their ids.
+        let one = OwedCut {
+            record: "one".to_owned(),
+            ..one
+        };
         store.owe_cuts(&[one.clone()], later()).unwrap();
         std::thread::sleep(Duration::from_millis(5));
         store.owe_cuts(&[other.clone()], later()).unwrap();
@@ -949,6 +954,9 @@ mod tests {
         assert!(store.owes_cut_to("project:person").unwrap());
         assert!(!store.owes_cut_to("projects").unwrap());
         store.settle_cuts(&[one], true, later()).unwrap();
-        assert_eq!(store.owed_cuts(later()).unwrap(), [other]);
+        assert_eq!(store.owed_cuts(later()).unwrap(), [other.clone()]);
+        let never_cut = |records: &[&str]| store.was_never_cut(records, later()).unwrap();
+        assert!(!never_cut(&["one", &other.record]));
+        assert!(never_cut(&["one", "another"]) && never_cut(&["another", "one"]));
     }
 }
