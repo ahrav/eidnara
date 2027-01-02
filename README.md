@@ -106,9 +106,7 @@ sessions, and a long session keeps working inside its context window where the h
   [erasing it](#erasing-one-memory) takes the text out. The list and the status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
   Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. The session says
-  behind the turn which rule it replaced, by its id and by how its words begin. Where the words cannot be given any more,
-  as behind an erase, it says that under the id. The log and a terminal of another session get none of the words. The
-  session says so too where your correction was kept for search alone and replaced nothing,
+  behind the turn which rule it replaced, and says so too where your correction was kept for search alone and replaced nothing,
   unless the rule that it names counts as the later statement under the capture ordering rules (below); then it is
   kept for search and its session is not told. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. Where the
@@ -169,7 +167,9 @@ sessions, and a long session keeps working inside its context window where the h
   `opencode export`. For the id of an earlier version it gives that version's own text and source, when it was replaced
   and how to have it back, and the newest version behind it. Of a version whose text was erased it says so and gives
   neither text nor source. Where the list shows the newest version no more, as behind an archive or a reject, `show`
-  shows no earlier one either.
+  shows no earlier one either. The session that says behind the turn which rule your correction replaced names it by its
+  id and by how its words begin, or says under the id that the words cannot be given, as behind an erase. The log and a
+  terminal of another session get none of the words.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
   way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
   line an agent has replaced with a reason of its own, it says that the line names no source. Where that line is
