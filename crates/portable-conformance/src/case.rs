@@ -1818,8 +1818,8 @@ impl Declared {
                 !(member.lost && reads_store) && open(source)
             };
             let mut entries = member.call.candidates.iter().flatten();
-            let mut own = (member.call.sources.iter()).filter(|it| *it != HOST_RECORDS_SOURCE);
-            let gives = own.any(|s| store(s)) || entries.any(|e| open(&e.source));
+            let gives =
+                member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
             let memory = joined && (held.only.is_some() || !held.must.is_empty());
             if !(if memory { store(MEMORY_SOURCE) } else { gives }) {
                 return refuse(match member.lost {
