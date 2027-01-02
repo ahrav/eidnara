@@ -82,7 +82,7 @@ sessions, and a long session keeps working inside its context window where the h
   replaced it.
   A page number or words to look for may follow `list`. `list --all` prints every memory of the project
   in one answer, and with words every one that holds them. Each goes through the project's memories, newest first, and
-  nothing else that is stored takes a place among them. The list says when it did not read the older ones: behind
+  no record of another kind, as a host's reference, takes a place among them. The list says when it did not read the older ones: behind
   sixteen reads of up to 8,192 memories or 8 MiB, or behind ten seconds.
   One request of the list reaches past those: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
