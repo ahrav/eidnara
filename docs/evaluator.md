@@ -5307,8 +5307,8 @@ stopped it, since an arm that is right on another task in each run has as many r
 or as a least alone, as a bound on it is judged, stands so, and an arm with no record in a
 run is named. It repeats no answer. It refuses runs whose `build`, `binaries`, `checkout`,
 `fixed`, harnesses, workflows or cells differ, one run given twice, and runs of which none was lived
-in one of the two orders. It prints how each run ended and leaves it to its reader what an
-end that is not `whole` takes from it. The verdicts in a run's own report are of that run alone.
+in one of the two orders. It prints how each run ended, and whether its checkout held
+changes that no commit tells, and leaves it to its reader what either takes from it. The verdicts in a run's own report are of that run alone.
 
 ### A harness as a file
 
