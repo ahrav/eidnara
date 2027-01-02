@@ -212,8 +212,14 @@ export interface PreviewArgs extends MutationArgs {
 export type AvailableState = Extract<MemoryState, { kind: "available" }>;
 export type NonAvailableState = Exclude<MemoryState, { kind: "available" }>;
 
-/** `available` carries the payload; any other state carries only itself. */
-export type KernelResult<P> = ({ state: AvailableState } & P) | { state: NonAvailableState };
+/**
+ * `available` carries the payload; any other state carries only itself and, where the daemon refused the call, `isRefusal`.
+ * An `invalid` state that could be decoded and a terminal error in the place of an answer set it. No other failure does,
+ * also where the client has the same word for it.
+ */
+export type KernelResult<P> =
+    | ({ state: AvailableState } & P)
+    | { state: NonAvailableState; isRefusal?: true };
 
 /** Narrows a result to its payload-bearing arm. */
 export function isAvailable<P>(result: KernelResult<P>): result is { state: AvailableState } & P {
@@ -359,7 +365,7 @@ export function deriveOperationKey(parts: {
 /** A successful invocation carries the connection identity its body was sent under, so the tokens in the response are recorded against the connection that minted them. */
 type Invoked =
     | { ok: true; raw: unknown; reissued: boolean; connectionIdentity?: string }
-    | { ok: false; state: NonAvailableState };
+    | { ok: false; state: NonAvailableState; isRefusal?: true };
 
 interface InvokeOptions {
     signal?: AbortSignal;
@@ -524,13 +530,10 @@ export class KernelClient {
         let rebound = false;
         let reissued = false;
         // After a mutating call's ambiguous send, every later failure exit stays `outcome_unknown`: a reissue that is never sent, an unbound route, or a transport error cannot resolve whether the first attempt committed, and any definitive-looking failure invites a retry under a fresh identity.
-        const failed = (state: MemoryState): Invoked => ({
-            ok: false,
-            state:
-                reissued && options.mutating
-                    ? nonAvailable(unavailable("outcome_unknown"))
-                    : nonAvailable(state),
-        });
+        const failed = (state: MemoryState, isRefusal = false): Invoked =>
+            reissued && options.mutating
+                ? { ok: false, state: nonAvailable(unavailable("outcome_unknown")) }
+                : { ok: false, state: nonAvailable(state), ...(isRefusal && { isRefusal }) };
         const absent = (): Invoked => failed(unavailable("daemon_absent"));
         // The identity is read once, so every attempt — the first send, a reissue, a rebound route — carries the identity the call began under; a transport whose connection moved refuses it instead of delivering another daemon's tokens.
         const connectionIdentity = this.transport.connectionIdentity?.();
@@ -628,12 +631,12 @@ export class KernelClient {
                         continue;
                     }
                     if (isUnknownMethod(error.code)) {
-                        return failed(invalid("unrecognized_state"));
+                        return failed(invalid("unrecognized_state"), true);
                     }
                     if (error.code === INVALID_PARAMS_CODE) {
-                        return failed(invalid("invalid_input"));
+                        return failed(invalid("invalid_input"), true);
                     }
-                    return failed(this.internal(method, error));
+                    return failed(this.internal(method, error), true);
                 }
                 if (refusal) return failed({ kind: "unavailable", ...refusal });
                 if (isDaemonAbsent(error)) return absent();
@@ -653,7 +656,10 @@ export class KernelClient {
         parse: (raw: unknown) => Parsed<P>,
     ): Promise<{ result: KernelResult<P>; connectionIdentity?: string }> {
         const invoked = await this.invoke(method, bodyFor, options);
-        if (!invoked.ok) return { result: { state: invoked.state } };
+        if (!invoked.ok) {
+            const { ok: _ok, ...result } = invoked;
+            return { result };
+        }
         const identity =
             invoked.connectionIdentity === undefined
                 ? {}
@@ -673,7 +679,9 @@ export class KernelClient {
             if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
-            return { result: { state: nonAvailable(parsed.state) }, ...identity };
+            const isRefusal = parsed.state.kind === "invalid" && !undecodable;
+            const state = nonAvailable(parsed.state);
+            return { result: { state, ...(isRefusal && { isRefusal }) }, ...identity };
         }
         return { result: { state: parsed.state, ...parsed.payload }, ...identity };
     }
