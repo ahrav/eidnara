@@ -300,7 +300,10 @@ capability lists it.
   off; where it holds none, a `false` in the refused file does. A file whose absence the daemon
   cannot establish, because its path or its link's target cannot be looked up, counts as one that the daemon
   cannot read whole; a `false` that the `eidnara.json` beside it sets still holds. Where the user's file or the
-  project's own is a symbolic link whose target is absent, that file counts as absent. Where a file is absent
+  project's own is a symbolic link whose target is absent, that file counts as absent. Not kept by a build of the
+  default branch, nor by the release `eidnara-2026.12.29`: such a link is refused and is not taken for no file, and a
+  binding made while the daemon holds no whole version of that file reaches no memory. A run of the maintainers on
+  2 January 2027 shows it. A file that is absent, and is not such a link, still sets nothing. Where a file is absent
   whose last whole version, as the daemon holds it, turned memory
   off, the daemon looks for it once more after a short wait, so that a save that replaces the file is not taken
   for its removal; a file that is still absent then counts as removed and sets nothing, unless the daemon cannot
@@ -2011,6 +2014,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   at 5 s. The window starts at the first attempt, behind the gateway's first resolution of the identity, so a host
   that times its Bind from the line it sends counts that resolution too, and bounds its wait above the window by
   more than that resolution plus the longest of these.
+- Where the user's file or the project's own is a symbolic link whose target is absent, the pinned build takes that
+  file for no file and the binding reaches the memory, and its log line says that the file turns memory off. A run of
+  the maintainers on 2 January 2027 shows it for the user's file. The page of the tag `contract-release-1` promised that
+  service.
 
 ## What the default branch's build serves
 
@@ -2234,6 +2241,10 @@ says so.
   the daemon reads no file under that directory, neither the `eidnara.jsonc` nor the `eidnara.json` beside it,
   whether or not one stands there, and the user's file counts as one that the daemon cannot read whole, as
   [Bind's request](#binds-request) states of a file whose absence the daemon cannot establish.
+- The sentence of [Bind's request](#binds-request) that a symbolic link whose target is absent counts as an absent file.
+  Not kept by a build of the default branch, nor by the release `eidnara-2026.12.29`: such a link is refused and is not
+  taken for no file, and a binding made while the daemon holds no whole version of that file reaches no memory. A run of
+  the maintainers on 2 January 2027 shows it. A file that is absent, and is not such a link, still sets nothing.
 - In place of the release 1 integrations' offer of the typed command line, the native integrations offer the words
   behind a name they recognize as described in section 7.9 of the host wire protocol; this is no proof of who typed a
   captured memory.
