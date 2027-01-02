@@ -1451,8 +1451,8 @@ usage: eidnara-host <command>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
   profile give --principal <name>
-      (gives one person the profile lines that an earlier build stored with no name, which nobody is given until then;
-       one who has a profile keeps it, and the unnamed lines stay)
+      (gives one person the profile lines that an earlier build stored with no name; nobody is given them
+       until then, one who has a profile keeps it, and the unnamed lines stay)
   workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)

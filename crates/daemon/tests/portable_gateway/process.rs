@@ -1362,6 +1362,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         "build-profile",
         "install-search-admission",
         "search",
+        "profile",
         "workspace",
         "--version",
         "--help",
