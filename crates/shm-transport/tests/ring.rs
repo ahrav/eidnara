@@ -473,6 +473,8 @@ fn ring_child_exchange() {
 }
 
 const STREAM_FRAMES: u64 = 20_000;
+/// Longest wait for one frame of the stream, far above what a busy machine adds to it.
+const STREAM_WAIT: Duration = Duration::from_secs(60);
 
 /// Body of stream frame `sequence`: the sequence in every eight bytes, so one word left from
 /// the block's earlier frame shows. Most bodies are small, which keeps the consumer close
@@ -498,18 +500,21 @@ fn two_process_stream_delivers_every_frame_whole_and_in_order() {
     }
     let to_child = Ring::create(&profile(), 0).unwrap();
     let mut command = child_command("ring_child_stream");
+    command.stdin(Stdio::piped());
     let fds = export_attachment(&mut command, "TO_CHILD", to_child.attachment().unwrap());
-    let child = ChildGuard(Some(command.spawn().unwrap()));
+    let mut child = ChildGuard(Some(command.spawn().unwrap()));
+    let hold = child.0.as_mut().unwrap().stdin.take().unwrap();
     drop(fds);
     for sequence in 0..STREAM_FRAMES {
         let body = stream_body(sequence);
         let header = body_header(body.len()).unwrap();
         let mut reservation = to_child
-            .reserve_until(body.len(), header, Instant::now() + CHILD_DEADLINE)
+            .reserve_until(body.len(), header, Instant::now() + STREAM_WAIT)
             .unwrap_or_else(|error| panic!("frame {sequence}: {error}"));
         reservation.write(&body).unwrap();
         reservation.commit(body.len()).unwrap();
     }
+    drop(hold);
     let output = child.into_inner().wait_with_output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
@@ -534,7 +539,7 @@ fn ring_child_stream() {
     let (returns, returned) = std::sync::mpsc::channel::<PayloadLease>();
     let worker = std::thread::spawn(move || returned.iter().for_each(drop));
     for sequence in 0..STREAM_FRAMES {
-        let lease = receive(&from_parent, Instant::now() + CHILD_DEADLINE);
+        let lease = receive(&from_parent, Instant::now() + STREAM_WAIT);
         assert!(
             lease.to_vec().unwrap() == stream_body(sequence),
             "frame {sequence} holds other bytes"
@@ -547,6 +552,9 @@ fn ring_child_stream() {
     }
     drop(returns);
     worker.join().unwrap();
+    // The parent's last signal may still be on its way; the doorbell stays open until the
+    // parent closes this pipe behind it.
+    std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
 
 /// One ordinary descriptor: the parent's second reservation parks solely on descriptor

@@ -53,53 +53,11 @@ pub(crate) struct ConsumerPage {
     _padding: UnsafeCell<[u8; CONTROL_PAGE_PADDING]>,
 }
 
-/// Wake state of one doorbell. A waiter arms: it reads the generation `g` and stores `g + 1`
-/// in `parked`. It looks for its event, drains the doorbell, looks again, and sleeps only if
-/// the generation still reads `g`. A signaler records its event, bumps the generation, takes
-/// the marker, and sends one token if it took one.
-///
-/// No wake is lost. These accesses are all `SeqCst`, so they have one order, and a signal falls
-/// into one of three cases by the place of its bump:
-///
-/// - Before the waiter read `g`: the looks that follow see its event. It may not take the
-///   marker. The event can be one the waiter has no use for, such as a frame it already took
-///   or a freed descriptor while it needs a block; the waiter would drain this signal's token,
-///   find the generation unchanged, and sleep with no marker for a later signal to find.
-/// - Between that read and the last look: the last look reads another generation, and the
-///   waiter does not sleep.
-/// - After the last look: the signal takes the marker and sends, or finds that another signal
-///   took it. Only a signal of this same case could, so its token too is sent after the
-///   drain and ends the sleep.
-///
-/// A signaler stopped after its bump is in the case its bump put it in. One stopped between the
-/// marker and the token delays the wake until it runs on, or until its process ends and closes
-/// the doorbell, which also ends the sleep.
 #[repr(C, align(128))]
 pub(crate) struct WakeEpoch {
     pub(crate) generation: AtomicU64,
     pub(crate) parked: AtomicU64,
     _padding: UnsafeCell<[u8; CACHELINE - 2 * size_of::<AtomicU64>()]>,
-}
-
-impl WakeEpoch {
-    /// Bumps the generation for one event; `true` means the caller owes a waiter one token.
-    pub(crate) fn signal(&self) -> bool {
-        let before = self.generation.fetch_add(1, Ordering::SeqCst);
-        self.take_marker(before)
-    }
-
-    /// Clears the marker of a waiter that armed on `before`, the generation this signal bumped,
-    /// or on an earlier one. A failed exchange owes nothing: another signal took the marker, or
-    /// the waiter armed anew after the bump and its last look is still to come.
-    pub(crate) fn take_marker(&self, before: u64) -> bool {
-        let parked = self.parked.load(Ordering::SeqCst);
-        let armed_on = parked.checked_sub(1);
-        armed_on.is_some_and(|generation| generation <= before)
-            && self
-                .parked
-                .compare_exchange(parked, 0, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-    }
 }
 
 /// One published frame. Every field is a fixed-width atomic so the consumer copies them out
@@ -260,19 +218,16 @@ impl Mapping {
     /// that must run under Miri, which cannot map a memfd.
     #[cfg(test)]
     pub(crate) fn anonymous_pair(len: usize) -> Result<[Self; 2], MappingError> {
+        let placeholder = || sys::eventfd().map_err(|_| MappingError::ObjectSetupFailed);
+        let descriptors = [placeholder()?, placeholder()?];
         let base = sys::mmap_anonymous(len).map_err(|_| MappingError::ObjectSetupFailed)?;
         let views = Arc::new(());
-        let view = || -> Result<Self, MappingError> {
-            Ok(Self {
-                fd: sys::eventfd().map_err(|_| MappingError::ObjectSetupFailed)?,
-                base,
-                len,
-                views: Some(Arc::clone(&views)),
-            })
-        };
-        let pair = [view()?, view()?];
-        drop(views);
-        Ok(pair)
+        Ok(descriptors.map(|fd| Self {
+            fd,
+            base,
+            len,
+            views: Some(Arc::clone(&views)),
+        }))
     }
 
     pub(crate) fn attach(fd: OwnedFd, len: usize) -> Result<Self, MappingError> {
@@ -734,16 +689,17 @@ impl Retained {
         outcome
     }
 
-    /// Signals the capacity wake epoch and sends one token if the peer was parked on it.
-    /// `WouldBlock` means a token already waits, which is the same outcome. Any other error is
-    /// reported to the caller; publication already happened and is never rolled back.
+    /// Rings the capacity doorbell if the peer is parked on it: bump the wake generation,
+    /// clear `parked`, and send one token. `WouldBlock` means a token already waits, which is
+    /// the same outcome. Any other error is reported to the caller; publication already
+    /// happened and is never rolled back.
     pub(crate) fn signal_capacity(&self) -> Result<(), WakeError> {
         let wake = self.capacity_wake().map_err(|_| WakeError::Mapping)?;
-        if wake.signal() {
-            self.send_capacity_token()
-        } else {
-            Ok(())
+        wake.generation.fetch_add(1, Ordering::SeqCst);
+        if wake.parked.swap(0, Ordering::SeqCst) == 0 {
+            return Ok(());
         }
+        self.send_capacity_token()
     }
 
     pub(crate) fn send_capacity_token(&self) -> Result<(), WakeError> {
