@@ -1015,7 +1015,7 @@ export async function runSetup(
     const summary = [
         `Plugin: ${PLUGIN_NAME}`,
         `Fold authority: ${describeFoldAuthority(authority)}`,
-        `Compaction: ${describeCompactionWrite(hostCompaction)}`,
+        `Compaction: ${keepNativeCompaction && conflictFix ? "OpenCode compaction settings as the fixes above left them" : describeCompactionWrite(hostCompaction)}`,
         summarizer.kind === "model"
             ? `HistorySummarizer: ${summarizer.model}`
             : summarizer.kind === "keep"

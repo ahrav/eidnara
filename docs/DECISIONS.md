@@ -3489,9 +3489,10 @@ serve versions 1 and 2 already.
 - State: in force with the pull request that adds this entry (#1324).
 - Choice: beside a written `compaction.auto` or `prune` at `true`, opencode-dcp or the three hooks of oh-my-opencode,
   OpenCode runs as under `compaction.enabled: false`. Where nothing sets `auto`, Eidnara folds, and answers in what
-  its `config` hook is handed: off while a turn runs in a session that it summarizes, and absent else. OpenCode asks
-  within a turn and names no session, so the answer goes by the events ahead of it. A subagent, a session under
-  OpenCode's folds and one with no daemon are so left to OpenCode. The warning to OpenCode Desktop keeps its write (D23).
+  its `config` hook is handed: off where the session that asks is one that it summarizes, and absent else. OpenCode asks
+  between two requests of a session and names none, so the answer goes by the events ahead of it. A subagent, a session
+  under OpenCode's folds and one with no daemon are so left to OpenCode. A plugin behind Eidnara can change all of it,
+  so Eidnara looks once more at the first event. The warning to OpenCode Desktop keeps its write (D23).
 - Reason: a default is nobody's word, and "Context management starts once a summarizer model is configured" has no
   condition. Against a written `true` that sentence is not kept: the user's own setting goes ahead of it.
 - Evidence: `packages/e2e-tests/tests/opencode-both-compactions.test.ts`, and runs of the two published plugins.

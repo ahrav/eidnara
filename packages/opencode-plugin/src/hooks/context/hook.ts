@@ -2219,7 +2219,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const model = resolveLiveModel(sessionId);
             return model ? `${model.providerID}/${model.modelID}` : undefined;
         },
-        refusedForLength: refusals.isRefused,
+        refusedForLength: (sessionId) =>
+            refusals.isRefused(sessionId) && !isNeverToldOfRefusals(sessionId),
         unservedAddresses: () => deps.liveSessionState?.unservedAddresses?.(),
         isNamedDaemon: () => deps.liveSessionState?.isNamedDaemon === true,
         foldsNothing,

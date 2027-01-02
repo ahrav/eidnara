@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { __setProjectIdentityTestHooks } from "./features/context/project-identity";
 import * as transport from "./hooks/context/module-transport";
 import * as passes from "./hooks/context/opencode-transform-adapter";
+import * as desktop from "./plugin/conflict-warning-hook";
 import type { RouteAnswer } from "./shared/host-client";
 import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import * as rpcServer from "./shared/rpc-server";
@@ -34,7 +35,11 @@ beforeEach(() => {
     spyOn(rpcServer.EidnaraRpcServer.prototype, "start").mockResolvedValue();
 });
 
-afterEach(() => {
+/** The instances that a test has begun. They end behind it, as they do behind a session. */
+const begun: Parameters<typeof plugin.disposeInstance>[0][] = [];
+
+afterEach(async () => {
+    for (const hooks of begun.splice(0)) await plugin.disposeInstance(hooks, at("work"));
     mock.restore();
     restore();
     __setProjectIdentityTestHooks({});
@@ -47,19 +52,20 @@ async function start(
     user: object,
     file: object,
     says = file,
-    behind = {},
+    behind: (config: Handed) => void = () => {},
 ) {
     fs.writeFileSync(at("config", "eidnara", "eidnara.jsonc"), JSON.stringify(user));
     fs.writeFileSync(at("work", "opencode.json"), JSON.stringify(file));
     const made = spyOn(transport, "createHostModuleClient");
-    const begun = spyOn(passes, "createRustModeTransform");
+    const transforms = spyOn(passes, "createRustModeTransform");
     const showToast = mock(async (_: { body: { message: string } }) => ({ data: true }));
     const providers = async () => ({ data: { providers: [] } });
     const client = { config: { providers }, session: {}, tui: { showToast } };
     const hooks = await server({ directory: at("work"), client });
+    begun.push(hooks);
     const config = structuredClone(says) as Handed;
     await (hooks.config as Hook)(config);
-    Object.assign(config, behind);
+    behind(config);
     const event = (type: string, properties: object) =>
         void (hooks.event as Hook)({ event: { type, properties } });
     const turn = (sessionID: string, type = "busy") =>
@@ -70,10 +76,9 @@ async function start(
     await Bun.sleep(0);
     const [, heard, , harnessCompacts] = made.mock.calls[0] ?? [];
     const answer = (given: RouteAnswer, addresses?: object) => heard?.(given, undefined, addresses);
-    const transform = begun.mock.results[0]?.value;
-    const { compactionOff, reduceOff } = begun.mock.calls[0]?.[0] ?? {};
-    for (const spy of [made, begun]) spy.mockRestore();
-    await plugin.disposeInstance(hooks, at("work"));
+    const transform = transforms.mock.results[0]?.value;
+    const { compactionOff, reduceOff } = transforms.mock.calls[0]?.[0] ?? {};
+    for (const spy of [made, transforms]) spy.mockRestore();
     const tools = Object.keys(hooks.tool as object).sort();
     const told = showToast.mock.calls.map(([{ body }]) => body.message);
     const states = [harnessCompacts?.(), compactionOff, reduceOff];
@@ -94,7 +99,13 @@ test.each<[string, Handed, Handed, RegExp | undefined, (string | undefined)?]>([
     ["a layer that the start does not read has it on", {}, ON, AUTO, "where it is set"],
     ["its pruning is on", PRUNES, PRUNES, /^OpenCode prune is/],
     ["opencode-dcp is loaded", DCP, DCP, /^opencode-dcp plugin is installed/],
-    ["a layer that the start does not read loads opencode-dcp", {}, DCP, /^opencode-dcp plugin is/],
+    [
+        "a layer that the start does not read loads opencode-dcp",
+        {},
+        DCP,
+        /^opencode-dcp plugin is/,
+        "where it is set",
+    ],
     ["nobody wrote a word on it", {}, {}, undefined],
     ["OpenCode goes by another file", ON, { compaction: { auto: false } }, undefined],
 ])("OpenCode's compaction where %s", async (_, file, says, cause, way = SETUP) => {
@@ -114,18 +125,43 @@ test.each<[string, Handed, Handed, RegExp | undefined, (string | undefined)?]>([
 
 // Rejects a session that nobody compacts, and one that both do. OpenCode asks within a turn and does not say whose.
 test("OpenCode's compaction is off within the turns of the sessions that Eidnara summarizes, and in no others", async () => {
-    const begun = await start(await plugin.freshPluginServer(), CHAIN, {});
-    const { left, hooks, answer, turn, event, transform } = begun;
-    const call = { tool: "task", sessionID: "ses_a", callID: "c" };
-    const task = (status: string) =>
-        event("message.part.updated", { part: { ...call, state: { status } } });
+    let refuse: ((reason: string, remedy: string | null) => void) | undefined;
+    spyOn(transport, "createLazyManagedDemandStart").mockImplementation((options) => {
+        refuse = (reason, remedy) => options.onRefusal?.(reason, remedy);
+        return async () => ({ ok: false, reason: "harness_unavailable", storage: null });
+    });
+    const started = await start(await plugin.freshPluginServer(), CHAIN, {});
+    const { left, hooks, answer, turn, event, transform } = started;
+    const task = (sessionID: string) =>
+        event("message.part.updated", {
+            part: { tool: "task", sessionID, state: { status: "running" } },
+        });
+    const request = (sessionID: string) =>
+        (hooks["experimental.chat.messages.transform"] as Hook)(
+            {},
+            { messages: [{ info: { id: "m", role: "user", sessionID }, parts: [] }] },
+        );
+    const answered = (sessionID: string) =>
+        event("message.updated", {
+            info: { id: "m", role: "assistant", sessionID, finish: "stop" },
+        });
+    const served = { kind: "applied", servedLastApplied: false };
+    const pass = spyOn(transform, "run").mockResolvedValue(served);
     expect(left?.auto).toBe(false);
     event("session.created", { info: { id: "ses_child", parentID: "ses_a" } });
     turn("ses_child");
     expect(left?.auto).toBe(false);
-    task("running");
+    // While the one's request is out, the question is the other's. Its own comes with its answer.
+    await request("ses_a");
     expect(left?.auto).toBeUndefined();
-    task("error");
+    await request("ses_child");
+    expect(left?.auto).toBe(false);
+    task("ses_a");
+    expect(left?.auto).toBeUndefined();
+    answered("ses_child");
+    expect(left?.auto).toBeUndefined();
+    answered("ses_a");
+    expect(left?.auto).toBe(false);
     turn("ses_child", "idle");
     expect(left?.auto).toBe(false);
     // What the session's last pass said: OpenCode has its folds, or the user's file lets Eidnara make none.
@@ -143,11 +179,15 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     expect(left?.auto).toBeUndefined();
     answer({ credentialDifferences: {} }, {});
     expect(left?.auto).toBe(false);
+    // Its daemon is gone for good. The summary that its requests still go out with makes no new one possible.
+    refuse?.("incompatible_daemon", "restart_daemon");
+    expect(left?.auto).toBeUndefined();
+    answer({ credentialDifferences: {} }, {});
+    expect(left?.auto).toBe(false);
     // No daemon has served the session yet, or it has lost one that had folded it.
     const outcome = { kind: "declined", servedLastApplied: false };
-    spyOn(transform, "run").mockResolvedValue(outcome);
-    const messages = [{ info: { id: "m", role: "user", sessionID: "ses_a" }, parts: [] }];
-    await (hooks["experimental.chat.messages.transform"] as Hook)({}, { messages });
+    pass.mockResolvedValue(outcome);
+    await request("ses_a");
     for (const hasFolded of [false, true]) {
         state.mockReturnValue({ hasFolded });
         expect(left?.auto).toBe(hasFolded ? false : undefined);
@@ -156,18 +196,37 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
     expect(left?.auto).toBeUndefined();
 });
 
-// Rejects a `config` hook behind Eidnara's that ends in an error, and two compactions where it turns OpenCode's on.
-test("a plugin behind Eidnara can set OpenCode's compaction, and is then the one who wrote it", async () => {
+const OFF = { compaction: { auto: false } };
+// Rejects a `config` hook behind Eidnara's that ends in an error, two compactions where it turns OpenCode's on, none where
+// it turns it off, a default taken for its word, and a decision that the tools, the notice or Desktop do not hear of.
+test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
+    ["sets auto on", {}, ({ compaction = {} }) => void (compaction.auto = true), true, true],
+    ["sets auto off", {}, ({ compaction = {} }) => void (compaction.auto = false), false],
+    ["turns a written auto on", OFF, ({ compaction = {} }) => void (compaction.auto = true), true],
+    [
+        "turns a written auto off",
+        ON,
+        ({ compaction = {} }) => void (compaction.auto = false),
+        false,
+    ],
+    ["prunes", {}, ({ compaction = {} }) => void (compaction.prune = true), true, null],
+    ["puts an empty object", {}, (config) => void (config.compaction = {}), false],
+    ["puts one without auto", {}, (config) => void (config.compaction = { prune: false }), false],
+    ["puts one with auto on", {}, (config) => void (config.compaction = { auto: true }), true],
+    ["takes the object out", OFF, (config) => void delete config.compaction, false],
+    ["loads opencode-dcp", {}, (config) => void Object.assign(config, DCP), true, null],
+])("the last word on who compacts is that of a plugin behind Eidnara that %s", async (_, file, behind, compacts, auto = compacts) => {
+    const warned = spyOn(desktop, "sendConflictWarning").mockResolvedValue();
+    const cleaned = spyOn(desktop, "cleanupConflictWarnings").mockResolvedValue();
     const server = await plugin.freshPluginServer();
-    const { left, compacts } = await start(server, CHAIN, {});
-    for (const auto of [true, false]) {
-        Object.assign(left ?? {}, { auto });
-        expect([left?.auto, compacts?.()]).toEqual([auto, auto]);
-    }
-    for (const compaction of [{ auto: true }, {}, { auto: false }]) {
-        const { compacts } = await start(server, CHAIN, {}, {}, { compaction });
-        expect(compacts?.()).toBe(compaction.auto !== false);
-    }
+    const { left, states, tools, told } = await start(server, CHAIN, file, file, behind);
+    expect(states).toEqual(Array(3).fill(compacts));
+    expect(left?.auto ?? null).toBe(auto);
+    expect(tools).toEqual(compacts ? KEPT : [...KEPT, "eidnara_reduce"].sort());
+    expect(told).toHaveLength(compacts ? 1 : 0);
+    const [last, other] = compacts ? [warned, cleaned] : [cleaned, warned];
+    const order = (of: typeof warned | typeof cleaned) => of.mock.invocationCallOrder.at(-1) ?? 0;
+    expect(order(last)).toBeGreaterThan(order(other));
 });
 
 // Rejects a plugin that takes OpenCode's compaction away where it folds nothing itself.
@@ -178,10 +237,11 @@ test.each<[string, object, boolean]>([
     ["the directory is a home that is no project", CHAIN, false],
 ])("OpenCode's compaction stays as it is, and nothing is told of it, where %s", async (name, user, route) => {
     if (name.includes("home")) __setProjectIdentityTestHooks({ homeDirectory: () => at("work") });
-    for (const file of [{}, DCP]) {
+    const pruned = { compaction: { auto: false, prune: true } };
+    for (const file of [{}, DCP, pruned, { ...OFF, ...DCP }, OFF] as Handed[]) {
         const { left, told, states } = await start(await plugin.freshPluginServer(), user, file);
-        expect([left, told.join().includes("makes no summary")]).toEqual([undefined, false]);
+        expect([left, told.join().includes("makes no summary")]).toEqual([file.compaction, false]);
         // A daemon that reads another configuration is told of it.
-        if (!name.includes("home")) expect(states[0]).toBe(route);
+        if (!name.includes("home")) expect(states[0]).toBe(route && file !== OFF);
     }
 });

@@ -1232,6 +1232,10 @@ describe("detectConflicts", () => {
             const get = async () => ({ data: { compaction: { auto: true } } });
             const one = await resolveCompactionForBoot({ config: { get } });
             expect(one).toEqual({ auto: true, prune: undefined });
+            // A word that is no boolean is none, also beside one that is.
+            const half = async () => ({ data: { compaction: { auto: "false", prune: false } } });
+            const other = await resolveCompactionForBoot({ config: { get: half } });
+            expect(other).toEqual({ auto: undefined, prune: false });
         });
 
         // An absent compaction block is not evidence that the host resolved default values,
