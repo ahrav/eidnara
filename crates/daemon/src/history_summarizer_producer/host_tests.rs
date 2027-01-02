@@ -380,9 +380,15 @@ impl LlmExecutionBackend for Held {
     }
 }
 
-/// Eight runs hold every place for a harness, so a ninth waits in the host's queue, and as many requests as the host answers at once wait for the end of the first. The daemon ends the ninth all the same: its cancel is confirmed, and no model is asked once the places are free. It rejects a cancel that has to find a place among the host's command callbacks.
+/// Eight runs hold every place for a harness, so a ninth waits in the host's queue, and as many requests as the host answers at once wait for the end of the first. The daemon ends the ninth all the same, by its cancel, by its session where its id is not known, and by the deletion of its session, as a sorting ends its call: the end is confirmed, and no model is asked once the places are free. It rejects an end that has to find a place among the host's command callbacks.
 #[tokio::test(flavor = "current_thread")]
-async fn a_run_that_waits_in_the_hosts_queue_ends_by_its_cancel_however_busy_the_host_is() {
+async fn a_run_that_waits_in_the_hosts_queue_ends_however_busy_the_host_is() {
+    for end in ["cancel", "end_session", "purge_session"] {
+        a_queued_run_ends_by(end).await;
+    }
+}
+
+async fn a_queued_run_ends_by(end: &str) {
     use host_runtime::model_execution::backend::Harness;
     use host_runtime::model_execution::config::{MAX_BACKEND_PROCESSES, MAX_COMMAND_CALLBACKS};
     let (begun, let_go) = (Arc::default(), CancellationToken::new());
@@ -420,8 +426,12 @@ async fn a_run_that_waits_in_the_hosts_queue_ends_by_its_cancel_however_busy_the
         tokio::task::yield_now().await;
     }
 
-    let (mut producer, _, queued) = runs.pop().unwrap();
-    let ended = producer.cancel(&queued).await;
+    let (mut producer, session, queued) = runs.pop().unwrap();
+    let ended = match end {
+        "cancel" => producer.cancel(&queued).await,
+        "end_session" => producer.end_session(&session).await,
+        _ => producer.purge_session(&session).await,
+    };
     let_go.cancel();
     for cancel in asked {
         cancel.await.unwrap().unwrap();
@@ -430,10 +440,33 @@ async fn a_run_that_waits_in_the_hosts_queue_ends_by_its_cancel_however_busy_the
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     let begun = begun.lock().unwrap().clone();
-    assert!(!begun.contains(&queued), "its model was asked: {ended:?}");
+    assert!(
+        !begun.contains(&queued),
+        "{end}, asked all the same: {ended:?}"
+    );
     ended.expect("the host confirms the end");
     assert_eq!(begun.len(), MAX_BACKEND_PROCESSES);
     drop((producer, runs));
+    host.end().await;
+}
+
+/// The answer to a send was lost while the send was under way still. The end of its session comes first at the host, which then refuses the send: no run begins. It rejects an end that finds no run and leaves nothing behind.
+#[tokio::test(flavor = "current_thread")]
+async fn a_send_that_arrives_behind_the_end_of_its_session_begins_no_run() {
+    let host = TestHost::start_host(Some(Arc::new(Leaves("unused")))).await;
+    let factory = host.producer_factory();
+    let (claims, addresses) = (BTreeMap::new(), StatedAddresses::default());
+    let connect = factory.connect(host.root.path(), "opencode", &claims, &addresses);
+    let mut producer = connect.await.unwrap();
+    producer.end_session("a session").await.unwrap();
+    let late = producer.start("a session", "", "a prompt", "anthropic/model");
+    let refused = late.await.expect_err("the session has ended");
+    assert_eq!(refused.code(), Some("host.session_deleted"), "{refused:?}");
+    let supervisor = host.supervisor.clone().expect("a model host");
+    assert_eq!(supervisor.metrics().live_runs, 0);
+    let other = producer.start("another session", "", "a prompt", "anthropic/model");
+    other.await.expect("the end is that session's alone");
+    drop(producer);
     host.end().await;
 }
 

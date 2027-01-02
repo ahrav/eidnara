@@ -18,8 +18,8 @@ use async_trait::async_trait;
 use host_runtime::model_execution::backend::{self, Harness};
 use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
-    ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
-    STATUS_RUNNING,
+    ErrorScope, RequestError, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING,
+    STATUS_QUEUED, STATUS_RUNNING,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
 use host_runtime::model_execution::usage::UsageReceipt;
@@ -1080,7 +1080,13 @@ impl HistorySummarizerProducer {
     /// Adopts an acknowledged run from the same supervisor this daemon serves. The key is
     /// the producer's actual route identity, not an accounting field in a request.
     pub(crate) fn claim_usage_receipt(&self, run_id: &str) -> Option<UsageReceipt> {
-        let supervisor = self.usage_supervisor.as_ref()?;
+        let (supervisor, key) = self.own_session()?;
+        supervisor.claim_usage(&key, run_id)
+    }
+
+    /// The bound session at the host, where the host is this process.
+    fn own_session(&self) -> Option<(Arc<Supervisor>, SessionKey)> {
+        let supervisor = self.usage_supervisor.clone()?;
         let identity = self.semantic_identity().ok()?;
         let key = SessionKey {
             project_root: identity.project_root,
@@ -1088,7 +1094,7 @@ impl HistorySummarizerProducer {
             session: identity.session,
             principal: None,
         };
-        supervisor.claim_usage(&key, run_id)
+        Some((supervisor, key))
     }
 
     pub fn bind_session(&mut self, session_id: impl Into<String>) {
@@ -1248,23 +1254,7 @@ impl HistorySummarizerProducer {
     pub async fn cancel(&mut self, run_id: &str) -> Result<(), HistorySummarizerProducerError> {
         if let Some(supervisor) = &self.usage_supervisor {
             let ended = tokio::time::timeout(self.config.request_timeout, supervisor.end(run_id));
-            let ended = ended
-                .await
-                .map_err(|_| HistorySummarizerProducerError::TimedOut)?;
-            // An end that is not proven outranks what the run left on the disk, so behind these two its work is over.
-            if let Err(left) = &ended
-                && matches!(left.code, "cleanup_unconfirmed" | "record_unconfirmed")
-            {
-                reportln!("daemon: run {run_id} has ended: {}", left.message);
-                return Ok(());
-            }
-            return ended.map_err(|error| {
-                HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
-                    HistorySummarizerSendOutcome::Terminal,
-                    error.code,
-                    error.message,
-                ))
-            });
+            return work_is_over(ended.await, run_id);
         }
         let route = self.ensure_command_route().await?;
         self.unary_json(
@@ -1275,6 +1265,19 @@ impl HistorySummarizerProducer {
         Ok(())
     }
 
+    /// Ends the run of `session_id` where the answer to its send was lost, and has the host refuse that send if it is still under way.
+    pub async fn end_session(
+        &mut self,
+        session_id: &str,
+    ) -> Result<(), HistorySummarizerProducerError> {
+        self.bind_session(session_id.to_owned());
+        let Some((supervisor, key)) = self.own_session() else {
+            return self.purge_session(session_id).await;
+        };
+        let ended = tokio::time::timeout(self.config.request_timeout, supervisor.end_session(&key));
+        work_is_over(ended.await, session_id)
+    }
+
     pub async fn purge_session(
         &mut self,
         session_id: &str,
@@ -1283,6 +1286,9 @@ impl HistorySummarizerProducer {
         let budget = self.config.request_timeout;
         let purge = async {
             let delete = async {
+                if let Some((supervisor, key)) = self.own_session() {
+                    return supervisor.purge(&key).await.map_err(own_host_error);
+                }
                 let route = self.ensure_command_route().await?;
                 self.unary_json(route, json!({ "method": "session.delete", "params": {} }))
                     .await
@@ -1662,6 +1668,28 @@ async fn drain_subscribe(
         }
     }
     Err(HistorySummarizerProducerError::UnexpectedStreamEnd)
+}
+
+fn own_host_error(error: RequestError) -> HistorySummarizerProducerError {
+    HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+        HistorySummarizerSendOutcome::Terminal,
+        error.code,
+        error.message,
+    ))
+}
+
+/// What the end of `run` by this process's own host says of its work. An end that is not proven outranks what the run left on the disk, so behind those two verdicts the work is over.
+fn work_is_over(
+    ended: Result<Result<(), RequestError>, tokio::time::error::Elapsed>,
+    run: &str,
+) -> Result<(), HistorySummarizerProducerError> {
+    match ended.map_err(|_| HistorySummarizerProducerError::TimedOut)? {
+        Err(left) if matches!(left.code, "cleanup_unconfirmed" | "record_unconfirmed") => {
+            reportln!("daemon: run {run} has ended: {}", left.message);
+            Ok(())
+        }
+        ended => ended.map_err(own_host_error),
+    }
 }
 
 fn nonempty_env(name: &str) -> Option<String> {

@@ -422,3 +422,87 @@ async fn a_run_whose_two_minutes_end_ahead_of_its_send_is_not_sent() {
     let next = call_transform(&handler, big_messages()).await;
     assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
 }
+
+/// The answer to a start is lost, and so is the answer to its one repeat: the host can have taken the run, whose id nobody here has. The run is ended by its session in the same try. Where the host does not confirm that, no later try begins a second run until it does. It rejects a try that goes by the time that has passed.
+#[tokio::test(flavor = "current_thread")]
+async fn no_second_run_begins_beside_a_start_whose_answer_was_lost() {
+    use history_summarizer_producer::{HistorySummarizerCallFailure, HistorySummarizerSendOutcome};
+    for refusals in [0, 2] {
+        let producer = Arc::new(ProducerState::default());
+        producer.repeats_unknown.store(true, Ordering::SeqCst);
+        for _ in 0..2 {
+            let lost = HistorySummarizerCallFailure::untagged(
+                HistorySummarizerSendOutcome::OutcomeUnknown,
+                "connection_lost",
+                "no answer",
+            );
+            let lost = Err(HistorySummarizerProducerError::Call(lost));
+            producer.start_errors.lock().unwrap().push_back(lost);
+        }
+        for _ in 0..refusals {
+            producer.purge_errors.lock().unwrap().push_back(refused());
+        }
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        fires(&handler, &store, 45_000).await;
+        let lost = producer.sessions.lock().unwrap()[0].clone();
+        assert_eq!(*producer.sessions.lock().unwrap(), [&*lost, &*lost]);
+        assert_eq!(*producer.purges.lock().unwrap(), [&*lost]);
+
+        if refusals > 0 {
+            fires(&handler, &store, 45_000).await;
+            assert_eq!(*producer.purges.lock().unwrap(), [&*lost, &*lost]);
+            let started = producer.starts.load(Ordering::SeqCst);
+            assert_eq!(started, 2, "the lost run can be at work still");
+        }
+        fires(&handler, &store, 45_000).await;
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 3, "{refusals}");
+        let ends = producer.purges.lock().unwrap().clone();
+        assert!(ends.iter().all(|ended| *ended == lost), "{ends:?}");
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+    }
+}
+
+/// A start that the host refused began no run. Nothing is ended for it, and the next model of the chain is asked in the same try.
+#[tokio::test(flavor = "current_thread")]
+async fn a_start_that_the_host_refused_is_not_ended() {
+    let producer = Arc::new(ProducerState::default());
+    let refused = Err(history_summarizer_producer::host_terminal_for_test(
+        "provider_unavailable",
+    ));
+    producer.start_errors.lock().unwrap().push_back(refused);
+    let config = DaemonConfig {
+        model_chain: vec!["anthropic/model".to_owned(), "openai/model".to_owned()],
+        ..default_test_config()
+    };
+    let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+    fires(&handler, &store, 45_000).await;
+    assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
+    assert!(producer.purges.lock().unwrap().is_empty());
+    assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+}
+
+/// The session is deleted while the answer to its run's start is under way, and that answer does not come in the two seconds that the delete gives it. The run is ended by its session. The host refuses that run's session from then on, and the deleted session goes on: its next run, the first of its new row, has a session of its own. It rejects an ID that is the firing's number alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_delete_ends_an_unanswered_start_by_its_session_and_the_next_run_has_another() {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_start.store(true, Ordering::SeqCst);
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    call_transform(&handler, big_messages()).await;
+    wait_for_count(&producer.starts, 1).await;
+    source_capture_tests::delete_session(&handler, "ses").await;
+    join_transform_firing(&handler).await;
+    let begun = producer.sessions.lock().unwrap().clone();
+    assert_eq!(*producer.purges.lock().unwrap(), begun);
+    assert!(producer.cancels.lock().unwrap().is_empty());
+
+    producer.block_start.store(false, Ordering::SeqCst);
+    fires(&handler, &store, 45_000).await;
+    let row = store.load("ses").unwrap().meta.history_summarizer;
+    assert_eq!(row.firing_seq, 1, "the new row counts from one");
+    let sessions = producer.sessions.lock().unwrap().clone();
+    assert_eq!(sessions.len(), 2);
+    assert_ne!(sessions[0], sessions[1], "the host refuses the first");
+    assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+}

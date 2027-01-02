@@ -1767,6 +1767,13 @@ pub trait HistorySummarizerProducerDriver: Send {
     }
     async fn status(&mut self, run_id: &str) -> Result<RunState, HistorySummarizerProducerError>;
     async fn cancel(&mut self, run_id: &str) -> Result<(), HistorySummarizerProducerError>;
+    /// Ends whatever run a start in `session_id` began whose answer was lost, and keeps a late one from beginning.
+    async fn end_session(
+        &mut self,
+        session_id: &str,
+    ) -> Result<(), HistorySummarizerProducerError> {
+        self.purge_session(session_id).await
+    }
     async fn close_attempt(&mut self) -> Result<(), HistorySummarizerProducerError> {
         self.close().await
     }
@@ -1900,6 +1907,13 @@ impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
     ) -> Result<(), HistorySummarizerProducerError> {
         HistorySummarizerProducer::purge_session(self, session_id).await
     }
+
+    async fn end_session(
+        &mut self,
+        session_id: &str,
+    ) -> Result<(), HistorySummarizerProducerError> {
+        HistorySummarizerProducer::end_session(self, session_id).await
+    }
 }
 
 pub struct HistorySummarizerFireRequest<'a> {
@@ -1952,23 +1966,60 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub(crate) host_runs: Option<&'a HostRuns>,
 }
 
-/// A run that this process has at its host, and when it ends at the latest: at the `limit` that the session's harness sets on a whole request to the provider of `model`, or else at the daemon's own bound.
+/// A run that this process has at its host, with no `run_id` until its start is answered, and when it ends at the latest: at the `limit` that the session's harness sets on a whole request to the provider of `model`, or else at the daemon's own bound.
 #[derive(Debug, Clone)]
 pub(crate) struct HostRun {
     producer_session_id: String,
-    pub(crate) run_id: String,
+    pub(crate) run_id: Option<String>,
     model: String,
     limit: Option<Duration>,
     ends_at: tokio::time::Instant,
 }
 
-/// The run that each session has at the host, from the host's taking of it until its answer is read or its end is confirmed. One whose cancel the host did not confirm stays, whatever becomes of the session's row, and no model is asked beside it. The host and its runs end with this process, so a later one has none of them to know.
+/// The run that each session has at the host, from the send of its start until its answer is read or its end is confirmed. One whose end the host did not confirm stays, whatever becomes of the session's row, and no model is asked beside it. The host and its runs end with this process, so a later one has none of them to know.
 #[derive(Debug, Default)]
-pub(crate) struct HostRuns(std::sync::Mutex<HashMap<String, HostRun>>);
+pub(crate) struct HostRuns {
+    runs: std::sync::Mutex<HashMap<String, HostRun>>,
+    /// How many ends by session this process has asked for.
+    ended_by_session: std::sync::atomic::AtomicU64,
+}
 
 impl HostRuns {
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, HostRun>> {
-        self.0.lock().expect("host runs mutex")
+        self.runs.lock().expect("host runs mutex")
+    }
+
+    /// What the producer session IDs of `session_id`'s next runs are made from. The host refuses an ID for a while once it has ended it by its session, and a session that is deleted and goes on counts its firings from one again. So each such end makes every ID behind it a new one.
+    fn lineage(&self, session_id: &str) -> String {
+        match self.ended_by_session.load(Ordering::Relaxed) {
+            0 => session_id.to_owned(),
+            ends => format!("{session_id}\0{ends}"),
+        }
+    }
+
+    /// Asks the host for the end of `run`, by its session where the answer to its start was lost, and forgets it once that is confirmed.
+    async fn end<P>(
+        &self,
+        producer: &mut P,
+        session_id: &str,
+        run: &HostRun,
+    ) -> Result<(), HistorySummarizerProducerError>
+    where
+        P: HistorySummarizerProducerDriver + ?Sized,
+    {
+        let producer_session_id = &run.producer_session_id;
+        let (ended, name) = if let Some(run_id) = &run.run_id {
+            (producer.cancel(run_id).await, run_id)
+        } else {
+            self.ended_by_session.fetch_add(1, Ordering::Relaxed);
+            let ended = producer.end_session(producer_session_id).await;
+            (ended, producer_session_id)
+        };
+        log_cleanup_failure(session_id, &format!("end of run {name}"), &ended);
+        if ended.is_ok() {
+            self.over(session_id);
+        }
+        ended
     }
 
     pub(crate) fn of(&self, session_id: &str) -> Option<HostRun> {
@@ -2628,11 +2679,10 @@ where
         return Ok(());
     };
     let cancelled = match producer.bind_session(&run.producer_session_id).await {
-        Ok(()) => producer.cancel(&run.run_id).await,
+        Ok(()) => host_runs.end(producer, session_id, &run).await,
         Err(error) => Err(error),
     };
     let Err(error) = cancelled else {
-        host_runs.over(session_id);
         return Ok(());
     };
     let loaded = store.load(session_id)?;
@@ -2641,7 +2691,7 @@ where
         request.failure_backoff_at_ms,
         (request.completion_now_ms)(),
     );
-    let run_id = run.run_id;
+    let run_id = run.run_id.unwrap_or(run.producer_session_id);
     let detail = format!("the host has not confirmed the end of run {run_id}: {error}");
     let rested = retain_backoff(&loaded.meta.history_summarizer, rest_until_ms, Some(detail));
     persist_history_summarizer_state_if_unmoved(store, session_id, &loaded, rested)?;
@@ -2787,12 +2837,22 @@ where
     let (outcome, left) = tokio::select! { biased;
         () = stop => {
             let mut left = live_run.into_inner();
+            if let Some(host_runs) = host_runs
+                && let Some(run) = host_runs.of(session_id).filter(|run| run.run_id.is_none())
+            {
+                let ended = host_runs.end(producer, session_id, &run);
+                if tokio::time::timeout(CANCELLED_RUN_BOUND, ended).await.is_err() {
+                    reportln!("daemon: history_summarizer end of a start unanswered for {session_id}");
+                }
+                close_and_log(producer, session_id).await;
+            }
             (Err(end_cancelled_run(producer, session_id, &mut left).await), left)
         }
         outcome = drive_firing(&mut *producer, request, &live_run) => (outcome, live_run.into_inner()),
     };
     if let Some(host_runs) = host_runs.filter(|_| left.is_none()) {
-        host_runs.over(session_id);
+        // One that has no ID yet is over by its confirmed end alone.
+        (host_runs.held()).retain(|id, run| id != session_id || run.run_id.is_none());
     }
     outcome
 }
@@ -2916,15 +2976,32 @@ where
             run.began();
         }
 
+        let lineage = (request.host_runs).map(|host_runs| host_runs.lineage(request.session_id));
         let producer_session_id = history_summarizer_producer_session_id(
             request.project_slug,
-            request.session_id,
+            lineage.as_deref().unwrap_or(request.session_id),
             fired.firing_seq,
         );
         let pending_usage = request
             .usage_scope
             .and_then(|scope| crate::model_usage::PendingCall::fork(scope, model));
+        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the first send of the run.
+        let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
+        let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
+        let at_host = |run_id, taken_at| {
+            let run = HostRun {
+                producer_session_id: producer_session_id.clone(),
+                run_id,
+                model: model.clone(),
+                limit,
+                ends_at: taken_at + limit.unwrap_or_else(completion_wait_budget),
+            };
+            if let Some(host_runs) = request.host_runs {
+                (host_runs.held()).insert(request.session_id.to_owned(), run);
+            }
+        };
         let mut starting = live_run.lock().await;
+        at_host(None, tokio::time::Instant::now());
         let is_ended = || {
             let cancelled = request.cancelled;
             cancelled.is_some_and(CancellationToken::is_cancelled)
@@ -2964,21 +3041,21 @@ where
             started => started,
         };
         *starting = started.as_ref().ok().map(|run| run.run_id.clone());
-        drop(starting);
-        // The harness's limit on a whole request to the model's provider, where it ends the wait ahead of the daemon's own. Its clock runs from the first send of the run.
         let taken_at = *sent_at.get_or_init(tokio::time::Instant::now);
-        let own = crate::history_summarizer_producer::DEFAULT_AWAIT_TIMEOUT;
-        let limit = (request.provider_timeouts.of(model)).filter(|limit| *limit < own);
-        if let (Some(host_runs), Ok(run)) = (request.host_runs, &started) {
-            let run = HostRun {
-                producer_session_id: producer_session_id.clone(),
-                run_id: run.run_id.clone(),
-                model: model.clone(),
-                limit,
-                ends_at: taken_at + limit.unwrap_or_else(completion_wait_budget),
-            };
-            host_runs.held().insert(request.session_id.to_owned(), run);
+        match (&started, request.host_runs) {
+            (Ok(run), _) => at_host(Some(run.run_id.clone()), taken_at),
+            (Err(err), Some(host_runs)) if start_effect_proven(err) => {
+                host_runs.over(request.session_id);
+            }
+            // A start that can have arrived has begun a run whose ID nobody here has, or begins it yet.
+            (Err(_), Some(host_runs)) => {
+                if let Some(run) = host_runs.of(request.session_id) {
+                    let _ = host_runs.end(producer, request.session_id, &run).await;
+                }
+            }
+            (Err(_), None) => {}
         }
+        drop(starting);
         // The arm of the cancel ends a firing that is cancelled by now here, ahead of any write.
         if is_ended() {
             std::future::pending::<()>().await;
@@ -3441,7 +3518,7 @@ where
     let known = (request
         .host_runs
         .and_then(|host_runs| host_runs.of(request.session_id)))
-    .filter(|run| run.run_id == producer_run_id);
+    .filter(|run| run.run_id.as_ref() == Some(&producer_run_id));
     let mut met_its_limit = true;
     let answer = async {
         let first = producer.await_output(&producer_run_id).await;

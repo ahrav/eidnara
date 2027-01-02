@@ -939,8 +939,12 @@ The daemon asks a model for no summary of a session while an earlier run of the
 session can still be at work. Where the host has not confirmed the end of a run
 that the daemon cancelled, each later summarizer run asks for that end first. It
 asks a model once the host confirms it, and ends with the failure backoff where
-the host does not. A placeholder that the daemon publishes in a model's place
-asks no model and waits for none of this. A run has one bound, counted from its
+the host does not. Where the answer to a run's start was lost, the daemon ends
+that run by its session, and the host refuses a start of this session that
+arrives behind the end, until 15 minutes have passed or 256 other runs have
+ended. No later run has the ID of a session that was ended so. A placeholder
+that the daemon publishes in a model's place asks no model and waits for none
+of this. A run has one bound, counted from its
 first send to the host: the daemon's 660 seconds or the smaller limit of
 `provider_timeouts_ms` (Section 7.10.3), also where a later pass takes it up
 again. A restart of the daemon ends each run of its host. A run ends 120 seconds

@@ -782,6 +782,47 @@ impl Supervisor {
         self.stop(run_id, None).await
     }
 
+    /// [`Self::end`] for a run whose ID the daemon was never told, since the answer to its send was lost. Each run has a session of its own. Where the session has no run yet it gets a tombstone, so a send that is still under way is refused when it arrives.
+    pub async fn end_session(&self, key: &SessionKey) -> Result<(), RequestError> {
+        let run_id = {
+            let mut released = Released::default();
+            let mut index = lock_index(&self.inner);
+            if index.closed {
+                return Err(closed_error());
+            }
+            self.sweep_expired(&mut index, &mut released);
+            let run_key = RunKey::Public(key.clone());
+            match index.sessions.get(&run_key) {
+                Some(SessionEntry::Live(run)) => run.run_id.clone(),
+                Some(SessionEntry::Tombstone(_)) => return Ok(()),
+                None => {
+                    let charge = self.inner.retained.try_charge(key.meta_bytes());
+                    self.install_tombstone(&mut index, &run_key, charge, &mut released);
+                    return Ok(());
+                }
+            }
+        };
+        self.end(&run_id).await
+    }
+
+    /// Installs an uncharged tombstone where `charge` is `None` rather than omit the deletion guard.
+    fn install_tombstone(
+        &self,
+        index: &mut Index,
+        run_key: &RunKey,
+        charge: Option<ByteCharge>,
+        released: &mut Released,
+    ) {
+        let tombstone = Tombstone {
+            created_at: Instant::now(),
+            _charge: charge.unwrap_or_else(ByteCharge::none),
+        };
+        let entry = SessionEntry::Tombstone(tombstone);
+        index.sessions.insert(run_key.clone(), entry);
+        // Run the terminal-session cap with the new tombstone protected so the cap cannot evict it.
+        enforce_terminal_cap(&self.inner, index, "", Some(run_key), released);
+    }
+
     async fn stop(&self, run_id: &str, key: Option<&SessionKey>) -> Result<(), RequestError> {
         let run = {
             let mut released = Released::default();
@@ -815,6 +856,11 @@ impl Supervisor {
     /// A replacement run admitted before delete installs its tombstone belongs to the deleted session, so delete cancels it too.
     pub async fn delete(&self, key: &SessionKey) -> Result<(), RequestError> {
         let _command = self.command_permit()?;
+        self.purge(key).await
+    }
+
+    /// [`Self::delete`] for the daemon itself, as [`Self::end`] is its `cancel`: no place of the public command callbacks is taken.
+    pub async fn purge(&self, key: &SessionKey) -> Result<(), RequestError> {
         let mut run = {
             let mut released = Released::default();
             let mut index = lock_index(&self.inner);
@@ -889,26 +935,10 @@ impl Supervisor {
                 None => {
                     // Install a tombstone if `run` was removed during `wait_work_done` so the deletion guard remains present.
                     // Use the reservation taken before the wait because the removed run's charges have already been released.
-                    // Install an uncharged tombstone if both charge attempts fail rather than omit the deletion guard.
                     let charge = reserved_tombstone
                         .take()
-                        .or_else(|| self.inner.retained.try_charge(key.meta_bytes()))
-                        .unwrap_or_else(ByteCharge::none);
-                    index.sessions.insert(
-                        run_key.clone(),
-                        SessionEntry::Tombstone(Tombstone {
-                            created_at: Instant::now(),
-                            _charge: charge,
-                        }),
-                    );
-                    // Run the terminal-session cap with the new tombstone protected so the cap cannot evict it.
-                    enforce_terminal_cap(
-                        &self.inner,
-                        &mut index,
-                        "",
-                        Some(&run_key),
-                        &mut released,
-                    );
+                        .or_else(|| self.inner.retained.try_charge(key.meta_bytes()));
+                    self.install_tombstone(&mut index, &run_key, charge, &mut released);
                     drop(index);
                     break;
                 }

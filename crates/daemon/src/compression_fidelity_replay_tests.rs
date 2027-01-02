@@ -2638,11 +2638,11 @@ async fn an_unproven_start_failure_purges_the_session_before_the_next_source() {
         .lock()
         .unwrap()
         .push_back(Err(HistorySummarizerProducerError::TimedOut));
-    producer
-        .purge_errors
-        .lock()
-        .unwrap()
-        .push_back(HistorySummarizerProducerError::TimedOut);
+    // The firing ends the session of such a start itself, and the capture asks once more.
+    for _ in 0..2 {
+        let unconfirmed = HistorySummarizerProducerError::TimedOut;
+        producer.purge_errors.lock().unwrap().push_back(unconfirmed);
+    }
     let factory = Arc::new(TestProducerFactory {
         state: Arc::clone(&producer),
     });

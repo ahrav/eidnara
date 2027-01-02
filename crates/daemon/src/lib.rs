@@ -5871,12 +5871,12 @@ impl HandlerCore {
                 let followed = reattaching.lock().expect("reattach mutex");
                 followed.get(&session).map(CancellationToken::cancel);
             }
-            if let (Some(run), Some(supervisor)) = (host_runs.of(&session), supervisor.get()) {
-                match supervisor.end(&run.run_id).await {
+            let run_id = host_runs.of(&session).and_then(|run| run.run_id);
+            if let (Some(run_id), Some(supervisor)) = (run_id, supervisor.get()) {
+                match supervisor.end(&run_id).await {
                     Ok(()) => host_runs.over(&session),
                     Err(error) => reportln!(
-                        "daemon: history_summarizer run {} not ended for {session}: {}",
-                        run.run_id,
+                        "daemon: history_summarizer run {run_id} not ended for {session}: {}",
                         error.message
                     ),
                 }
