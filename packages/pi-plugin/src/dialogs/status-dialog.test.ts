@@ -895,8 +895,9 @@ describe("Pi status dialog", () => {
             const { ctx, text } = renderingContext(sessionId, 110);
 
             await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-            const label = state.kind === "stale" ? "stale" : "unavailable:no_required_consumer";
-            expect(text()).toContain(`· memories 1 (${label})`);
+            const shown = state.kind === "stale" ? "1 (stale)" : "1 ";
+            expect(text()).toContain(`· memories ${shown}`);
+            expect(text()).not.toContain("no_required_consumer");
             expect(
                 fake.transport.calls.map((call) => (call.body as { gated: boolean }).gated),
             ).toEqual([true, false]);
@@ -918,9 +919,7 @@ describe("Pi status dialog", () => {
 
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
         const shown = text().replace(/[│\s]+/g, " ");
-        expect(shown).toContain(
-            "· memories 4, 1+ by search alone (unavailable:no_required_consumer) ",
-        );
+        expect(shown).toContain("· memories 4, 1+ by search alone ");
     });
 
     it("forwards the command's abort signal to the memory read", async () => {

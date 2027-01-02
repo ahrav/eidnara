@@ -42,7 +42,7 @@ describe("the sidebar's values", () => {
             ["", "unknown"],
             ["available", "4"],
             ["stale", "4 (stale)"],
-            ["unavailable:no_required_consumer", "4 (unavailable:no_required_consumer)"],
+            ["unavailable:no_required_consumer", "4"],
             ["unavailable:daemon_absent", "unavailable:daemon_absent"],
             ["disabled", "disabled"],
         ] as const) {
