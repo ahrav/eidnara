@@ -197,6 +197,7 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
 });
 
 const OFF = { compaction: { auto: false } };
+const nothing = (): void => {};
 // Rejects a `config` hook behind Eidnara's that ends in an error, two compactions where it turns OpenCode's on, none where
 // it turns it off, a default taken for its word, and a decision that the tools, the notice or Desktop do not hear of.
 test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
@@ -215,6 +216,8 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
     ["puts one with auto on", {}, (config) => void (config.compaction = { auto: true }), true],
     ["takes the object out", OFF, (config) => void delete config.compaction, false],
     ["loads opencode-dcp", {}, (config) => void Object.assign(config, DCP), true, null],
+    ["changes nothing of a written auto", ON, nothing, true],
+    ["changes nothing where nobody wrote a word", {}, nothing, false],
 ])("the last word on who compacts is that of a plugin behind Eidnara that %s", async (_, file, behind, compacts, auto = compacts) => {
     const warned = spyOn(desktop, "sendConflictWarning").mockResolvedValue();
     const cleaned = spyOn(desktop, "cleanupConflictWarnings").mockResolvedValue();
@@ -227,6 +230,8 @@ test.each<[string, Handed, (config: Handed) => void, boolean, null?]>([
     const [last, other] = compacts ? [warned, cleaned] : [cleaned, warned];
     const order = (of: typeof warned | typeof cleaned) => of.mock.invocationCallOrder.at(-1) ?? 0;
     expect(order(last)).toBeGreaterThan(order(other));
+    // Where no plugin behind changes a word, Desktop's session is written to once.
+    if (behind === nothing) expect(last).toHaveBeenCalledTimes(1);
 });
 
 // Rejects a plugin that takes OpenCode's compaction away where it folds nothing itself.

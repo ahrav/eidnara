@@ -764,7 +764,7 @@ const server: Plugin = async (ctx) => {
                     if (last === undefined || last !== ours) auto = last?.auto;
                     const said = { ...last, auto };
                     const seen = JSON.stringify([auto, said.prune, handed.plugin]);
-                    if (seen === judged && last === ours) return;
+                    if (seen === judged && (last === ours || !liveSessionState.isAutoUnset)) return;
                     judged = seen;
                     tellDesktop(foldAuthority.judge(said, handed.plugin));
                     const { kind, reason } = foldAuthority.startup;
