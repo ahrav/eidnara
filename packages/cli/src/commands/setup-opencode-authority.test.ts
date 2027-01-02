@@ -538,6 +538,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
+    it("a daemon that the user's file names can have its copy, so a model picked beside another release goes on as beside the pinned one", async () => {
+        reportVersion("1.19.5");
+        writeFileSync(eidnaraConfig, '{ "host": { "connection_file": "/srv/connection.json" } }');
+        const prompts = new ScriptedPrompts([true, false, false], ["model", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+
+        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
+        expect(prompts.transcript()).toContain(
+            `Fold authority: Eidnara folds (summarizer chain: ${MODEL})`,
+        );
+    });
+
     it("repairs an existing native-folds host for the summarizer it is about to write", async () => {
         // The current file leaves the folds to OpenCode, which would target `auto = true`; the
         // repair follows the proposed document instead.
