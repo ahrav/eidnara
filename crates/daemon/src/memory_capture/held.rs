@@ -45,25 +45,26 @@ impl Offered {
         &self,
         store: &MemoryStore,
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
-        let source = CaptureSource {
-            project: &self.queue.project,
-            harness: &self.queue.harness,
-            session_id: &self.queue.session,
-            message_id: &self.message.id,
-            role: match self.message.role {
-                CaptureRole::User => "user",
-                CaptureRole::Assistant => "assistant",
+        store.offer_memory_capture_fragment(
+            CaptureSource {
+                project: &self.queue.project,
+                harness: &self.queue.harness,
+                session_id: &self.queue.session,
+                message_id: &self.message.id,
+                role: match self.message.role {
+                    CaptureRole::User => "user",
+                    CaptureRole::Assistant => "assistant",
+                },
+                text: &self.message.text,
             },
-            text: &self.message.text,
-        };
-        let beside = BesideFragment {
-            lead: &self.beside.lead,
-            tail: &self.beside.tail,
-        };
-        if self.queue.is_held {
-            return store.refuse_memory_capture_fragment(source, beside, now_ms());
-        }
-        store.enqueue_memory_capture_fragment(source, beside, self.beside.said_at_ms, now_ms())
+            BesideFragment {
+                lead: &self.beside.lead,
+                tail: &self.beside.tail,
+            },
+            self.beside.said_at_ms,
+            !self.queue.is_held,
+            now_ms(),
+        )
     }
 
     /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a

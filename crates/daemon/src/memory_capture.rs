@@ -2869,11 +2869,10 @@ impl HandlerCore {
             Ok(value) => value,
             Err(error) => return error,
         };
-        let Ok(is_held) = request
-            .get("held")
-            .map_or(Ok(false), |held| held.as_bool().ok_or(()))
-        else {
-            return invalid_params_error("memory.capture held must be a boolean");
+        let is_held = match request.get("held") {
+            None => false,
+            Some(Value::Bool(is_held)) => *is_held,
+            _ => return invalid_params_error("memory.capture held must be a boolean"),
         };
         // A route that was bound under the file for which the messages are held back keeps its no, and takes none of them.
         if !is_held && !capture_enabled(&binding) {
@@ -2943,12 +2942,13 @@ impl HandlerCore {
         });
         let gate = Arc::clone(&self.capture_commit_gate);
         let last_restore = self.last_restore(&binding);
-        let mut hold = self.route_hold(channel).unwrap_or_default();
-        if is_held {
-            // What waited for a pass would be stored behind it.
-            let beside = lock_hold(&hold).beside();
-            hold = beside;
-        }
+        let hold = self.route_hold(channel).unwrap_or_default();
+        // What is held back waits for no pass, which would store it.
+        let hold = if is_held {
+            lock_hold(&hold).beside()
+        } else {
+            hold
+        };
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())

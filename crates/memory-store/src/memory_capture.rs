@@ -1418,21 +1418,12 @@ impl MemoryStore {
         said_at_ms: Option<i64>,
         now_ms: i64,
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.offer_fragment(source, beside, said_at_ms, true, now_ms)
+        self.offer_memory_capture_fragment(source, beside, said_at_ms, true, now_ms)
     }
 
-    /// [`Self::enqueue_memory_capture_fragment`] of a source that is not to be taken: where the queue refuses it the record of
-    /// that is left, and where it does not, nothing is.
-    pub fn refuse_memory_capture_fragment(
-        &self,
-        source: CaptureSource<'_>,
-        beside: BesideFragment<'_>,
-        now_ms: i64,
-    ) -> Result<CaptureEnqueue, MemoryStoreError> {
-        self.offer_fragment(source, beside, None, false, now_ms)
-    }
-
-    fn offer_fragment(
+    /// [`Self::enqueue_memory_capture_fragment`], and where the source is not `is_taken` no more than the record that a refusal
+    /// of it leaves.
+    pub fn offer_memory_capture_fragment(
         &self,
         source: CaptureSource<'_>,
         beside: BesideFragment<'_>,
