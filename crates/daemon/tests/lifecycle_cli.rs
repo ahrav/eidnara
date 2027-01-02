@@ -947,6 +947,89 @@ async fn restart_preflights_the_successor_before_committing_the_stop() {
     janitor.active = false;
 }
 
+/// A person whom the daemon cannot serve ends no daemon that runs and starts none. The home here is an ordinary folder,
+/// whose links the daemon would follow. The cause stands on standard error, since the answer has no word of its own for it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_person_whose_home_is_open_starts_no_daemon_and_stops_none() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let at = std::fs::canonicalize(root.path()).expect("the real root");
+    let (data, payload, home, door) = (
+        at.join("data"),
+        at.join("payload"),
+        at.join("home"),
+        at.join("door"),
+    );
+    write_payload(&payload);
+    for folder in [&home, &door] {
+        std::fs::create_dir(folder).expect("a folder");
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    }
+    let uid = rustix::process::geteuid().as_raw() + 1;
+    let person = serde_json::json!({ "uid": uid, "door": door, "homes": [home] });
+    let named = serde_json::json!({ "schema": 2, "person": person });
+    let cause = format!("{} is not mounted with ro and nosymfollow", home.display());
+    let payload = ["--payload-dir", payload.to_str().expect("payload path")];
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+
+    let fresh = run_with_envelope(&data, &["start", payload[0], payload[1]], Some(&named));
+    assert_result(
+        &fresh.json(),
+        "start",
+        false,
+        "stopped",
+        "harness_unavailable",
+    );
+    assert!(fresh.stderr.contains(&cause), "{}", fresh.stderr);
+
+    let started = run(&data, &["start", payload[0], payload[1]]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let first = daemon_id(&data);
+    let join = run_with_envelope(&data, &["start"], Some(&named));
+    assert_result(
+        &join.json(),
+        "start",
+        false,
+        "running",
+        "harness_unavailable",
+    );
+    let served = "the running daemon serves nobody but its own user";
+    assert!(join.stderr.contains(served), "{}", join.stderr);
+    let restart = run_with_envelope(&data, &["restart"], Some(&named));
+    assert_result(
+        &restart.json(),
+        "restart",
+        false,
+        "running",
+        "harness_unavailable",
+    );
+    assert_eq!(effects(&restart.json()), (false, false));
+    assert!(restart.stderr.contains(&cause), "{}", restart.stderr);
+    assert_eq!(daemon_id(&data), first, "the daemon serves on");
+
+    let stopped = run(&data, &["stop"]);
+    assert_eq!(stopped.code, 0);
+    janitor.active = false;
+    // The daemon looks for itself as well, for what has changed since the launcher did.
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let envelope = serde_json::json!({
+        "schema": 3, "data_dir": data, "payload_manifest_digest": digest, "person": person,
+    });
+    let served = run_with_envelope(&data, &["serve"], Some(&envelope));
+    assert_eq!(served.code, 1, "{}", served.stderr);
+    assert!(served.stderr.contains(&cause), "{}", served.stderr);
+    assert_eq!(std::fs::read_dir(&door).expect("the door").count(), 0);
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 async fn module_status(client: &host_runtime::Client, root: &Path) -> Value {
     let project = root.join("project");

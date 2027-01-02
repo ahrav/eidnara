@@ -709,6 +709,9 @@ pub async fn run_with_publish_hook<H: HostHandler>(
 ) -> Result<(), HostError> {
     crate::panic_boundary::install();
     config.validate().map_err(HostError::Config)?;
+    if let Some(person) = &config.person {
+        person.check().map_err(HostError::Io)?;
+    }
     // Async waiting prevents an executor thread from blocking a predecessor drain that releases the lock.
     // Each retry waits `LOCK_RETRY_DELAY`; exhausting `LOCK_RETRY_ATTEMPTS` returns `AlreadyRunning`.
     let mut guard = {
@@ -857,6 +860,14 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         if shutdown.is_cancelled() {
             return Ok(None);
         }
+        // The door is open ahead of any publication, so a start that gets none has told no client of this host.
+        let mut door = match &config.person {
+            None => None,
+            Some(person) => Some(
+                crate::person::Door::open(&person.door, cleanup.guard_mut().dir())
+                    .map_err(HostError::Instance)?,
+            ),
+        };
         let setup_socket = cleanup.guard_mut().dir_path().join(SETUP_SOCKET_NAME);
         let listener =
             crate::setup_socket::bind_owner_only(&setup_socket).map_err(HostError::Io)?;
@@ -869,16 +880,12 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             .guard_mut()
             .publish(&setup_socket, &config.daemon_ver)
             .map_err(HostError::Instance)?;
-        let mut door = None;
-        if let Some(person) = &config.person {
-            let (opened, dialed) =
-                crate::person::Door::open(&person.door).map_err(HostError::Io)?;
+        if let Some((opened, _)) = &mut door {
             let json = cleanup
                 .guard_mut()
-                .publication(&opened.socket, &config.daemon_ver)
-                .map_err(HostError::Instance)?;
-            opened.publish(&json).map_err(HostError::Io)?;
-            door = Some((opened, dialed));
+                .publication(&opened.socket(), &config.daemon_ver);
+            let publish = |json: Vec<u8>| opened.publish(&json);
+            json.and_then(publish).map_err(HostError::Instance)?;
         }
         let mut last_err = None;
         for delay in RUNNING_RECORD_RETRY_DELAYS {
@@ -1093,6 +1100,14 @@ async fn accept_loop<H: HostHandler>(shared: &Arc<HostShared<H>>, listener: Unix
             }
             continue;
         };
+        // Ahead of any place and of the handshake, which proves nothing to a host without a key: a stranger gets neither.
+        let caller = match &shared.person {
+            None => Some(crate::person::Caller::Operator),
+            Some(person) => person.caller_of(&stream),
+        };
+        let Some(caller) = caller else {
+            continue;
+        };
         // The host closes unauthenticated connections without reading when no permit is available.
         let Ok(permit) = shared.handshake_permits.clone().try_acquire_owned() else {
             drop(stream);
@@ -1100,7 +1115,7 @@ async fn accept_loop<H: HostHandler>(shared: &Arc<HostShared<H>>, listener: Unix
         };
         let shared_conn = Arc::clone(shared);
         shared.spawn_tracked(async move {
-            run_connection(shared_conn, stream, permit).await;
+            run_connection(shared_conn, stream, caller, permit).await;
         });
     }
 }

@@ -134,7 +134,13 @@ impl ProjectText {
         protected: &ProtectedLocations,
         binding: InspectionBinding,
     ) -> Result<Self, Refusal> {
-        let canonical = project_root.canonicalize().map_err(|error| {
+        // Where the kernel follows no link, the open below refuses one, and `realpath` would go on behind it.
+        let canonical = if lease::follows_no_links(project_root) {
+            Ok(memory_store::canonical_root(project_root))
+        } else {
+            project_root.canonicalize()
+        };
+        let canonical = canonical.map_err(|error| {
             refusal(match error.kind() {
                 std::io::ErrorKind::NotFound => RefusalCode::NotFound,
                 _ => RefusalCode::Unavailable,

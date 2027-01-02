@@ -317,11 +317,12 @@ impl InstanceGuard {
             written_at_ms: now_ms(),
         };
         let json = serde_json::to_vec(&record).expect("record serialization cannot fail");
-        crate::instance::write_atomic_owner_only(
+        crate::instance::write_atomic(
             self.dir(),
             self.dir_path(),
             LIFECYCLE_RECORD_NAME,
             &json,
+            0o600,
         )
         .map(|_stat| ())
     }

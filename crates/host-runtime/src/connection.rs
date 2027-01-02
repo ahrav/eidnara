@@ -123,18 +123,11 @@ pub struct GenerationCore {
 pub async fn run_connection<H: HostHandler>(
     shared: Arc<HostShared<H>>,
     mut stream: UnixStream,
+    caller: Caller,
     handshake_permit: OwnedSemaphorePermit,
 ) {
     // The wait for a place is spent from the client's own two seconds, which run while it signs in too.
     let place_deadline = Instant::now() + shared.timing.place_wait;
-    // Ahead of the handshake, which proves nothing to a host without a key.
-    let caller = match &shared.person {
-        None => Caller::Operator,
-        Some(person) => match person.caller_of(&stream) {
-            Some(caller) => caller,
-            None => return,
-        },
-    };
     let auth = crate::auth::authenticate_server(
         &mut stream,
         shared.auth_key.bytes(),

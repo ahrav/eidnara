@@ -44,8 +44,12 @@ aws-smithy-runtime-api = { version = "=1.18.0", default-features = false, featur
 [dev-dependencies]
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util", "signal"] }
-rustix = { workspace = true, features = ["stdio"] }
+rustix = { workspace = true, features = ["mount", "stdio"] }
 
 [[test]]
 name = "model_execution_subprocess"
 harness = false
+
+[[test]]
+name = "person"
+required-features = ["test-support"]

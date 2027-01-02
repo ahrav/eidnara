@@ -1363,6 +1363,23 @@ async fn missing_runner<H: HostHandler>(
     }
 }
 
+/// How long the file system has for its answer to [`lies_outside`].
+const HOME_LOOK_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether `caller` is the person and may have no route to `root`. A file system that gives no answer shows no home.
+async fn lies_outside<H: HostHandler>(
+    shared: &HostShared<H>,
+    caller: Caller,
+    root: &std::path::Path,
+) -> bool {
+    let (Caller::Person, Some(person)) = (caller, &shared.person) else {
+        return false;
+    };
+    let (person, root) = (person.clone(), root.to_owned());
+    let look = tokio::task::spawn_blocking(move || person.holds(&root));
+    !matches!(timeout(HOME_LOOK_BUDGET, look).await, Ok(Ok(true)))
+}
+
 pub async fn open_route<H: HostHandler>(
     shared: Arc<HostShared<H>>,
     generation: Arc<GenerationCore>,
@@ -1371,7 +1388,10 @@ pub async fn open_route<H: HostHandler>(
     identity: crate::handler::RouteIdentity,
 ) {
     let ending = || shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled();
-    let harness_unavailable = if ending() {
+    // Ahead of the question, which no refused route is worth.
+    let is_outside =
+        !ending() && lies_outside(&shared, generation.caller, &identity.project_root).await;
+    let harness_unavailable = if is_outside || ending() {
         None
     } else {
         missing_runner(&shared, &identity).await
@@ -1387,9 +1407,7 @@ pub async fn open_route<H: HostHandler>(
         .await;
         return;
     }
-    if let (Caller::Person, Some(person)) = (generation.caller, &shared.person)
-        && !person.holds(&identity.project_root)
-    {
+    if is_outside {
         emit_error_terminal(
             &shared.terminal_budget,
             &generation,

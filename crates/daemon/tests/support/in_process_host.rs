@@ -84,6 +84,16 @@ pub async fn start_host(
     handler: daemon::Handler,
     stop: CancellationToken,
 ) -> tokio::task::JoinHandle<Result<(), host_runtime::HostError>> {
+    start_host_for(root, handler, stop, None).await
+}
+
+/// [`start_host`] for `person`, where there is one.
+pub async fn start_host_for(
+    root: &Path,
+    handler: daemon::Handler,
+    stop: CancellationToken,
+    person: Option<host_runtime::person::Person>,
+) -> tokio::task::JoinHandle<Result<(), host_runtime::HostError>> {
     use host_runtime::local_embeddings::LocalEmbeddingsComponent;
     use host_runtime::model_execution::ModelExecutionComponent;
     use host_runtime::model_execution::subprocess::group_registry::StateRoot;
@@ -107,6 +117,7 @@ pub async fn start_host(
             host_capabilities: Vec::new(),
             storage: Some(serde_json::to_value(descriptor).unwrap()),
         },
+        person,
         ..HostConfig::default()
     };
     config.limits.max_resident_bytes = u64::from(u32::MAX);

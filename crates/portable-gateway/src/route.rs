@@ -38,6 +38,9 @@ const SURFACE: &str = "explicit_search";
 /// The daemon's refusal of a request whose members or values it does not take.
 pub(crate) const INVALID_PARAMS: &str = "host.invalid_params";
 
+/// The host's refusal of a person's route to a root in none of the person's folders, as the client names it.
+const OUTSIDE_HOME: &str = "host.outside_home";
+
 /// The host's error codes of a request that took no effect: two that the wire defines as answered before any
 /// dispatch, the refusal of an operator's command to a person, and the daemon's refusal of a `kernel.commit` it does not
 /// take, such as one over its cap of 1 MiB, which it answers ahead of the write.
@@ -65,7 +68,8 @@ pub enum Unreachable {
     /// The route opened, and the daemon resolved its root to another project than the root names: a read behind the open
     /// asks the daemon, which holds its own resolution since the open. Where the open itself finds it, the route is closed;
     /// where the read behind a further route's open finds it ([`Daemon::held`]), the route stays open for its holder to
-    /// close. No attempt follows.
+    /// close. A daemon that serves one person alone opens no route at a root outside that person's folders, which is no
+    /// project for the gateway either. No attempt follows.
     Moved,
 }
 
@@ -815,6 +819,7 @@ impl Route {
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
             }),
+            Err(error) if error.code() == OUTSIDE_HOME => Err(Unreachable::Moved),
             Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
     }

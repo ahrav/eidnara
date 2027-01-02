@@ -158,6 +158,9 @@ pub(crate) fn open_with_slots(
             GitRefusal::Open
         }
     })?;
+    if !kernel::applicability::repository_keeps_to_views(path, &repo) {
+        return Err(GitRefusal::Open);
+    }
     // gix's default slot sizing resolves the alternates chain and lists every
     // database's `pack` directory while the store opens (gix-odb
     // `store_impls/dynamic/init.rs`). Pack-directory listing errors other than

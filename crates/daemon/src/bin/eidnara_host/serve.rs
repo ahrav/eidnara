@@ -52,11 +52,12 @@ use host_runtime::model_execution::subprocess::{
     CREDENTIAL_VALUE_CAP_BYTES, CREDENTIAL_VARIABLES, CredentialMechanism, EnvSnapshot,
     credential_variable_mechanism,
 };
-use host_runtime::person::Person;
+use host_runtime::person::{NO_KEY, Person};
 use host_runtime::{
     CancellationToken, HostConfig, HostHandler, HostInit, RunnerQuestion, StaticComposite,
 };
 use sha2::Sha256;
+use storage::StorageBackend;
 
 use crate::network;
 use crate::spawn::MAX_ENVELOPE_BYTES;
@@ -105,8 +106,13 @@ pub struct StartupEnvelope {
     /// The user's network settings, as the launcher got them.
     #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
     pub network: NetworkSettings,
-    /// The person whom the daemon serves under a user of its own; see `HostConfig::person`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The person whom the daemon serves under a user of its own; see `HostConfig::person`. Absent for none, and never
+    /// `null`.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub person: Option<Person>,
 }
 
@@ -137,8 +143,14 @@ pub struct LauncherEnvelope {
     /// joins a running daemon changes none of the daemon's.
     #[serde(default, skip_serializing_if = "NetworkSettings::is_empty")]
     pub network: NetworkSettings,
-    /// The person whom the daemon serves under a user of its own; see `HostConfig::person`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The person whom the daemon serves under a user of its own; see `HostConfig::person`. Absent for none, and never
+    /// `null`. A start that names another person than the daemon that it joins is refused, and so is a restart that no
+    /// longer names the person whom the daemon serves.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub person: Option<Person>,
 }
 
@@ -395,6 +407,51 @@ impl LauncherEnvelope {
             .map_err(|_| "launcher envelope source conflicts with its credentials")
     }
 
+    /// Refuses a person whom a daemon on `data_dir` cannot serve, and a person who differs from the running daemon's
+    /// without a word of it in the answer. It comes ahead of a restart's stop, so a setting that is wrong by then stops
+    /// no daemon; the started daemon looks again, for what has changed since.
+    fn judge_person(&self, data_dir: &Path, mode: &SelectionMode<'_>) -> Result<(), &'static str> {
+        let refuse = |why: &dyn std::fmt::Display| {
+            // The answer's own words have none for it.
+            errln!("eidnara-host: {why}");
+            Err("the person of the start cannot be served")
+        };
+        if let SelectionMode::Running {
+            credential_identity_key,
+            require_previous_credentials,
+            ..
+        } = mode
+        {
+            let keyless = **credential_identity_key == NO_KEY;
+            let served = match keyless.then(|| served_person(&closure_root(data_dir))) {
+                Some(served) => served?,
+                None => None,
+            };
+            let named = |person: &Option<Person>| match person {
+                Some(Person {
+                    uid, door, homes, ..
+                }) => {
+                    format!("the user {uid} by {} in {homes:?}", door.display())
+                }
+                None => "nobody but its own user".to_owned(),
+            };
+            let restarts = *require_previous_credentials;
+            if self.person != served && (self.person.is_some() != restarts) {
+                let (runs, asked) = (named(&served), named(&self.person));
+                return refuse(&format!(
+                    "the running daemon serves {runs} and this envelope names {asked}; stop that daemon first"
+                ));
+            }
+            if !restarts {
+                return Ok(());
+            }
+        }
+        match &self.person {
+            Some(person) => can_serve(person, data_dir).or_else(|why| refuse(&why)),
+            None => Ok(()),
+        }
+    }
+
     /// Materializes supplied closures and merges them with the active selection.
     ///
     /// Running mode rejects stale selections, unavailable supplied descriptors,
@@ -410,6 +467,7 @@ impl LauncherEnvelope {
         data_dir: PathBuf,
         mode: SelectionMode<'_>,
     ) -> Result<PreparedLauncherEnvelope, &'static str> {
+        self.judge_person(&data_dir, &mode)?;
         let closure_root = closure_root(&data_dir);
         let joins = matches!(
             mode,
@@ -800,7 +858,48 @@ fn hmac_sha256(key: &[u8], segments: &[&[u8]]) -> [u8; 32] {
 
 /// The activation record names a credential by the identity the selection file shows for it, so the MemoryReviewer host receives the map from the same derivation that the selection commits.
 /// `committed` gets the id of this daemon once the selection is written; until then a harness that joins later is not looked for.
+/// The file that names the person whom a daemon last served from its data root, beside the active selection. It outlives
+/// that daemon, as the rows do that it wrote for the person.
+const SERVED_PERSON: &str = "person.json";
+
+fn served_person(closure_root: &Path) -> Result<Option<Person>, &'static str> {
+    const UNREADABLE: &str = "the file that names the person of this data root is unreadable";
+    let file = match open_private_file(&closure_root.join(SERVED_PERSON)) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(UNREADABLE),
+    };
+    let object = read_private_object(&file, closure_root)?.ok_or(UNREADABLE)?;
+    serde_json::from_value(object).map_err(|_| UNREADABLE)
+}
+
+/// Whether a daemon on `data_dir` can serve `person`, by what stands there at this instant, and why not. A data root is
+/// one person's for good: each list and each count of a daemon is over all of its rows.
+fn can_serve(person: &Person, data_dir: &Path) -> Result<(), String> {
+    person.check().map_err(|why| why.to_string())?;
+    let is_the_persons = match served_person(&closure_root(data_dir))? {
+        Some(before) => before.uid == person.uid,
+        None => {
+            let store = daemon::managed_store_descriptor(data_dir)?.backend;
+            !matches!(store, StorageBackend::Sqlite { path } if Path::new(&path).exists())
+        }
+    };
+    is_the_persons.then_some(()).ok_or_else(|| {
+        let root = data_dir.display();
+        format!("{root} holds the memory of another account; the user {} needs a data root of their own", person.uid)
+    })
+}
+
+/// Writes down whom the daemon serves. The host holds the instance by then, so the file is that of the daemon that runs.
+fn keep_person(closure_root: &Path, person: &Person) -> Result<(), &'static str> {
+    let bytes = serde_json::to_vec(person).map_err(|_| "person serialization failed")?;
+    promote_private_file(closure_root, SERVED_PERSON, &bytes, true)?;
+    let synced = std::fs::File::open(closure_root).and_then(|directory| directory.sync_all());
+    synced.map_err(|_| PRIVATE_FILE_SYNC_FAILED)
+}
+
 fn selection_commit_hook(
+    person: Option<Person>,
     selection: HarnessSelection,
     credentials: BTreeMap<String, String>,
     selection_root: PathBuf,
@@ -808,6 +907,9 @@ fn selection_commit_hook(
     committed: Arc<OnceLock<u128>>,
 ) -> daemon::ConnectionKeyHook {
     Box::new(move |key, daemon| {
+        if let Some(person) = &person {
+            keep_person(&selection_root, person)?;
+        }
         let identities = commit_start_identities(&selection_root, selection, &credentials, &key)?;
         let _ = committed.set(daemon);
         let _ = memory_reviewer_host.credential_identities.set(identities);
@@ -1948,13 +2050,12 @@ pub fn run() -> Result<(), &'static str> {
     let envelope = read_envelope()
         .inspect_err(log_line)
         .map_err(|_| "start hands it that envelope; run: eidnara-host start")?;
+    let root = envelope.data_dir.clone();
     if let Some(person) = &envelope.person {
-        person
-            .check()
+        can_serve(person, &root)
             .inspect_err(log_line)
             .map_err(|_| "the start names a person whom it cannot serve")?;
     }
-    let root = envelope.data_dir.clone();
 
     let store = GenerationStore::open_probe(Some(&root))
         .inspect_err(log_line)
@@ -2024,6 +2125,7 @@ pub fn run() -> Result<(), &'static str> {
         model_execution.supervisor(),
     ));
     let commit_selection = selection_commit_hook(
+        envelope.person.clone(),
         selection,
         selection_credentials,
         selection_root,
@@ -2736,6 +2838,7 @@ mod tests {
         let commit = |credentials: &BTreeMap<String, String>| {
             let host = reviewer_host(credentials);
             selection_commit_hook(
+                None,
                 HarnessSelection {
                     opencode: None,
                     pi: None,
@@ -2862,6 +2965,7 @@ mod tests {
         let memory_reviewer_host = reviewer_host(&credentials);
         assert!(memory_reviewer_host.credential_identities.get().is_none());
         let hook = selection_commit_hook(
+            None,
             HarnessSelection {
                 opencode: None,
                 pi: None,
@@ -3367,6 +3471,155 @@ mod tests {
         assert!(changed);
     }
 
+    /// A person of the user `uid` with a door below `at`, whom a daemon of another user than that serves. The homes count
+    /// as sealed.
+    #[cfg(feature = "test-support")]
+    fn person(at: &Path, uid: u32, home: &str) -> Person {
+        let door = at.join("door").join("run");
+        std::fs::create_dir_all(&door).expect("the door");
+        for folder in [door.parent().unwrap(), &door] {
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        Person {
+            uid,
+            door,
+            homes: vec![home.into()],
+            operator: Some(4_000_000),
+        }
+    }
+
+    /// An administrator who means a person and writes nobody gets no daemon that serves nobody.
+    #[test]
+    #[cfg(feature = "test-support")]
+    fn a_person_goes_through_both_hops_whole_or_is_refused() {
+        let root = tempfile::tempdir().expect("data root");
+        let ann = person(root.path(), 7_001, "/home/ann");
+        let schema = LAUNCHER_ENVELOPE_SCHEMA;
+        let launcher = |person: serde_json::Value| {
+            let mut envelope = serde_json::json!({ "schema": schema });
+            envelope["person"] = person;
+            serde_json::from_value::<LauncherEnvelope>(envelope)
+        };
+        let whole = serde_json::to_value(&ann).unwrap();
+        let mut envelope = launcher(whole.clone()).expect("a person");
+        envelope.person.as_mut().unwrap().operator = ann.operator;
+        let startup = envelope
+            .prepare(root.path().join("data"), SelectionMode::Fresh)
+            .expect("a start")
+            .to_startup("cd".repeat(32));
+        let startup = serde_json::to_value(&startup).unwrap();
+        assert_eq!(startup["person"], whole);
+
+        let mut short = whole.clone();
+        short.as_object_mut().unwrap().remove("homes");
+        let mut more = whole;
+        more["name"] = "ann".into();
+        for bad in [serde_json::Value::Null, short, more] {
+            assert!(launcher(bad.clone()).is_err(), "{bad}");
+            let mut serve = startup.clone();
+            serve["person"] = bad.clone();
+            assert!(
+                serde_json::from_value::<StartupEnvelope>(serve).is_err(),
+                "{bad}"
+            );
+        }
+        let mut nobody = startup;
+        nobody.as_object_mut().unwrap().remove("person");
+        let nobody = serde_json::from_value::<StartupEnvelope>(nobody).expect("no person");
+        assert_eq!(nobody.person, None);
+    }
+
+    /// A data root is one person's for good. One that a daemon without a person wrote in has the memory of somebody whom
+    /// nothing there names.
+    #[test]
+    #[cfg(feature = "test-support")]
+    fn a_data_root_with_the_memory_of_another_account_serves_nobody_else() {
+        let root = tempfile::tempdir().expect("data root");
+        let data = root.path().join("data");
+        let (ann, bob) = (
+            person(root.path(), 7_001, "/home/ann"),
+            person(root.path(), 7_002, "/home/bob"),
+        );
+        assert_eq!(can_serve(&ann, &data), Ok(()));
+        let store = data.join("eidnara").join("context").join("store.db");
+        std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+        std::fs::write(&store, "rows").unwrap();
+        let refused = can_serve(&ann, &data).expect_err("rows of nobody that is named");
+        assert!(
+            refused.contains("the memory of another account"),
+            "{refused}"
+        );
+
+        let closure_root = closure_root(&data);
+        drop(HarnessClosureStore::open(&closure_root).expect("closure root"));
+        keep_person(&closure_root, &ann).expect("the first start");
+        assert_eq!(can_serve(&ann, &data), Ok(()));
+        let moved = person(root.path(), 7_001, "/srv/ann");
+        assert_eq!(
+            can_serve(&moved, &data),
+            Ok(()),
+            "other folders of the same person"
+        );
+        assert!(can_serve(&bob, &data).is_err());
+        std::fs::write(closure_root.join(SERVED_PERSON), "ann").unwrap();
+        assert!(can_serve(&ann, &data).is_err(), "a file that names nobody");
+    }
+
+    /// Each pair of whom the running daemon serves and whom a command names, by what the command would do about it.
+    #[test]
+    #[cfg(feature = "test-support")]
+    fn a_running_daemon_of_another_person_is_neither_joined_nor_replaced_without_a_word() {
+        let root = tempfile::tempdir().expect("data root");
+        let data = root.path().join("data");
+        let closure_root = closure_root(&data);
+        drop(HarnessClosureStore::open(&closure_root).expect("closure root"));
+        let ann = person(root.path(), 7_001, "/home/ann");
+        let moved = person(root.path(), 7_001, "/srv/ann");
+        let bob = person(root.path(), 7_002, "/home/bob");
+        let mut shut = ann.clone();
+        shut.door = root.path().join("absent");
+        // As the daemon writes it: without what the test alone puts in.
+        keep_person(&closure_root, &ann).expect("the daemon's own file");
+        let plain = |person: &Person| {
+            let whole = serde_json::to_value(person).unwrap();
+            serde_json::from_value::<Person>(whole).unwrap()
+        };
+        let judged = |person: Option<&Person>, key: [u8; 32], restarts| {
+            let envelope = LauncherEnvelope {
+                // A join compares and looks at nothing else. A restart looks at the machine.
+                person: person.map(|person| {
+                    if restarts {
+                        person.clone()
+                    } else {
+                        plain(person)
+                    }
+                }),
+                ..LauncherEnvelope::empty()
+            };
+            let mode = SelectionMode::Running {
+                daemon: OWN_DAEMON,
+                credential_identity_key: &key,
+                require_previous_credentials: restarts,
+                takes_harnesses: false,
+            };
+            envelope.judge_person(&data, &mode).is_ok()
+        };
+        let (keyless, keyed) = (NO_KEY, [3; 32]);
+        for (named, key, joins, restarts) in [
+            (None, keyless, true, false),
+            (Some(&ann), keyless, true, true),
+            (Some(&moved), keyless, false, true),
+            (Some(&bob), keyless, false, false),
+            (Some(&shut), keyless, false, false),
+            (None, keyed, true, true),
+            (Some(&ann), keyed, false, true),
+        ] {
+            let case = format!("{named:?}, key {}", key[0]);
+            assert_eq!(judged(named, key, false), joins, "a join of {case}");
+            assert_eq!(judged(named, key, true), restarts, "a restart for {case}");
+        }
+    }
+
     #[test]
     fn an_inadmissible_profile_refuses_prepare_before_any_selection() {
         let root = tempfile::tempdir().expect("data root");
@@ -3785,6 +4038,7 @@ mod tests {
         let commit = |selection_root: &Path| {
             let none = BTreeMap::new();
             selection_commit_hook(
+                None,
                 HarnessSelection::default(),
                 none.clone(),
                 selection_root.to_path_buf(),

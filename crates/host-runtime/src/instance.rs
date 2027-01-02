@@ -416,7 +416,13 @@ impl InstanceGuard {
     /// A file rejected by a conforming client must not be installed because publication would succeed but discovery would fail.
     pub fn publish(&mut self, setup_socket: &Path, daemon_ver: &str) -> Result<(), InstanceError> {
         let json = self.publication(setup_socket, daemon_ver)?;
-        let stat = write_atomic_owner_only(&self.dir, &self.dir_path, CONNECTION_FILE_NAME, &json)?;
+        let stat = write_atomic(
+            &self.dir,
+            &self.dir_path,
+            CONNECTION_FILE_NAME,
+            &json,
+            0o600,
+        )?;
         let (dev, ino) = stat_identity(&stat);
         let identity = PublicationIdentity { dev, ino };
         self.publication = Some(identity);
@@ -800,14 +806,15 @@ fn open_or_create_managed_dir(
     Ok(current)
 }
 
-/// The function atomically installs `bytes` at `name` through the pinned `dir` descriptor.
-/// Rename publishes only a fully written and synced file.
+/// The function atomically installs `bytes` at `name` through the pinned `dir` descriptor, with `mode`.
+/// Rename publishes only a fully written and synced file. Until then the file is the owner's alone.
 /// On failure, cleanup removes only this attempt's temp file; canonical files remain untouched.
-pub(crate) fn write_atomic_owner_only(
+pub(crate) fn write_atomic(
     dir: &OwnedFd,
     dir_path: &Path,
     name: &str,
     bytes: &[u8],
+    mode: u32,
 ) -> Result<rustix::fs::Stat, InstanceError> {
     // The stale-temp sweep reclaims temp files from crashed writes for this name.
     // `ATOMIC_WRITE_NAMES` must include every `name` used here so stale-temp sweeping reclaims crashed writes.
@@ -830,15 +837,14 @@ pub(crate) fn write_atomic_owner_only(
     .map_err(|e| io_err("create_temp", &temp_path, e))?;
 
     let result = (|| -> Result<rustix::fs::Stat, InstanceError> {
-        // umask can reduce the requested `0o600` mode to `0o000`; `fchmod` restores `0o600`.
-        // Under Unix mode-bit checks, `0o600` grants read access only to the file owner.
-        rustix::fs::fchmod(&fd, Mode::from_raw_mode(0o600))
-            .map_err(|e| io_err("chmod_temp", &temp_path, e))?;
         write_all_fd(&fd, bytes).map_err(|source| InstanceError::Io {
             op: "write_temp",
             path: temp_path.clone(),
             source,
         })?;
+        // The umask can take bits from the mode that a file is made with, and from this one it takes none.
+        rustix::fs::fchmod(&fd, Mode::from_raw_mode(mode))
+            .map_err(|e| io_err("chmod_temp", &temp_path, e))?;
         fsync(&fd).map_err(|e| io_err("fsync_temp", &temp_path, e))?;
         let stat = rustix::fs::fstat(&fd).map_err(|e| io_err("fstat_temp", &temp_path, e))?;
         renameat(dir, temp_name.as_str(), dir, name)
@@ -1111,7 +1117,7 @@ pub(crate) fn repair_owner_access(
     Ok(true)
 }
 
-/// `ATOMIC_WRITE_NAMES` lists the names accepted by `write_atomic_owner_only`.
+/// `ATOMIC_WRITE_NAMES` lists the names accepted by `write_atomic`.
 /// The writer asserts membership, so every newly atomically written file is sweepable.
 pub(crate) const ATOMIC_WRITE_NAMES: [&str; 2] = [
     CONNECTION_FILE_NAME,
@@ -1121,7 +1127,7 @@ pub(crate) const ATOMIC_WRITE_NAMES: [&str; 2] = [
 /// The sweep ignores removal failures so startup can continue.
 /// The sweep unlinks descriptor-relatively, but metadata checks and unlinking are not atomic.
 /// The sweep ignores failures and examines at most 1024 successfully read entries.
-fn sweep_stale_temps(dir: &OwnedFd, dir_path: &Path) {
+pub(crate) fn sweep_stale_temps(dir: &OwnedFd, dir_path: &Path) {
     const MAX_SWEEP_ENTRIES: usize = 1024;
     let prefixes = ATOMIC_WRITE_NAMES.map(|name| format!(".{name}."));
     let Ok(entries) = std::fs::read_dir(dir_path) else {
@@ -1547,8 +1553,9 @@ mod tests {
         assert_eq!(anchor_of(Path::new("/share/eidnara")), Path::new("/"));
     }
 
-    /// A relative path does not name what lies above it, so each walk refuses there what it takes by the whole path from
-    /// a user with a private group. A process has one working directory, so a child of this test walks.
+    /// A relative path does not name what lies above it, so each walk of the host refuses there what it takes by the whole
+    /// path from a user with a private group. A client walks the whole path in both cases. A process has one working
+    /// directory, so a child of this test walks.
     #[test]
     fn a_relative_walk_gets_no_exception_for_a_private_group() {
         if !is_the_child_of(
@@ -1569,10 +1576,11 @@ mod tests {
         );
 
         std::fs::set_permissions(&whole, std::fs::Permissions::from_mode(0o775)).expect("a mode");
-        assert_eq!(walks(&whole), [has_private_group(&whole); 3]);
+        let private = has_private_group(&whole);
+        assert_eq!(walks(&whole), [private; 3]);
         assert_eq!(
             walks(Path::new("share")),
-            [false; 3],
+            [private, false, false],
             "the same by a relative path"
         );
     }

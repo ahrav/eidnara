@@ -158,6 +158,7 @@ use crate::conditional_note_evaluation::{
 };
 use async_trait::async_trait;
 use chrono::{Local, TimeZone};
+use host_runtime::person::{Caller, Place};
 use host_runtime::{
     BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostInit, InitError,
     ManifestSnapshot, PrimaryComponent, ProjectList, RequestCtx, RequestOutcome,
@@ -17519,6 +17520,8 @@ impl HandlerCore {
         if entry
             .probe
             .is_some_and(RequestEntryProbe::routes_to_unpaged_transform)
+            // Any other caller is refused on the tree, where the one check stands.
+            && entry.caller.may(Place::Context, "transform")
         {
             let decode_started_at = Instant::now();
             match direct_typed_decode(body, meter) {
@@ -17552,10 +17555,10 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
-        if let Some(command) = command_of_the_operator(entry.caller, &request) {
+        if !may_give(entry.caller, &request) {
             return PreparedOutcome::Error {
                 code: host_runtime::person::OPERATOR_ONLY.to_string(),
-                message: format!("{command} is the operator's"),
+                message: "this command is the operator's".to_string(),
             };
         }
         let method = method_of(&request);
@@ -17742,20 +17745,21 @@ fn method_of(request: &Value) -> Option<&str> {
     named("method").or_else(|| named("kind"))
 }
 
-/// The first command of `request` that `caller` may not give: its method or its tool, and behind `kernel.commit` each
-/// operation of the commit.
-fn command_of_the_operator(caller: host_runtime::person::Caller, request: &Value) -> Option<&str> {
-    let command = method_of(request).or_else(|| request.get("name")?.as_str())?;
+/// Whether `caller` may give the command of `request`, its method or its tool, and behind `kernel.commit` each operation
+/// of the commit. An operation whose name does not stand under `op` is one that no list names: the decoder reads some of
+/// those as well. A request without a command does nothing.
+fn may_give(caller: Caller, request: &Value) -> bool {
+    let name = |key| request.get(key).and_then(Value::as_str);
+    let Some(command) = method_of(request).or_else(|| name("name")) else {
+        return true;
+    };
+    let may_commit = |operation: &Value| {
+        let name = operation.get("op").and_then(Value::as_str);
+        caller.may(Place::Commit, name.unwrap_or_default())
+    };
     let operations = request.get("operations").and_then(Value::as_array);
-    let operations = operations.filter(|_| command == "kernel.commit");
-    std::iter::once(command)
-        .chain(
-            operations
-                .into_iter()
-                .flatten()
-                .filter_map(|operation| operation.get("op")?.as_str()),
-        )
-        .find(|command| !caller.may(command))
+    caller.may(Place::Context, command)
+        && (command != "kernel.commit" || operations.into_iter().flatten().all(may_commit))
 }
 
 /// Distinct errors let clients distinguish an MCP `tools/call` misroute from a request with no recognized discriminator.
@@ -22535,6 +22539,9 @@ mod tests {
     mod use_outcome_lifecycle_tests;
     #[path = "use_outcome_writer_tests.rs"]
     mod use_outcome_writer_tests;
+    #[cfg(target_os = "linux")]
+    #[path = "view_tests.rs"]
+    mod view_tests;
     #[path = "transform/window_admission.rs"]
     mod window_admission;
     #[path = "window_cap_tests.rs"]

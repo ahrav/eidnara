@@ -4,8 +4,8 @@ use host_runtime::person::{Caller, OPERATOR_ONLY};
 
 use super::*;
 
-/// The error code of the answer to `request`, or nothing where it is no error.
-async fn code(handler: &Handler, caller: Caller, request: &Value) -> Option<String> {
+/// The answer to `request`, or the code of its error.
+async fn answer(handler: &Handler, caller: Caller, request: &Value) -> Result<Value, String> {
     let body = serde_json::to_vec(request).unwrap();
     let pool = TestPool::unbounded();
     let meter = ResidentMeter::new(&pool);
@@ -21,9 +21,18 @@ async fn code(handler: &Handler, caller: Caller, request: &Value) -> Option<Stri
         clock: transform_unit::PassClock::now(),
     };
     match handler.dispatch_body(&entry, &body).await.1 {
-        PreparedOutcome::Error { code, .. } => Some(code),
-        _ => None,
+        PreparedOutcome::Error { code, message } => {
+            // The host puts `internal_error` in the place of a longer one.
+            assert!(message.len() < 4_000, "{code}");
+            Err(code)
+        }
+        outcome => Ok(tool_body(outcome)),
     }
+}
+
+/// The error code of the answer to `request`, or nothing where it is no error.
+async fn code(handler: &Handler, caller: Caller, request: &Value) -> Option<String> {
+    answer(handler, caller, request).await.err()
 }
 
 fn commit(operations: &[Value]) -> Value {
@@ -55,6 +64,11 @@ async fn a_person_gives_none_of_the_operators_commands_and_no_unknown_one() {
         "a.command.of.tomorrow",
         "KERNEL.READ",
         "",
+        // Each of these is a person's at another place: an operation of a commit, one of the control channel, a target.
+        "insert_decision",
+        "host.status",
+        "context",
+        &"x".repeat(5_000),
     ]
     .map(|method| json!({ "method": method, "session_id": "ses" }))
     .to_vec();
@@ -71,8 +85,19 @@ async fn a_person_gives_none_of_the_operators_commands_and_no_unknown_one() {
         json!({ "op": "archive_project", "operator_id": "x", "archived": true }),
         json!({ "op": "archive_project", "operator_id": "x", "archived": false }),
         json!({ "op": "an_operation_of_tomorrow" }),
+        // A method is no operation, though a person may give it as one.
+        json!({ "op": "transform" }),
+        // The decoder takes the name of an operation from the head of an array as well.
+        json!(["erase_decision", "o", "x"]),
+        json!(["erase_project", "x"]),
+        json!(["archive_project", "x", true]),
+        json!("erase_project"),
+        json!({ "operator_id": "x" }),
     ] {
         closed.push(commit(std::slice::from_ref(&operation)));
+        let mut kind = commit(std::slice::from_ref(&operation));
+        kind["kind"] = kind.as_object_mut().unwrap().remove("method").unwrap();
+        closed.push(kind);
         closed.push(commit(&[harmless.clone(), operation]));
     }
     for request in &closed {
@@ -81,6 +106,48 @@ async fn a_person_gives_none_of_the_operators_commands_and_no_unknown_one() {
         let own = code(&handler, Caller::Operator, request).await;
         assert_ne!(own.as_deref(), Some(OPERATOR_ONLY), "{request}");
     }
+}
+
+/// Of two whole commits, each of which the store takes, a person gives the one that stores and not the one that erases.
+#[tokio::test]
+async fn a_persons_commit_is_stored_and_their_erase_changes_nothing() {
+    use kernel_route_fixtures::{MEMORY_DOMAIN, commit_request};
+
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::new(ProducerState::default()), default_test_config())
+            .await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let of = |key: &str, operation| commit_request(&project, "ses", key, vec![operation], vec![]);
+    let spec = json!({
+        "decision_id": "mem-a-decision", "object_id": "mem-a", "domain_id": MEMORY_DOMAIN,
+        "decision_kind": "PROJECT_RULES", "payload": {"summary": "Keep it.", "rationale": ""},
+        "source_id": "mem-a-lineage", "source_revision": 1,
+    });
+    let empty = kernel.tip().unwrap();
+    let insert = of("insert", json!({"op": "insert_decision", "spec": spec}));
+    let stored = answer(&handler, Caller::Person, &insert).await.unwrap();
+    assert_eq!(stored["state"]["kind"], "available", "{stored}");
+    let tip = kernel.tip().unwrap();
+    assert_ne!(tip, empty, "the commit is stored");
+
+    for (key, erase) in [
+        (
+            "object",
+            json!({"op": "erase_decision", "object_id": "mem-a", "operator_id": "me"}),
+        ),
+        ("array", json!(["erase_decision", "mem-a", "me"])),
+    ] {
+        let erase = of(key, erase);
+        let refused = code(&handler, Caller::Person, &erase).await;
+        assert_eq!(refused.as_deref(), Some(OPERATOR_ONLY), "{key}");
+        assert_eq!(kernel.tip().unwrap(), tip, "{key}");
+    }
+    let erase = json!({"op": "erase_decision", "object_id": "mem-a", "operator_id": "me"});
+    let erased = answer(&handler, Caller::Operator, &of("object", erase))
+        .await
+        .unwrap();
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    assert_ne!(kernel.tip().unwrap(), tip, "the operator's erase is taken");
 }
 
 /// The commands that the plugins, the command line and the gateway send, read from their sources.

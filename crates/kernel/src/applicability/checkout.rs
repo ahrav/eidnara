@@ -634,11 +634,36 @@ impl std::fmt::Debug for CheckoutSnapshot {
     }
 }
 
+/// Whether each directory that `repo`, opened at `path`, is read from lies in a view where `path` does
+/// ([`lease::keeps_to_views`]). Plain words name such a directory: those of a `.git` file, of `commondir`, of
+/// `objects/info/alternates` and of `core.worktree`. The open has read the configuration and the head of what they name
+/// by then, and whoever can write them can change them behind this look.
+pub fn repository_keeps_to_views(path: &Path, repo: &gix::Repository) -> bool {
+    if !lease::follows_no_links(path) {
+        return true;
+    }
+    let objects = repo.objects.store_ref().path();
+    let alternates = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| gix::odb::alternate::resolve(objects.to_owned(), &cwd).ok());
+    let read = [repo.git_dir(), repo.common_dir(), objects];
+    alternates.is_some_and(|alternates| {
+        (read.into_iter().chain(repo.workdir()))
+            .chain(alternates.iter().map(PathBuf::as_path))
+            .all(lease::follows_no_links)
+    })
+}
+
 /// `Options::isolated()` skips installation, user, and system configuration
 /// but still reads `.git/config`; see [`strip_command_config`].
 fn open_isolated(path: &Path) -> Result<gix::Repository, SnapshotError> {
     let mut repo = gix::open_opts(path, gix::open::Options::isolated())
         .map_err(|error| SnapshotError::Open(error.to_string()))?;
+    if !repository_keeps_to_views(path, &repo) {
+        return Err(SnapshotError::Open(
+            "the repository lies outside the folders that this daemon serves".to_owned(),
+        ));
+    }
     strip_command_config(&mut repo)?;
     Ok(repo)
 }

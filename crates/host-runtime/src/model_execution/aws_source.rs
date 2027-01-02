@@ -224,9 +224,11 @@ pub fn profile_mode_credentials(
         .collect()
 }
 
-pub fn deserialize_present<'de, D>(deserializer: D) -> Result<Option<AwsProfileSource>, D::Error>
+/// A member that is absent for none and never `null`.
+pub fn deserialize_present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
+    T: Deserialize<'de>,
 {
-    AwsProfileSource::deserialize(deserializer).map(Some)
+    T::deserialize(deserializer).map(Some)
 }

@@ -107,6 +107,7 @@ mod writes;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -2282,6 +2283,11 @@ impl ScriptedHost {
 
     fn of_wire(word: Option<&str>) -> Self {
         let wire_digest = word.map(str::to_owned);
+        Self::of(|_, config| config.wire_digest = wire_digest)
+    }
+
+    /// A host whose configuration `set` changes, with the scratch directory in hand.
+    fn of(set: impl FnOnce(&Path, &mut HostConfig)) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         let data_dir = scratch.path().join("host");
         let connection_file = host_runtime::runtime_dir_path(Some(data_dir.as_path()))
@@ -2290,17 +2296,17 @@ impl ScriptedHost {
         let script = Arc::new(Script::default());
         let stop = CancellationToken::new();
         let (handler, stopped) = (Scripted(Arc::clone(&script)), stop.clone());
+        let mut config = HostConfig {
+            data_dir: Some(data_dir),
+            ..HostConfig::default()
+        };
+        set(scratch.path(), &mut config);
         let thread = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()
                 .expect("host runtime");
-            let config = HostConfig {
-                data_dir: Some(data_dir),
-                wire_digest,
-                ..HostConfig::default()
-            };
             let _ = runtime.block_on(host_runtime::run(handler, config, stopped));
         });
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -2443,6 +2449,50 @@ async fn bind_whose_question_for_the_wire_word_is_refused_asks_for_no_route() {
     assert_eq!(named_another_build(&log), 0, "{log:?}");
     assert_eq!(host.opens().len(), 1, "a route was asked for");
     bound.close().await;
+}
+
+/// A daemon that serves one person alone binds that person's workspaces without a folder, and those of a folder that it
+/// was given. Any other folder is a fault of the Bind's own and no state of the daemon that passes.
+#[tokio::test]
+async fn a_persons_daemon_binds_their_folders_and_a_workspace_without_one() {
+    let me = rustix::process::geteuid().as_raw();
+    if me == 0 {
+        return; // Root is the operator of every host.
+    }
+    let host = ScriptedHost::of(|scratch, config| {
+        let door = scratch.join("door");
+        for folder in [&door, &scratch.join("home/project"), &scratch.join("other")] {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        config.person = Some(host_runtime::person::Person {
+            uid: me,
+            door,
+            homes: vec![scratch.join("home")],
+            operator: Some(me + 1),
+        });
+    });
+    let mut gateway = Gateway::new(host.config());
+    handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    let scratch = std::fs::canonicalize(host.scratch.path()).unwrap();
+    let inside = mapped("b-2", "ws-beta", &scratch.join("home/project"));
+    let mut second = Gateway::new(host.config());
+    handle_of(&second.bind(&inside).await);
+    let outside = mapped("b-3", "ws-gamma", &scratch.join("other"));
+    let mut third = Gateway::new(host.config());
+    let (answers, log) = serve_all(&mut third, &[Request::Bind(outside)]).await;
+    assert_eq!(
+        answers[0]["refusal"], "directory_unresolved",
+        "{answers:?} {log:?}"
+    );
+    assert_eq!(host.opens().len(), 2, "no refused route reaches the daemon");
+    for bound in [gateway, second] {
+        bound.close().await;
+    }
 }
 
 #[tokio::test]

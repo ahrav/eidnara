@@ -10,6 +10,7 @@ use crate::handler::{
     RouteIdentity, RouteTarget, TargetKind,
 };
 use crate::model_execution::{bedrock, network, provider_address, source_health};
+use crate::person::{Caller, Place};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -97,7 +98,7 @@ pub enum ControlAction {
 
 impl ControlAction {
     /// The action, or its refusal where `caller` may not give it.
-    pub(crate) fn given_by(self, caller: crate::person::Caller) -> Self {
+    pub(crate) fn given_by(self, caller: Caller) -> Self {
         let (command, target) = match &self {
             Self::CatalogList { .. } => (OP_CATALOG_LIST, None),
             Self::RouteOpen { target, .. } => (OP_ROUTE_OPEN, Some(&*target.module_id)),
@@ -106,7 +107,8 @@ impl ControlAction {
             Self::HostProjects => (OP_HOST_PROJECTS, None),
             Self::Reject { .. } => return self,
         };
-        if caller.may(command) && target.is_none_or(|target| caller.may(target)) {
+        let may_go = |target| caller.may(Place::Target, target);
+        if caller.may(Place::Control, command) && target.is_none_or(may_go) {
             return self;
         }
         Self::Reject {
@@ -1325,6 +1327,30 @@ mod tests {
         match action {
             ControlAction::Reject { code, .. } => code,
             other => panic!("expected rejection, got {other:?}"),
+        }
+    }
+
+    /// The one target that is a person's is the daemon's own. The other two serve the operator's diagnostics, one with the
+    /// daemon's provider keys.
+    #[test]
+    fn a_person_opens_no_route_to_a_management_surface() {
+        for (module, kind, refused) in [
+            (LINKED, "tool_provider", false),
+            (LOCAL_EMBEDDINGS, "management_surface", true),
+            (MODEL_EXECUTION, "management_surface", true),
+        ] {
+            let mut open = minimal_route_open();
+            open["target"] = serde_json::json!({ "kind": kind, "module_id": module });
+            let body = serde_json::to_vec(&open).unwrap();
+            let parsed = || parse_control(&body, false, &two_target_index());
+            let asks = |action: &ControlAction| matches!(action, ControlAction::RouteOpen { .. });
+            assert!(asks(&parsed().given_by(Caller::Operator)), "{module}");
+            let given = parsed().given_by(Caller::Person);
+            if refused {
+                assert_eq!(reject_code(given), crate::person::OPERATOR_ONLY, "{module}");
+            } else {
+                assert!(asks(&given), "{module}");
+            }
         }
     }
 

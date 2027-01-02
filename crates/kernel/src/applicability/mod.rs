@@ -19,7 +19,8 @@ use super::scope::ScopeMatchContext;
 use super::{KernelError, KernelStore};
 
 pub use checkout::{
-    CheckoutSnapshot, DirtyEntry, EvalBudget, PathEncoding, SnapshotError, snapshot_checkout,
+    CheckoutSnapshot, DirtyEntry, EvalBudget, PathEncoding, SnapshotError,
+    repository_keeps_to_views, snapshot_checkout,
 };
 pub use checks::{
     CheckCache, CheckOutcome, MAX_CHECK_CACHE_BYTES, MAX_CONFIG_BYTES, run_cheap_check,

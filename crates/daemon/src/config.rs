@@ -1812,8 +1812,8 @@ impl ConfigCache {
         for tier in [&self.user, &self.project] {
             warnings.extend(tier.warning.iter().cloned());
         }
-        let guidance_path =
-            user_path.and_then(|user_path| guidance_override_path(user.as_ref(), user_path));
+        let guidance_path = user_path
+            .and_then(|user_path| guidance_override_path(user.as_ref(), user_path, &mut warnings));
         // The identity is taken before the read, so a rewrite racing the read
         // leaves a stale identity that the next load does not match.
         let guidance = guidance_path.as_deref().map(SourceIdentity::of);
@@ -1883,9 +1883,14 @@ fn discover_tier(base: PathBuf) -> SourceIdentity {
 
 /// The root of the checkout that holds `project_root`, where it is another directory: the nearest one above with any entry
 /// `.git`. A project's root with an entry of its own is a checkout by itself. The plugins find the same directory
-/// (`nearestGitAncestor` in `project-identity.ts`), and as for them a link of that name without a target is no entry.
+/// (`nearestGitAncestor` in `project-identity.ts`), and as for them a link of that name without a target is no entry. A
+/// project in a view ([`lease::keeps_to_views`]) has none above the view.
 fn checkout_root_above(project_root: &Path) -> Option<&Path> {
-    let root = (project_root.ancestors()).find(|above| above.join(".git").exists())?;
+    let in_view = lease::follows_no_links(project_root);
+    let mut above = project_root
+        .ancestors()
+        .take_while(|above| !in_view || lease::follows_no_links(above));
+    let root = above.find(|above| above.join(".git").exists())?;
     (root != project_root).then_some(root)
 }
 
@@ -2516,21 +2521,27 @@ fn emit_warnings(warnings: Vec<String>) {
 }
 
 /// The guidance override file the user tier names; a relative path resolves
-/// from the user config directory.
-fn guidance_override_path(user: Option<&Value>, user_config_path: &Path) -> Option<PathBuf> {
+/// from the user config directory. A user tier in a view names none outside one.
+fn guidance_override_path(
+    user: Option<&Value>,
+    user_config_path: &Path,
+    warnings: &mut Vec<String>,
+) -> Option<PathBuf> {
     let configured_path = user
         .and_then(|value| value.pointer(ConfigKey::PromptSurfaceGuidanceOverridePath.pointer()))
         .and_then(Value::as_str)
         .filter(|configured_path| !configured_path.is_empty())?;
-    let configured_path = Path::new(configured_path);
-    Some(if configured_path.is_absolute() {
-        configured_path.to_path_buf()
-    } else {
-        user_config_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(configured_path)
-    })
+    let directory = user_config_path.parent().unwrap_or_else(|| Path::new("."));
+    // An absolute path replaces the directory.
+    let named = directory.join(configured_path);
+    if lease::keeps_to_views(user_config_path, &named) {
+        return Some(named);
+    }
+    warnings.push(
+        "prompt_surface.guidance_override_path lies outside the folders that this daemon serves; using built-in guidance."
+            .to_owned(),
+    );
+    None
 }
 
 /// Applies the override at `path` and returns the stamp of the file it read,
@@ -4759,7 +4770,7 @@ mod tests {
             });
             let (mut cfg, mut warnings) = merge_tiers_with_warnings(Some(&user), None);
 
-            let path = guidance_override_path(Some(&user), &user_path).unwrap();
+            let path = guidance_override_path(Some(&user), &user_path, &mut warnings).unwrap();
             resolve_user_guidance_override(&mut cfg, &path, &mut warnings);
 
             assert!(cfg.prompt_surface_guidance_override.is_none());

@@ -13,7 +13,7 @@ use crate::GatewayConfig;
 /// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind, or a `reach`
 /// with an unmapped entry. It lies
 /// under the process file system, which holds only the names the kernel gives it, so on Linux no one can make it.
-pub const RESERVED_PATH: &str = "/proc/eidnara-workspace";
+pub const RESERVED_PATH: &str = host_runtime::person::NO_FOLDER;
 
 /// The domain tag of the unmapped root's digest.
 const WORKSPACE_TAG: &[u8] = b"eidnara.portable.workspace.v1";

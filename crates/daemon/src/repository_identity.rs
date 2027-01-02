@@ -96,6 +96,10 @@ pub(crate) fn derive(
         Err(_) => return Err(DerivationFailure::Unreadable),
     };
     repo.objects.ignore_replacements = true;
+    // A project in a view has no repository outside one.
+    if !kernel::applicability::repository_keeps_to_views(root, &repo) {
+        return Ok(RepositoryIdentity::Fallback);
+    }
     // A bare repository falls back, as the plugin's resolver does.
     if repo.is_bare() || repo.is_shallow() {
         return Ok(RepositoryIdentity::Fallback);

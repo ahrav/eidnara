@@ -363,7 +363,8 @@ pub struct HostConfig {
     /// `payload_manifest_digest` must contain 64 lowercase hex characters and defaults to `UNSTAGED_PAYLOAD_MANIFEST_DIGEST`.
     /// [`UNSTAGED_PAYLOAD_MANIFEST_DIGEST`].
     pub payload_manifest_digest: String,
-    /// The person whom this host serves under a user of its own. Such a host has no key and asks the kernel who dials.
+    /// The person whom this host serves under a user of its own. Such a host has no key and asks the kernel who dials. It
+    /// starts for nobody whom [`Person::check`](crate::person::Person::check) refuses.
     pub person: Option<crate::person::Person>,
     pub init: HostInit,
     pub limits: HostLimits,

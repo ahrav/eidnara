@@ -71,6 +71,9 @@ static NEXT_TAG_CACHE_NAMESPACE: AtomicU64 = AtomicU64::new(1);
 /// valid session look unresolved, so filesystem roots share this boundary normalization. A root
 /// may have been removed by the time a request arrives; retain the input spelling in that case
 /// instead of turning canonicalization into a request failure.
+///
+/// `realpath` reads the text of a link for itself, so it goes on where the kernel follows none
+/// ([`lease::follows_no_links`]). A root there is the place that its own spelling names.
 pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();
     #[cfg(test)]
@@ -79,6 +82,10 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
             observe(path);
         }
     });
+    if lease::follows_no_links(path) {
+        // By its components, as `realpath` spells it: a digest of the name tells a trailing slash apart.
+        return path.components().collect();
+    }
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
@@ -115,6 +122,9 @@ pub fn is_mark_on(marked: &Path, root: &Path, term: &str) -> bool {
 /// bind, and a root that has come to name another proves no session's lineage.
 pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
     let root = canonical_root(root);
+    if lease::follows_no_links(&root) {
+        return root;
+    }
     beneath_what_stands(&root, 40).unwrap_or(root)
 }
 

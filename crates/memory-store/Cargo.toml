@@ -11,6 +11,7 @@ description = "Durable memory store: per-session CoreState, history_segments, no
 [dependencies]
 context-core = { workspace = true }
 cache-stability = { workspace = true }
+lease = { workspace = true }
 storage = { workspace = true, features = ["sqlite"] }
 rusqlite = { workspace = true }
 serde = { workspace = true }

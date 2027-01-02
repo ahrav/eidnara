@@ -9,7 +9,7 @@ pub const MANAGED_DIR_NAMES: [&str; 2] = ["eidnara", ".eidnara-coordination"];
 const STICKY: u32 = 0o1000;
 
 /// The id that Linux shows for every user and every group that a user namespace does not map.
-const OVERFLOW_ID: u32 = 65_534;
+pub const OVERFLOW_ID: u32 = 65_534;
 
 /// Whether `directory` gets no exception for the user's private group, so that [`others_cannot_rename`] is asked about it
 /// as `strict`: the file system's root, a directory that has the name of one that Eidnara makes, and all below such a one.
