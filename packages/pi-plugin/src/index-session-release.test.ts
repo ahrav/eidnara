@@ -3990,8 +3990,81 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { sent: null, t: "/review" },
+            offers: { sent: "/review", t: null },
+        },
+        {
+            row: "10c",
+            order: "an extension's message behind a typed prompt of another text that has its entry",
+            steps: [
+                typedAt(10, "Use port 4321."),
+                { start: 12 },
+                stored("typed", "Use port 4321.", 11, 13),
+                CHECKPOINT,
+                typedAt(14, "Summarize the open issues.", "extension"),
+                { queued: true },
+                stored("sent", "Summarize the open issues.", 14, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { typed: "Use port 4321.", sent: null },
             givenBy: ["sent"],
+        },
+        {
+            row: "10i",
+            order: "a template that expands to the text of an extension's event that a settle dropped",
+            steps: [
+                typedAt(10, body("/review"), "extension"),
+                { start: 11 },
+                SETTLE,
+                typedAt(19, "/review"),
+                { start: 20 },
+                stored("t", body("/review"), 21, 22),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/review" },
+        },
+        {
+            row: "10j",
+            order: "a prompt with the text of an extension's event that a settle dropped, entered behind that one's message",
+            steps: [
+                typedAt(10, "Use tabs.", "extension"),
+                { start: 11 },
+                SETTLE,
+                typedAt(19, "Use tabs."),
+                { start: 20 },
+                stored("sent", "Use tabs.", 21, 22),
+                CHECKPOINT,
+                { queued: true },
+                stored("typed", "Use tabs.", 23, 24),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { sent: "Use tabs.", typed: "Use tabs." },
+            unpaired: ["typed"],
+        },
+        {
+            row: "10k",
+            order: "another branch's recorded template with the text of an extension's event that a settle dropped",
+            steps: [
+                typedAt(1, "Begin."),
+                { start: 2 },
+                stored("begin", "Begin.", 1, 3),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(10, body("/review"), "extension"),
+                { start: 11 },
+                SETTLE,
+                ROOT,
+                stored("earlier", body("/review"), 12, 13),
+                { record: "earlier", text: "/review" },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", earlier: "/review" },
+            unpaired: ["earlier"],
         },
         {
             row: "10h",
@@ -5814,6 +5887,37 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { customType: "eidnara-typed", data: { entry: "sent", givenBy: "extension" } },
             ]);
         } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("keeps the time of an extension's event that a settle dropped ahead of its entry", async () => {
+        const { call } = captureCalls();
+        const clock = spyOn(Date, "now").mockReturnValue(5_000);
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Summarize the open issues.", source: "extension" },
+                ctx,
+            );
+            clock.mockRestore();
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            branch.push(userEntry("sent", "Summarize the open issues."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(branch).toContainEqual(
+                expect.objectContaining({
+                    customType: "eidnara-typed",
+                    data: { entry: "sent", at: 5_000, givenBy: "extension" },
+                }),
+            );
+        } finally {
+            clock.mockRestore();
             call.mockRestore();
         }
     });
