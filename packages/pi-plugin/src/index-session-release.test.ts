@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
     appendFileSync,
+    chmodSync,
     copyFileSync,
     existsSync,
     mkdirSync,
@@ -1470,6 +1471,24 @@ describe("Pi daemon transport across runtime teardown", () => {
             await handler("before_agent_start")({ systemPromptOptions: {} }, first);
             await __test.settleMemoryCapture();
             expect(drains()).toBe(1);
+        });
+    });
+
+    // Rejects an opening that takes a record which cannot be looked at for one that is not there.
+    it("holds the opening too where the folder of the record lets nobody look", async () => {
+        if (process.geteuid?.() === 0) return;
+        await behindDeletion(["deleted-in-pi"], async ({ drains, open }) => {
+            const context = join(process.env.XDG_DATA_HOME ?? "", "eidnara", "context");
+            chmodSync(context, 0o600);
+            try {
+                const first = await open("first-behind-it");
+                expect(drains()).toBe(0);
+                expect(first.ui.notify.mock.calls.map(([text]) => String(text))).toEqual([
+                    expect.stringContaining("cannot tell which sessions you deleted in Pi: EACCES"),
+                ]);
+            } finally {
+                chmodSync(context, 0o700);
+            }
         });
     });
 

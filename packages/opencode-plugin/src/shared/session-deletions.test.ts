@@ -127,16 +127,44 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
-    it("notes, reads and removes nothing behind a link in the place of its directory, and sends a deletion once", async () => {
+    it("notes beside a link in the place of its directory, sends that note, and leaves what stands behind the link", async () => {
+        const [own, beside] = ["deletions", "deletions-here"].map((name) =>
+            join(getEidnaraStorageDir(), name),
+        ) as [string, string];
         const moved = join(project, "disk");
-        leaveLink(join(getEidnaraStorageDir(), "deletions"), moved);
+        leaveLink(own, moved);
         writeFileSync(join(moved, "hers.json"), "{}");
         await deleteWhileOff("linked");
+        expect(readdirSync(beside)).toHaveLength(1);
+        expect(statSync(beside).mode & 0o777).toBe(0o700);
+        const [note] = readdirSync(beside);
+        const last = JSON.parse(readFileSync(join(beside, note ?? ""), "utf-8"));
+        expect(openDeletionOf(daemon(), "linked")).toEqual(last);
         const client = daemon();
         await resendDeletions(client);
-        expect(client.deleted()).toEqual([]);
-        await deleteDaemonSession(client, "sent-once", project);
-        expect(client.deleted()).toEqual(["sent-once"]);
+        expect(client.deleted()).toEqual(["linked"]);
+        expect([readdirSync(beside), readdirSync(moved)]).toEqual([[], ["hers.json"]]);
+
+        // The link is gone again, and what was noted beside it meanwhile is sent all the same.
+        await deleteWhileOff("before-the-link-goes");
+        rmSync(own);
+        await deleteWhileOff("behind-it");
+        expect([readdirSync(beside), readdirSync(own)].map((names) => names.length)).toEqual([
+            1, 1,
+        ]);
+        const both = daemon();
+        await resendDeletions(both);
+        expect(both.deleted().sort()).toEqual(["before-the-link-goes", "behind-it"]);
+
+        // With a link at both nothing is noted, and a deletion is sent once.
+        for (const directory of [own, beside]) {
+            rmSync(directory, { recursive: true });
+            leaveLink(directory, moved);
+        }
+        await deleteWhileOff("lost");
+        await deleteDaemonSession(both, "sent-once", project);
+        await resendDeletions(both);
+        expect(both.deleted().slice(2)).toEqual(["sent-once"]);
         expect(readdirSync(moved)).toEqual(["hers.json"]);
     });
 
@@ -151,9 +179,30 @@ describe("deletions the daemon has not confirmed", () => {
         writeFileSync(join(moved, name), "{}");
         expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
         expect(readdirSync(moved)).toEqual([name]);
-        // As of a directory that cannot be read, a deletion of any project can be noted there.
+        // As of a directory that cannot be read, a deletion of any project can be noted there, and what stands behind the
+        // link, or whether anything does, says nothing of it.
         rmSync(join(moved, name));
+        expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
         expect(isDeletionOpen(daemon(), project)).toBe(true);
+        rmSync(moved, { recursive: true });
+        expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
+        expect(isDeletionOpen(daemon(), project)).toBe(true);
+    });
+
+    it("leaves the times of a note whose directory was moved behind a link while its deletion was out", async () => {
+        const own = join(getEidnaraStorageDir(), "deletions");
+        await deleteWhileOff("out");
+        const [name = ""] = readdirSync(own);
+        const at = statSync(join(own, name)).mtimeMs;
+        const moved = join(project, "disk");
+        await resendDeletions(
+            daemon(async () => {
+                renameSync(own, moved);
+                leaveLink(own, moved);
+                throw new Error("the daemon is off");
+            }),
+        );
+        expect(statSync(join(moved, name)).mtimeMs).toBe(at);
     });
 
     it("is noted ahead of the daemon's answer, by id and directory alone", async () => {

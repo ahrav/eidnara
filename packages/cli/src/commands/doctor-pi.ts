@@ -638,7 +638,7 @@ async function runHealthChecks(options: {
     if (openFiles !== undefined) add(results, "warn", openFilesText(openFiles));
     const tried = triedMessagesText(options.storage?.captureQueue);
     if (tried !== undefined) add(results, "warn", tried.doctor);
-    const linked = pluginLinkText();
+    const linked = pluginLinkText(options.storage?.message);
     if (linked !== undefined) add(results, "warn", linked);
     const store = storeFromBeforeText(loadedConfig);
     if (store !== undefined && options.storage?.status !== "fail") add(results, "info", store);

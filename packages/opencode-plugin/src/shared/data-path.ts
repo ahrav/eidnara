@@ -248,22 +248,20 @@ export function storageSubtreePath(dataRoot: string): string {
     return path.join(dataRoot, MANAGED_SUBTREE, STORAGE_SUBDIRECTORY);
 }
 
-export function isLink(at: string): boolean {
-    try {
-        return lstatSync(at).isSymbolicLink();
-    } catch {
-        return false;
-    }
-}
-
 /**
  * Whether a link stands in the place of the directory `names` below `storage` or of one above it, from `eidnara` down. The
  * contract has each link below the data root refused, and a plugin uses its own directories by their paths, so each asks
- * ahead of a use. A link that is set between this look and that use is not seen.
+ * ahead of a use. A link that is set between this look and that use is not seen. Below one that is not there, or that lets
+ * nobody look, no link is met.
  */
 export function isBehindLink(storage: string, ...names: string[]): boolean {
     const below = names.map((_, at) => path.join(storage, ...names.slice(0, at + 1)));
-    return [path.dirname(storage), storage, ...below].some(isLink);
+    try {
+        const isLink = (at: string): boolean => lstatSync(at).isSymbolicLink();
+        return [path.dirname(storage), storage, ...below].some(isLink);
+    } catch {
+        return false;
+    }
 }
 
 /** That directory, or an error where it {@link isBehindLink}. */

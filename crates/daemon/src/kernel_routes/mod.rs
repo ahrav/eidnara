@@ -528,15 +528,15 @@ pub(crate) fn linked_directory(directory: &Path) -> Option<String> {
     directory.is_symlink().then(|| {
         format!(
             "{directory:?} is a symbolic link, and the store needs the directory itself here: close every harness and \
-             stop the daemon, then move the directory back, or take the link away"
+             stop the daemon, then remove the link, and move the directory back if you moved it"
         )
     })
 }
 
 /// What a line adds at its end behind an open that answered [`KernelError::Io`]: each regular file among
 /// `kernel.sqlite`, `kernel.sqlite-wal` and `kernel.sqlite-shm` for which the process lacks write access, with its
-/// mode, or the link that stands in the place of `leases`. Empty where there is none, and for every other error. The
-/// metadata calls run on the blocking pool: on a runtime worker they would hold it while a volume stalls.
+/// mode, and the link that stands in the place of `leases`. Empty where there is none of these, and for every other error.
+/// The metadata calls run on the blocking pool: on a runtime worker they would hold it while a volume stalls.
 async fn unwritable_files(root: &Path, error: KernelError) -> String {
     use rustix::{fs::Access, io::Errno};
     use std::os::unix::fs::PermissionsExt as _;
@@ -549,9 +549,8 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
         if !std::fs::symlink_metadata(&root).is_ok_and(|found| found.is_dir()) {
             return String::new();
         }
-        if let Some(linked) = linked_directory(&root.join("leases")) {
-            return format!("; {linked}");
-        }
+        let linked = linked_directory(&root.join("leases"));
+        let linked = linked.map_or_else(String::new, |link| format!("; {link}"));
         let files = ["kernel.sqlite", "kernel.sqlite-wal", "kernel.sqlite-shm"]
             .iter()
             .filter_map(|name| {
@@ -569,9 +568,9 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
             })
             .collect::<Vec<_>>();
         if files.is_empty() {
-            return String::new();
+            return linked;
         }
-        format!("; the daemon's user may not write {}", files.join(", "))
+        format!("{linked}; the daemon's user may not write {}", files.join(", "))
     };
     tokio::task::spawn_blocking(look).await.unwrap_or_default()
 }
@@ -1125,19 +1124,23 @@ mod tests {
         assert_eq!(failure_line(&root, KernelError::Io).await, failed);
     }
 
-    /// A link in the place of `leases` is named with what to do, ahead of a file that the user may not write, and for no
-    /// other error.
+    /// A link in the place of `leases` is named with what to do, ahead of a file that the user may not write, which is named
+    /// as well, and for no other error.
     #[tokio::test]
     async fn the_line_of_a_refused_open_names_a_link_in_the_place_of_the_lease_directory() {
-        let (_dir, root, _) = read_only_root();
+        let (_dir, root, named) = read_only_root();
         let plain = failure_line(&root, KernelError::Inconclusive).await;
         let leases = root.join("leases");
         std::os::unix::fs::symlink("elsewhere", &leases).unwrap();
         let line = failure_line(&root, KernelError::Io).await;
         let end = format!(
             "; {leases:?} is a symbolic link, and the store needs the directory itself here: close every harness and \
-             stop the daemon, then move the directory back, or take the link away"
+             stop the daemon, then remove the link, and move the directory back if you moved it"
         );
+        // Root may write a file of any mode.
+        let file = format!("; the daemon's user may not write {named}\" (mode 0400)");
+        let is_root = rustix::process::geteuid().is_root();
+        let end = end + if is_root { "" } else { &file };
         assert!(line.ends_with(&end), "{line}");
         assert_eq!(failure_line(&root, KernelError::Inconclusive).await, plain);
     }

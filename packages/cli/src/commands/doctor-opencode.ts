@@ -883,7 +883,7 @@ export async function runDoctor(
     if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
     const tried = triedMessagesText(storage?.captureQueue);
     if (tried !== undefined) warn(tried.doctor);
-    const linked = pluginLinkText();
+    const linked = pluginLinkText(storage?.message);
     if (linked !== undefined) warn(linked);
     const store = storeFromBeforeText(loaded);
     if (store !== undefined && storage?.status !== "fail") log.info(store);

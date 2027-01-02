@@ -30,7 +30,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { ContextLimitProvenance } from "./context-limit-provenance";
-import { getEidnaraStorageDir, ownDirectory } from "./data-path";
+import { getEidnaraStorageDir, isBehindLink, ownDirectory } from "./data-path";
 import { getHarness } from "./harness";
 import { modelRefLookupOrder } from "./harness-provider-map";
 import { sessionLog } from "./logger";
@@ -250,10 +250,10 @@ function persistLimits(directory: string, table: Map<string, CachedModelMetadata
             };
         }
     }
+    if (isBehindLink(getEidnaraStorageDir(), "model-context-limits")) return;
     const target = savedLimitsPath(directory);
     const tmp = `${target}.${process.pid}.tmp`;
     try {
-        ownDirectory(getEidnaraStorageDir(), "model-context-limits");
         // An empty file would take one of the places that the limits of other directories have.
         if (Object.keys(obj).length === 0) {
             rmSync(target, { force: true });

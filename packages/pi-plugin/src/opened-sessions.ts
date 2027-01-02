@@ -102,7 +102,9 @@ export function goneSessions(
     person: string | undefined,
 ): { gone: Place[][]; elsewhere: number } {
     const bySession = new Map<string, (Place | undefined)[]>();
-    for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
+    // One that is not there has no session, and one that cannot be looked at throws.
+    const isThere = lstatSync(directory(), { throwIfNoEntry: false }) !== undefined;
+    for (const name of isThere ? readdirSync(directory()).sort() : []) {
         if (!name.endsWith(".json")) continue;
         const [owner = ""] = name.split("-", 1);
         bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);

@@ -531,14 +531,14 @@ describe("/eidnara-forget", () => {
         const moved = join(root, "disk");
         renameSync(record, moved);
         symlinkSync(moved, record);
-        const before = readdirSync(moved);
+        const before = readdirSync(moved).sort();
         expect(before).not.toEqual([]);
         expect(() => gone("behind-a-link")).toThrow("a link stands");
         const { run, sent } = forgetting();
         // Pi shows what a command throws.
         await expect(run({ typed: "yes" })).rejects.toThrow("as `eidnara doctor` shows");
         expect(sent).toEqual([]);
-        expect(readdirSync(moved)).toEqual(before);
+        expect(readdirSync(moved).sort()).toEqual(before);
     });
 
     it("leaves out a session with a place or a note that it cannot look at", async () => {

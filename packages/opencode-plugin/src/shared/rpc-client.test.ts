@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EidnaraRpcClient } from "./rpc-client";
@@ -230,7 +239,7 @@ describe("EidnaraRpcClient", () => {
         expect(fixture.hits.get("/health")).toBeUndefined();
     });
 
-    test("uses a legacy port file that records a live pid", async () => {
+    test("uses a legacy port file that records a live pid, also where its directory cannot be listed, and none behind a link", async () => {
         freshStorageDir();
         const fixture = serve(() => json({ pid: process.pid }));
         cleanups.push(fixture.stop);
@@ -240,6 +249,17 @@ describe("EidnaraRpcClient", () => {
         );
 
         await expect(client().isAvailable()).resolves.toBe(true);
+        const own = rpcPortDir(storageDir, DIRECTORY);
+        chmodSync(own, 0o300);
+        try {
+            await expect(client().isAvailable()).resolves.toBe(true);
+        } finally {
+            chmodSync(own, 0o700);
+        }
+        const moved = join(storageDir, "moved");
+        renameSync(own, moved);
+        symlinkSync(moved, own);
+        await expect(client().isAvailable()).resolves.toBe(false);
     });
 
     test("skips a port file whose pid cannot have written it", async () => {

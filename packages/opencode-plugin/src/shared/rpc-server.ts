@@ -231,6 +231,7 @@ export class EidnaraRpcServer {
             this.server = null;
         }
         try {
+            ownPortDir(this.portDir);
             unlinkSync(this.portFilePath);
         } catch {
             // The port file may already be gone.

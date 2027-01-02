@@ -20,7 +20,7 @@ import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath, readGitEntry } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
-import { getDataDir, getEidnaraStorageDir, ownDirectory } from "./data-path";
+import { getDataDir, getEidnaraStorageDir, isBehindLink, ownDirectory } from "./data-path";
 import { isHostCallError } from "./host-client/errors";
 import { defaultConnectionFilePath } from "./host-lifecycle/paths";
 import { STORAGE_SUBDIRECTORY } from "./host-release-layout";
@@ -84,9 +84,15 @@ const underWay = new Set<{
 }>();
 let round: Promise<void> | undefined;
 
-function notesDirectory(): string {
-    return join(getEidnaraStorageDir(), "deletions");
-}
+/** The directories of the notes. A new one goes to the second where a link stands for the first, which nothing follows. */
+const notesDirectories = (): string[] =>
+    ["deletions", "deletions-here"].map((name) => join(getEidnaraStorageDir(), name));
+
+/** Whether a link stands for `path`, where that is a directory of notes, or for the one that it lies in, or above. */
+const isLinked = (path: string): boolean =>
+    notesDirectories()
+        .filter((own) => own === path || own === dirname(path))
+        .some((own) => isBehindLink(getEidnaraStorageDir(), basename(own)));
 
 /** The name for each root of a session in its store, so that a later deletion of it there writes over the file, and the
  * name that an earlier build gave its one note: of the store and the session's id, or of the id alone where it names none. */
@@ -97,8 +103,9 @@ function noteNames({ sessionId, store, projectRoot }: Omit<Deletion, "notedAt">)
 }
 
 /** When `path` was last touched, and `undefined` where nothing stands there. A lookup that is refused gives 0, since
- * something may. */
+ * something may, and so does one of a note or its directory behind a link. */
 function touchedAt(path: string): number | undefined {
+    if (isLinked(path)) return 0;
     try {
         return statSync(path, { throwIfNoEntry: false })?.mtimeMs;
     } catch (error) {
@@ -110,15 +117,16 @@ function touchedAt(path: string): number | undefined {
 /** The files of the notes, the one untouched for longest first. A directory that cannot be read stands for itself, as a
  * note that cannot be read. */
 function noteFiles(): string[] {
-    let names: string[];
-    try {
-        names = readdirSync(ownDirectory(getEidnaraStorageDir(), "deletions"));
-    } catch {
-        return [notesDirectory()];
-    }
-    return names
-        .filter((name) => name.endsWith(".json"))
-        .map((name) => join(notesDirectory(), name))
+    const files = notesDirectories().flatMap((own) => {
+        if (isLinked(own)) return [own];
+        try {
+            const names = readdirSync(own).filter((name) => name.endsWith(".json"));
+            return names.map((name) => join(own, name));
+        } catch {
+            return [own];
+        }
+    });
+    return files
         .map((file) => ({ file, at: touchedAt(file) ?? 0 }))
         .sort((a, b) => a.at - b.at)
         .map(({ file }) => file);
@@ -136,9 +144,9 @@ function removeNote(file: string): void {
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
  * another one than its name says, goes. */
 function readNote(file: string): Deletion | undefined {
+    if (isLinked(file)) return undefined;
     let text: string;
     try {
-        ownDirectory(getEidnaraStorageDir(), "deletions");
         text = readRegularFileSync(file, MAX_NOTE_BYTES);
     } catch {
         return undefined;
@@ -216,7 +224,8 @@ const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion)
  * while its file stands and cannot be read. */
 export function openDeletionOf(client: DeletingClient, sessionId: string, last?: Deletion) {
     // By its own names, where the directory cannot be listed.
-    const files = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
+    const names = last ? noteNames(last) : [];
+    const files = notesDirectories().flatMap((own) => names.map((name) => join(own, name)));
     const again = files.flatMap((file) => readNote(file) ?? [])[0];
     const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
     const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
@@ -291,11 +300,13 @@ export async function deleteDaemonSession(
 ): Promise<void> {
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
-    const file = join(notesDirectory(), noteNames(deletion)[0]);
+    const [first = "", beside = ""] = notesDirectories();
+    const own = isLinked(first) ? beside : first;
+    const file = join(own, noteNames(deletion)[0]);
     let isNoted = false;
     try {
-        ownDirectory(getEidnaraStorageDir(), "deletions");
-        mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
+        ownDirectory(getEidnaraStorageDir(), basename(own));
+        mkdirSync(own, { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
         isNoted = true;
     } catch (error) {
@@ -360,7 +371,7 @@ async function sendNoted(client: DeletingClient, sessionId?: string): Promise<vo
                 continue;
             }
             try {
-                if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
+                if (touchedAt(file)) utimesSync(file, now, now);
             } catch (failure) {
                 log.warn("the note of a session's deletion keeps its place:", failure);
             }

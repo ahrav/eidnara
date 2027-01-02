@@ -397,9 +397,12 @@ impl KernelStore {
         // the end of the open prove that all of them resolved the same directory.
         let (root, root_directory) = prepare_root(root.as_ref())?;
         let db_path = root.join("kernel.sqlite");
-        // The lease store follows a link at its directory, and the lease has to lie below the held root.
+        // The lease store follows a link of the user's own at its directory, and looks at all else of it itself. The lease
+        // has to lie below the held root, so the name is looked at on both sides of it.
         let leases = root.join("leases");
-        let lease_directory = prepare_private_dir(&leases)?;
+        if leases.is_symlink() {
+            return Err(KernelError::Io);
+        }
         let lease_store = FileLeaseStore::new(&leases).map_err(|_| KernelError::Io)?;
         let lease_key = LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
         // The floor of 0 takes a lease file a power cut left empty. Its low epoch fences
@@ -411,8 +414,9 @@ impl KernelStore {
         // that pathname named at the time; if that is no longer the held root, the
         // lease covers nothing this open is about to touch.
         assert_root_unchanged(&root_directory, &root)?;
-        assert_root_unchanged(&lease_directory, &leases)?;
-        drop(lease_directory);
+        if leases.is_symlink() {
+            return Err(KernelError::Io);
+        }
         let artifact_directories = super::cas::prepare_layout(&root_directory)?;
 
         let marker_name = restore_marker_path(&db_path)
@@ -2888,6 +2892,24 @@ mod tests {
         fs::remove_file(&leases).unwrap();
         fs::rename(&aside, &leases).unwrap();
         KernelStore::open(&root).unwrap();
+    }
+
+    /// The lease store asks that nobody else can write its directory and no more, and the open changes no mode there.
+    #[test]
+    fn a_lease_directory_keeps_its_mode_and_is_judged_by_the_lease_store() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("store");
+        drop(KernelStore::open(&root).unwrap());
+        let leases = root.join("leases");
+        for (mode, opens) in [(0o770, false), (0o300, true)] {
+            fs::set_permissions(&leases, fs::Permissions::from_mode(mode)).unwrap();
+            let opened = KernelStore::open(&root).map(drop);
+            assert_eq!(opened.is_ok(), opens, "{mode:o}: {opened:?}");
+            let kept = fs::metadata(&leases).unwrap().permissions().mode() & 0o777;
+            assert_eq!(kept, mode);
+        }
+        fs::set_permissions(&leases, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]

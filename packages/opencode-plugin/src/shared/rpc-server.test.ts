@@ -5,7 +5,9 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    renameSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -145,12 +147,27 @@ describe("EidnaraRpcServer port-file directory scan", () => {
             join(moved, "port-4000003.json"),
             JSON.stringify({ port: 1, pid: 4_000_003 }),
         );
-        const before = readdirSync(moved);
+        const before = readdirSync(moved).sort();
         if (place === "rpc") leaveLink(dirname(own), dirname(moved));
         else leaveLink(own, moved);
         const client = new EidnaraRpcClient(storageDir, directory, { retryDelayMs: 1 });
         expect(await client.resolveEndpoint()).toBeNull();
         expect(await makeServer(storageDir, directory).start()).toBe(0);
+        expect(readdirSync(moved).sort()).toEqual(before);
+    });
+
+    test("a server whose directory was moved behind a link leaves its port file there as it ends", async () => {
+        const directory = "/repo-moved";
+        const storageDir = makeTempDir();
+        const own = rpcPortDir(storageDir, directory);
+        const server = makeServer(storageDir, directory);
+        expect(await server.start()).toBeGreaterThan(0);
+        const moved = join(makeTempDir(), "moved");
+        renameSync(own, moved);
+        symlinkSync(moved, own);
+        const before = readdirSync(moved);
+        expect(before).toHaveLength(1);
+        server.stop();
         expect(readdirSync(moved)).toEqual(before);
     });
 

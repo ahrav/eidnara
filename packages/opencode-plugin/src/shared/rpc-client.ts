@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fetchBesideProxy } from "./loopback-fetch";
 import {
     isPidAlive,
@@ -166,12 +166,12 @@ export class EidnaraRpcClient {
                 const record = readPortFileRecord(join(this.portDir, entry));
                 if (record && isDiscoveryCandidate(record)) records.push(record);
             }
-            const legacy = readPortFileRecord(this.legacyPortFilePath);
-            if (legacy && isDiscoveryCandidate(legacy)) records.push(legacy);
         } catch {
-            // The directory, which the legacy file lies in too, may not exist yet.
+            // Directory may not exist yet. Fall back to the legacy file below.
         }
 
+        const legacy = readPortFileRecord(this.legacyPortFilePath);
+        if (legacy && isDiscoveryCandidate(legacy)) records.push(legacy);
         if (this.instanceId) return records.filter((own) => own.instance_id === this.instanceId);
 
         // Discovery prefers the current process's server before another live OpenCode instance for the project.
@@ -232,6 +232,7 @@ export class EidnaraRpcClient {
  */
 function readPortFileRecord(path: string): RpcPortFileRecord | null {
     try {
+        ownPortDir(dirname(path));
         return parseRpcPortFile(readFileSync(path, "utf-8"));
     } catch {
         return null;

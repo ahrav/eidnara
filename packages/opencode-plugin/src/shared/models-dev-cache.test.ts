@@ -564,10 +564,13 @@ describe("models-dev-cache (SDK-only)", () => {
             const moved = join(tempDir, "disk");
             renameSync(dirname(saved), moved);
             leaveLink(dirname(saved), moved);
+            // The name that a save here gives the file that it writes first.
+            const first = `${basename(saved)}.${process.pid}.tmp`;
+            writeFileSync(join(moved, first), "hers");
             restart("/work/linked-folder");
             expect(getSdkContextLimit("local", "m")).toBeUndefined();
             await saveFor("/work/linked-folder", 64_000);
-            expect(readdirSync(moved)).toEqual([basename(saved)]);
+            expect(readdirSync(moved).sort()).toEqual([basename(saved), first]);
             rmSync(dirname(saved));
             renameSync(moved, dirname(saved));
             restart("/work/linked-folder");
