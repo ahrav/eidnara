@@ -33,7 +33,8 @@
 //! with the memories equal to the last of them, and then one for
 //! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
-//! `kernel.chain` of the key, which alone asks for `head_hidden`, and, where it names a live head that it does not
+//! `kernel.chain` of the key, which alone asks for `head_hidden` and for the test of scopes, and, where it names a
+//! live head that it does not
 //! report as hidden, the read of that head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and, by the same rule, the read of a head that moved, then a last `kernel.chain`:
 //! at most three
@@ -106,7 +107,9 @@
 //!   of the contract, is read.
 //! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
 //!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, each from one
-//!   call, the lookup. A hidden head that the lookup does not report as hidden still takes three (the lookup, the read,
+//!   call, the lookup. Beside a scope that does not load and that could hold a record for the binding's reader, the lookup
+//!   says `scope_unloaded` and each of them answers `unavailable`, as the hidden key under that scope does, whose own
+//!   lookup fails. A hidden head that the lookup does not report as hidden still takes three (the lookup, the read,
 //!   a second lookup): one whose id the daemon's scanner takes for a secret, and one hidden only by the time of its
 //!   read. Where the second lookup names another live head that it does not report as hidden, that head is read too,
 //!   and a last lookup follows a complete page with no row of it: five calls at most. The lookup of a hidden head walks

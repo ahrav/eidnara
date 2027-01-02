@@ -144,8 +144,8 @@ struct Head {
 }
 
 /// One chain lookup of `key`; `None` where Read answers `unavailable`: the lookup failed or outlasted the
-/// budget, the daemon was lost, the key's walk passed a bound of the lookup, or the answer holds a state the
-/// gateway does not know.
+/// budget, the daemon was lost, the key's walk passed a bound of the lookup, the lookup says that a tested scope did
+/// not load, or the answer holds a state the gateway does not know.
 async fn resolve<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,

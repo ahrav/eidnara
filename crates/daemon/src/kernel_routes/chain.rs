@@ -115,6 +115,9 @@ struct ChainRequest {
     /// Whether each resolved entry is to say `head_hidden`; absent, none does.
     #[serde(default)]
     head_hidden: bool,
+    /// Whether the reply is to say `scope_unloaded`; absent, no scope is tested.
+    #[serde(default)]
+    scopes_tested: bool,
 }
 
 /// One requested id's answer. `Absent` is the answer for an id the registry
@@ -332,9 +335,42 @@ struct Walks<'a, 'tx> {
     listed_scopes: Option<Option<ScopesThatCanMatch<'a>>>,
     /// Whether the request asks each resolved entry to say `head_hidden`.
     asked: bool,
+    /// Whether a resolved entry of the request named a head that is not live or that the surface serves no row of.
+    unserved: bool,
 }
 
 impl Walks<'_, '_> {
+    /// Whether a scope under which a lookup of this reader can find a row does not load: the project's own and each
+    /// listed scope or, where the slot keeps no list, each scope of the store, a page at a time, by the test that a
+    /// row's scope gets. A test that the reader's budget ends fails the request; any other failure is such a scope.
+    fn scope_unloaded(&mut self) -> Result<bool, KernelError> {
+        const PAGE: usize = 256;
+        let mut test = || -> Result<(), KernelError> {
+            let list =
+                || (self.envelope).scopes_that_can_match(self.filter.scope_term(), self.lists);
+            let listed = self.listed_scopes.take().map_or_else(list, Ok)?;
+            let mut page = match &listed {
+                Some(listed) => listed.ids()?,
+                None => self.envelope.scope_ids_after("", PAGE)?,
+            };
+            page.extend(listed.is_some().then(|| self.own_scope.clone()));
+            loop {
+                for scope_id in &page {
+                    names_bound_project(self.envelope, self.filter, Some(scope_id))?;
+                }
+                if listed.is_some() || page.len() < PAGE {
+                    return Ok(());
+                }
+                self.filter.forget();
+                page = (self.envelope).scope_ids_after(&page[page.len() - 1], PAGE)?;
+            }
+        };
+        match test() {
+            Err(error @ (KernelError::Deadline | KernelError::Busy)) => Err(error),
+            tested => Ok(tested.is_err()),
+        }
+    }
+
     /// Whether a scope that can name the bound project may hold `object_id`,
     /// asked of no registry row, decision or observation: the project's own
     /// scope, which every decision and observation a route writes for it names,
@@ -626,6 +662,7 @@ impl Walks<'_, '_> {
             Some(self.walk_to_first_id(&head.id, head.row.created_commit_seq, &walked)?)
         };
         let (head_hidden, caution) = head_standing(self.envelope, &head.id, &head.row)?;
+        self.unserved |= head_hidden || head.row.invalidated_commit_seq.is_some();
         if let Some(memo) = self.memo {
             self.learn(
                 memo,
@@ -692,7 +729,7 @@ impl Walks<'_, '_> {
 /// memo is committed state. A memo taken for another history than
 /// `preview`'s is left unread and learns nothing: the lookup walks.
 /// `lists` is the route's slot for the lists of scopes its requests read by.
-/// Unless `asked`, the request's `head_hidden`, no entry says that member.
+/// Unless `asked`, the request's `head_hidden`, no entry says that member; `tested` is its `scopes_tested`.
 pub(crate) fn chain_entries(
     preview: &Preview<'_>,
     filter: &mut ScopeFilter,
@@ -700,8 +737,8 @@ pub(crate) fn chain_entries(
     ids: &[String],
     bounds: Bounds,
     memo: Option<&ProjectMemo<'_>>,
-    asked: bool,
-) -> Result<Vec<ChainEntry>, KernelError> {
+    (asked, tested): (bool, bool),
+) -> Result<(Vec<ChainEntry>, bool), KernelError> {
     let mut walks = Walks {
         envelope: preview,
         own_scope: filter.scope_id(),
@@ -711,9 +748,11 @@ pub(crate) fn chain_entries(
         lists,
         listed_scopes: None,
         asked,
+        unserved: false,
     };
     let mut spent = false;
-    ids.iter()
+    let entries = ids
+        .iter()
         .map(|object_id| {
             let Some(named) = walks.in_project(object_id)? else {
                 return Ok(ChainEntry::Absent);
@@ -738,7 +777,10 @@ pub(crate) fn chain_entries(
                 Err(Stop::Kernel(error)) => Err(error),
             }
         })
-        .collect()
+        .collect::<Result<Vec<_>, KernelError>>()?;
+    let unserved = walks.unserved || entries.contains(&ChainEntry::Absent);
+    let unloaded = tested && unserved && walks.scope_unloaded()?;
+    Ok((entries, unloaded))
 }
 
 impl HandlerCore {
@@ -775,7 +817,7 @@ impl HandlerCore {
                 &project,
                 &lists,
                 &parsed.ids,
-                parsed.head_hidden,
+                (parsed.head_hidden, parsed.scopes_tested),
                 kernel.chain_memo(),
                 budget,
             )
@@ -790,26 +832,28 @@ fn lookup(
     project: &super::ProjectBinding,
     lists: &ScopeListSlot,
     ids: &[String],
-    asked: bool,
+    asks: (bool, bool),
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
     let route = (store, project, lists);
-    match chains_then(route, (ids, asked), memo, budget, |_, chains| Ok(chains)) {
-        Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
-        Err(error) => state_only(KernelOutcome::from(error)),
-    }
+    let answer = match chains_then(route, (ids, asks), memo, budget, |_, answer| Ok(answer)) {
+        Ok((_, (chains, false))) => json!({ "chains": chains }),
+        Ok((_, (chains, true))) => json!({ "chains": chains, "scope_unloaded": true }),
+        Err(error) => return state_only(KernelOutcome::from(error)),
+    };
+    kernel_response(&KernelOutcome::Available, answer)
 }
 
 /// What `then` makes of the entries of `ids` in the project, and the commit that both were read at: they are read under
 /// `budget` inside one preview, with what `memo` holds of that preview's history.
-/// `asked` is the request's `head_hidden`, as [`chain_entries`] takes it.
+/// `asks` are the request's `head_hidden` and `scopes_tested`, as [`chain_entries`] takes them and answers.
 pub(crate) fn chains_then<T>(
     (store, project, lists): (&kernel::KernelStore, &super::ProjectBinding, &ScopeListSlot),
-    (ids, asked): (&[String], bool),
+    (ids, asks): (&[String], (bool, bool)),
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
-    then: impl FnOnce(&Preview<'_>, Vec<ChainEntry>) -> Result<T, KernelError>,
+    then: impl FnOnce(&Preview<'_>, (Vec<ChainEntry>, bool)) -> Result<T, KernelError>,
 ) -> Result<(i64, T), KernelError> {
     let mut filter = ScopeFilter::new(project);
     let bounds = Bounds {
@@ -819,7 +863,7 @@ pub(crate) fn chains_then<T>(
     };
     store.preview_within_budget(budget, |preview| {
         let memo = memo.of(project, preview);
-        let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo), asked)?;
+        let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo), asks)?;
         then(preview, chains)
     })
 }

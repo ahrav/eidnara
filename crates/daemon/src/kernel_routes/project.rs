@@ -333,6 +333,11 @@ impl ScopeFilter {
         scope_term_of(self.project.digest())
     }
 
+    /// Drops the verdicts kept, so that a pass over more scopes than a request's rows name keeps one page's.
+    pub(crate) fn forget(&mut self) {
+        self.verdicts.clear();
+    }
+
     /// The filter for the project whose route digest is `project_digest`, or `None` when the digest is not lowercase SHA-256 hex.
     pub(crate) fn for_digest(project_digest: &str) -> Option<Self> {
         Some(Self {

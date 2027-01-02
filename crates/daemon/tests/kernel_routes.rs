@@ -8793,10 +8793,10 @@ impl Daemon {
         response_bytes(&output)
     }
 
-    /// [`Self::chain_bytes`] of a request that carries the member `head_hidden` as `says`.
-    async fn chain_saying_hidden(&self, ids: &[&str], says: Value) -> Vec<u8> {
+    /// [`Self::chain_bytes`] of a request that carries the member `member`, `head_hidden` or `scopes_tested`, as `says`.
+    async fn chain_asking(&self, ids: &[&str], member: &str, says: Value) -> Vec<u8> {
         let mut request = chain_request(&self.project, SESSION, ids);
-        request["head_hidden"] = says;
+        request[member] = says;
         let outcome = self.handler.dispatch_value_for_test(self.route, request);
         let PreparedOutcome::Response(output) = outcome.await else {
             panic!("kernel.chain did not respond");
@@ -9826,8 +9826,30 @@ async fn a_store_failure_inside_a_walk_fails_the_request() {
         assert_state(&failed, "unavailable", Some("store_unsupported"));
         assert!(failed.get("chains").is_none(), "{failing}: {failed}");
     }
+    // Beside that scope, a request that asks for the test of scopes is told `scope_unloaded` for an id never written,
+    // with the entry of the request that does not ask, which is told nothing. For a served head alone it is told
+    // nothing: its reply is that of the request that does not ask.
+    let tested = async |id: &str| {
+        let told = daemon
+            .chain_asking(&[id], "scopes_tested", json!(true))
+            .await;
+        let plain = String::from_utf8(daemon.chain_bytes(&[id]).await).unwrap();
+        (String::from_utf8(told).unwrap(), plain)
+    };
+    let (told, plain) = tested("never-written").await;
+    assert_eq!(told, UNLOADED);
+    assert_eq!(plain, UNLOADED.replace(r#""scope_unloaded":true,"#, ""));
+    let (told, plain) = tested("decision-object-1").await;
+    assert!(
+        told == plain && told.contains(r#""caution":"inferred""#),
+        "{told}"
+    );
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// The reply to a request for an id never written that asks for the test of scopes, beside a scope that does not load.
+const UNLOADED: &str =
+    r#"{"chains":[{"state":"absent"}],"scope_unloaded":true,"state":{"kind":"available"}}"#;
 
 /// A lookup of 64 ids is served and leaves the commit log's tip where it was;
 /// a commit moves it, so the comparison can see a write (KR4).
@@ -9869,7 +9891,7 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
 }
 
 /// A request with no ids, with 65, without the field, with an unknown field or
-/// with a `head_hidden` that is no boolean is refused as invalid parameters.
+/// with a `head_hidden` or a `scopes_tested` that is no boolean is refused as invalid parameters.
 #[tokio::test]
 async fn a_chain_request_outside_its_shape_is_refused() {
     let daemon = Daemon::start().await;
@@ -9882,12 +9904,15 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     unknown["idz"] = json!([]);
     let mut no_boolean = chain_request(&daemon.project, SESSION, &["never-written"]);
     no_boolean["head_hidden"] = json!("true");
+    let mut no_test = chain_request(&daemon.project, SESSION, &["never-written"]);
+    no_test["scopes_tested"] = json!(1);
     for request in [
         chain_request(&daemon.project, SESSION, &[]),
         chain_request(&daemon.project, SESSION, &too_many),
         missing,
         unknown,
         no_boolean,
+        no_test,
     ] {
         let outcome = daemon
             .handler
@@ -10455,7 +10480,7 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
     );
     // The surface serves both, so a request that asks for `head_hidden` is told it of neither.
     let ids = ["decision-object-1", "decision-object-2"];
-    let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+    let told = daemon.chain_asking(&ids, "head_hidden", json!(true)).await;
     assert_eq!(serde_json::from_slice::<Value>(&told).unwrap(), chains);
     daemon.handler.shutdown().await.unwrap();
 }
@@ -10529,11 +10554,11 @@ async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     assert_eq!(daemon.chain(&ids).await["chains"], entries);
     let untold = HIDDEN_THEN_SERVED.replace(r#""head_hidden":true,"#, "");
     let asked = async || {
-        let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+        let told = daemon.chain_asking(&ids, "head_hidden", json!(true)).await;
         assert_eq!(String::from_utf8(told).unwrap(), HIDDEN_THEN_SERVED);
         let unasked = daemon.chain_bytes(&ids).await;
         assert_eq!(String::from_utf8(unasked).unwrap(), untold);
-        let with_false = daemon.chain_saying_hidden(&ids, json!(false)).await;
+        let with_false = daemon.chain_asking(&ids, "head_hidden", json!(false)).await;
         assert_eq!(String::from_utf8(with_false).unwrap(), untold);
     };
     asked().await;
@@ -10630,7 +10655,7 @@ async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
         assert_state(&committed, "available", None);
     }
     let ids = [flagged, "decision-object-1", gone];
-    let told = daemon.chain_saying_hidden(&ids, json!(true)).await;
+    let told = daemon.chain_asking(&ids, "head_hidden", json!(true)).await;
     assert_eq!(String::from_utf8(told).unwrap(), FLAGGED_LABELED_RETIRED);
     daemon.handler.shutdown().await.unwrap();
 }

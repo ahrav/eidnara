@@ -4653,10 +4653,13 @@ document does not define: its request keys and the `state` member of every answe
 `erase.state` separately, and Section 7.20 `archive.state`.
 
 Beside the envelope's keys the body has the member `ids`, an array of 1 to 64
-strings, each an object id, and may have the member `head_hidden`, a boolean
-that asks for the entry member of that name, below; absent, it is `false`. A
+strings, each an object id, and may have the members `head_hidden`, a boolean
+that asks for the entry member of that name, and `scopes_tested`, a boolean
+that asks for the test of scopes and its member `scope_unloaded`, both below;
+absent, each is `false`. A
 body without `ids`, with an `ids` that is not an array of strings, with no id
-or more than 64, with a `head_hidden` that is not a boolean, or with any other
+or more than 64, with a `head_hidden` or a `scopes_tested` that is not a
+boolean, or with any other
 member is refused with `invalid_params`. The route's state is answered before the body is
 read: a `project_root` the binding does not accept answers the kernel routes'
 `invalid`/`project_mismatch` state, and an unready Kernel `unavailable`. On a
@@ -4789,6 +4792,26 @@ the walk itself meets it, and the walk can end before it does, as `unresolved`
 at a bound above. Every other failure of a Kernel read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
+
+A request whose `scopes_tested` is `true` asks one thing beside its entries,
+and only where one of them names no served head: an `absent` entry, a resolved
+entry whose `head_live` is `false`, or one whose head is live and the
+explicit-search surface serves no row of, by the read that `head_hidden` reports
+to a request that asks for that member too. The route then tests each scope
+under which a lookup of its reader can find a row: the project's own scope and
+each scope of the route's list or, while the route keeps no list, every scope
+of the store, 256 at a time. Each is tested as the scope of a row is, so one
+whose readable `exact` project or `entity` value names another project or
+another principal passes, whatever the rest of it holds. The test fails no
+request and changes no entry. Where a tested scope does not load, or the scopes
+to test cannot be read, the answer carries `"scope_unloaded": true` beside
+`chains`; else it carries no such member. A test that the request's deadline
+or its interrupt ends, or that finds the store busy, fails the request, as a
+read of its walks does. The test
+takes the list that the request's walks listed, so a request still lists at
+most once. A request without the member, or with `false`, is tested for
+nothing, and its answer is that of a request with no such member. On a route
+whose memory is off no scope is read and no answer carries the member.
 
 ### 7.13 `kernel.read` matching pages
 

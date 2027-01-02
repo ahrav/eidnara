@@ -413,9 +413,10 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// [`Daemon::chain`] with the request's member `"head_hidden": true`, which asks the daemon to report each live head
-    /// that the explicit-search surface serves no row of. Read alone asks. The default sends [`Daemon::chain`], whose
-    /// answer reports no head as hidden, so a Read through it reads each live head.
+    /// [`Daemon::chain`] with the request's members `"head_hidden": true`, which asks the daemon to report each live head
+    /// that the explicit-search surface serves no row of, and `"scopes_tested": true`, which asks it to say where a scope
+    /// that can hold a row of the route's reader does not load. Read alone asks. The default sends [`Daemon::chain`], whose
+    /// answer reports no head as hidden and no scope, so a Read through it reads each live head.
     fn chain_saying_hidden(
         &self,
         route: &Self::Route,
@@ -569,6 +570,7 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         body["head_hidden"] = json!(true);
+        body["scopes_tested"] = json!(true);
         route.call(&body, limit).await
     }
 

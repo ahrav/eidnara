@@ -988,19 +988,20 @@ async fn unseen(daemon: &Daemon) -> (Vec<(&'static str, Pair)>, [Pair; 2]) {
     (unseen, [shared, own("p-1").await])
 }
 
-/// A Read, a `correct` and a `retire` of a key that the binding may not see answer as those of a key never written, in
-/// every byte that the transport writes and behind as many calls of the daemon, one for a Read, and they append no
-/// commit. The two records that the binding reads answer their content beside them. A Read whose one lookup fails is
-/// `unavailable`.
-#[tokio::test]
-async fn a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_written() {
-    let daemon = Daemon::start().await;
-    let (unseen, seen) = unseen(&daemon).await;
-    let (writer, turns) = scripted(&daemon, usize::MAX, Act::Wait).await;
-    let stored = commits(&daemon);
+/// Asks a Read, a `correct` and a `retire` of each of `unseen` in the state `state`, and holds their answers, in every
+/// byte that the transport writes, and the counts of the daemon's calls behind them equal to those of the first, whose
+/// outcome is `word`. A Read takes one call, and no ask appends a commit.
+async fn alike(
+    daemon: &Daemon,
+    asker: &(Writer<Script>, Arc<Turns>),
+    unseen: &[(&str, Pair)],
+    state: &str,
+    word: &str,
+) {
+    let ((writer, turns), stored) = (asker, commits(daemon));
     for ask in ["read", "correct", "retire"] {
         let mut answers = Vec::new();
-        for (kind, pair) in &unseen {
+        for (kind, pair) in unseen {
             turns.calls.store(0, Ordering::SeqCst);
             let line = if ask == "read" {
                 let request = read_request(&writer.handle, &pair.0, pair.1);
@@ -1012,22 +1013,144 @@ async fn a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_w
                 } else {
                     retire(pair)
                 };
-                let request = write_request(&writer.handle, &format!("{ask} {kind}"), form, 5000);
+                let id = format!("{state} {ask} {kind}");
+                let request = write_request(&writer.handle, &id, form, 5000);
                 serde_json::to_string(&writer.gateway.write(&request, start()).await)
             };
             answers.push((line.unwrap(), turns.calls.load(Ordering::SeqCst)));
         }
         let request_id = if ask == "read" { "r-1" } else { "w-1" };
-        let missing = json!({"request_id": request_id, "outcome": "missing"});
-        assert_eq!(decoded(answers[0].0.as_bytes()), missing, "{ask}");
-        assert_eq!(answers, vec![answers[0].clone(); unseen.len()], "{ask}");
-        assert!(ask != "read" || answers[0].1 == 1, "{answers:?}");
+        let expected = json!({"request_id": request_id, "outcome": word});
+        assert_eq!(decoded(answers[0].0.as_bytes()), expected, "{state}, {ask}");
+        assert_eq!(
+            answers,
+            vec![answers[0].clone(); unseen.len()],
+            "{state}, {ask}"
+        );
+        assert!(ask != "read" || answers[0].1 == 1, "{state}: {answers:?}");
     }
-    // A write that answers `missing` appended no commit.
-    assert_eq!(commits(&daemon), stored);
+    assert_eq!(commits(daemon), stored, "{state}");
+}
+
+/// A Read, a `correct` and a `retire` of a key that the binding may not see answer as those of a key never written, in
+/// every byte that the transport writes and behind as many calls of the daemon, one for a Read, and they append no
+/// commit. The two records that the binding reads answer their content beside them. A Read whose one lookup fails is
+/// `unavailable`.
+#[tokio::test]
+async fn a_key_that_the_binding_may_not_see_is_asked_and_answered_as_one_never_written() {
+    let daemon = Daemon::start().await;
+    let (unseen, seen) = unseen(&daemon).await;
+    let asker = scripted(&daemon, usize::MAX, Act::Wait).await;
+    alike(&daemon, &asker, &unseen, "whole", "missing").await;
     for pair in &seen {
-        assert_eq!(writer.read(pair).await["outcome"], "content");
+        assert_eq!(asker.0.read(pair).await["outcome"], "content");
     }
     let (failing, _) = scripted(&daemon, 0, Act::Fail(CallFailed::Answered)).await;
     assert_eq!(failing.read(&unseen[2].1).await, said("unavailable"));
+}
+
+/// Changes the terms of the scope that the record `object_id` stands under, in the daemon's store.
+fn change_scope(daemon: &Daemon, object_id: &str, change: &str) {
+    let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    let of = "(SELECT scope_id FROM decisions WHERE object_id=?1)";
+    let sql = format!("UPDATE scope_term SET {change} AND scope_id={of}");
+    assert_eq!(store.execute(&sql, [object_id]), Ok(1), "{change}");
+}
+
+/// Beside a scope that does not load, the keys that lead to no served record answer alike, a key never written among
+/// them: `unavailable`, each Read from its one lookup, where the route keeps its list of scopes and where it keeps
+/// none. A lookup that answered `missing` for the key never written there would tell it from the hidden key under
+/// that scope, whose lookup fails. The scope is another principal's, whose `entity` value is no text, or the
+/// workspace's own. Where the damage leaves that principal's `entity` value readable, her scope is settled as another
+/// reader's and every such key answers `missing`, and so where the one set that is no JSON stands in another
+/// workspace's scope. A record that the binding reads is read beside the damage as before, by its lookup and the read
+/// of its head.
+#[tokio::test]
+async fn beside_a_scope_that_does_not_load_a_hidden_key_answers_as_one_never_written() {
+    let daemon = Daemon::start().await;
+    let (unseen, [shared, mine]) = unseen(&daemon).await;
+    let asker = scripted(&daemon, usize::MAX, Act::Wait).await;
+    let of = |kind: &str| {
+        unseen
+            .iter()
+            .find(|(named, _)| *named == kind)
+            .unwrap()
+            .1
+            .0
+            .clone()
+    };
+    let (hers, theirs, ours) = (
+        of("another principal's own"),
+        of("another workspace's"),
+        of("rejected"),
+    );
+    let value: String = {
+        let store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+        let entity = "SELECT exact_value FROM scope_term WHERE dimension='entity' \
+                      AND scope_id=(SELECT scope_id FROM decisions WHERE object_id=?1)";
+        store.query_row(entity, [&hers], |row| row.get(0)).unwrap()
+    };
+    let no_text = (
+        "exact_value=CAST(x'ff' AS TEXT) WHERE dimension='entity'",
+        format!("exact_value='{value}' WHERE dimension='entity'"),
+    );
+    let read = async |pair: &Pair, state: &str| {
+        asker.1.calls.store(0, Ordering::SeqCst);
+        assert_eq!(asker.0.read(pair).await["outcome"], "content", "{state}");
+        assert_eq!(asker.1.calls.load(Ordering::SeqCst), 2, "{state}");
+    };
+    let states = [
+        (
+            "her set",
+            &hers,
+            "set_values=x'' WHERE dimension='entity'",
+            "set_values=NULL WHERE dimension='entity'",
+            "missing",
+            &shared,
+        ),
+        (
+            "her value",
+            &hers,
+            no_text.0,
+            no_text.1.as_str(),
+            "unavailable",
+            &shared,
+        ),
+        (
+            "our set",
+            &ours,
+            "set_values=x'' WHERE dimension='project'",
+            "set_values=NULL WHERE dimension='project'",
+            "unavailable",
+            &mine,
+        ),
+    ];
+    for (state, of, damage, mend, word, seen) in states {
+        change_scope(&daemon, of, damage);
+        alike(&daemon, &asker, &unseen, state, word).await;
+        read(seen, state).await;
+        change_scope(&daemon, of, mend);
+    }
+    // No list of scopes: the statement that lists them fails on this set of another workspace's scope, once the first
+    // note of a further principal has the route list anew. That scope's project value settles it as another project's.
+    change_scope(
+        &daemon,
+        &theirs,
+        "set_values=x'00ff' WHERE dimension='project'",
+    );
+    let later = note("later", "a later note", "p-3");
+    let written = state(&daemon, "p-3", &later, SeedStanding::Own).await;
+    written.expect("a later note");
+    alike(&daemon, &asker, &unseen, "no list", "missing").await;
+    change_scope(&daemon, &hers, no_text.0);
+    alike(
+        &daemon,
+        &asker,
+        &unseen,
+        "no list, her value",
+        "unavailable",
+    )
+    .await;
+    change_scope(&daemon, &hers, &no_text.1);
+    alike(&daemon, &asker, &unseen, "no list, mended", "missing").await;
 }

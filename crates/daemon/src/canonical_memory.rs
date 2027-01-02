@@ -1239,10 +1239,10 @@ fn changes_of(
     let budget = &limit();
     let (tip, mut changes) = chains_then(
         (store, project, lists),
-        (ids, false),
+        (ids, (false, false)),
         kernel.chain_memo(),
         budget,
-        |preview, chains| {
+        |preview, (chains, _)| {
             let chains = ids.iter().zip(chains);
             chains
                 .map(|(id, chain)| Became::of(preview, project, (id, chain), &block.inventory.own))

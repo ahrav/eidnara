@@ -542,6 +542,9 @@ pub(crate) fn names_fit(stated: &Attribution) -> bool {
 struct Chains {
     state: State,
     chains: Vec<Chain>,
+    /// Whether the lookup, asked to test the scopes as Read asks, met one that does not load: such an answer is none.
+    #[serde(default)]
+    scope_unloaded: bool,
 }
 
 #[derive(Deserialize)]
@@ -1864,7 +1867,7 @@ type Confirmed = (Vec<Keyed>, Option<Gap>, u64);
 
 /// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
 /// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
-/// With `asked` the lookup asks each entry for `head_hidden`, as Read does and a Find does not.
+/// With `asked` the lookup asks for `head_hidden` and the test of scopes, as Read does; `scope_unloaded` is no answer.
 pub(crate) async fn lookup<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -1881,7 +1884,7 @@ pub(crate) async fn lookup<D: Daemon>(
         false => daemon.chain(source.route, ids, left).await,
     };
     let chains = decoded(budget, source.is_own, answer, |answer: &Chains| {
-        answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
+        answer.state.kind == AVAILABLE && answer.chains.len() == ids.len() && !answer.scope_unloaded
     })?;
     Ok(chains.map(|answer| answer.chains))
 }

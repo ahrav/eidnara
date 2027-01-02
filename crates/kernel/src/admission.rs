@@ -6080,6 +6080,15 @@ impl Preview<'_> {
         let lists = lists.at(self.tx, self.incarnation(), scope)?;
         Ok(lists.map(|lists| ScopesThatCanMatch { tx: self.tx, lists }))
     }
+
+    /// The ids of the scopes the store holds that sort behind `after`, at most `most`, in the order of the ids.
+    pub fn scope_ids_after(&self, after: &str, most: usize) -> Result<Vec<String>, KernelError> {
+        const PAGE_SQL: &str =
+            "SELECT scope_id FROM scopes WHERE scope_id>?1 ORDER BY scope_id LIMIT ?2";
+        let mut page = self.tx.prepare_cached(PAGE_SQL).map_err(map_sqlite)?;
+        let ids = page.query_map(params![after, most as i64], |row| row.get(0));
+        ids.and_then(Iterator::collect).map_err(map_sqlite)
+    }
 }
 
 impl ScopesThatCanMatch<'_> {
@@ -6090,6 +6099,11 @@ impl ScopesThatCanMatch<'_> {
     pub fn hold_object(&self, object_id: &str) -> Result<bool, KernelError> {
         let listed = &self.lists.matching;
         crate::envelope::sought_under(self.tx, &UNDER_LISTED_SCOPES_SQL, listed, object_id)
+    }
+
+    /// The ids of these scopes; [`KernelError::CorruptCanonicalRow`] where a stored id is no text.
+    pub fn ids(&self) -> Result<Vec<String>, KernelError> {
+        serde_json::from_slice(&self.lists.matching.0).map_err(|_| KernelError::CorruptCanonicalRow)
     }
 }
 

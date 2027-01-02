@@ -718,8 +718,8 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
 }
 
 /// I2, I5, K8: what a Read sends across the daemon's admission boundary, as a scripted host reads it: one
-/// `kernel.chain` of the key, which asks for `head_hidden`, and one `kernel.read` of the head by id, ungated, on the
-/// explicit-search surface, each
+/// `kernel.chain` of the key, which asks for `head_hidden` and for the test of scopes, and one `kernel.read` of the
+/// head by id, ungated, on the explicit-search surface, each
 /// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
 /// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
 /// members from, and the Read answers the row's content. Where the page holds no row, the Read sends one further
@@ -792,6 +792,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     let mut lookup = on_route("kernel.chain");
     lookup["ids"] = json!(["k"]);
     lookup["head_hidden"] = json!(true);
+    lookup["scopes_tested"] = json!(true);
     let mut head = on_route("kernel.read");
     head["surface"] = json!("explicit_search");
     head["gated"] = json!(false);
@@ -823,7 +824,19 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     host.answer(&body);
     assert_eq!(read_at(&gateway, &handle, "k", 2).await, missing());
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent[6..], [lookup]);
+    assert_eq!(sent[6..], [lookup.clone()]);
+
+    // A lookup that says `scope_unloaded` is no answer: a key that it answers `absent` is `unavailable`, from the
+    // one lookup. Without the member the same entry answers `missing`.
+    body["chains"][0] = json!({"state": "absent"});
+    host.answer(&body);
+    assert_eq!(read_at(&gateway, &handle, "k", 2).await, missing());
+    body["scope_unloaded"] = json!(true);
+    host.answer(&body);
+    let unavailable = json!({"request_id": "r-1", "outcome": "unavailable"});
+    assert_eq!(read_at(&gateway, &handle, "k", 2).await, unavailable);
+    let sent = host.script.requests.lock().unwrap().clone();
+    assert_eq!(sent[7..], [lookup.clone(), lookup]);
     gateway.close().await;
 }
 

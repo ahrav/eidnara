@@ -22,8 +22,8 @@ use serde_json::{Value, json};
 use super::{Bounds, Caution, ChainEntry, caution, lookup};
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
-    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
-    place_decision_under, project_scope_spec,
+    DOMAIN, commit_verified_memory, decision_spec_in_domain, ensure_domain, ensure_route_scope,
+    intent, place_decision_under, project_scope_spec,
 };
 use crate::kernel_routes::ProjectBinding;
 use crate::kernel_routes::chain_memo::{
@@ -43,6 +43,7 @@ fn chain_entries(
     bounds: Bounds,
     memo: Option<&ProjectMemo<'_>>,
 ) -> Result<Vec<ChainEntry>, KernelError> {
+    let asks = (false, false);
     super::chain_entries(
         preview,
         filter,
@@ -50,8 +51,9 @@ fn chain_entries(
         ids,
         bounds,
         memo,
-        false,
+        asks,
     )
+    .map(|(entries, _)| entries)
 }
 
 /// A store holding the scopes of two projects, `a` and `b`, and a memo of
@@ -833,7 +835,9 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
         let soon = Instant::now() + Duration::from_secs(5);
         let read = fixture.store.preview(soon, |preview| {
             let (mut filter, lists) = (ScopeFilter::new(&binding), ScopeListSlot::default());
-            super::chain_entries(preview, &mut filter, &lists, &ids, bounds, None, asked)
+            let asks = (asked, false);
+            super::chain_entries(preview, &mut filter, &lists, &ids, bounds, None, asks)
+                .map(|(entries, _)| entries)
         });
         read.unwrap().1
     };
@@ -846,6 +850,101 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
     assert_eq!(entries(S_ENTRY.len() - 1, false), [ChainEntry::Unresolved]);
     assert_eq!(entries(S_ENTRY.len() + 18, true), [ChainEntry::Unresolved]);
     assert_eq!(entries(S_ENTRY.len() + 19, true), [said]);
+}
+
+/// The test of scopes runs for the request that asks for it, and only where an entry names no served head. Beside a
+/// further scope of the project that does not load, a request is told `scope_unloaded` for an id never written, a
+/// retired head and a hidden one, whether or not it asks for `head_hidden`, and its entries are those of the request
+/// that does not ask, which is told nothing. A request for a served head alone is told nothing and takes the engine's
+/// steps that it takes without the ask: it reads nothing for the test. Where a stored set of another project's scope
+/// leaves the route no list, the test reads every scope of the store, page by page: it finds the scope that does not
+/// load behind the first page, and the other project's scope, which its project value settles, passes unread.
+#[test]
+fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
+    let fixture = Fixture::new();
+    let binding = ProjectBinding::new(&fixture.project_a);
+    fixture.insert("hidden", 1, &fixture.scope_a);
+    fixture.insert("gone", 1, &fixture.scope_a);
+    fixture.write("retire", |envelope| {
+        envelope.retire_decision("gone").map(drop)
+    });
+    let (served, kind) = ("served", "PROJECT_RULES");
+    commit_verified_memory(
+        &fixture.store,
+        served,
+        served,
+        &fixture.scope_a,
+        kind,
+        "a text",
+    );
+    fixture.write("further", |envelope| {
+        let further = project_scope_spec("zz-further", binding.digest());
+        envelope.insert_scope(further).map(drop)
+    });
+    let lists = ScopeListSlot::default();
+    // The entries of a request, whether it is told `scope_unloaded`, and the engine's steps that it takes.
+    let told = |ids: &[&str], asks: (bool, bool)| {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        let soon = Instant::now() + Duration::from_secs(5);
+        let read = |preview: &mut Preview<'_>| {
+            let request = |_: &Envelope<'_>| {
+                let mut filter = ScopeFilter::new(&binding);
+                super::chain_entries(preview, &mut filter, &lists, &ids, LIFTED, None, asks)
+            };
+            // The first run prepares the reader's statements.
+            let (entries, unloaded) = request(preview)?;
+            let (steps, again) = preview.sqlite_steps_for_test(request)?;
+            assert_eq!(again, (entries.clone(), unloaded));
+            Ok((entries, unloaded, steps))
+        };
+        fixture.store.preview(soon, read).unwrap().1
+    };
+    let set = |scope: &str, set: &str| {
+        let sql = format!("UPDATE scope_term SET set_values={set} WHERE scope_id='{scope}'");
+        assert_eq!(fixture.registry().execute(&sql, []), Ok(1));
+    };
+    let unserved: [&[&str]; 4] = [&["never"], &["gone"], &["hidden"], &[served, "never"]];
+    for ids in unserved {
+        assert!(
+            !told(ids, (true, true)).1,
+            "{ids:?} on a store whose scopes load"
+        );
+    }
+    set("zz-further", "x''");
+    for ids in unserved {
+        for hidden in [false, true] {
+            let (asked, plain) = (told(ids, (hidden, true)), told(ids, (hidden, false)));
+            assert_eq!(
+                (asked.0, asked.1, plain.1),
+                (plain.0, true, false),
+                "{ids:?}"
+            );
+        }
+    }
+    let (asked, plain) = (
+        told(&[served], (true, true)),
+        told(&[served], (true, false)),
+    );
+    assert_eq!(asked, plain, "a served head alone");
+    assert!(!asked.1 && told(&[served, "never"], (true, true)).2 > asked.2);
+
+    fixture.write("others", |envelope| {
+        for other in 0..300 {
+            let digest = format!("{other:064x}");
+            envelope.insert_scope(project_scope_spec(&format!("other-{other:03}"), &digest))?;
+        }
+        Ok(())
+    });
+    set("other-000", "x'00ff'");
+    let soon = Instant::now() + Duration::from_secs(5);
+    let kept = fixture.store.preview(soon, |preview| {
+        let listed = preview.scopes_that_can_match(binding.scope_term(), &lists)?;
+        Ok(listed.is_some())
+    });
+    assert_eq!(kept.unwrap().1, false, "the route keeps no list");
+    assert!(told(&["never"], (true, true)).1);
+    set("zz-further", "NULL");
+    assert!(!told(&["never"], (true, true)).1);
 }
 
 /// The row total as a walk's one bound: `usize::MAX` hops stand for a walk
@@ -992,7 +1091,15 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
                 let _ = entered.send(());
             }
             let (lists, ids) = (ScopeListSlot::default(), ["l0".to_string()]);
-            lookup(&store, &project, &lists, &ids, false, &memo, budget)
+            lookup(
+                &store,
+                &project,
+                &lists,
+                &ids,
+                (false, false),
+                &memo,
+                budget,
+            )
         })
     }
 
