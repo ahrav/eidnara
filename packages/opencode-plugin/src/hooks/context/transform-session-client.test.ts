@@ -4325,30 +4325,36 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a failure that is a bare word and passes for the pass's own, so that it takes the memory out or begins a wait.
     it("reads no word of its own from a failure that is a bare string", async () => {
-        const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
-        const block = `<session-history>\nsummary\n</session-history>\n\n${MEMORY}`;
-        const host = longHost(4);
-        const kept = lone(host, NOW, false);
-        kept.looks.push(page);
-        const answers = foldReply({ mid: "m1", sequence: 1 }, block);
-        kept.passes.push(answers, answers, () => {
-            throw "failed";
+        await onStoppedClock({ jest, spyOn }, async () => {
+            const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
+            const block = `<session-history>\nsummary\n</session-history>\n\n${MEMORY}`;
+            const host = longHost(4);
+            const kept = lone(host, NOW, false);
+            kept.looks.push(page);
+            const answers = foldReply({ mid: "m1", sequence: 1 }, block);
+            kept.passes.push(answers, answers, () => {
+                throw "failed";
+            });
+            const textAhead = (value: unknown) => (value as Row).text;
+            const withTextAhead = (value: unknown, text: string) => ({ ...(value as Row), text });
+            for (const id of ["m5", "m6"]) {
+                expect((await kept.send({ textAhead, withTextAhead })).kind).toBe("applied");
+                host.values.push({ id, text: HUNDRED });
+            }
+            const again = {
+                kind: "declined",
+                servedLastApplied: true,
+                hasMemoryBlock: true,
+            } as const;
+            expect(await kept.send({ textAhead, withTextAhead })).toEqual(again);
+            expect((host.published.at(-1)?.[0] as Row).text).toBe(block);
+            const { send, told, looks, asked } = lone(longHost(11), NOW, false);
+            looks.push(() => {
+                throw "starting";
+            });
+            expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+            expect([asked(), told]).toEqual([["transform.boundary"], []]);
         });
-        const textAhead = (value: unknown) => (value as Row).text;
-        const withTextAhead = (value: unknown, text: string) => ({ ...(value as Row), text });
-        for (const id of ["m5", "m6"]) {
-            expect((await kept.send({ textAhead, withTextAhead })).kind).toBe("applied");
-            host.values.push({ id, text: HUNDRED });
-        }
-        const again = { kind: "declined", servedLastApplied: true, hasMemoryBlock: true } as const;
-        expect(await kept.send({ textAhead, withTextAhead })).toEqual(again);
-        expect((host.published.at(-1)?.[0] as Row).text).toBe(block);
-        const { send, told, looks, asked } = lone(longHost(11), NOW, false);
-        looks.push(() => {
-            throw "starting";
-        });
-        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
-        expect([asked(), told]).toEqual([["transform.boundary"], []]);
     });
 
     // Rejects an end of the wait that goes by the look at what was served last, which failed behind the daemon's word.
