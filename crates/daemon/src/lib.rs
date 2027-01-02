@@ -11499,15 +11499,17 @@ impl HandlerCore {
         // transform takes its own snapshot as its linearization point, and consumers that
         // run after a commit read the store again.
         let pass_state_load_started_at = Instant::now();
-        let pass_load = store.load_meta(&parsed.session_id);
+        let mut pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
         // A look that fails is answered by `start_transform_pass`. It can have missed that an answer is awaited, so no source and no fact is made of the window beside that.
-        let pass_load = pass_load.and_then(|meta| {
-            parsed.transient_answers = TransientAnswers::in_window(&store, &parsed, &meta)?;
-            Ok(meta)
-        });
+        if let Ok(meta) = &pass_load {
+            match TransientAnswers::in_window(&store, &parsed, meta) {
+                Ok(answers) => parsed.transient_answers = answers,
+                Err(error) => pass_load = Err(error),
+            }
+        }
         let is_unread = pass_load.is_err();
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,
@@ -12027,16 +12029,12 @@ impl HandlerCore {
             return Err(window_refusal(&parsed, error));
         }
         // A state of an unknown shape is refused by its name above. Behind that no pass runs over a window whose transient answers could not be looked for, also where the row that hid them is gone by now. With no list a state that does not decode is the transform's to refuse: a session that begins anew behind it withholds nothing.
-        let pass_load = match pass_load {
-            Err(error)
-                if !(parsed.transient_tools.is_empty()
-                    && matches!(error, MemoryStoreError::Serde(_))) =>
-            {
-                let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
-                return Err(self.reject_transform(&receipt, &parsed, error.into()));
-            }
-            pass_load => pass_load,
-        };
+        let is_the_transforms = parsed.transient_tools.is_empty()
+            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
+        if !is_the_transforms && let Err(error) = pass_load {
+            let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
+            return Err(self.reject_transform(&receipt, &parsed, error.into()));
+        }
         let route_project_root = binding.project_root.to_string_lossy().to_string();
         let project_path = Self::authority_project_path(&store, &route_project_root, "memories")?;
         let note_project_path = Self::authority_project_path(&store, &route_project_root, "notes")?;
