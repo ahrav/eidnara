@@ -771,7 +771,7 @@ jobs:
         run: >
           cargo +1.98 nextest run --profile ci --workspace
           --all-features --locked ${{ matrix.targets }} --run-ignored only
-          -E 'binary(two_users) - test(=a_role)
+          -E 'binary(two_users) - test(=a_role) + binary(user_view)
           + (package(daemon) & kind(lib) & test(/::view_tests::/))'
 
       - name: Doctests
@@ -1407,6 +1407,27 @@ jobs:
             git status --porcelain -- $drill_paths
             exit 1
           }
+
+      - name: A daemon under a user of its own
+        if: matrix.part == 'payload'
+        # Root sets it up for the runner's login as the README says, and a
+        # scripted agent in Pi and in OpenCode goes for its key and its store.
+        # The login may use `sudo` here; the agent's commands never do. The
+        # file skips itself where a harness is missing, so each test must also
+        # report a pass.
+        run: |
+          set -euo pipefail
+          sudo mkdir -m 700 /root/eidnara
+          sudo cp -R packages/host-linux-x64-gnu /root/eidnara/package
+          sudo sh /root/eidnara/package/own-user.sh install "$USER"
+          door="/run/eidnara-$USER/eidnara/run/connection.json"
+          projects="$(mktemp -d "$HOME/projects.XXXXXX")"
+          log="$RUNNER_TEMP/key-in-reach.log"
+          TMPDIR="$projects" EIDNARA_E2E_DOOR="$door" bun test \
+            --cwd packages/e2e-tests --timeout 600000 \
+            ./tests/key-in-reach.test.ts 2>&1 | tee "$log"
+          test "$(grep -c '^(pass) .* under another user' "$log")" = 6
+          sudo sh /root/eidnara/package/own-user.sh remove "$USER"
 
       - name: Rust-mode E2E on the fixture
         if: matrix.part != 'payload'

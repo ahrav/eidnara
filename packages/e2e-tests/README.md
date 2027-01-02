@@ -327,6 +327,11 @@ Environment:
   exits 2 for any other value.
 - `EIDNARA_E2E_REQUIRE_PI=1` makes `pi-smoke` fail rather than skip when a Pi
   prerequisite is missing.
+- `EIDNARA_E2E_DOOR` names the connection file of a daemon under a user of its own for `key-in-reach`, as
+  `/run/eidnara-<login>/eidnara/run/connection.json`. That login runs the file then, with a `TMPDIR` in its home, and no
+  road of the agent may give the key. `EIDNARA_E2E_INSTALL` names the directory in which `npm install` of the packages
+  ran, for the plugins of that daemon's build. Without the first, each road has to give the key of a daemon that runs as
+  the login itself.
 - `EIDNARA_E2E_RELEASE_FIXTURE` and `EIDNARA_E2E_RELEASE_PI_PLUGIN` name an earlier release for
   `standing-rules-older-store`: its `direct_host_fixture`, built with the `direct-host-fixture` feature, and its
   `packages/pi-plugin` with `dist` in it, behind a `bun run build` of that whole tree. Without them the

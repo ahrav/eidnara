@@ -89,6 +89,7 @@ const PAYLOAD_TARBALL = [
     "LICENSE",
     "NOTICE",
     "README.md",
+    "own-user.sh",
     "package.json",
     ...PAYLOAD_FILES,
 ]

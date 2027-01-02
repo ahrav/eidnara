@@ -34,8 +34,9 @@ export const MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
 const RELEASE_CONTRACT_PATH = "release/host-release.json";
 const PRODUCTION_INPUTS_LOCK_PATH = "release/production-inputs.lock.json";
 export const MANIFEST_FILE_NAME = "payload-manifest.json";
-const PACKAGE_DOCS = ["README.md", "LICENSE", "NOTICE"] as const;
-const PACKAGE_FILES = ["payload", MANIFEST_FILE_NAME, ...PACKAGE_DOCS] as const;
+/** What the package holds beside the payload and its manifest: its texts, and the script of a daemon under a user of its own. */
+const PACKAGE_EXTRAS = ["README.md", "LICENSE", "NOTICE", "own-user.sh"] as const;
+const PACKAGE_FILES = ["payload", MANIFEST_FILE_NAME, ...PACKAGE_EXTRAS] as const;
 const FORBIDDEN_PACKAGE_FIELDS = [
     "scripts",
     "dependencies",
@@ -822,9 +823,9 @@ export function validatePayloadPackageDir(rootDir: string): void {
     for (const field of FORBIDDEN_PACKAGE_FIELDS) {
         if (field in pkg) fail(`${where}: ${field} is not allowed`);
     }
-    for (const doc of PACKAGE_DOCS) {
-        if (lstatIfPresent(join(packageDir, doc))?.isFile() !== true) {
-            fail(`${PAYLOAD_TARGET.dir}: missing ${doc}`);
+    for (const extra of PACKAGE_EXTRAS) {
+        if (lstatIfPresent(join(packageDir, extra))?.isFile() !== true) {
+            fail(`${PAYLOAD_TARGET.dir}: missing ${extra}`);
         }
     }
     const manifestPresent = regularFilePresent(

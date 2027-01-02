@@ -41,6 +41,7 @@ describe("mode manifest validator", () => {
             "tests/drop-waiting-pi.test.ts",
             "tests/history-edits-pi.test.ts",
             "tests/installed-start.test.ts",
+            "tests/key-in-reach.test.ts",
             "tests/keyed-arm-pi.test.ts",
             "tests/memory-epoch-pi.test.ts",
             "tests/off-is-not-read-later-pi.test.ts",

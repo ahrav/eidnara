@@ -3524,6 +3524,17 @@ serve versions 1 and 2 already.
     memory has to be of the client's own user. Evidence:
     `crates/host-runtime/src/client.rs#a_socket_that_another_user_serves_for_a_host_without_a_key_hears_nothing` and
     `crates/host-runtime/src/connection_file.rs#a_door_is_taken_by_every_rule_and_by_none_less`.
+  - **Root sets a daemon under a user of its own up with a script of the payload package (#1324).** The setup needs an
+    account, two units of systemd and a mount, and all of them are root's. A script of one page can be read before root
+    runs it, and the command `eidnara` would bring Node and its packages into root's hands. The mount is a command of the
+    daemon's program, `eidnara-host view`, since the `mount` of Amazon Linux 2023 maps no ids. It has a unit of its own:
+    a mount that the daemon's unit made ahead of the daemon did not stand for the daemon. The store is copied and stays
+    where it was, by the login and the daemon's user and not by root, who would follow a link that a command of the agent
+    put there. A copy that is not whole, or that has anything but files and directories in it, is not used. Of the data
+    home the store alone goes, since a command could have changed the copies of programs beside it. The price is systemd
+    and Linux 5.12, and that the person deletes the old store. Evidence:
+    `crates/daemon/tests/user_view.rs#a_view_is_sealed_and_gives_the_persons_files_to_the_daemon_alone`, and
+    `packages/e2e-tests/tests/key-in-reach.test.ts` behind the script, in the job of the built payload.
 
 ### D141. The Kernel's change log names each ordinary event and keeps no second copy of its payload
 

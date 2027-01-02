@@ -41,6 +41,9 @@ mod network;
 mod serve;
 #[path = "eidnara_host/spawn.rs"]
 mod spawn;
+#[cfg(target_os = "linux")]
+#[path = "eidnara_host/view.rs"]
+mod view;
 
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
@@ -426,6 +429,9 @@ enum Command {
         manifest: PathBuf,
         campaign: PathBuf,
     },
+    /// Makes the view of a person's home for a daemon under a user of its own.
+    #[cfg(target_os = "linux")]
+    View(view::View),
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
     /// Serves the portable contract on standard input and output, or writes one seeding statement.
@@ -1431,6 +1437,8 @@ usage: eidnara-host <command>
   input-lock-digest
   build-profile
   install-search-admission <runtime-manifest.json> <campaign-evidence.json>
+  view <home> <place> <person's uid>:<gid> <daemon's uid>:<gid>
+      (Linux, for root: mounts the home at the place as a daemon under a user of its own has to have it)
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
@@ -1583,6 +1591,10 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .filter(|paths| !paths.iter().any(asks_help))
             .ok_or("install-search-admission takes a manifest and a campaign path")?;
         return Ok(Command::InstallSearchAdmission { manifest, campaign });
+    }
+    #[cfg(target_os = "linux")]
+    if first == "view" {
+        return view::View::parse(iter.as_slice()).map(Command::View);
     }
     // Each command of the match below parses with nothing behind it, so this call fails only on a first word that is
     // no command, ahead of its arguments.
@@ -4106,6 +4118,14 @@ fn real_main() -> i32 {
             }
         }
         Command::Stop => emit(cmd_stop()),
+        #[cfg(target_os = "linux")]
+        Command::View(view) => match view.make() {
+            Ok(()) => 0,
+            Err(error) => {
+                bounded_line(format_args!("no view of {}: {error}", view.home.display()));
+                1
+            }
+        },
         Command::Restart {
             payload_dir,
             payload_manifest_digest,

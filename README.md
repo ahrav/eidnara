@@ -623,23 +623,44 @@ then go on without Eidnara until it lets go or the daemon is started again.
 **Root is above both.** A login that may use `sudo` with no password, or that is in the `docker` group, is root for the
 agent too, and then the sentence of the second row does not hold.
 
-No command of Eidnara sets up the second setup yet. An administrator can: the daemon's start takes your user number, the
-directory where you find the daemon, and your home, as [the wire document](docs/host-wire-protocol.md) gives it in its
-Sections 2 and 13.7. It needs Linux 5.12 or newer, and a second mount of your home: read-only, with `nosymfollow`, and
-id-mapped, so that your files are the daemon's user's there. The daemon refuses to start over a home that lacks either of
-the first two, or that has another mount in it that does. Under systemd the mount needs a unit of its own ahead of the
-daemon's: one that the daemon's own unit makes does not stand for the daemon. The directory where you find the daemon
-lies below directories of root, as `/run` is, and not in one where anybody can make a file, as in `/tmp`. The data root
-of such a daemon is one person's for good: it starts on none that has the memory of another account. What is different
-for you then:
+**Root sets the second setup up,** on a machine with systemd and Linux 5.12 or newer. The login `ann` stands for yours:
 
-- Your sessions find the daemon by `host.connection_file` in your [configuration](#configuration), a gateway by
-  `XDG_DATA_HOME`.
+1. You install as [below](#install) and set up your harness. Then close every harness and run `eidnara daemon stop`.
+2. Root unpacks the daemon's package in a directory that root alone can change, and runs the script in it:
+
+   ```bash
+   mkdir -m 700 /root/eidnara
+   tar -xzf eidnara-host-linux-x64-gnu-0.1.0.tgz -C /root/eidnara
+   sh /root/eidnara/package/own-user.sh install ann
+   ```
+
+   A project that lies outside your home needs its folder behind the login. The script makes the user `eidnara-ann`, copies
+   the package to `/usr/local/lib/eidnara-ann` and your store, where there is one, to `/var/lib/eidnara-ann`, and starts
+   the units `eidnara-ann-view` and `eidnara-ann`. The first makes a second mount of your home, which is read-only, follows
+   no link, and shows your files as the daemon's. Your own home stays as it is.
+3. You set `host.connection_file` in your [configuration](#configuration) to
+   `/run/eidnara-ann/eidnara/run/connection.json`, and open your harness. The script prints the line.
+4. The old store is still in `~/.local/share`, where a command of the agent can read it: `eidnara`, and where they stand
+   `search-families` and `search-lifecycle`. Delete them once you have seen your memories in a session.
+
+The script looks for your store there and nowhere else. It takes no store while a daemon of yours runs, and a copy that
+does not come whole is not used. The store comes as it is, with whatever a command of the agent has written into it until
+then.
+
+For an update, root runs the same `install` from the new package, with every harness closed. `sh own-user.sh remove ann`
+copies the store back to `~/.local/share/eidnara`, where none may stand then, and takes the units away.
+`journalctl -u eidnara-ann` says why a start was refused, and `systemctl stop eidnara-ann` ends the daemon.
+
+The daemon refuses to start over a home that is not mounted so, or that has another mount in it that is not. Its data root
+is one person's for good: it starts on none that has the memory of another account. What is different for you then:
+
+- Your sessions find the daemon by `host.connection_file`. A gateway, `eidnara projects` and `eidnara review` find it with
+  `XDG_DATA_HOME=/run/eidnara-ann`.
 - Erasing, deleting, archiving, restoring, exporting and importing a project's memory, accepting what a review proposes,
   and the search index's repair are for the daemon's user and for root. To you such a command answers `operator_only`
   and changes nothing.
 - Whoever administers the machine starts and stops the daemon. `eidnara daemon start` and `stop` from your login are
-  about a daemon of your own data home and never about this one.
+  about a daemon of your own data home and never about this one, and `eidnara doctor` does not look at its storage.
 - A project outside the named folders is refused. So is one behind a link, and one on another mount in your home that is
   not closed as your home is. A workspace of a gateway without a folder is served.
 - Nothing in your home leads the daemon out of it, neither a link nor the words of a file. A `.eidnara/eidnara.jsonc` that

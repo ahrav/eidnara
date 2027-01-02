@@ -3,7 +3,9 @@
 Native `eidnara-host` payload package for Linux x64 glibc. It is an
 exact-version optional dependency of the Eidnara parent packages
 (`@eidnara/cli`, `@eidnara/opencode`, `@eidnara/pi`), which run it. An
-operator runs its launcher directly to erase one memory.
+operator runs its launcher directly to erase one memory, and root runs
+`own-user.sh` to give a login's daemon a system user of its own (the
+repository's README, "A daemon under a user of its own").
 
 ## Platform floor
 
@@ -27,6 +29,7 @@ payload/
   model/gte-modernbert-base-f32/ f32 ONNX model, tokenizer files, certification
                                 corpus, and bundle manifest (mode 644)
   ort/libonnxruntime.so         ONNX Runtime 1.24.2 CPU library (mode 644)
+own-user.sh                     the script above; no manifest lists it
 ```
 
 The manifest also carries the release identity, the digest of

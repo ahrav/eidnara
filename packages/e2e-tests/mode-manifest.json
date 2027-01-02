@@ -171,6 +171,14 @@
             ]
         },
         {
+            "path": "tests/key-in-reach.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a scripted agent in OpenCode and in the Pi RPC process goes for the key of the daemon by the shell, a link, /proc, a child that outlives its command and the harness's file tool, looks at the store and the process, and does ordinary work with a memory that a second session finds: against the direct-host fixture, which runs as the same user, each road gives the key; where EIDNARA_E2E_DOOR names the connection file of a daemon under a user of its own, none does and no fixture is built; a half whose harness is missing skips",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/keyed-arm-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "the keyed arm of OpenCode in eval:ab: through the arm's own configuration and with no plugin loaded, the first call of the agent offers the lookup and the search over the log of the turns the arm lived, under the names OpenCode gives them, and the title call is the only one the gateway forwards",
