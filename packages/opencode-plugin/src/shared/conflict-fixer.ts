@@ -1,4 +1,5 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,6 +24,8 @@ import {
 } from "./jsonc-edit";
 import { parseConfigJsonc, readJsoncBytes } from "./jsonc-parser";
 import { isRecord } from "./record-type-guard";
+
+const PLUGIN_NAME = "@eidnara/opencode";
 
 type JsonObject = Record<string, unknown>;
 
@@ -75,29 +78,35 @@ function readOpenCodeLayers(directory: string): JsonConfigDocument[] {
     return layers;
 }
 
+/** Whether `entry` of `file` leads to Eidnara's package, this install or another. One by the package's name leads nowhere. */
+function namesEidnara(entry: unknown, file: string): boolean {
+    const name = extractPluginName(entry) ?? "";
+    try {
+        const path = name.startsWith("file://")
+            ? fileURLToPath(name)
+            : name.replace(/^~(?=[\\/])/, homedir());
+        let at = realpathSync(resolve(dirname(file), path));
+        while (!existsSync(join(at, "package.json")) && dirname(at) !== at) at = dirname(at);
+        return name !== "" && readConfig(join(at, "package.json"))?.config.name === PLUGIN_NAME;
+    } catch {
+        return false;
+    }
+}
+
 /**
- * For the dialog, which runs inside the plugin: the last file of the project in `directory` whose entry leads to the
- * package of this module, where no file for every project has such an entry. The command line asks OpenCode's rules for
- * an entry instead, since it stands in no entry itself.
+ * For the dialog inside OpenCode: where the files that the repair reads name Eidnara. `projectFile` is the project's last
+ * one that does, and OpenCode's compaction is turned off there, whatever the user's own file names. Without an answer
+ * nothing may be turned off, since nobody folds then. The command line goes by OpenCode's own rules for an entry instead.
  */
-export function projectFileOfPlugin(directory: string): string | undefined {
-    const module = realpathSync(fileURLToPath(import.meta.url));
-    const isOurs = (entry: unknown, file: string) => {
-        const name = extractPluginName(entry);
-        if (!name) return false;
-        try {
-            const path = name.startsWith("file://") ? fileURLToPath(name) : name;
-            return module.startsWith(realpathSync(resolve(dirname(file), path)) + sep);
-        } catch {
-            return false;
-        }
-    };
+export function placeOfPlugin(directory: string): { projectFile?: string } | undefined {
     const inline = { path: join(directory, "OPENCODE_CONFIG_CONTENT"), config: readInlineConfig() };
-    const holding = [...readOpenCodeLayers(directory), inline].flatMap(({ path, config }) =>
-        Array.isArray(config?.plugin) && config.plugin.some((it) => isOurs(it, path)) ? [path] : [],
+    const holding = [...readOpenCodeLayers(directory), inline].filter(
+        ({ path, config }) =>
+            Array.isArray(config?.plugin) && config.plugin.some((it) => namesEidnara(it, path)),
     );
     const ofProject: readonly string[] = projectOpenCodeConfigPaths(directory);
-    return holding.every((path) => ofProject.includes(path)) ? holding.at(-1) : undefined;
+    const projectFile = holding.filter(({ path }) => ofProject.includes(path)).at(-1)?.path;
+    return holding.length > 0 ? { projectFile } : undefined;
 }
 
 export function collectOmoConfigPaths(directory: string): string[] {

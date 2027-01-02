@@ -21,6 +21,8 @@ import plugin from "./index.tsx";
 const RAW_DISPLAY_UNSAFE =
     /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
 
+const PLUGIN_ROOT = join(import.meta.dir, "..", "..");
+
 const HOST_ENV = [
     "XDG_CONFIG_HOME",
     "OPENCODE_CONFIG_DIR",
@@ -149,6 +151,7 @@ beforeEach(() => {
     for (const key of HOST_ENV) savedEnv[key] = process.env[key];
     for (const key of HOST_ENV) delete process.env[key];
     process.env.XDG_CONFIG_HOME = configHome;
+    process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin: [PLUGIN_ROOT] });
     // On Windows the variable does not lead to it, and no test may repair the developer's own files.
     expect(openCodeConfigDirs()).toEqual({ own: join(configHome, "opencode") });
     socketStart = spyOn(notificationSocket, "startNotificationSocket").mockImplementation(() => {});
@@ -769,7 +772,8 @@ describe("TUI entry's repair of a conflict", () => {
         const users = JSON.stringify({ compaction: { auto: true } });
         writeFileSync(join(own, "opencode.json"), users);
         const file = join(directory, "opencode.json");
-        const plugin = [join(import.meta.dir, "..", "..")];
+        const plugin = [PLUGIN_ROOT];
+        delete process.env.OPENCODE_CONFIG_CONTENT;
         writeFileSync(file, JSON.stringify({ plugin }));
         const fake = await startEntry({ nativeAuto: true });
         try {
@@ -782,6 +786,35 @@ describe("TUI entry's repair of a conflict", () => {
         } finally {
             fake.dispose();
         }
+    });
+
+    test("no_dialog_turns_compaction_off_where_no_file_names_the_plugin", async () => {
+        writeUserConfig(CHAIN);
+        const file = join(directory, "opencode.json");
+        const on = JSON.stringify({ compaction: { auto: true } });
+        writeFileSync(file, on);
+        const named = process.env.OPENCODE_CONFIG_CONTENT;
+        delete process.env.OPENCODE_CONFIG_CONTENT;
+        const without = await startEntry({ nativeAuto: true });
+        expect(without.confirms()).toEqual([]);
+        without.dispose();
+
+        process.env.OPENCODE_CONFIG_CONTENT = named;
+        const fake = await startEntry({ nativeAuto: true });
+        delete process.env.OPENCODE_CONFIG_CONTENT;
+        answerBehind(2_000, () => fake.questions[0]?.onConfirm?.("yes"));
+        await Bun.sleep(80);
+        expect(fake.alerts.at(-1)?.message).toContain("nothing changed");
+        fake.dispose();
+        expect(readFileSync(file, "utf8")).toBe(on);
+
+        writeUserConfig("{}");
+        writeFileSync(file, JSON.stringify({ compaction: { auto: false } }));
+        const warned = await startEntry({ nativeAuto: false });
+        expect(warned.confirms()).toEqual(["⚠️ Eidnara Warning"]);
+        answerBehind(2_000, () => warned.questions[0]?.onConfirm?.("yes"));
+        warned.dispose();
+        expect(JSON.parse(readFileSync(file, "utf8")).compaction).toEqual({ auto: true });
     });
 
     // Rejects a dialog that takes Enter for a yes: it opens by itself, and the user can be typing a prompt.

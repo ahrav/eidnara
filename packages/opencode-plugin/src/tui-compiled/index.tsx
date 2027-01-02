@@ -18,7 +18,7 @@ import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable
 import { RefusedConfigError, shownPlainText } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
-import { fixConflicts, projectFileOfPlugin } from "../shared/conflict-fixer";
+import { fixConflicts, placeOfPlugin } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
@@ -189,7 +189,8 @@ function showConflictDialog(api, directory, result, files) {
           standing
         } = look();
         current = loaded?.config.enabled === false ? [] : standing;
-        if (current.length > 0) actions = fixConflicts(directory, found, projectFileOfPlugin(directory));
+        const place = placeOfPlugin(directory);
+        if (current.length > 0 && (place || found.disposition !== "disable")) actions = fixConflicts(directory, found, place?.projectFile);
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       }
@@ -1372,7 +1373,9 @@ const tui = async (api, _options, _meta) => {
     ...conflictMode(loaded),
     resolvedCompaction: resolvedCompaction ?? undefined
   });
-  if (conflictResult.disposition !== "none") {
+  // The sidebar stands in the user's own file, so this runs also in a project where OpenCode loads no Eidnara to fold.
+  const isHere = conflictResult.disposition !== "disable" || placeOfPlugin(directory);
+  if (conflictResult.disposition !== "none" && isHere) {
     const {
       nativeCompaction
     } = detectConflicts(directory, conflictMode(loaded));

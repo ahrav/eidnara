@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseJsonc } from "comment-json";
 import { type ConflictResult, detectConflicts } from "./conflict-detector";
-import { fixConflicts, projectFileOfPlugin } from "./conflict-fixer";
+import { fixConflicts, placeOfPlugin } from "./conflict-fixer";
 import { getOpenCodeConfigPaths } from "./opencode-config-dir";
 
 const noOmoConflicts = {
@@ -115,7 +115,7 @@ describe("fixConflicts", () => {
             }
             process.env.OPENCODE_CONFIG_DIR = join(root, "named");
             const repair = eidnaraRepair({ ...both, ...noOmoConflicts });
-            fixConflicts(projectDir, repair, projectFileOfPlugin(projectDir));
+            fixConflicts(projectDir, repair, placeOfPlugin(projectDir)?.projectFile);
             const written: Record<string, unknown> = {};
             for (const [name, file] of Object.entries(files))
                 if (given[name as keyof typeof files])
@@ -149,11 +149,48 @@ describe("fixConflicts", () => {
                 top: undefined,
                 named: compaction,
             });
-        for (const other of [{ user: { compaction: on, plugin } }, { user: { compaction: on } }]) {
-            if (!("plugin" in other.user))
-                process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin });
-            expect(run({ ...other, top: { plugin } })).toEqual({ user: off, top: undefined });
-        }
+        const everywhere = { compaction: on, plugin };
+        expect(run({ user: everywhere, top: { plugin } })).toEqual({ user: on, top: off });
+        expect(run({ user: everywhere, top: {} })).toEqual({ user: off, top: undefined });
+        process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin });
+        expect(run({ user: { compaction: on }, top: {} })).toEqual({ user: off, top: undefined });
+    });
+
+    it("finds_the_plugin_by_the_package_that_an_entry_leads_to", () => {
+        const file = join(projectDir, "opencode.json");
+        const lay = (name: string, at: string) => {
+            mkdirSync(join(at, "dist"), { recursive: true });
+            writeFileSync(join(at, "package.json"), JSON.stringify({ name }));
+            writeFileSync(join(at, "dist", "index.js"), "");
+        };
+        lay("@eidnara/opencode", join(homeDir, "older"));
+        lay("another", join(homeDir, "another"));
+        const found = (...plugin: unknown[]) => {
+            writeFileSync(file, JSON.stringify({ plugin }));
+            return placeOfPlugin(projectDir);
+        };
+        const older = join(homeDir, "older");
+        for (const entry of [
+            older,
+            pathToFileURL(older).href,
+            [older, {}],
+            join(older, "dist", "index.js"),
+            "../home/older",
+        ])
+            expect(found("theirs", entry)).toEqual({ projectFile: file });
+        for (const entry of [
+            join(homeDir, "another"),
+            "@eidnara/opencode",
+            "",
+            7,
+            join(root, "gone"),
+        ])
+            expect(found(entry)).toBeUndefined();
+        found(older);
+        mkdirSync(join(projectDir, "below"));
+        expect(placeOfPlugin(join(projectDir, "below"))).toBeUndefined();
+        process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ plugin: [older] });
+        expect(placeOfPlugin(join(projectDir, "below"))).toEqual({ projectFile: undefined });
     });
 
     it("preserves JSONC comments and tuple plugin entries while removing canonical DCP", () => {
