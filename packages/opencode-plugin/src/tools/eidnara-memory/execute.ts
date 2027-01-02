@@ -1290,6 +1290,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             const spec = successorSpec(identity, replayed);
             const probe = await client.commit({
                 ...mutation,
+                sourceKind: replayed.object.source_kind as SourceKind,
                 tokens: [{ object_id: target, known_as_of: 0 }],
                 operations: [
                     {
@@ -1389,6 +1390,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const spec = successorSpec(identity, replayed);
         const probe = await client.commit({
             ...mutation,
+            sourceKind: replayed.object.source_kind as SourceKind,
             tokens: targets.map((id) => ({ object_id: id, known_as_of: 0 })),
             operations: targets.map((id) => ({
                 op: "supersede_decision" as const,

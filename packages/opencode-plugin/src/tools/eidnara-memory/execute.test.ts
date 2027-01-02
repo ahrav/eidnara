@@ -1123,9 +1123,14 @@ describe("executeEidnaraMemory", () => {
         });
     });
 
-    test("a redelivered revise lists the retired predecessor alongside the successor", async () => {
+    // Rejects a receipt check that leaves out the source kind: the call wrote it, and its digest holds it.
+    test.each([
+        "assistant",
+        "user",
+    ])("a redelivered revise of a memory of the kind %s lists the retired predecessor alongside the successor", async (source_kind) => {
         const { kernel, client } = harness();
-        kernel.seedDecision({ object_id: "mem_a", decision_kind: "ARCHITECTURE", summary: "A." });
+        const row = { decision_kind: "ARCHITECTURE", summary: "A.", source_kind };
+        kernel.seedDecision({ object_id: "mem_a", ...row });
         const args: EidnaraMemoryArgs = {
             objectId: "mem_a",
             category: "ARCHITECTURE",
@@ -1443,10 +1448,14 @@ describe("executeEidnaraMemory", () => {
         }
     });
 
-    test("a redelivered merge lists every retired target alongside the survivor", async () => {
+    test.each([
+        "assistant",
+        "user",
+    ])("a redelivered merge of memories of the kind %s lists every retired target alongside the survivor", async (source_kind) => {
         const { kernel, client } = harness();
-        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
-        kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
+        const row = { decision_kind: "NAMING", source_kind };
+        kernel.seedDecision({ object_id: "mem_a", ...row, summary: "A." });
+        kernel.seedDecision({ object_id: "mem_b", ...row, summary: "B." });
         const args: EidnaraMemoryArgs = {
             objectIds: ["mem_a", "mem_b"],
             category: "NAMING",
