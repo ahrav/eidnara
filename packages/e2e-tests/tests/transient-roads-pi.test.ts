@@ -43,6 +43,7 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 
 const PLANTED = "amber lantern folds seven quiet maps";
 const NOT_KEPT = "Eidnara does not keep this to-do list";
+const NO_ANSWER = "Eidnara did not say that it keeps this to-do list";
 
 describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara's store", () => {
     let h: PiTestHarness | undefined;
@@ -65,7 +66,6 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
         const shared = {
-            history_summarizer: { model: "fixture/deterministic" },
             retention: { transient_tools: listed },
             memory: { auto_capture: true },
         };
@@ -73,11 +73,8 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
             dataDir,
             fixtureBin: await buildDirectHostFixture(),
             startTimeoutMs: 120_000,
-            daemonConfig: {
-                ...shared,
-                history_summarizer: { module_model: "fixture/deterministic" },
-                source_capture: { enabled: true },
-            },
+            // It names no model, so what waits to be read for memory keeps its text in the queue.
+            daemonConfig: { ...shared, source_capture: { enabled: true } },
         });
         env = createPiIsolatedEnv();
         await awaitStore(stack, env.workdir);
@@ -89,7 +86,11 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
             // Pi saves long outputs there, and the directory goes with the test.
             extraEnv: { TMPDIR: env.baseDir, EIDNARA_LOG_LEVEL: "debug" },
             piSettingsExtra: { defaultTools: ["+codemode"] },
-            eidnaraConfig: { ...shared, host: { connection_file: stack.connectionFile } },
+            eidnaraConfig: {
+                ...shared,
+                history_summarizer: { model: "fixture/deterministic" },
+                host: { connection_file: stack.connectionFile },
+            },
         };
     }
 
@@ -126,8 +127,9 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
             code: 'return await tools.bash({ command: "cat made.txt" });',
         });
         expect(printed).not.toContain(PLANTED);
-        const saved = /"full_output_path":"([^"]+)"/.exec(printed)?.[1];
-        expect(saved, printed.slice(-500)).toBeString();
+        const written = /"full_output_path":("(?:[^"\\]|\\.)+")/.exec(printed)?.[1];
+        expect(written, printed.slice(-500)).toBeString();
+        const saved = JSON.parse(written ?? "");
         const read = await runScriptedPiToolCall(pi, "read", {
             path: saved,
             offset: 29_995,
@@ -199,11 +201,16 @@ describe.skipIf(!prereqs.ok)("what a listed tool of Pi gave stays out of Eidnara
         const { pi } = await open(listed);
         const todos = [{ content: "Count the coins", status: "in_progress", priority: "high" }];
         const isToldOf = async (prompt: string, calls: Parameters<typeof scriptToolCalls>[1]) => {
-            scriptToolCalls(pi.mock, calls);
-            await pi.sendPrompt(prompt);
-            const result = findToolResultText(pi, calls.at(-1)?.id ?? "");
-            expect(result).toContain("Count the coins");
-            return result?.includes(NOT_KEPT);
+            for (const attempt of [1, 2, 3]) {
+                const asked = calls.map((call) => ({ ...call, id: `${call.id}_${attempt}` }));
+                scriptToolCalls(pi.mock, asked);
+                await pi.sendPrompt(prompt);
+                const result = findToolResultText(pi, asked.at(-1)?.id ?? "");
+                expect(result).toContain("Count the coins");
+                // A busy daemon can answer too late, which the result says in other words.
+                if (!result?.includes(NO_ANSWER)) return result?.includes(NOT_KEPT);
+            }
+            throw new Error("the daemon gave no answer in time");
         };
         const writes = (id: string) => ({ id, name: "todowrite", input: { todos } });
         const runs = { id: "toolu_run", name: "bash", input: { command: "echo made" } };

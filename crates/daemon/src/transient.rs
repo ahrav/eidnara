@@ -62,7 +62,7 @@ pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
 pub(crate) const REFUSED_WRITE: &str = "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
 /// What `todo_state.set` answers there. A plugin hands the sentence to the agent behind its to-do tool's result.
-pub(crate) const REFUSED_LIST: &str = "Eidnara does not keep this to-do list, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara. Once this part of the conversation is summarized, you will not have the list. Answer first, then write the list once more in a later turn and leave out everything that this result told you.";
+pub(crate) const REFUSED_LIST: &str = "Eidnara does not keep this to-do list, because this request holds, or can hold, the result of a tool whose results the user's configuration keeps out of Eidnara. Once this part of the conversation is summarized, you will not have the list. Answer first, then write the list once more in a later turn and leave out everything that such a result told you.";
 
 const MAX_ENTRIES: usize = 64;
 /// The entry of a list that could not be read. A file cannot hold it.
@@ -254,14 +254,17 @@ impl TransientTools {
         .or(without_files)
     }
 
-    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself, or by that of a file in its input to which Pi saved the output of one. A part that is marked as withheld goes by its own name alone: source capture makes no unit of its result, and reads there what the user typed.
+    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself, or by that of a file in its input to which Pi saved the output of one. So is one that is marked as withheld. A result of [`QUESTION_TOOL`] is one by its own name alone: source capture reads there what the user typed.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
-        let input = part.pointer("/state/input");
+        let tool = codec::opencode::tool_name(part);
+        let names_one = |input| names_a_copy(input, &BTreeSet::new(), self);
+        let brings_one = || {
+            part.get(IS_WITHHELD).is_some()
+                || codec::opencode::arguments(part).is_some_and(names_one)
+        };
         (says("type", "tool") || says("role", "toolResult"))
-            && (self.matches(&crate::codec::opencode::tool_name(part))
-                || (part.get(IS_WITHHELD).is_none()
-                    && input.is_some_and(|input| names_a_copy(input, &BTreeSet::new(), self))))
+            && (self.matches(&tool) || (tool != QUESTION_TOOL && brings_one()))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {

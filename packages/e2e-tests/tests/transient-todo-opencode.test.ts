@@ -11,6 +11,7 @@ import { rustPrereqs } from "../src/rust-scenario-support";
 import { findToolResultText, scriptToolCalls } from "../src/scripted-tool-call";
 
 const NOT_KEPT = "Eidnara does not keep this to-do list";
+const NO_ANSWER = "Eidnara did not say that it keeps this to-do list";
 const LIST = { todos: [{ content: "Count the coins", status: "in_progress", priority: "high" }] };
 
 describe.skipIf(!rustPrereqs.ok)("a to-do list in the answer to a listed tool in OpenCode", () => {
@@ -43,11 +44,16 @@ describe.skipIf(!rustPrereqs.ok)("a to-do list in the answer to a listed tool in
                 prompt: string,
                 calls: Parameters<typeof scriptToolCalls>[1],
             ) => {
-                scriptToolCalls(h.mock, calls);
-                await h.sendPrompt(sessionId, prompt);
-                const result = findToolResultText(h, calls.at(-1)?.id ?? "");
-                expect(result).toContain("Count the coins");
-                return result?.includes(NOT_KEPT);
+                for (const attempt of [1, 2, 3]) {
+                    const asked = calls.map((call) => ({ ...call, id: `${call.id}_${attempt}` }));
+                    scriptToolCalls(h.mock, asked);
+                    await h.sendPrompt(sessionId, prompt);
+                    const result = findToolResultText(h, asked.at(-1)?.id ?? "");
+                    expect(result).toContain("Count the coins");
+                    // A busy daemon can answer too late, which the result says in other words.
+                    if (!result?.includes(NO_ANSWER)) return result?.includes(NOT_KEPT);
+                }
+                throw new Error("the daemon gave no answer in time");
             };
             const writes = (id: string) => ({ id, name: "todowrite", input: LIST });
             const runs = {

@@ -265,14 +265,14 @@ export function createToolExecuteAfterHook(args: {
         const todowriteVerdict = resolveTodowriteAvailability(typedInput.sessionID);
         if (todowriteVerdict.frozen && !todowriteVerdict.callable) return;
         const activeAgent = typedInput.agent || undefined;
-        if (await todowritePermissionDenied(args.client, typedInput.sessionID, activeAgent)) return;
         if (args.subagentSessions.has(typedInput.sessionID)) return;
         const todoArgs = typedInput.args as { todos?: unknown } | undefined;
         const todos = todoArgs?.todos;
         if (!Array.isArray(todos)) return;
         const normalizedTodos = normalizeTodoStateJson(todos);
         if (normalizedTodos === null) return;
-        if (!args.todoStateSet) return;
+        const { todoStateSet } = args;
+        if (!todoStateSet) return;
 
         const todoSessionId = typedInput.sessionID;
         const rawArgs =
@@ -287,14 +287,19 @@ export function createToolExecuteAfterHook(args: {
             (typeof (typedInput as { callID?: unknown }).callID === "string" &&
                 (typedInput as { callID: string }).callID) ||
             typedInput.sessionID;
-        const answer = args.todoStateSet({
-            sessionId: todoSessionId,
-            stateJson: normalizedTodos,
-            ownerMessageId,
-        });
+        const handIn = async () => {
+            // Rules that could not be read deny it too. No later request brings the list of a denied tool.
+            if (await todowritePermissionDenied(args.client, todoSessionId, activeAgent))
+                throw new Error("todowrite is denied, or its rules were not read");
+            await todoStateSet({
+                sessionId: todoSessionId,
+                stateJson: normalizedTodos,
+                ownerMessageId,
+            });
+        };
         try {
             // The agent's step waits no longer than this. The list goes on to the daemon, which can store it.
-            await withTimeout(answer, HOST_SDK_READ_TIMEOUT_MS, "no answer in time");
+            await withTimeout(handIn(), HOST_SDK_READ_TIMEOUT_MS, "no answer in time");
         } catch (error) {
             sessionLog(todoSessionId, "rust todo_state.set failed (ignored):", error);
             const word = wordOnList(error, withholds);

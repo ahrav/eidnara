@@ -717,13 +717,7 @@ fn decode_tool_part<'a>(
     blocks: &mut Blocks,
 ) {
     let tool_name = tool_name(part);
-    let input = part
-        .get("state")
-        .and_then(|state| state.get("input"))
-        .or_else(|| part.get("input"))
-        .or_else(|| part.get("args"))
-        .cloned()
-        .unwrap_or_else(|| json!({}));
+    let input = arguments(part).cloned().unwrap_or_else(|| json!({}));
     let id = ["callID", "callId", "id"]
         .into_iter()
         .find_map(|key| part.get(key).and_then(Value::as_str))
@@ -1661,7 +1655,13 @@ fn tool_part<'m>(message: &'m Value, (call, nth): (&str, usize)) -> Option<&'m V
 
 /// The arguments of `call` in the row `message`.
 pub(crate) fn input<'m>(message: &'m Value, call: (&str, usize)) -> Option<&'m Value> {
-    tool_part(message, call)?.pointer("/state/input")
+    arguments(tool_part(message, call)?)
+}
+
+/// The arguments of the call in `part`, a tool part.
+pub(crate) fn arguments(part: &Value) -> Option<&Value> {
+    let own = || part.get("input").or_else(|| part.get("args"));
+    part.pointer("/state/input").or_else(own)
 }
 
 /// The file that OpenCode names in the row `message` as that of the whole result of `call`. It names one also for a result

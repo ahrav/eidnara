@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, jest, mock, test } from "bun:test";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { HostCallError } from "../../shared/host-client/errors";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
@@ -44,19 +44,26 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
             }),
         ).resolves.toBeUndefined();
     });
-    /** What the model gets of a to-do call whose list the daemon answers by `todoStateSet`, where the user `withholds` results. */
-    async function shownBehind(todoStateSet: () => Promise<unknown>, withholds: boolean) {
+    /**
+     * What the model gets of a to-do call in a new session whose list the daemon answers by `todoStateSet`, where the user
+     * `withholds` results and OpenCode gives the session's `rules`.
+     */
+    async function shownBehind(
+        todoStateSet: () => Promise<unknown>,
+        withholds: boolean,
+        rules: () => Promise<unknown> = async () => ({ data: {} }),
+    ) {
         const hook = createToolExecuteAfterHook({
             subagentSessions: new Set(),
             client: {
                 app: { agents: async () => ({ data: [] }) },
-                session: { get: async () => ({ data: {} }) },
+                session: { get: rules },
             } as never,
             todoStateSet,
         });
         const output = { title: "", output: "the list", metadata: {} };
         const todos = [{ status: "pending", priority: "high", content: "Count" }];
-        const input = { tool: "todowrite", sessionID: "ses-not-kept", args: { todos } };
+        const input = { tool: "todowrite", sessionID: crypto.randomUUID(), args: { todos } };
         await hook(input, output, withholds);
         expect(output).toMatchObject({ title: "", metadata: {} });
         return output.output;
@@ -84,19 +91,33 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
         }
     });
 
-    // Rejects a bound on the daemon's answer alone: what the hand-in reads of the session ahead of it can hang as well.
+    // Rejects a bound on the daemon's answer alone, or behind the read of the tool's rules: each of them can hang.
     test("the agent's step waits two seconds at most for the whole hand-in", async () => {
-        const reads = Promise.withResolvers<void>();
-        const startedAt = performance.now();
-        const shown = await shownBehind(async () => {
-            await reads.promise;
-            throw new HostCallError("terminal", "Not kept.", "unsupported_retention");
-        }, true);
-        const elapsedMs = performance.now() - startedAt;
-        expect(shown).toBe(UNKNOWN);
-        expect(elapsedMs).toBeGreaterThanOrEqual(1_900);
-        expect(elapsedMs).toBeLessThan(3_000);
-        reads.resolve();
+        const hangs = () => new Promise<never>(() => {});
+        const settles = async () => {
+            for (let turn = 0; turn < 100; turn++) await Promise.resolve();
+        };
+        for (const [answers, rules] of [
+            [hangs, async () => ({ data: {} })],
+            [async () => undefined, hangs],
+        ] as const) {
+            jest.useFakeTimers();
+            try {
+                let shown: string | undefined;
+                void shownBehind(answers, true, rules).then((text) => {
+                    shown = text;
+                });
+                await settles();
+                jest.advanceTimersByTime(1_999);
+                await settles();
+                expect(shown).toBeUndefined();
+                jest.advanceTimersByTime(1);
+                await settles();
+                expect(shown).toBe(UNKNOWN);
+            } finally {
+                jest.useRealTimers();
+            }
+        }
     });
     test("permission-denied todowrite capture is refused, including lookalike calls", async () => {
         let denied = true;

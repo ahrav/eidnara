@@ -217,7 +217,11 @@ pub(crate) fn saved_tools(text: &str) -> impl Iterator<Item = &str> {
         let is_one = SAVED_BY.contains(&tool)
             && !text[..at].ends_with(is_of_a_name)
             && number.bytes().all(|byte| byte.is_ascii_hexdigit())
-            && (rest.strip_prefix('.')).is_some_and(|end| end.starts_with(char::is_alphanumeric));
+            && (rest.strip_prefix('.')).is_some_and(|end| {
+                // A directory of that name is no file of Pi's.
+                end.starts_with(char::is_alphanumeric)
+                    && !end.trim_start_matches(is_of_a_name).starts_with('/')
+            });
         is_one.then_some(tool)
     })
 }

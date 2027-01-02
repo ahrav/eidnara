@@ -2467,7 +2467,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
                 }
             }
             _ => {
-                let state = &mut rows[1]["parts"][1]["state"];
+                let parts = (rows.iter_mut().rev()).filter_map(|row| row["parts"].as_array_mut());
+                let state =
+                    &mut (parts.flatten().find(|part| part["type"] == "tool")).unwrap()["state"];
                 for place in ["output", "error", "title"] {
                     state[place] = big.clone();
                 }
@@ -2475,21 +2477,27 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
                 state["attachments"] = json!([{ "url": big }]);
             }
         }
+        let window: Vec<_> = rows.into_iter().map(Arc::new).collect();
+        let last = crate::transient::LastWindow::default();
+        let known = BTreeMap::new();
+        let answers = TransientAnswers::of(&turn.messages(), &window, &tools, &known, last);
         let held = handler.source_capture.offer(source_capture::Offer {
             profile: turn.profile,
             session_id: SESSION.to_owned(),
             project: kernel_routes::ProjectBinding::new(&project),
-            window: rows.into_iter().map(Arc::new).collect(),
+            window,
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
             transient_tools: tools,
-            transient_answers: TransientAnswers::default(),
+            transient_answers: answers,
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
     let line = pi_shell_turn("ls", "seven amber maps", "I go on.");
     let script = script_turn(nested_calls());
+    let mut of_a_file = opencode_turn();
+    of_a_file.rows[1]["parts"][1]["state"]["input"] = json!({ "filePath": OF_BASH });
     let [_, named] = turns_with("ten");
     for (turn, tool) in [
         (named, "read"),
@@ -2498,6 +2506,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         (script, LEDGER),
         (script_turn(json!("no record")), LEDGER),
         (line, "bash"),
+        // What another tool read of a file that holds such a result, by the path in the window and by the file's name.
+        (copy_turn("opencode"), VAULT),
+        (of_a_file, "bash"),
     ] {
         let tools = || listed(&[tool]);
         let small = charged(&turn, 1, tools());
@@ -2517,7 +2528,10 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
 /// own row as well.
 #[tokio::test]
 async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
-    let stored = async |words: &str, name: Option<&str>, path: &str, tools: TransientTools| {
+    let stored = async |words: &str,
+                        name: Option<&str>,
+                        (path, place): (&str, Option<&str>),
+                        tools: TransientTools| {
         let (handler, store, _dir, project) =
             handler_with_store(Arc::default(), default_test_config());
         let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
@@ -2530,6 +2544,14 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
         answer["parts"][1]["state"]["output"] = json!(words);
         answer["parts"][1]["state"]["metadata"]["output"] = json!(words);
         answer["parts"][1]["state"]["input"]["filePath"] = json!(path);
+        // The codec takes the arguments from each of these places.
+        if let Some(place) = place {
+            let input = answer["parts"][1]["state"]
+                .as_object_mut()
+                .unwrap()
+                .remove("input");
+            answer["parts"][1][place] = input.unwrap();
+        }
         match name {
             Some(name) => answer["parts"][1]["tool"] = json!(name),
             None => drop(answer["parts"][1].as_object_mut().unwrap().remove("tool")),
@@ -2553,7 +2575,13 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
         named
     };
     let notes = "/made/notes.md";
-    for (name, path) in [(Some(VAULT), notes), (None, notes), (Some("read"), OF_BASH)] {
+    for (name, path) in [
+        (Some(VAULT), (notes, None)),
+        (None, (notes, None)),
+        (Some("read"), (OF_BASH, None)),
+        (Some("read"), (OF_BASH, Some("input"))),
+        (Some("read"), (OF_BASH, Some("args"))),
+    ] {
         let of = async |tools: fn() -> TransientTools| {
             (
                 stored("amber maps", name, path, tools()).await,
@@ -5109,6 +5137,8 @@ fn a_file_to_which_pi_1_8_to_1_12_saved_an_output_is_known_by_its_name() {
         ("/made/tmp/pi--00112233445566ff.log", &["bash"], false),
         ("/made/tmp/pi-tool-00112233445566ff.log", &["bash"], false),
         ("/made/pi-backups/a-00112233445566ff.md", &["ba*"], false),
+        // A directory of a person's with such a name.
+        (&format!("{OF_BASH}/notes.md"), &["bash"], false),
         // Each tool of a server saves under one word, which names none of them.
         (
             "/made/tmp/pi-mcp-00112233445566ff.txt",

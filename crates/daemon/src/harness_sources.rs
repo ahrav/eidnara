@@ -503,7 +503,7 @@ pub(crate) fn pi_typed_line(row: &Value, not_typed: bool) -> Result<Option<&str>
 ///
 /// # Errors
 ///
-/// The OpenCode adapter refuses a non-OpenCode binding, non-object `info`, missing identities, roles other than `user` or `assistant`, a different session, missing or invalid timestamps, non-array `parts`, non-string selected text, tool parts without `state`, and settled tools without `callID`, `state.time.end`, string output, or a string `tool` name (`UnsupportedShape("tool")`).
+/// The OpenCode adapter refuses a non-OpenCode binding, non-object `info`, missing identities, roles other than `user` or `assistant`, a different session, missing or invalid timestamps, non-array `parts`, non-string selected text, tool parts without `state`, and settled tools without `callID`, `state.time.end`, string output, or a string `tool` name (`UnsupportedShape("tool")`), but for one that is marked as withheld and has lost its output by that.
 pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
@@ -619,8 +619,12 @@ pub fn opencode_units_within(
                 {
                     continue;
                 }
-                let output = state
-                    .get(if is_error { "error" } else { "output" })
+                let is_withheld = part.get(crate::transient::IS_WITHHELD).is_some();
+                let output = state.get(if is_error { "error" } else { "output" });
+                if is_withheld && output.is_none() {
+                    continue;
+                }
+                let output = output
                     .and_then(Value::as_str)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool output"))?;
                 let tool = ToolBlock {
@@ -635,7 +639,6 @@ pub fn opencode_units_within(
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
                 // One settled tool part carries one output string: its only output block.
-                let is_withheld = part.get(crate::transient::IS_WITHHELD).is_some();
                 if !is_withheld && !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
