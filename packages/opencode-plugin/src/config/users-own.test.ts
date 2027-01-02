@@ -202,7 +202,12 @@ function withSession(
         const sub = join(root, "sub");
         mkdirSync(join(root, ".git"));
         mkdirSync(join(sub, ".eidnara"), { recursive: true });
-        const place = (text: string) => writeFileSync(join(sub, ".eidnara", "eidnara.jsonc"), text);
+        const place = (text: string) => {
+            const file = join(sub, ".eidnara", "eidnara.jsonc");
+            writeFileSync(file, text);
+            fs.chmodSync(file, 0o644);
+        };
+        for (const directory of [sub, join(sub, ".eidnara")]) fs.chmodSync(directory, 0o755);
         const stat = fs.statSync;
         const owned = spyOn(fs, "statSync").mockImplementation(((path, options) => {
             if (path === root && owner === "nobody can tell") throw new Error("ENOENT");
@@ -284,6 +289,8 @@ describe("the file of a session's own directory below a checkout's root", () => 
             [misread, no, true],
             [no, misread, true],
             [misread, "{}", true],
+            ['{ "memory.auto_capture": "off" }', "{}", true],
+            ['{ "memory.auto_capture": false }', "{}", false],
         ] as const)
             withSession("another", atRoot, (sub, place) => {
                 place(own);
@@ -303,19 +310,25 @@ describe("the file of a session's own directory below a checkout's root", () => 
     // switches alone, and a length of the folder's that lowers the root's.
     it("the folder's word against the shortening of older text counts below another account's root", () => {
         const veto = (word: string) => `{ "terse_text_compression": { ${word} } }`;
-        for (const [atRoot, own, reads] of [
+        for (const [atRoot, own, reads, isLower = false] of [
             ["{}", veto('"enabled": false'), { enabled: false, min_chars: 900 }],
             [
                 veto('"min_chars": 1500'),
                 veto('"min_chars": 1200'),
                 { enabled: true, min_chars: 1500 },
+                true,
             ],
             [
                 veto('"min_chars": 1200'),
                 veto('"min_chars": 1500'),
                 { enabled: true, min_chars: 1500 },
             ],
-            ["{}", veto('"enabled": true, "min_chars": 600'), { enabled: true, min_chars: 900 }],
+            [
+                "{}",
+                veto('"enabled": true, "min_chars": 600'),
+                { enabled: true, min_chars: 900 },
+                true,
+            ],
         ] as const)
             withSession("another", atRoot, (sub, place) => {
                 place(own);
@@ -325,7 +338,12 @@ describe("the file of a session's own directory below a checkout's root", () => 
                     "eidnara.jsonc",
                 );
                 writeFileSync(user, veto('"enabled": true, "min_chars": 900'));
-                const { terse_text_compression } = loadSessionConfigDetailed(sub).config;
+                const { terse_text_compression, configWarnings } =
+                    loadSessionConfigDetailed(sub).config;
+                const isTold = configWarnings
+                    ?.join("\n")
+                    .includes("ignoring /terse_text_compression/min");
+                expect({ own, isTold }).toEqual({ own, isTold: isLower });
                 expect({ atRoot, own, ...terse_text_compression }).toEqual({
                     atRoot,
                     own,
@@ -397,6 +415,7 @@ describe("the file of a session's own directory below a checkout's root", () => 
                 '{ "memory": { "auto_capture": "off" } }',
                 '{ "memory": "off" }',
                 '{ "enabled": 0 }',
+                '{ "enabled": null }',
                 '{ "memory": { "auto_promote": false } }',
                 '{ "temporal_awareness": false }',
                 '{ "future_ui_option": false }',
@@ -404,7 +423,7 @@ describe("the file of a session's own directory below a checkout's root", () => 
                 place(text);
                 return folderFileSaysNo(sub);
             });
-            expect(says).toEqual([true, true, true, true, false, false, false]);
+            expect(says).toEqual([true, true, true, true, true, false, false, false]);
             // In a file of hers alone a key that no schema holds can be a misspelled no.
             fs.chmodSync(sub, 0o755);
             place('{ "future_ui_option": false }');

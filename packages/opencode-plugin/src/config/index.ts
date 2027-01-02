@@ -690,7 +690,7 @@ export function projectFileSaysNo(directory: string): boolean {
     assertKnownConfigKeys(loaded.config, loaded);
     const noes = [noesAlone(loaded, loaded.outcome)];
     const isOff = memoryOffSources(noes) ?? memoryOffSources(noes, "auto_capture");
-    return isOff !== undefined || (loaded.config.enabled ?? true) !== true;
+    return isOff !== undefined || ("enabled" in loaded.config && loaded.config.enabled !== true);
 }
 
 /**
@@ -761,7 +761,10 @@ export function inspectPluginConfig(directory: string, folder?: string): LoadRes
     for (const { raw } of sessionNoes) {
         // A length counts where it is higher than what the files ahead of this one leave.
         const trustedBaseConfig = parsePluginConfig(mergedRaw);
-        constrainProjectTextCompression({ projectRaw: raw, trustedBaseConfig });
+        const ignored = constrainProjectTextCompression({ projectRaw: raw, trustedBaseConfig });
+        // Last, since the doctor prints four, and the folder's file has a line of its own ahead of them.
+        const told = [...(session?.onlyNoes ? [session.onlyNoes] : []), ...ignored];
+        allWarnings.push(...told.map((w) => `[project config] ${w}`));
         mergedRaw = deepMergeRawConfig(mergedRaw, raw);
     }
 
@@ -802,8 +805,7 @@ export function inspectPluginConfig(directory: string, folder?: string): LoadRes
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
     for (const file of [projectLoaded, userLoaded])
         if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
-    for (const file of [session, projectLoaded])
-        if (file?.onlyNoes) allWarnings.unshift(`[project config] ${file.onlyNoes}`);
+    if (projectLoaded?.onlyNoes) allWarnings.unshift(`[project config] ${projectLoaded.onlyNoes}`);
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
     const person = userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined;

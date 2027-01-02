@@ -201,7 +201,7 @@ async function firstRootOf(
 /**
  * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
  * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked.
- * A key that no schema holds counts so too where the user alone can write the file, since the daemon refuses it there.
+ * A key that no schema holds counts so too where the user alone can write the file, since it can be a misspelled no.
  */
 export function folderFileSaysNo(directory: string): boolean {
     const folder = physical(directory);

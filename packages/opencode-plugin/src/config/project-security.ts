@@ -891,7 +891,8 @@ export function noesAlone(
         ...(Object.keys(memory).length > 0 && { memory }),
         ...compressionVeto(loaded.config),
     };
-    const isMisread = memorySwitchIn(tier.raw, "auto_capture") === "misread";
+    const says = [memorySwitchIn(tier.raw, "auto_capture"), loaded.config["memory.auto_capture"]];
+    const isMisread = says.some((it) => !["undefined", "boolean"].includes(typeof it));
     return { ...tier, raw, isCaptureMisread: tier.isCaptureMisread || isMisread };
 }
 

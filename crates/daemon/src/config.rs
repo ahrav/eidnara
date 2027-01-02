@@ -720,13 +720,13 @@ impl TierConfig {
                 key.put(&mut noes, Value::Bool(false));
             }
         }
-        for key in [
-            ConfigKey::MemoryReviewerEnabled,
-            ConfigKey::TerseTextCompressionEnabled,
-            ConfigKey::TerseTextCompressionMinChars,
+        for (key, is_length) in [
+            (ConfigKey::MemoryReviewerEnabled, false),
+            (ConfigKey::TerseTextCompressionEnabled, false),
+            (ConfigKey::TerseTextCompressionMinChars, true),
         ] {
-            let word = tier.pointer(key.pointer());
-            if let Some(word) = word.filter(|it| *it == false || it.is_number()) {
+            let fits = |it: &&Value| (is_length && it.is_u64()) || (!is_length && **it == false);
+            if let Some(word) = tier.pointer(key.pointer()).filter(fits) {
                 key.put(&mut noes, word.clone());
             }
         }
@@ -1733,13 +1733,17 @@ impl ConfigCache {
         };
         self.admitted_projects
             .extend(project_root.map(Path::to_path_buf).zip(admitted_project));
-        if self.admitted_projects.len() > ADMITTED_PROJECT_CAPACITY {
+        // What others could write is kept past the bound, since nothing else holds a no of it and it is a few words.
+        let may_go = |it: &(PathBuf, Admitted)| !it.1.tier.is_anothers;
+        let held = self.admitted_projects.iter().filter(|it| may_go(it));
+        if held.count() > ADMITTED_PROJECT_CAPACITY {
             let mut admitted = self.admitted_projects.iter();
             if let Some(empty) = admitted.position(|(_, held)| held.tier.value.is_none()) {
                 if let Some((_, absence)) = self.admitted_projects.remove(empty) {
                     self.unheld_absence = self.unheld_absence.max(absence.at);
                 }
-            } else if let Some((_, evicted)) = self.admitted_projects.pop_front() {
+            } else if let Some(first) = self.admitted_projects.iter().position(may_go) {
+                let (_, evicted) = self.admitted_projects.remove(first).expect("found");
                 self.evicted = self.evicted.max(evicted.at);
             }
         }
@@ -1838,7 +1842,7 @@ impl ConfigCache {
             }
             clauses.push(match (whole, &held) {
                 (false, _) if document.is_none() => {
-                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults")
+                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version")
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if unread => {
@@ -6778,7 +6782,7 @@ mod tests {
                     "config file .eidnara/{name} of the bound project {fault}; it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it"
                 );
                 let unresolved = format!(
-                    "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
+                    "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version; no session newly takes Eidnara's folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
                 assert_eq!(warnings, [off.clone(), refusal, unresolved]);
@@ -8297,8 +8301,8 @@ mod memory_switch {
 
     const USER_HELD: &str = "the last admitted document of the user tier stays in effect";
     const PROJECT_HELD: &str = "the last admitted document of the project tier stays in effect";
-    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults";
-    const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings outside memory stand at their defaults";
+    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version";
+    const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version";
     const USER_IN_PART: &str = "no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks";
     const PROJECT_IN_PART: &str = "no admitted document of the project tier is held, so the file applies without its history_summarizer and compaction blocks";
 
@@ -14561,7 +14565,8 @@ mod users_own {
     impl Project {
         fn new() -> Self {
             let outer = private_dir();
-            fs::create_dir(outer.path().join("project")).unwrap();
+            // An entry `.git`, so that no settings above the temporary directory reach it.
+            fs::create_dir_all(outer.path().join("project/.git")).unwrap();
             set_mode(&outer.path().join("project"), 0o755);
             Self(outer)
         }
@@ -14860,7 +14865,6 @@ mod users_own {
     fn a_root_opened_to_others_is_seen_by_the_next_load() {
         let (home, checkout) = (home_with("{}"), Project::new());
         let project = checkout.path().join("project");
-        fs::create_dir(checkout.path().join(".git")).unwrap();
         place(&checkout.path(), "{}", OWN);
         place(&project, EACH_NO, OWN);
         std::thread::sleep(RECENT_CHANGE_MARGIN + Duration::from_millis(100));
@@ -14924,7 +14928,6 @@ mod users_own {
     fn the_checkouts_root_above_gets_no_look() {
         let (home, checkout) = (home_with(REVIEWS), Project::new());
         let project = checkout.path().join("project");
-        fs::create_dir(checkout.path().join(".git")).unwrap();
         let noes = r#"{ "memory": { "enabled": false }, "memory_reviewer": { "enabled": false } }"#;
         place(&checkout.path(), noes, OPEN_ROOT);
         place(&project, r#"{ "temporal_awareness": false }"#, OWN);
@@ -15004,7 +15007,7 @@ mod users_own {
         assert!(!load().temporal_awareness);
     }
 
-    /// Others can write the root of a file that says no, and then the user alone, whose file is refused for a key and says nothing of memory. Rejects a daemon that loses the noes with the version that said them, by which the refused file turns memory on, and one by which an earlier length undoes a greater one of hers.
+    /// Others can write the root of a file that says no, and then the user alone, whose file is refused for a key and says nothing of memory. Rejects a daemon that loses the noes with the version that said them, by which the refused file turns memory on, and one by which an earlier length undoes a greater one of hers, and one that forgets them for the sake of other projects.
     #[test]
     fn a_refused_file_undoes_no_no_of_the_version_ahead_of_it() {
         let user = r#"{ "memory_reviewer": { "enabled": true }, "terse_text_compression": { "enabled": true, "min_chars": 900 } }"#;
@@ -15013,6 +15016,21 @@ mod users_own {
         for (shared, own, on, enabled, length) in [
             (EACH_NO.to_owned(), refused(""), false, true, 900),
             (EACH_NO.to_owned(), "{".to_owned(), false, true, 900),
+            // A word that is none in the earlier file takes no word of hers away.
+            (
+                text(r#""enabled": 1"#),
+                refused(r#", "terse_text_compression": { "enabled": false }"#),
+                true,
+                false,
+                900,
+            ),
+            (
+                text(r#""min_chars": false"#),
+                refused(r#", "terse_text_compression": { "min_chars": 2000 }"#),
+                true,
+                true,
+                2000,
+            ),
             // The refused file's own no to memory stands beside the one of a switch below it.
             (
                 r#"{ "memory": { "auto_capture": false }, "memory_reviewer": { "enabled": false } }"#.to_owned(),
@@ -15059,6 +15077,13 @@ mod users_own {
             place(&project.path(), &shared, OPEN_ROOT);
             load();
             place(&project.path(), &own, OWN);
+            load();
+            // More projects than the daemon holds documents of, and each goes ahead of the noes.
+            for _ in 0..=ADMITTED_PROJECT_CAPACITY {
+                let other = Project::new();
+                place(&other.path(), r#"{ "smart_drops": true }"#, OWN);
+                ConfigCache::load_for_project(&cache, &*read, &other.path());
+            }
             let config = load();
             assert_ne!(
                 config.admission,

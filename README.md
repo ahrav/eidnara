@@ -1915,7 +1915,8 @@ such a folder memory is also off if the file at the root says `false` for
 `memory.enabled` or gives no JSON object; no earlier version stands in for that file there, except for the memory
 tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
 OpenCode's memory tools and its status go by the file at that root, and name no file below it. Where another account
-owns that root, a `false` for a memory switch in the folder's own file holds for both, and for the capture, as well.
+owns that root, a `false` for a memory switch in the folder's own file holds for both as well,
+and for the capture where OpenCode was started in that folder.
 
 A session that is open when you turn memory off can still have the project's memory until it ends. With the `false` in
 your own file, and in the daemon's where that is another one, capture takes nothing from what you type in it from then
@@ -2500,8 +2501,8 @@ it on. A project's file counts whole only where the project's root, its `.eidnar
 you and their modes let no other account write them. Where one of them fails that, the file can only turn
 `memory.enabled`, `memory.auto_promote`, `memory.auto_capture`, `memory.auto_search.enabled`, the review
 (`memory_reviewer.enabled`) and `terse_text_compression` off and raise `min_chars`, and a warning names it. Eidnara goes
-by the owner and the mode alone: it reads no access list, and a group that bears your own number counts as yours alone.
-A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
+by the owner and the mode alone: it reads no access list, and your group counts as yours alone where it bears your own
+number. A file that `eidnara doctor --force` of an earlier release wrote sets most keys to that release's defaults:
 delete the keys you did not choose. Some keys are accepted and have no effect: the schema says so of each, and
 `eidnara doctor` names those that you have set. The keys a user is most likely to change:
 
