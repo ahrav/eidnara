@@ -150,8 +150,15 @@ export interface Memory {
 export interface HostTask {
     /** Starts the task, reads what it says up to its half-way line, and stops it there. */
     begin(): Promise<void>;
-    /** Starts it again and returns what it was told of the record that it had used, and the memory that it printed. */
-    resume(): Promise<{ readonly told: string; readonly content: Memory }>;
+    /**
+     * Starts it again and returns what it was told of the record that it had used, and the memories that it printed: that
+     * record, where one was left, and those that came since, where the gateway told them.
+     */
+    resume(): Promise<{
+        readonly told: string;
+        readonly content?: Memory;
+        readonly since?: readonly { readonly content: Memory }[];
+    }>;
 }
 
 /** A data root with its daemon, a place, and the two harnesses that a cell opens there, one at a time. */
@@ -272,8 +279,9 @@ async function walk(cell: Cell, world: World): Promise<Reading> {
     const read = shownIn(await world.read(SEARCH));
     await world.end();
     if (!runsTask) return [before, after, read];
-    const { told, content } = await world.task.resume();
-    return [before, after, read, [shownIn([content]), told]];
+    const { told, content, since = [] } = await world.task.resume();
+    const printed = [...(content ? [content] : []), ...since.map((record) => record.content)];
+    return [before, after, read, [shownIn(printed), told]];
 }
 
 function spelled([before, after, read, task]: Reading): string {
@@ -472,7 +480,7 @@ async function readByTools(dataDir: string, directory: string, query: string): P
     }
 }
 
-/** The most that is read of a task's output, which is more than a result at the contract's bounds. */
+/** The most that is read of a task's output: the task prints no line of this length or more. */
 const MAX_OUTPUT = 16 * 1024 * 1024;
 
 /** What `stream` gives until `isDone` of its last lines, its end, the bound, or the end of the wait for it, which can cut it. */

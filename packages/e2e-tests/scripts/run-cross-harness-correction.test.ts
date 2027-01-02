@@ -263,7 +263,7 @@ async function run(fault: Fault = {}) {
             }
             const isHead = readFileSync(state, "utf8") === String(store.length);
             const used = { ...pair(), label: "inferred", content: store.at(-1) };
-            const line = { told: isHead ? "content" : "changed", ...used };
+            const line = { told: isHead ? "content" : "changed", ...used, since: [] };
             return { out: JSON.stringify(fault.task?.(line) ?? line) };
         },
     };

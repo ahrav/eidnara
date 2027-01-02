@@ -55,7 +55,7 @@ interface Fault {
     /** What the tool mode reads, in place of what is stored. */
     tools?: (stored: Memory[]) => Memory[];
     /** What the host's task prints once it goes on, in place of what is stored. */
-    task?: { told?: string; content?: Memory };
+    task?: { told?: string; content?: Memory; since?: { content: Memory }[] };
     /** The script of the first start of the host's task, in place of one that waits at the half-way line. */
     taskBegins?: string;
     /** The request's body, in place of the usual one. */
@@ -378,6 +378,19 @@ describe("the typed walk", () => {
         [
             "prints the old value",
             { task: { content: old } },
+            RETRIEVED.replace(TASK, "the decision by the host's task, told `changed`"),
+        ],
+        [
+            "prints the old value as what came since",
+            { task: { since: [{ content: old }] } },
+            RETRIEVED.replace(
+                TASK,
+                "the decision and the correction by the host's task, told `changed`",
+            ),
+        ],
+        [
+            "has no record left and prints what came since alone",
+            { task: { content: undefined, since: [{ content: old }] } },
             RETRIEVED.replace(TASK, "the decision by the host's task, told `changed`"),
         ],
         [

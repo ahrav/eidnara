@@ -447,9 +447,11 @@ async function walk(plan: Plan, parts: Parts, env: IsolatedEnv, step: Step): Pro
     };
     const resumeTask = async () => {
         const used: Json = { ...(await task.resume()) };
-        const { told, source, key, revision, content } = used;
-        const read = { told, source, key, revision, content };
-        const expected = { told: "changed", ...pair, content: contentOf(TEXTS.correction) };
+        const { told, source, key, revision, content, since } = used;
+        const read = { told, source, key, revision, content, since };
+        const corrected = { told: "changed", ...pair, content: contentOf(TEXTS.correction) };
+        // The correction is linked, so no record of its own came since.
+        const expected = { ...corrected, since: [] };
         expectEqual("the task's line", read, expected);
         return `told \`changed\` of the first pair, it printed "${TEXTS.correction}"`;
     };

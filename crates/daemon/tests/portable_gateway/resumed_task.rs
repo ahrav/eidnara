@@ -11,9 +11,8 @@ use serde_json::Value;
 /// What the example says where it finds again behind a `missing`.
 pub const FINDING_AGAIN: &str = "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again";
 
-/// What it says where no Read tells it what came behind the saved record.
-pub const NOT_TOLD: &str =
-    "what came behind the saved record is not told; a correction can stand unseen";
+/// What it says where a Read does not tell it what came behind a record.
+pub const NOT_TOLD: &str = "some of what came since is not told; a correction can stand unseen";
 
 /// What it says where records came behind the saved one.
 pub const CAME: &str = "records came since; each can correct the record";

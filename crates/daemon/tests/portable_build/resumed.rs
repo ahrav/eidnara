@@ -225,7 +225,7 @@ fn answer(id: usize, mut members: Value) -> String {
 }
 
 fn bound(handle: &str) -> String {
-    let bound = json!({"version": 1, "handle": handle.repeat(64),
+    let bound = json!({"version": 3, "handle": handle.repeat(64),
         "capabilities": [{"source": "memory", "operations": ["find", "read"]}],
         "scope": {"workspace": "resumed-task", "principal": "resumed-task"}});
     answer(1, bound)
@@ -259,6 +259,21 @@ fn content(id: usize, revision: u64, label: Option<&str>) -> String {
     let content = json!({"outcome": "content", "revision": revision, "content": text(),
         "provenance": provenance, "since": []});
     answer(id, content)
+}
+
+/// The answer `line` with `pairs` as what came since, in the place of an empty list.
+fn telling(line: String, pairs: &[(&str, u64)]) -> String {
+    let pairs: Vec<Value> = (pairs.iter())
+        .map(|(key, revision)| json!({"key": key, "revision": revision}))
+        .collect();
+    let told = format!("\"since\":{}", json!(pairs));
+    line.replace("\"since\":[]", &told)
+}
+
+/// The answer `line` with no `since`.
+fn silent(line: String) -> String {
+    line.replace("\"since\":[],", "")
+        .replace(",\"since\":[]", "")
 }
 
 /// The command of a scripted gateway, which writes each request line to `log` and gives it the next of `answers`, or
@@ -314,12 +329,23 @@ fn used(told: &str, key: &str, revision: u64) -> Value {
     json!({"told": told, "source": "memory", "key": key, "revision": revision, "content": text(), "since": []})
 }
 
+/// The line with the mark of what was not told, and with no `since` where none of it was.
+fn untold(mut line: Value, is_any_told: bool) -> Value {
+    let members = line.as_object_mut().expect("an object");
+    members.insert("untold".to_owned(), true.into());
+    if !is_any_told {
+        members.remove("since");
+    }
+    line
+}
+
 /// The first result that the Find names is marked, and the next one is taken in its place. That record has changed by its
 /// Read, so the pair that the task saves is the one that it read, and not the Find's. Under an open umask the state file is
 /// its owner's alone, and a file of another's beside it stays. On its next binding, under another handle, the task sends a
 /// Read of exactly that pair ahead of anything else, and behind `changed` one of the pair that the answer names, under an
 /// id of its own. The whole Binds hold what each start offers: every version, the word `since` and, where no name is given,
-/// one that is drawn at each start, so that the task's own name reaches no record kept for a person of that name.
+/// one that is drawn at each start, so that the task's own name reaches no record kept for a person of that name. Under
+/// another name than the first start's the record is printed alone, with a word that what came since is not told.
 #[test]
 fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -368,7 +394,6 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
         "sources": ["memory"], "limit": 32, "deadline_ms": 5000}});
     let reads = [read("c3", "a", "k", 7), read("c4", "a", "other", 2)];
     let drawn = sent[0]["bind"]["principal"].as_str().expect("a principal");
-    assert!(drawn.len() > "resumed-task-".len() + 8, "{drawn}");
     assert!(drawn.starts_with("resumed-task-"), "{drawn}");
     assert_eq!(sent[..2], [bind(drawn), find]);
     assert_eq!(sent[2..], reads);
@@ -385,10 +410,16 @@ fn a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding() {
 
     let answers = [bound("b"), changed(2, "last", 3), content(3, 3, None)];
     let (printed, sent) = start(&["--principal", "alice"], &second, &answers);
-    assert_eq!(printed, [used("changed", "last", 3)]);
+    assert_eq!(printed, [untold(used("changed", "last", 3), false)]);
     let reads = [read("c2", "b", "other", 2), read("c3", "b", "last", 3)];
     assert_eq!(sent[0], bind("alice"));
     assert_eq!(sent[1..], reads);
+    let answers = [bound("c"), content(2, 2, None)];
+    let (_, sent) = start(&[], &second, &answers);
+    assert_ne!(
+        sent[0]["bind"]["principal"], drawn,
+        "one name for two starts"
+    );
 }
 
 /// Behind a scripted gateway each end with 1 says one fixed line for its cause and prints nothing: no text of an answer, of
@@ -442,7 +473,7 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         (&kept, vec![], &[NO_READ]),
         (&kept, vec![read(2, "denied")], &[read_not_served]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), read(4, "missing")], &[FINDING_AGAIN, NOT_TOLD, gone]),
-        (&kept, vec![read(2, "missing"), unsearched(3, json!({"source": "memory", "outcome": "denied"}))], &[FINDING_AGAIN, NOT_TOLD, find]),
+        (&kept, vec![read(2, "missing"), unsearched(3, json!({"source": "memory", "outcome": "denied"}))], &[FINDING_AGAIN, find]),
         (&kept, vec![read(2, "missing"), found(3, &["l"]), content(4, 1, Some("outdated"))], &[FINDING_AGAIN, NOT_TOLD, "only a record marked `outdated` is left; no result"]),
         (&kept, vec![read(2, "missing"), found(3, &["l", "marked k"]), read(4, "missing")], &[FINDING_AGAIN, NOT_TOLD, "only a record marked `disputed` is left; no result; a start with no state file takes it"]),
         (&kept, (2..=6).map(moved).collect(), &[CHANGED, CHANGED, CHANGED, "the record changed at every Read"]),
@@ -509,6 +540,9 @@ fn behind_a_scripted_gateway_each_end_says_its_line() {
         if phrases.is_empty() {
             used["label"] = "disputed".into();
         }
+        if phrases.contains(&NOT_TOLD) {
+            used = untold(used, true);
+        }
         let expected = (0, vec![used], said(phrases));
         assert_eq!(ended(task(&kept, &answers)), expected, "{answers:?}");
     }
@@ -562,8 +596,8 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     let rebind = "the Bind found no daemon ready; sending it again";
     let absent = |id| refused(id, "daemon_unreachable");
     let late = [absent(1), absent(2), bound_at(3), content(4, 1, None)];
-    let [kept, again] =
-        [("content", "k"), ("missing", "l")].map(|(told, key)| [used(told, key, 1)]);
+    let kept = [used("content", "k", 1)];
+    let again = [untold(used("missing", "l", 1), true)];
     let served = (0, kept.to_vec(), said(&[rebind; 2]));
     assert_eq!(run(PLAIN, task, &late).0, served);
 
@@ -575,11 +609,17 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     #[rustfmt::skip]
     let rows: [Row; 3] = [
         (r#"{"bind""#, &[], &[], [&either, &bound_at], [rebind, "the Bind was refused; see the gateway's log"], &kept),
-        (r#"{"find""#, &gone, &[FINDING_AGAIN, NOT_TOLD], [&unsearched, &|id| found(id, &["l"])], ["the Find answered `unavailable`; sending it again", "the Find was not served; see the gateway's log"], &again),
+        (r#"{"find""#, &gone, &[FINDING_AGAIN], [&unsearched, &|id| found(id, &["l"])], ["the Find answered `unavailable`; sending it again", "the Find was not served; see the gateway's log"], &again),
         (r#"{"read""#, &late[..3], &[rebind; 2], [&|id| word(id, "unavailable"), &|id| content(id, 1, None)], ["the Read answered `unavailable`; sending it again", "the Read was not served; see the gateway's log"], &kept),
     ];
     for (kind, ahead, said_ahead, [unready, ready], [line, end], record) in rows {
-        for (times, code, printed, ends) in [(8, 0, record, &[][..]), (9, 1, &[], &[end])] {
+        // The record behind a `missing` is printed with a word on what was not told.
+        let told: &[&str] = if said_ahead == [FINDING_AGAIN] {
+            &[NOT_TOLD]
+        } else {
+            &[]
+        };
+        for (times, code, printed, ends) in [(8, 0, record, told), (9, 1, &[], &[end])] {
             let next = ahead.len() + 1 + times;
             let mut answers = ahead.to_vec();
             answers.extend((next - times..next).map(unready));
@@ -600,7 +640,7 @@ fn a_task_sends_again_what_met_no_ready_daemon_or_store_up_to_eight_times() {
     }
     for (ahead, phrases) in [
         (&gone[..1], &[NO_READ][..]),
-        (&gone, &[FINDING_AGAIN, NOT_TOLD, NO_FIND]),
+        (&gone, &[FINDING_AGAIN, NO_FIND]),
     ] {
         let silent = [ahead, &[String::new(), String::new()]].concat();
         let (end, sent) = run(PLAIN, task, &silent);
@@ -625,11 +665,12 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
     let missing = |id| answer(id, json!({"outcome": "missing"}));
     let gone = || vec![missing(2), found(3, &["l"]), content(4, 1, None)];
     let again = || {
-        (
-            Some(used("missing", "l", 1)),
-            &[FINDING_AGAIN, NOT_TOLD][..],
-        )
+        let used = untold(used("missing", "l", 1), true);
+        (Some(used), &[FINDING_AGAIN, NOT_TOLD][..])
     };
+    let alone = || Some(untold(used("changed", "other", 2), false));
+    let not_asked =
+        "this start names another principal than the first start's; what came since is not asked";
     let directory = "this start names another directory than the first start's; no result";
     let data_root = "this start names another data root than the first start's; no result";
     let both = "this start names another directory and another data root than the first start's; no result";
@@ -646,7 +687,7 @@ fn a_start_over_another_memory_takes_no_record_and_names_what_differs() {
         (alice, bob, gone(), (None, &[&name]), 2),
         (alice, PLAIN, gone(), (None, &[&name]), 2),
         (alice, bob, vec![changed(2, "other", 2), missing(3)], (None, &[CHANGED, &name]), 3),
-        (alice, bob, vec![changed(2, "other", 2), content(3, 2, None)], (Some(used("changed", "other", 2)), &[CHANGED]), 3),
+        (alice, bob, vec![changed(2, "other", 2), telling(content(3, 2, None), &[("a", 1)])], (alone(), &[CHANGED, not_asked, NOT_TOLD]), 3),
         (alice, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (PLAIN, bob, vec![content(2, 1, Some("outdated")), found(3, &["l"]), content(4, 1, None)], (None, &[&outdated]), 2),
         (alice, alice, gone(), again(), 4),
@@ -815,9 +856,16 @@ fn said_by_alice(provider: &mut BuildProvider, directory: &Path, text: &str) {
     };
     let offer = json!({"offer": {"parts": parts}});
     assert_eq!(capture(offer), CaptureOutcome::Accepted);
-    let work = match capture(json!({"work": {}})) {
-        CaptureOutcome::Work(work) => work,
-        other => panic!("{other:?}"),
+    // The part is queued behind the answer, so the first asks can find none.
+    let began = Instant::now();
+    let work = loop {
+        match capture(json!({"work": {}})) {
+            CaptureOutcome::Work(work) => break work,
+            CaptureOutcome::Idle if began.elapsed() < WORK_WAIT => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            other => panic!("{other:?}"),
+        }
     };
     let quotation = Quotation {
         id: text.to_owned(),
@@ -829,6 +877,9 @@ fn said_by_alice(provider: &mut BuildProvider, directory: &Path, text: &str) {
     assert_eq!(capture(result), CaptureOutcome::Taken);
     provider.close(gateway).expect("the gateway closes");
 }
+
+/// How long the set-up waits for the work of a part that was accepted.
+const WORK_WAIT: Duration = Duration::from_secs(30);
 
 /// The summaries of the records that came since, in their order.
 fn since(line: &Value) -> Vec<&str> {
@@ -951,6 +1002,7 @@ fn what_came_since_is_told_to_the_end_and_behind_a_record_that_is_gone() {
         assert_eq!((code, lines), (0, said(&[CHANGED, CAME])));
         assert_eq!(printed[0]["content"]["summary"], CORRECTED);
         assert_eq!(since(&printed[0]), expected);
+        assert_eq!(printed[0]["since"][0]["label"], "inferred");
     }
 
     let retire = Statement::Retire { key, revision };
@@ -968,22 +1020,16 @@ fn what_came_since_is_told_to_the_end_and_behind_a_record_that_is_gone() {
 }
 
 /// Behind a scripted gateway: the first half reads the last pair of each list to an empty one, and its state holds the
-/// last. Of a list whose last record is gone the one ahead of it tells what came next, and a record that comes again is
-/// printed once, at its later place. Where each record of a list is gone, and where a later Read is not served, the task
+/// last that stands. Of a list whose last record is gone the one ahead of it tells what came next, and a record that comes
+/// again is printed once, at its later place. Where each record of a list is gone, and where a later Read is not served, the task
 /// ends with 1 and prints no record, since a correction could stand unseen, and so where a record is told behind itself,
 /// which a task that reads on to an empty list alone never leaves. Of a gateway that tells nothing the task
-/// prints the record with no `since` and says so. A task that reads silence as an empty list fails at the last row.
+/// prints the record with no `since`, and of one that tells a part that part, and says so in the line and on standard
+/// error. A task that reads silence as an empty list fails at each of these rows.
 #[test]
 fn what_a_list_leaves_open_is_said_or_ends_the_task() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let program = example("resumed_task");
-    let telling = |line: String, pairs: &[(&str, u64)]| {
-        let pairs: Vec<Value> = (pairs.iter())
-            .map(|(key, revision)| json!({"key": key, "revision": revision}))
-            .collect();
-        let told = format!("\"since\":{}", json!(pairs));
-        line.replace("\"since\":[]", &told)
-    };
     let state = scratch.path().join("state");
     let first = [
         bound("a"),
@@ -998,40 +1044,62 @@ fn what_a_list_leaves_open_is_said_or_ends_the_task() {
     let saved = std::fs::read(&state).expect("the state file");
     let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
     assert_eq!(saved["newest"], json!({"key": "c", "revision": 4}));
-    // The last record went ahead of its Read: the newest one that stands is saved.
+    // The last record went ahead of its Read: the newest one that stands is saved, of the list ahead or of the same one.
     let missing = |id| answer(id, json!({"outcome": "missing"}));
-    let second = scratch.path().join("second");
-    let answers = [&first[..4], &[missing(5)]].concat();
-    let (end, _) = run(PLAIN, (&program, &second), &answers);
-    assert_eq!(end.0, 0, "{end:?}");
-    let saved = std::fs::read(&second).expect("the state file");
-    let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
-    assert_eq!(saved["newest"], json!({"key": "b", "revision": 1}));
+    for (name, answers, newest) in [
+        ("ahead", [&first[..4], &[missing(5)]].concat(), "b"),
+        (
+            "same",
+            [&first[..3], &[missing(4), content(5, 1, None)]].concat(),
+            "a",
+        ),
+    ] {
+        let state = scratch.path().join(name);
+        let (end, _) = run(PLAIN, (&program, &state), &answers);
+        assert_eq!(end.0, 0, "{end:?}");
+        let saved = std::fs::read(&state).expect("the state file");
+        let saved: Value = serde_json::from_slice(&saved).expect("the state is JSON");
+        assert_eq!(saved["newest"], json!({"key": newest, "revision": 1}));
+    }
 
-    let k = || telling(content(2, 1, None), &[("a", 1), ("b", 1)]);
-    let silent = content(2, 1, None).replace(",\"since\":[]", "");
-    assert!(!silent.contains("since"), "{silent}");
     let record = |key: &str, revision| {
         let mut record = used("content", key, revision);
         record.as_object_mut().expect("an object").remove("since");
         record
     };
-    let with = |since: Vec<Value>| {
-        let mut line = record("k", 1);
-        line["since"] = since.into();
-        vec![line]
+    let line = |told: &str, key: &str, revision, since: &[(&str, u64)]| {
+        let mut line = used(told, key, revision);
+        let since = since.iter().map(|(key, revision)| record(key, *revision));
+        line["since"] = since.collect::<Vec<_>>().into();
+        line
     };
-    let gone = "what came since was gone by its Read";
+    let k = || telling(content(2, 1, None), &[("a", 1), ("b", 1)]);
+    let none_tells = "no record that came since tells what came behind it";
     let no_end = "what came since has no end";
     let not_served = "the Read was not served; see the gateway's log";
+    let moved = "the record changed while what came since was read";
     let denied = answer(4, json!({"outcome": "denied"}));
+    let c_tells = |id| telling(content(id, 4, None), &[("a", 1)]);
     #[rustfmt::skip]
     let rows = [
-        (vec![k(), telling(content(3, 1, None), &[("b", 1), ("a", 2)]), missing(4), missing(5), content(6, 2, None)], 0, with(vec![record("a", 2)]), vec![CAME]),
-        (vec![k(), missing(3), missing(4)], 1, vec![], vec![gone]),
+        (vec![k(), telling(content(3, 1, None), &[("b", 1), ("a", 2)]), missing(4), missing(5), content(6, 2, None)], 0, vec![line("content", "k", 1, &[("a", 2)])], vec![CAME]),
+        // A record that comes again stands behind the others, and one that is gone by its second Read is taken out.
+        (vec![k(), content(3, 1, None), telling(content(4, 1, None), &[("a", 2)]), content(5, 2, None)], 0, vec![line("content", "k", 1, &[("b", 1), ("a", 2)])], vec![CAME]),
+        (vec![k(), content(3, 1, None), telling(content(4, 1, None), &[("a", 2), ("c", 1)]), missing(5), content(6, 1, None)], 0, vec![line("content", "k", 1, &[("b", 1), ("c", 1)])], vec![CAME]),
+        // The record itself moved behind its Read, so the line would print what no longer stands.
+        (vec![telling(content(2, 1, None), &[("k", 2)]), content(3, 2, None)], 1, vec![], vec![moved]),
+        (vec![telling(content(2, 1, None), &[("k", 2)]), missing(3)], 1, vec![], vec![moved]),
+        (vec![telling(content(2, 1, None), &[("k", 1)]), content(3, 1, Some("outdated"))], 1, vec![], vec![moved]),
+        (vec![k(), missing(3), missing(4)], 1, vec![], vec![none_tells]),
+        (vec![k(), silent(content(3, 1, None)), silent(content(4, 1, None))], 1, vec![], vec![none_tells]),
         (vec![k(), content(3, 1, None), denied], 1, vec![], vec![not_served]),
         (vec![k(), content(3, 1, None), telling(content(4, 1, None), &[("a", 1)]), content(5, 1, None)], 1, vec![], vec![no_end]),
-        (vec![silent], 0, vec![record("k", 1)], vec![NOT_TOLD]),
+        // What was not told is said beside what was: of the pair itself, of a follow, and behind another record.
+        (vec![silent(content(2, 1, None))], 0, vec![untold(used("content", "k", 1), false)], vec![NOT_TOLD]),
+        (vec![silent(changed(2, "m", 2)), telling(content(3, 2, None), &[("a", 1)]), content(4, 1, None)], 0, vec![untold(line("changed", "m", 2, &[("a", 1)]), true)], vec![CHANGED, NOT_TOLD, CAME]),
+        (vec![missing(2), missing(3), found(4, &["l"]), silent(content(5, 1, None))], 0, vec![untold(used("missing", "l", 1), false)], vec![FINDING_AGAIN, NOT_TOLD]),
+        (vec![missing(2), c_tells(3), found(4, &["l"]), silent(content(5, 1, None)), content(6, 1, None)], 0, vec![untold(line("missing", "l", 1, &[("a", 1)]), true)], vec![FINDING_AGAIN, NOT_TOLD, CAME]),
+        (vec![missing(2), c_tells(3), found(4, &["l"]), content(5, 1, None), content(6, 1, None)], 0, vec![line("missing", "l", 1, &[("a", 1)])], vec![FINDING_AGAIN, CAME]),
     ];
     for (answers, code, printed, lines) in rows {
         let answers = [vec![bound("a")], answers].concat();
