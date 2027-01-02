@@ -1816,12 +1816,13 @@ this: its session file holds the newest summaries and keeps every message.
    out of OpenCode or refuses your configuration file, or while Eidnara's data directory lies on a disk that is not
    mounted. The next start of OpenCode with Eidnara on finds the deletion, since Eidnara notes which sessions OpenCode's
    database holds. It does not find one that you deleted before this release had started in OpenCode once with that
-   session there, nor one from a time in which you moved OpenCode's database or put a copy of it in its place; step 3 of
-   [Taking Eidnara out](#taking-eidnara-out) says what to do about such a session. Where you changed your `principal` in
-   that time, the deletion is made once the earlier one is back in your file. A session that is only in another database
-   of OpenCode, as one that `OPENCODE_DB` names, or only on another machine is not deleted by this. Nor is one that an
-   older copy lacks which you wrote over the file of OpenCode's database, as `cp` does, if a session in that copy had gone
-   on since the copy was made. Where none had, a session that the copy lacks counts as deleted.
+   session there, nor one from a time in which you moved OpenCode's database, put a copy of it in its place or set the
+   machine's clock back; step 3 of [Taking Eidnara out](#taking-eidnara-out) says what to do about such a session. Where
+   you changed your `principal` in that time, the deletion is made once the earlier one is back in your file. A session
+   that is only in another database of OpenCode, as one that `OPENCODE_DB` names, or only on another machine is not
+   deleted by this. Nor is one that an older copy lacks which you wrote over the file of OpenCode's database, as `cp`
+   does, if a session in that copy had gone on since the copy was made. Where none had, a session that the copy lacks
+   counts as deleted.
    Turn it on by changing the file, not
    by removing it: [the capture settings](#configuration) name the cases in which it can be read. A file
    that does not parse is no way to turn memory off: it loads with `enabled` on, no new session is folded, and memory is
