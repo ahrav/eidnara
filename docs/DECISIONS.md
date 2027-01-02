@@ -3234,7 +3234,8 @@ serve versions 1 and 2 already.
   harness saved an earlier one: whether that one was a listed tool's, the daemon's walk tells. The plugin keeps 256 such
   files for a pass, since a tool can print any count of Pi's notices, and past them each later call counts as one that names
   one. So where a report or such a
-  read stands behind the shown end, each write beside it is refused, and can be sent again behind the next pass.
+  read stands behind the shown end, each write beside it is refused, and can be sent again behind the next pass. A
+  user's message that tells of a file given with it is named as `read`, also where the daemon, which looks closer, finds none.
 - Known limits: a result that the provider brought inside the step, a session that never reaches the daemon, and two
   processes on one session file. What stands ahead of the window of a failed pass, which can begin behind a summary, is
   named by nothing: neither a result there nor the file to which one was saved. Where the daemon committed a pass that

@@ -89,12 +89,32 @@ export class RowsSoFar {
 const callId = (call: { id?: unknown; callId?: unknown }) => [call.id, call.callId].find(isText);
 
 /**
+ * Whether `part`, of OpenCode, tells of a file that the user gave with a message, which is a result of `read`: OpenCode's
+ * own line on the read, an editor's attachment (`ATTACHMENT_RECORD` in `memory-capture.ts`), or an address that is the text
+ * itself. The daemon looks closer, so a part
+ * that only begins so is named too.
+ */
+const isGivenFile = ({ text, synthetic, metadata, mime, url }: Record<string, unknown>): boolean =>
+    (isText(text) && !!synthetic && text.startsWith("Called the Read tool with the following")) ||
+    (isRecord(metadata) && metadata["eidnara-attachment"] === true) ||
+    (mime === "text/plain" && isText(url) && url.startsWith("data:"));
+
+/** The same of `content`, that of a user's message of Pi, by how Pi opens its first file. */
+function opensAFile(content: unknown): boolean {
+    const parts = Array.isArray(content) ? content : [{ type: "text", text: content }];
+    const first = parts.find((part) => part?.type === "text")?.text;
+    return isText(first) && first.startsWith('<file name="/');
+}
+
+/**
  * The tool of OpenCode's `part` where that is one, `null` while it runs, by the fields that the daemon's codec reads. The
  * daemon judges a subagent's report by what that session waits for, and a read of a saved file by whose that was, neither
  * of which this host can tell.
  */
 function toolOf(part: unknown, soFar: RowsSoFar): unknown[] {
-    if (!isRecord(part) || part.type !== "tool") return [];
+    if (!isRecord(part)) return [];
+    if (isGivenFile(part)) return ["read"];
+    if (part.type !== "tool") return [];
     const state = isRecord(part.state) ? part.state : {};
     const status = [state.status, part.status].find(isText);
     if (status !== "completed" && status !== "error") return [null];
@@ -106,7 +126,7 @@ function toolOf(part: unknown, soFar: RowsSoFar): unknown[] {
     return [isUntold ? UNKNOWN : tool];
 }
 
-/** The tools of the results in `row`: OpenCode's tool parts, or a message of Pi that is a result or the user's `!` line. */
+/** The tools of the results in `row`: of OpenCode's parts, or of a message of Pi that is a result, the user's `!` line or holds a file. */
 function resultsIn(row: unknown, soFar: RowsSoFar): (string | null)[] {
     const { message, parts } = isRecord(row) ? row : {};
     let tools: unknown[] = [];
@@ -119,7 +139,8 @@ function resultsIn(row: unknown, soFar: RowsSoFar): (string | null)[] {
     } else if (message.role === "bashExecution" && message.excludeFromContext !== true) {
         tools = ["bash"];
         soFar.save(savedCopies(message));
-    } else if (message.role === "assistant" && Array.isArray(message.content)) {
+    } else if (message.role === "user" && opensAFile(message.content)) tools = ["read"];
+    else if (message.role === "assistant" && Array.isArray(message.content)) {
         const calls = message.content.filter((part) => part?.type === "toolCall");
         const named = calls.filter((call) => soFar.isNamed(call.arguments)).map(callId);
         for (const call of calls) soFar.isReading.set(callId(call), named.includes(callId(call)));
