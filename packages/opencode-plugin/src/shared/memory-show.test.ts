@@ -698,7 +698,7 @@ test("the id of a rule that a typed correction replaced leads to the source of t
 test("an answer that a second daemon can have had a part in is read once more", async () => {
     for (const [changes, first] of [
         [1, `- ${id(1)}`],
-        [99, "Memory is unavailable because the known snapshot is ahead of the store;"],
+        [99, "Memory is unavailable because the store cannot serve the known snapshot:"],
     ] as const) {
         const h = harness();
         h.capture(1);

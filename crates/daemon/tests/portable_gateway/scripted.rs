@@ -3317,6 +3317,10 @@ async fn a_failed_first_page_is_unavailable() {
     };
     failing.extend([
         edited(one(), |body| body["state"]["kind"] = json!("unavailable")),
+        // An archive's refusal is a state alone.
+        edited(one(), |body| {
+            body["state"] = json!({"kind": "invalid", "reason": "admission_policy"})
+        }),
         edited(one(), |body| {
             body["rows"][0].as_object_mut().unwrap().remove("decision")
         }),

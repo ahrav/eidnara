@@ -27,7 +27,7 @@ const OBJECT_PREFIX: &str = "hrp_";
 const DECISION_PREFIX: &str = "hrd_";
 const DOMAIN_ROW_PREFIX: &str = "hrr_";
 /// The source kind and the decision kind of a reference, and who its change events say overwrote one.
-const REFERENCE: &str = "host_reference";
+pub(super) const REFERENCE: &str = "host_reference";
 
 /// Whether `id` is an id that this module derives.
 pub(super) fn is_reserved_id(id: &str) -> bool {

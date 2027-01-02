@@ -235,7 +235,7 @@ const AWAY_ANSWERS: Answers = {
 };
 
 const DIVERGED =
-    "Eidnara Memory: Unavailable\n\nMemory is unavailable because the known snapshot is ahead of the store; cached tokens were dropped. (unavailable:snapshot_diverged)";
+    "Eidnara Memory: Unavailable\n\nMemory is unavailable because the store cannot serve the known snapshot: it is ahead of the store, or a record in it was overwritten since. Cached tokens were dropped. (unavailable:snapshot_diverged)";
 
 /** The answers of `NEWEST_ANSWERS` with `to` where `from` stands. */
 const renamed = (from: string, to: string): Answers =>

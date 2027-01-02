@@ -3548,14 +3548,12 @@ fn an_overwrite_is_told_by_the_commit_that_made_it() {
         asked.unwrap()
     };
     for (named, expected) in [
-        (&[][..], false),
-        (&[0], false),
-        (&[1], true),
-        (&[2], true),
-        (&[3], false),
-        (&[0, 3], false),
-        (&[3, 0, 2], true),
+        (&[][..], &[][..]),
+        (&[0], &[]),
+        (&[1], &[1]),
+        (&[3, 0, 2, 1], &[2, 1]),
     ] {
+        let expected: Vec<String> = expected.iter().map(|index| id(*index)).collect();
         assert_eq!(by_another(named), expected, "{named:?}");
     }
 }

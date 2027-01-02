@@ -488,9 +488,11 @@ async fn a_reader_finds_his_own_records_once_the_host_retired_what_its_fetch_ref
 
 /// KTD12: a page serves a row of the domain that keeps no reference, as a caller of an earlier build stored one, and masks a
 /// key or a field in which a later build's scan finds a secret, by the mark of its kind. The Find names neither the row nor
-/// the masked key, though the fields of each hold the word, and finds a masked field by what the page shows of it. The rows are changed past the daemon here, and the secret is made up. Rejects a Find that takes
-/// every row of the domain for a reference, one that answers a key that the host never handed in, and a `refer` that is
-/// `written` and never found.
+/// the masked key, though the fields of each hold the word. It finds a reference with a masked field by what the host handed
+/// in and the page still shows, and says that one can be missing; one that shows no word of the query takes a place ahead
+/// of each other reference. The rows are changed past the daemon here, and the secret is made up. Rejects a Find that takes
+/// every row of the domain for a reference, one that answers a key that the host never handed in, one that finds a reference
+/// by a word of a mark, one that says `complete` beside a mark, and a `refer` that is `written` and never found.
 #[tokio::test]
 async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     let daemon = Daemon::start().await;
@@ -534,19 +536,27 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     }
     let left = ["doc-5", parts[0], parts[1]].map(str::to_owned).to_vec();
     assert_eq!(host.found("delta", 8).await, (left, complete()));
-    // A page masks the secret that its scan finds in a field and shows the rest, by which the reference is found. Many marks
-    // are longer together than the fields that a host can hand in.
+    // Behind a secret that ends its field each field is withheld whole. These hold 507 bytes, and with their marks more than
+    // a host can hand in.
     put("doc-5", json!([1, [flagged("harbor") + " set", "gulls"]]));
-    put("doc-6", json!((1, vec![flagged("harbor") + " set"; 16])));
-    let left = parts.map(str::to_owned).to_vec();
-    assert_eq!(host.found("delta", 8).await, (left, complete()));
-    for (word, keys) in [
-        ("harbor", vec!["doc-5", "doc-6"]),
-        ("gulls", vec!["doc-5"]),
-        ("lantern", vec![]),
+    put("doc-6", json!((1, vec![flagged("harbor") + " set"; 13])));
+    put("doc-4", json!([1, ["terns", flagged("dunes"), "gulls"]]));
+    for (word, limit, keys) in [
+        ("delta", 8, &parts[..]),
+        // Three references show no word of the query, so they may stand ahead of each that does.
+        ("delta", 4, &parts[..1]),
+        ("delta", 3, &[]),
+        ("harbor", 2, &["doc-5"]),
+        ("harbor", 8, &["doc-5", "doc-6"]),
+        ("gulls", 8, &["doc-5"]),
+        ("terns", 8, &["doc-4"]),
+        ("lantern", 8, &[]),
+        ("redacted", 8, &[]),
+        ("password", 8, &[]),
     ] {
-        let keys = keys.into_iter().map(str::to_owned).collect();
-        assert_eq!(host.found(word, 8).await, (keys, complete()), "{word}");
+        let keys = keys.iter().map(|key| (*key).to_owned()).collect();
+        let torn = partial("read_interrupted");
+        assert_eq!(host.found(word, limit).await, (keys, torn), "{word}");
     }
     // The daemon serves each of the rows that the Find leaves out.
     let route = named_route(&daemon, "opencode", "list", Some("p-1")).await;
@@ -563,18 +573,16 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
 }
 
 /// The contract's one state: a memory that is written once the first page of a Find's references was read is no result of it,
-/// also where the daemon then refuses the root at the second. Where a reference is lost there and the references are read
-/// anew, the memory is read at that later state too, and the one written by then is a result. Rejects a memory scan at a tip
-/// of its own, and one at the state of the pages that were given up.
+/// also where the daemon then refuses the root at the second. A reference that is lost there takes no memory with it. Rejects a
+/// memory scan at a tip of its own, and a Find that begins anew at a later state.
 #[tokio::test]
 async fn a_memory_written_behind_the_references_page_is_no_result() {
     let keys = ["doc-1", "doc-2", "doc-3"];
     for (loss, limit, left, report) in [
         (Loss::Nothing, 8, &keys[..], complete()),
         (Loss::Root, 8, &[], unavailable()),
-        (Loss::Nothing, 1, &[], complete()),
-        (Loss::Nothing, 2, &[], complete()),
-        (Loss::Nothing, 3, &keys[1..2], complete()),
+        (Loss::Nothing, 1, &[], partial("read_interrupted")),
+        (Loss::Nothing, 3, &[], partial("read_interrupted")),
     ] {
         let daemon = Daemon::start().await;
         let other = Writer::bound(&daemon, "p-1", "s-other").await;
@@ -585,22 +593,15 @@ async fn a_memory_written_behind_the_references_page_is_no_result() {
         let waits = Arc::clone(&seam.waits);
         let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
         let host = Host::of(gateway, "s-1").await;
-        let mut late = None;
         let landing = async {
-            late = Some(pair_of(&other.write("late", put("delta comes late")).await).0);
+            pair_of(&other.write("late", put("delta comes late")).await);
             if limit < 8 {
                 referring.write("a-lamp", retire("doc-1", 1, 1)).await;
             }
         };
         let find = host.find(json!({"sources": ["memory", SOURCE], "limit": limit}));
         let answer = meanwhile(find, &waits, landing).await;
-        let late = late.expect("the late memory");
-        let mut memories = vec![&*standing];
-        if limit < 8 {
-            memories.insert(0, &late);
-            memories.truncate(limit);
-        }
-        assert_eq!(keys_of(&answer), [&memories[..], left].concat());
+        assert_eq!(keys_of(&answer), [&[&*standing], left].concat());
         let current = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
         assert_eq!(answer["sources"], json!([current, report]));
     }
@@ -669,8 +670,6 @@ enum Loss {
     Connection,
     /// The daemon refuses the project's root at the read `at`.
     Root,
-    /// The daemon refuses each page behind a first one, as one whose snapshot lost a reference.
-    Refused,
     /// The page of the read `at` is cut and names no position to read on from.
     Cut,
     /// The page of the read `at` holds its first row twice.
@@ -737,7 +736,7 @@ impl Seam for Paged {
             match self.loss {
                 Loss::Read => return Err(CallFailed::Answered),
                 Loss::Connection => return Err(CallFailed::Unanswered),
-                Loss::Cut | Loss::Twice | Loss::Refused => {}
+                Loss::Cut | Loss::Twice => {}
                 _ => {
                     self.waits[0].notify_one();
                     self.waits[1].notified().await;
@@ -750,10 +749,6 @@ impl Seam for Paged {
             if let (Rows::Objects { as_of, .. }, Loss::Earlier) = (&mut rows, &self.loss) {
                 *as_of = Some(self.known_as_of.load(Ordering::SeqCst));
             }
-        }
-        if self.loss == Loss::Refused && matches!(rows, Rows::Next(..)) {
-            let state = json!({"kind": "unavailable", "reason": "snapshot_diverged"});
-            return Ok(json!({ "state": state }).to_string().into());
         }
         if let Rows::Tip(Some(asked)) | Rows::Next(_, Some(asked)) = &mut rows {
             let Matching { max_rows, .. } = asked;
@@ -828,11 +823,10 @@ enum Lands {
 
 /// R5: a Find reads its references in pages, newest first, and the store can change between two of them and ahead of its
 /// answer. One that is retired by then is no result. Where one is retired or handed in again ahead of the page that it stood
-/// on, the daemon refuses that page, and the Find reads the references anew and answers what stands now; refused again, it
-/// has no reference and does not say `complete`. Nor does it where one that a page showed is gone at last, where a page
-/// fails, or where the deadline passes between two, where no result stands. A change of a reference that holds no word of
-/// the query changes nothing. Rejects a Find that answers what its pages held without a look at the store, one that keeps
-/// what it read ahead of a refused page, and one that reads anew without an end.
+/// on, the daemon refuses that page, and the Find has no reference and does not say `complete`. Nor does it say so where one
+/// that a page showed is gone at last, where a page fails, or where the deadline passes between two, where no result stands.
+/// A change of a reference that holds no word of the query changes nothing. Rejects a Find that answers what its pages held
+/// without a look at the store, and one that keeps what it read ahead of a refused page.
 #[tokio::test]
 async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     let keys = ["doc-1", "doc-2", "doc-3", "doc-4", "doc-5"];
@@ -846,30 +840,17 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     for (what, at, lands, left, report) in [
         ("nothing", PAGE_2, Lands::Nothing, "12345", "complete"),
         ("another", PAGE_2, lantern("other"), "12345", "complete"),
-        ("again", PAGE_2, again("doc-1"), "12345", "complete"),
+        ("again", PAGE_2, again("doc-1"), "", torn),
         ("again behind it", PAGE_2, again("doc-5"), "1234", torn),
         ("gone", PAGE_2, gone("doc-5"), "1234", torn),
-        (
-            "gone ahead of it",
-            PAGE_2,
-            gone("doc-1"),
-            "2345",
-            "complete",
-        ),
-        ("of one place", PAGE_2, gone("doc-1"), "2", "complete"),
-        (
-            "of one, another word",
-            PAGE_2,
-            lantern("doc-1"),
-            "2",
-            "complete",
-        ),
-        ("refused each time", PAGE_2, meets(Loss::Refused), "", torn),
+        ("gone ahead of it", PAGE_2, gone("doc-1"), "", torn),
+        ("of one place", PAGE_2, gone("doc-1"), "", torn),
+        ("of one, another word", PAGE_2, lantern("doc-1"), "", torn),
         ("a row twice", LAST, meets(Loss::Twice), "", torn),
-        ("another word", PAGE_2, lantern("doc-1"), "2345", "complete"),
+        ("another word", PAGE_2, lantern("doc-1"), "", torn),
         ("gone at last", LAST, gone("doc-1"), "2345", torn),
         // At that state the daemon refuses the read, as it does each that comes to the overwritten row.
-        ("gone within the last read", LAST, within, "", torn),
+        ("a last read at that state", LAST, within, "", torn),
         ("no first page", 0, meets(Loss::Read), "", lost),
         ("a failed page", PAGE_2, meets(Loss::Read), "45", torn),
         ("a failed last read", LAST, meets(Loss::Read), "", torn),

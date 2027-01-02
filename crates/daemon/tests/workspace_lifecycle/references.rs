@@ -1037,6 +1037,13 @@ async fn a_snapshot_that_lost_a_reference_is_refused_and_no_page_of_it_changes()
                 false,
             ),
             (alice, word("cobaltmooring", json!({"before": lost})), false),
+            // The mark that stands in the place of its text holds the second word, by which the row ends no page.
+            (
+                alice,
+                word("mapleoar operator", json!({"max_rows": 1})),
+                true,
+            ),
+            (alice, word("ambertiller operator", json!({})), true),
             (
                 alice,
                 json!({"matching": "note0001", "decisions_of": "memory"}),
@@ -1055,7 +1062,9 @@ async fn a_snapshot_that_lost_a_reference_is_refused_and_no_page_of_it_changes()
         let held = json!({
             "summary": "mapleoar", "rationale": r#"[3,["cobaltmooring"]]"#, "author": "alice", "applies_to": "alice",
         });
-        assert_eq!(whole["rows"][0]["decision"]["payload"], held);
+        for page in [&whole, &stood[7]] {
+            assert_eq!(page["rows"][0]["decision"]["payload"], held);
+        }
         assert_eq!(object_ids(&stood[11]).len(), 1);
         assert_eq!(stood[11]["next"], *newest);
         assert_eq!(object_ids(&stood[14]).len(), 1);
@@ -1079,7 +1088,9 @@ async fn a_snapshot_that_lost_a_reference_is_refused_and_no_page_of_it_changes()
         let is_newer = overwrite["op"] == "refer_reference";
         assert_eq!(rows, 3 + usize::from(is_newer));
         let behind = daemon.tip();
-        let deleted = send(&daemon, alice, "delete", delete()).await;
+        let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+        request["deadline_ms"] = json!(30_000);
+        let deleted = daemon.call_on(alice, request).await;
         assert_eq!(erased(&deleted), &done());
         let marked = read_request(daemon.project(), SESSION, "explicit_search", Some(behind));
         let marked = daemon.call_on(alice, marked).await;

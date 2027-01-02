@@ -592,7 +592,8 @@ async fn an_archive_between_two_pages_refuses_the_snapshot_until_the_restore() {
                 .unwrap()
                 .extend(more.as_object().unwrap().clone());
             let mut answer = daemon.call_on(route, asking(as_of, members)).await;
-            if answer.get("tip").is_some() {
+            // An archive and a restore are commits, which move the tip of each page but the empty one at 0.
+            if answer["known_as_of"].as_i64() > Some(0) {
                 answer["tip"].take();
             }
             answers.push(answer);
@@ -611,7 +612,7 @@ async fn an_archive_between_two_pages_refuses_the_snapshot_until_the_restore() {
         assert_eq!(*answer, refused, "{stood}");
     }
     let empty = json!({
-        "gated": false, "known_as_of": 0, "rows": [], "state": {"kind": "available"}, "tip": null, "truncated": false,
+        "gated": false, "known_as_of": 0, "rows": [], "state": {"kind": "available"}, "tip": 0, "truncated": false,
     });
     for as_of in [None, Some(0)] {
         for answer in look(as_of, json!({})).await {
@@ -642,9 +643,10 @@ async fn an_archive_refuses_no_snapshot_to_a_route_whose_memory_was_off() {
         daemon.call_on(plugin, request).await
     };
     let ahead = look().await;
+    let of = |member: &str| &ahead[member];
     assert_eq!(
-        (&ahead["known_as_of"], &ahead["rows"]),
-        (&json!(0), &json!([]))
+        [of("known_as_of"), of("tip"), of("rows")],
+        [&json!(0), &json!(0), &json!([])]
     );
     commit("archive", set("operator-1", true)).await;
     assert_eq!(look().await, ahead);

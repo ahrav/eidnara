@@ -119,8 +119,9 @@ async fn a_root_that_the_daemon_resolved_elsewhere_is_refused_ahead_of_any_write
 
 /// What the gateway makes of each answer to the read behind the open, on a host of the test's own. `project_mismatch`
 /// refuses a mapped Bind with the word of a directory that moved and an unmapped one with the word of the reserved
-/// path, and the operator's erase of one record ahead of its commit, and ends the route; the read names the root that the route was opened with. A daemon whose store is not open
-/// answers `unavailable` ahead of the comparison, and the contract says that Bind binds it. Any other answer, as one of
+/// path, and the operator's erase of one record ahead of its commit, and ends the route; the read names the root that the
+/// route was opened with. A daemon whose store is not open answers `unavailable` ahead of the comparison: the contract says
+/// that Bind binds it, and the erase is refused, since the store can be open by its commit. Any other answer, as one of
 /// no state and one of a state that this read does not give, and a read that the host refuses, end the route, and the
 /// Bind is refused as one whose route did not open.
 #[tokio::test]
@@ -158,19 +159,25 @@ async fn the_daemons_word_of_the_root_it_resolved_decides_the_route() {
         operator: "operator-1".to_owned(),
         principal: None,
     };
-    let refused = erase.send(&host.config()).await;
-    let line = "erase refused with directory_unresolved; nothing was written";
-    assert_eq!(refused, Err(line.to_owned()));
-    host.await_ended(3).await;
-    let sent = std::mem::take(&mut *host.script.requests.lock().unwrap());
-    let methods: Vec<_> = sent.iter().map(|request| &request["method"]).collect();
-    assert_eq!(methods, ["kernel.project.show"]);
-    let closed = json!({"state": {"kind": "unavailable", "reason": "store_unavailable"}});
-    shown(closed.to_string());
+    let moved = json!({"state": {"kind": "invalid", "reason": "project_mismatch"}});
+    let closed = json!({"state": {"kind": "unavailable", "reason": "store_starting"}});
+    for (ended, answer, word) in [
+        (3, moved, "directory_unresolved"),
+        (4, closed, "store_unavailable"),
+    ] {
+        shown(answer.to_string());
+        let refused = erase.send(&host.config()).await;
+        let line = format!("erase refused with {word}; nothing was written");
+        assert_eq!(refused, Err(line));
+        host.await_ended(ended).await;
+        let sent = std::mem::take(&mut *host.script.requests.lock().unwrap());
+        let methods: Vec<_> = sent.iter().map(|request| &request["method"]).collect();
+        assert_eq!(methods, ["kernel.project.show"]);
+    }
     let mut gateway = Gateway::new(host.config());
     handle_of(&gateway.bind(&unmapped).await);
     gateway.close().await;
-    host.await_ended(4).await;
+    host.await_ended(5).await;
     let internal = json!({"state": {"kind": "invalid", "reason": "internal"}});
     // The comparison's reason under another kind is no answer of the comparison, and a text or a list holds no state.
     let of_no_kind = json!({"state": {"kind": "conflict", "reason": "project_mismatch"}});
@@ -181,7 +188,7 @@ async fn the_daemons_word_of_the_root_it_resolved_decides_the_route() {
         json!("a text").to_string(),
         json!([{"state": {"kind": "available"}}]).to_string(),
     ];
-    for (ended, answer) in (5..).zip(unshaped) {
+    for (ended, answer) in (6..).zip(unshaped) {
         shown(answer);
         let mut gateway = Gateway::new(host.config());
         let refused = gateway.bind(&unmapped).await;

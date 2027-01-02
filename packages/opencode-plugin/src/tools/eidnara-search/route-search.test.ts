@@ -1130,7 +1130,7 @@ describe("eidnara_search through the fused route", () => {
                 continue;
             }
             expect(execution.status).toBe("invalid");
-            expect(execution.text).toContain("the known snapshot is ahead of the store");
+            expect(execution.text).toContain("the store cannot serve the known snapshot");
             expect(execution.text).not.toContain("500 now");
         }
     });

@@ -10,7 +10,7 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use host_runtime::{
@@ -637,6 +637,8 @@ pub struct Route {
     route: ClientRoute,
     project_root: PathBuf,
     session: String,
+    /// Whether the daemon said that the root it resolved is this route's ([`Route::held`]).
+    is_compared: AtomicBool,
 }
 
 /// Opens a route through `daemon` with the root, the session and the principal `identity` gives. It answers Bind's
@@ -833,6 +835,7 @@ impl Route {
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
+                is_compared: AtomicBool::new(false),
             }),
             Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
@@ -852,10 +855,20 @@ impl Route {
         let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
         let moved = json!({"kind": "invalid", "reason": "project_mismatch"});
         match state["kind"].as_str() {
-            Some(AVAILABLE | "unavailable") => Ok(()),
+            Some(AVAILABLE) => {
+                self.is_compared.store(true, Ordering::Relaxed);
+                Ok(())
+            }
+            Some("unavailable") => Ok(()),
             _ if *state == moved => Err(Unreachable::Moved),
             _ => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
+    }
+
+    /// Whether the daemon compared the route's root with the one it resolved, which one whose store was not open behind the
+    /// open did not.
+    pub(crate) fn is_compared(&self) -> bool {
+        self.is_compared.load(Ordering::Relaxed)
     }
 
     /// The root the route was opened with.

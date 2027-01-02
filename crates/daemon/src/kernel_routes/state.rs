@@ -52,7 +52,7 @@ pub enum UnavailableReason {
     StoreBusy,
     /// No consumer is registered, so gated reads cannot be judged fresh.
     NoRequiredConsumer,
-    /// The client's `as_of` is ahead of the store's tip.
+    /// The client's `as_of` is ahead of the store's tip, or a host's reference that the read comes to was overwritten since.
     SnapshotDiverged,
     /// The staging budget for paged artifact uploads is exhausted, or the
     /// route already has an upload in flight.

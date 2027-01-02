@@ -4040,13 +4040,15 @@ struct ListedDecision {
 }
 
 /// Whether the admission `a` alone hides its object on every surface: its visibility is one that no surface serves, or
-/// its class is `secret`. The served read only restricts what an object's own newest admission allows.
+/// its class is `secret` or one that this build does not know, which [`Sensitivity::from_stored`] takes for it. The served
+/// read only restricts what an object's own newest admission allows.
 fn hides_everywhere_sql() -> String {
     format!(
-        "(a.visibility NOT IN ('{}','{}') OR a.sensitivity_class='{}')",
+        "(a.visibility NOT IN ('{}','{}') OR a.sensitivity_class NOT IN ('{}','{}'))",
         VisibilityRow::Automatic.as_str(),
         VisibilityRow::ExplicitLabeled.as_str(),
-        Sensitivity::Secret.as_str(),
+        Sensitivity::Normal.as_str(),
+        Sensitivity::Sensitive.as_str(),
     )
 }
 

@@ -153,7 +153,7 @@ export const MEMORY_STATE_GUIDANCE = {
         tool: "Memory freshness cannot be judged because no consumer is registered.",
     },
     "unavailable:snapshot_diverged": {
-        tool: "Memory is unavailable because the known snapshot is ahead of the store; cached tokens were dropped.",
+        tool: "Memory is unavailable because the store cannot serve the known snapshot: it is ahead of the store, or a record in it was overwritten since. Cached tokens were dropped.",
     },
     "unavailable:queue_full": {
         tool: "Memory is unavailable because the artifact upload queue is full.",

@@ -10,7 +10,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use context_core::redaction::{Findings, find_windowed_durable_text};
+use context_core::redaction::{Findings, find_windowed_durable_text, first_redaction_token};
 use kernel::applicability::EvalBudget;
 use kernel::{
     ChunkRow, DecisionAttribution, DecisionContent, DecisionRow, KernelError, KernelStore,
@@ -30,7 +30,7 @@ use crate::HandlerCore;
 use crate::canonical_memory;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::edit_recipe::MAX_SAFE_INTEGER;
-use crate::json_string::{escape, json_string_len, push_json_string};
+use crate::json_string::{json_string_len, push_json_string};
 use crate::served_text::{is_known_clean, masked_text, note_clean, served};
 use crate::transform_unit::PassEntry;
 
@@ -1119,8 +1119,9 @@ fn ranked_rows(
 /// these texts the budget, one such batch and one row at most, and beside them the object ids of the walk's candidates and the ids
 /// of its rows' approvals.
 ///
-/// A page of the domain of the hosts' references whose walk comes to one that was overwritten since is refused
-/// ([`hold_to_snapshot`]), whatever the query: its text is gone, and with it what tells whether the page held it.
+/// Of a page of the domain of the hosts' references the answer names beside the rows each one that its walk came to and
+/// that was overwritten since ([`AskedPage::lost`]), whatever the query: its text is gone, and with it what tells whether the
+/// page held it. What stands in the place of that text is no match, so such a row neither stands on the page nor ends it.
 #[allow(clippy::too_many_arguments)] // The page's position travels with its query, its route's lists and its budget.
 fn matching_page(
     store: &KernelStore,
@@ -1131,7 +1132,7 @@ fn matching_page(
     matching: &Matching,
     lists: &ScopeListSlot,
     budget: &EvalBudget,
-) -> Result<PlacedPage, KernelError> {
+) -> Result<AskedPage, KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
@@ -1143,7 +1144,7 @@ fn matching_page(
     let mut matched: HashMap<String, usize> = HashMap::new();
     let of_references = matching.domain_id == reference::DOMAIN_ID;
     let mut emptied: Vec<String> = Vec::new();
-    let walk = store.matching_decisions_within_budget(
+    let mut walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
         project.scope_term(),
@@ -1156,7 +1157,7 @@ fn matching_page(
             largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
         },
         &mut |object_id, payload| {
-            if of_references && payload.ends_with(br#""rationale":""}"#) {
+            if of_references && payload == OVERWRITTEN {
                 emptied.push(object_id.to_owned());
             }
             let count = matching.count(payload, &mut scratch);
@@ -1171,6 +1172,25 @@ fn matching_page(
     )?;
     #[cfg(test)]
     canonical_memory::run_read_cut("walked");
+    let after = before.as_ref();
+    let mut lost = Vec::new();
+    if !emptied.is_empty() {
+        let unlisted = HashMap::new();
+        lost = selected_rows(
+            store,
+            project,
+            surface,
+            requested,
+            RowSelection::DomainObjects(&emptied, &matching.domain_id, &unlisted),
+            after,
+            Some(budget),
+            Some(lists),
+        )?
+        .rows;
+        let gone = overwritten(store, project, lost.iter(), budget)?;
+        lost.retain(|row| gone.contains(&row.object.object_id));
+        walk.candidates.retain(|row| !gone.contains(&row.object_id));
+    }
     let listed: HashMap<&str, &MatchingCandidate> = walk
         .candidates
         .iter()
@@ -1180,7 +1200,6 @@ fn matching_page(
         created_commit_seq: commit,
         object_id: String::new(),
     });
-    let after = before.as_ref();
     let visible = |ids: &[String]| {
         let selection = RowSelection::DomainObjects(ids, &matching.domain_id, &listed);
         selected_rows(
@@ -1208,28 +1227,23 @@ fn matching_page(
             Some(lists),
         )
     };
-    // The rows of a page that ends at `next`, held to its snapshot.
-    let held = |rows: PageRows, next: Option<ReadCursor>, count| {
-        let is_reached = |row: &VisibleRow| {
-            (next.as_ref()).is_none_or(|end| !end.position().precedes(&row.object))
-        };
-        let mut lost = Vec::new();
-        if !emptied.is_empty() {
-            lost = visible(&emptied)?.rows;
-            lost.retain(is_reached);
-        }
-        hold_to_snapshot(store, project, &rows, &lost, budget)?;
+    let asked = |rows: PageRows, next: Option<ReadCursor>, count| {
         let page = Page {
             known_as_of: requested,
             tip: walk.tip,
             rows,
             truncated: next.is_some(),
         };
-        Ok((page, next, count))
+        AskedPage {
+            page,
+            next,
+            count,
+            lost,
+        }
     };
     let ranked = ranked_rows(matching, &walk.candidates, &listed, matched, visible, by_id)?;
     if let Some((rows, count)) = ranked {
-        return held(rows, walk_end, Some(count));
+        return Ok(asked(rows, walk_end, Some(count)));
     }
     let page_budget = MAX_READ_ROW_BYTES as u64;
     let mut rest = &walk.candidates[..];
@@ -1273,15 +1287,19 @@ fn matching_page(
             break Some(ReadCursor::of(row));
         }
     };
-    held(rows, next, None)
+    Ok(asked(rows, next, None))
 }
 
-/// A page, with the position and the count that stand beside it where it is a matching one.
-type PlacedPage = (Page, Option<ReadCursor>, Option<RankedCount>);
+/// A page, and what stands beside it where it is a matching one.
+struct AskedPage {
+    page: Page,
+    next: Option<ReadCursor>,
+    count: Option<RankedCount>,
+    /// The references that its walk came to, that the surface served at its snapshot and that were overwritten since.
+    lost: Vec<VisibleRow>,
+}
 
-/// The page of a read by `object_ids`, of a query, or of the surface's first rows after `before`, held to its snapshot
-/// ([`hold_to_snapshot`]). A read that names no commit, and comes to a row that was overwritten since it began, is made
-/// once more, at the tip that the overwrite left.
+/// The page of a read by `object_ids`, of a query, or of the surface's first rows after `before`.
 #[allow(clippy::too_many_arguments)] // What a read asks for travels with its route's lists and its budget.
 fn asked_page(
     store: &KernelStore,
@@ -1292,64 +1310,102 @@ fn asked_page(
     (object_ids, matching): (Option<&[String]>, Option<&Matching>),
     lists: &ScopeListSlot,
     budget: &EvalBudget,
-) -> Result<PlacedPage, KernelError> {
-    let read = |before: Option<ReadCursor>| {
-        // An id filter is matched in the kernel query, which reads every named row; a matching read, which `matching`
-        // refuses beside an id filter, pages the walk's candidates; a plain read pages the surface in serving order.
-        let page = match (object_ids, matching) {
-            (Some(ids), _) => Page::from(read_visible_page(
-                store,
-                project,
-                surface,
-                as_of,
-                RowSelection::Objects(ids),
-                before.as_ref(),
-                (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
-                true,
-                Some(budget),
-                Some(lists),
-            )?),
-            (None, Some(matching)) => {
-                return matching_page(
-                    store, project, surface, as_of, before, matching, lists, budget,
-                );
-            }
-            (None, None) => newest_page(store, project, surface, as_of, before, budget)?,
-        };
-        hold_to_snapshot(store, project, &page.rows, &[], budget)?;
-        Ok((page, None, None))
+) -> Result<AskedPage, KernelError> {
+    // An id filter is matched in the kernel query, which reads every named row; a matching read, which `matching`
+    // refuses beside an id filter, pages the walk's candidates; a plain read pages the surface in serving order.
+    let page = match (object_ids, matching) {
+        (Some(ids), _) => Page::from(read_visible_page(
+            store,
+            project,
+            surface,
+            as_of,
+            RowSelection::Objects(ids),
+            before.as_ref(),
+            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            true,
+            Some(budget),
+            Some(lists),
+        )?),
+        (None, Some(matching)) => {
+            return matching_page(
+                store, project, surface, as_of, before, matching, lists, budget,
+            );
+        }
+        (None, None) => newest_page(store, project, surface, as_of, before, budget)?,
     };
-    match read(before.clone()) {
-        Err(KernelError::FutureSnapshot) if as_of.is_none() => read(before),
-        page => page,
-    }
+    Ok(AskedPage {
+        page,
+        next: None,
+        count: None,
+        lost: Vec::new(),
+    })
 }
 
-/// Refuses a page whose snapshot the store no longer holds as it was: of the `rows` that it serves, or of the `lost` ones
-/// that its walk came to, one is a host's reference that `refer_reference` or `retire_reference` overwrote since. The
-/// refusal is that of a snapshot which the store does not have, behind which a reader begins anew. A row that
-/// `erase_project` took is served as the overwrite left it, which Section 7.17 of the wire document states, so the
-/// commit that overwrote a row is asked for, where a page comes to one at all.
+/// The stored payload of a decision whose text an operation of the daemon overwrote.
+const OVERWRITTEN: &[u8] = br#"{"summary":"[redacted:operator]","rationale":""}"#;
+
+/// The ids of those of `rows` that keep a host's reference which `refer_reference` or `retire_reference` overwrote. A row
+/// that `erase_project` took is served as the overwrite left it, which Section 7.17 of the wire document states, so the
+/// commit that overwrote a row is asked for.
+fn overwritten<'a>(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    rows: impl Iterator<Item = &'a VisibleRow>,
+    budget: &EvalBudget,
+) -> Result<Vec<String>, KernelError> {
+    let ids: Vec<String> = rows
+        .filter(|row| {
+            row.object.domain_id == reference::DOMAIN_ID
+                && row.object.source_kind == reference::REFERENCE
+        })
+        .map(|row| row.object.object_id.clone())
+        .collect();
+    if ids.is_empty() {
+        return Ok(ids);
+    }
+    let batches = erase::batch_key(project, "");
+    store.overwritten_by_another(&ids, (erase::PRODUCER, &batches), budget)
+}
+
+/// Refuses a page whose snapshot the store no longer holds as it was, of whose rows the body holds the first `served`: one
+/// of these is a host's reference that was overwritten since ([`overwritten`]), or one that the page's walk came to ahead of
+/// its end is. The refusal is that of a snapshot which the store does not have, behind which a reader begins anew.
 fn hold_to_snapshot(
     store: &KernelStore,
     project: &ProjectBinding,
-    rows: &PageRows,
-    lost: &[VisibleRow],
+    asked: &AskedPage,
+    served: usize,
     budget: &EvalBudget,
 ) -> Result<(), KernelError> {
-    let is_emptied = |(row, decision): &&(VisibleRow, Option<PageDecision>)| {
-        row.object.domain_id == reference::DOMAIN_ID
-            && (decision.as_ref()).is_some_and(|decision| decision.rationale_json() == br#""""#)
+    let rows = &asked.page.rows[..served];
+    let end = match rows.last() {
+        Some((last, _)) if served < asked.page.rows.len() => Some(ReadCursor::of(last)),
+        _ => asked.next.clone(),
     };
-    let served = rows.iter().filter(is_emptied).map(|(row, _)| row);
-    let ids: Vec<String> = (served.chain(lost))
-        .map(|row| row.object.object_id.clone())
-        .collect();
-    let batches = erase::batch_key(project, "");
-    if !ids.is_empty() && store.overwritten_by_another(&ids, (erase::PRODUCER, &batches), budget)? {
+    let is_reached =
+        |row: &VisibleRow| (end.as_ref()).is_none_or(|end| !end.position().precedes(&row.object));
+    let is_emptied = |(_, decision): &&(VisibleRow, Option<PageDecision>)| {
+        (decision.as_ref()).is_some_and(|decision| decision.rationale_json() == br#""""#)
+    };
+    let emptied = rows.iter().filter(is_emptied).map(|(row, _)| row);
+    if asked.lost.iter().any(is_reached)
+        || !overwritten(store, project, emptied, budget)?.is_empty()
+    {
         return Err(KernelError::FutureSnapshot);
     }
     Ok(())
+}
+
+/// What `read` answers at the commit that its request names. A read that names none, and comes to a row that was overwritten
+/// since it began, is made once more, at the tip that the overwrite left.
+fn read_anew<T>(
+    as_of: Option<i64>,
+    read: impl Fn() -> Result<T, KernelError>,
+) -> Result<T, KernelError> {
+    match read() {
+        Err(KernelError::FutureSnapshot) if as_of.is_none() => read(),
+        answer => answer,
+    }
 }
 
 pub(crate) fn read_visible(
@@ -1631,28 +1687,32 @@ pub(crate) fn read_visible_page(
 /// the portable gateway reads a capture's record from it, however deep it goes and whatever its numbers are.
 ///
 /// A number and the strings behind it in an array, as a host's reference stores them, are masked one by one too. An escape
-/// can hide a secret from the scan of the whole, so each string is scanned by itself as well. Two can make a secret
-/// together, of which the scan of the whole finds a part that stands on the end of one and not where the secret ends. So each
-/// string behind such an end is one placeholder.
+/// can hide a secret from the scan of the whole, so each string is scanned by itself as well. Two can hold one secret, of
+/// which a scan finds what stands at the end of the first and not where it ends. So each string behind a finding that
+/// reaches the end of one is one placeholder.
 fn masked_rationale(rationale: &str) -> String {
-    let in_whole = if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_ok() {
-        Some(Findings::default())
+    let is_object = serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_ok();
+    // What the scan of an array as one text finds.
+    let in_array = if is_object {
+        None
     } else {
         let array = serde_json::from_str::<(i64, Vec<String>)>(rationale);
-        array
-            .ok()
-            .and_then(|_| find_windowed_durable_text(rationale).ok())
-    };
-    let Some(in_whole) = in_whole else {
-        return masked_text(rationale);
+        let found = array.ok().map(|_| find_windowed_durable_text(rationale));
+        let Some(Ok(found)) = found else {
+            return masked_text(rationale);
+        };
+        Some(found)
     };
     let bytes = rationale.as_bytes();
     let mut shown = String::with_capacity(rationale.len());
     // Where the text begins that is not copied yet, and where the next token is looked for.
     let (mut kept, mut at) = (0, 0);
-    // Where the text of the token before this one ends, and whether the scan of the whole found something that stands on the
-    // end of one.
+    // Where the text of the token before this one ends, and whether a finding in an array reaches the end of one.
     let (mut ended, mut is_torn) = (0, false);
+    let ends_in_a_mark = |shown: &str| {
+        let last = shown.rfind('<').map(|at| &shown[at..]);
+        last.is_some_and(|last| last.ends_with(">\"") && first_redaction_token(last) == Some(0))
+    };
     // The name whose value comes next, as a JSON string.
     let mut name: Option<String> = None;
     while let Some(byte) = bytes.get(at) {
@@ -1675,16 +1735,19 @@ fn masked_rationale(rationale: &str) -> String {
         let token = &rationale[start..at];
         let is_name = *byte == b'"' && rationale[at..].trim_ascii_start().starts_with(':');
         let quote = usize::from(*byte == b'"');
-        is_torn |= !in_whole.within(ended..start + quote).is_empty();
+        let here = in_array.as_ref().map(|found| {
+            is_torn |= !found.within(ended..start + quote).is_empty();
+            let here = found.within(start + quote..at - quote);
+            here.moved(|place| place + quote)
+        });
         ended = at - quote;
-        let here = in_whole.within(start + quote..ended);
-        let here = here.moved(|place| place + quote);
         let masked = if is_torn {
             Some(json_string(UNJUDGED))
         } else {
             masked_token(token, name.take().as_deref(), here)
         };
         if let Some(masked) = &masked {
+            is_torn |= in_array.is_some() && ends_in_a_mark(masked);
             shown.push_str(&rationale[kept..start]);
             shown.push_str(masked);
             kept = at;
@@ -1701,13 +1764,14 @@ fn masked_rationale(rationale: &str) -> String {
 /// What stands for a token that no scan can judge, as for a text whose scan fails ([`masked_text`]).
 const UNJUDGED: &str = "<REDACTED:secret>";
 
-/// The JSON string to put in the place of `token`, a string or a number of a JSON text and the value of the member `name`
-/// where it has one, in which the scan of that text found what stands `here`; `None` where it stays as it is. A token that
-/// cannot be judged gives way to a placeholder, and no other with it.
-fn masked_token(token: &str, name: Option<&str>, here: Findings) -> Option<String> {
+/// The JSON string to put in the place of `token`, a string or a number of a JSON text; `None` where it stays as it is. In
+/// an object it is the value of the member `name` where it has one. In an array the scan of that text found what stands
+/// `here`, and what is not masked keeps its spelling. A token that cannot be judged gives way to a placeholder, and no other
+/// with it.
+fn masked_token(token: &str, name: Option<&str>, here: Option<Findings>) -> Option<String> {
     let unjudged = || Some(json_string(UNJUDGED));
     let is_string = token.starts_with('"');
-    // The token as this build spells it, and what it tells by itself.
+    // The token as this build spells it, or in an array as it is stored, and what it tells by itself.
     let (value, alone) = if is_string {
         // One with half of a pair of surrogates does not decode.
         let Ok(text) = serde_json::from_str::<String>(token) else {
@@ -1716,14 +1780,15 @@ fn masked_token(token: &str, name: Option<&str>, here: Findings) -> Option<Strin
         let Ok(found) = find_windowed_durable_text(&text) else {
             return unjudged();
         };
-        (json_string(&text), in_its_spelling(&text, found))
+        let value = match here {
+            Some(_) => token.to_owned(),
+            None => json_string(&text),
+        };
+        let alone = in_its_spelling(&value, &text, found);
+        (value, alone)
     } else {
         (token.to_owned(), Findings::default())
     };
-    // What was found here has its places in the stored spelling.
-    if value != token && !here.is_empty() {
-        return unjudged();
-    }
     // Both scans see the value as it is stored: a mark of the first could hide a larger secret from the second.
     let named = if let Some(name) = name {
         let head = format!("{{{name}: ");
@@ -1737,7 +1802,7 @@ fn masked_token(token: &str, name: Option<&str>, here: Findings) -> Option<Strin
     } else {
         Findings::default()
     };
-    let found = named.join(alone).join(here);
+    let found = named.join(alone).join(here.unwrap_or_default());
     if found.is_empty() {
         return None;
     }
@@ -1756,20 +1821,25 @@ fn masked_token(token: &str, name: Option<&str>, here: Findings) -> Option<Strin
     Some(json_string(&format!("<REDACTED:{kind}>")))
 }
 
-/// What was `found` in `text`, at the places that they have in its JSON string. One pass over the text finds what its
-/// spelling adds ahead of each place, however many there are.
-fn in_its_spelling(text: &str, found: Findings) -> Findings {
+/// What was `found` in `text`, at the places that they have in `spelled`, a JSON string of it. One pass over the text finds
+/// what its spelling adds ahead of each place, however many there are.
+fn in_its_spelling(spelled: &str, text: &str, found: Findings) -> Findings {
     if found.is_empty() {
         return found;
     }
     // From which byte of the text on how many bytes have been added: the quote, and what each escape takes beyond its byte.
     let mut added = vec![(0, 1)];
-    let mut so_far = 1;
-    for (at, byte) in text.bytes().enumerate() {
-        let (_, spelled) = escape(byte);
-        if spelled > 1 {
-            so_far += spelled - 1;
-            added.push((at + 1, so_far));
+    let (mut at, mut so_far) = (0, 1);
+    for shown in text.chars() {
+        let takes = match &spelled.as_bytes()[at + so_far..] {
+            [b'\\', b'u', ..] => 6 * shown.len_utf16(),
+            [b'\\', ..] => 2,
+            _ => shown.len_utf8(),
+        };
+        at += shown.len_utf8();
+        if takes > shown.len_utf8() {
+            so_far += takes - shown.len_utf8();
+            added.push((at, so_far));
         }
     }
     found.moved(|at| at + added[added.partition_point(|(from, _)| *from <= at) - 1].1)
@@ -1892,7 +1962,7 @@ fn write_row(
 /// budget retains a contiguous prefix of the most recent rows. `truncated` reports rows the read or the budget left
 /// out.
 fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, EncodeError> {
-    encode(page, Pager::plain(gated), &|| false)
+    encode(page, Pager::plain(gated), &|| false).map(|(body, _)| body)
 }
 
 /// Why a page has no body.
@@ -1940,12 +2010,12 @@ impl Pager<'_> {
 /// fewer rows than its count it is an error, since its rows need not be consecutive and no position is known to name where
 /// a reader goes on, and with as many it ends at the cut as any other. [`weight`] keeps [`ranked_rows`] from both.
 /// `stopped` is asked ahead of each row, whose texts can take a scan for secrets, and a page that it stops has no body.
-/// The scan of one row goes on to that row's end.
+/// The scan of one row goes on to that row's end. Beside the body stands how many of the page's rows it holds.
 fn encode(
     page: &Page,
     pager: Pager<'_>,
     stopped: &dyn Fn() -> bool,
-) -> Result<Vec<u8>, EncodeError> {
+) -> Result<(Vec<u8>, usize), EncodeError> {
     // A typical memory row encodes to about 1 KiB; the envelope is under 200 bytes.
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
     let matching = matches!(pager, Pager::Matching { .. });
@@ -1967,11 +2037,11 @@ fn encode(
     )?;
     body.extend_from_slice(b",\"known_as_of\":");
     serde_json::to_writer(&mut body, &page.known_as_of)?;
-    let truncated = match pager {
+    let (served, truncated) = match pager {
         Pager::Plain { .. } => {
             body.extend_from_slice(b",\"rows\":[");
-            let (_, cut) = write_rows(&mut body, page, stopped)?;
-            page.truncated || cut
+            let (served, cut) = write_rows(&mut body, page, stopped)?;
+            (served, page.truncated || cut)
         }
         Pager::Matching { next, count } => {
             // The rows are written apart, since `next` stands before them and the byte budget can decide it.
@@ -2011,7 +2081,7 @@ fn encode(
             body.reserve(rows.len() + 128);
             body.extend_from_slice(b",\"rows\":[");
             body.extend_from_slice(&rows);
-            next.is_some()
+            (served, next.is_some())
         }
     };
     body.extend_from_slice(b"],\"state\":");
@@ -2021,7 +2091,7 @@ fn encode(
     body.extend_from_slice(b",\"truncated\":");
     serde_json::to_writer(&mut body, &truncated)?;
     body.push(b'}');
-    Ok(body)
+    Ok((body, served))
 }
 
 /// The ids of `fitted` for the page at `known_as_of`. Of another snapshot they can say what is not so of this page.
@@ -2134,7 +2204,7 @@ impl HandlerCore {
             };
             return page_outcome(encode_page(&page, parsed.gated));
         };
-        let mut as_of = parsed.as_of;
+        let as_of = parsed.as_of;
         // The read is judged by the consumers whose output a search serves.
         let gate = parsed
             .gated
@@ -2162,46 +2232,58 @@ impl HandlerCore {
         let gated = parsed.gated;
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
-            if let Some((now_ms, unserved)) = gate {
-                let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
-                    store
-                        .outbox_lag_excluding_within_budget(now_ms, unserved, budget)
-                        .map(|lag| (tip, lag))
-                });
-                let outcome = match lag {
-                    Ok((tip, lag)) => {
-                        as_of.get_or_insert(tip);
-                        serving::project(serving::decide(&lag), surface)
-                    }
-                    Err(error) => KernelOutcome::from(error),
-                };
-                if !outcome.is_available() {
-                    return state_only(outcome);
-                }
-            }
             let stopped = || budget.is_exhausted();
-            let asked = (object_ids.as_deref(), matching.as_ref());
-            let page = asked_page(
-                &store, &project, surface, as_of, before, asked, &lists, budget,
-            );
-            let (page, next, count) = match page {
-                Ok(page) => page,
-                Err(error) => return state_only(KernelOutcome::from(error)),
+            let answer = || {
+                let mut at = as_of;
+                if let Some((now_ms, unserved)) = gate {
+                    let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
+                        store
+                            .outbox_lag_excluding_within_budget(now_ms, unserved, budget)
+                            .map(|lag| (tip, lag))
+                    });
+                    let outcome = match lag {
+                        Ok((tip, lag)) => {
+                            at.get_or_insert(tip);
+                            serving::project(serving::decide(&lag), surface)
+                        }
+                        Err(error) => KernelOutcome::from(error),
+                    };
+                    if !outcome.is_available() {
+                        return Ok(state_only(outcome));
+                    }
+                }
+                let asked = asked_page(
+                    &store,
+                    &project,
+                    surface,
+                    at,
+                    before.clone(),
+                    (object_ids.as_deref(), matching.as_ref()),
+                    &lists,
+                    budget,
+                )?;
+                let pager = if matching.is_some() {
+                    let next = asked.next.as_ref().map(ReadCursor::position);
+                    let count = asked.count;
+                    Pager::Matching { next, count }
+                } else {
+                    // A pass's own read, of functions that take no budget. Its own end is not the page's.
+                    let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
+                    let fit = fit.as_ref().filter(|_| !time.is_exhausted());
+                    let fitted = fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
+                    let left_out = fitted
+                        .filter(|_| !time.is_exhausted())
+                        .and_then(|fitted| of_page(fitted, asked.page.known_as_of));
+                    Pager::Plain { gated, left_out }
+                };
+                // The body decides where the page ends, so what it holds is held to the snapshot behind it.
+                let body = encode(&asked.page, pager, &stopped);
+                if let Ok((_, served)) = &body {
+                    hold_to_snapshot(&store, &project, &asked, *served, budget)?;
+                }
+                Ok(page_outcome(body.map(|(body, _)| body)))
             };
-            let pager = if matching.is_some() {
-                let next = next.as_ref().map(ReadCursor::position);
-                Pager::Matching { next, count }
-            } else {
-                // A pass's own read, of functions that take no budget. Its own end is not the page's.
-                let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
-                let fit = fit.filter(|_| !time.is_exhausted());
-                let fitted = fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
-                let left_out = fitted
-                    .filter(|_| !time.is_exhausted())
-                    .and_then(|fitted| of_page(fitted, page.known_as_of));
-                Pager::Plain { gated, left_out }
-            };
-            page_outcome(encode(&page, pager, &stopped))
+            read_anew(as_of, answer).unwrap_or_else(|error| state_only(KernelOutcome::from(error)))
         })
         .await
     }
@@ -2606,10 +2688,21 @@ mod tests {
         let clean = r#"[4,["a \"field\"","deploy"]]"#;
         assert_eq!(masked_rationale(clean), clean);
         assert_eq!(masked_rationale(UNJUDGED), UNJUDGED);
+        // What stands around a mark keeps its spelling, also with escapes that JSON does not ask for.
+        let spelled = |secret: &str| {
+            let name = r"caf\u00e9 \ud83d\ude00 a\/b GPG_PASSPHRASE=";
+            format!(r#"[ 4,["{name}{secret} \u0073et", "deploy"] ]"#)
+        };
+        assert_eq!(masked_rationale(&spelled(&secret)), spelled(mark));
+        // The spelling hides the name of this one from the scan of the array.
+        let hidden = |half: &str, other: &str| format!(r#"[4,["passw\u006frd={half}","{other}"]]"#);
+        let shown = hidden(mark, UNJUDGED);
+        assert_eq!(masked_rationale(&hidden(half, other)), shown);
         let named = |secret: &str| format!("GPG_PASSPHRASE={secret}");
         let object = |secret: &str| json!({"password": secret}).to_string();
         let set = |secret: &str| format!("{} set", named(secret));
         let edge = |word: &str| format!("-----{word} PRIVATE {}-----", "KEY");
+        let ends = |secret: &str| format!("password={secret}");
         for (stored, shown, deploys) in [
             (
                 json!([set(&secret), "deploy"]),
@@ -2634,6 +2727,12 @@ mod tests {
             (
                 json!([named(half), other, "deploy"]),
                 json!([named(mark), UNJUDGED, UNJUDGED]),
+                false,
+            ),
+            // The value of this one ends at a double quote, for a scan of the array too.
+            (
+                json!([ends(half), other, "deploy"]),
+                json!([ends(mark), UNJUDGED, UNJUDGED]),
                 false,
             ),
             // Neither half of a private key is one by itself.
@@ -2668,8 +2767,9 @@ mod tests {
 
     /// A page that names no commit, and whose reference the host takes back once the page has its snapshot, is read anew and
     /// holds what stands behind that, by either road: in the surface's order, and for a query between its walk and its reads.
-    /// One that names its commit is refused. Rejects a page at the tip that serves the overwritten row, and one that reads
-    /// anew where its asker named the commit.
+    /// One that names its commit is refused. A gate that took the tip for the page names none. Rejects a page at the tip that
+    /// serves the overwritten row, one that reads anew where its asker named the commit, and one that takes a gate's tip for
+    /// the asker's.
     #[test]
     fn a_page_at_the_tip_is_read_anew_where_a_reference_is_overwritten_beneath_it() {
         use crate::kernel_route_fixtures::{
@@ -2692,6 +2792,10 @@ mod tests {
                 }
                 let (domain, kind) = (reference::DOMAIN_ID, "host_reference");
                 let mut spec = decision_spec_in_domain(id, &scope, domain, kind, "harbor");
+                // A caller of an earlier build could store a row of the domain that keeps no reference.
+                if !id.starts_with("earlier") {
+                    spec.source_kind = reference::REFERENCE.to_owned();
+                }
                 spec.payload.rationale = "[1,[]]".to_owned();
                 envelope.insert_decision(spec)?;
                 verify_decision(envelope, id)?;
@@ -2704,7 +2808,7 @@ mod tests {
         let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
         let mut last = 0;
         for (cut, query) in [("snapshot", None), ("walked", Some(&matching))] {
-            for names_it in [false, true] {
+            for (names_it, is_gated) in [(false, false), (false, true), (true, false)] {
                 let (ended, next) = (format!("row-{last}"), format!("row-{}", last + 1));
                 last += 1;
                 let (writer, hand_in, id) = (Arc::clone(&store), hand_in.clone(), next.clone());
@@ -2714,20 +2818,69 @@ mod tests {
                 let tip = store.tip().unwrap();
                 let (surface, asked) = (Surface::ExplicitSearch, (None, query));
                 let as_of = names_it.then_some(tip);
-                let page = asked_page(
-                    &store, &project, surface, as_of, None, asked, &lists, &budget,
-                );
+                let page = read_anew(as_of, || {
+                    let at = as_of.or_else(|| is_gated.then(|| store.tip().unwrap()));
+                    let page =
+                        asked_page(&store, &project, surface, at, None, asked, &lists, &budget)?;
+                    hold_to_snapshot(&store, &project, &page, page.page.rows.len(), &budget)?;
+                    Ok(page.page)
+                });
                 assert_eq!(store.tip().unwrap(), tip + 1, "{cut}");
                 if names_it {
                     assert_eq!(page.err(), Some(KernelError::FutureSnapshot), "{cut}");
                     continue;
                 }
-                let (page, ..) = page.unwrap();
+                let page = page.unwrap();
                 let ids: Vec<_> = (page.rows.iter())
                     .map(|(row, _)| row.object.object_id.as_str())
                     .collect();
                 assert_eq!((page.known_as_of, ids), (tip + 1, vec![&*next]), "{cut}");
             }
+        }
+        // The encoding can end a page ahead of the row that was overwritten since: what it left out refuses nothing.
+        hand_in(&store, None, "row-beside");
+        let tip = store.tip().unwrap();
+        hand_in(&store, Some(&format!("row-{last}")), "row-newest");
+        for query in [None, Some(&matching)] {
+            let (surface, asked) = (Surface::ExplicitSearch, (None, query));
+            let as_of = Some(tip);
+            let page = asked_page(
+                &store, &project, surface, as_of, None, asked, &lists, &budget,
+            );
+            let page = page.unwrap();
+            assert_eq!(page.page.rows.len(), 2 - page.lost.len());
+            let held = |served| hold_to_snapshot(&store, &project, &page, served, &budget);
+            assert_eq!(held(page.page.rows.len()), Err(KernelError::FutureSnapshot));
+            if query.is_none() {
+                assert_eq!(held(1), Ok(()));
+            }
+        }
+        hand_in(&store, None, "earlier");
+        let tip = store.tip().unwrap();
+        hand_in(&store, Some("earlier"), "row-last");
+        let erased = Matching::new("operator", reference::DOMAIN_ID, MAX_READ_ROWS);
+        for query in [None, Some(&erased)] {
+            let (surface, asked) = (Surface::ExplicitSearch, (None, query));
+            let newest = Some(ReadCursor {
+                created_commit_seq: tip,
+                object_id: String::new(),
+            });
+            let page = asked_page(
+                &store,
+                &project,
+                surface,
+                Some(tip),
+                newest,
+                asked,
+                &lists,
+                &budget,
+            );
+            let page = page.unwrap();
+            assert_eq!(page.page.rows[0].0.object.object_id, "earlier");
+            assert_eq!(
+                hold_to_snapshot(&store, &project, &page, 1, &budget),
+                Ok(())
+            );
         }
     }
 
@@ -2921,7 +3074,7 @@ mod tests {
             ("deploy", ["masked"]),
             ("redacted", ["masked"]),
         ] {
-            let (page, next, _) = matching_page(
+            let AskedPage { page, next, .. } = matching_page(
                 &store,
                 &project,
                 Surface::ExplicitSearch,
@@ -4159,7 +4312,7 @@ mod tests {
         let body = |page: &Page, count| {
             let count = Some(count);
             let body = encode(page, Pager::Matching { next: None, count }, &|| false);
-            body.map(|body| serde_json::from_slice::<Value>(&body).unwrap())
+            body.map(|(body, _)| serde_json::from_slice::<Value>(&body).unwrap())
         };
         let cut = page(MAX_READ_ROW_BYTES / 2);
         for count in [RankedCount::Ranked(3), RankedCount::AtMost(3)] {
@@ -4240,7 +4393,7 @@ mod tests {
             let mut served: Vec<String> = Vec::new();
             let mut before = None;
             loop {
-                let (page, next, _) = matching_page(
+                let AskedPage { page, next, .. } = matching_page(
                     &store,
                     &project,
                     Surface::ExplicitSearch,
@@ -4265,7 +4418,8 @@ mod tests {
                 });
                 assert_eq!(oldest.execute(payload, [written.unwrap()]).unwrap(), 1);
                 let next = next.as_ref().map(ReadCursor::position);
-                let body = encode(&page, Pager::Matching { next, count: None }, &|| false).unwrap();
+                let (body, _) =
+                    encode(&page, Pager::Matching { next, count: None }, &|| false).unwrap();
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 let rows = body["rows"].as_array().unwrap();
                 let id = |row: &Value| row["object"]["object_id"].as_str().unwrap().to_owned();
@@ -4346,7 +4500,7 @@ mod tests {
                 written.unwrap();
             }
             let matching = Matching::new("needle", MEMORY_DOMAIN, MAX_READ_ROWS);
-            let (page, next, _) = matching_page(
+            let AskedPage { page, next, .. } = matching_page(
                 &store,
                 &project,
                 Surface::ExplicitSearch,
@@ -4661,7 +4815,7 @@ mod tests {
                     &ScopeListSlot::default(),
                     &budget,
                 )
-                .map(|(page, next, _)| (page.rows.len(), next))
+                .map(|asked| (asked.page.rows.len(), asked.next))
             };
             if past == 0 {
                 let behind = found(newer()).map(|(rows, next)| (rows, next.is_some()));
@@ -5022,7 +5176,12 @@ mod tests {
                 room,
                 ..Matching::new("needle second", MEMORY_DOMAIN, MAX_READ_ROWS)
             };
-            let (page, next, counted) = matching_page(
+            let AskedPage {
+                page,
+                next,
+                count: counted,
+                ..
+            } = matching_page(
                 &store,
                 &project,
                 Surface::ExplicitSearch,

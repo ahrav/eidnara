@@ -3490,3 +3490,29 @@ serve versions 1 and 2 already.
     last entry that this Pi holds. Two Pi that both read the file ahead of either's entry still add a difference twice.
     Evidence: "adds at an opening what the file lacks, and nothing that another Pi on the file has added" in
     `packages/pi-plugin/src/session-totals.test.ts`.
+  - **A page at a snapshot that the store no longer holds as it was is refused, in the place of one that reads otherwise
+    (#1324).** A host's reference that is handed in again or retired loses its words at once, and a page at an earlier
+    `as_of` showed a mark in its place, or left it out, in silence; under an archive such a page was empty and said that it
+    was whole. Neither can be served as it was: the words may not stay, and the archive keeps the rows back. So the first
+    is answered `snapshot_diverged` and the second `admission_policy`. A Find whose later page is refused so has no
+    reference and says `read_interrupted`. It does not begin anew at the tip, since a record that was written during it
+    would then be a result. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/references.rs#a_snapshot_that_lost_a_reference_is_refused_and_no_page_of_it_changes`
+    and
+    `crates/daemon/tests/workspace_lifecycle/archive.rs#an_archive_between_two_pages_refuses_the_snapshot_until_the_restore`.
+  - **A walk goes past any number of decisions that their own newest admission hides on every surface, and its time alone
+    ends it among them (#1324).** They had counted toward its bounds, so hidden records moved the end of a page and kept a
+    rule that a session stated itself out of its block. 100,000 of them cost 0.38 s on one host, as before, in one page in
+    the place of 13, so a short deadline more often ends a Find's first page, which answers `unavailable`.
+    `ranked_at_most` is without them, since a count of those that hold a word would tell of them. A look for a session's own
+    rules that ends early is told in the daemon's log alone. Evidence:
+    `crates/kernel/tests/kernel_matching.rs#a_walk_whose_budget_ends_among_hidden_decisions_answers_the_deadline` and
+    `crates/daemon/src/pi_native_serving_tests.rs#no_number_of_rejected_memories_keeps_an_own_rule_out_of_the_block`.
+  - **A secret in one string of a reference's fields is masked in that string, and each string behind one that ends in a
+    secret is withheld (#1324).** One secret had withheld the revision and every field. Two fields can hold one secret,
+    and no scan tells whether a secret that reaches the end of a field goes on in the next. The price is that a whole
+    secret at the end of a field takes the clean fields behind it along; the hand-in refuses a secret, so this meets
+    references alone that a build with an older scanner stored. A Find ranks such a reference by what it still shows of
+    the host's words, and says `read_interrupted`. Evidence:
+    `crates/daemon/src/kernel_routes/read.rs#a_secret_in_the_array_of_a_reference_is_masked_where_it_stands` and
+    `crates/daemon/tests/portable_gateway/host_references.rs#a_find_names_no_masked_key_and_no_row_of_another_writer`.

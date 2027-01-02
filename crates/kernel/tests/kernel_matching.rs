@@ -2313,13 +2313,14 @@ fn a_decision_its_own_admission_hides_everywhere_ends_no_walk_and_is_not_tested(
             ("rejected", Some(EventKind::ExplicitReject)),
             ("contradicted", Some(EventKind::Contradict)),
             ("secret", None),
+            ("of a class that this build does not know", None),
         ] {
             let root = tempfile::tempdir().unwrap();
             let store = store_of_no_decision(root.path(), alphas);
             let older = under_scope_a("older", "the needle", "older".to_string());
             let mut hidden = under_scope_a("hidden", "the needle", kind.to_string());
             let newer = under_scope_a("newer", "the needle", "newer".to_string());
-            if event.is_none() {
+            if kind == "secret" {
                 hidden.sensitivity = Sensitivity::Secret;
             }
             let [older_text, hidden_text, newer_text] = [&older, &hidden, &newer].map(stored_text);
@@ -2332,6 +2333,11 @@ fn a_decision_its_own_admission_hides_everywhere_ends_no_walk_and_is_not_tested(
                 })
             };
             let [oldest, _, newest] = [older, hidden, newer].map(write);
+            if kind.ends_with("know") {
+                let file = rusqlite::Connection::open(root.path().join("kernel.sqlite")).unwrap();
+                let anew = "UPDATE admission_decisions SET sensitivity_class='sealed' WHERE subject_object_id='hidden'";
+                assert_eq!(file.execute(anew, []), Ok(1));
+            }
             let mut tip = newest;
             if let Some(event) = event {
                 tip = commit(&store, "event", |envelope| {

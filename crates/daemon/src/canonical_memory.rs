@@ -973,6 +973,16 @@ pub(crate) struct Stood {
     pub(crate) lines: Vec<String>,
 }
 
+/// The state of a look for a session's own statements that `error` ended, which the daemon's log is told.
+fn ended_early(error: kernel::KernelError) -> KernelOutcome {
+    let outcome = KernelOutcome::from(error);
+    host_runtime::stderr_line(format!(
+        "daemon: the look for the rules that a session stated itself ended early ({}); its memory block keeps those that it has, and another look comes with the next summary",
+        outcome.state_key()
+    ));
+    outcome
+}
+
 /// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
 /// commit. Without `joins` those are the ones that `stood` in the stored block, read by their ids. With it, the project's
 /// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. One that was
@@ -1040,11 +1050,7 @@ pub(crate) fn with_own_statements(
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
             Err(error) => {
-                let outcome = KernelOutcome::from(error);
-                host_runtime::stderr_line(format!(
-                    "daemon: the look for the rules that a session stated itself ended early ({}); its memory block keeps those that it has, and another look comes with the next summary",
-                    outcome.state_key()
-                ));
+                let outcome = ended_early(error);
                 if stood.is_empty() {
                     return Err(outcome);
                 }
@@ -1083,7 +1089,14 @@ pub(crate) fn with_own_statements(
             false,
             time.as_ref(),
             Some(&lists),
-        )?;
+        )
+        .map_err(|error| {
+            if joins.is_some() {
+                ended_early(error)
+            } else {
+                error.into()
+            }
+        })?;
         returned.extend(read.rows.iter().map(|row| row.object.object_id.clone()));
         // What the byte cap cut off is asked for again, while a read comes to one more.
         let cut = page.into_iter().filter(|id| !returned.contains(id));

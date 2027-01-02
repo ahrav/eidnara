@@ -1727,10 +1727,10 @@ impl HandlerCore {
         // The spelling that the route was opened with can lead to another project than the caller resolved it to. A delete
         // has no way back, and an archive takes the memory it reaches out of use. An erase names its one record by an id,
         // which no other project holds.
-        let is_of_project = matches!(
-            order,
-            Some((Order::EraseProject | Order::SetArchived(_), _))
-        );
+        let is_of_project = order.as_ref().is_some_and(|(order, _)| match order {
+            Order::EraseProject | Order::SetArchived(_) => true,
+            Order::EraseRecord(_) => false,
+        });
         if is_of_project && scope.project.root().as_os_str() != named_root.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }

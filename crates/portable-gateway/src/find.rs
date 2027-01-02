@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use context_core::redaction::first_redaction_token;
+use context_core::redaction::{first_redaction_token, without_redaction_tokens};
 use portable_contract::{
     Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
     HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_CANDIDATE_FIELDS, MAX_QUERY_BYTES,
@@ -63,9 +63,9 @@ const DECISION: &str = "decision";
 const REFERENCES_DOMAIN: &str = "host-references";
 const REFERENCE_KIND: &str = "host_reference";
 
-/// A term that finds each reference whose fields a page does not show: one that a delete of the workspace's memory took
-/// since the page's state has the summary `[redacted:operator]`, and one that the running scan cannot read the rationale
-/// `<REDACTED:secret>`. Sections 7.13 and 7.17 of that document state both.
+/// A term that finds each reference of which a page does not show every field: one that a delete of the workspace's memory
+/// took since the page's state has the summary `[redacted:operator]`, and where the running scan finds a secret stands a
+/// mark such as `<REDACTED:secret>`. Sections 7.13, 7.17 and 7.22 of that document state both.
 const WITHHELD_TERM: &str = "redacted";
 
 /// Whether a page can have masked `key`: nothing tells a mark of the page's from one that the key held as it was handed in.
@@ -229,6 +229,7 @@ struct State {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Refusal {
     state: State,
 }
@@ -237,10 +238,10 @@ struct Refusal {
 const PAGE_AT_ZERO: &str =
     r#"{"state":{"kind":"available"},"known_as_of":0,"rows":[],"truncated":false}"#;
 
-/// The kind and the reason of an answer that is a state alone. Such a one is short, so no page is read for them.
+/// The kind and the reason of an answer that is a state alone. The reading of any other ends at its first other member, so
+/// no page is read for them.
 fn refusal(body: &[u8]) -> Option<(String, String)> {
-    let answer = (body.len() < 256).then(|| serde_json::from_slice::<Refusal>(body));
-    let state = answer?.ok()?.state;
+    let state = serde_json::from_slice::<Refusal>(body).ok()?.state;
     Some((state.kind, state.reason?))
 }
 
@@ -497,21 +498,25 @@ impl Row {
             })
     }
 
-    /// The object id and the reference of a row that keeps one, as a candidate of its source, with the fields as the page shows
-    /// them. `None` for a row of another writer, for one with no field to match or no key to name, as one whose text was
-    /// overwritten or whose key is masked, and for a key or a revision that no answer can carry.
+    /// The object id and the reference of a row that keeps one, as a candidate of its source, with a blank in the place of each
+    /// mark in its fields: the words of a mark are none that the host handed in. `None` for a row of another writer, for one
+    /// with no field to match or no key to name, as one whose text was overwritten or whose key is masked, and for a key or a
+    /// revision that no answer can carry.
     fn reference(self) -> Option<(String, Candidate)> {
         let payload = self.decision?.payload;
         let key = payload.summary;
         if self.object.source_kind != REFERENCE_KIND || is_masked(&key) || !named(&key) {
             return None;
         }
-        let (revision, fields): (_, Vec<String>) = serde_json::from_str(&payload.rationale).ok()?;
+        let (revision, mut fields): (_, Vec<String>) =
+            serde_json::from_str(&payload.rationale).ok()?;
+        for field in &mut fields {
+            *field = without_redaction_tokens(field).into_owned();
+        }
         let length: usize = fields.iter().map(String::len).sum();
-        // A mark in a field can be longer than the secret that it stands for.
         let fits = revision <= MAX_REVISION
             && fields.len() <= MAX_CANDIDATE_FIELDS
-            && (length <= MAX_REFERENCE_FIELDS_TOTAL_BYTES || is_masked(&payload.rationale));
+            && length <= MAX_REFERENCE_FIELDS_TOTAL_BYTES;
         let reference = Candidate {
             source: HOST_REFERENCES_SOURCE.to_owned(),
             key,
@@ -521,11 +526,12 @@ impl Row {
         fits.then_some((self.object.object_id, reference))
     }
 
-    /// Whether the row keeps a reference whose fields the page does not show; it shows each as a JSON array.
+    /// Whether the row keeps a reference of which the page may not show every field: it shows them as a JSON array, and
+    /// nothing tells a mark of the page's in one from a mark that the host handed in.
     fn is_withheld(&self) -> bool {
         let payload = self.decision.as_ref().map(|decision| &decision.payload);
         self.object.source_kind == REFERENCE_KIND
-            && payload.is_some_and(|it| !it.rationale.starts_with('['))
+            && payload.is_some_and(|it| !it.rationale.starts_with('[') || is_masked(&it.rationale))
     }
 
     /// Whether the contract serves the row and the gateway names it to the daemon: a row the scan ranks
@@ -735,7 +741,7 @@ struct Referred {
     report: Report,
     /// The state that they were read at, where it is above 0.
     snapshot: Option<u64>,
-    /// How many the pages served without their fields.
+    /// How many the pages served without all of their fields and with no term in what they showed.
     withheld: usize,
 }
 
@@ -822,11 +828,11 @@ impl Referred {
 /// alone. Each reference read counts toward `scan_bound`, and the read stops ahead of the next one.
 ///
 /// Where one was retired or handed in again since the snapshot, the daemon refuses each later page that comes to it. The
-/// read then begins anew at the tip, once; where that happens again, it ends with `read_interrupted` and no reference. One
-/// that a delete of the workspace's memory took has its text overwritten, and the fields of one that stands can be past the
-/// running scan. Nothing tells whether either held a term. So each page is asked for these rows too, and where it serves
-/// one, a reference can be missing and the report is `read_interrupted`. So it is for a query whose terms leave that word
-/// no room, more than 4,087 bytes of them, which is asked alone.
+/// read then ends with `read_interrupted` and no reference, since nothing tells how many that are gone ranked ahead of those
+/// that were read. One that a delete of the workspace's memory took has its text overwritten, and a page can mask a part of
+/// one that stands. Nothing tells whether what is not shown held a term. So each page is asked for these rows too, and
+/// where it serves one, a reference can be missing and the report is `read_interrupted`. So it is for a query whose terms
+/// leave that word no room, more than 4,087 bytes of them, which is asked alone.
 ///
 /// A first page that fails is `unavailable`. A later one that does ends the read with `read_interrupted` and the references
 /// of the pages ahead of it, and a budget that ends leaves none. The first page's state stands in `snapshot` also where the
@@ -847,7 +853,7 @@ async fn read_references<D: Daemon>(
     let marked = format!("{terms} {WITHHELD_TERM}");
     let fits = marked.len() <= MAX_QUERY_BYTES;
     let (mut ids, mut read) = (Vec::new(), Vec::new());
-    let mut withheld = 0;
+    let (mut withheld, mut is_short) = (0, false);
     let asked = Matching {
         decisions_of: REFERENCES_DOMAIN,
         matching: if fits { &marked } else { terms },
@@ -855,7 +861,6 @@ async fn read_references<D: Daemon>(
         best: None,
     };
     let mut cursor: Option<NextPage> = None;
-    let mut has_begun_anew = false;
     let gap = loop {
         let rows =
             (cursor.as_ref()).map_or(Rows::Tip(Some(asked)), |next| Rows::Next(next, Some(asked)));
@@ -864,15 +869,9 @@ async fn read_references<D: Daemon>(
             if cursor.is_none() {
                 return Ok(Referred::none(Coverage::Unavailable));
             }
-            if budget.has_diverged.swap(false, Ordering::Relaxed) {
-                // What was read stands beside an unknown number that is gone, each of which can have ranked ahead of it.
+            if budget.has_diverged.load(Ordering::Relaxed) {
                 ids.clear();
                 read.clear();
-                if !has_begun_anew {
-                    has_begun_anew = true;
-                    (cursor, *snapshot, withheld) = (None, None, 0);
-                    continue;
-                }
             }
             break Some(budget.gap());
         };
@@ -884,9 +883,15 @@ async fn read_references<D: Daemon>(
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
         let is_asked = |row: &Row| {
-            withheld += usize::from(row.is_withheld());
             let payload = row.decision.as_ref().map(|decision| &decision.payload);
-            payload.is_some_and(|it| matcher.matches(&it.summary) || matcher.matches(&it.rationale))
+            let is_withheld = row.is_withheld();
+            let holds = payload.is_some_and(|it| {
+                let shown = without_redaction_tokens(&it.rationale);
+                matcher.matches(&it.summary) || matcher.matches(&shown)
+            });
+            is_short |= is_withheld;
+            withheld += usize::from(is_withheld && !holds);
+            holds
         };
         let mut rows = (page.rows.into_iter().filter(is_asked)).filter_map(Row::reference);
         for (id, reference) in rows.by_ref().take(scan_bound - read.len()) {
@@ -905,7 +910,7 @@ async fn read_references<D: Daemon>(
         }
         cursor = next;
     };
-    let is_short = withheld > 0 || !fits && snapshot.is_some();
+    is_short |= !fits && snapshot.is_some();
     let gap = is_short.then_some(Gap::ReadInterrupted).or(gap);
     let ranked = candidates(query, budget, &read).filter(|_| gap != Some(Gap::Deadline));
     let gap = gap.or(ranked.is_none().then_some(Gap::Deadline));

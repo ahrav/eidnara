@@ -204,8 +204,7 @@
 //! binding's source answers `unavailable` where a page of it holds a row, since the gateway tells a shared record and a
 //! principal's own by its own root; a page with none reads as one of a workspace with no record; a `put` is stored in
 //! the project that the daemon resolved and answers `written`, as a `refer` is, and a `correct` or a `retire` answers from
-//! that project's state. A [`RecordErase::send`] over such a route takes the record that its key names, which is that
-//! project's.
+//! that project's state. A [`RecordErase::send`] sends nothing over such a route.
 //! For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process

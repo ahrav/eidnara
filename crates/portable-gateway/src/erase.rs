@@ -79,6 +79,12 @@ impl RecordErase {
             route.close().await;
             return Err(refused_another("erase", &root));
         }
+        // The daemon takes an erase under the spelling that its route was opened with, so nothing behind the open compares the
+        // root with the one that it resolved.
+        if !route.is_compared() {
+            route.close().await;
+            return Err(refused_with("store_unavailable"));
+        }
         let operation = json!({
             "op": "erase_decision",
             "object_id": self.key,
