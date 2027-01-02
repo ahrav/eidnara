@@ -36,9 +36,8 @@ use crate::m1_compose::{
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    CHANGED_SINCE_STATED_SECTION, HISTORY_NOTE, M0_EMPTY_BODY, M0Inputs, M1_PLACEHOLDER,
-    SESSION_HISTORY_OPEN, delivered_changes, render_delivered_memory_block_with, render_m0,
-    with_note,
+    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, SESSION_HISTORY_OPEN, around_note,
+    delivered_changes, render_delivered_memory_block_with, render_m0, with_note,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -9287,7 +9286,10 @@ fn soft_pressure_refold(
         .iter()
         .find(|unit| unit.key == "m0")
         // The line on whose words it holds brings no fold forward.
-        .map(|unit| estimate_tokens(&unit.frozen_payload.replacen(HISTORY_NOTE, "", 1)))
+        .map(|unit| match around_note(&unit.frozen_payload) {
+            Some((ahead, rest)) => estimate_tokens(&[ahead, SESSION_HISTORY_OPEN, rest].concat()),
+            None => estimate_tokens(&unit.frozen_payload),
+        })
         .unwrap_or(0);
     if m1_body == M1_PLACEHOLDER {
         return false;
@@ -9302,13 +9304,13 @@ fn render_m1_placeholder() -> FrozenUnit {
 }
 
 /// `m1` as a pass stores it: with the line on whose words a history holds, where the m0 of `core` as it is served has none.
+/// A revision of m1 does not tell which of the two it is.
 fn m1_with_note(core: &CoreState, m1: &str) -> String {
     let open = "<new-history_segments>\n";
     let m0 = core.frozen_units.iter().find(|unit| unit.key == "m0");
     let m0 = m0.filter(|_| m1.contains(open));
     let m0 = m0.map_or("".into(), |m0| served_text::served(&m0.frozen_payload));
-    let history = m0.rsplit(SESSION_HISTORY_OPEN).next().unwrap_or_default();
-    if history.starts_with(HISTORY_NOTE) && !history.contains(M0_EMPTY_BODY) {
+    if around_note(&m0).is_some() {
         return m1.to_string();
     }
     with_note(m1.to_string(), open)
@@ -15197,7 +15199,7 @@ pub(crate) mod deferred_notes;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::test_support::{HISTORY_LINE, without_line};
+    use crate::test_support::{HISTORY_LINE, without_line, without_line_in};
     use storage::{Isolation, StorageBackend, StorageDescriptor};
 
     use memory_store::{
@@ -34406,10 +34408,13 @@ pub(crate) mod tests {
                         .iter_mut()
                         .find(|u| u.key == "m0")
                         .unwrap();
-                    m0.frozen_payload = " x".repeat(m0_tokens);
+                    let opening = "<session-history>\n";
+                    let rows = " x".repeat(m0_tokens - tokenizer::estimate_tokens(opening));
+                    m0.frozen_payload = format!("{opening}{rows}");
                     assert_eq!(tokenizer::estimate_tokens(&m0.frozen_payload), m0_tokens);
                     // The line on whose words it holds counts for nothing.
-                    m0.frozen_payload = format!("{HISTORY_LINE}\n{}", m0.frozen_payload);
+                    let counted = m0.frozen_payload.clone();
+                    m0.frozen_payload = format!("{opening}{HISTORY_LINE}\n{rows}");
                     s.commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
                         .unwrap();
                     s.replace_history_segments(
@@ -34466,7 +34471,7 @@ pub(crate) mod tests {
                             .response;
                     let observed = observed.borrow();
                     assert!(
-                        observed.contains(&" x".repeat(m0_tokens)),
+                        observed.contains(&counted),
                         "SOFT measures frozen m0 through injection"
                     );
                     assert!(
@@ -38464,7 +38469,7 @@ pub(crate) mod tests {
         let mut hash = Sha256::new();
         for bytes in canonical_output(response.messages()) {
             let bytes = String::from_utf8(bytes).unwrap();
-            let bytes = bytes.replace(&format!("{HISTORY_LINE}\\n"), "");
+            let bytes = without_line_in(&bytes);
             hash.update((bytes.len() as u64).to_le_bytes());
             hash.update(bytes);
         }
