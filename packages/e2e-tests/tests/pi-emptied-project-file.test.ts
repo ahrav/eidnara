@@ -101,6 +101,8 @@ describe.skipIf(!active)("a Pi session beside the project's own configuration fi
             try {
                 const project = join(root, "project");
                 mkdirSync(join(project, ".eidnara"), { recursive: true });
+                // Eidnara edits no history here, so its block is sent only where that holds something, as a document.
+                writeFileSync(join(project, "ARCHITECTURE.md"), "One parser.\n");
                 const configHome = join(root, "config");
                 userConfig(configHome, stack.connectionFile, COMPACTION_OFF);
                 process.env.XDG_CONFIG_HOME = configHome;

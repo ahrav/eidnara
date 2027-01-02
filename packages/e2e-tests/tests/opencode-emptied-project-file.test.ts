@@ -60,6 +60,8 @@ describe.skipIf(!prereqs.ok)(
                         }),
                 );
                 try {
+                    // Eidnara edits no history here, so its block is sent only where that holds something, as a document.
+                    writeFileSync(join(h.env.workdir, "ARCHITECTURE.md"), "One parser.\n");
                     // With no file of its own the project's memory is on: one memory is written and verified.
                     const created = await runScriptedToolCall(h, await h.createSession(), {
                         tool: "eidnara_memory",

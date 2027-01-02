@@ -1,4 +1,5 @@
 import { describe, it } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DAEMON_CONFIG, MEMORY, memoryEpochWhileToolRuns } from "../src/memory-epoch-binding";
 import { createdId } from "../src/memory-tool-results";
@@ -20,6 +21,8 @@ describe.skipIf(!prereqs.ok)("OpenCode project-memory epoch under signed thinkin
                 }),
         );
         try {
+            // Eidnara edits no history here, so its block is sent only where that holds something, as a document.
+            writeFileSync(join(h.env.workdir, "ARCHITECTURE.md"), "One parser.\n");
             const created = await runScriptedToolCall(h, await h.createSession(), {
                 tool: "eidnara_memory",
                 input: { action: "create", content: MEMORY.text, category: MEMORY.category },

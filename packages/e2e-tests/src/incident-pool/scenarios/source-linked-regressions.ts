@@ -501,7 +501,7 @@ function emitThinkingEidnaraReduceOnce(h: RustTestHarness, tag: number): () => b
 
 /** The helper resolves the public §N§ handle for the message containing `needle`. */
 /**
- * The daemon always emits the `<session-history>` wrapper, empty or not, and a history_segment heading `## <start>-<end> ·` names the raw message ordinals it replaced.
+ * Where Eidnara edits the history the daemon always emits the `<session-history>` wrapper, empty or not, and a history_segment heading `## <start>-<end> ·` names the raw message ordinals it replaced.
  * Raw ordinals are 1-based over the session's user and assistant messages, so a driver knows the ordinal of a turn from its position in the prompts it sent.
  */
 export function publishedHistoryCovers(text: string, ordinal: number): boolean {

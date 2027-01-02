@@ -28,7 +28,7 @@
  * Each step prints what its reader was given, and each run one verdict. The status is 0 where the three runs passed.
  */
 
-import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -559,6 +559,8 @@ async function openPlugin(
     host: HarnessHost,
 ): Promise<PluginSession> {
     const { connectionFile } = host;
+    // No summarizer is named, so the head that the run looks at is sent only where it holds something, as a document.
+    writeFileSync(join(env.workdir, "ARCHITECTURE.md"), "One parser.\n");
     // No prompt of a run states a rule, and none is to be read for one or to be given a hint of the record unasked.
     const memory = { enabled: true, auto_capture: false, auto_search: { enabled: false } };
     const offering = (requests: { body: Json }[], tool: string) =>

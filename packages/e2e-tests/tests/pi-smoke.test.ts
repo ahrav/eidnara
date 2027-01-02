@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PiTestHarness } from "../src/pi-harness";
@@ -50,6 +50,8 @@ describe.skipIf(!prereqs.ok)("pi smoke", () => {
         h = await PiTestHarness.create({
             eidnaraConfig: { host: { connection_file: stack.connectionFile } },
         });
+        // Without a summarizer the daemon's m0 is sent only where it holds something.
+        writeFileSync(join(h.env.workdir, "ARCHITECTURE.md"), "One parser.\n");
     }, 600_000);
 
     afterAll(async () => {
@@ -76,7 +78,7 @@ describe.skipIf(!prereqs.ok)("pi smoke", () => {
         expect(req).not.toBeNull();
         expect(JSON.stringify(req!.body)).toContain("hello from pi smoke");
         const messages = (req!.body.messages ?? []) as unknown[];
-        expect(textOf(messages[0])).toContain("<session-history>");
+        expect(textOf(messages[0])).toContain("One parser.");
         expect(textOf(messages.at(-1))).toContain("hello from pi smoke");
         for (const tool of REGISTERED_TOOLS) {
             expect(publishedToolName(req!.body, tool), `${tool} in req.body.tools`).toBe(tool);

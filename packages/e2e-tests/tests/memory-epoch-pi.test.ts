@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DAEMON_CONFIG, MEMORY, memoryEpochWhileToolRuns } from "../src/memory-epoch-binding";
 import { createdId } from "../src/memory-tool-results";
@@ -30,6 +30,8 @@ describe.skipIf(!(rust.ok && pi.ok))("Pi project-memory epoch under signed think
         let h: PiTestHarness | undefined;
         try {
             await awaitStore(stack, env.workdir);
+            // Eidnara edits no history here, so its block is sent only where that holds something, as a document.
+            writeFileSync(join(env.workdir, "ARCHITECTURE.md"), "One parser.\n");
             h = await PiTestHarness.create({
                 env,
                 eidnaraConfig: { host: { connection_file: stack.connectionFile } },
