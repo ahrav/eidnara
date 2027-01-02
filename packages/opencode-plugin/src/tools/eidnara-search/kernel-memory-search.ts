@@ -214,7 +214,7 @@ export function shareOfWords(
     record = captureRecordOf(row),
 ): number {
     const text = rowText(row, record).toLowerCase();
-    return terms.filter((term) => text.includes(term)).length / terms.length;
+    return terms.filter((term) => text.includes(term)).length / Math.max(1, terms.length);
 }
 
 /** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
@@ -702,7 +702,7 @@ function isSearchableMemoryRow(row: ReadRow, nowMs: number): boolean {
 }
 
 /** The most ids that one `kernel.chain` takes (host wire protocol, section 7.12). */
-const CHAIN_IDS = 64;
+export const CHAIN_IDS = 64;
 /** The labeled rows a scan keeps: one call asks for the marks of them all. A search answers at most `MAX_SEARCH_RESULT_LIMIT` rows, which is fewer. */
 const MAX_LABELED_ROWS = CHAIN_IDS;
 
@@ -715,10 +715,19 @@ const MAX_LABELED_ROWS = CHAIN_IDS;
  *
  * Which labeled rows are marked stale is asked once, behind the scan. So an unmarked labeled row behind
  * `MAX_LABELED_ROWS` labeled rows of better rank is not asked about, and it can lose its place where most of those
- * are marked stale or expire while the scan reads.
+ * are marked stale or expire while the scan reads. A caller that asks more often gives each group a room of its own.
  */
-function retainRankedRows(rows: readonly ReadRow[], words: SnapshotWords, limit: number) {
-    const room = { labeled: MAX_LABELED_ROWS, lasting: limit, expiring: limit };
+function retainRankedRows(
+    rows: readonly ReadRow[],
+    words: SnapshotWords,
+    limit: number,
+    each?: number,
+) {
+    const room = {
+        labeled: each ?? MAX_LABELED_ROWS,
+        lasting: each ?? limit,
+        expiring: each ?? limit,
+    };
     const kept: ReadRow[] = [];
     for (const { row } of rankLexicalRows(rows, words, Number.POSITIVE_INFINITY)) {
         const canExpire = antiMemoryPayloadOfRow(row)?.expiresAt != null;
@@ -766,8 +775,12 @@ export async function scanSnapshotForLexicalSearch(args: {
     /** Each page's read receives this deadline's remainder; the scan starts a `SNAPSHOT_SCAN_DEADLINE_MS` deadline by default. */
     deadline?: Deadline;
     maxPages?: number;
+    /** The store state to read; absent or `null` reads the tip. */
+    asOf?: number | null;
     /** Which rows are ranked at all; every one by default. */
     keeps?: (row: ReadRow) => boolean;
+    /** How many rows each group of `retainRankedRows` keeps, where not as many as that says. */
+    room?: number;
 }): Promise<SnapshotScan> {
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
     const nowMs = args.nowMs ?? Date.now();
@@ -788,7 +801,9 @@ export async function scanSnapshotForLexicalSearch(args: {
             gated: prior === null && args.gated,
             // The first page caches tokens as the single read did; later pages' rows mostly fall out of the ranking.
             cacheTokens: prior === null,
-            ...(prior === null ? {} : { asOf: prior.asOf, before: prior.before }),
+            ...(prior === null
+                ? { asOf: args.asOf ?? null }
+                : { asOf: prior.asOf, before: prior.before }),
             ...(args.signal ? { signal: args.signal } : {}),
             deadlineMs: deadline.remainingMs(),
         });
@@ -798,6 +813,9 @@ export async function scanSnapshotForLexicalSearch(args: {
             return prior === null || cancelled
                 ? { ok: false, state: read.state }
                 : { ok: true, rows: kept, truncated: true, knownAsOf };
+        }
+        if (prior === null && read.known_as_of !== (args.asOf ?? read.known_as_of)) {
+            return { ok: false, state: unavailable("snapshot_diverged") };
         }
         // A reply from another daemon connection can reuse the same `known_as_of` for a different store state.
         const continuesSnapshot =
@@ -810,7 +828,7 @@ export async function scanSnapshotForLexicalSearch(args: {
         const candidates = read.rows.filter(
             (row) => isSearchableMemoryRow(row, nowMs) && (args.keeps?.(row) ?? true),
         );
-        kept = retainRankedRows([...kept, ...candidates], words, args.limit);
+        kept = retainRankedRows([...kept, ...candidates], words, args.limit, args.room);
         const last = read.rows.at(-1);
         if (!read.truncated || last === undefined || words.terms.length === 0) {
             return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };

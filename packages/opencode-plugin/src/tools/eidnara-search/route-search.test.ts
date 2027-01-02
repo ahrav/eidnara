@@ -2,6 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { Deadline } from "../../shared/host-client";
 import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -504,6 +505,23 @@ describe("eidnara_search through the fused route", () => {
                 alone.status === "complete" && alone.prePack.map(({ objectId }) => objectId),
             ).toEqual([id(2)]);
         }
+        // By a selector among words that her memory does not hold, also ahead of a ranked one, and by no id that the daemon
+        // would not read there.
+        kernel.routeReply = () => fused([{ object: id(1) }]);
+        const named = `id:${id(2)}`;
+        for (const query of [
+            `what of ${named}, please`,
+            `(${named} tells`,
+            `is id:"${id(2)}" old?`,
+        ]) {
+            const first = await run({ query, limit: 1 });
+            expect(first.status === "complete" && first.prePack[0]?.objectId).toBe(id(2));
+        }
+        for (const query of [`what of valid:${id(2)} then`, `what of ${named}. Then`]) {
+            const other = await run({ query });
+            expect(other.text).toContain("Release notes go to the wiki.");
+            expect(other.text).not.toContain("heron.");
+        }
     });
 
     /** What a search of `query` returns in alice's session, each by its number: `hers` are kept for her, and the daemon ranks
@@ -562,41 +580,202 @@ describe("eidnara_search through the fused route", () => {
         ]);
     });
 
-    // Rejects one of hers that stands behind the mark by which the ranking leaves a memory out, and an answer that hides that
-    // the marks were not read, that older ones of hers were not, or that hers could not be read at all.
-    it("leaves out what is marked stale of hers, and says what of hers it did not read", async () => {
+    // Rejects an order that takes the message of which capture has one of hers for words that its text holds.
+    it("lays one of hers that the question's message id finds behind a ranked one that holds as few of its words", async () => {
+        const { kernel, transport, run } = harness();
+        transport.person = ALICE;
+        kernel.seedDecision({
+            object_id: id(1),
+            decision_kind: "NAMING",
+            summary: "User stated: Call the host heron.",
+            rationale: JSON.stringify({ source: "memory_capture", message: "msg-77" }),
+            source_id: "memory_capture",
+        });
+        kernel.scopeIds.set(id(1), aliceScopeId(ctx.directory));
+        kernel.seedDecision({ object_id: id(2), decision_kind: "NAMING", summary: "By meaning." });
+        kernel.routeReply = () => fused([{ object: id(2) }]);
+        const found = await run({ query: "msg-77" });
+        expect(found.status === "complete" && found.prePack.map((hit) => hit.objectId)).toEqual([
+            id(2),
+            id(1),
+        ]);
+    });
+
+    const BUSY = { state: { kind: "unavailable", reason: "store_busy" } };
+    const NOT_ALL_READ =
+        "Memory: not all memories were read, so one that is kept for you alone can be missing here.";
+    const LEFT_OUT =
+        "Memory: some memories that are kept for you alone are left out here, since their state could not be read or changed meanwhile.";
+
+    /** Alice's session, in which the daemon ranks one memory of the project, "Shared words.", and `hers` are labeled ones of her own, from 1 on. */
+    function alicesSearch(hers: string[]) {
         const { kernel, transport, run } = harness();
         transport.person = ALICE;
         const note = { decision_kind: "NAMING", labeled: true };
-        kernel.seedDecision({ ...note, object_id: id(1), summary: "The staging host is heron." });
-        kernel.seedDecision({ ...note, object_id: id(2), summary: "The staging host is egret." });
-        for (const n of [1, 2]) kernel.scopeIds.set(id(n), aliceScopeId(ctx.directory));
-        const gone = kernel.objects.get(id(1));
-        if (gone) gone.disposition = "stale";
-        kernel.routeReply = () => fused([]);
-        const query = "staging host";
-        const marked = await run({ query });
-        expect(marked.text).toContain("is egret.");
-        expect(marked.text).not.toContain("is heron.");
+        for (const [index, summary] of hers.entries()) {
+            kernel.seedDecision({ ...note, object_id: id(index + 1), summary });
+            kernel.scopeIds.set(id(index + 1), aliceScopeId(ctx.directory));
+        }
+        kernel.seedDecision({ ...note, object_id: id(0), summary: "Shared words." });
+        kernel.routeReply = () => fused([{ object: id(0) }]);
         const reply = transport.call.bind(transport);
-        const answered = (method: string, answer: (given: unknown) => unknown) => {
+        /** Lets `answer` stand for each answer to `method`. `timeoutMs` is the time that the call had. */
+        const answering = (
+            method: string,
+            answer: (given: object, body: object, timeoutMs?: number) => unknown,
+        ) => {
             transport.call = async (args) => {
-                const given = await reply(args);
-                return args.method === method ? answer(given) : given;
+                const given = (await reply(args)) as object;
+                if (args.method !== method) return given;
+                return answer(given, args.body as object, args.timeoutMs);
             };
-            return run({ query });
         };
-        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
-        const unmarked = await answered("kernel.chain", () => busy);
-        expect(unmarked.text).toContain("did not say which memories are marked stale");
-        expect(unmarked.text).toContain("is heron.");
-        const cut = await answered("kernel.read", (given) => ({
-            ...(given as object),
-            truncated: true,
-        }));
-        expect(cut.text).toContain("older memories of yours were not searched.");
-        const unread = await answered("kernel.read", () => busy);
-        expect(unread.status).toBe("invalid");
+        return { kernel, transport, run, answering };
+    }
+
+    // Rejects one of hers that is marked stale, as the ranking leaves it out, or that no longer stands behind the read of its
+    // row; one that is shown though nobody could say so; and an answer that hides that it leaves one out.
+    it("returns of hers only what the daemon says is live and not stale, and says where it could not say so", async () => {
+        const { kernel, run, answering } = alicesSearch([
+            "The staging host is heron.",
+            "The staging host is egret.",
+            "The staging host is ibis.",
+        ]);
+        const query = "staging host";
+        for (const [n, disposition] of [
+            [1, "stale"],
+            [3, "disputed"],
+        ] as const) {
+            const row = kernel.objects.get(id(n));
+            if (row) row.disposition = disposition;
+        }
+        const told = await run({ query });
+        expect(told.text).not.toContain("is heron.");
+        for (const shown of ["is egret.", "is ibis."]) expect(told.text).toContain(shown);
+        expect(told.text).not.toContain(LEFT_OUT);
+        // A stale one takes no place from the next that the question names.
+        const named = await run({ query: `${id(1)} ${id(2)}`, limit: 1 });
+        expect(named.status === "complete" && named.prePack.map((hit) => hit.objectId)).toEqual([
+            id(2),
+        ]);
+        answering("kernel.chain", () => BUSY);
+        const untold = await run({ query });
+        expect(untold.status).toBe("complete");
+        expect(untold.text).toContain("Shared words.");
+        expect(untold.text).toContain(LEFT_OUT);
+        expect(untold.text).not.toContain("The staging host is");
+        // Archived between the read of its row and the question whether it stands.
+        answering("kernel.read", (given, body) => {
+            const row = kernel.objects.get(id(2));
+            if (row && !("object_ids" in body && body.object_ids))
+                row.invalidated_commit_seq = kernel.tip;
+            return given;
+        });
+        const archived = await run({ query });
+        expect(archived.text).not.toContain("is egret.");
+        expect(archived.text).toContain("is ibis.");
+        expect(archived.text).toContain(LEFT_OUT);
+    });
+
+    // Rejects a search that a named person loses to the read of her own memories, and one that says of her what the read of
+    // the workspace's rows does not know.
+    it("keeps the ranked memories where hers cannot be read, and says that not all memories were read", async () => {
+        for (const hers of [["The staging host is heron."], []]) {
+            const { kernel, run, answering } = alicesSearch(hers);
+            const isScan = (body: object) => (body as { object_ids?: unknown }).object_ids == null;
+            const query = "staging host";
+            expect((await run({ query })).text).not.toContain("Memory:");
+            answering("kernel.read", (given, body) => (isScan(body) ? BUSY : given));
+            const unread = await run({ query });
+            expect(unread.status).toBe("complete");
+            expect(unread.text).toContain("Shared words.");
+            expect(unread.text).toContain(NOT_ALL_READ);
+            kernel.routeReply = () => fused([]);
+            expect((await run({ query })).text).toContain(NOT_ALL_READ);
+            answering("kernel.read", (given, body) =>
+                isScan(body) ? { ...given, truncated: true } : given,
+            );
+            const cut = await run({ query });
+            expect(cut.text).toContain(NOT_ALL_READ);
+            expect(cut.text.includes("is heron.")).toBe(hers.length > 0);
+        }
+    });
+
+    // Rejects a read of hers ahead of the ranked rows, which then find no time left, and one that leaves no time for the
+    // question whether hers still stand.
+    it("reads hers in the time that the ranked memories leave, and keeps some for the question whether they stand", async () => {
+        const { transport, answering } = alicesSearch(["The staging host is heron."]);
+        let ms = 0;
+        const clock = () => ms;
+        const scope = { sessionId: ctx.sessionID, projectRoot: ctx.directory };
+        const client = new KernelClient({ transport, enabled: true, clock, ...scope });
+        // A page of the stored rows takes six seconds, and a call that has less ends with its time.
+        answering("kernel.read", (given, body, timeoutMs = 0) => {
+            if ((body as { object_ids?: unknown }).object_ids != null) return given;
+            ms += Math.min(6_000, timeoutMs);
+            return timeoutMs < 6_000 ? BUSY : { ...given, truncated: true };
+        });
+        const deadline = Deadline.start(ROUTE_SEARCH_DEADLINE_MS, clock);
+        const found = await searchThroughRoute({
+            client,
+            query: "staging host",
+            limit: 5,
+            deadline,
+        });
+        if (found.kind !== "ranked") throw new Error(found.kind);
+        expect(found.results.map(({ objectId }) => objectId)).toEqual([id(1), id(0)]);
+        expect(found.notes).toEqual([NOT_ALL_READ]);
+        expect(transport.calls[1]?.body).toMatchObject({ object_ids: [id(0)] });
+    });
+
+    // Rejects a search that keeps no more of hers than one question for the marks names, and gives up where those are stale;
+    // and one that is silent where it gives up behind more.
+    it("finds one of hers behind more stale ones than one question names, and says where it asked no further", async () => {
+        for (const [stale, isFound] of [
+            [129, true],
+            [1_024, false],
+        ] as const) {
+            const { kernel, run } = alicesSearch(Array(stale + 1).fill("The staging host."));
+            for (let n = 2; n <= stale + 1; n += 1) {
+                const row = kernel.objects.get(id(n));
+                if (row) row.disposition = "stale";
+            }
+            const found = await run({ query: "staging host", limit: 1 });
+            const shown = found.status === "complete" && found.prePack.map((hit) => hit.objectId);
+            expect(shown).toEqual([isFound ? id(1) : id(0)]);
+            expect(found.text.includes(NOT_ALL_READ)).toBe(!isFound);
+        }
+    });
+
+    // Rejects hers as the answer to a search that its caller cancelled while the daemon was asked whether they stand.
+    it("answers that it was cancelled where the caller cancels behind the read of hers", async () => {
+        const { kernel, run, answering } = alicesSearch(["The staging host is heron."]);
+        for (const ranking of [[{ object: id(0) }], []]) {
+            kernel.routeReply = () => fused(ranking);
+            for (const method of ["kernel.chain", "kernel.read"]) {
+                const controller = new AbortController();
+                answering(method, (given) => {
+                    controller.abort();
+                    return given;
+                });
+                const found = await run({ query: "staging host" }, controller.signal);
+                expect(found.status).toBe("invalid");
+                expect(found.text).toContain("The memory request was cancelled");
+            }
+        }
+    });
+
+    // Rejects a miss that is put together from the ranking of one daemon and the rows of the next.
+    it("searches again where the daemon changes between an empty ranking and the read of hers", async () => {
+        const { kernel, transport, run, answering } = alicesSearch([]);
+        let daemon = "first";
+        transport.connectionIdentity = () => daemon;
+        kernel.routeReply = () => fused(daemon === "first" ? [] : [{ object: id(0) }]);
+        answering("retrieval.query", (given) => {
+            daemon = "second";
+            return given;
+        });
+        expect((await run({ query: "staging host" })).text).toContain("Shared words.");
     });
 
     it("falls back to the labeled snapshot scan only for a disabled or unavailable route", async () => {

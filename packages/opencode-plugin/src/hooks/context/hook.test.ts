@@ -15840,8 +15840,10 @@ describe("rust-mode guidance fetch", () => {
             const MEMORY = `mem_${"a".repeat(32)}`;
             const ELSEWHERE = `mem_${"b".repeat(32)}`;
             /** The two tools of the memories as the process registers them, called `from` a directory, over a kernel that holds
-             * one memory of the project of the notes and one of another. */
+             * one memory of the project of the notes and one of another, each a checkout of its own. */
             function memoryTools({ hook, home }: ReturnType<typeof laterProcess>, from = "repo") {
+                for (const project of ["repo", "elsewhere"])
+                    mkdirSync(join(home, project, ".git"), { recursive: true });
                 const transport = new FakeKernelTransport();
                 const seeded = { object_id: MEMORY, decision_kind: "ARCHITECTURE" };
                 const own = { ...seeded, projectRoot: join(home, "repo") };
@@ -15909,7 +15911,7 @@ describe("rust-mode guidance fetch", () => {
             });
 
             // Rejects a read that goes by the directory of the tool call, which can lie in another project than the session's,
-            // one by the session's own directory where another is pinned, and an answer to a session that is deleted.
+            // one by a directory that was pinned ahead of the deletion, and an answer to a session that is deleted.
             it("answers a held session's search and read by the directory that OpenCode names for it, whatever directory calls", async () => {
                 const live = createLiveSessionState();
                 const session = laterProcess({ live });
@@ -15923,9 +15925,9 @@ describe("rust-mode guidance fetch", () => {
                 expect(read).toContain("Parquet is the format.");
                 expect(found + read).not.toContain("ruled out");
                 expect(found).not.toContain(ELSEWHERE);
-                // Another instance of the process can have pinned a root for the session, which answers as it did.
+                // Another instance of the process can have pinned a directory for the session where it was before.
                 live.sessionDirectoryBySession.set(BACK, join(session.home, "elsewhere"));
-                expect(String(await searches(BACK))).toContain(`id=${ELSEWHERE}`);
+                expect(String(await searches(BACK))).toContain(`id=${MEMORY}`);
                 const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
                 await session.hook.event({ event: { type: "session.deleted", properties } });
                 const gone = "Session was deleted before the Rust tool could run.";
@@ -15951,15 +15953,17 @@ describe("rust-mode guidance fetch", () => {
             // Rejects an answer by the note's project or by the directory of the call, where OpenCode names no directory and the
             // two lead to two projects; and a refusal where they lead to one, or that outlasts OpenCode's silence.
             it("answers nothing of a held session whose directory nobody names, unless its note and its call lead to one project", async () => {
-                const session = laterProcess();
+                const live = createLiveSessionState();
+                const session = laterProcess({ live });
+                const away = memoryTools(session, "elsewhere");
+                const here = memoryTools(session, join("repo", "below"));
+                mkdirSync(join(session.home, "repo", "below"));
                 await session.note(BACK);
                 session.failing.set(BACK, new HostCallError("terminal", "refused", REFUSED));
                 const get = session.host.session.get as unknown as ReturnType<typeof mock>;
                 const named = get.getMockImplementation();
-                const away = memoryTools(session, "elsewhere");
-                const here = memoryTools(session, join("repo", "below"));
-                for (const folder of [".git", "below"])
-                    mkdirSync(join(session.home, "repo", folder), { recursive: true });
+                // A directory that was pinned ahead of the deletion names it no more than they do.
+                live.sessionDirectoryBySession.set(BACK, join(session.home, "elsewhere"));
                 const silences = [
                     () => Promise.reject(new Error("no answer")),
                     async () => ({ data: undefined }),

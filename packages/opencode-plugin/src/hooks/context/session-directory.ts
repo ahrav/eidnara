@@ -306,23 +306,23 @@ function readRecord(
 }
 
 /**
- * The directory by which a read goes of a session that came back while its deletion waits: the one that is pinned for it, or
- * the one that OpenCode names now, which is kept nowhere. Where OpenCode names none, neither the directory of the call nor
- * the project `noted` by the deletion tells by itself where the session is now: they do where both lead to one project.
+ * The root by which a read goes of a session that came back while its deletion waits: that of the directory which OpenCode
+ * names now. It is kept nowhere, and one that another instance of the process pinned ahead of the deletion does not count.
+ * Where OpenCode names none, neither the directory of the call nor the project `noted` by the deletion tells by itself where
+ * the session is now: they do where both lead to one project.
  */
-export async function heldSessionDirectory(
+export async function heldSessionRoot(
     deps: SessionDirectoryDeps,
     sessionId: string,
     noted: string,
     called?: string,
 ): Promise<string | undefined> {
-    const pinned = deps.sessionDirectoryBySession?.get(sessionId);
-    if (pinned) return pinned;
     const client = deps.client?.session;
     const record = client?.get ? await readRecord(client, sessionId).catch(() => null) : null;
     const named = nonEmptyDirectory(record?.directory);
-    if (named) return named;
-    return called && rootOf(deps, called) === rootOf(deps, noted) ? called : undefined;
+    if (named) return rootOf(deps, named);
+    const root = called && rootOf(deps, called);
+    return root === rootOf(deps, noted) ? root : undefined;
 }
 
 /**

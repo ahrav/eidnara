@@ -148,7 +148,7 @@ import {
     askRootOnceMore,
     folderFileSaysNo,
     folderUse,
-    heldSessionDirectory,
+    heldSessionRoot,
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -441,24 +441,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isStopped = () =>
             deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
         if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
-        // No directory is pinned for a held session, and that of the call can lie in another project than the session's, as
-        // the project of its note can since it came back.
+        // A held session's read goes by where OpenCode has it now: the directory of the call can lie in another project, and
+        // the project of its note is where it was deleted.
         const noted = heldSessions.get(sessionId)?.deletion.projectRoot;
-        let directory = fallbackDirectory;
-        if (noted !== undefined) {
-            directory = await heldSessionDirectory(
-                sessionDirectoryDeps,
-                sessionId,
-                noted,
-                directory,
-            );
-            if (directory === undefined) throw new SessionFolderUnknownError();
-        }
-        const projectRoot = await sessionRootFor(sessionId, directory);
+        const projectRoot =
+            noted === undefined
+                ? await sessionRootFor(sessionId, fallbackDirectory)
+                : await heldSessionRoot(sessionDirectoryDeps, sessionId, noted, fallbackDirectory);
         if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
         }
+        if (projectRoot === undefined) throw new SessionFolderUnknownError();
         return projectRoot;
     };
     const projectRootForCommand = async (sessionId: string): Promise<string> => {

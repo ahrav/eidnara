@@ -29,6 +29,7 @@ import {
     type ChainEnds,
     type CommitPayload,
     type DispositionEvent,
+    type HeadMarks,
     MAX_COMMIT_OPERATIONS,
     MAX_COMMIT_TOKENS,
     MAX_READ_OBJECT_IDS,
@@ -765,10 +766,10 @@ export class KernelClient {
         return await this.chain(args, parseStaleMarks);
     }
 
-    /** The tip's own-head cautions and unread ids for contest excerpts, in 2 s at most where the caller names no deadline. */
+    /** The tip's own-head cautions and unread ids, for what is shown only where it still stands, in 2 s at most where the caller names no deadline. */
     async contestMarks(
         args: CallOptions & { objectIds: readonly string[] },
-    ): Promise<KernelResult<{ marked: string[]; unread: string[] }>> {
+    ): Promise<KernelResult<HeadMarks>> {
         return await this.chain(
             { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
             parseContestMarks,

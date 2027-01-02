@@ -2491,8 +2491,10 @@ is sent under a name.
 Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`. In a
 session that names you the search reads them beside the ranking, by the words of the question, and lays them among the
 ranked memories: the next one of yours goes ahead of the next ranked one where it holds more of the question's words, and
-at as many they take turns, the ranked one first. Two of yours never stand side by side while a ranked one waits, and one
-that is marked stale is left out. Eligible statements can appear in a later matching session's memory
+at as many they take turns, the ranked one first. One that the question names by its id counts as holding them all. Two
+of yours never stand side by side while a ranked one waits. One that is marked stale is left out. So is one of which the
+daemon could not say just then whether it still stands, and a line of the answer says so, as it does where not all
+stored rows were read. Eligible statements can appear in a later matching session's memory
 block. These statements get no background memory review or contradiction candidate. A plugin opens no session on a
 daemon that speaks another form of the wire than its own, so a daemon that does not know the name never stores a named
 statement as the project's.

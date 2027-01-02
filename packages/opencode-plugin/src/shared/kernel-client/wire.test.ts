@@ -371,6 +371,7 @@ test("only the same live head answers the contest-mark check", () => {
         state: { kind: "available" },
         payload: {
             marked: ["stale", "disputed"],
+            disputed: ["disputed"],
             unread: ["moved", "retired", "absent", "unread", "unknown"],
         },
     });

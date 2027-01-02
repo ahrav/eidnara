@@ -1,4 +1,4 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,6 +38,9 @@ import { parseMemoryMarkArgs } from "./memory-mark-command";
 import { renderMemoryShow } from "./memory-show";
 
 const PROJECT = "/repo/project";
+/** A project that is a checkout of its own, wherever the tests run: whether a search finds what a list shows goes by that. */
+const CHECKOUT = checkoutTree();
+afterAll(() => CHECKOUT.remove());
 
 const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 
@@ -432,7 +435,8 @@ describe("renderMemoryList", () => {
 
     // Rejects a list that marks every row `yours`, or every row `the project's`, and one that counts a row of neither as the project's.
     test("says under whose name the session reads, and of each row whether it is kept under that name or for the project", async () => {
-        const h = harness();
+        const PROJECT = CHECKOUT.first;
+        const h = harness(true, PROJECT);
         h.transport.person = ALICE;
         h.capture(1, "User stated: Pin the toolchain to version seven.", false);
         h.capture(2, "User stated: Indent with tabs.", false);
@@ -458,7 +462,7 @@ describe("renderMemoryList", () => {
         );
         expect(await h.list("list 2")).toBe(
             [
-                "6 memories of /repo/project, page 2 of 2.",
+                `6 memories of ${PROJECT}, page 2 of 2.`,
                 'This session reads as "alice": 2 of them are kept under that name, 2 for the project.',
                 "",
                 `- ${id(2)}`,
@@ -468,6 +472,7 @@ describe("renderMemoryList", () => {
                 `- ${id(3)}`,
                 "  not in block, the project's: Deploy on Fridays only.",
                 "",
+                youngCheckoutSentence("today"),
                 '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
                 `${BUDGET}, and \`eidnara_search\` returns them.`,
                 '"yours": kept under the name "alice", for the sessions of this project that name it. A mark changes it for them alone.',
@@ -2848,7 +2853,8 @@ describe("the footer", () => {
 // Rejects a list that leaves out what the memory tool wrote for one person, and one that says of it that a ranked search
 // does not find it.
 test("the list shows a note that the agent wrote for one person as hers, and says that a search finds it", async () => {
-    const h = harness();
+    const PROJECT = CHECKOUT.first;
+    const h = harness(true, PROJECT);
     h.transport.person = ALICE;
     h.byTool(1, "Made up: use tabs.");
     h.byTool(2, "Made up: cut releases on Tuesdays.");

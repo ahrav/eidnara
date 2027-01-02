@@ -397,14 +397,15 @@ export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<St
     return { state, payload: { stale, disputed: ids.filter(marked("disputed")) } };
 }
 
+/** What the tip says of ids that are to be their own live heads: the `marked` ones are stale or disputed, `disputed` holds the latter alone, and of the `unread` ones it does not say that they are. */
+export type HeadMarks = { marked: string[]; disputed: string[]; unread: string[] };
+
 /** Own-head marks at the tip, and ids whose same live head could not be checked. */
-export function parseContestMarks(
-    raw: unknown,
-    ids: readonly string[],
-): Parsed<{ marked: string[]; unread: string[] }> {
+export function parseContestMarks(raw: unknown, ids: readonly string[]): Parsed<HeadMarks> {
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
     const marked: string[] = [];
+    const disputed: string[] = [];
     const unread: string[] = [];
     for (const [at, id] of ids.entries()) {
         const head = chains[at];
@@ -412,8 +413,9 @@ export function parseContestMarks(
             unread.push(id);
         else if (head.caution === "outdated" || head.caution === "disputed") marked.push(id);
         else if (head.caution !== undefined && head.caution !== "inferred") unread.push(id);
+        if (marked.at(-1) === id && head?.caution === "disputed") disputed.push(id);
     }
-    return { state, payload: { marked, unread } };
+    return { state, payload: { marked, disputed, unread } };
 }
 
 function parseDispositionResult(raw: unknown): DispositionResult | null {

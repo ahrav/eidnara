@@ -164,6 +164,28 @@ export function memoryIdList(query: string): string[] | null {
     return ids.size > 0 ? [...ids] : null;
 }
 
+/**
+ * A selector `id:` among other words, where the daemon reads one (`selector_head` and `bare_len` of the crate
+ * `retrieval`): at the start, or behind white space or an ASCII mark other than `_`. Its value is one JSON string, or it
+ * runs to white space, a control character, a quote, a backslash, a comma or a semicolon.
+ */
+const ID_SELECTOR =
+    /(?<![^\p{White_Space}!-/:-@[-^`{-~])id:("(?:[^"\\]|\\.)*"|[^\p{White_Space}\p{Cc}"'\\,;]+)/gu;
+
+/** The ids of memories that `query` names, as a whole list or by selectors, and the `prose` that is left beside them. */
+export function namedMemoryIds(query: string): { ids: string[]; prose: string } {
+    const list = memoryIdList(query);
+    if (list !== null) return { ids: list, prose: "" };
+    const ids = new Set<string>();
+    const prose = query.replace(ID_SELECTOR, (selector: string) => {
+        const [id] = memoryIdList(selector) ?? [];
+        if (id === undefined) return selector;
+        ids.add(id);
+        return " ";
+    });
+    return { ids: [...ids], prose };
+}
+
 export type ExplicitQueryPreparation =
     | { ok: true; query: string; ids: string[] | null; snapshotOnly: boolean }
     | ({ ok: false } & QueryBoundsDetail);
