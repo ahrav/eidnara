@@ -125,10 +125,10 @@ pub const PEER_TO_HOST_LANE: u32 = 1;
 /// that divides them is the last look's load of the marker, which follows the drain.
 ///
 /// - Before `arm` read the generation: the value read comes from this bump or a later one, which
-///   makes the event visible to both looks. The waiter may have no use for the event, such as a frame it
-///   already took or a freed descriptor while it needs a block, and the signal may still clear
-///   the marker. Cleared before the last look, the guard no longer stands. Cleared after it,
-///   the token follows the drain and ends the sleep.
+///   makes the event visible to both looks. The waiter may have no use for the event, such as a
+///   frame it already took or a freed descriptor while it needs a block, and the signal may
+///   still clear the marker. Cleared before the last look, the guard no longer stands. Cleared
+///   after it, the token follows the drain and ends the sleep.
 /// - Between that read and the last look: the generation has changed, or this signal clears the
 ///   marker after the last look and sends.
 /// - After the last look: the signal finds the marker and sends, or another signal cleared it.
@@ -138,7 +138,7 @@ pub const PEER_TO_HOST_LANE: u32 = 1;
 /// delays this wake and hides the marker from every later signal, until it runs on or its
 /// process ends and closes the doorbell. A wait with a deadline therefore looks once more when
 /// it expires. The `Release` store that clears the marker on drop is the waiter's own, ahead of
-/// its next arm. The generation counts signals, and no mapping lives to see 2^64 of them.
+/// its next arm.
 struct ParkGuard<'a> {
     wake: &'a WakeEpoch,
     generation: u64,
@@ -160,9 +160,14 @@ impl<'a> ParkGuard<'a> {
     /// Records the current generation and stores a nonzero `parked` bound to it.
     fn arm(wake: &'a WakeEpoch) -> Self {
         let generation = wake.generation.load(Ordering::SeqCst);
-        wake.parked
-            .store(generation.wrapping_add(1), Ordering::SeqCst);
-        Self { wake, generation }
+        let guard = Self { wake, generation };
+        wake.parked.store(guard.marker(), Ordering::SeqCst);
+        guard
+    }
+
+    /// Never zero, which signalers read as nobody parked, also at the last generation.
+    fn marker(&self) -> u64 {
+        self.generation.saturating_add(1)
     }
 
     /// Loads the marker before the generation: a signal bumps before it clears, so a marker
@@ -171,7 +176,7 @@ impl<'a> ParkGuard<'a> {
         let parked = self.wake.parked.load(Ordering::SeqCst);
         if self.wake.generation.load(Ordering::SeqCst) != self.generation {
             Park::Signalled
-        } else if parked == self.generation.wrapping_add(1) {
+        } else if parked == self.marker() {
             Park::Stands
         } else {
             Park::Cleared
@@ -2256,6 +2261,17 @@ mod miri {
             producer.complete_capacity_wait().unwrap();
             drop(consumer.try_receive().unwrap().unwrap());
         }
+    }
+
+    /// The peer can write the generation, and a marker of zero would hide the waiter from it.
+    #[test]
+    fn a_wait_armed_at_the_last_generation_is_rung() {
+        let [producer, consumer] = retained_pair().map(ring_over);
+        let wake = producer.retained.data_wake().unwrap();
+        wake.generation.store(u64::MAX, Ordering::SeqCst);
+        assert_eq!(consumer.arm_data_wait(), Ok(true));
+        publish(&producer, b"next");
+        assert!(rings(&consumer.data_ready));
     }
 
     /// A peer that clears more markers than it can have signals breaks the protocol. It gets the quarantine
