@@ -671,6 +671,14 @@
             ]
         },
         {
+            "path": "tests/custody-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "outside seat h699 (explore, fields): the questions of custody-pi asked of OpenCode in a shorter walk, each person with a server of her own: a memory that is kept for its reader alone is marked so in a search's answer and in get as the block marks it, and get says of a memory that a person marked stale what a search's answer says of it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/custody-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "outside seat h699 (explore, fields): the tag of one sentence over the hand-overs of two named people of one project in Pi, each reader's block, search, get and list written whole to the file that H699_OUT names; a memory that is kept for its reader alone is marked so in a search's answer and in get as the block marks it, and no memory of the project is",

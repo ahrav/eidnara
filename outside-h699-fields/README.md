@@ -42,3 +42,8 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `run-i-711.*` to `run-i-713.*`, `export-i-711.jsonl` to `export-i-713.jsonl` | the same, and the workspace's export against the ledger: the digest of the hand that wrote each revision, in order, with its state |
 | `run-i-704-mutant.*` | the same with a ledger that keeps the first writer behind a correction: 20 of 36 sets differ |
 | `custody-pi-seen9-merge.json`, `custody-pi9-merge.log` | the Pi run with a merge of a person's own note and the project's note, refused with and without `forProject` |
+| `custody-pi-seen12-more.json`, `custody-pi12-more.log` | the Pi run with nine sentences of each person: each block against what was typed, 9 of 9 and 9 of 9. `custody-pi-seen10-more.*` and `custody-pi-seen11-more.*` are two runs in which the seat's scripted reading was wrong (it answered nothing for sentences it should have read) and are no finding about the build |
+| `custody-opencode-seen1.json`, `custody-opencode1.log` | `packages/e2e-tests/tests/custody-opencode.test.ts` on the prototype commit: the same marks in OpenCode |
+| `custody-opencode-seen2-tip.json`, `custody-opencode2-tip.log` | the same test with the four source files of the plugin as the default branch has them: 0 of 3 and 0 of 1 |
+| `run-j.ts`, `run-j.log` | what a `write_id` tells one person of another's write |
+| `run-k.ts`, `run-k.log` | a typed sentence that waits, and who is handed it as work |
