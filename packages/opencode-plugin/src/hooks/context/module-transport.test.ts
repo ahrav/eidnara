@@ -77,6 +77,7 @@ import {
     isModuleCallBodyValid,
     type ManagedDemandStart,
     managedCredentialSourceVersion,
+    noteSessionOpened,
     withheldRunner,
 } from "./module-transport";
 import type { ModuleMethod } from "./module-wire";
@@ -602,6 +603,64 @@ describe("the connection of one process", () => {
             expect(identities).toStrictEqual([
                 plain,
                 { ...plain, session: "named", principal: "Jos\u{e9} Jose\u{301} " },
+            ]);
+        });
+    });
+
+    test("states since when a session is typed in with no name, by the name's going and the session's last opening", async () => {
+        await overOneFile(async ({ transport, bring }) => {
+            const stated: unknown[] = [];
+            const { client } = servingClient({
+                routeOpen: async (_target: unknown, identity: Record<string, unknown>) => {
+                    stated.push([identity.session, identity.principal, identity.nameless_since_ms]);
+                    return new RouteHandle(6 + stated.length, 1);
+                },
+            });
+            bring(asClient(client));
+            const opened = transport(startCheck().demandStart);
+            const call = (sessionId: string) =>
+                opened.call({
+                    sessionId,
+                    projectRoot: tmpdir(),
+                    method: "session.status",
+                    body: { method: "session.status", session_id: sessionId },
+                });
+            const at = (ms: number, act: () => void) => {
+                const now = spyOn(Date, "now").mockReturnValue(ms);
+                act();
+                now.mockRestore();
+            };
+            try {
+                at(1_000, () => configurePrincipal(ALICE));
+                at(2_000, () => noteSessionOpened("beside her name"));
+                at(2_000, () => noteSessionOpened("hers"));
+                await call("hers");
+                at(3_000, () => configurePrincipal(undefined));
+                // Another instance reads the same file.
+                at(4_000, () => configurePrincipal(undefined));
+                at(5_000, () => noteSessionOpened("behind it"));
+                // Left, used by another process, and opened again.
+                at(5_000, () => noteSessionOpened("opened twice"));
+                at(6_000, () => noteSessionOpened("opened twice"));
+                for (const id of ["beside her name", "behind it", "opened twice", "unseen"])
+                    await call(id);
+                // A name comes and goes again.
+                at(7_000, () => configurePrincipal(ALICE));
+                at(8_000, () => configurePrincipal(undefined));
+                opened.closeSession("behind it");
+                await call("behind it");
+            } finally {
+                configurePrincipal(undefined);
+            }
+            // Rejects the opening alone and the first opening, which take for nobody's what was typed while the name
+            // stood or elsewhere.
+            expect(stated).toEqual([
+                ["hers", "alice", undefined],
+                ["beside her name", undefined, 3_000],
+                ["behind it", undefined, 5_000],
+                ["opened twice", undefined, 6_000],
+                ["unseen", undefined, undefined],
+                ["behind it", undefined, 8_000],
             ]);
         });
     });

@@ -10,6 +10,7 @@ import {
 import { type ContextUsageEntry, isOlderThanNewestResponse } from "./event-handler";
 import { getMessageUpdatedAssistantInfo, getSessionProperties } from "./event-payloads";
 import { resolveSessionId as resolveEventSessionId } from "./event-resolvers";
+import { noteSessionOpened } from "./module-transport";
 import { clearIgnoredMessages, flushIgnoredMessages } from "./send-session-notification";
 import { normalizeTodoStateJson } from "./todo-view";
 
@@ -149,6 +150,11 @@ export function createEventHook(args: {
         if (input.event.type === "message.part.updated") {
             const updated = input.event.properties as { part?: { tool?: unknown } } | undefined;
             if (updated?.part?.tool === "question") args.checkpointAnswers?.(updated.part);
+        }
+        // Ahead of it too: the session's first message is made next.
+        if (input.event.type === "session.created") {
+            const opened = resolveEventSessionId(getSessionProperties(input.event.properties));
+            if (opened) noteSessionOpened(opened);
         }
         await args.eventHandler(input);
 

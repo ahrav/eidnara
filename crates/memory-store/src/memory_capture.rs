@@ -909,6 +909,34 @@ fn is_marked_by_others(
     Ok(is_marked)
 }
 
+impl MemoryStore {
+    /// Whether the store holds a sign that a person is named in `session_id`, and whether it holds one in the project whose
+    /// queue that names nobody is `project` and whose root is `root`. Each of these is one: the mark of a person on a
+    /// session, a row of a person's queue, and the record of a message that was refused for its principal. A session's
+    /// signs count wherever they stand, and a sign stays when its message was read or dropped, for as long as its row does.
+    pub fn names_a_person(
+        &self,
+        session_id: &str,
+        project: &str,
+        root: &str,
+    ) -> Result<[bool; 2], MemoryStoreError> {
+        let signs = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM transform_session_roots WHERE session_id=?1 AND instr(project_root,?4)>0)
+                     OR EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND (instr(project,':')>0 OR last_error IS ?5)),
+                 EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project>?2||':' AND project<?2||';')
+                     OR EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?2 AND last_error IS ?5)
+                     OR EXISTS(SELECT 1 FROM transform_session_roots WHERE instr(project_root,?3||?4)=1)",
+            )?
+            .query_row(
+                params![session_id, project, root, super::MARK.to_string(), CAPTURE_REFUSED],
+                |row| Ok([row.get(0)?, row.get(1)?]),
+            )
+        })?;
+        Ok(signs)
+    }
+}
+
 /// What the host's lineage rule said of a session on the route that deletes it, for as long as no other deletion of the
 /// session has ended since.
 #[derive(Debug, Clone, Copy)]

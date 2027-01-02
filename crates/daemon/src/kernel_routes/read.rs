@@ -2023,18 +2023,20 @@ impl HandlerCore {
         let project = scope.project;
         let lists = scope.scope_lists;
         let fit = parsed.block_room.then(|| {
+            let (store, reader) = (self.store(), project.clone());
             let (kernel, load) = (Arc::clone(&self.kernel), self.config_loader());
             let harness = scope.harness;
-            move |project: &ProjectBinding| {
+            move || {
                 // As the next session finds it, and not as this route was opened with.
-                let config = load(project.root());
+                let config = load(reader.root());
                 if !(config.memory_enabled && config.memory_auto_inject) {
                     return None;
                 }
                 let numbered = config.memory_numbered_block;
                 let handle = canonical_memory::session_row_handle(numbered, &harness);
                 let tokens = config.memory_budget_tokens;
-                canonical_memory::without_room(&kernel, project, tokens, handle)
+                let reader = crate::block_reader(store.as_deref(), &kernel, reader);
+                canonical_memory::without_room(&kernel, &reader, tokens, handle)
             }
         });
         let object_ids = parsed.object_ids;
@@ -2095,8 +2097,7 @@ impl HandlerCore {
                         // A pass's own read, of functions that take no budget. Its own end is not the page's.
                         let time = budget.linked().bounded_by(Instant::now() + FIT_TIME);
                         let fit = fit.filter(|_| !time.is_exhausted());
-                        let fitted =
-                            fit.and_then(|fit| kernel::reads_within(&time, || fit(&project)));
+                        let fitted = fit.and_then(|fit| kernel::reads_within(&time, fit));
                         let left_out = fitted
                             .filter(|_| !time.is_exhausted())
                             .and_then(|fitted| of_page(fitted, page.known_as_of));

@@ -3220,7 +3220,9 @@ async fn a_pass_scores_no_memory_that_one_principal_alone_reads() {
         let rows = rows(&store).into_iter();
         rows.map(|row| row.decision_object_id).collect::<Vec<_>>()
     };
-    transform_and_settle(&handler, &format!("{TOPIC} note")).await;
+    // A person has a name in this project, so the route offers what is typed behind its bind.
+    let typed = opencode_user("msg_000", now_ms() as u64, &format!("{TOPIC} note"));
+    assert!(transform_on_and_settle(&handler, 7, vec![typed]).await);
     assert_eq!(scored(), ["object-shared"], "{}", counts(&handler));
     let again = window(1, &format!("{TOPIC} again"));
     publish_as(&handler, reader, &again, true);

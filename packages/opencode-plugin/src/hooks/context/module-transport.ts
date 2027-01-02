@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
+import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import type { CaptureQueue } from "../../shared/capture-queue";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
@@ -210,6 +211,10 @@ export interface LazyManagedDemandStartOptions {
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
 let configuredPerson: NamedPerson | undefined;
+/** Since when the configuration names nobody, where it names nobody. */
+let nobodySinceMs: number | undefined;
+/** When this process opened each of its latest sessions. */
+const sessionOpenedAtMs = new BoundedSessionMap<number>(100);
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -528,6 +533,23 @@ export function configureManagedDemandStart(demandStart: ManagedDemandStart | un
  */
 export function configurePrincipal(person: NamedPerson | undefined): void {
     configuredPerson = person;
+    nobodySinceMs = person ? undefined : (nobodySinceMs ?? Date.now());
+}
+
+/** Notes that this process opens `sessionId` now: what the session holds from before was typed under a name it cannot tell. */
+export function noteSessionOpened(sessionId: string): void {
+    sessionOpenedAtMs.set(sessionId, Date.now());
+}
+
+/**
+ * Since when what is typed in the session is typed in this process with no name set. The daemon tells by it which messages
+ * can be a named person's: a harness makes the first ones before the route is open. `undefined` where this process does not know.
+ */
+function namelessSince(sessionId: string): number | undefined {
+    const openedAtMs = sessionOpenedAtMs.get(sessionId);
+    return openedAtMs === undefined || nobodySinceMs === undefined
+        ? undefined
+        : Math.max(openedAtMs, nobodySinceMs);
 }
 
 function errorChainSome(
@@ -1640,6 +1662,7 @@ export class HostModuleTransport {
 
         const state = { closed: false };
         const person = configuredPerson;
+        const sinceMs = person ? undefined : namelessSince(sessionId);
         const routeOpening = {
             client,
             generation,
@@ -1661,7 +1684,8 @@ export class HostModuleTransport {
                 project_root: projectRoot,
                 harness: getHarness(),
                 session: sessionId,
-                ...(person === undefined ? {} : { principal: person.name }),
+                ...(person && { principal: person.name }),
+                ...(sinceMs !== undefined && { nameless_since_ms: sinceMs }),
             };
             // The opening is the session's and not its first caller's: its waits and the starts of its tries share one budget of its own. Momentary target unavailability retries inside it with the facade's managed-route backoff.
             const budget = Deadline.start(ROUTE_OPENING_BUDGET_MS);

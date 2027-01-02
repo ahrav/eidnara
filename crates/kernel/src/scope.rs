@@ -349,6 +349,19 @@ impl super::KernelStore {
         let (_, terms) = self.read_snapshot(0, |tx, _| load_scope_terms(tx, scope_id))?;
         terms.ok_or(KernelError::NotFound)
     }
+
+    /// Whether a scope was ever written whose id is `scope_id`, a colon and more: that of the rows that one person alone
+    /// reads, where `scope_id` is a project's.
+    pub fn holds_scope_within(&self, scope_id: &str) -> Result<bool, KernelError> {
+        let (_, held) = self.read_snapshot(0, |tx, _| {
+            tx.prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM scopes WHERE scope_id>?1||':' AND scope_id<?1||';')",
+            )
+            .and_then(|mut statement| statement.query_row([scope_id], |row| row.get(0)))
+            .map_err(crate::map_sqlite)
+        })?;
+        Ok(held)
+    }
 }
 
 /// Checks the scope `scope_id` as the snapshot at `requested` holds it, inside `tx`: where the scope was created at

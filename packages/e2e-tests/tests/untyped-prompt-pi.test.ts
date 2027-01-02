@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MockProvider } from "../src/mock-provider/server";
@@ -44,6 +44,8 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
     let stack: HermeticHostStack | undefined;
     let hostRoot: string | undefined;
     let dataDir: string;
+    /** Writes the user file, which names a person where `named` does. */
+    let configure: (named: { principal?: string }) => void;
 
     /**
      * One print-mode run of the real Pi with the built plugin, as a subagent runner or a script
@@ -114,18 +116,22 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
             text: ANSWER,
             usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 100 },
         });
-        writeConfigs(env, {
-            mockProviderURL: baseURL,
-            eidnaraConfig: {
-                host: { connection_file: stack.connectionFile },
-                memory: {
-                    enabled: true,
-                    auto_capture: true,
-                    auto_search: { enabled: false },
-                    git_commit_indexing: { enabled: false },
+        const { connectionFile } = stack;
+        configure = (named) =>
+            writeConfigs(env, {
+                mockProviderURL: baseURL,
+                eidnaraConfig: {
+                    ...named,
+                    host: { connection_file: connectionFile },
+                    memory: {
+                        enabled: true,
+                        auto_capture: true,
+                        auto_search: { enabled: false },
+                        git_commit_indexing: { enabled: false },
+                    },
                 },
-            },
-        });
+            });
+        configure({});
     }, 600_000);
 
     afterAll(async () => {
@@ -159,6 +165,31 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
         expect(jobs.filter((job) => job.role === "assistant")).toHaveLength(1);
         const users = jobs.filter((job) => job.role === "user");
         expect(users.map((job) => job.text)).toEqual([]);
+    }, 300_000);
+
+    // Rejects a daemon that tells whose a message is by the route's bind alone: Pi makes the message of a print-mode run
+    // ahead of it.
+    it("lists the file that a run with no name used for the next such run, beside a named person", async () => {
+        writeFileSync(join(env.workdir, "steps.txt"), "Tag the release first.\n");
+        const input = { path: "steps.txt" };
+        mock.addMatcher(({ messages }) => {
+            const said = JSON.stringify(messages);
+            if (!said.includes("Read steps.txt") || said.includes("tool_result")) return null;
+            return {
+                content: [{ type: "tool_use", id: "toolu_steps", name: "read", input }],
+                stop_reason: "tool_use",
+                usage: { input_tokens: 100, output_tokens: 10 },
+            };
+        });
+        configure({ principal: "alice" });
+        await printMode(QUESTION, "");
+        configure({});
+        await printMode("Read steps.txt and stop.", "");
+        const before = mock.requests().length;
+        await printMode(QUESTION, "");
+        expect(JSON.stringify(mock.requests().slice(before))).toContain(
+            "steps.txt (the agent used it in 1 earlier session",
+        );
     }, 300_000);
 });
 

@@ -360,6 +360,31 @@ pub(crate) fn consents(
         && profile_harness(profile).is_some_and(|harness| harness.as_str() == route_harness)
 }
 
+/// The rows of a pass's native `window` from the first message on that its user made at `from_ms` or later, as the harness stamped
+/// it, and none where no such message stands there. One with no time counts as an earlier one, and so does a summary that
+/// OpenCode made of the messages ahead of it. Every row is from `i64::MIN` on.
+pub(crate) fn made_since(mut window: Vec<Arc<Value>>, from_ms: i64) -> Vec<Arc<Value>> {
+    if from_ms == i64::MIN {
+        return window;
+    }
+    let is_later = |row: &Arc<Value>| {
+        let (role, made_at) = match row.get("info") {
+            Some(info) => (info.get("role"), info.pointer("/time/created")),
+            None => (
+                row.pointer("/message/role"),
+                row.pointer("/message/timestamp"),
+            ),
+        };
+        role.and_then(Value::as_str) == Some("user")
+            && made_at
+                .and_then(Value::as_i64)
+                .is_some_and(|at| at >= from_ms)
+    };
+    let mut later = window.split_off(window.iter().position(is_later).unwrap_or(window.len()));
+    later.retain(|row| !crate::codec::opencode::is_own_summary(row));
+    later
+}
+
 /// The harness whose native records a serializer profile carries.
 fn profile_harness(profile: SerializerProfile) -> Option<Harness> {
     match profile {

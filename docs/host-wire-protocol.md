@@ -367,6 +367,8 @@ Managed callers may also include `identity.provider_addresses`, a map from a pro
 
 Optional `identity.principal` names the principal on whose behalf the route is opened. A client writes the member only where it names a principal, so the compact canonical request above, which names none, stays 167 UTF-8 bytes. The member is a claim that any holder of the connection key may make with any value; it is not the local security principal of Section 2, and it grants nothing. It selects which records the route serves: a record that the daemon keeps for one principal alone is served only on a route of the record's project that names that principal, and on a route that names another principal or none it is treated as a record of another project is. An `erase_project` includes such a record, and `kernel.project.show` counts it where it is a live decision of the domain `memory`, even on a route of the project that names another principal or none (Sections 7.17 and 7.19). `kernel.project.export` answers the revisions of such a record there too, or counts the record in `left_out` (Section 7.23). The member also decides which sessions the requests of the route are refused (below), and no `route.open` is refused for it.
 
+A caller that opens a route with no principal may state in `admission_facts` the member `nameless_since_ms`, an integer: the time in milliseconds of the Unix epoch since when whatever is typed in the session is typed in the caller's process with no name set. The plugins of Pi and OpenCode state it: the later of the time at which their process last opened the session, for OpenCode the time at which its server made it, and the time since when its configuration names nobody. A caller that does not know both leaves the member out. A harness can make the first message of a session before its route is open, and by this member the daemon takes such a message as typed with no name. It is the harness's word, as the principal is, and the daemon does not prove it. A stated time that is later than the bind, one ahead of the daemon's clock among them, counts as absent, and so does a value that is no integer. The daemon then goes by the bind. Of several open routes of the session it takes the earliest such time, and none where one of them names a principal. Where a route of the session that named a principal has closed since the daemon started, no time up to that close counts. The time decides which messages of the session source capture and the record of a named file take as no named person's (Section 7.9) and nothing else, and no `route.open` is refused for the member.
+
 The daemon keeps a record for one principal alone under a scope of two terms: the project's term and one exact `entity` term. The `entity` value is `principal:` followed by the 64 lowercase hexadecimal digits of the SHA-256 digest of the concatenation of the ASCII bytes `eidnara.principal.v1`, the decoded principal's UTF-8 byte length as an unsigned eight-byte big-endian integer, and those UTF-8 bytes unchanged. For `alice`, the 33 input bytes are the 20 ASCII bytes of `eidnara.principal.v1`, then `00 00 00 00 00 00 00 05`, then `61 6c 69 63 65`; the `entity` value is `principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5`. A row of a `kernel.read` page carries its scope as `scope_id`: `project:` and the 64 lowercase hexadecimal digits of the project's digest for a record kept for the project, and that string, a colon and the `entity` value above for one kept for one principal alone. A client tells the two apart by the term `:principal:` and reads nothing else from it; a row whose `scope_id` is `null` or of another form is neither.
 
 The response may carry `harness_unavailable`, a string of the form `^[a-z][a-z_]{0,63}$`. The host then has no runner for the request's harness at this moment and refuses every model call of that harness with the code `harness_unavailable`; the string is the subreason, such as `descriptor_absent`. The host opens and hashes no runner for this answer. Where it cannot tell within 250 ms, it opens the route with what it last found for that harness since its start: with the subreason of that time, and without the member where it had found a runner or nothing yet. So an absent member does not say that a call would run: a call can find the runner broken, the host may not have known in time, and a host that does not know the harness, or that is older than the member, sends none. The member is diagnostic, as `credential_differences` is: the route binds whatever it says. A client takes a subreason that it does not know as it takes one that it knows, and reads a value of another form as an absent member.
@@ -2623,7 +2625,12 @@ that is not a `user` message, and a row whose `typedLine` is no nonempty string 
 A Pi `bashExecution` row that reaches the source capture adapter yields no source and counts in `adapter_refused`, not
 `transient_source_capture`, whether or not `bash` is transient. Source capture runs
 only when `source_capture.enabled` and `memory.enabled` both permit it; no pass marked `is_subagent` captures, and no
-pass whose route names a principal (Section 7.2) captures. The configured repository documents are the user-only `project_docs.files` list (default
+pass whose route names a principal (Section 7.2) captures. Neither does a pass on a route that names none where the session
+holds a sign of a person, as the record of a named file is asked for one (below), or where a route of the session that
+names a person is open. Once the project has such a sign, a pass on a route that names none captures of its window what
+stands from the first user message on that was made since the session is typed in with no name (Section 7.2), by the
+time that the harness gave the message, but for a summary that OpenCode made (an `info.summary` of `true`), and nothing
+where no such message stands there: the messages ahead of it can be a named person's, and a summary retells them. The configured repository documents are the user-only `project_docs.files` list (default
 `["ARCHITECTURE.md", "STRUCTURE.md"]`): the daemon reads each path beneath the project root for the prompt block and,
 under `source_capture.enabled`, retains it; an empty list reads no documents. A project-tier list is ignored with a
 warning, and each plugin strips it from the project tier. `memory.auto_capture` and `memory.auto_promote` gate three
@@ -3154,7 +3161,14 @@ kind `named_file_use` in the Kernel domain `named-files`, with source kind `name
 path, and its rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of the pass. On a route
 that names a principal, the daemon keeps the decision for that principal alone (Section 7.2), with the principal's name
 as its `author` and its `applies_to`. On a route that names none, the daemon keeps the decision for the project, and the
-decision holds neither member. Its id derives from the project, the route's principal where it names one, the session,
+decision holds neither member. The rationale then holds `named` as `false` where the message was typed with no name set:
+where the message's own time lies between the time since when the session is typed in with no name (Section 7.2) and the
+pass. A message of any other time can be a named person's, as in a fork, which copies her
+messages, or in a session of an earlier build. So once the stores hold a sign of a person in the project, a pass on a
+route that names none records a use only with that member, and in a session that holds a sign itself it records none. The
+signs are the mark of a principal on a session (above), a source or a refusal record in the queue of a principal, and the
+record of a message that a queue refused for its principal (Section 7.9); for the project, a scope of a principal (Section
+7.2) is one as well. A store that cannot be read counts as one that holds a sign. Its id derives from the project, the route's principal where it names one, the session,
 and the path, so a second write replays the first and leaves its time. A record that an earlier build wrote, or that was
 written on a route that named no principal, stays the project's. If a later pass of the same session id shows the same
 use on a route that names a principal, it records the path once more, for that principal alone. In a session that a
@@ -3188,7 +3202,8 @@ leaves the element a pass composes when its file does, and a pass that serves th
 pass's element. The search projection publishes none of the records, so `eidnara_search` ranks none, and a `kernel.read`
 page returns them with `domain_id` `named-files`. A pass reads the newest records that are kept for its route's
 principal, or for the project on a route that names none, under the read's row and byte bounds, counts the ones the
-recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
+recorder wrote, leaves out the reading session's own and, on a route that names none in a project with a sign of a
+person, those whose rationale does not hold `named` as `false`, groups them by path, orders the paths by the
 number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
 to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. A line is

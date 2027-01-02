@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import type { ContextUsageEntry } from "./event-handler";
@@ -7,6 +7,7 @@ import {
     createEventHook,
     createToolExecuteAfterHook,
 } from "./hook-handlers";
+import * as moduleTransport from "./module-transport";
 
 type TodoStateCall = { sessionId: string; stateJson: string; ownerMessageId: string };
 
@@ -196,6 +197,40 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
             const { hook, calls } = createForwardingHook({ subagentSessions });
             await hook(input);
             expect(calls, label).toEqual([]);
+        }
+    });
+});
+
+describe("createEventHook session openings", () => {
+    test("notes that a session opens before the event handler settles, a fork's too, and at no other event", () => {
+        const opened = spyOn(moduleTransport, "noteSessionOpened").mockReturnValue(undefined);
+        try {
+            const hook = createEventHook({
+                eventHandler: () => new Promise(() => {}),
+                contextUsageMap: new BoundedSessionMap<ContextUsageEntry>(8),
+                liveModelBySession: new Map(),
+                variantBySession: new Map(),
+                agentBySession: new Map(),
+                sessionDirectoryBySession: new Map(),
+                historyRefreshSessions: new Set(),
+                deferredHistoryRefreshSessions: new Set(),
+                systemPromptRefreshSessions: new Set(),
+                pendingMaterializationSessions: new Set(),
+                deferredMaterializationSessions: new Set(),
+                lastHeuristicsTurnId: new Map(),
+                client: undefined as never,
+                protectedTags: 5,
+            });
+            for (const [type, id] of [
+                ["session.created", "ses_new"],
+                ["session.updated", "ses_old"],
+                ["session.created", "ses_fork"],
+            ] as const)
+                void hook({ event: { type, properties: { sessionID: id, info: { id } } } });
+            // Rejects an update as an opening: it comes in a session that this server did not make, too.
+            expect(opened.mock.calls).toEqual([["ses_new"], ["ses_fork"]]);
+        } finally {
+            opened.mockRestore();
         }
     });
 });

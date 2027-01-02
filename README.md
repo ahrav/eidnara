@@ -2432,7 +2432,9 @@ apart further: a session that names you lists the files that sessions under your
 that a session with no name noted, or that an earlier release noted in any session, is listed only in sessions that
 name nobody, so once you set a name your sessions no longer list those, and a block that then lists no file gives your
 statements no time of their recording; a session that was given such a line
-before keeps it until its memory block is composed anew. In a session
+before keeps it until its memory block is composed anew. Once somebody in the project has a name, a session that names
+nobody lists only files of messages that were typed with no name set, as this release notes beside each. One that an
+earlier release noted can be a named person's, so no session lists it then. In a session
 that went by your name, no file is noted once you take the name out, until you begin a new session.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
@@ -2702,7 +2704,7 @@ holds with `memory.enabled` at `false`. With either off, a rule that you type in
 only as the summary words it: say it again in a message where it matters. Two parts that
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages, the results of tools and the project documents for later lookups, and `memory_reviewer.enabled` stores them
-too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
+too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. Neither stores a message of a session that names its person, also where that session or a fork of it goes on with no name: once somebody in the project has a name, a session that names nobody has its messages stored from the first one on that is typed while it is open. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off or the workspace was
 archived. The review of whole sessions, which is the default, does not.
 

@@ -1671,6 +1671,8 @@ function routeOpenBody(
             : { credential_fingerprints: identity.credential_fingerprints }),
         ...(addresses.length === 0 ? {} : { provider_addresses: Object.fromEntries(addresses) }),
     };
+    const { nameless_since_ms } = identity;
+    const facts = nameless_since_ms === undefined ? {} : { admission_facts: { nameless_since_ms } };
     return JSON.stringify(
         consumerIdentity
             ? {
@@ -1681,8 +1683,9 @@ function routeOpenBody(
                       module_id: consumerIdentity.module_id,
                       launch_nonce: consumerIdentity.launch_nonce,
                   },
+                  ...facts,
               }
-            : { op: "route.open", target: canonicalTarget, identity: canonicalIdentity },
+            : { op: "route.open", target: canonicalTarget, identity: canonicalIdentity, ...facts },
     );
 }
 

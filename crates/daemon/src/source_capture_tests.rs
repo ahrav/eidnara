@@ -932,11 +932,11 @@ fn pi_row(id: &str, parent: Option<&str>, message: Value) -> Value {
     json!({ "type": "message", "id": id, "parentId": parent, "message": message })
 }
 
-/// The route of the pass is asked, and no other route of the session: what a pass on a route that names a principal leaves
-/// out, a pass of the same window on one that names nobody publishes, and a further pass on the first adds nothing.
+/// What a pass on a route that names a principal leaves out, a pass of the same window on one that names nobody leaves out
+/// as well, and a further pass on the first adds nothing.
 #[tokio::test]
 async fn a_later_pass_under_no_name_leaves_the_source_that_a_named_pass_left_out() {
-    // Fails where the gate asks the session's first or newest route.
+    // Fails where the gate asks the route of the pass alone.
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
     let (named, unnamed) = (test_route(7), test_route(8));
     for (route, principal) in [(named, Some("alice")), (unnamed, None)] {
@@ -950,15 +950,12 @@ async fn a_later_pass_under_no_name_leaves_the_source_that_a_named_pass_left_out
         1_000,
         "Cut the release on Thursday.",
     )];
-    for (at, (route, sources)) in [(named, 0), (unnamed, 1), (named, 1)]
-        .into_iter()
-        .enumerate()
-    {
+    for (at, route) in [named, unnamed, named].into_iter().enumerate() {
         let request = transform_with(&window, &format!("base-{at}"));
         pass_on(&handler, route, request).await;
         settle(&handler).await;
         let held = live(&kernel_store(&handler), OccurrenceClass::Messages);
-        assert_eq!(held.len(), sources, "pass {at}");
+        assert_eq!(held.len(), 0, "pass {at}");
     }
 }
 
@@ -7592,4 +7589,92 @@ async fn a_pass_of_a_store_that_lost_its_fence_takes_no_file() {
     assert_eq!(raised, Ok(1));
     assert_eq!(ask_again(&store), (1, 0));
     assert_eq!(stand(dir.path(), &captured), [false, true]);
+}
+
+/// A session that a person used under a name is no session of a route that names nobody: its words are published as no
+/// source, neither hers nor what follows them, and so is a session in which a message of hers was refused, or a fork of hers
+/// but for what is typed behind the opening of the fork's own route, and no summary there retells her words. Where nobody in
+/// the project has a name, a fork is published whole. Rejects a gate that asks the pass's own route alone.
+#[tokio::test]
+async fn a_pass_with_no_name_publishes_no_words_of_a_named_persons_session() {
+    const HERS: &str = "Write my hand-off notes in French.";
+    const LATER: &str = "Tag every release.";
+    const RETOLD: &str = "The user wants the hand-off notes in French.";
+    let mut published = Vec::new();
+    for (way, person) in [
+        ("served", Some("alice")),
+        ("refused", Some("alice")),
+        ("fork", Some("alice")),
+        ("fork", None),
+    ] {
+        let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+        handler.unbind_route(test_route(7));
+        let bind = |channel, principal: Option<&str>, session| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+            bound.config = capture_config(true);
+            bound.principal = principal.map(str::to_owned);
+            handler.bind_route(test_route(channel), bound);
+        };
+        let mut hers = opencode_user("msg_u1", 1_000, HERS);
+        if way == "refused" {
+            let store = handler.store().unwrap();
+            let offer = |principal, message_id, text| {
+                let project = kernel_routes::ProjectBinding::new(&project).read_by(principal);
+                let source = memory_store::memory_capture::CaptureSource {
+                    project: &project.reader_key(),
+                    harness: "opencode",
+                    session_id: SESSION,
+                    message_id,
+                    role: "user",
+                    text,
+                };
+                store.enqueue_memory_capture(source, 1).unwrap()
+            };
+            offer(None, "msg_u0", "Cut the release on Thursday.");
+            let answer = offer(person, "msg_u1", HERS);
+            assert_eq!(
+                answer,
+                memory_store::memory_capture::CaptureEnqueue::ProjectMismatch
+            );
+        } else {
+            bind(7, person, SESSION);
+            pass_on(
+                &handler,
+                test_route(7),
+                transform_with(&[hers.clone()], "base-0"),
+            )
+            .await;
+            settle(&handler).await;
+            handler.unbind_route(test_route(7));
+        }
+        let session = if way == "fork" { "fork" } else { SESSION };
+        bind(8, None, session);
+        let mut later = opencode_user("msg_u2", now_ms() as u64 + 1, LATER);
+        let mut summary = opencode_assistant_with_tools("msg_a3", now_ms() as u64 + 20);
+        summary["info"]["summary"] = json!(true);
+        summary["parts"] = json!([{ "type": "text", "text": RETOLD }]);
+        for message in [&mut hers, &mut later, &mut summary] {
+            message["info"]["sessionID"] = json!(session);
+        }
+        let mut request = transform_with(&[hers, later, summary], "base-1");
+        request["session_id"] = json!(session);
+        pass_on(&handler, test_route(8), request).await;
+        settle(&handler).await;
+        let store = kernel_store(&handler);
+        let held = live(&store, OccurrenceClass::Messages);
+        let mut texts: Vec<String> = (held.iter())
+            .filter(|row| (identity_of(row).iter()).any(|(_, value)| *value == session))
+            .map(|row| bytes_of(&store, row))
+            .collect();
+        texts.sort();
+        published.push((way, person, texts));
+    }
+    let texts = |texts: &[&str]| texts.iter().map(|text| text.to_string()).collect();
+    let wanted = [
+        ("served", Some("alice"), texts(&[])),
+        ("refused", Some("alice"), texts(&[])),
+        ("fork", Some("alice"), texts(&[LATER])),
+        ("fork", None, texts(&[LATER, RETOLD, HERS])),
+    ];
+    assert_eq!(published, wanted);
 }

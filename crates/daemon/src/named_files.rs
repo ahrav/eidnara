@@ -541,6 +541,8 @@ pub(crate) struct NamedFileRecord {
     paths: Vec<String>,
     /// The time of the pass that showed the use.
     used_ms: i64,
+    /// The message was typed with no name set.
+    is_nobodys: bool,
     /// The memo's deletion count before the pass was observed.
     deletes: u64,
 }
@@ -584,13 +586,17 @@ impl NamedFileRecord {
                         continue;
                     }
                 }
-                let stored = record(
+                let stored = record_as(
                     &store,
                     &self.project,
                     &self.session,
                     path,
                     self.used_ms,
                     deadline,
+                    RowKind {
+                        is_nobodys: self.is_nobodys,
+                        ..RowKind::USE
+                    },
                 );
                 if stored.is_ok() {
                     files.memo().record(&owner, path);
@@ -610,17 +616,18 @@ impl NamedFileRecord {
 }
 
 /// The rationale of a record: its source, the session, and the time of the
-/// pass that showed the use.
-fn rationale(session: &str, used_ms: i64) -> String {
-    json!({"source": SOURCE_ID, "session": session, "used_ms": used_ms}).to_string()
+/// pass that showed the use. Where the message that named the file was typed
+/// with no name set, it says so: `named` is `false`.
+fn rationale(session: &str, used_ms: i64, is_nobodys: bool) -> String {
+    let mut record = json!({"source": SOURCE_ID, "session": session, "used_ms": used_ms});
+    if is_nobodys {
+        record["named"] = json!(false);
+    }
+    record.to_string()
 }
 
-/// Writes the record that `session` used `path`. Where `project` is read by a
-/// person, the record stands in that person's scope, with the person as its
-/// author and as whom it applies to. The record's id derives from the
-/// project's [`ProjectBinding::reader_key`], the session, and the path, so a
-/// session's second use of a path replays the first commit and leaves the
-/// first record as it is.
+/// [`record_as`] of a use, with no word on a name that was not set, as each earlier build wrote one.
+#[cfg(test)]
 pub(crate) fn record(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -647,6 +654,8 @@ struct RowKind<'a> {
     decision_kind: &'a str,
     actor: &'a str,
     cause: &'a str,
+    /// The message was typed with no name set.
+    is_nobodys: bool,
 }
 
 impl RowKind<'static> {
@@ -655,11 +664,17 @@ impl RowKind<'static> {
         decision_kind: DECISION_KIND,
         actor: "agent:named_file_use",
         cause: "a project file the user named and the agent used",
+        is_nobodys: false,
     };
 }
 
-/// [`record`] with the row's source kind as a parameter, so a test can
-/// place a row of another writer's kind in the domain.
+/// Writes the record that `session` used `path`. Where `project` is read by a
+/// person, the record stands in that person's scope, with the person as its
+/// author and as whom it applies to. The record's id derives from the
+/// project's [`ProjectBinding::reader_key`], the session, and the path, so a
+/// session's second use of a path replays the first commit and leaves the
+/// first record as it is. A test can place a row of another writer's `kind` in
+/// the domain.
 fn record_as(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -674,6 +689,7 @@ fn record_as(
         decision_kind,
         actor,
         cause,
+        is_nobodys,
     } = kind;
     let identity = digest(&[&project.reader_key(), session, path]);
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
@@ -710,7 +726,7 @@ fn record_as(
             decision_kind: decision_kind.into(),
             payload: kernel::DecisionPayload {
                 summary: path.to_owned(),
-                rationale: rationale(session, used_ms),
+                rationale: rationale(session, used_ms, is_nobodys),
             },
             source_kind: source_kind.into(),
             source_id: SOURCE_ID.into(),
@@ -819,7 +835,7 @@ impl NamedFiles {
         observed: &Observed,
         used_ms: i64,
     ) -> Option<NamedFileRecord> {
-        if !is_stored_as_written(&rationale(session, used_ms))
+        if !is_stored_as_written(&rationale(session, used_ms, true))
             || (project.principal()).is_some_and(|name| !kernel::is_clean_identity(name))
         {
             return None;
@@ -859,6 +875,7 @@ impl NamedFiles {
             session: session.to_owned(),
             paths,
             used_ms,
+            is_nobodys: false,
             deletes: observed.deletes,
         })
     }
@@ -936,7 +953,14 @@ impl HandlerCore {
     /// record.
     /// In a session that the route of another person has served, or for
     /// which one is open, nobody can say whose a message of the window is, so
-    /// nothing is written there.
+    /// nothing is written there. A fork, and a session of an earlier build, hold
+    /// a named person's messages and no mark of hers. So once the stores hold
+    /// a sign of any person in the project ([`crate::names_people`]), a route
+    /// that names nobody has a file recorded only where its message was made
+    /// since the session has been typed in under no name
+    /// (`RouteBindings::nobodys_since`), and no later than the pass. The
+    /// record then says that no name was set, and so does one of a project
+    /// without a sign.
     pub(crate) fn keep_named_files(
         &self,
         binding: &SessionBinding,
@@ -948,16 +972,21 @@ impl HandlerCore {
             let (bound, person) = (&route.binding, &route.binding.principal);
             bound.session == binding.session && person.is_some() && *person != binding.principal
         });
+        let nobodys_since = bindings.nobodys_since(&binding.session);
         drop(bindings);
         if is_open_for_another {
             return;
         }
-        let Some(record) =
+        let made_by_nobody = nobodys_since.zip(observed.made_at_ms);
+        let is_nobodys = binding.principal.is_none()
+            && made_by_nobody.is_some_and(|(since, at)| (since..=used_ms).contains(&at));
+        let Some(mut record) =
             self.named_files
                 .keep(&binding.reader(), &binding.session, observed, used_ms)
         else {
             return;
         };
+        record.is_nobodys = is_nobodys;
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);
         let files = Arc::clone(&self.named_files);
@@ -967,8 +996,15 @@ impl HandlerCore {
         let last_restore = self.last_restore(binding);
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
         let (store, session, reader) = (self.store(), binding.session.clone(), binding.reader());
-        // No mark of another person. A store that does not say is a no.
+        // No mark of another person, and for a reader with no name no sign of any, in the session or, for a message that
+        // can be a person's, in the project. A store that does not say is a no.
+        let asked = Arc::clone(&self.kernel);
         let is_readers_alone = move || {
+            if reader.principal().is_none() {
+                let [in_session, in_project] =
+                    crate::names_people(store.as_deref(), &asked, &reader, &session);
+                return !in_session && (is_nobodys || !in_project);
+            }
             let marks = store.and_then(|store| store.session_lineage(&session, []).ok());
             marks.is_some_and(|(_, marks)| {
                 (marks.iter())
@@ -1026,7 +1062,9 @@ fn day(at_ms: i64) -> String {
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
 /// paths. It also returns the paths that pass those checks after the first
-/// [`MAX_DELIVERED`] lines.
+/// [`MAX_DELIVERED`] lines. For a reader of nobody's files alone
+/// ([`ProjectBinding::nobodys_files_alone`]) a record counts where it says that
+/// its message was typed with no name set ([`rationale`]).
 pub(crate) fn delivered(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -1038,6 +1076,7 @@ pub(crate) fn delivered(
     struct Use {
         session: String,
         used_ms: i64,
+        named: Option<bool>,
     }
     struct File {
         id: String,
@@ -1068,7 +1107,10 @@ pub(crate) fn delivered(
         let Ok(used) = serde_json::from_str::<Use>(&decision.payload.rationale) else {
             continue;
         };
-        if decision.decision_kind != DECISION_KIND || used.session == session {
+        if decision.decision_kind != DECISION_KIND
+            || used.session == session
+            || (project.nobodys_files_alone() && used.named != Some(false))
+        {
             continue;
         }
         let file = files

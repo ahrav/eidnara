@@ -561,6 +561,34 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("notes each opening of a session, one that it opens again too, and the names of a start ahead of it", async () => {
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async () => ({
+            state: "disabled",
+        }));
+        const noted: string[] = [];
+        const spies = [
+            spyOn(moduleTransport, "configurePrincipal").mockImplementation(() => {
+                noted.push("name read");
+            }),
+            spyOn(moduleTransport, "noteSessionOpened").mockImplementation((id) => {
+                noted.push(id);
+            }),
+        ];
+        try {
+            const { registrations, shutdown } = await registeredHandlers();
+            const ctx = captureContext({});
+            for (const reason of ["startup", "resume"])
+                for (const handler of registrations.allHandlers.get("session_start") ?? [])
+                    await (handler as SessionHandler)({ reason }, ctx);
+            const id = ctx.sessionManager.getSessionId();
+            // Rejects a note of the first opening alone: another person can have typed in the file between the two.
+            expect(noted).toEqual(["name read", id, id]);
+            await shutdown({ reason: "quit" }, ctx);
+        } finally {
+            for (const spy of [call, ...spies]) spy.mockRestore();
+        }
+    });
+
     /** A project of its own, also where the temporary directory lies in a checkout. */
     function projectDirectory(): string {
         const root = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-memory-off-")));

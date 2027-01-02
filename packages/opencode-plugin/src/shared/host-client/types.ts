@@ -15,6 +15,8 @@ export interface BindIdentity {
     session: string;
     /** The principal on whose behalf the route is opened. A claim: it grants nothing and selects which records the route serves. */
     principal?: string;
+    /** Since when what is typed in the session is typed in this process with no name set. Sent with the route's facts. */
+    nameless_since_ms?: number;
     credential_fingerprints?: CredentialFingerprints;
 }
 

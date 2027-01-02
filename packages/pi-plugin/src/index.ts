@@ -56,6 +56,7 @@ import {
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
+    noteSessionOpened,
     runnerLeftOut,
     withheldRunner,
 } from "@eidnara/opencode/hooks/context/module-transport";
@@ -813,6 +814,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     let session: ExtensionContext | undefined;
     pi.on("session_start", (_event, ctx) => {
         session = ctx;
+        const opened = readableSessionId(ctx);
+        if (opened !== undefined) noteSessionOpened(opened);
     });
     const environment = piNetworkEnvironment();
     const named = namedForDaemon(config, userFile);
