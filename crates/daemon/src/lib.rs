@@ -5966,6 +5966,17 @@ impl HandlerCore {
         Ok(binding)
     }
 
+    /// [`Self::state_sync_binding`] of a `state_sync`, by the session in which the route's project captures.
+    async fn state_sync_bound(
+        &self,
+        channel: RouteHandle,
+        request_session: Option<&str>,
+    ) -> Result<SessionBinding, PreparedOutcome> {
+        let binding = self.state_sync_binding(channel, request_session)?;
+        let bound = Ok((binding.session.clone(), binding));
+        Ok(self.in_capture_session(bound).await?.1)
+    }
+
     /// routes bind a real session id, while Claude Code facade routes bind an instance token;
     /// `resolve_facade_scope` applies the corresponding identity mode before touching the store.
     fn facade_binding(&self, channel: RouteHandle) -> Result<SessionBinding, BindingError> {
@@ -13029,7 +13040,7 @@ impl HandlerCore {
         let store = self.store();
         let asked = Some(self.first_marks());
         // Ahead of the decode, since a seed batch that does not decode discards the session's pending seed.
-        if let Ok(binding) = self.state_sync_binding(channel, None)
+        if let Ok(binding) = self.state_sync_bound(channel, None).await
             && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
         {
             return outcome;
@@ -13039,7 +13050,7 @@ impl HandlerCore {
             .filter(|field| request.get(**field).is_some())
             .count();
         let decoded = serde_json::from_value(request.clone());
-        if let Ok(binding) = self.state_sync_binding(channel, None)
+        if let Ok(binding) = self.state_sync_bound(channel, None).await
             && let Err(outcome) = self.ask_again(asked, &binding).await
         {
             return outcome;
@@ -13048,14 +13059,15 @@ impl HandlerCore {
             Ok(req) => req,
             Err(error) => {
                 if envelope_fields_present > 0
-                    && let Ok(binding) = self.state_sync_binding(channel, None)
+                    && let Ok(binding) = self.state_sync_bound(channel, None).await
                 {
                     self.discard_state_sync_seed(&binding.session);
                 }
                 return invalid_params_error(error.to_string());
             }
         };
-        let binding = match self.state_sync_binding(channel, parsed.session_id.as_deref()) {
+        let bound = self.state_sync_bound(channel, parsed.session_id.as_deref());
+        let binding = match bound.await {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
         };

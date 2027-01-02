@@ -1109,10 +1109,10 @@ pub(crate) fn lay_marks(
 impl MemoryStore {
     /// The session in which a route of `harness` bound to `session_id` captures in the queue `key`: that one for a plugin. One
     /// that the gateway made of the three names of a contract host is that of the first project that captures in it. At
-    /// another project the host's is a further one ([`further_session`]): where that queue has rows of it, and as long as the
-    /// first has a contract host's rows at another project, or no rows and its lineage at another project alone. Where a
-    /// plugin's rows hold the first elsewhere, nothing says that the two are two conversations. It is that one then, and the
-    /// enqueue refuses the part.
+    /// another project the host's is a further one ([`further_session`]): where that queue has rows of it, and, while the first
+    /// has no lineage at this project, as long as it has a contract host's rows at another, or no rows and lineage at another.
+    /// Where a plugin's rows hold the first elsewhere, nothing says that the two are two conversations. It is that one then,
+    /// and the enqueue refuses the part.
     pub fn session_at(
         &self,
         harness: &str,
@@ -1124,17 +1124,15 @@ impl MemoryStore {
             return Ok(own);
         };
         let project = queue_project(key);
-        let names = [session_id, &further, key, project];
-        // The last choice is nothing where no row of the first stands elsewhere, and no where a plugin's does.
+        // The last choice goes by the lineage where no row of the first stands elsewhere, and is no where a plugin's does.
         let by_rows = format!(
-            "WITH held AS NOT MATERIALIZED (SELECT session_id,project,harness FROM memory_capture_jobs WHERE NOT {IS_MARK}) SELECT CASE WHEN EXISTS(SELECT 1 FROM held WHERE session_id=?1 AND project=?3) THEN 0 WHEN EXISTS(SELECT 1 FROM held WHERE session_id=?2 AND project=?3) THEN 1 ELSE (SELECT MIN(harness='{OBSERVATIONAL_CAPTURE_HARNESS}') FROM held WHERE session_id=?1 AND substr(project||':',1,length(?4)+1)<>?4||':') END"
+            "WITH held AS NOT MATERIALIZED (SELECT session_id,project,harness FROM memory_capture_jobs WHERE NOT {IS_MARK}) SELECT CASE WHEN EXISTS(SELECT 1 FROM held WHERE session_id=?1 AND project=?3) THEN 0 WHEN EXISTS(SELECT 1 FROM held WHERE session_id=?2 AND project=?3) THEN 1 WHEN ?5 THEN 0 ELSE COALESCE((SELECT MIN(harness='{OBSERVATIONAL_CAPTURE_HARNESS}') FROM held WHERE session_id=?1 AND substr(project||':',1,length(?4)+1)<>?4||':'),?6) END"
         );
         let is_further = self.inner.with_conn(|conn| {
-            if let Some(is_further) = conn.query_row_cached(&by_rows, names, |row| row.get(0))? {
-                return Ok(is_further);
-            }
             let lineage = lineage_projects(conn, session_id)?;
-            Ok(!lineage.is_empty() && !lineage.contains(project))
+            let (is_here, is_anywhere) = (lineage.contains(project), !lineage.is_empty());
+            let asked = params![session_id, further, key, project, is_here, is_anywhere];
+            conn.query_row_cached(&by_rows, asked, |row| row.get(0))
         })?;
         Ok(if is_further { further } else { own })
     }
@@ -8189,7 +8187,8 @@ mod tests {
             (&[], &["/acme"], ACME, false),
             (&[], &["/acme"], GLOBEX, true),
             (&[], &["/acme", "/globex"], GLOBEX, false),
-            (&[first], &["/globex"], GLOBEX, true),
+            (&[first], &["/globex"], GLOBEX, false),
+            (&[first, other], &["/globex"], GLOBEX, true),
             (&[first], &[], &alices, true),
             (&[(GATEWAYS, &*bobs, "cli")], &[], &alices, false),
             (&[(GATEWAYS, ACME, "none")], &[], GLOBEX, false),

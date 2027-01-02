@@ -1233,9 +1233,9 @@ and `text` takes no further effect, from any binding of those three in that stor
 gateway or the provider, for as long as the provider knows the part again, which the section on what a build serves
 states. Behind that time, and where any of the three members differs, also under an equal `id`, it is a part of its own.
 In a build made from a revision that holds this sentence, this holds whatever project the statement of each Bind maps the
-workspace to, and a part that is new to the three takes effect in the workspace as its own Bind maps it: so where two
-organizations use three equal names in one store and give one `id` to the same text, the second one's part is not read,
-and a store of its own for each keeps the two apart.
+workspace to, and a part that is new to the three takes its effect, where the `offer` is taken, in the workspace as its own
+Bind maps it: so where two organizations use three equal names in one store and give one `id` to the same text, the second
+one's part is not read, and a store of its own for each keeps the two apart.
 
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
 a store or a queue holds. A `result` refused because capture is off stores no output but can end the lease. A host

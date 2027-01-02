@@ -1022,6 +1022,8 @@ async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_pro
         "session.delete by the second",
         "state_sync",
         "state_sync, session.delete",
+        "state_sync by the second",
+        "state_sync, session.delete by the second",
     ] {
         let daemon = Daemon::start().await;
         let data_root = daemon.fixture.root().to_owned();
@@ -1044,7 +1046,7 @@ async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_pro
         let (before, held) = (one.holds(&data_root).await, other.holds(&data_root).await);
         let directory = Some(one.root.to_str().unwrap().to_owned());
         let (workspace, operator) = ("ws-alpha".to_owned(), "an operator".to_owned());
-        let is_seen = !["end", "state_sync"].contains(&act);
+        let is_seen = !["end", "state_sync"].contains(&methods);
         match act {
             "end" => {
                 let ended = one.host.gateway.end(&end_request(&one.host.handle, None));
@@ -1109,6 +1111,11 @@ async fn no_act_of_one_host_changes_what_one_of_equal_names_holds_at_another_pro
                     let (queue, ..) = one.holds(&data_root).await;
                     let is_mark = |row: &String| row.contains("dropped_by_user");
                     assert!(queue.iter().all(is_mark), "{act}: {queue:?}");
+                    let sql = "SELECT COUNT(*) FROM transform_session_roots WHERE project_root=?1";
+                    let root = [one.root.to_str().unwrap()];
+                    let left =
+                        queue_of(&data_root).query_row(sql, root, |row| row.get::<_, i64>(0));
+                    assert_eq!(left, Ok(0), "{act}: what the session left at the project");
                     let late = one.host.hands_back(&one.lease, &[&one.texts[1]]).await;
                     assert_eq!(late, "taken", "{act}");
                     let again = ("f", "user", "one begins anew at the delta");
