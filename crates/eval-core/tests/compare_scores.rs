@@ -879,7 +879,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "calls": {"model_calls": 5, "tool_calls": 1},
             "tokens": {"tokens_in": 6175, "tokens_out": 65, "lower_bound": true},
             "upkeep_tokens": {"tokens_in": 810, "tokens_out": 52, "lower_bound": false},
-            "history_upkeep": {"product_calls": 1, "tokens_in": 500, "tokens_out": 30, "lower_bound": false},
+            "history_upkeep": {"product_calls": 1, "estimated": false, "tokens_in": 500, "tokens_out": 30, "lower_bound": false},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
                 "processor_ms": 21,

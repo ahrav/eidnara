@@ -8,6 +8,7 @@ import {
     realpathSync,
     rmSync,
     symlinkSync,
+    utimesSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -494,6 +495,9 @@ describe("what an arm reads of its processes and its stores", () => {
             // Each of the three by its place, with its own log. An arm with no daemon has none, whatever stands there.
             expect(arm.indexes()).toEqual([]);
             arm.host = {} as NonNullable<typeof arm.host>;
+            // An index in use is written to all the time, which says nothing of when it was made.
+            const written = new Date(Date.now() - 3_600_000);
+            utimesSync(join(index, "search.sqlite"), written, written);
             const named = arm.indexes().map(({ name, bytes, made }) => {
                 expect(Date.now() - made).toBeWithin(0, 60_000);
                 return [name, bytes];

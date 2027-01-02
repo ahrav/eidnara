@@ -121,7 +121,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | calls_missing_a_figure | harness 0, product 0 | harness 1, product 1 |
 | correctness | 2/4, cannot_tell 0 | 4/4, cannot_tell 0 |
 | duplicate_actions | 0 | 0 |
-| history_upkeep | none | lower_bound false, product_calls 2, tokens_in 350, tokens_out 35 |
+| history_upkeep | none | estimated false, lower_bound false, product_calls 2, tokens_in 350, tokens_out 35 |
 | index_upkeep | none | index (processor_ms 13, product_calls 4, store (file 4096, shm 0, wal 1536)) |
 | indexes | none stood | (bytes 2048, name eidnara/lifecycle/generations/invented, stood_ms 7000), (bytes 1024, name search-lifecycle/replacement/search, stood_ms 500) |
 | latency | p50 60 ms, p95 80 ms (4 tasks, 0 stopped) | p50 95 ms, p95 105 ms (4 tasks, 0 stopped) |
@@ -141,7 +141,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | calls_missing_a_figure | harness 0, product 0 | harness 1, product 0 |
 | correctness | 3/4, cannot_tell 0 | 2/4, cannot_tell 0 |
 | duplicate_actions | 1 | 0 |
-| history_upkeep | lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 | not stated; `product_calls` and `upkeep_tokens` are at least what stands here |
+| history_upkeep | estimated false, lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 | not stated; `product_calls` and `upkeep_tokens` are at least what stands here |
 | index_upkeep | log (bytes 800) | index (processor_ms 13, product_calls 1, store (file 8192, shm 0, wal 1536)) |
 | indexes | not stated | not stated |
 | latency | p50 145 ms, p95 155 ms (4 tasks, 0 stopped) | p50 125 ms, p95 at least 300 ms (4 tasks, 1 stopped) |
@@ -161,7 +161,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | calls_missing_a_figure | harness 0, product 0 |
 | correctness | 1/4, cannot_tell 0 |
 | duplicate_actions | 0 |
-| history_upkeep | lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 |
+| history_upkeep | estimated false, lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 |
 | index_upkeep | index (processor_ms 13, product_calls 0, store (file 1024, shm 0, wal 1536)) |
 | indexes | none stood |
 | latency | p50 55 ms, p95 65 ms (4 tasks, 0 stopped) |

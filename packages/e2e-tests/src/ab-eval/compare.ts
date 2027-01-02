@@ -309,7 +309,7 @@ interface LivingArm {
     calls: Heard[];
     /** The calls of the harness's in turns of history that wrote a message down. */
     written: ModelCall[];
-    /** Each index that stood at some look, by its name. */
+    /** Each index that stood at some look, by its name and when it was made: a rebuild takes the same place again. */
     indexes: Map<string, LivedRun["indexes"][number]>;
     /** What the open turn may spend. A turn of history has no budget. */
     budget?: TaskBudget;
@@ -437,9 +437,10 @@ async function live(living: LivingArm, key: string, turn: ArmTurn, deadlineMs: n
     if (budget?.spent) living.heldBy = key;
     living.budget = undefined;
     for (const { name, bytes, made } of arm.indexes()) {
-        const largest = Math.max(bytes, living.indexes.get(name)?.bytes ?? 0);
+        const index = `${name} ${made}`;
+        const largest = Math.max(bytes, living.indexes.get(index)?.bytes ?? 0);
         const stood_ms = Math.round(Date.now() - made);
-        living.indexes.set(name, { name, bytes: largest, stood_ms });
+        living.indexes.set(index, { name, bytes: largest, stood_ms });
     }
     return result;
 }

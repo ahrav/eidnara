@@ -262,13 +262,16 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                     })(),
                 };
             };
-            // An index that grows, shrinks and goes, and one that is there at the last look alone, as a daemon's can.
-            const looks = [100, 300, 200].map((bytes) => [{ name: "one", bytes }]);
+            // An index that grows, shrinks and goes, and one in the same place at the last look alone, as a daemon's rebuild
+            // leaves.
+            const first = Date.now() - 60_000;
+            const looks = [100, 300, 200].map((bytes) => ({ name: "one", bytes, made: first }));
             let look = 0;
             const indexes = spyOn(CommandArm.prototype, "indexes").mockImplementation(() => {
                 const at = look++ % 6;
-                const seen = at === 5 ? [{ name: "two", bytes: 50 }] : (looks[at] ?? []);
-                return seen.map((index) => ({ ...index, made: Date.now() - 1_000 }));
+                const rebuilt = { name: "one", bytes: 50, made: first + 59_000 };
+                const seen = at === 5 ? rebuilt : looks[at];
+                return seen ? [seen] : [];
             });
             const { status, out, printed, heard } = await run("two", { more, upstream: scripted });
             indexes.mockRestore();
@@ -300,9 +303,10 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             for (const { indexes } of scores)
                 expect(indexes).toMatchObject([
                     { name: "one", bytes: 300 },
-                    { name: "two", bytes: 50 },
+                    { name: "one", bytes: 50 },
                 ]);
-            expect(keyed.indexes[0].stood_ms).toBeWithin(1_000, 60_000);
+            const [stood, again] = keyed.indexes.map((of: any) => of.stood_ms);
+            expect(stood - again).toBeWithin(50_000, 59_001);
             expect(verdicts).toEqual({
                 quality: { all_right: "not_met", none_again: "not_met", none_stale: "not_met" },
                 cost: { upkeep: "met" },

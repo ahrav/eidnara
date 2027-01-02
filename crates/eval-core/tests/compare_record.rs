@@ -366,6 +366,9 @@ fn what_eidnara_cost_holds_the_calls_of_the_history() {
     let listed = listing(&fixture, calls.clone());
     let all = (2 + 3, 310 + 31_500, 22 + 600, false, Some((3, 31_500, 600)));
     assert_eq!(of(&listed), all);
+    // The harness's own is an estimate, and no other.
+    let estimated = |calls| history_upkeep(&listing(&fixture, calls)).unwrap().estimated;
+    assert!(estimated(calls.clone()) && !estimated(vec![model_call(product)]));
     // None of them is a call of the harness for a task.
     assert_eq!(tokens_cost(&listed.rows), tokens_cost(&fixture.rows));
     let mut cut = calls;

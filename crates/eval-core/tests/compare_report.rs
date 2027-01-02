@@ -685,13 +685,13 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let upkeep = "| upkeep_tokens | lower_bound false, tokens_in 0, tokens_out 0 \
                   | lower_bound true, tokens_in 160, tokens_out 12 |";
     assert_eq!(row("upkeep_tokens"), upkeep);
-    let history = "| history_upkeep | lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 \
+    let history = "| history_upkeep | estimated false, lower_bound false, product_calls 0, tokens_in 0, tokens_out 0 \
                    | not stated; `product_calls` and `upkeep_tokens` are at least what stands here |";
     assert_eq!(row("history_upkeep"), history);
     assert_eq!(row("indexes"), "| indexes | not stated | not stated |");
     // The one of the fresh project lists two calls and two indexes, and the harness alone had none.
     let first = |name| row_under(&text, "### invented-harness, fresh", name);
-    let history = "| history_upkeep | none | lower_bound false, product_calls 2, tokens_in 350, tokens_out 35 |";
+    let history = "| history_upkeep | none | estimated false, lower_bound false, product_calls 2, tokens_in 350, tokens_out 35 |";
     assert_eq!(first("history_upkeep"), history);
     let indexes = "| indexes | none stood \
                    | (bytes 2048, name eidnara/lifecycle/generations/invented, stood_ms 7000), \

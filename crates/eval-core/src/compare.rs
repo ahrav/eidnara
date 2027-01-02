@@ -777,6 +777,9 @@ pub fn upkeep_tokens_cost(record: &ComparisonRecord) -> TokensCost {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryUpkeep {
     pub product_calls: usize,
+    /// Some of the tokens are an estimate from a request's bytes, as a rule above the provider's count:
+    /// those of the harness's own calls that wrote a message down.
+    pub estimated: bool,
     #[serde(flatten)]
     pub tokens: TokensCost,
 }
@@ -786,6 +789,7 @@ pub fn history_upkeep(record: &ComparisonRecord) -> Option<HistoryUpkeep> {
     let calls = history_calls(record)?;
     Some(HistoryUpkeep {
         product_calls: calls.len(),
+        estimated: calls.iter().any(|call| call.owner == CallOwner::Harness),
         tokens: tokens_of(calls.iter()),
     })
 }

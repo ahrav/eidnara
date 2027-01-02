@@ -933,6 +933,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const age of AGES) {
             const [first, second] = late.record("eidnara", age).rows;
             expect(first).toMatchObject({ censored: "max_model_calls", refused: "product" });
+            // What the product read late is a cost of the task that it was typed in.
+            const [asked, searched, ...read] = first?.model_calls.map(({ owner }) => owner) ?? [];
+            expect([asked, searched]).toEqual(["harness", "harness"]);
+            expect(read.length).toBeGreaterThan(0);
+            expect(new Set(read)).toEqual(new Set(["product"]));
             expect(second).toMatchObject({ censored: null, model_calls: { length: 2 } });
             expect(second?.model_calls.map(({ owner }) => owner)).toEqual(["harness", "product"]);
         }

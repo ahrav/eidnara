@@ -4768,7 +4768,8 @@ the owner `harness` and with tokens estimated from its bytes. `indexes` lists ea
 search index that stood behind some turn of the arm: its `name`, which is its
 place in the product's data, the largest size that it was seen at with its
 write-ahead log (`bytes`), and how long it stood, from its making to the last turn
-behind which it was seen (`stood_ms`). An empty list says that none stood. Each
+behind which it was seen (`stood_ms`). A place that a rebuild took again has an entry
+for each index that stood there. An empty list says that none stood. Each
 member of `run` is optional
 and left out when absent, and the agreement of a cell compares none of them.
 `search_admission` is open as a fixed input's `value` is: a name that stands
@@ -4793,11 +4794,12 @@ A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing. A call of the product's is listed under the work that it was made for and
-not under the turn that was open: one of its summarizer or of its capture, whose
-request holds the messages that it reads, goes to the newest turn whose typed
-message stands there, be that a task, whose row then lists it, or a turn of
-history; every other call goes to the open turn. The budget of a task counts the
-calls that were made while it was open, whatever they were made for.
+not under the turn that was open. A summary goes to the newest turn whose typed
+message stands in its request, be that a task, whose row then lists it, or a turn of
+history, and where none stands there to the turn of the summary ahead of it. A read
+for memory of a message that an earlier task's budget held back goes to that task.
+Every other call goes to the open turn. The budget of a task counts each call that
+was made while it was open, whatever it was made for, but for such a late read.
 
 In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
@@ -5038,8 +5040,12 @@ by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `lost
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
-`history_upkeep` holds the same members with the `product_calls` beside them, and is
-`null` too where the record lists no `history_calls`. `indexes` is the head's list, or
+`history_upkeep` holds the same members with the `product_calls` beside them and with
+`estimated`, which is `true` where some of its tokens are an estimate from a request's
+bytes, as a rule above what a provider would count. It is
+`null` too where the record lists no `history_calls`; the `product_calls` of such a
+record's `index_upkeep` are then a lower bound, as its `upkeep_tokens` say of
+themselves. `indexes` is the head's list, or
 `null` where it has none.
 A means that was asked for and left no record has no entry. With a thresholds file
 the output holds `verdicts`, with a word under each section and key; without one it
