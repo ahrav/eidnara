@@ -14,35 +14,37 @@ What Eidnara does by itself once installed. The linked parts say it in full, wit
 
 - **A daemon starts and stays.** The first session that needs it starts it. It runs on after you close the harness, with
   that session's provider keys, until `eidnara daemon stop` ([Install](#install)).
-- **Before it is up,** requests go out without the project's memory, and a notice says so
+- **Before it is up,** requests go out without the project's memory, and your terminal says so
   ([One local store](#one-local-store)).
 - **Disk.** The daemon keeps about 1 GB under `~/.local/share/eidnara`, plus your memories. The install directory takes
-  some 865 MB ([Install](#install)). Logs lie outside both, those of the plugins in `/tmp`
+  865 MB ([Install](#install)). Logs lie elsewhere, the plugins' in `/tmp`
   ([Removing what Eidnara stored](#removing-what-eidnara-stored)).
 - **Your words.** From your first message on, what you and the agent say waits in a store on this machine, up to a bound,
-  also while no model is named ([the table](#supported-harnesses-and-platform)). Secrets that a scan knows by their
-  shape are masked first. It can miss one ([One local store](#one-local-store)).
-- **Longer requests.** The agent's requests hold Eidnara's tools and instructions from the start: in Pi about 11 kB, in
-  OpenCode 16 kB, and 13 and 20 kB once a summarizer model is named ([the count](#supported-harnesses-and-platform)).
-  From then on messages bear a mark such as `§12§` ([Context management](#context-management)). A later session may
-  start with the rules that you stated ([Project memory](#project-memory)).
+  also with no model named ([the table](#supported-harnesses-and-platform)). Once one is, tool output is kept too. The
+  store masks secrets whose shape a scan knows, and can miss one. The model that summarizes gets them unmasked
+  ([One local store](#one-local-store)).
+- **Longer requests.** The agent's requests hold your `ARCHITECTURE.md` and `STRUCTURE.md`, and Eidnara's tools and
+  instructions: about 11 kB in Pi and 16 kB in OpenCode, or 13 and 20 kB with a summarizer model named
+  ([the count](#supported-harnesses-and-platform)). Messages then bear a tag such as `§12§`
+  ([Context management](#context-management)). A later session may start with rules you stated
+  ([Project memory](#project-memory)).
 - **Calls on your provider account.** By default they begin once you name a summarizer model at `eidnara setup`. After
-  turns, that model reads your messages and the agent's answers for memory. What waited can go when a session opens.
-  Summaries of a long session and the sorting of many rules add calls ([Model calls](#model-calls-eidnara-adds)).
-- **Your harness's files.** [Setup](packages/cli/README.md#setup) enters Eidnara in Pi's `settings.json`, or in
-  OpenCode's `opencode.json` and `tui.json`. With a summarizer model named, it turns OpenCode's own compaction and
-  pruning off unless you decline ([Turning Eidnara off](#turning-eidnara-off)).
+  turns, that model reads your messages and the agent's answers for memory. What waited can be sent when a session
+  opens. Summarizing long sessions and sorting many rules add calls ([Model calls](#model-calls-eidnara-adds)).
+- **Your harness's settings.** [Setup](packages/cli/README.md#setup) enters Eidnara in Pi's `settings.json`, or in
+  OpenCode's `opencode.json(c)` and `tui.json(c)`. With a summarizer model named, it turns OpenCode's own compaction
+  and pruning off. If you decline, Eidnara stays off there ([Turning Eidnara off](#turning-eidnara-off)).
 
-To be rid of it, switch off [all of Eidnara](#turning-eidnara-off), [memory alone](#turning-memory-off-for-one-project)
-or [a part by its key](#configuration). [Taking Eidnara out](#taking-eidnara-out) and
+Switch off [all of Eidnara](#turning-eidnara-off), [memory alone](#turning-memory-off-for-one-project) or
+[a part by its key](#configuration). [Taking Eidnara out](#taking-eidnara-out) and
 [Removing what Eidnara stored](#removing-what-eidnara-stored) say how to undo the rest.
 
 ## What it does
 
 ### Project memory
 
-After turns the plugin uses the summarizer chain (the model that you name at `eidnara setup`, with any that your own
-  file lists behind it) to extract what the user stated: standing rules
+After turns the plugin uses the summarizer chain (the models under `history_summarizer` in your own file, of which
+  `eidnara setup` asks for the first) to extract what the user stated: standing rules
   and open work. In OpenCode, an answer that you type when the agent asks you something and a comment that you write
   on a line count as your words too; an option that you choose does not. Eligible text already queued in the
   same harness is also tried when a session opens: a TUI or RPC session of Pi, a new session in OpenCode, one that you open again in
@@ -55,8 +57,8 @@ After turns the plugin uses the summarizer chain (the model that you name at `ei
   that the session itself stated have changed. Where the harness manages the context
   window itself and `compaction.edits` (the key that lets the agent drop old tool output there too) is not set, an open
   session keeps its block while every line in it still
-  stands: what another session adds comes in when the block is next built, and `eidnara_search` (the tool with which the
-  agent searches what is stored) finds it before that. Where Eidnara manages it, the block is
+  stands: what another session adds comes in when the block is next built, and `eidnara_search` (the agent's tool to
+  search stored memories) finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
   is written once more then. When the block is over its budget it tries the file and document lines first (the lines
   that name files and changed documents, not your rules), then the
@@ -91,7 +93,7 @@ The block takes what you state in plain sentences. With the default settings a r
 
 ### A rule in the session in which you said it
 
-That session has your message. Where Eidnara folds the conversation, that is, shortens it,
+That session has your message. Where Eidnara folds (summarizes the earlier turns of) the conversation,
   a summary takes the place of old messages, and a rule whose message went can come back into the block with the
   summary, if there is room for it: such rules take up to a quarter of the block's budget, the newest first, and open
   work and then the last statements give way to them. What you left open in this session does not come back this way. A
@@ -306,7 +308,7 @@ Earlier turns of a long session are folded into a summarized history, and the ag
   `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
-  Where the agent has `eidnara_reduce`, Eidnara puts a mark such as `§12§` into the request ahead of your messages, the
+  Where the agent has `eidnara_reduce`, Eidnara puts a tag such as `§12§` into the request ahead of your messages, the
   agent's and the texts that tools gave back. By its number the agent says which output it is done with.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
@@ -547,8 +549,10 @@ the first message of a session, `Good morning.`:
 
 In Pi most of it is the texts of Eidnara's tools, 10,183 bytes without a summarizer model and 11,776 with one. In
 OpenCode these take 9,011 and 10,633 bytes, and a text in the system prompt that explains Eidnara to the model takes
-6,915 and 9,482 (`system_prompt_injection.enabled` in the table under [Configuration](#configuration)). Memories and
-summaries come on top once there are some.
+6,915 and 9,482 (`system_prompt_injection.enabled` in the table under [Configuration](#configuration)). Your
+project's `ARCHITECTURE.md` and `STRUCTURE.md` come on top where they stand in its root, from the first request that the
+daemon serves and up to 128 KiB together ([Configuration](#configuration)), and memories and summaries once there are
+some.
 
 With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
 which is a project's memory only where the launch names the project's directory (`directory` with
@@ -912,7 +916,7 @@ every command, what setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. Where that
 start finds no store, as on a first day, a notice says once that Eidnara begins a new, empty one, and what to do if you
-had memory there before. The daemon
+had memory there before. A run that can show no notice has the first half alone, in the plugin's log. The daemon
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
 the two admission records of the search index, or when a client asks for the model itself. A standard installation has
 neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The agent's
@@ -2629,7 +2633,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
-| `system_prompt_injection.enabled` | `true` | in OpenCode, the text that Eidnara puts behind the system prompt, which explains its marks, its summaries and its tools to the model; with `false` no request has it; user file only |
+| `system_prompt_injection.enabled` | `true` | in OpenCode, the text that Eidnara puts behind the system prompt, which explains its tags, its summaries and its tools to the model; with `false` no request has it; user file only |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
