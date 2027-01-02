@@ -377,7 +377,7 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let act = memory_store::memory_capture::OperatorAct::Delete;
     let abandoned = store.abandon_captures_of_project("/project", act, 4, deadline, &|| false);
-    assert!(abandoned.unwrap());
+    assert_eq!(abandoned.unwrap().len(), 1);
     assert_eq!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
 
     // No harness has asked this queue for work, so the source is kept for the 30 days. The same message is offered each

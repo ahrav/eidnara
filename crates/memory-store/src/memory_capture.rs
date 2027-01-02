@@ -201,7 +201,7 @@ const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// whose key is the project's digest, a `:` and the principal's term. No other project's key begins so: each digest has 64
 /// characters, and none of them is a `:`. It reads the rows and no index, which can be damaged and hide one that waits. The
 /// finished rows go within weeks, and the act is an operator's.
-const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND (?2 IS NULL OR created_at_ms>=?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE (project=?1 OR substr(project,1,length(?1)+1)=?1||':') AND (?2 IS NULL OR created_at_ms>=?2) AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const WAITING_JOBS_SQL: &str = "SELECT job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
@@ -965,8 +965,8 @@ fn is_held_elsewhere(tx: &GuardedConn<'_>, session_id: &str, key: &str) -> rusql
 
 /// What a deletion of a session takes from the queue.
 pub(crate) struct DeletedCaptures {
-    /// The queue and the job of each row, and whether it is a pending source.
-    pub(crate) rows: Vec<(String, String, bool)>,
+    /// The queue, the job and the number of each row, and whether it is a pending source.
+    pub(crate) rows: Vec<(String, String, i64, bool)>,
     /// How many of them are of the route's own queues, or of the same project and name nobody.
     pub(crate) own: usize,
     /// The projects that the deletion is for: the route's own, and where the session is proven each on which it has
@@ -987,12 +987,12 @@ pub(crate) fn captures_of_deletion(
     own: &[String],
     is_proven: bool,
 ) -> rusqlite::Result<DeletedCaptures> {
-    let is_own = |(queue, ..): &(String, String, bool)| {
+    let is_own = |(queue, ..): &(String, String, i64, bool)| {
         (own.iter()).any(|key| queue == key || queue == queue_project(key))
     };
     let mut rows: Vec<_> = tx
-        .prepare_cached(&format!("SELECT project,job_id,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
-        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .prepare_cached(&format!("SELECT project,job_id,rowid,commit_seq IS NULL AND abandoned_at_ms IS NULL FROM memory_capture_jobs WHERE session_id=?1 AND NOT {IS_MARK}"))?
+        .query_map([session_id], |row| row.try_into())?
         .collect::<rusqlite::Result<_>>()?;
     let lineage = is_proven.then(|| lineage_projects(tx, session_id));
     let mut projects = lineage.transpose()?.unwrap_or_default();
@@ -1012,7 +1012,7 @@ pub(crate) fn captures_of_deletion(
 /// A row that an index misses, or that a trigger keeps, still has its text, so it fails the deletion. Their typed times are
 /// the caller's to take out, behind the commit ([`retire_scans_of`]).
 pub(crate) fn delete_taken(tx: &GuardedConn<'_>, taken: &DeletedCaptures) -> rusqlite::Result<()> {
-    for (queue, job, _) in &taken.rows {
+    for (queue, job, ..) in &taken.rows {
         retire_scans_of(tx, queue, job)?;
         let gone = tx.execute_cached("DELETE FROM memory_capture_jobs WHERE job_id=?1", [job])?;
         if gone != 1 {
@@ -1135,7 +1135,8 @@ impl MemoryStore {
     }
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
-    /// last time and hands its work out under one guard. The user's drop, and the
+    /// last time and hands its work out under one guard. So does an answer that is taken, for the links that the daemon
+    /// holds of it. The user's drop, and the
     /// delete and the restore of a project's memory hold it for their one write, and the deletion of a session for each of its own, two with a Kernel and one without. So each of them ends ahead of that question, or it comes
     /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later prune. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
@@ -2356,7 +2357,7 @@ impl MemoryStore {
     /// Abandons the pending sources of `project` that `act` names, of each harness and principal. As
     /// [`Self::drop_unprepared_captures`] does, it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
-    /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
+    /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers the rows that it took.
     ///
     /// # Errors
     ///
@@ -2369,7 +2370,7 @@ impl MemoryStore {
         now_ms: i64,
         deadline: Instant,
         stopped: &dyn Fn() -> bool,
-    ) -> Result<bool, MemoryStoreError> {
+    ) -> Result<Vec<i64>, MemoryStoreError> {
         let (first_queued_from, ended) = match act {
             OperatorAct::Delete => (None, CAPTURE_PROJECT_DELETED),
             OperatorAct::Restore { archived_at_ms } => {
@@ -2386,12 +2387,11 @@ impl MemoryStore {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(5)),
             }
         };
-        let abandoned = self.abandon_captures(Some(deadline), ended, now_ms, |tx| {
+        self.abandon_captures(Some(deadline), ended, now_ms, |tx| {
             tx.prepare_cached(PENDING_OF_PROJECT_SQL)?
                 .query_map(params![project, first_queued_from], |row| row.try_into())?
                 .collect()
-        })?;
-        Ok(abandoned > 0)
+        })
     }
 
     /// Abandons every pending source that a deletion of `session_id` takes, on a route whose queues are `own` and with the
@@ -2421,29 +2421,32 @@ impl MemoryStore {
             let taken = captures_of_deletion(tx, session_id, own, is_proven)?;
             projects = taken.projects;
             Ok((taken.rows.into_iter())
-                .filter_map(|(project, job, is_pending)| is_pending.then_some((project, job)))
+                .filter_map(|(project, job, rowid, is_pending)| {
+                    is_pending.then_some((project, job, rowid))
+                })
                 .collect())
         })?;
-        self.memory_capture_since_open.ended_with_session(ended);
+        self.memory_capture_since_open
+            .ended_with_session(ended.len() as u64);
         Ok(projects)
     }
 
-    /// Abandons the sources that `pending` finds, each named by its project and job, with `code` in the place of an
-    /// error, and answers how many they were. The caller holds the unread guard ([`Self::hold_unread_captures`]).
+    /// Abandons the sources that `pending` finds, each named by its project, job and row, with `code` in the place of an
+    /// error, and answers their rows. The caller holds the unread guard ([`Self::hold_unread_captures`]).
     fn abandon_captures(
         &self,
         deadline: Option<Instant>,
         code: &str,
         now_ms: i64,
-        pending: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<Vec<(String, String)>>,
-    ) -> Result<u64, MemoryStoreError> {
+        pending: impl FnOnce(&GuardedConn<'_>) -> rusqlite::Result<Vec<(String, String, i64)>>,
+    ) -> Result<Vec<i64>, MemoryStoreError> {
         let write = PreparedWrite::new(DurableWriteFamily::MemoryCapture);
         let (ended, mut times) = write.execute_bounded(&self.inner, deadline, |tx| {
             let tx = tx.tx();
             let jobs = pending(tx)?;
-            for (project, job) in &jobs {
-                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, code])?;
-                // A row that an index misses, or that a trigger keeps, still waits with its text.
+            for (project, job, rowid) in &jobs {
+                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2 AND rowid=?5", params![project, job, now_ms, code, rowid])?;
+                // A row that an index misses or takes for another one, or that a trigger keeps, still waits with its text.
                 if changed != 1 {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
                 }
@@ -2452,10 +2455,10 @@ impl MemoryStore {
             }
             Ok(WriteDisposition::Applied((jobs, self.said_times())))
         })?;
-        for (_, job) in &ended {
+        for (_, job, _) in &ended {
             times.remove(job);
         }
-        Ok(ended.len() as u64)
+        Ok(ended.into_iter().map(|(.., rowid)| rowid).collect())
     }
 
     /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
@@ -5765,7 +5768,7 @@ mod tests {
                     deadline,
                     &|| false,
                 );
-                assert!(ended.unwrap());
+                assert_eq!(ended.unwrap().len(), 1);
             }),
             ("session", |store, row| {
                 store.delete_session("session", row.project).unwrap();
@@ -7000,18 +7003,8 @@ mod tests {
         }
     }
 
-    /// The index of the job ids lists two messages in each other's place. A drop of the first one, which alone was counted,
-    /// takes that one and leaves the later one whole. Rejects a write that finds its row by the job's id alone.
-    #[test]
-    fn a_drop_takes_no_other_message_where_the_index_of_the_jobs_is_damaged() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open_for_test(dir.path(), "capture");
-        let [first, later] = [0, 1].map(|index| {
-            let source = numbered_source(index, "An unread project fact.");
-            accepted(store.enqueue_memory_capture(source, 1).unwrap())
-        });
-        let bound = store.capture_row_for_test("/project", &first).rowid;
-        drop(store);
+    /// Lists the two jobs in each other's place in the index of the job ids. The store is closed.
+    fn exchange_in_the_index_of_the_jobs(dir: &std::path::Path, first: &str, later: &str) {
         // The ids change places while the table has no key. Each connection reads the schema that the one before it left.
         for sql in [
             "PRAGMA writable_schema=ON;
@@ -7027,9 +7020,70 @@ mod tests {
              INSERT INTO sqlite_schema SELECT * FROM taken WHERE type='index';
              DROP TABLE taken;",
         ] {
-            let behind_the_index = rusqlite::Connection::open(dir.path().join("memory.sqlite"));
+            let behind_the_index = rusqlite::Connection::open(dir.join("memory.sqlite"));
             behind_the_index.unwrap().execute_batch(sql).unwrap();
         }
+    }
+
+    /// The index of the job ids lists a message that waits and one that has ended in each other's place. The delete of a
+    /// project, that of what one person keeps and the deletion of a session each take the one that waits, and leave the other
+    /// as it ended. Rejects a write that finds its row by the job's id alone: it ends well, and the message keeps its text.
+    #[test]
+    fn a_delete_takes_the_row_that_it_read_where_the_index_of_the_jobs_is_damaged() {
+        let person = "/project:principal:alice";
+        for (queue, by) in [
+            ("/project", "project"),
+            (person, "project"),
+            (person, "person"),
+            ("/project", "session"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let [waits, ended] = [0, 1].map(|index| {
+                let source = CaptureSource {
+                    project: queue,
+                    ..numbered_source(index, "An unread project fact.")
+                };
+                accepted(store.enqueue_memory_capture(source, 1).unwrap())
+            });
+            let ends = format!(
+                "UPDATE memory_capture_jobs SET abandoned_at_ms=9,text='',last_error='model_failed' WHERE job_id='{ended}'"
+            );
+            store.execute_tag_sql_for_test(&ends).unwrap();
+            drop(store);
+            exchange_in_the_index_of_the_jobs(dir.path(), &waits, &ended);
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let before = queue_as_it_stands(&store);
+            let deadline = Instant::now() + Duration::from_secs(60);
+            if by == "session" {
+                let own = [queue.to_owned()];
+                let taken = store.abandon_captures_of_session("session", &own, false, 12);
+                taken.unwrap();
+            } else {
+                let of = if by == "person" { queue } else { "/project" };
+                let act = OperatorAct::Delete;
+                let taken = store.abandon_captures_of_project(of, act, 12, deadline, &|| false);
+                assert_eq!(taken.unwrap(), [1], "{queue} by {by}");
+            }
+            let behind = queue_as_it_stands(&store);
+            assert!(!behind[0].contains("fact"), "{queue} by {by}: {behind:?}");
+            assert_eq!(behind[1], before[1], "{queue} by {by}");
+        }
+    }
+
+    /// The index of the job ids lists two messages in each other's place. A drop of the first one, which alone was counted,
+    /// takes that one and leaves the later one whole. Rejects a write that finds its row by the job's id alone.
+    #[test]
+    fn a_drop_takes_no_other_message_where_the_index_of_the_jobs_is_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let [first, later] = [0, 1].map(|index| {
+            let source = numbered_source(index, "An unread project fact.");
+            accepted(store.enqueue_memory_capture(source, 1).unwrap())
+        });
+        let bound = store.capture_row_for_test("/project", &first).rowid;
+        drop(store);
+        exchange_in_the_index_of_the_jobs(dir.path(), &first, &later);
         let store = MemoryStore::open_for_test(dir.path(), "capture");
         let before = queue_as_it_stands(&store);
         let dropped = store.drop_unprepared_captures("/project", "pi", false, Some(bound), 2);
@@ -7198,8 +7252,8 @@ mod tests {
             let deadline = Instant::now() + Duration::from_secs(60);
             store.abandon_captures_of_project("/project", act, 12, deadline, &|| false)
         };
-        assert!(restore().unwrap());
-        assert!(!restore().unwrap());
+        assert_eq!(restore().unwrap().len(), 2);
+        assert!(restore().unwrap().is_empty());
         let status = |project: &str| {
             let status = store.memory_capture_status(project).unwrap();
             [
@@ -7320,7 +7374,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(60);
         let (project, act) = (source("").project, OperatorAct::Delete);
         let deleted = store.abandon_captures_of_project(project, act, 12, deadline, &|| false);
-        assert!(deleted.unwrap());
+        assert_eq!(deleted.unwrap().len(), 1);
         assert_eq!(store.memory_capture_status(project).unwrap().pending, 0);
     }
 
@@ -7390,7 +7444,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(200));
             assert!(!leaving.is_finished(), "a claim holds what waits");
             drop(held);
-            assert!(leaving.join().unwrap().unwrap());
+            assert_eq!(leaving.join().unwrap().unwrap().len(), 3);
         });
         assert_eq!(
             [status("/project"), status("/other")],

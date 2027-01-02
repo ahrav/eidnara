@@ -78,7 +78,8 @@ pub(crate) struct NativeCaptureState {
     #[cfg(test)]
     pub(crate) preparing_for_test: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Runs ahead of each `batch` of a project's erase, behind each publication's commit, ahead of the `hold` of its repeats,
-    /// and in a restore behind its first `read` and once its time is `published` to the routes.
+    /// in a restore behind its first `read` and once its time is `published` to the routes, and ahead of the hold of the
+    /// `links` that an answer dropped.
     #[cfg(test)]
     pub(crate) step_for_test: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
 }
@@ -129,7 +130,8 @@ impl CaptureWaits {
 }
 
 impl NativeCaptureState {
-    /// Releases what is held of a source that completed: its reading, its ends without an answer and its dropped links.
+    /// Releases what is held of a source that completed or was abandoned: its reading, its ends without an answer and its
+    /// dropped links.
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
         self.unanswered.forget(rowid);
@@ -390,6 +392,11 @@ impl NativeCaptureState {
             .filter(|held| held.start.is_some())
             .map(|held| held.memory.clone())
             .collect()
+    }
+
+    /// The count of dropped links that are held.
+    pub(crate) fn held_links_for_test(&self) -> usize {
+        self.unlinked.len()
     }
 
     /// The count of sources that hold a reading.
@@ -2647,17 +2654,28 @@ impl CaptureWork {
         let mut settled = Vec::new();
         let mut reads = Vec::new();
         let (mut sources, mut gave_way) = (Vec::new(), Vec::new());
-        for (index, (job, decision)) in plan.jobs.iter().zip(decisions).enumerate() {
+        for (index, (job, mut decision)) in plan.jobs.iter().zip(decisions).enumerate() {
             // A source that left the queue since its dispatch, by a deletion or an
             // expiry, settles nothing: a contest or a replacement it took would be
-            // taken from the others and stored nowhere.
-            if !self
-                .awaits_extraction(std::slice::from_ref(job))
-                .map_err(|_| "store_failed")?
+            // taken from the others and stored nowhere. Its links are held under the guard of the question, so what takes
+            // the source out of the queue finds them here behind it.
             {
-                continue;
+                let _unread = self.store.hold_unread_captures();
+                if !self
+                    .awaits_extraction(std::slice::from_ref(job))
+                    .map_err(|_| "store_failed")?
+                {
+                    continue;
+                }
+                #[cfg(test)]
+                step_for_test(&self.native, "links");
+                if let Ok(decision) = &mut decision {
+                    (self.native.lock())
+                        .expect("native capture leases mutex")
+                        .hold_unlinked(job, std::mem::take(&mut decision.unlinked));
+                }
             }
-            let mut decision = match decision {
+            let decision = match decision {
                 Ok(decision) => decision,
                 Err(reason) => {
                     reportln!("daemon: native memory capture source rejected: {reason}");
@@ -2665,9 +2683,6 @@ impl CaptureWork {
                     continue;
                 }
             };
-            (self.native.lock())
-                .expect("native capture leases mutex")
-                .hold_unlinked(job, std::mem::take(&mut decision.unlinked));
             let (restored, targets) = given_way_targets(&decision);
             sources.push((index, job, decision, false));
             sources.extend(restored.map(|restored| (index, job, restored, true)));

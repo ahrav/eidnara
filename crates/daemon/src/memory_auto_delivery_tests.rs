@@ -4129,6 +4129,105 @@ async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_
     }
 }
 
+/// A delete comes as the answer for a message is taken: the daemon has asked whether the message still waits, and has yet to
+/// hold the link that the answer dropped, which quotes it. Behind both it holds no link. Rejects a question and a hold with
+/// nothing held over the two: the delete ends between them, and the quotation stays behind its `done`.
+#[tokio::test]
+async fn a_delete_beside_an_answer_leaves_no_link_of_it() {
+    let (handler, _store, _dir, project) = two_sessions().await;
+    bind(&handler, SECOND, &project, "s2", capture_config());
+    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    enqueue(&handler, 32, "says", &[("m2", "user", LISTED)]).await;
+    let (work, prompt) = issue(&handler, 33, "works").await;
+    let existing = prompt["existing_memories"].as_array().unwrap();
+    let output = json!({"version": 1, "decisions": [{
+        "message_id": prompt["messages"][0]["id"],
+        "memories": [{
+            "content": TUESDAY, "quote": TUESDAY, "category": "PROJECT_RULES", "lifetime": "lasting",
+            "speaker": "user", "replaces": ids_of(existing, &[THURSDAY])[0],
+        }],
+    }]});
+    let held = || {
+        let native = handler.native_capture.lock().unwrap();
+        native.held_links_for_test()
+    };
+    let (mut stops, [links]) = stop_at(&handler, ["links"]);
+    let (reached, goes) = tokio::sync::oneshot::channel();
+    let (answered, mut answers) = tokio::sync::oneshot::channel();
+    let submits = submit_capture(&handler, 33, "works", &work, output.to_string());
+    let erases = async {
+        goes.await.unwrap();
+        let operation = json!({"op": "erase_project", "operator_id": "operator"});
+        let mut request =
+            kernel_route_fixtures::commit_request(&project, "s2", "erase", vec![operation], vec![]);
+        // It waits for the answer below, and then has its own work to do.
+        request["deadline_ms"] = json!(30_000);
+        let answer = handler.dispatch_value_for_test(test_route(SECOND), request);
+        let answer = body(answer.await);
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        assert_ne!(answer["erase"]["cause"], "records", "{answer}");
+        let _ = answered.send(());
+    };
+    let steps = async {
+        assert_eq!(stops.recv().await, Some("links"));
+        assert_eq!(held(), 0, "the links are not held yet");
+        reached.send(()).unwrap();
+        // The delete waits for the answer. One that does not has all the time that it needs here.
+        let waits = tokio::time::timeout(Duration::from_secs(1), &mut answers).await;
+        drop(links);
+        assert!(
+            waits.is_err(),
+            "the delete ended between the question and the hold"
+        );
+    };
+    within(async { tokio::join!(submits, erases, steps) }).await;
+    assert_eq!(held(), 0);
+}
+
+/// The delete of what one person keeps lets go of what was read of that person's waiting message, and the delete of the
+/// project of what was read of each. Rejects a delete that leaves a quotation of an abandoned message in the daemon.
+#[tokio::test]
+async fn a_delete_lets_go_of_what_was_read_of_a_waiting_message() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let config = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    let bound = |channel, session, name: Option<&str>| {
+        let binding = SessionBinding {
+            config: config.clone(),
+            principal: name.map(str::to_owned),
+            ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+        };
+        handler.bind_route(test_route(channel), binding);
+    };
+    for (channel, session, name) in [(31, "his", "alice"), (32, "hers", "bob")] {
+        bound(channel, session, Some(name));
+        enqueue(&handler, channel, session, &[("m1", "user", THURSDAY)]).await;
+        let (work, _) = issue(&handler, channel, session).await;
+        let system = crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT;
+        assert_eq!(work["system"], system);
+        let read = json!({"statements": [
+            {"quote": THURSDAY, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"},
+        ]});
+        submit_capture(&handler, channel, session, &work, read.to_string()).await;
+    }
+    for (name, key, left) in [(None, "", 2), (Some("alice"), "own", 1), (None, "all", 0)] {
+        bound(SECOND, "s2", name);
+        if !key.is_empty() {
+            let operation =
+                json!({"op": "erase_project", "operator_id": "operator", "own": name.is_some()});
+            let answer = commit_operation(&handler, &project, key, operation).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        let held = handler.native_capture.lock().unwrap();
+        assert_eq!(held.held_readings_for_test(), left, "{key}");
+    }
+}
+
 /// The ids that wait to be told of as left standing.
 fn waiting(handler: &Handler) -> Vec<String> {
     let held = handler.native_capture.lock().unwrap();

@@ -397,8 +397,9 @@ impl WaitingMessages {
         })
     }
 
-    /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds. Answers whether it
-    /// found one; `None` where the budget ended, the write failed or no store is open.
+    /// Abandons the waiting messages of `project` that `act` names, under the gate that the caller holds, and lets go of what
+    /// is held of what a model answered for them. Answers whether it found one; `None` where the budget ended, the write
+    /// failed or no store is open.
     pub(super) fn abandon_by(
         &self,
         _gate: &MutexGuard<'_, DeletedSessions>,
@@ -408,12 +409,17 @@ impl WaitingMessages {
     ) -> Option<bool> {
         let (store, stopped) = (self.store.as_ref()?, || budget.is_exhausted());
         let (now_ms, deadline) = (crate::now_ms(), budget.deadline());
-        store
+        let rows = store
             .abandon_captures_of_project(project, act, now_ms, deadline, &stopped)
             .inspect_err(|error| {
                 reportln!("daemon: a project's waiting messages could not be abandoned: {error}")
             })
-            .ok()
+            .ok()?;
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        for row in &rows {
+            held.forget_reading(*row);
+        }
+        Some(!rows.is_empty())
     }
 
     /// Abandons each message of `project` that waits and truncates the log that still holds its text. Answers whether it

@@ -10246,7 +10246,7 @@ impl MemoryStore {
         let Some((deleted, taken, mut times)) = deletion else {
             return Ok(None);
         };
-        for (_, job, _) in &taken.rows {
+        for (_, job, ..) in &taken.rows {
             times.remove(job);
         }
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
