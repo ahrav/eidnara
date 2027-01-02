@@ -1,0 +1,30 @@
+line	depth	fault	lines	refused	the member	entry	its list alone	no member	another member	another entry	no member, and none to name	at in the fault's text	one place left	median places left	most places left	what
+64 KiB or less	0	outer form	18	18	0	0	0	0	0	0	18	0	18	1	1	no_operation 18
+64 KiB or less	1	absent	19	19	19	0	0	0	0	0	0	0	19	1	1	missing_member 19
+64 KiB or less	1	another type	42	42	42	0	0	0	0	0	0	0	42	1	1	wrong_type 42
+64 KiB or less	1	no integer of its range	24	24	24	0	0	0	0	0	0	0	24	1	1	out_of_range 8, wrong_type 16
+64 KiB or less	1	null	21	21	21	0	0	0	0	0	0	0	21	1	1	wrong_type 21
+64 KiB or less	1	past its bound	42	42	42	0	0	0	0	0	0	0	42	1	1	out_of_range 42
+64 KiB or less	1	unknown member	6	6	0	0	0	6	0	0	0	0	0	24	24	unknown_member 6
+64 KiB or less	1	written twice	21	21	21	0	0	0	0	0	0	0	21	1	1	repeated_member 21
+64 KiB or less	2	another type	24	24	0	0	24	0	0	0	0	0	0	3	9	wrong_type 24
+64 KiB or less	2	no integer of its range	5	5	0	0	5	0	0	0	0	0	0	2	2	wrong_type 4, out_of_range 1
+64 KiB or less	2	null	12	12	0	0	12	0	0	0	0	0	0	3	9	wrong_type 12
+64 KiB or less	2	past its bound	25	25	0	0	25	0	0	0	0	0	0	3	15	out_of_range 25
+64 KiB or less	3	absent	16	16	0	0	0	16	0	0	0	0	0	22	22	missing_member 16
+64 KiB or less	3	another type	32	32	0	0	32	0	0	0	0	0	0	15	15	wrong_type 32
+64 KiB or less	3	no integer of its range	20	20	0	0	20	0	0	0	0	0	0	15	15	wrong_type 16, out_of_range 4
+64 KiB or less	3	null	16	16	0	0	16	0	0	0	0	0	0	15	15	wrong_type 16
+64 KiB or less	3	past its bound	24	24	0	0	24	0	0	0	0	0	0	15	30	out_of_range 24
+64 KiB or less	3	unknown member	8	8	0	0	0	8	0	0	0	0	0	24	24	unknown_member 8
+64 KiB or less	3	written twice	16	16	0	0	0	16	0	0	0	0	0	24	26	repeated_member 16
+64 KiB or less	4	another type	16	16	0	0	16	0	0	0	0	0	0	15	15	wrong_type 16
+64 KiB or less	4	null	8	8	0	0	8	0	0	0	0	0	0	15	15	wrong_type 8
+over 64 KiB	1	past its bound	1	1	0	0	0	1	0	0	0	0	0	5134	5134	out_of_range 1
+
+# lines not refused: 0
+
+# controls: 3
+CONTROL	WBI Bind written with white space	answered	{"request_id":"m001WBI","version":1,"handle":"77f04a03f96ee15cd09060a2e9348cb8046fac06b7f088f54b875e0e57a326b8","capabilities":[{"source":"memory","operations":
+CONTROL	UFI Find of two candidates behind text of several bytes a character	answered	{"request_id":"m001UFI","results":[{"source":"host_records","key":"rec-2","revision":0},{"source":"host_records","key":"schlüssel-1","revision":3}],"sources":[{
+CONTROL	WFI Find of two candidates written with white space	answered	{"request_id":"m001WFI","results":[{"source":"host_records","key":"rec-1","revision":3},{"source":"host_records","key":"rec-2","revision":0}],"sources":[{"sourc

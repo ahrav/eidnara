@@ -1,0 +1,23 @@
+line	depth	fault	lines	refused	tip: one place left	tip: median left	tip: most left	prototype: at in the fault's text	prototype: one place left	prototype: median left	prototype: most left
+64 KiB or less	0	outer form	18	18	18	1	1	14	18	1	1
+64 KiB or less	1	absent	19	19	19	1	1	19	19	1	1
+64 KiB or less	1	another type	42	42	42	1	1	42	42	1	1
+64 KiB or less	1	no integer of its range	24	24	24	1	1	24	24	1	1
+64 KiB or less	1	null	21	21	21	1	1	21	21	1	1
+64 KiB or less	1	past its bound	42	42	42	1	1	6	42	1	1
+64 KiB or less	1	unknown member	6	6	0	24	24	6	6	1	1
+64 KiB or less	1	written twice	21	21	21	1	1	21	21	1	1
+64 KiB or less	2	another type	24	24	0	3	9	24	24	1	1
+64 KiB or less	2	no integer of its range	5	5	0	2	2	5	5	1	1
+64 KiB or less	2	null	12	12	0	3	9	12	12	1	1
+64 KiB or less	2	past its bound	25	25	0	3	15	1	25	1	1
+64 KiB or less	3	absent	16	16	0	22	22	16	16	1	1
+64 KiB or less	3	another type	32	32	0	15	15	32	32	1	1
+64 KiB or less	3	no integer of its range	20	20	0	15	15	20	20	1	1
+64 KiB or less	3	null	16	16	0	15	15	16	16	1	1
+64 KiB or less	3	past its bound	24	24	0	15	30	4	4	7	7
+64 KiB or less	3	unknown member	8	8	0	24	24	8	8	1	1
+64 KiB or less	3	written twice	16	16	0	24	26	16	16	1	1
+64 KiB or less	4	another type	16	16	0	15	15	16	16	1	1
+64 KiB or less	4	null	8	8	0	15	15	8	8	1	1
+over 64 KiB	1	past its bound	1	1	0	5134	5134	1	1	1	1

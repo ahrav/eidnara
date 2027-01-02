@@ -75,3 +75,12 @@ with no `malformed_request` (17 Binds, 53 Finds, 42 Reads; ids, handles, workspa
 the log of the tip, of the prototype's first commit, which gave a count of bytes of a line that the server had made
 itself, and of its second commit, which gives none. The 932 and the 7,871 lines answer and log the same on the
 builds of both prototype commits (`eidnara-host` sha256 `4d65d175...a074` and `1edf975e...01f0`).
+
+## Text of several bytes a character, and white space
+
+`bases-bytes.jsonl` holds three more lines: a Find of two candidates whose query, key and fields hold text of
+several bytes a character, and a Find and a Bind written with a space around each colon and behind each comma (the
+member `spaced` of a base line). `runs/bytes-and-white-space/` is their 416 single faults on the tip and on the
+prototype's second commit: the prototype names no other member and no other entry than the one at fault, and its
+count of bytes stands in the fault's own text in 332 of the 336 lines that have one; the other four are a second
+member behind the operation, where the count stands at the comma ahead of it.

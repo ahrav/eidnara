@@ -32,8 +32,8 @@ function tree(value: unknown): Node {
   return raw(JSON.stringify(value));
 }
 
-/** The line of `node`, with the place of each node and of each member (its name's quote to its value's end). */
-function write(node: Node): { line: string; at: Map<object, [number, number]> } {
+/** The line of `node`, with the place of each node and of each member (its name's quote to its value's end); `gap` is the white space written around each colon and behind each comma. */
+function write(node: Node, gap = ""): { line: string; at: Map<object, [number, number]> } {
   const at = new Map<object, [number, number]>();
   let line = "";
   const go = (n: Node) => {
@@ -42,16 +42,16 @@ function write(node: Node): { line: string; at: Map<object, [number, number]> } 
     else if (n.t === "list") {
       line += "[";
       n.items.forEach((item, i) => {
-        if (i) line += ",";
+        if (i) line += "," + gap;
         go(item);
       });
       line += "]";
     } else {
       line += "{";
       n.members.forEach((member, i) => {
-        if (i) line += ",";
+        if (i) line += "," + gap;
         const from = line.length;
-        line += JSON.stringify(member[0]) + ":";
+        line += JSON.stringify(member[0]) + gap + ":" + gap;
         go(member[1]);
         at.set(member, [from, line.length]);
       });
@@ -153,11 +153,11 @@ const OTHER_TYPE = (n: Node): Node[] => {
   return [str("7"), raw("true")];
 };
 
-function* mutantsOf(label: string, value: Record<string, unknown>, entries?: number[]): Generator<Mutant> {
+function* mutantsOf(label: string, value: Record<string, unknown>, entries?: number[], gap = ""): Generator<Mutant> {
   const op = Object.keys(value)[0];
   let count = 0;
   const emit = (root: Node, fault: object | [number, number], m: Omit<Mutant, "id" | "base" | "op" | "line" | "span" | "places" | "under" | "within">): Mutant => {
-    const { line, at } = write(root);
+    const { line, at } = write(root, gap);
     const span = Array.isArray(fault) && typeof fault[0] === "number" ? (fault as [number, number]) : at.get(fault)!;
     if (count >= 999) throw new Error(`${label}: more than 999 lines`);
     const request = root.t === "obj" && root.members[0] ? root.members[0][1] : root;
@@ -185,7 +185,7 @@ function* mutantsOf(label: string, value: Record<string, unknown>, entries?: num
   const into = (node: Node, steps: number[]): Node =>
     steps.reduce((n, s) => (n.t === "obj" ? n.members[s][1] : (n as { items: Node[] }).items[s]), node);
   const closing = (root: Node, object: Node): [number, number] => {
-    const end = write(root).at.get(object)![1];
+    const end = write(root, gap).at.get(object)![1];
     return [end - 1, end];
   };
 
@@ -301,8 +301,8 @@ async function gen(basesFile: string) {
   const out: string[] = [];
   for (const text of (await Bun.file(basesFile).text()).split("\n")) {
     if (!text.trim() || text.startsWith("#")) continue;
-    const base = JSON.parse(text) as { label: string; line: Record<string, unknown>; entries?: number[] };
-    for (const mutant of mutantsOf(base.label, base.line, base.entries)) out.push(JSON.stringify(mutant));
+    const base = JSON.parse(text) as { label: string; line: Record<string, unknown>; entries?: number[]; spaced?: boolean };
+    for (const mutant of mutantsOf(base.label, base.line, base.entries, base.spaced ? " " : "")) out.push(JSON.stringify(mutant));
   }
   await Bun.write(Bun.stdout, out.join("\n") + "\n");
 }
