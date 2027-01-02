@@ -778,7 +778,9 @@ pub enum Refusal {
     /// record that the earlier one wrote has been erased. This one takes no effect.
     WriteIdReused,
     RecordProtected,
-    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`. No part is taken in.
+    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`, or, on a binding that
+    /// has answered `reached`, a part of `assistant` states no `source`. No part is taken in. [`crate::Part::source`] has
+    /// what a host states there, and which part it leaves out.
     UnsupportedUse,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
     /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write` and the one of
@@ -1243,7 +1245,8 @@ pub enum WriteOutcome {
     /// this send changed anything.
     Written { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
-    /// and revision. To a `retire` of `host_references` it can name the pair sent, which was handed in above its `order`.
+    /// and revision. To a `refer` or a `retire` of `host_references` it can name the pair sent: the reference that stands was
+    /// handed in at or above the `order` of the `refer`, or above that of the `retire`.
     Changed { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
     /// under the host's key.
@@ -1308,7 +1311,8 @@ pub enum CaptureOutcome {
     /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends
     /// the same one again under a new request id, on a binding of the same store, workspace, principal and host session,
     /// where no part takes effect twice for as long as the provider knows it again, and no `result` does. A `work` may have
-    /// given out a lease, which stands until it ends. Decoded also from an outcome word this crate does not know.
+    /// given out a lease, which stands until it ends. An `offer` sent again on a binding that has answered `reached` states
+    /// the `source` of each part of `assistant`. Decoded also from an outcome word this crate does not know.
     #[serde(other)]
     Unavailable,
 }

@@ -33,7 +33,7 @@ import {
 export const MEMORY_MARK_COMMAND = "eidnara-memory-mark";
 
 export const MEMORY_MARK_DESCRIPTION =
-    "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to be read for memory; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
+    "List the memories of this project, show where one came from, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to become memories; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
 
 /** `--yes` skips the confirmation a visibility change would otherwise ask for. */
 export const MEMORY_MARK_CONFIRM_FLAG = "--yes";
@@ -65,7 +65,7 @@ const MARK_MEANINGS: Record<DispositionEvent, string> = {
 
 export const MEMORY_MARK_USAGE = [
     `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}], or /${MEMORY_MARK_COMMAND} show <object_id>\n\`list --all [<words>]\`: every memory of the one read, or every one that holds the words, in one answer.\nshow: says where the memory came from and what replaced it. It changes nothing.`, // Three printed lines, so that the lines below keep the numbers that docs/properties cites.
-    `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
+    `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that wait to become memories, also one that a model has read already. A memory that was saved before the drop stays.`,
     ...DISPOSITION_EVENTS.map(markLine),
     "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,

@@ -592,7 +592,8 @@ mod tests {
     }
 
     /// Another call holds the store as a look brings its no there. The look is a store job, so the store jobs are not over
-    /// until the no is in the store. A stop waits for them.
+    /// until the no is in the store. A stop waits for them. The tracker of the jobs is the process's, and a test beside
+    /// this one can have a job there: one that ends as the look begins is not taken for the look.
     #[tokio::test]
     async fn a_look_holds_the_store_as_a_store_job() {
         use crate::kernel_routes::store_jobs_ended;
@@ -613,9 +614,14 @@ mod tests {
             in_jsonc: true,
             unread: false,
         };
-        let look = std::thread::spawn(move || switch.found_at(no, 1_000, 1_000));
+        let (handles, neighbour) = (Arc::strong_count(&store), STORE_JOBS.token());
+        let look = std::thread::spawn(move || {
+            drop(neighbour);
+            switch.found_at(no, 1_000, 1_000)
+        });
+        // The look takes the store out of its slot as a job, so one handle more to the store tells that it is one.
         let until = Instant::now() + Duration::from_secs(10);
-        while STORE_JOBS.is_empty() {
+        while Arc::strong_count(&store) == handles {
             assert!(Instant::now() < until, "the look is no store job");
             tokio::time::sleep(Duration::from_millis(1)).await;
         }

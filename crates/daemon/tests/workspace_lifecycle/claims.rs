@@ -1133,8 +1133,8 @@ async fn an_entry_that_is_no_file_at_the_objects_path_is_pending() {
 
 /// The overwrite's own commit is refused, its operation key spent by a direct writer, behind the four facts: the answer
 /// names the claims, and the address stands. At a later tip the repeat overwrites it, and a reader whose snapshot began
-/// behind the first checkpoint and ahead of that commit holds the log: the answer names the log. The next repeat clears
-/// both. It rejects a cause of its own for the overwrite, and a `done` without the second checkpoint.
+/// behind the first checkpoint and ahead of that commit holds the log: the answer names the log, whose truncation is owed
+/// then. The next repeat clears both. It rejects a cause of its own for the overwrite, and a `done` without the second checkpoint.
 #[tokio::test]
 async fn an_overwrite_that_failed_and_a_log_that_holds_it_are_pending() {
     let daemon = start().await;
@@ -1163,6 +1163,7 @@ async fn an_overwrite_that_failed_and_a_log_that_holds_it_are_pending() {
     assert_eq!(held["erase"], pending("write_ahead_log"));
     let (retired, found) = traces(root, &texts);
     assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
+    assert!(store.owes_log_truncation());
     drop(reader);
     let tip = daemon.tip();
     let answer = write(&daemon, "erase", vec![erase("note")]).await;

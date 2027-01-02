@@ -1821,8 +1821,8 @@ body stands inside `if cfg!(debug_assertions)`, so in release the function does
 nothing. Compared
 against `crates/daemon/src/transform.rs#enforce_unique_tool_use_ids`, which `debug_assert!`s and then
 calls `crates/daemon/src/transform.rs#drop_later_tool_uses`, which only a build without
-`debug_assertions` reaches with a duplicate. It drops the later duplicate, and
-its paired result where the call's message keeps no other block. So the two same-named guards
+`debug_assertions` reaches with a duplicate. It drops the later duplicate
+with its paired result. So the two same-named guards
 diverge in release, and the divergence is in the direction that leaves the wire
 unprotected. Two independent `duplicate_tool_use_locations` implementations
 exist, `crates/daemon/src/codec/opencode.rs#duplicate_tool_use_locations` over `MessageV2Json` and

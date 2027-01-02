@@ -17,7 +17,7 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 29] = [
+pub(super) const NAMES: [&str; 29] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
     "1.26", "1.28", "1.29", "1.30",
@@ -560,7 +560,13 @@ async fn deleted_session(table: &mut Table) {
     let stored = |rows: &SessionRows| rows.contains_key("cache_state");
     assert!(neighbours.iter().all(stored), "{neighbours:?}");
     assert!(stored(&gone.rows()), "{:?}", gone.rows());
-    let ahead = words(assert_found(UNCITED));
+    // The Memory Store's file and its log are one place here: SQLite moves a page from the log into the file.
+    let (log, file) = (format!("{MEMORY_STORE}-wal:"), format!("{MEMORY_STORE}:"));
+    let in_the_store = |found: Vec<String>| -> Vec<String> {
+        let found = words(found).into_iter();
+        found.map(|place| place.replace(&log, &file)).collect()
+    };
+    let ahead = in_the_store(assert_found(UNCITED));
 
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
@@ -574,7 +580,7 @@ async fn deleted_session(table: &mut Table) {
         "the message ends with its session",
     );
     assert_eq!(captures, [ended, stands, stands]);
-    let behind = words(assert_found(UNCITED));
+    let behind = in_the_store(assert_found(UNCITED));
     assert!(
         behind.iter().all(|place| ahead.contains(place)),
         "{behind:?}"

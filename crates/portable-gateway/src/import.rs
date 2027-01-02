@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 
 use portable_contract::Refusal;
 use serde::Serialize;
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
 use crate::export::{MOST_BYTES, page_of};
-use crate::find::Met;
-use crate::identity::{Identity, principal_term, tagged_digest};
+use crate::find::{Met, said};
+use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
@@ -32,11 +33,16 @@ const WORDS: Words = (ACT, CAUSE, ["mix", " with the file's"]);
 /// The domain tag of the digest that each commit's operation key is taken from.
 const IMPORT_TAG: &[u8] = b"eidnara.import.v1";
 
-/// The longest object id and the longest lineage that a decision's commit takes, in bytes, as the Kernel's
-/// `MAX_DECISION_OBJECT_ID_BYTES` and `MAX_DECISION_LINEAGE_BYTES` give them. A store of an earlier build can hold longer
-/// ones, and an export carries them.
+/// The domain tag of the digest that the ids of a file of another workspace are taken from. Stores hold those ids, so it
+/// never changes.
+const KEY_TAG: &[u8] = b"eidnara.import.key.v1";
+
+/// The longest object id, lineage and text, which is a category, a summary or a rationale, that a decision's commit takes,
+/// in bytes, as the Kernel's `MAX_DECISION_OBJECT_ID_BYTES`, `MAX_DECISION_LINEAGE_BYTES` and `MAX_REDACTABLE_BYTES` give
+/// them. A store of an earlier build can hold a longer id or lineage, and a rationale can grow by the ids of [`anew`].
 const ID_BYTES: usize = 512;
 const LINEAGE_BYTES: usize = 8_192;
+const RATIONALE_BYTES: usize = 512 << 10;
 
 const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with another text";
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
@@ -57,6 +63,9 @@ pub struct WorkspaceImport {
     /// The persons whose memories come along: the name of each where the file was written, once, and the name that the
     /// person has here. Two names can become one.
     pub principals: Vec<(String, String)>,
+    /// Whether a line of the workspace's memories that the workspace does not show, and whose author the daemon would
+    /// store for a named person, is stored with no author where no pair of `principals` names that person, or refused.
+    pub drops_unnamed_authors: bool,
 }
 
 /// What stands in the workspace behind an import and what the import left in the file, with the members of the operator's
@@ -67,6 +76,8 @@ pub struct Imported {
     revisions: usize,
     carried_for_one_person: usize,
     pub left_behind: usize,
+    /// The carried lines that stand here with no author though the file gives them one.
+    authors_dropped: usize,
     state: &'static str,
 }
 
@@ -100,6 +111,7 @@ fn bounded(from: &Path) -> io::Result<Vec<u8>> {
 impl WorkspaceImport {
     /// Reads the file, compares it with what the workspace shows, and sends each line that is missing there in the file's
     /// order, over a route of its own that names nobody and one beside it for each person whose name a line is written in.
+    /// Where the file was written from another workspace, each of its ids is first given anew for the one that receives it.
     /// The error is the operator's line for every other end, and it says that nothing was written or how many lines are
     /// stored. The same import sent again goes on with what is missing, unless the store masked a text at its write that the
     /// file holds unmasked. A record that the workspace hides, as behind a mark of its reader, is sent again too, and is
@@ -113,23 +125,27 @@ impl WorkspaceImport {
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
         let file = bounded(&self.from).map_err(|_| refused_with(ACT, "file_not_read"))?;
-        let rows = read(&file).map_err(because)?;
+        let (from, mut rows) = read(&file).map_err(because)?;
         let mut people = People::new();
         for (old, new) in &self.principals {
             if people.insert(principal_term(old), new).is_some() {
                 return Err(refused_with(ACT, &word(&Refusal::MalformedRequest)));
             }
         }
+        let directory = self.directory.as_deref();
+        let route = open_for(config, WORDS, &self.workspace, directory).await?;
+        let here = shared_scope(route.project_root());
+        if from != here {
+            rows.iter_mut().for_each(|row| anew(row, &here));
+        }
         // The file's first line is its head.
         let carried: Vec<(usize, &Revision)> = (2..)
             .zip(&rows)
             .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
             .collect();
-        let directory = self.directory.as_deref();
-        let route = open_for(config, WORDS, &self.workspace, directory).await?;
         let sent = self.send_on(config, &route, &carried, &people).await;
         route.close().await;
-        sent?;
+        let authors_dropped = sent?;
         let firsts = carried.iter().filter(|(_, row)| row.replaces.is_none());
         let records = firsts.clone().count();
         Ok(Imported {
@@ -137,17 +153,19 @@ impl WorkspaceImport {
             revisions: carried.len(),
             carried_for_one_person: firsts.filter(|(_, row)| row.own.is_some()).count(),
             left_behind: rows.iter().filter(|row| row.replaces.is_none()).count() - records,
+            authors_dropped,
             state: "done",
         })
     }
 
+    /// Sends what is missing, and counts the lines that stand with no author behind it though the file gives them one.
     async fn send_on(
         &self,
         config: &GatewayConfig,
         route: &Route,
         carried: &[(usize, &Revision)],
         people: &People<'_>,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         let refused = |word: &str| refused_with(ACT, word);
         let page = page_of(route).await.map_err(|word| refused(&word))?;
         if page.is_archived {
@@ -155,13 +173,28 @@ impl WorkspaceImport {
         }
         let (held, _) = (page.held)
             .map_err(|_| because("the workspace holds more than one import can read"))?;
-        let (missing, mut stored) = compared(carried, &held, people).map_err(because)?;
-        let is_long =
-            |row: &Revision| row.object_id.len() > ID_BYTES || row.lineage.len() > LINEAGE_BYTES;
+        let (missing, mut stored, mut dropped) =
+            compared(carried, &held, people).map_err(|reason| because(&reason))?;
+        let is_long = |row: &Revision| {
+            let texts = [&row.category, &row.summary, &row.rationale];
+            row.object_id.len() > ID_BYTES
+                || row.lineage.len() > LINEAGE_BYTES
+                || texts.iter().any(|text| text.len() > RATIONALE_BYTES)
+        };
         if (missing.iter()).any(|line| !line.retires && is_long(line.row)) {
             return Err(because(
-                "a memory of the file has a longer key or lineage than this build stores",
+                "a memory of the file has a longer key, lineage, category, summary or rationale than this build stores",
             ));
+        }
+        // The lines whose author the daemon would store, were that person named: it takes none for the others.
+        let unnamed = (missing.iter()).filter(|line| !line.retires && line.writer.is_none());
+        let unnamed = unnamed.filter_map(|line| writer(line.row, false).as_deref());
+        let unnamed: Vec<&str> = unnamed.collect();
+        if !self.drops_unnamed_authors && !unnamed.is_empty() {
+            let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
+            return Err(because(&format!(
+                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+            )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
         let binds = names.iter().map(|name| {
@@ -201,15 +234,80 @@ impl WorkspaceImport {
                     .is_err_and(|Unstored(_, is_elsewhere)| *is_elsewhere)
             {
                 sent = commit(route, &line).await;
+                dropped += usize::from(sent.is_ok() && !line.retires);
             }
             let number = line.number;
             sent.map_err(|Unstored(said, _)| {
-                format!("import stopped at line {number}: {said}; {stored} lines are stored")
+                format!(
+                    "import stopped at line {number}: {said}; {stored} lines are known to be stored"
+                )
             })?;
             stored += usize::from(!line.retires);
         }
-        Ok(())
+        Ok(dropped)
     }
+}
+
+/// Gives each id of `row`, a line of another workspace's file, anew for the workspace of the term `here`. A data root holds
+/// an id once, whatever the workspace, so the file's own ids stay free for the workspace that they came from. The new ones
+/// depend on `here` and the old ones alone, so a later import of the same file finds what an earlier one stored. The record
+/// that capture keeps in a memory's rationale names other memories by their ids, and is given the new ones too; of a memory
+/// that the file lacks, the one that stands or will stand under that id here. Nothing else of the rationale changes.
+fn anew(row: &mut Revision, here: &str) {
+    let id = |kind: &str, old: &str| {
+        let digest = tagged_digest(KEY_TAG, &[here, old]);
+        format!("{kind}_{}", &digest[..32])
+    };
+    row.object_id = id("mem", &row.object_id);
+    row.decision_id = id("dec", &row.decision_id);
+    row.replaces = row.replaces.as_deref().map(|old| id("mem", old));
+    if !holds_capture_record(row) {
+        return;
+    }
+    let (mut moved, mut end) = (String::new(), 0);
+    for name in names(&row.rationale) {
+        let old = serde_json::from_str::<String>(name).unwrap_or_default();
+        if !old.trim().is_empty() {
+            // Each name is a slice of the rationale, and they stand apart and in order.
+            let at = name.as_ptr().addr() - row.rationale.as_ptr().addr();
+            moved += &row.rationale[end..at];
+            moved += &json!(id("mem", &old)).to_string();
+            end = at + name.len();
+        }
+    }
+    moved += &row.rationale[end..];
+    row.rationale = moved;
+}
+
+/// Whether the rationale of `row` is capture's record, by the rule of the plugin's `holdsCaptureRecord` and
+/// `captureRecordOf`, kept in step by hand. A finding's rationale is its evidence, and an agent that revised a captured
+/// memory can have put a reason of its own in the record's place; a reader that does not ask for that follows its names too.
+fn holds_capture_record(row: &Revision) -> bool {
+    row.lineage == "memory_capture"
+        && row.source_kind == SOURCE_KIND
+        && row.category != "FINDING"
+        && said(&row.rationale).is_some()
+}
+
+/// The JSON texts in `record`, capture's record of a memory, that name another memory by its id, in their order; of a member
+/// that stands twice the last one. Stores hold such records, so a member joins these in the change that first writes it
+/// (`crates/daemon/src/memory_capture.rs`).
+fn names(record: &str) -> Vec<&str> {
+    let record = members(record);
+    let member = |name: &str| record.get(name).copied();
+    let one = ["restates", "typed_before"].map(member);
+    let by = ["contested_by", "ended_by", "changed_by"]
+        .map(|name| members(member(name)?.get()).remove("memory"));
+    let list = member("contests").map(|list| serde_json::from_str::<Vec<&RawValue>>(list.get()));
+    let names = one.into_iter().chain(by).flatten();
+    let names = names.chain(list.into_iter().flatten().flatten());
+    let mut names: Vec<&str> = names.map(RawValue::get).collect();
+    names.sort_by_key(|name| name.as_ptr());
+    names
+}
+
+fn members(object: &str) -> HashMap<String, &RawValue> {
+    serde_json::from_str(object).unwrap_or_default()
 }
 
 /// The name that each person has here, by the term that the file names them by.
@@ -247,30 +345,44 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
     )
 }
 
-/// What of the lines `carried` is missing in what the workspace shows, `held`, and how many of them stand there; or the
-/// reason of a refusal where it holds one of them with another text, for another person or in another history, or has
-/// itself changed the revision that a missing line follows.
+/// What of the lines `carried` is missing in what the workspace shows, `held`, how many of them stand there, and how many
+/// that the file gives an author stand there with none or are missing and go in nobody's name; or the reason of a refusal
+/// where it holds one of them with another text, person, author or history, has itself changed the revision that a missing
+/// line follows, or would give a line another author than its person or change an authored line with no name for its author.
 fn compared<'a>(
     carried: &[(usize, &'a Revision)],
     held: &'a [Revision],
     people: &People<'a>,
-) -> Result<(Vec<Missing<'a>>, usize), &'static str> {
+) -> Result<(Vec<Missing<'a>>, usize, usize), String> {
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
     let is_retired = |row: &Revision| row.state == RevisionState::Retired;
-    let (mut missing, mut stand, mut classes) = (Vec::new(), 0, HashMap::new());
+    let (mut missing, mut stand, mut classes, mut dropped) = (Vec::new(), 0, HashMap::new(), 0);
     for &(number, row) in carried {
         let stands = held.get(row.object_id.as_str()).copied();
         if stands.is_some_and(|stands| told(stands) != told(row)) {
-            return Err(ANOTHER_TEXT);
+            return Err(ANOTHER_TEXT.into());
         }
         let own = named(people, &row.own).map(principal_term);
         if stands.is_some_and(|stands| stands.own != own) {
-            return Err(ANOTHER_PERSON);
+            return Err(ANOTHER_PERSON.into());
+        }
+        // A person's route stores that person as the author, and a line that stands keeps the author that it has.
+        if stands.is_none() && row.own.is_some() && row.author != row.own {
+            return Err(format!(
+                "line {number} gives a memory kept for one person another author, or none; leave that person's --principal out, which leaves the memory behind"
+            ));
+        }
+        let author = named(people, &row.author).map(principal_term);
+        let stood = stands.and_then(|stands| stands.author.as_ref());
+        if author.is_some() && stood.is_some() && author.as_ref() != stood {
+            return Err(format!(
+                "line {number} stands here with another author than this import names for it; give that person the name that the author has here"
+            ));
         }
         if stands.is_some_and(|stands| history(stands) != history(row)) {
-            return Err(ANOTHER_HISTORY);
+            return Err(ANOTHER_HISTORY.into());
         }
         let retires = is_retired(row) && !stands.is_some_and(is_retired);
         // The revision that the line's first write changes, where the workspace shows it.
@@ -279,7 +391,14 @@ fn compared<'a>(
             None => (row.replaces.as_deref()).and_then(|id| held.get(id).copied()),
         };
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
-            return Err(ANOTHER_TEXT);
+            return Err(ANOTHER_TEXT.into());
+        }
+        // What the file says of a line that stands live changes it here: not one whose author this import does not name.
+        let is_live = stands.is_some_and(|stands| stands.state == RevisionState::Live);
+        if is_live && row.state != RevisionState::Live && author.is_none() && stood.is_some() {
+            return Err(format!(
+                "line {number} would change a memory that has an author here, whom this import does not name; name the line's author with --principal <old>=<new>, where the file gives one"
+            ));
         }
         // Of the two words, `sensitive` is the greater one.
         let before = (row.replaces.as_deref()).and_then(|before| classes.get(before).copied());
@@ -297,11 +416,14 @@ fn compared<'a>(
             Some(_) => stand += 1,
             None => missing.push(act(false)),
         }
+        // The author behind the import: the one that stands, or the person on whose route the line goes.
+        let behind = stands.map_or(act(false).writer, |stands| stands.author.as_deref());
+        dropped += usize::from(row.author.is_some() && behind.is_none());
         if retires {
             missing.push(act(true));
         }
     }
-    Ok((missing, stand))
+    Ok((missing, stand, dropped))
 }
 
 /// Why a line that was sent is not stored, in the operator's words, and whether nobody's route can hold the receipt that

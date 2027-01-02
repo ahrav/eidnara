@@ -2141,7 +2141,7 @@ fn validate_scoped(
     (batch, validation)
 }
 
-/// The route's selected-claims judgement permits exactly the rows `validate_for_surface` permits, with the same visibility, when no commit lands between the two reads.
+/// The route's selected-claims judgement permits exactly the rows `validate_for_surface` permits, with the same visibility, when no commit lands between the two reads and no expiry is asked.
 fn assert_selected_judgement_agrees(
     projection: &SearchProjection,
     corpus: &Corpus,
@@ -2178,6 +2178,7 @@ fn assert_selected_judgement_agrees(
         surface,
         candidate_bounds().facts,
         &EvalBudget::unbounded(),
+        |_, _| false,
     )
     .unwrap();
     let permitted = |verdict: UseVerdict| match verdict {
@@ -4197,6 +4198,120 @@ fn a_selected_judgement_reads_permitted_objects_and_only_their_selected_occurren
     let required = judge(&foreign, true);
     assert_eq!(required.claims.len(), 1);
     assert_eq!(required.claims[0].occurrences.len(), 1);
+}
+
+/// Both judgements for one project carry the summary of a rejected approach that they permit, from either form of stored payload, and of no other decision. For a project that they deny, the facts are read and the text is not: a payload that does not decode, or that is longer than a commit stores, is corruption where it is read.
+#[test]
+fn a_judgement_reads_no_rejected_approachs_text_for_a_project_it_denies() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    corpus.decide(Seed::scoped(
+        "approach",
+        MEMORY,
+        "REJECTED_APPROACH",
+        1,
+        "Trigger: t",
+        "",
+    ));
+    let incarnation = corpus
+        .kernel
+        .capture_commit_read_target()
+        .unwrap()
+        .incarnation;
+    corpus.decide(Seed::scoped(
+        "rule",
+        MEMORY,
+        "PROJECT_RULES",
+        1,
+        CONTRACT,
+        "",
+    ));
+    let judge = |project: &str, object: &str, selected: bool| {
+        let candidate = EligibilityCandidate {
+            object_id: object.to_string(),
+            source_revision: 1,
+            artifact_digest: None,
+        };
+        let project = ProjectScope::new(project).unwrap();
+        let (local, search) = (ArtifactDestination::Local, Surface::ExplicitSearch);
+        let candidates = std::slice::from_ref(&candidate);
+        let (bounds, budget) = (candidate_bounds().facts, EvalBudget::unbounded());
+        let judged = if selected {
+            let occurrence = kernel::SelectedOccurrence {
+                object_id: object,
+                class: OccurrenceClass::CanonicalClaims,
+                representation: "decision_summary",
+                required: true,
+            };
+            corpus
+                .kernel
+                .judge_surface_eligibility_with_selected_claims(
+                    &project,
+                    local,
+                    search,
+                    candidates,
+                    &[occurrence],
+                    bounds,
+                    incarnation,
+                    &budget,
+                )
+        } else {
+            corpus.kernel.judge_surface_eligibility_with_claims(
+                &project,
+                local,
+                search,
+                candidates,
+                &[object.to_string()],
+                bounds,
+                incarnation,
+                &budget,
+            )
+        };
+        judged.map(|judged| {
+            let [claim] = judged.claims.as_slice() else {
+                panic!("{:?}", judged.claims);
+            };
+            (
+                judged.batch.verdicts[0].permits(),
+                claim.rejected_approach_summary.clone(),
+            )
+        })
+    };
+    let store = |payload: &str| {
+        Connection::open(corpus.root.join("kernel/kernel.sqlite"))
+            .unwrap()
+            .execute(
+                "UPDATE decisions SET decision_payload=CAST(?1 AS BLOB)",
+                [payload],
+            )
+            .unwrap();
+    };
+    let foreign = "b".repeat(64);
+    let longer = format!(r#"["Trigger: t","{}"]"#, "b".repeat(16 << 20));
+    let summary = Some("Trigger: t".to_string());
+    for (payload, carried) in [
+        (
+            r#"{"summary":"Trigger: t","rationale":""}"#,
+            Some(summary.clone()),
+        ),
+        (r#"["Trigger: t",""]"#, Some(summary)),
+        ("{}", None),
+        (&longer, None),
+    ] {
+        store(payload);
+        for selected in [true, false] {
+            let own = judge(PROJECT, "approach", selected);
+            let corrupt = kernel::ClaimFactsError::Kernel(KernelError::CorruptCanonicalRow);
+            let expected = carried.clone().map(|summary| (true, summary));
+            assert_eq!(own, expected.ok_or(corrupt));
+            assert_eq!(judge(PROJECT, "rule", selected).unwrap(), (true, None));
+            assert_eq!(
+                judge(&foreign, "approach", selected).unwrap(),
+                (false, None)
+            );
+        }
+    }
 }
 
 /// The ledger rows a snapshot export names, with each descriptor's scope as the registry held it when the export ran.
