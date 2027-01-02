@@ -1128,6 +1128,16 @@ fn parse_capture_batch(
                 return Err("capture memory must quote its source exactly in at most 2048 bytes");
             }
             distinct_in_category(&decision.memories)?;
+            if message.role == CaptureRole::User {
+                decision.memories.retain_mut(|memory| {
+                    let quote = with_command(&message.text, &memory.quote).map(str::to_owned);
+                    let stands = quote.is_some();
+                    if speaks_for_user(memory) {
+                        memory.quote = quote.unwrap_or_default();
+                    }
+                    stands
+                });
+            }
             // The words a reading attributes to another source are speaker
             // evidence: they stand among the proposals while speakers are
             // settled and runs are joined, and are stored nowhere.
@@ -1642,7 +1652,7 @@ fn is_same_statement(
     content: &str,
     lead: Option<&str>,
 ) -> bool {
-    statement_text(stored) == statement_text(content)
+    is_same_text(stored, content)
         && lead.is_none_or(|lead| stored_lead.is_some_and(|stored| is_same_member(stored, lead)))
 }
 
@@ -4129,10 +4139,22 @@ pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
         .any(|label| after_label(summary, label).is_some())
 }
 
+/// Where the words start in a text that opens as a command's line does, `/<name>` and, behind white space, more: the
+/// text's end where no word stands behind the name. Both plugins offer such a line as the user typed it.
+fn command_words_at(text: &str) -> Option<usize> {
+    let line = text.strip_prefix('/')?;
+    let name = line.find(char::is_whitespace).unwrap_or(line.len());
+    (name > 0).then(|| text.len() - line[name..].trim_start().len())
+}
+
 /// The plain-prose paragraphs of one message, parsed when first needed, so
-/// every check that shares one value shares its parse.
+/// every check that shares one value shares its parse. Of a command's line they are those of the words behind the name,
+/// which is no part of a sentence: a rule that the user types behind a command reads as the same rule typed alone. A
+/// statement that opens the words is kept with the name ahead of it ([`Prose::named`]).
 pub(super) struct Prose<'a> {
     text: &'a str,
+    /// [`command_words_at`], and 0 for a text of another form.
+    words_at: usize,
     layout: std::cell::OnceCell<ProseLayout>,
     colons: std::cell::OnceCell<Vec<usize>>,
     lowercase: std::cell::OnceCell<Vec<bool>>,
@@ -4179,6 +4201,7 @@ impl<'a> Prose<'a> {
     pub(super) fn of(text: &'a str) -> Self {
         Self {
             text,
+            words_at: command_words_at(text).unwrap_or(0),
             layout: std::cell::OnceCell::new(),
             colons: std::cell::OnceCell::new(),
             lowercase: std::cell::OnceCell::new(),
@@ -4188,7 +4211,39 @@ impl<'a> Prose<'a> {
     }
 
     fn layout(&self) -> &ProseLayout {
-        self.layout.get_or_init(|| prose_paragraphs(self.text))
+        self.layout.get_or_init(|| {
+            let mut layout = prose_paragraphs(&self.text[self.words_at..]);
+            let ranges = [
+                &mut layout.paragraphs,
+                &mut layout.code_spans,
+                &mut layout.filled,
+            ];
+            for (first, last) in ranges.into_iter().flatten() {
+                *first += self.words_at;
+                *last += self.words_at;
+            }
+            layout.readable_to += self.words_at;
+            layout
+        })
+    }
+
+    /// The stretch `words` of the message, with the command's name ahead of it where it opens the words behind one, no
+    /// empty line stands between the two, which would part them as it parts paragraphs, and they fit one memory.
+    fn named(&self, words: &'a str) -> &'a str {
+        let at = words.as_ptr().addr() - self.text.as_ptr().addr();
+        let named = &self.text[..at + words.len()];
+        let is_one = at == self.words_at
+            && named[..at].matches('\n').count() < 2
+            && named.len() <= MAX_CAPTURE_MEMORY_BYTES;
+        if is_one { named } else { words }
+    }
+
+    /// `quote` without the command's name that it opens with, as the paragraphs hold it.
+    fn unnamed<'q>(&self, quote: &'q str) -> &'q str {
+        let name = &self.text[..self.words_at];
+        (quote.trim_start().strip_prefix(name))
+            .filter(|words| !name.is_empty() && !words.trim().is_empty())
+            .unwrap_or(quote)
     }
 
     /// Whether the message is exactly one run of non-blank lines, with no
@@ -4207,7 +4262,7 @@ impl<'a> Prose<'a> {
     /// item, a quoted line, a heading, and what a fence, a tag block or a line
     /// that is one tag element holds stand in none (`docs/DECISIONS.md`, D61).
     pub(super) fn in_a_paragraph(&self, quote: &str) -> bool {
-        let quote = quote.trim();
+        let quote = self.unnamed(quote).trim();
         let paragraphs = self.paragraphs();
         let mut held = false;
         each_occurrence(self.text, quote, |at| {
@@ -4235,10 +4290,9 @@ impl<'a> Prose<'a> {
     /// Whether a copy of `quote` in the message touches a quoted line, one
     /// whose text begins with `>`.
     fn on_a_quoted_line(&self, quote: &str) -> bool {
-        let quote = quote.trim();
-        let mut end = 0;
-        let quoted: Vec<(usize, usize)> = self
-            .text
+        let quote = self.unnamed(quote).trim();
+        let mut end = self.words_at;
+        let quoted: Vec<(usize, usize)> = self.text[end..]
             .split_inclusive('\n')
             .filter_map(|line| {
                 let first = end;
@@ -4693,6 +4747,7 @@ pub(crate) fn approving_statement(
 /// stand at that paragraph, its edge whitespace included, as at a sentence: the
 /// same words elsewhere say nothing of it.
 fn quotes_whole_statements(prose: &Prose<'_>, quote: &str) -> bool {
+    let quote = prose.unnamed(quote);
     (reads_as_statement(quote.trim()) && whole_sentences(prose, quote, false))
         || quotes_a_paragraph(prose, quote)
 }
@@ -4700,6 +4755,7 @@ fn quotes_whole_statements(prose: &Prose<'_>, quote: &str) -> bool {
 /// Whether `quote` is a whole paragraph that is one statement
 /// ([`Prose::paragraph_statement`]).
 fn quotes_a_paragraph(prose: &Prose<'_>, quote: &str) -> bool {
+    let quote = prose.unnamed(quote);
     let trimmed = quote.trim();
     let lead = quote.len() - quote.trim_start().len();
     let stands_at = |start: usize| {
@@ -4726,7 +4782,7 @@ fn quotes_a_paragraph(prose: &Prose<'_>, quote: &str) -> bool {
 /// reason it admits a quotation whose statement is its whole paragraph
 /// ([`Prose::states_its_paragraph`]), which is no sentence of its own.
 pub(super) fn whole_sentences(prose: &Prose<'_>, quote: &str, after_colon: bool) -> bool {
-    let text = prose.text;
+    let (text, quote) = (prose.text, prose.unnamed(quote));
     let trimmed = quote.trim();
     if trimmed.is_empty() {
         return false;
@@ -5141,9 +5197,10 @@ fn following_text(after: &str) -> &str {
 /// An occurrence wholly inside a span already judged belongs to that span,
 /// and the paragraph lookup advances with the occurrences.
 ///
-/// Beside it stands whether the quotation widened to it as its whole paragraph.
+/// Beside it stands whether the quotation widened to it as its whole paragraph. A statement that opens the words of a
+/// command's line has the command's name ahead of it ([`Prose::named`]).
 fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<(&'t str, bool)> {
-    let text = prose.text;
+    let (text, quote) = (prose.text, prose.unnamed(quote));
     let trimmed = quote.trim();
     if trimmed.is_empty() || quotes_whole_statements(prose, quote) {
         return None;
@@ -5156,7 +5213,10 @@ fn enclosing_statement<'t>(prose: &Prose<'t>, quote: &str) -> Option<(&'t str, b
     let mut judged = 0;
     let mut found: Option<&'t str> = None;
     let mut whole_paragraph = false;
-    let mut is_only = |statement: &'t str| *found.get_or_insert(statement) == statement;
+    let mut is_only = |statement: &'t str| {
+        let statement = prose.named(statement);
+        *found.get_or_insert(statement) == statement
+    };
     let mut letters = NextAlphanumeric { text, scan: None };
     for (at, _) in text.match_indices(quote) {
         let (start, end) = (at + lead, at + lead + trimmed.len());
@@ -7472,9 +7532,12 @@ fn is_rejection(found: Option<&Restated>) -> bool {
 
 /// Whether `sentence` is one or more whole sentences of `text` that read as
 /// statements: the quotation shape capture approves as the user's own
-/// statement.
+/// statement. Words that open those of a command's line are whole with the
+/// command's name alone ([`with_command`]).
 pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
-    text.contains(sentence) && quotes_whole_statements(&Prose::of(text), sentence)
+    text.contains(sentence)
+        && with_command(text, sentence) == Some(sentence)
+        && quotes_whole_statements(&Prose::of(text), sentence)
 }
 
 /// Records `sentence` as a capture row of its message and returns the row's
@@ -7731,6 +7794,45 @@ pub(super) fn statement_text(text: &str) -> &str {
         .trim_end()
 }
 
+/// What stands behind the name in the line of a command that the user typed, `/<name>` and, behind white space, the
+/// words, as [`statement_text`] gives the line: both plugins offer such a line as it was typed. `None` for a text of
+/// another form, and for an agent's report and a text that the user relays, which nobody typed as a command.
+fn behind_command(text: &str) -> Option<&str> {
+    let line = statement_text(text);
+    let at = command_words_at(line).filter(|&at| at < line.len() && !is_report(text))?;
+    Some(&line[at..])
+}
+
+/// A quotation of the message `text` as it is kept: where it opens the words of a command's line, with or without a part of
+/// the name, as [`Prose::named`] gives them, and `None` where it is of the name alone, which states nothing.
+pub(super) fn with_command<'t>(text: &'t str, quote: &'t str) -> Option<&'t str> {
+    let Some(at) = command_words_at(text) else {
+        return Some(quote);
+    };
+    let words = quote.trim();
+    let behind = text[at..].find(words).map(|from| at + from);
+    match behind.or_else(|| text.find(words)) {
+        Some(from) if from <= at && !words.is_empty() => {
+            let to = from + words.len();
+            (to > at).then(|| Prose::of(text).named(&text[at..to]))
+        }
+        // Words that the message does not hold, and none, are refused where quotations are checked.
+        _ => Some(quote),
+    }
+}
+
+/// Whether two stored texts state the same: their [`statement_text`] is one, or one is a command's line and the other is
+/// the words behind its name. The lines of two commands are two statements, whatever stands behind the names.
+pub(super) fn is_same_text(one: &str, other: &str) -> bool {
+    let (words, others) = (statement_text(one), statement_text(other));
+    words == others || behind_command(one) == Some(others) || behind_command(other) == Some(words)
+}
+
+/// The key under which a text is looked up, one for each two texts that [`is_same_text`] can read as the same.
+fn lookup_key(text: &str) -> &str {
+    behind_command(text).unwrap_or_else(|| statement_text(text))
+}
+
 /// Whether the Kernel serves live memory `target` as an approved fact, the
 /// state a user's statement record gives it: visible on explicit search,
 /// where an unapproved fact is labeled. A fact reclassified as sensitive
@@ -7841,7 +7943,7 @@ impl PublicationTime {
     }
 }
 
-/// The [`statement_text`] of each statement that a commit looks up, and whether
+/// The [`lookup_key`] of each statement that a commit looks up, and whether
 /// a report ([`is_report`]) is among the statements of that text.
 type CheckedTexts<'a> = HashMap<std::borrow::Cow<'a, str>, bool>;
 
@@ -7850,10 +7952,10 @@ type CheckedTexts<'a> = HashMap<std::borrow::Cow<'a, str>, bool>;
 fn looked_up<'a>(contents: impl Iterator<Item = &'a str>) -> CheckedTexts<'a> {
     let mut texts = CheckedTexts::new();
     for content in contents {
-        *texts.entry(statement_text(content).into()).or_default() |= is_report(content);
+        *texts.entry(lookup_key(content).into()).or_default() |= is_report(content);
         if is_report(content) {
             let stored = redact_durable_text(content).text;
-            texts.insert(statement_text(&stored).to_owned().into(), true);
+            texts.insert(lookup_key(&stored).to_owned().into(), true);
         }
     }
     texts
@@ -7867,7 +7969,7 @@ fn checked_texts(output: &PreparedCapture) -> CheckedTexts<'_> {
     looked_up(checked.map(|memory| memory.content.as_str()))
 }
 
-/// `recorded_statements` maps each of `keys`, the [`statement_text`] of a
+/// `recorded_statements` maps each of `keys`, the [`lookup_key`] of a
 /// checked statement, to the memory ids of the visible statement records under
 /// the project's [`ProjectBinding::reader_id`] with that text, at the committed
 /// tip. Each id is the record's
@@ -7980,7 +8082,7 @@ impl StatementRecords {
             |payload| {
                 let matched = serde_json::from_slice::<Stored<'_>>(payload)
                     .map_or(true, |stored| {
-                        keys.contains_key(statement_text(&stored.summary))
+                        keys.contains_key(lookup_key(&stored.summary))
                     });
                 matches += usize::from(matched);
                 matched && matches <= MATCHED_RECORDS
@@ -8027,7 +8129,7 @@ impl StatementRecords {
                 let Some(decision) = read.decisions.get(&row.object.object_id) else {
                     continue;
                 };
-                let key = statement_text(&decision.payload.summary);
+                let key = lookup_key(&decision.payload.summary);
                 if !keys.contains_key(key) {
                     continue;
                 }
@@ -8069,8 +8171,8 @@ impl StatementRecords {
             |payload| {
                 let stored = kernel::StoredDecision::decode(payload);
                 reported.damaged |= stored.is_err();
-                let matched = stored
-                    .is_ok_and(|stored| keys.get(statement_text(&stored.summary)) == Some(&true));
+                let matched =
+                    stored.is_ok_and(|stored| keys.get(lookup_key(&stored.summary)) == Some(&true));
                 matches += usize::from(matched);
                 matched && matches <= MATCHED_RECORDS
             },
@@ -8078,7 +8180,7 @@ impl StatementRecords {
         reported.cut |= !scan.complete || matches > MATCHED_RECORDS;
         for ids in (scan.object_ids).chunks(kernel_routes::read::MAX_READ_OBJECT_IDS) {
             for row in kernel.decisions_for_objects_as_of_limited(ids, span.1, budget)? {
-                let text = statement_text(&row.payload.summary).to_owned();
+                let text = lookup_key(&row.payload.summary).to_owned();
                 let recorded = reported.by_key.entry(text).or_default();
                 recorded.memories.push(row.object_id);
             }
@@ -8115,7 +8217,7 @@ fn restated(
     (content, lead): (&str, Option<&str>),
     work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let recorded = records.by_key.get(statement_text(content));
+    let recorded = records.by_key.get(lookup_key(content));
     let mut incomplete = records.damaged || recorded.is_some_and(|recorded| recorded.unreadable);
     let mut cut = records.cut;
     let mut rejected = None;
@@ -8141,7 +8243,7 @@ fn restated(
             incomplete = true;
             continue;
         };
-        if statement_text(&decision.payload.summary) != statement_text(content) {
+        if !is_same_text(&decision.payload.summary, content) {
             continue;
         }
         // A lead says where a relayed line came from, so a report asks a row that is not approved with no lead.
@@ -9033,13 +9135,13 @@ fn write_captured_memories(
                 repeat
             });
         // A queued repeat settles a contest only when the target is still
-        // contested, its text equals the repeat's under `statement_text`,
+        // contested, its text is the repeat's under `is_same_text`,
         // and the rewrite succeeds, which needs the target live and served
         // as approved at normal sensitivity. The same rewrite records the
         // statement's newest repeat.
         if let Some(statement) = earlier.get(target)
             && (again.is_some() || capture_rationale(statement).contested_by.is_some())
-            && statement_text(&statement.payload.summary) == statement_text(text)
+            && is_same_text(&statement.payload.summary, text)
             && let Some(revision) =
                 checked_capture_target(envelope, project, output, target, false)?
         {
@@ -9236,6 +9338,131 @@ mod tests {
         existing: &[ExistingCaptureMemory],
     ) -> Result<Vec<CapturedMessage>, &'static str> {
         parse_batch(text, messages, existing)?.into_iter().collect()
+    }
+
+    /// What the daemon makes of a quotation of a message: whether it is whole statements, and the sentence that it widens
+    /// to. Behind a command's name each is what it is of the same words typed alone, whatever stands between the two, and
+    /// a statement that opens the words has the name ahead of it, but over an empty line. Rejects a name read as a part of the first sentence,
+    /// whose colon or line end would keep the rules behind it from approval, and whose place on the line would make prose
+    /// of a list, a heading, a quoted line or a fence.
+    #[test]
+    fn a_commands_line_is_read_as_the_words_behind_its_name() {
+        let messages: [(&str, &[&str]); 9] = [
+            (
+                "Always tag from main. Never push on Friday.",
+                &[
+                    "Always tag from main.",
+                    "tag from main",
+                    "Never push on Friday.",
+                    "push on Friday",
+                ],
+            ),
+            (
+                "always tag from main. never push on friday",
+                &[
+                    "always tag from main.",
+                    "never push on friday",
+                    "push on friday",
+                ],
+            ),
+            (
+                "Always tag\nfrom main. Never push.",
+                &["Always tag\nfrom main.", "from main", "Never push."],
+            ),
+            (
+                "- Always tag.\n- Never push.",
+                &["Always tag.", "Never push.", "- Always tag."],
+            ),
+            (
+                "# Rules\nAlways tag.\n\nNever push.",
+                &["# Rules", "Always tag.", "Never push."],
+            ),
+            (
+                "> Always tag.\n\nNever push.",
+                &["Always tag.", "Never push."],
+            ),
+            (
+                "```\nAlways tag.\n```\nNever push.",
+                &["Always tag.", "Never push."],
+            ),
+            (
+                "Two rules: Always tag. Never push.",
+                &["Two rules: Always tag.", "Always tag.", "Never push."],
+            ),
+            (
+                "タグは必ずmainから打つ。金曜にpushしない。",
+                &["タグは必ずmainから打つ。", "金曜にpushしない。"],
+            ),
+        ];
+        for (words, quotes) in messages {
+            let alone = Prose::of(words);
+            for name in ["/ship ", "/ship\n", "/git/ship \n\n ", "/skill:review  "] {
+                let text = format!("{name}{words}");
+                let line = Prose::of(&text);
+                for &quote in quotes {
+                    let is_one = !name.contains("\n\n");
+                    let opens = |stated: &str| {
+                        (is_one && words.starts_with(stated)).then(|| format!("{name}{stated}"))
+                    };
+                    let whole = quotes_whole_statements(&alone, quote);
+                    let named = with_command(&text, quote);
+                    let named = named.expect("more than the name");
+                    assert_eq!(named, opens(quote).unwrap_or(quote.to_owned()), "{text:?}");
+                    if words.starts_with(quote) {
+                        let over = format!("{name}{quote}");
+                        for ahead in 0..=name.len() {
+                            assert_eq!(
+                                with_command(&text, &over[ahead..]),
+                                Some(named),
+                                "{text:?}"
+                            );
+                        }
+                    }
+                    for quote in [quote, named] {
+                        assert_eq!(
+                            quotes_whole_statements(&line, quote),
+                            whole,
+                            "{text:?} {quote:?}"
+                        );
+                        assert_eq!(
+                            line.in_a_paragraph(quote),
+                            alone.in_a_paragraph(quotes_in(words, quote, name))
+                        );
+                        assert_eq!(
+                            enclosing_statement(&line, quote).map(str::to_owned),
+                            enclosing_statement(&alone, quotes_in(words, quote, name))
+                                .map(|stated| opens(stated).unwrap_or(stated.to_owned())),
+                            "{text:?} {quote:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The name alone states nothing. A quotation that the message does not hold, a blank one among them, is left to the
+    /// check that refuses it, and a text of another form has no name.
+    #[test]
+    fn a_quotation_of_a_commands_name_alone_is_none() {
+        for (text, quote, kept) in [
+            ("/ship Always tag.", "/ship", None),
+            ("/ship Always tag.", "ship ", None),
+            ("/ship", "/ship", None),
+            ("/ship tag the ship", "ship", Some("ship")),
+            ("/ship Always tag.", "Never tag.", Some("Never tag.")),
+            ("/ship Always tag.", " ", Some(" ")),
+            ("See /ship Always tag.", "/ship", Some("/ship")),
+            ("/ Always tag.", "/", Some("/")),
+        ] {
+            assert_eq!(with_command(text, quote), kept, "{text:?} {quote:?}");
+        }
+    }
+
+    /// `quote` as `words` hold it, which have no name ahead of them.
+    fn quotes_in<'q>(words: &str, quote: &'q str, name: &str) -> &'q str {
+        (quote.strip_prefix(name))
+            .filter(|quote| words.contains(quote))
+            .unwrap_or(quote)
     }
 
     fn parse_capture_output(

@@ -1624,7 +1624,7 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
 /// The typed line of the session test below, and the command's body, which repeats it among lines of its own.
 const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
 const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
-/// The command as the plugin records it: its name, and the typed line as its arguments. An earlier plugin offers this line, and so does the present one where the words can need the name for the scan for secrets. It offers the arguments alone else.
+/// The command as the plugin records and offers it: its name, and the typed line as its arguments.
 const COMMAND_LINE: &str =
     "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
 /// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.
@@ -2431,7 +2431,7 @@ async fn a_command_edited_after_its_claim_is_queued_ends_the_review_without_a_re
     }
 }
 
-/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone is cited so as well where the plugin offers them without the name, as the second test shows, and by `first` where it keeps the name, as the third shows.
+/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone stores a body the offered line does not begin with, which capture cites by `first`: that typed line is the user's later word, as the second test shows.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a limit of the claim link: a body that is the whole typed line, slash name included, is cited by the rule `block`, as a body offered whole is"]
 async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
@@ -2442,29 +2442,11 @@ async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
     assert_eq!(later["text"], stated(TYPED_LINE));
 }
 
-/// A command whose template gives back its arguments alone stores the words that the plugin offers, where it offers them without the name. Capture cites that body by the rule `block`, and nobody typed the body, so the statement is stored and served and brings no earlier one to review.
+/// A command whose template gives back its arguments alone stores the typed sentence without the slash name. The offered line does not begin with that body, so capture cites it by the rule `first`, and the typed line is the user's later word by its own claim.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn words_that_a_template_gives_back_as_its_body_bring_no_earlier_statement_to_review() {
-    let words = format!("v2\n\n{TYPED_LINE}");
-    let rig = a_later_statement_of(&words, Some(COMMAND_LINE), &words, "block").await;
-    assert_eq!(
-        rig.drain().await,
-        0,
-        "a block that nobody typed is no later word"
-    );
-    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
-    let block = rig.block().await;
-    for statement in [THURSDAY, TYPED_LINE] {
-        assert!(block.contains(&stated(statement)), "{statement}: {block}");
-    }
-}
-
-/// Where the words can need the command's name for the scan for secrets, as an option does, the plugin offers the whole line. It does not begin with the body that is the arguments alone, so capture cites that body by the rule `first`, and the typed line is the user's later word by its own claim.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_line_offered_whole_over_a_body_of_its_arguments_is_the_users_later_word() {
-    let body = format!("--tag v2\n\n{TYPED_LINE}");
-    let line = format!("/release {body}");
-    let rig = a_later_statement_of(&body, Some(&line), &line, "first").await;
+async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_word() {
+    let body = format!("v2\n\n{TYPED_LINE}");
+    let rig = a_later_statement_of(&body, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
     rig.decides(&[KEEP]);
     assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
     let later = reviewed_on_one_later_reference(&rig);

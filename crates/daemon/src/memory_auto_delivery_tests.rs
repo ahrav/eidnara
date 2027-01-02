@@ -5171,6 +5171,124 @@ async fn way_back_from(event: &str, marked: &str) {
     );
 }
 
+/// A rule typed behind a command's name and the same rule typed with no name are one statement, whichever comes first, and
+/// memory keeps the one that came first as it was typed, name and all. So it does whether the extractor quotes the rule
+/// alone, reaches into the name or over it, or names the rule twice, with the name and without. A rule in a paragraph of its
+/// own below the name is kept alone. A line of another name is another statement, and so is a sentence that merely ends in
+/// the words.
+#[tokio::test]
+async fn a_commands_line_and_its_words_are_one_statement_that_is_kept_as_it_was_typed() {
+    let line = format!("/ship {FRIDAYS}");
+    let (wrapped, spread) = (
+        format!("/git/ship\n {FRIDAYS}"),
+        format!("/git/ship\n\n {FRIDAYS}"),
+    );
+    let other = format!("/hold {FRIDAYS}");
+    let within = format!("In Oslo /ship {FRIDAYS}");
+    for (said, kept) in [
+        ([line.as_str(), FRIDAYS], &[line.as_str()][..]),
+        ([FRIDAYS, &line], &[FRIDAYS]),
+        ([&wrapped, FRIDAYS], &[&wrapped]),
+        ([&spread, &line], &[FRIDAYS]),
+        ([&line, &line], &[&line]),
+        ([&line, &other], &[&line, &other]),
+        ([&line, &wrapped], &[&line, &wrapped]),
+        ([&within, FRIDAYS], &[&within, FRIDAYS]),
+    ] {
+        // How many bytes ahead of the rule each quotation starts.
+        for quoted in [&[0][..], &[3], &[usize::MAX], &[0, usize::MAX]] {
+            let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+            for (channel, text) in (31..).zip(said) {
+                let session = format!("says-{channel}");
+                bind(&handler, channel, &project, &session, capture_config());
+                let message = [(session.as_str(), "user", text)];
+                let rule = text.len() - FRIDAYS.len();
+                let starts: std::collections::BTreeSet<usize> = (quoted.iter())
+                    .map(|&ahead| rule.saturating_sub(ahead))
+                    .collect();
+                capture(&handler, channel, &session, &message, |_, _| {
+                    starts.iter().map(|&from| fact(&text[from..])).collect()
+                })
+                .await;
+            }
+            let mut rows: Vec<_> = (kept.iter())
+                .map(|text| row_of(TYPED, text, "visible"))
+                .collect();
+            rows.sort();
+            assert_eq!(
+                found_by(&handler, &project, 41, "reads").await,
+                rows,
+                "{said:?} quoted {quoted:?}"
+            );
+        }
+    }
+}
+
+/// A command's name that the user typed alone states nothing: whatever the extractor and a reading of the message make of
+/// it, no memory is stored, and neither is one of a name alone that has words behind it. Rejects a bare name that is kept
+/// as a statement, or for search.
+#[tokio::test]
+async fn a_commands_name_alone_is_stored_as_nothing() {
+    for (typed, quote, kept) in [
+        ("/release", "/release", None),
+        ("/skill:release \n", "release", None),
+        ("/release Always deploy on Fridays.", "/release", None),
+        (
+            "/release Always deploy on Fridays.",
+            "Always deploy on Fridays.",
+            Some(()),
+        ),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(reading_config(false)).await;
+        bind(&handler, 31, &project, "says", reading_config(false));
+        let message = [("says", "user", typed)];
+        enqueue(&handler, 31, "says", &message).await;
+        drain_read(
+            &handler,
+            31,
+            "says",
+            &message,
+            |_| vec![quote],
+            |_, _| vec![fact(quote)],
+        )
+        .await;
+        let rows: Vec<_> = kept
+            .map(|()| row_of(TYPED, typed, "visible"))
+            .into_iter()
+            .collect();
+        assert_eq!(
+            found_by(&handler, &project, 41, "reads").await,
+            rows,
+            "{typed:?} {quote:?}"
+        );
+    }
+}
+
+/// A rule that the user rejected stays out where it is typed again with a command's name ahead of it, and where the rejected
+/// one had the name and the repeat has none. A line of another name is no repeat of the rejected one.
+#[tokio::test]
+async fn a_rejected_rule_stays_out_behind_a_commands_name_and_without_it() {
+    let (ship, hold) = (format!("/ship {FRIDAYS}"), format!("/hold {FRIDAYS}"));
+    for (first, again, becomes) in [
+        (FRIDAYS, ship.as_str(), "rejected"),
+        (&ship, FRIDAYS, "rejected"),
+        (&ship, &hold, "active"),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let said = async |channel: u16, session: &str, text: &str| {
+            said_by(&handler, &project, (channel, "pi", session), TYPED, text).await
+        };
+        let rejected = said(31, "states-1", first).await;
+        mark(&handler, &project, &rejected, "explicit_reject").await;
+        let repeated = said(32, "states-2", again).await;
+        assert_eq!(
+            own_dispositions(&handler, &[&rejected, &repeated]),
+            ["rejected", becomes],
+            "{first} and then {again}"
+        );
+    }
+}
+
 /// The way back rests on the approval. Where the user rejected the
 /// statement record too, the rejected rule has no valid approval left, and
 /// `mark_stale` is denied and leaves it rejected.

@@ -1362,7 +1362,7 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
             memory.duplicate_of.as_ref() == Some(&row.id)
                 && row.contested
                 && row.is_later_statement_for(&plan.messages[index])
-                && super::statement_text(&row.content) == super::statement_text(&memory.content)
+                && super::is_same_text(&row.content, &memory.content)
         };
         let withheld = plan.withheld.iter().flatten();
         if plan.existing.iter().chain(withheld).any(repeats) {
@@ -1374,8 +1374,8 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
 /// The repeats that the user message at `index` holds and that its answer, which brought no memory, passes over: a
 /// memory for each stored statement of the user among the rows offered to its request whose words are whole sentences
 /// of the message that read as statements ([`super::states_whole_sentences`]): the stored quotation as it stands,
-/// and otherwise as [`super::statement_text`] compares a repeat, without its closing
-/// marks. The statement is served as
+/// and otherwise as [`super::is_same_text`] compares a repeat, without its closing
+/// marks or without the name of the command that one of the two has ahead of it. The statement is served as
 /// approved, is not contested, and is one that the route's capture may change; work in progress counts where the message
 /// holds its words alone, and the memory takes its class, for a commit that finds the plan approved no more. The memory
 /// quotes the words and names the statement as its copy, so the commit judges it as a repeat that an answer names: it
@@ -1394,11 +1394,14 @@ fn held_repeats(
     let relayed = judged.map(|memories| super::Relayed::of(text, memories));
     let repeat = |row: &ExistingCaptureMemory| {
         let stored = super::after_user_label(&row.content)?.trim();
-        let forms = [stored, super::statement_text(stored)];
-        let quote = forms
+        let words = &stored[super::command_words_at(stored).unwrap_or(0)..];
+        let quote = [stored, words]
             .into_iter()
-            .find(|form| super::states_whole_sentences(text, form))?;
-        let alone = super::statement_text(text) == super::statement_text(stored);
+            .flat_map(|form| [form, super::statement_text(form)])
+            .filter_map(|form| super::with_command(text, form))
+            .find(|form| super::states_whole_sentences(text, form))
+            .filter(|quote| super::is_same_text(quote, stored))?;
+        let alone = super::is_same_text(text, stored);
         let stands =
             row.automatic && row.can_replace && !row.contested && (alone || !row.current_work);
         let users = !relayed.iter().any(|relayed| relayed.quoted_by(quote));
@@ -3658,39 +3661,8 @@ mod tests {
     #[test]
     fn a_row_without_the_users_label_has_no_held_repeat() {
         let words = "Next, move the retry budget into the client config.";
-        let repeats = |content: String| {
-            let messages = vec![CaptureMessage {
-                id: "m1".into(),
-                role: CaptureRole::User,
-                text: words.into(),
-                own_id: true,
-            }];
-            let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
-                "id": "mem_plan",
-                "category": "PROJECT_RULES",
-                "content": content,
-                "can_replace": true,
-                "source_revision": 1,
-                "created_commit_seq": 1,
-                "user_statement": true,
-                "current_work": true,
-            }))
-            .unwrap();
-            let plan = NativePlan {
-                reference_ids: ReferenceIds::Canonical,
-                jobs: Vec::new(),
-                messages,
-                existing: vec![row],
-                withheld: None,
-                model: None,
-                kind: PlanKind::Extraction,
-                last_attempt: Vec::new(),
-                read: Vec::new(),
-            };
-            held_repeats(&plan, 0, [&[], &[]])
-        };
-        assert!(repeats(words.to_owned()).is_empty());
-        let held = repeats(format!("{}: {words}", super::super::USER_STATED));
+        assert!(held_by(words, words.to_owned()).is_empty());
+        let held = held_by(words, format!("{}: {words}", super::super::USER_STATED));
         let [held] = held.as_slice() else {
             panic!("the user's own statement has one, and not {}", held.len());
         };
@@ -3698,5 +3670,59 @@ mod tests {
             (held.duplicate_of.as_deref(), held.lifetime),
             (Some("mem_plan"), Some(Lifetime::CurrentWork))
         );
+    }
+
+    /// A statement that the user typed behind a command's name is repeated by the words alone, and words alone by a line
+    /// that names a command, which the repeat then quotes with the name. The line of another command repeats neither, and
+    /// a message that holds more repeats no work in progress.
+    #[test]
+    fn a_commands_line_and_its_words_are_held_repeats_of_each_other() {
+        let words = "Next, move the retry budget into the client config.";
+        let (plan, next) = (format!("/plan {words}"), format!("/next {words}"));
+        let more = format!("/plan {words} Keep the old key.");
+        for (said, stored, quote) in [
+            (words, &plan, Some(words)),
+            (&plan, &words.to_owned(), Some(&*plan)),
+            (&plan, &plan, Some(&plan)),
+            (&next, &plan, None),
+            (&more, &words.to_owned(), None),
+        ] {
+            let held = held_by(said, format!("{}: {stored}", super::super::USER_STATED));
+            let quotes: Vec<&str> = held.iter().map(|memory| &*memory.quote).collect();
+            assert_eq!(quotes, Vec::from_iter(quote), "{said:?} behind {stored:?}");
+        }
+    }
+
+    /// The held repeats of a message of the text `said` beside one stored row of work in progress.
+    fn held_by(said: &str, content: String) -> Vec<CapturedMemory> {
+        let messages = vec![CaptureMessage {
+            id: "m1".into(),
+            role: CaptureRole::User,
+            text: said.into(),
+            own_id: true,
+        }];
+        let row: ExistingCaptureMemory = serde_json::from_value(serde_json::json!({
+            "id": "mem_plan",
+            "category": "PROJECT_RULES",
+            "content": content,
+            "can_replace": true,
+            "source_revision": 1,
+            "created_commit_seq": 1,
+            "user_statement": true,
+            "current_work": true,
+        }))
+        .unwrap();
+        let plan = NativePlan {
+            reference_ids: ReferenceIds::Canonical,
+            jobs: Vec::new(),
+            messages,
+            existing: vec![row],
+            withheld: None,
+            model: None,
+            kind: PlanKind::Extraction,
+            last_attempt: Vec::new(),
+            read: Vec::new(),
+        };
+        held_repeats(&plan, 0, [&[], &[]])
     }
 }
