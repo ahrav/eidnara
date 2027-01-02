@@ -13,20 +13,19 @@ function joined(text: string): string {
     return text.replace(/\s+/g, " ").trim();
 }
 
-// The bullet labeled `label` under the README's "What it does" heading: its first line and the indented
-// lines that continue it, up to the next bullet, blank line, or heading. A bullet of that label elsewhere in
-// the file is no match.
+// The text under the heading `label` of the README's section "What it does", up to the next heading. A heading of that
+// label elsewhere in the file is no match.
 function bullet(readme: string, label: string): string {
     const lines = readme.split("\n");
     const heading = lines.indexOf("## What it does");
     if (heading < 0) throw new Error('README has no "## What it does" heading');
-    const next = lines.findIndex((line, at) => at > heading && line.startsWith("#"));
+    const next = lines.findIndex((line, at) => at > heading && line.startsWith("## "));
     const section = lines.slice(heading + 1, next < 0 ? lines.length : next);
-    const first = section.findIndex((line) => line.startsWith(`- **${label}.**`));
-    if (first < 0) throw new Error(`README has no ${label} bullet under "## What it does"`);
+    const first = section.indexOf(`### ${label}`);
+    if (first < 0) throw new Error(`README has no "### ${label}" under "## What it does"`);
     const rest = section.slice(first + 1);
-    const end = rest.findIndex((line) => !line.startsWith("  "));
-    return joined([section[first], ...rest.slice(0, end < 0 ? rest.length : end)].join("\n"));
+    const end = rest.findIndex((line) => line.startsWith("#"));
+    return joined(rest.slice(0, end < 0 ? rest.length : end).join("\n"));
 }
 
 // `opencode_argv_env_stdin_contract` in `crates/host-runtime/tests/model_execution_subprocess.rs` holds the two
@@ -110,28 +109,37 @@ describe("README search claim", () => {
         expect(recorder).toContain("ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/' | '+' | '@')");
     });
 
-    test("a bullet is read under its heading, up to the next bullet", () => {
+    test("a paragraph is read under its own heading of the section, up to the next heading", () => {
         const readme = [
             "# Title",
             "",
-            "- **Search.** a bullet above the heading",
+            "### Search",
+            "",
+            "above the section",
             "",
             "## What it does",
             "",
-            "- **Search.** one",
+            "### Search",
+            "",
+            "one",
             "  two",
-            "- **Other.** three",
+            "",
+            "  three",
+            "",
+            "### Other",
+            "",
+            "four",
             "",
             "## Next",
             "",
-            "- **Search.** below the section",
+            "### Search",
+            "",
+            "below the section",
         ].join("\n");
-        expect(bullet(readme, "Search")).toBe("- **Search.** one two");
-        expect(bullet(readme, "Other")).toBe("- **Other.** three");
-        expect(() => bullet(readme.replace("- **Search.** one", "- **Kept.** one"), "Search")).toThrow(
-            'README has no Search bullet under "## What it does"',
-        );
-        expect(() => bullet("- **Search.** one", "Search")).toThrow('README has no "## What it does" heading');
+        expect(bullet(readme, "Search")).toBe("one two three");
+        expect(bullet(readme, "Other")).toBe("four");
+        expect(() => bullet(readme, "Kept")).toThrow('README has no "### Kept" under "## What it does"');
+        expect(() => bullet("### Search\n\none", "Search")).toThrow('README has no "## What it does" heading');
     });
 });
 
