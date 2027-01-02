@@ -8955,4 +8955,27 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// SQLite's own words for a write to a database that it holds read-only, by which the plugins know a store that
+    /// cannot be written. Both ways to write reach the engine: [`SqliteStore::with_conn`] refuses in the same words itself.
+    #[test]
+    fn a_write_to_a_read_only_database_is_refused_in_the_engines_sentence() {
+        let (root, d) = tmp();
+        let store = open_sqlite(&d, KV_BASELINE).expect("open");
+        store
+            .with_conn_unfenced(|c| c.pragma_update(None, "query_only", true))
+            .expect("the engine holds the database read-only");
+        let insert = "INSERT INTO kv (k, v) VALUES ('a', '1')";
+        for refused in [
+            store.with_conn_unfenced(|c| c.execute_batch(insert)),
+            store.with_conn_fenced(|tx| tx.execute(insert, []).map(|_| ())),
+        ] {
+            assert_eq!(
+                refused.unwrap_err().to_string(),
+                "storage backend: attempt to write a readonly database"
+            );
+        }
+        drop(store);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
