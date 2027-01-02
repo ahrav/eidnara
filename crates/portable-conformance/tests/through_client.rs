@@ -1643,6 +1643,8 @@ enum Planted {
     TakesTheLastOfAMemberHeldTwice,
     ReadsALoneSurrogateAsText,
     ReadsAFractionOfZeroAsAnInteger,
+    /// It ends at the number among a list's entries, which release 1 has a client drop.
+    EndsAtANumberInAList,
 }
 
 impl Planted {
@@ -1678,6 +1680,7 @@ impl Planted {
                 line.to_vec()
             }
             (Self::EndsAtALineThatIsNoObject, Err(_)) => Vec::new(),
+            (Self::EndsAtANumberInAList, _) if text.contains(",7,") => Vec::new(),
             (Self::TakesTheLastOfAMemberHeldTwice, _) => serde_json::from_str::<Value>(&text)
                 .map_or_else(|_| line.to_vec(), |value| format!("{value}\n").into_bytes()),
             (Self::ReadsALoneSurrogateAsText, _) => text.replace("\\ud800", "\\ufffd").into_bytes(),
@@ -1771,6 +1774,17 @@ struct OfRelease1 {
     holds_content: bool,
     /// Whether it panics where it takes a line that the contract's decoder refuses.
     asserts: bool,
+    /// Where it is, such a line makes the client panic at its end.
+    at_its_end: Option<AtItsEnd>,
+}
+
+/// Panics in its drop once it holds `true`.
+struct AtItsEnd(bool);
+
+impl Drop for AtItsEnd {
+    fn drop(&mut self) {
+        assert!(!self.0 || thread::panicking(), "a value outside its bound");
+    }
 }
 
 fn of_release_1(answers: Answers, requests: Requests) -> std::io::Result<OfRelease1> {
@@ -1781,6 +1795,7 @@ fn of_release_1(answers: Answers, requests: Requests) -> std::io::Result<OfRelea
         id: "u",
         holds_content: false,
         asserts: false,
+        at_its_end: None,
     })
 }
 
@@ -1812,8 +1827,11 @@ impl OfRelease1 {
             });
             let answer = read_by_release_1(&line).filter(|answer| *id_of(answer) == id);
             if let Some(answer) = answer.filter(|_| !elsewhere) {
-                let refused = self.asserts && decode_answer::<T>(&line).is_none();
-                assert!(!refused, "a value outside its bound");
+                let refused = decode_answer::<T>(&line).is_none();
+                assert!(!(self.asserts && refused), "a value outside its bound");
+                if let Some(end) = &mut self.at_its_end {
+                    end.0 |= refused;
+                }
                 return answer;
             }
         }
@@ -1960,31 +1978,38 @@ fn a_client_of_release_1_passes_every_case_of_version_1_under_every_variation() 
     }
 }
 
-/// A client of version 1 that panics at a value outside its bound passes version 1's case, and the advice says that it
-/// panicked. Rejects a run that the advice ends with no report.
+/// A client of version 1 that panics at a value outside its bound, where it takes it or in its own drop, passes version
+/// 1's case, and the advice says that it panicked. Rejects a run that the advice ends with no report.
 #[test]
 fn a_client_that_panics_at_the_advice_keeps_its_report() {
-    let asserts = |answers, requests| {
-        let client = of_release_1(answers, requests)?;
-        Ok(OfRelease1 {
-            asserts: true,
-            ..client
-        })
-    };
-    let mut provider = ThroughClient::new(counted(), asserts).varied(Variation::ALL);
-    let report = run(
-        &mut provider,
-        &[case(json!([find_victor()]))],
-        HOST_REVISION,
-    );
-    let said = [
-        "OutOfBounds: the client panicked",
-        "Unfit: results, one more than the limit",
-    ];
-    assert_eq!(
-        (report.passed, report.advice),
-        (true, said.map(str::to_owned).to_vec())
-    );
+    for asserts in [true, false] {
+        let client = move |answers, requests| {
+            Ok(OfRelease1 {
+                asserts,
+                at_its_end: (!asserts).then_some(AtItsEnd(false)),
+                ..of_release_1(answers, requests)?
+            })
+        };
+        let mut provider = ThroughClient::new(counted(), client).varied(Variation::ALL);
+        let cases = [case(json!([find_victor()]))];
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        let said = "OutOfBounds: the client panicked";
+        assert!(report.passed, "{report:?}");
+        assert_eq!(report.advice[0], said, "asserts: {asserts}");
+        assert_eq!(report.advice[1], "Unfit: results, one more than the limit");
+    }
+}
+
+/// A client that keeps both later rules and breaks one of release 1's, which the run does not ask, lacks neither by the
+/// advice: it is not settled. Rejects an advice that takes each failure for the rule's.
+#[test]
+fn the_advice_settles_nothing_of_a_client_that_fails_without_the_rule() {
+    let cases = [case(json!([find_victor()]))];
+    let vary = [Variation::OutOfBounds, Variation::Unfit];
+    let report = planted_run(Planted::EndsAtANumberInAList, &vary, None, &cases);
+    let said = "the provider failed: Bind through the client: the client's own outcome, no answer";
+    assert!(report.passed, "{report:?}");
+    assert_eq!(report.advice, [format!("OutOfBounds: not settled, {said}")]);
 }
 
 /// No test of its own: the body of the program that the test below starts, a client between its standard input and the

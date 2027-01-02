@@ -32,7 +32,7 @@
 //!
 //! The client's own `unavailable` to a Find or a Read becomes the answer a provider gives, with every source the
 //! Find asked reported `unavailable`; a Bind the client returns no answer for fails its step with an error that
-//! names the client's outcome, which a Bind's answer outside a bound gives too, since the client discards it. A
+//! names the client's outcome, which a Bind's answer outside a bound gives too, where the client discards it. A
 //! failure of the wrapped provider, a panic included, ends the far end. A failure
 //! that ends the far end ahead of the client's own outcome fails that step. A later failure fails the gateway's next
 //! sent or refused step; a `close` or the case's end discards the late failure and keeps the client's earlier
@@ -494,7 +494,11 @@ pub(crate) struct Decoy {
 const ASKED_PAIR: &str = "key and revision, of `changed` to the pair that was asked";
 
 /// What asks `rule` under version 1 for [`Report::advice`]; `None` where `vary` does not hold it, or holds `Advised`.
+/// `Entries` asks for release 1's own rules, whatever `vary` holds.
 pub(crate) fn advised(vary: &[Variation], rule: Variation) -> Option<Vec<Variation>> {
+    if rule == Variation::Entries {
+        return Some(vec![rule]);
+    }
     let asked = vary.contains(&rule) && !vary.contains(&Variation::Advised);
     let named = (rule == Variation::OutOfBounds).then_some(Variation::Entries);
     let rules = [rule, Variation::Advised].into_iter().chain(named);

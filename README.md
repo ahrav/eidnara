@@ -1512,7 +1512,8 @@ may still run, its line names the data root and the directory of the unpacked bu
 The run passes 31 cases, and `report.not_served` holds the 6 that the tag's manifest lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A pass
-does not say that every case was served: keep `not_served` beside it, which names each that was not. In the crates of the
+does not say that every case was served: keep `not_served` beside it, which names each that was not. A
+run on a build holds it to none of these, and the scripted provider alone holds them. In the crates of the
 default branch `shared-case-2-delayed-search.json` needs `derived` too, and `host-records-beside-hidden.json` and
 `shared-case-3-fresh-run-behind-a-hide.json` need `cautioned`, so a build of that branch leaves these nine not served; it
 reports `stale` for `host_references`, which `reference-stale.json` of version 2 holds it to. A provider
