@@ -197,7 +197,8 @@ impl Drop for Running {
 /// A failure names its party. A step whose answer line holds a member or an entry that its decoding does not keep
 /// fails with a text that opens "the program failed: " and names the first such member or entry by its path, as
 /// `capabilities[0].operations[2]`. Each other rule of these that the program breaks, at a step, a close, the next
-/// `open` or [`ThroughProgram::into_inner`], fails with the same opening. So does a `work` that the program hands on
+/// `open` or [`ThroughProgram::into_inner`], fails with the same opening. So does a step at which over 16 MiB of `work` is
+/// asked for and not handed on, a `work` that the program hands on a second time, which then names its `work_id`, one
 /// under a `work_id` that its gateway did not send, and one whose `system`, `prompt` or `max_output_tokens` is not
 /// that of the `work` sent under its `work_id`, or whose `lease_ms` is more than that one's or less by more than the
 /// step's wait, since a client may take off the time for which it held the line: the text names the first such
@@ -675,9 +676,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         let CaptureBody::Answered(CaptureOutcome::Work(handed)) = &answer.body else {
             return Ok(answer);
         };
-        let sent = held(&self.running[gateway].seen.work)
-            .get(&handed.work_id)
-            .cloned();
+        let sent = held(&self.running[gateway].seen.work).remove(&handed.work_id);
         let member = sent.map_or(Some("work_id"), |sent| changed(handed, &sent, wait));
         let Some(member) = member else {
             return Ok(answer);

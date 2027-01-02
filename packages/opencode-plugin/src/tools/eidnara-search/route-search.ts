@@ -136,7 +136,7 @@ export async function searchThroughRoute(args: {
     }
     if (ranking.length === 0) return { kind: "ranked", results: [], notes };
 
-    // The limit counts memory decisions the read's store state holds. A ranked decision of another domain, such as the statement record that approves a memory and repeats its text, takes no place. A ranked decision whose row the read does not return takes no place either: that store state no longer serves it, its domain is unknown, and the search reports it as changed after ranking. Each read names as many of the next ranked decisions as places remain, and every read after the first reads the store state the first one answered at, so a commit between two reads changes nothing the search renders.
+    // The limit counts memory decisions the read's store state holds. A ranked decision of another domain, such as the statement record that approves a memory and repeats its text, takes no place. A ranked decision whose row the read does not return takes no place either: that store state no longer serves it, its domain is unknown, and the search reports it as changed after ranking. A warning that has expired by the read takes none, since no note tells of it. Each read names as many of the next ranked decisions as places remain, and every read after the first reads the store state the first one answered at, so a commit between two reads changes nothing the search renders.
     const results: KernelMemorySearchResult[] = [];
     const stale: string[] = [];
     const unresolvedObjectIds: string[] = [];
@@ -157,7 +157,18 @@ export async function searchThroughRoute(args: {
             deadline,
             asOf: snapshot,
         });
-        if (!read.ok) return refusedState(read.state);
+        if (!read.ok) {
+            // A later read that fails takes nothing back of the results that stand. One that the daemon refused, that met another store state or connection or a memory that is off now, or that the caller cancelled does, and nothing more is asked there. The client says which was refused: an answer that it cannot decode and an error on the way were not.
+            const { state } = read;
+            const isMoved =
+                read.isRefusal ||
+                state.kind === "disabled" ||
+                (state.kind === "unavailable" && state.reason === "snapshot_diverged") ||
+                args.client.connectionIdentity() !== connection;
+            if (results.length === 0 || isMoved || args.signal?.aborted) return refusedState(state);
+            notes.push("Memory: a ranked memory could not be read, so this list can be short.");
+            break;
+        }
         if (
             args.client.connectionIdentity() !== connection ||
             (snapshot !== null && read.knownAsOf !== snapshot)
@@ -181,13 +192,14 @@ export async function searchThroughRoute(args: {
                 continue;
             }
             if (!isMemoryDecisionRow(row)) continue;
-            places -= 1;
             if (decision.conflicting || !servesRevision(row, decision.revision)) {
+                places -= 1;
                 stale.push(decision.objectId);
                 continue;
             }
             const antiMemory = antiMemoryPayloadOfRow(row);
             if (antiMemory && antiMemoryExpired(antiMemory, nowMs)) continue;
+            places -= 1;
             const result = memoryResultFromRow(row, 1 / (results.length + 1), "fused", antiMemory);
             results.push({
                 ...result,

@@ -941,7 +941,9 @@ describe("KernelClient transport mapping", () => {
         ]) {
             const transport = new FakeTransport().queue(error);
             const result = await client(transport).read({ surface: "auto_inject" });
-            expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+            // The daemon refused the first two, and the word is the same for what went wrong on the way.
+            const isRefusal = error instanceof HostCallError ? true : undefined;
+            expect(result).toEqual({ state: { kind: "invalid", reason: "internal" }, isRefusal });
         }
     });
 

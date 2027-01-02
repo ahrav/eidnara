@@ -1,0 +1,183 @@
+{
+  "release": "eidnara-2026.12.29",
+  "commit": "64398ec5bae713f4a01ea9ced4e928917fa83f6d",
+  "cases": 91,
+  "passes_over": {},
+  "to_cure": [],
+  "permitted": [
+    {
+      "name": "a correct and a retire at an older revision answer changed with the head's pair and write nothing, behind a statement's correction and behind a write's",
+      "step": 9,
+      "result": "fail",
+      "reason": "expected the `write` to answer Written { memory: \"kept\" }, it answers the refusal RecordProtected",
+      "permitted_by": "The build protects a record of scope `workspace` whose lineage is not `eidnara_memory`, as the case's statement stores it, and the contract says under `write`: a provider may protect records from a `write`."
+    },
+    {
+      "name": "a correct at the head gives the record a new revision under its key, with the content sent and in the name of the binding's principal, and keeps its source kind, its lineage and whose own it is",
+      "step": 4,
+      "result": "fail",
+      "reason": "expected the `write` to answer Written { memory: \"kept\" }, it answers the refusal RecordProtected",
+      "permitted_by": "The build protects a record of scope `workspace` whose lineage is not `eidnara_memory`, as the case's statement stores it, and the contract says under `write`: a provider may protect records from a `write`."
+    },
+    {
+      "name": "a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put",
+      "step": 6,
+      "result": "fail",
+      "reason": "expected the `write` to answer Written { memory: \"gone\" }, it answers the refusal RecordProtected",
+      "permitted_by": "The build protects a record of scope `workspace` whose lineage is not `eidnara_memory`, as the case's statement stores it, and the contract says under `write`: a provider may protect records from a `write`."
+    },
+    {
+      "name": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "a binding that lists capture alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "a binding that lists capture and no infer lacks it for want of inference, whatever sources it lists, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "an offer sent twice with equal parts is accepted twice, and denied on a binding of the same three names that lists no capture and under the handle of another gateway's binding, and a Find tells of none",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "an offer with a part of no author, of two or of a word that the contract does not define is refused on a binding that takes the same part of one author, and changes nothing",
+      "result": "not_served",
+      "capability": {
+        "operation": "capture",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves it from version 3 on."
+    },
+    {
+      "name": "a binding that lists edit alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "operation": "edit",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves none."
+    },
+    {
+      "name": "a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "operation": "select",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves none."
+    },
+    {
+      "name": "a binding that lists select and edit and no infer lacks neither, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "operation": "select",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves none."
+    },
+    {
+      "name": "a binding that lists summarize alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "not_served",
+      "capability": {
+        "operation": "summarize",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves none."
+    },
+    {
+      "name": "a binding that lists summarize and no infer lacks it for want of inference, and finds and reads as one that lists none of the words",
+      "result": "not_served",
+      "capability": {
+        "operation": "summarize",
+        "source": "memory"
+      },
+      "permitted_by": "The contract has a build list this operation only where it serves it, and this one serves none."
+    },
+    {
+      "name": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "cautioned"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    },
+    {
+      "name": "a hidden memory takes no place among the host's own records, however many of the words it holds",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "cautioned"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    },
+    {
+      "name": "a memory under a stated caution is found and read with its word until a correction makes it a fresh record",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "cautioned"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    },
+    {
+      "name": "a source served from derived state answers stale once one of the binding's own records it copied is corrected",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "derived"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    },
+    {
+      "name": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "derived"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    },
+    {
+      "name": "a source served from derived state answers stale while it is behind the binding's own records, and a find over it and the memory source cuts once",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "derived"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    },
+    {
+      "name": "a source served from derived state that the scan bound cuts answers partial coverage, and stale once the binding's own records move on",
+      "result": "not_served",
+      "capability": {
+        "operation": "find",
+        "source": "derived"
+      },
+      "permitted_by": "The source is the suite's own, for a provider that holds such a one, and the build lists no source of this name."
+    }
+  ]
+}

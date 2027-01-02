@@ -32,6 +32,10 @@ use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
 const REVISION: &str = "2025-11-25";
 
+/// The most characters of a result that the listing of a tool that reads asks a client to hand to its model whole, by a
+/// member of `_meta` that Claude Code reads. That harness takes no higher value.
+const MOST_CHARACTERS: u32 = 500_000;
+
 /// What a launch of the tool mode states. It has no `Debug`, since the Bind names the workspace and the principal.
 #[derive(PartialEq, Eq)]
 pub struct ToolLaunch {
@@ -841,6 +845,7 @@ fn tools(writes: bool) -> Vec<Value> {
                 "additionalProperties": false,
             },
             "annotations": {"readOnlyHint": true},
+            "_meta": {"anthropic/maxResultSizeChars": MOST_CHARACTERS},
         }),
         json!({
             "name": READ.name,
@@ -862,6 +867,7 @@ fn tools(writes: bool) -> Vec<Value> {
                 "additionalProperties": false,
             },
             "annotations": {"readOnlyHint": true},
+            "_meta": {"anthropic/maxResultSizeChars": MOST_CHARACTERS},
         }),
     ];
     tools.extend(writes.then(write_tool));

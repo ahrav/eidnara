@@ -47,6 +47,9 @@ export const EIDNARA_MEMORY_EVIDENCE_DESCRIPTION =
 /** The schema's `forProject` description in both harnesses. */
 export const FOR_PROJECT_DESCRIPTION =
     "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone, in a session that has a name; in such a session a revise, a merge or an archive of a memory of the whole project needs it too";
+/** What a memory of this tool is served for, and what the user is to hear of it. The full and the light description both carry it. */
+export const WRITTEN_MEMORY_NOTE =
+    "A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule.";
 export const EIDNARA_MEMORY_DESCRIPTION = `Durable project memories shared across sessions, served by the memory daemon.
 
 Memories are addressed by object id (mem_<32hex>). revise and merge supersede their targets with one new object and return its id; no token is passed. A result starting with "Error:" names the memory state and what to do next.
@@ -65,7 +68,7 @@ Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
 ${FINDING_CATEGORY}: a result of an investigation, kept with what showed it; give \`evidence\`.
 ${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.
 
-A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.`;
+${WRITTEN_MEMORY_NOTE} Agent calls to approve/enforce are rejected.`;
 
 /** Appended to the description when the allowlist admits `dispute`. */
 const EIDNARA_MEMORY_DISPUTE_DESCRIPTION = `

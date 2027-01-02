@@ -2,6 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { HostCallError } from "../../shared/host-client";
 import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
@@ -746,6 +747,79 @@ describe("eidnara_search through the fused route", () => {
         expect(reads.map((call) => (call.body as { as_of?: number | null }).as_of ?? null)).toEqual(
             [null, tip],
         );
+    });
+
+    // Fails a search that answers "No results found" here, with a live memory ranked behind the warning.
+    it("gives a warning that expired between the ranking and its read no result place", async () => {
+        const { kernel, transport, run } = harness();
+        kernel.seedDecision({
+            object_id: id(1),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "cache",
+                rejectedStrategy: "Use Redis",
+                rejectionReason: "offline",
+                expiresAt: 1,
+            }),
+        });
+        kernel.seedDecision({ object_id: id(2), decision_kind: "NAMING", summary: "Fact." });
+        kernel.routeReply = () => fused([{ object: id(1) }, { object: id(2) }]);
+        const execution = await run({ query: "anything", limit: 1 });
+        if (execution.status !== "complete") throw new Error(execution.text);
+        expect(execution.prePack.map((result) => result.objectId)).toEqual([id(2)]);
+        expect(execution.text).toStartWith('Found 1 result for "anything":');
+        // What was read ahead of the warning stands where the read for its place fails. That memory is contested, which one read more asks about.
+        kernel.seedDecision({
+            object_id: id(3),
+            decision_kind: "NAMING",
+            summary: "First.",
+            source_id: "memory_capture",
+            rationale: JSON.stringify({ contested_by: { memory: id(4), stated_seq: 1 } }),
+        });
+        kernel.routeReply = () => fused([3, 1, 2].map((n) => ({ object: id(n) })));
+        const reply = kernel.reply.bind(kernel);
+        let [failure, connection] = ["busy", "first"];
+        const caller = new AbortController();
+        Object.assign(transport, { connectionIdentity: () => connection });
+        kernel.reply = (call) => {
+            const asked = (call.body as { object_ids?: string[] }).object_ids;
+            if (asked?.[0] !== id(2)) return reply(call);
+            if (failure === "moved") {
+                // The answer is read at a later store state than the first batch was.
+                kernel.seedDecision({ object_id: id(5), decision_kind: "NAMING", summary: "New." });
+                return reply({ ...call, body: { ...(call.body as object), as_of: null } });
+            }
+            if (failure === "replaced") connection += "+";
+            if (failure === "cancelled") caller.abort();
+            if (failure === "unknown") throw new Error("a transport's own");
+            if (failure === "garbled") return { ...(reply(call) as object), rows: {} };
+            if (failure === "refused")
+                return { state: { kind: "invalid", reason: "project_mismatch" } };
+            if (failure === "session")
+                throw new HostCallError("terminal", "no", "session_mismatch");
+            throw new LaneFullError();
+        };
+        const asked = async () => {
+            transport.calls.length = 0;
+            const answer = await run({ query: "anything", limit: 2 }, caller.signal);
+            const shown = answer.status === "complete" ? answer.prePack : [];
+            const reads = transport.calls.filter(({ method }) => method === "kernel.read");
+            const isShort = answer.text.includes("so this list can be short.");
+            return [answer.status, shown.map(({ objectId }) => objectId), isShort, reads.length];
+        };
+        expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
+        for (failure of ["unknown", "garbled"])
+            expect(await asked()).toEqual(["complete", [id(3)], true, 3]);
+        // Behind another store state or connection the search is refused, and the contesting memory is not asked for.
+        failure = "moved";
+        expect(await asked()).toEqual(["invalid", [], false, 2]);
+        // The client has the word `internal` for the second of these as for the unknown error above.
+        for (failure of ["refused", "session"])
+            expect(await asked()).toEqual(["invalid", [], false, 2]);
+        failure = "replaced";
+        expect(await asked()).toEqual(["invalid", [], false, 4]);
+        failure = "cancelled";
+        expect(await asked()).toEqual(["invalid", [], false, 2]);
     });
 
     it("gives a ranked memory whose row is present a place, whatever became of it", async () => {
