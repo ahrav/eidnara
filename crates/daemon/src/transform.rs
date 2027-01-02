@@ -13,8 +13,8 @@
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
 use crate::canonical_memory::{
-    CanonicalMemory, CanonicalMemoryRead, CanonicalMemorySnapshot, MayJoin, MemoryInventory,
-    ServedSet, Stood,
+    CanonicalMemory, CanonicalMemoryRead, CanonicalMemorySnapshot, Carried, MayJoin,
+    MemoryInventory, ServedSet, Stood,
 };
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
@@ -728,14 +728,14 @@ impl ProducerContext<'_> {
 
     /// The context whose read has the session's own statements as well: those that stand in the m0 of `stored`, and with
     /// `joins` each one that it admits. The lines that tell of changed ones stand as `standing` has them, the context
-    /// of [`Self::as_stored`], or else as that m0 has them. A statement of the message `beside` has no line: the answer
-    /// holds that message beside the history. `None` where there is none to ask for.
+    /// of [`Self::as_stored`], or else as that m0 has them. `carried` is asked where there are statements to ask for.
+    /// `None` where there are none.
     fn with_own(
         &self,
         stored: &CoreState,
         standing: Option<&Self>,
         joins: Option<&MayJoin<'_>>,
-        beside: Option<&str>,
+        carried: &dyn Fn() -> Option<Carried>,
     ) -> Option<Self> {
         let stood = m0_inventory(stored).filter(|stood| stood.project == self.memory_project);
         let stood = stood.map_or_else(Vec::new, |stood| stood.own);
@@ -753,11 +753,10 @@ impl ProducerContext<'_> {
             let m0 = stored.frozen_units.iter().find(|unit| unit.key == "m0");
             m0.map_or_else(Vec::new, |m0| delivered_changes(&m0.frozen_payload))
         });
-        let beside = beside.map(str::to_owned);
         let stood = Stood {
             ids: stood,
             lines,
-            beside,
+            carried: carried(),
         };
         Some(Self {
             project_memory: Some(ask(common, &stood, joins)),
@@ -767,23 +766,33 @@ impl ProducerContext<'_> {
 
     /// The context of a pass that finds `stored`: each own statement of its m0 is read again, so one that was withdrawn,
     /// or reads otherwise now, changes the block as any other line does. A look that fails does not prove that it
-    /// stands, so it withholds the read of the pass.
-    fn as_stored(&self, stored: &CoreState, beside: Option<&str>) -> Self {
-        (self.with_own(stored, None, None, beside)).unwrap_or_else(|| self.clone())
+    /// stands, so it withholds the read of the pass. Those of the message `carried` go and come as the answer holds it or
+    /// leaves it out.
+    fn as_stored(&self, stored: &CoreState, carried: &dyn Fn() -> Option<Carried>) -> Self {
+        (self.with_own(stored, None, None, carried)).unwrap_or_else(|| self.clone())
+    }
+
+    /// The own statements without a line whose message the answer holds beside the history.
+    fn of_the_message_beside(&self) -> &[String] {
+        match self.injected_memory() {
+            Some(CanonicalMemoryRead::Available(read)) => read.inventory().of_the_message_beside(),
+            _ => &[],
+        }
     }
 
     /// The context for an m0 whose history ends at message `end`. An own statement joins where the answer does not hold its
-    /// message, neither behind that history nor `beside` it. A window that a suffix follows does not show all that is sent:
-    /// there a statement joins only if its message is seen ahead of the end or is `left`, the one that the earlier answers
-    /// held beside the history, or if it stood in m0 already. Where those that stood cannot be read for it either, m0 keeps
-    /// what `standing` has, the context of [`Self::as_stored`].
+    /// message, neither behind that history nor as the one `carried` beside it. A window that a suffix follows does not show
+    /// all that is sent: there a statement joins only if its message is seen ahead of the end or is `noted`, the one of the
+    /// earlier answers, and no later than that end, or if it stood in m0 already. Where those that stood cannot be read for
+    /// it either, m0 keeps what `standing` has, the context of [`Self::as_stored`].
     fn as_folded(
         &self,
         standing: &Self,
         req: &TransformRequest,
         stored: &CoreState,
         end: Option<u64>,
-        [left, beside]: [Option<&str>; 2],
+        noted: Option<&memory_store::CarriedMessage>,
+        carried: &dyn Fn() -> Option<Carried>,
     ) -> Self {
         let Some(end) = end else {
             return self.clone();
@@ -791,11 +800,13 @@ impl ProducerContext<'_> {
         let window = || req.messages.iter();
         let cut = (req.coverage.iter()).flat_map(|coverage| &coverage.cut_prefix);
         let sent = |id: &str| window().any(|message| message.ordinal > end && message.mid == id);
+        let noted = noted.filter(|noted| noted.ordinal <= end);
         let seen = |id: &str| {
-            left == Some(id) || window().chain(cut.clone()).any(|message| message.mid == id)
+            noted.is_some_and(|noted| noted.message_id == id)
+                || window().chain(cut.clone()).any(|message| message.mid == id)
         };
         let joins = |stood: bool, id: &str| !sent(id) && (stood || !req.suffix_follows || seen(id));
-        match self.with_own(stored, Some(standing), Some(&joins), beside) {
+        match self.with_own(stored, Some(standing), Some(&joins), carried) {
             Some(folded) if folded.project_memory_revision().is_none() => standing.clone(),
             folded => folded.unwrap_or_else(|| self.clone()),
         }
@@ -4764,21 +4775,16 @@ fn apply_once(
     let context_limit_tokens =
         effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let common = ctx;
-    let left = loaded.meta.carried_message.as_ref();
-    let most = context_limit_tokens;
     let count = crate::decay_render::counting(estimate_tokens);
-    let beside = left.filter(|carried| {
-        is_served_beside(
-            req,
-            carried,
-            loaded.meta.coverage_ordinal,
-            &tag_rows,
-            most,
-            count,
-        )
+    let noted = loaded.meta.carried_message.as_ref();
+    let carried = |of: &memory_store::CarriedMessage, coverage: Option<u64>, rows: &_| Carried {
+        message: of.message_id.clone(),
+        is_served: is_served_beside(req, of, coverage, rows, context_limit_tokens, count),
+    };
+    let coverage_ordinal = loaded.meta.coverage_ordinal;
+    let ctx = &common.as_stored(&loaded.core, &|| {
+        noted.map(|noted| carried(noted, coverage_ordinal, &tag_rows))
     });
-    let beside = beside.map(|carried| carried.message_id.as_str());
-    let ctx = &common.as_stored(&loaded.core, beside);
     let coverage = req.coverage.as_deref().expect("the request was resolved");
     let overlay_frontier = transform_snapshot.overlay_frontier;
     let transition_detection_started_at = Instant::now();
@@ -6086,13 +6092,14 @@ fn apply_once(
         // The context of an m0 whose history ends at `end`, which the pass knows ahead of what it serves beside it.
         let fold_to = |meta: &ModuleMeta, end: Option<u64>| {
             let is_first = loaded.meta.bootstrap_seed_fold_pending && plan != PassPlan::Soft;
-            let chosen = carried_behind(meta, end, is_first);
-            let beside = chosen.filter(|carried| {
-                is_served_beside(req, carried, end, &tag_rows, context_limit_tokens, count)
-            });
-            let beside = beside.as_ref().map(|carried| carried.message_id.as_str());
-            let left = left.map(|carried| carried.message_id.as_str());
-            common.as_folded(ctx, req, &loaded.core, end, [left, beside])
+            let chosen = || {
+                Some(carried(
+                    &carried_behind(meta, end, is_first)?,
+                    end,
+                    &tag_rows,
+                ))
+            };
+            common.as_folded(ctx, req, &loaded.core, end, noted, &chosen)
         };
         match plan {
             PassPlan::Reject => return Err(TransformError::SessionStateUnsupported),
@@ -6434,11 +6441,13 @@ fn apply_once(
                 #[cfg(test)]
                 run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
                 note_deliveries = m1.note_deliveries.clone();
-                // A summary that takes the message of an own statement brings the statement into m0 with it.
+                // A summary that takes the message of an own statement out of the answer brings the statement into m0 with
+                // it. Where the answer holds that message beside the summary, the id of the statement is kept with m0.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
                 let folded = end.map(|_| fold_to(&meta, end));
                 let mut takes_own = folded.as_ref().is_some_and(|folded| {
                     folded.project_memory_revision() != ctx.project_memory_revision()
+                        || folded.of_the_message_beside() != ctx.of_the_message_beside()
                 });
                 // Rows past m1's row cap are never dropped: the pass folds them into m0,
                 // whose bounded read renders the same bytes as a full one.
@@ -27614,6 +27623,36 @@ pub(crate) mod tests {
             );
             prev_m0 = Some(m0_bytes(&r).to_string());
             prev_m1 = Some(m1_bytes(&r).to_string());
+        }
+    }
+
+    /// A window that others follow does not show the message that the earlier answers held beside their summary. Where the new
+    /// history reaches that message, the answer sends it no more, and its statement joins. Where a return to an earlier branch
+    /// ends the history ahead of it, the message is one of those that follow. Rejects a noted message that counts as seen
+    /// wherever the history ends.
+    #[test]
+    fn a_noted_message_behind_the_history_proves_nothing_in_a_window_that_others_follow() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let ask = |common: &CanonicalMemorySnapshot, _: &Stood, joins: Option<&MayJoin<'_>>| {
+            asked
+                .borrow_mut()
+                .push(joins.map(|joins| joins(false, "m5")));
+            CanonicalMemoryRead::Available(common.clone())
+        };
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.project_memory = canonical_read(1, &[("shared", "PROJECT_RULES", "Rule shared.")]);
+        ctx.own_statements = Some(&ask);
+        let window = vec![item("m3", 3, "raw"), item("m4", 4, "tail")];
+        let mut window = req("ses", "cfg0", window);
+        window.suffix_follows = true;
+        let noted = memory_store::CarriedMessage {
+            message_id: "m5".to_owned(),
+            ordinal: 5,
+        };
+        for (end, joins) in [(4, false), (5, true)] {
+            let core = CoreState::empty();
+            ctx.as_folded(&ctx, &window, &core, Some(end), Some(&noted), &|| None);
+            assert_eq!(asked.take(), [Some(joins)], "{end}");
         }
     }
 

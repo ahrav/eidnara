@@ -2911,10 +2911,13 @@ passed over, so a shorter one behind it can stay. The newest 64 that a block may
 hold are fitted, whatever else the session recorded for the search alone, and the line that tells of more counts none of
 these facts. Where the fold changes which of the session's own facts the block holds, it composes m0 anew for that,
 with the `materialize_reason` `coverage_fold` where no other reason composes it. A fact whose message an answer holds
-beside the summary has no line in that answer's block, and it can have one from the fold on that takes the message out
-of the answers. Between two compositions the ones that have a line are read again
+beside the summary has no line in that answer's block, but where the reads of the fold fail (below), and its id is kept
+with m0. It can have a line at the fold that takes the message out of the answers and, where an answer leaves the message
+out with no fold, as in a smaller window, in that very answer; once an answer holds the message again, the line goes. A
+fact with a repeat under `stated_again` from a message of this session has two messages, and it has no line while one of
+them is sent. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
-and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, inside
+and any other one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, inside
 the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
 replaced, marked stale, disputed or taken out; a pass tells of them in the order of their ids kept beside m0, not in the
 order the store changed them. It stands behind the work in progress and ahead of `ALSO_IN_MEMORY`, where the block has
@@ -2944,7 +2947,8 @@ Where no summary of Eidnara's stands, as behind a compaction by the harness itse
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
 no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
 a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
-whose message is not in the window and that has no line yet, until a window shows it. The question for these facts goes over the newest 8,192
+whose message is not in the window and that has no line yet, until a window shows it; the fold that takes the message
+beside the summary out of the answers needs no such window for the facts of that message. The question for these facts goes over the newest 8,192
 decisions of the project's scope and 64 MiB of their payloads, and takes 250 ms at most with the reads of what it
 finds. Where the walk over the decisions fails, those that had a line are read by their ids, for 250 ms more at most,
 and each one whose message is sent goes. Where the reads fail, the block keeps those that it had. In each case the next

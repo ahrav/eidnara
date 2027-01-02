@@ -2875,6 +2875,18 @@ serve versions 1 and 2 already.
   a pass asks what became of those. Two sentences of this entry change with it: a later pass reads the kept ids and asks
   for the head of each changed one, and a pass of a session with none in its block asks nothing only where it keeps no
   changed id either.
+- An answer can hold the message that the user typed last beside the summary that covers it, and its statement stood in
+  the block at the same time at first: the session was given the rule twice, with any contest of it. The statement has no
+  line while an answer holds the message, and its id is kept with m0. So more than a fold decides now: the head of a pass
+  takes the line out once the message is sent, and puts it in once an answer leaves the message out with no fold, as in
+  the window of a smaller model. Without the kept id that session had neither. A summary that covers the message does not
+  bring the statement while the answers hold it, and the one that ends that does. A fold that keeps such an id writes m0
+  anew once, as one that took the statement in did. A statement that is stored behind the summary of its message comes
+  with the next fold that no longer sends it. Evidence:
+  `a_rule_of_the_message_served_beside_a_summary_comes_into_the_block_behind_it`,
+  `a_rule_of_the_message_served_beside_a_summary_joins_in_a_window_that_others_follow`,
+  `a_rule_of_the_message_served_beside_a_summary_goes_and_comes_as_the_message_does` and
+  `a_rule_that_was_said_again_waits_for_the_message_that_repeats_it` in `crates/daemon/src/pi_native_serving_tests.rs`.
 - The lines that tell of changed statements are paid for inside the budget, ahead of the session's own statements out of
   the quarter of both, or out of what the rest of the block leaves unspent where that is more, and hold ids and no text.
   Each kept id is charged, with a line or without one, so a fold, the pass behind it and a pass whose look fails come to

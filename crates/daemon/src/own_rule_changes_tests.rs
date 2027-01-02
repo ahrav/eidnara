@@ -103,7 +103,7 @@ impl OwnSession {
     }
 
     /// Records `event` on the rule of turn `turn`.
-    fn mark(&self, turn: usize, event: kernel::EventKind) {
+    pub(super) fn mark(&self, turn: usize, event: kernel::EventKind) {
         self.mark_as(&Self::id(turn), event);
     }
 
@@ -401,7 +401,7 @@ async fn a_changed_rule_is_told_of_where_its_line_takes_the_room_of_its_own_word
             let stood = canonical_memory::Stood {
                 ids: ids.to_vec(),
                 lines: Vec::new(),
-                beside: None,
+                carried: None,
             };
             let of = (kernel, project, "ses", budget as f64);
             canonical_memory::with_own_statements(of.0, of.1, of.2, of.3, &common, &stood, None)
@@ -469,7 +469,11 @@ async fn a_fold_and_the_passes_behind_it_come_to_one_block_at_each_budget() {
                    lines: Vec<String>,
                    joins: Option<&canonical_memory::MayJoin<'_>>| {
             let (ids, of) = (ids.to_vec(), (kernel, project, "ses", f64::from(budget)));
-            let stood = canonical_memory::Stood { ids, lines };
+            let stood = canonical_memory::Stood {
+                ids,
+                lines,
+                carried: None,
+            };
             canonical_memory::with_own_statements(of.0, of.1, of.2, of.3, &common, &stood, joins)
                 .unwrap()
         };
@@ -524,6 +528,7 @@ async fn a_shorter_rule_takes_the_room_that_a_longer_one_loses_to_a_line() {
         let stood = canonical_memory::Stood {
             ids: stood.collect(),
             lines: Vec::new(),
+            carried: None,
         };
         let all = |_: bool, message: &str| message == "00000001";
         let of = (kernel, project, "ses", 4_000.0);
@@ -563,7 +568,11 @@ async fn lines_on_changed_rules_take_what_the_block_leaves_unspent() {
             panic!("the common read is withheld");
         };
         let (ids, lines) = (ids.clone(), Vec::new());
-        let stood = canonical_memory::Stood { ids, lines };
+        let stood = canonical_memory::Stood {
+            ids,
+            lines,
+            carried: None,
+        };
         let of = (kernel, project, "ses", 500.0);
         let read =
             canonical_memory::with_own_statements(of.0, of.1, of.2, of.3, &common, &stood, None);
@@ -606,6 +615,7 @@ async fn a_line_that_finds_no_room_is_passed_over() {
     let stood = canonical_memory::Stood {
         ids: ids.clone(),
         lines,
+        carried: None,
     };
     let read =
         canonical_memory::with_own_statements(kernel, project, "ses", 500.0, &common, &stood, None);
@@ -636,7 +646,7 @@ async fn the_files_keep_their_share_beside_a_line_on_a_changed_rule() {
         let stood = canonical_memory::Stood {
             ids: vec![OwnSession::id(1)],
             lines: Vec::new(),
-            beside: None,
+            carried: None,
         };
         let told = canonical_memory::with_own_statements(
             kernel, project, "ses", budget, &common, &stood, None,
@@ -1114,7 +1124,7 @@ fn look(
     let stood = &canonical_memory::Stood {
         ids: ids.to_vec(),
         lines: changes.to_vec(),
-        beside: None,
+        carried: None,
     };
     canonical_memory::with_own_statements(kernel, project, "ses", 4_000.0, &common, stood, None)
         .unwrap()

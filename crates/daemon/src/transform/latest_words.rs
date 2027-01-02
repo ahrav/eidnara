@@ -989,7 +989,8 @@ fn a_text_that_the_store_does_not_keep_takes_its_message_along() {
     }
 }
 
-/// A session can begin with the summaries that a harness brings, and its first pass renders them. Rejects a choice in a
+/// A session can begin with the summaries that a harness brings, and its first pass renders them. It asks for the session's
+/// own statements knowing that its answer holds the words, so their rule has no line beside them. Rejects a choice in a
 /// pass alone that finds another end stored.
 #[test]
 fn the_words_stand_behind_a_summary_that_a_harness_brought() {
@@ -1033,11 +1034,23 @@ fn the_words_stand_behind_a_summary_that_a_harness_brought() {
         .unwrap();
     let seeded = session.store.load(SESSION).unwrap().meta;
     assert_eq!(seeded.coverage_ordinal, Some(last.ordinal));
+    let asked = std::cell::RefCell::new(Vec::new());
+    let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
+        let carried = stood.carried.as_ref();
+        let carried = carried.map(|carried| (carried.message.clone(), carried.is_served));
+        asked.borrow_mut().push((joins.is_some(), carried));
+        CanonicalMemoryRead::Available(common.clone())
+    };
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+    let shared = [("shared", "PROJECT_RULES", "Rule shared.")];
+    ctx.project_memory = super::tests::canonical_read(1, &shared);
+    ctx.own_statements = Some(&ask);
     for _ in 0..2 {
-        let answer = session.pass(&messages);
+        let answer = transform(&session.store, &session.request(&messages), &ctx).unwrap();
         assert_eq!(answer.boundary_id, boundary);
         assert_eq!(place_of(&answer, WORDS), Some(2));
     }
+    assert_eq!(asked.take(), [(true, Some((last.mid.clone(), true)))]);
 }
 
 /// The message that the summary ends on stands as the window has it, so an edit shows. Rejects one that is kept whatever

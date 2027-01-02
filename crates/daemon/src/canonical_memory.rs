@@ -73,7 +73,8 @@ pub struct MemoryInventory {
     pub lines: Vec<u64>,
     /// The ids of those lines that stand for statements of the block's own session. Behind them and `LINELESS`, where
     /// there are any, those of statements that had a line there and have none now: they stand behind the newest ones, or
-    /// the store serves them no more.
+    /// the store serves them no more. Behind a second `LINELESS` stand those whose message the answer holds beside the
+    /// summary that covers it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
 }
@@ -89,6 +90,18 @@ impl MemoryInventory {
             oversized: true,
             ..Self::default()
         }
+    }
+
+    /// The parts of [`Self::own`]: the ids with a line, those without one, and those of a message that the answer holds.
+    fn own_parts(own: &[String]) -> [&[String]; 3] {
+        let mut parts = own.splitn(3, |id| id == LINELESS);
+        std::array::from_fn(|_| parts.next().unwrap_or_default())
+    }
+
+    /// The statements of the block's own session that have no line while the answer holds their message beside a summary.
+    pub(crate) fn of_the_message_beside(&self) -> &[String] {
+        let [_, _, held] = Self::own_parts(&self.own);
+        held
     }
 
     /// Whether the block it stands for held kernel memory: a line, or lines too many to list.
@@ -993,17 +1006,25 @@ pub(crate) struct Stood {
     pub(crate) ids: Vec<String>,
     /// The lines that tell what became of the ones that changed.
     pub(crate) lines: Vec<String>,
-    /// The message that the answer holds beside the summary which covers it. What it states has no line meanwhile.
-    pub(crate) beside: Option<String>,
+    /// The message that the answers hold beside the summary which covers it.
+    pub(crate) carried: Option<Carried>,
+}
+
+/// The message that is noted as the one which the answers hold beside their summary.
+pub(crate) struct Carried {
+    pub(crate) message: String,
+    /// Whether this answer holds it: it leaves out one that the window of its model has no room for.
+    pub(crate) is_served: bool,
 }
 
 /// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
 /// commit. Without `joins` those are the ones that `stood` in the stored block, read by their ids. With it, the project's
 /// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. None is of
-/// the message `beside` the summary, and one that was withdrawn is served by neither. Where the decisions cannot be asked,
-/// `joins` judges those that stood alone. Any other failure proves nothing of any of them. One that stood and that the store
-/// serves no more has a line that tells what became of it ([`told_changes`]) while their share has room, and its id stays
-/// behind those of the ones that are served.
+/// the message that the answer holds beside the summary: the ids of these are kept, and once an answer leaves the message
+/// out they have their lines, also without `joins`. One that was withdrawn is served by neither. Where the decisions cannot
+/// be asked, `joins` judges those that stood alone. Any other failure proves nothing of any of them. One that stood and that
+/// the store serves no more has a line that tells what became of it ([`told_changes`]) while their share has room, and its
+/// id stays behind those of the ones that are served.
 pub(crate) fn with_own_statements(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -1013,24 +1034,34 @@ pub(crate) fn with_own_statements(
     Stood {
         ids: stood,
         lines,
-        beside,
+        carried,
     }: &Stood,
     joins: Option<&MayJoin<'_>>,
 ) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
     let store = kernel.kernel_store()?;
     let as_of = common.known_as_of;
-    let mut parts = stood.splitn(2, |id| id == LINELESS);
-    let lined = parts.next().unwrap_or_default();
-    let stood = [lined, parts.next().unwrap_or_default()].concat();
+    let [lined, lineless, held] = MemoryInventory::own_parts(stood);
+    let stood = [lined, lineless].concat();
     let is_standing = |id: &str| stood.iter().any(|own| own == id);
-    let admits = |id: &str, rationale: &str| {
-        let message = own_message(rationale, session_id);
-        let message = message.filter(|message| beside.as_ref() != Some(message));
-        message.is_some_and(|message| match joins {
-            Some(joins) => joins(is_standing(id), &message),
-            // One without a line waits for the next fold.
-            None => lined.iter().any(|own| own == id),
-        })
+    // Whether the answer holds the message of a statement beside the summary, or else whether the statement may have a line.
+    let place = |id: &str, rationale: &str| {
+        let said = own_messages(rationale, session_id)?;
+        let carried = (carried.as_ref()).filter(|carried| said.contains(&carried.message));
+        if carried.is_some_and(|carried| carried.is_served) {
+            return Some(Place::Held);
+        }
+        let may = match joins {
+            Some(joins) => {
+                let is_sent = said.iter().any(|message| !joins(true, message));
+                !is_sent && (said.iter()).any(|message| joins(is_standing(id), message))
+            }
+            // One without a line waits for the next fold, but for one whose message the answers held until now.
+            None => {
+                lined.iter().any(|own| own == id)
+                    || carried.is_some() && held.iter().any(|own| own == id)
+            }
+        };
+        may.then_some(Place::Line)
     };
     let limit =
         || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
@@ -1056,7 +1087,7 @@ pub(crate) fn with_own_statements(
             bounds,
             &mut |id, payload| {
                 kernel::StoredDecision::decode(payload)
-                    .is_ok_and(|texts| admits(id, &texts.rationale))
+                    .is_ok_and(|texts| place(id, &texts.rationale).is_some())
             },
             time_of_walk,
         );
@@ -1070,12 +1101,12 @@ pub(crate) fn with_own_statements(
         }
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
-            Err(_) if !stood.is_empty() => time = Some(limit()),
+            Err(_) if !stood.is_empty() || !held.is_empty() => time = Some(limit()),
             Err(error) => return Err(error.into()),
         }
     }
     // What the walk did not come to stands by its id.
-    let unmet = stood.iter().filter(|id| !ids.contains(id));
+    let unmet = stood.iter().chain(held).filter(|id| !ids.contains(id));
     let unmet: Vec<String> = unmet.cloned().collect();
     ids.extend(unmet);
     let mut own = ReadResponse {
@@ -1090,6 +1121,8 @@ pub(crate) fn with_own_statements(
     // Neither proves a change.
     let mut returned = std::collections::HashSet::new();
     let mut behind = std::collections::HashSet::new();
+    // The ids of those whose message the answer holds beside the summary.
+    let mut beside = Vec::new();
     // The walk leaves out what its own newest admission hides on every surface, and tests no other visibility and no
     // category: one that is for search alone takes no place here.
     while !ids.is_empty() {
@@ -1119,8 +1152,13 @@ pub(crate) fn with_own_statements(
             let decision = read.decisions.get(&row.object.object_id);
             crate::memory_capture::is_capture_memory(&row.object)
                 && decision.is_some_and(|own| {
-                    is_positive_memory_category(&own.decision_kind)
-                        && admits(&own.object_id, &own.payload.rationale)
+                    let place = is_positive_memory_category(&own.decision_kind)
+                        .then(|| place(&own.object_id, &own.payload.rationale));
+                    let place = place.flatten();
+                    if place == Some(Place::Held) {
+                        beside.push(own.object_id.clone());
+                    }
+                    place == Some(Place::Line)
                 })
         });
         for row in read.rows {
@@ -1134,7 +1172,7 @@ pub(crate) fn with_own_statements(
         }
         if own.rows.len() == MAX_READ_OBJECT_IDS {
             // Behind the newest ones, those that stood are asked for alone, to tell one that is old from one that is gone.
-            ids.retain(|id| is_standing(id));
+            ids.retain(|id| is_standing(id) || held.contains(id));
         }
     }
     show_leads(&mut own);
@@ -1198,17 +1236,25 @@ pub(crate) fn with_own_statements(
     let changes: Vec<_> = changes.map(|change| change.line.clone()).collect();
     block = block.telling(changes);
     // One that has a row and no line waits for the next fold. At a fold its message is sent again or it finds no room, and
-    // its id goes.
+    // its id goes. One of the message beside the summary waits for the first answer that leaves the message out.
     let waits = |id: &&String| {
-        let is_lineless = !block.inventory.own.contains(*id);
+        let is_lineless = ![&block.inventory.own, &beside]
+            .iter()
+            .any(|ids| ids.contains(*id));
         is_lineless && (behind.contains(*id) || joins.is_none() && returned.contains(*id))
     };
     let mut kept: Vec<String> = stood.iter().filter(waits).cloned().collect();
     kept.truncate(MAX_READ_OBJECT_IDS);
     kept.extend(told.into_iter().map(|change| change.line.object_id));
-    if !kept.is_empty() {
+    let mut held: Vec<String> = held.iter().filter(waits).chain(&beside).cloned().collect();
+    held.truncate(MAX_READ_OBJECT_IDS);
+    if !kept.is_empty() || !held.is_empty() {
         block.inventory.own.push(LINELESS.to_owned());
         block.inventory.own.extend(kept);
+    }
+    if !held.is_empty() {
+        block.inventory.own.push(LINELESS.to_owned());
+        block.inventory.own.extend(held);
     }
     if let Some(incarnation) = common.incarnation {
         store.require_incarnation(incarnation)?;
@@ -1427,22 +1473,40 @@ impl Became {
     }
 }
 
-/// The message that a lasting statement of session `session_id` comes from, by its capture `rationale`. `None` for a
-/// statement of another session, for work in progress, and for one that a whole message does not stand for: the answer
-/// to a question, a comment on a line, the line of a command, and a piece of a long text.
-fn own_message(rationale: &str, session_id: &str) -> Option<String> {
+/// Where a lasting statement of a block's own session stands.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    /// It may have a line.
+    Line,
+    /// In its message, which the answer holds beside the summary that covers it.
+    Held,
+}
+
+/// The messages of session `session_id` that made a lasting statement, by its capture `rationale`: the one that it comes
+/// from, and the last one that said it again. `None` for a statement of another session, for work in progress, and for one
+/// that a whole message does not stand for: the answer to a question, a comment on a line, the line of a command, and a
+/// piece of a long text.
+fn own_messages(rationale: &str, session_id: &str) -> Option<Vec<String>> {
     #[derive(serde::Deserialize)]
     struct Source {
         session: String,
         message: String,
         lifetime: Option<String>,
+        stated_again: Option<Again>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Again {
+        session: String,
+        message: String,
     }
     let source: Source = serde_json::from_str(rationale).ok()?;
     let is_whole = !source.message.is_empty()
         && !source.message.starts_with("opencode-")
         && !crate::memory_capture::cite::is_hashed_source_id(&source.message);
     let is_lasting = source.lifetime.as_deref() != Some("current_work");
-    (is_whole && is_lasting && source.session == session_id).then_some(source.message)
+    let again = (source.stated_again).filter(|again| again.session == session_id);
+    let said = std::iter::once(source.message).chain(again.map(|again| again.message));
+    (is_whole && is_lasting && source.session == session_id).then(|| said.collect())
 }
 
 /// The rows a new session of the project receives in a block whose lines open with `handle`,

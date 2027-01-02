@@ -3120,7 +3120,7 @@ async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates
         &canonical_memory::Stood {
             ids: vec![OwnSession::id(1)],
             lines: Vec::new(),
-            beside: None,
+            carried: None,
         },
         None,
     );
@@ -3585,7 +3585,7 @@ fn look_for_a_fold(
         &canonical_memory::Stood {
             ids: stood,
             lines: Vec::new(),
-            beside: None,
+            carried: None,
         },
         Some(&|_, message| sent != message),
     )?;
@@ -3663,6 +3663,8 @@ async fn a_rule_of_the_message_served_beside_a_summary_comes_into_the_block_behi
         s.summarize(1, (1, end));
         s.flush().await;
         let mut passes = vec![s.pass_of(0..6, tool()).await, s.pass_of(0..6, tool()).await];
+        assert_ne!(passes[1]["action"], "HARD", "{end}: {}", passes[1]);
+        assert_eq!(passes[1]["native_messages"], passes[0]["native_messages"]);
         s.say(4, false);
         passes.push(s.pass_of(0..8, tool()).await);
         for pass in passes {
@@ -3677,9 +3679,14 @@ async fn a_rule_of_the_message_served_beside_a_summary_comes_into_the_block_behi
             assert_eq!(pass["boundary"]["mid"], "00000008", "{pass}");
             assert_eq!(prompts_of(&pass, 3), 0, "{end}: {pass}");
             assert!(is_in_m0(&pass, 3), "{end}: {pass}");
+            let m0 = texts("pi", &json!([pass["native_messages"][0]]));
+            let m0 = m0.concat().concat();
+            let line = (m0.lines()).find(|line| line.starts_with(&format!("{contested} (stated ")));
+            let line = line.unwrap_or_else(|| panic!("{end}: {m0}"));
+            let quoted = format!(" by mem-own-20: \"User stated: {}\")", OwnSession::rule(20));
             assert!(
-                pass.to_string().contains(&format!("{contested} (stated ")),
-                "{pass}"
+                line.contains("; contested ") && line.contains(&quoted),
+                "{line}"
             );
         }
     }
@@ -3712,49 +3719,101 @@ async fn a_rule_of_the_message_served_beside_a_summary_joins_in_a_window_that_ot
     assert_eq!((prompts_of(&capped, 3), is_in_m0(&capped, 3)), (0, true));
 }
 
-/// The user goes over to a model whose window the message served beside the summary alone is over, and back. While the
-/// answers leave the message out, the block that is composed has its rule. The first answer that holds the message again
-/// composes the block anew without the rule, and the pass behind it changes nothing. Rejects a look at what is sent that is
-/// made at a fold alone, and one that takes a message which is noted for one that is served.
+/// The user goes over to a model whose window the message served beside the summary alone is over, and back, and nothing else
+/// changes: no summary comes, no memory and no flush. The first answer that leaves the message out has its rule in the block,
+/// and the first one that holds it again has the message alone, where the window has the message and where it stands in the
+/// tag rows. The pass behind each changes nothing. Rejects a look at what is sent that is made at a fold alone, which leaves the
+/// session with neither, and one that takes a message which is noted for one that is served.
 #[tokio::test(flavor = "current_thread")]
-async fn a_rule_of_the_message_served_beside_a_summary_leaves_the_block_when_the_message_is_back() {
-    let mut s = OwnSession::new().await;
-    for turn in 1..=2 {
-        s.say(turn, false);
-    }
-    let long = format!(
-        "{} {}",
-        "Sort the pears. ".repeat(8_000),
-        OwnSession::rule(3)
-    );
-    s.say_words(3, &long);
-    s.state(3, OwnSession::said_in(3));
-    let under = |limit: usize| {
-        json!({
-            "tool_present": true,
-            "usage": { "current_total_input_tokens": 1_000, "context_limit_tokens": limit },
-        })
-    };
-    s.pass_of(0..6, under(200_000)).await;
-    s.pass_of(0..6, under(200_000)).await;
-    s.summarize(1, (1, 5));
-    s.flush().await;
-    let of = |pass: &Value| (prompts_of(pass, 3), is_in_m0(pass, 3));
-    assert_eq!(of(&s.pass_of(0..6, under(200_000)).await), (1, false));
-    s.state(20, json!({ "session": "another", "message": "m1" }));
-    for limit in [20_000, 200_000, 20_000] {
-        let small = s.pass_of(0..6, under(limit)).await;
-        let served = limit == 200_000;
-        assert_eq!(prompts_of(&small, 3), usize::from(served), "{small}");
-        assert!(!(served && is_in_m0(&small, 3)), "{limit}");
-        if limit == 20_000 && small["action"] == "HARD" {
-            assert!(is_in_m0(&small, 3), "{small}");
+async fn a_rule_of_the_message_served_beside_a_summary_goes_and_comes_as_the_message_does() {
+    for end in [5, 6] {
+        let mut s = OwnSession::new().await;
+        canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+        for turn in 1..=2 {
+            s.say(turn, false);
         }
-        let steady = s.pass_of(0..6, under(limit)).await;
-        assert_ne!(steady["action"], "HARD", "{limit}: {steady}");
-        assert_eq!(of(&steady), of(&small), "{limit}");
-        s.0.store.arm_soft_refresh("ses").unwrap();
+        let long = format!(
+            "{} {}",
+            "Sort the pears. ".repeat(8_000),
+            OwnSession::rule(3)
+        );
+        s.say_words(3, &long);
+        s.state(3, OwnSession::said_in(3));
+        let under = |limit: usize| {
+            json!({
+                "tool_present": true,
+                "usage": { "current_total_input_tokens": 1_000, "context_limit_tokens": limit },
+            })
+        };
+        s.pass_of(0..6, under(200_000)).await;
+        s.pass_of(0..6, under(200_000)).await;
+        s.summarize(1, (1, end));
+        s.flush().await;
+        for limit in [200_000, 20_000, 200_000, 20_000] {
+            let first = s.pass_of(0..6, under(limit)).await;
+            let steady = s.pass_of(0..6, under(limit)).await;
+            let expected = if limit == 200_000 {
+                (1, false)
+            } else {
+                (0, true)
+            };
+            for pass in [&first, &steady] {
+                assert_eq!(pass["boundary"]["mid"], format!("{end:08x}"), "{pass}");
+                let of = (prompts_of(pass, 3), is_in_m0(pass, 3));
+                assert_eq!(of, expected, "{end}, {limit}: {pass}");
+            }
+            assert_ne!(steady["action"], "HARD", "{end}, {limit}: {steady}");
+        }
+        // What becomes of a rule while the answer holds its message is not told: the block has no line of it then.
+        s.pass_of(0..6, under(200_000)).await;
+        s.mark(3, kernel::EventKind::MarkStale);
+        for limit in [200_000, 20_000] {
+            let pass = s.pass_of(0..6, under(limit)).await;
+            assert!(!is_in_m0(&pass, 3), "{end}, {limit}: {pass}");
+            assert!(
+                !pass.to_string().contains("mem-own-3"),
+                "{end}, {limit}: {pass}"
+            );
+        }
     }
+}
+
+/// The user states a rule again word for word, and the store has the repeat as its newest statement. While a message that says
+/// it is sent, the block has no line of it: the repeat is in the tail of the first summary and beside the second one. The next
+/// summary takes it away, and the block has the rule. Rejects a look at the message alone that the rule came from.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_that_was_said_again_waits_for_the_message_that_repeats_it() {
+    let mut s = OwnSession::new().await;
+    canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
+    for turn in 1..=3 {
+        s.say(turn, turn == 3);
+    }
+    let mut source = OwnSession::said_in(1);
+    source["stated_again"] = OwnSession::said_in(3);
+    s.state(3, source);
+    let tool = || json!({ "tool_present": true });
+    s.pass_of(0..6, tool()).await;
+    for (sequence, covered, expected) in [(1, (1, 2), (1, false)), (2, (3, 6), (1, false))] {
+        s.summarize(sequence, covered);
+        s.flush().await;
+        for _ in 0..2 {
+            let pass = s.pass_of(0..6, tool()).await;
+            assert_eq!(
+                (prompts_of(&pass, 3), is_in_m0(&pass, 3)),
+                expected,
+                "{pass}"
+            );
+        }
+    }
+    s.say(4, false);
+    s.summarize(3, (7, 8));
+    s.flush().await;
+    let pass = s.pass_of(0..8, tool()).await;
+    assert_eq!(
+        (prompts_of(&pass, 3), is_in_m0(&pass, 3)),
+        (0, true),
+        "{pass}"
+    );
 }
 
 /// The look of a real fold gets no reader in its time, and the three rules that stand are read by their ids. Each one whose
