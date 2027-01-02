@@ -1,4 +1,4 @@
-OUTSIDE explore: result table, part 2 of 2 (the store's own loss, for and against the statement, the sentences, the bet, the limits, the checks)
+OUTSIDE explore: result table, part 2 of 3 (the store's own loss, for and against the statement, the sentences, the bet, the limits, the checks)
 
 ## What I need
 

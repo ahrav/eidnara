@@ -1,4 +1,4 @@
-OUTSIDE explore: result table, part 1 of 2 (the runs and their rows)
+OUTSIDE explore: result table, part 1 of 3 (the runs and their rows)
 
 ## What I need
 
@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead.
 
 ## What I have
 
-Seat h716 (explore, fields), for the source's statement O4.2. Part 1 holds the runs; part 2 (`OUTSIDE-explore-result-table-2.md`) holds what stands for and against the statement, the sentences, the bet's expectations, the limits and the checks. Whole rows: `~/research/outside/records/*.tsv`, and on the branch `eid-outside/eid-1/outside-h716-fields` under `outside/h716/records/`.
+Seat h716 (explore, fields), for the source's statement O4.2. Part 1 holds the runs; part 2 (`OUTSIDE-explore-result-table-2.md`) holds what stands for and against the statement, the sentences, the bet's expectations, the limits and the checks; part 3 (`OUTSIDE-explore-result-table-3.md`), filed later, holds the prototype's third form. Whole rows: `~/research/outside/records/*.tsv`, and on the branch `eid-outside/eid-1/outside-h716-fields` under `outside/h716/records/`.
 
 **Setting of every run.** Default branch at `41390cbc6598192a1b0969810e7de421b24ae880` (its tip at 12:22 UTC on 2 January 2027). Host x86_64 by `uname -m`, 96 cores, 369 GiB, xfs over NVMe. Real processes: `eidnara-host` as daemon and as `gateway`, a data root of each run's own, the suite's development payload, a made-up host in `crates/daemon/tests/portable_build/h716_fields.rs`, no model. Two host programs kept aside, both the release profile with debug assertions (a plain release build refuses the development payload): `tip` = the tip's build, sha256 `470c5607…576f4`; `proto` = the prototype at `e0d2b3a4e2` (`82606252…1613`) and `proto2` = its final form at `46cbfaa6d7` (`8c829cd6…0677`). Binding: version 2, workspace `ws-h716`, principal `reader-1`, sources `memory` and `host_references`. The command of a run:
 

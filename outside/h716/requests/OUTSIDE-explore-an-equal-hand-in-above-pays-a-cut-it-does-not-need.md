@@ -2,11 +2,11 @@ OUTSIDE explore: a hand-in above the order that stands, with the same fields, pa
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: a small idea of the lens with its prototype and its measured comparison, set apart from the floor because it needs no change of the contract and reaches the tip's own documented recovery.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h716 (explore, fields), for the source's statement O4.2. Filed 15:04 UTC on 2 January 2027. The table is `OUTSIDE-explore-result-table-3.md`.
+A small idea of the lens with its prototype and its measured comparison, set apart from the floor because it needs no change of the contract and reaches the tip's own documented recovery. Seat h716 (explore, fields), for the source's statement O4.2. Filed 15:04 UTC on 2 January 2027. The table is `OUTSIDE-explore-result-table-3.md`.
 
 **What I saw on the tip** (`41390cbc65`, real processes, a made-up host, no model; host x86_64, 96 cores, xfs over NVMe; the release profile with debug assertions). A `refer` that takes the place of an earlier hand-in costs 11.9 to 12.6 ms, where a first hand-in costs 4.4 to 5.1 ms and a hand-in equal in every member 2.3 ms: 2,000 records again at higher orders with unchanged fields take 24.0 to 24.3 s in nine runs, and 20,000 take 242.5 s. That is the pass of every host that hands its records in again above the orders that the store knows: the README's "the host hands each record in again" behind a store put back from a copy, whose references stand as the copy held them, and the pass of a host whose count comes from its clock.
 

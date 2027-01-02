@@ -2,11 +2,11 @@ OUTSIDE explore: a count from the clock and a floor by order: a host that kept n
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: an idea of the lens with its prototype and its measurement.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h716 (explore, fields), for the first clause of the source's statement O4.2, "a host that kept no list of its references brings them level with the store in one pass". Filed 13:27 UTC on 2 January 2027. The finding `OUTSIDE-explore-a-lost-count-levels-nothing.md` holds what the tip gives such a host; this one holds the idea and what it costs.
+An idea of the lens with its prototype and its measurement. Seat h716 (explore, fields), for the first clause of the source's statement O4.2, "a host that kept no list of its references brings them level with the store in one pass". Filed 13:27 UTC on 2 January 2027. The finding `OUTSIDE-explore-a-lost-count-levels-nothing.md` holds what the tip gives such a host; this one holds the idea and what it costs.
 
 **The idea, and where it comes from.** A host that lost its list is a new incarnation of a peer that forgot, and other fields let a new incarnation take the old one's place in two moves that need no memory on the peer's side.
 
