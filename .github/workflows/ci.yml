@@ -615,6 +615,16 @@ jobs:
                 + " local packages, all inside " + root);
             '
 
+      - name: The client of contract release 1 passes the suite of its release
+        # The test builds the client at the release's tag, which the history of
+        # `fetch-depth: 0` holds and the shallow checkouts of the test jobs lack.
+        if: >-
+          needs.changes.result != 'success' ||
+          needs.changes.outputs.test == 'true'
+        run: >
+          cargo +1.98 test --locked -p portable-conformance --test filed_client
+          -- --ignored
+
       - name: Test-support features and eval-core stay in dev-dependencies
         # Feature unification enables a `*/test-support` edge for every build
         # of the dependent, so the scan reads every normal, build, and
