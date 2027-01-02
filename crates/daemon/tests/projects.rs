@@ -256,9 +256,54 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
     daemon.shutdown().await;
 }
 
+/// The daemon was not up yet for the first request of a session of Pi or OpenCode, so no pass of it came, and then it took
+/// what was said. The project has its path from that message on, also behind a restart, until the session is deleted. It is no
+/// lineage: a pass of the session on another root is its first. Rejects a path that waits for a pass, one that outlives a
+/// deletion, and one that stands as the session's own row.
+#[tokio::test]
+async fn a_project_has_its_path_from_the_first_message_that_the_daemon_takes() {
+    let daemon = KernelDaemon::start().await;
+    let base = home(&daemon);
+    let [pi, opencode] = ["pi", "opencode"].map(|harness| base.join(harness));
+    for (root, harness) in [(&pi, "pi"), (&opencode, "opencode")] {
+        std::fs::create_dir(root).unwrap();
+        open(&daemon, root, harness, harness, None).await;
+        commit(&daemon, root, harness, harness, memories(harness, 1)).await;
+        wait(&daemon, harness, 1).await;
+        wait(&daemon, harness, 2).await;
+    }
+    let paths = vec![
+        at_path(&pi, "present", 1, json!({"pi": 2})),
+        at_path(&opencode, "present", 1, json!({"opencode": 2})),
+    ];
+    let daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
+    assert_eq!(listed(&daemon).await, Some((in_digest_order(paths), 0)));
+    open(&daemon, &pi, "pi", "pi", None).await;
+    let delete = json!({"method": "session.delete", "session_id": "pi"});
+    let deleted = daemon.call_on(ROUTE, delete).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let unnamed = json!({"digest": digest(&pi), "memories": 1, "waiting": {}});
+    let left = vec![
+        unnamed,
+        at_path(&opencode, "present", 1, json!({"opencode": 2})),
+    ];
+    assert_eq!(listed(&daemon).await, Some((in_digest_order(left), 0)));
+
+    open(&daemon, &pi, "opencode", "opencode", None).await;
+    pass(&daemon, "opencode").await;
+    let store = daemon.memory_store().unwrap();
+    for (root, is_its) in [(&pi, true), (&opencode, false)] {
+        let (proven, _) = store.session_lineage("opencode", [&**root]).unwrap();
+        assert_eq!(proven, Some(is_its), "{root:?}");
+    }
+    drop(store);
+    daemon.shutdown().await;
+}
+
 /// A root whose session row an earlier build's open pruned, one that only a tool's route wrote to, which never had a
-/// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored. A root
-/// whose one memory was retired and which holds a row of another domain is no project of the list.
+/// row, one that holds one principal's memory alone, and one of which nothing but messages that wait is stored, handed in by
+/// another host than Pi or OpenCode. A root whose one memory was retired and which holds a row of another domain is no
+/// project of the list.
 ///
 /// An earlier build pruned an idle session's row by the times alone and kept the session's state. This build's open keeps
 /// the row beside that state, so the test takes the row out as that build left the store.
@@ -303,7 +348,7 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     .await;
     open(&daemon, &tool, "of-the-tool", "cli", None).await;
     commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 3)).await;
-    open(&daemon, &queued, "queued", "opencode", None).await;
+    open(&daemon, &queued, "queued", "cli", None).await;
     wait(&daemon, "queued", 2).await;
     open(&daemon, &recent, "recent", "pi", None).await;
     pass(&daemon, "recent").await;
@@ -322,7 +367,7 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
         without_path(&pruned, 2, json!({"opencode": 1})),
         without_path(&tool, 3, json!({})),
         without_path(&kept, 1, json!({})),
-        without_path(&queued, 0, json!({"opencode": 2})),
+        without_path(&queued, 0, json!({"cli": 2})),
         at_path(&recent, "present", 0, json!({})),
     ];
     assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));

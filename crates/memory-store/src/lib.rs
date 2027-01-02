@@ -635,6 +635,12 @@ const PRUNE_IDLE_TRANSFORM_ROOTS_SQL: &str = "DELETE FROM transform_session_root
     AND NOT EXISTS (SELECT 1 FROM cache_state
                      WHERE cache_state.session_id = transform_session_roots.session_id)";
 
+/// The id under which the root of `session_id` stands that capture alone has told of. No session has an id with a NUL
+/// (`docs/host-wire-protocol.md` Section 7.1), so the row names a project's path and is no lineage of the session.
+fn captured_root_id(session_id: &str) -> String {
+    format!("{MARK}{session_id}")
+}
+
 /// Writes the person's mark on `root`, once. The caller has written the root's own row in the same transaction. The mark is
 /// dated 0, so the retention of [`PRUNE_IDLE_TRANSFORM_ROOTS_SQL`], and that of an earlier build, which goes by the times
 /// alone, never keeps it longer than the root's row: an earlier build refuses a session on its own root where a mark stands
@@ -9335,6 +9341,36 @@ impl MemoryStore {
         })
     }
 
+    /// Keeps `root` as the path of its project for a session of which capture took a message, where the session has no
+    /// row of that root yet. It gives the session no lineage and ends with the session's deletion.
+    pub fn keep_captured_root(
+        &self,
+        session_id: &str,
+        root: &str,
+        now_ms: i64,
+    ) -> Result<(), MemoryStoreError> {
+        let id = captured_root_id(session_id);
+        let is_kept = self.inner.with_conn(|conn| {
+            let sql = "SELECT EXISTS(SELECT 1 FROM transform_session_roots
+                WHERE session_id IN (?1, ?2) AND project_root = ?3)";
+            conn.query_row(sql, params![session_id, id, root], |row| row.get(0))
+        })?;
+        if is_kept {
+            return Ok(());
+        }
+        let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
+        write.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
+        write.identity("project_root", root)?;
+        write.execute(&self.inner, |coordinated| {
+            coordinated.tx.execute(
+                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                 VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
+                params![id, root, now_ms],
+            )?;
+            Ok(WriteDisposition::Applied(()))
+        })
+    }
+
     /// Writes the row of `root` and the mark of `person` for an accepted transform where no [`Self::commit_transform`]
     /// wrote them there: one that had nothing to commit, and one whose commit stands under another root than its route's
     /// bind resolved, where an error of this write refuses a pass whose commit stands. `root` is written as it is given:
@@ -10254,6 +10290,10 @@ impl MemoryStore {
                     });
                 }
             }
+            tx.execute(
+                "DELETE FROM transform_session_roots WHERE session_id = ?1",
+                params![captured_root_id(session_id)],
+            )?;
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
             // Each takes the time of the delete, less a millisecond for each later one, so the cap goes on by their order.

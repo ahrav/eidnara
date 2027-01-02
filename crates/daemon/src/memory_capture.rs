@@ -3009,11 +3009,23 @@ impl HandlerCore {
                 offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
+            // The user's list of projects names this one by its path from its first message on, also ahead of any pass.
+            let is_a_persons = ["pi", "opencode"].contains(&&*queue.harness);
+            let root = crate::route_lineage(&reader).filter(|_| is_a_persons);
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
                 match offered.enqueue(&store) {
-                    Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
+                    Ok(CaptureEnqueue::Accepted { job_id, .. }) => {
+                        if accepted.is_empty()
+                            && let Some(root) = &root
+                            && let Err(error) =
+                                store.keep_captured_root(&queue.session, root.root, now_ms())
+                        {
+                            reportln!("daemon: a project's path was not kept: {error}");
+                        }
+                        accepted.push(job_id);
+                    }
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));
                     }
