@@ -105,12 +105,17 @@ async fn captured(daemon: &KernelDaemon) -> String {
 
 /// Folds the first two messages of `session` under `summary`, as the summarizer publishes it.
 fn fold(daemon: &KernelDaemon, session: &str, summary: &str) {
+    fold_to(daemon, session, summary, 2);
+}
+
+/// Folds the messages of `session` up to `end`.
+fn fold_to(daemon: &KernelDaemon, session: &str, summary: &str, end: i64) {
     let segment = StoredHistorySegment {
         sequence: 1,
         start_message: 1,
-        end_message: 2,
+        end_message: end,
         start_message_id: "m1#0".to_owned(),
-        end_message_id: "m2#0".to_owned(),
+        end_message_id: format!("m{end}#0"),
         title: "The port".to_owned(),
         content: summary.to_owned(),
         p1: Some(summary.to_owned()),
@@ -213,6 +218,63 @@ async fn behind_done_no_file_holds_a_word_of_an_erased_memory() {
     assert_eq!(waits.as_deref(), Ok("other"));
     let status = json!({"method": "memory.capture.status", "session_id": SESSION});
     assert_eq!(daemon.call(status).await["failed"], 0);
+}
+
+/// A tool showed the session the memory, the agent said it again, and a summary quotes both. Ahead of the erase the session's
+/// own search, its prompt and its summary hold the words; behind its `done` the search finds the summary by its other words
+/// and not by these, and the prompt holds the summary without them. The harness sends the turn as before all the while.
+/// Rejects an erase that goes by what the person typed or by the prompt's own list of memories, and one that leaves the
+/// session's search as it was.
+#[tokio::test]
+async fn behind_done_a_session_that_a_tool_showed_the_memory_finds_it_no_more() {
+    let daemon = start().await;
+    let rule = captured(&daemon).await;
+    let open = bind_as(&daemon, 8, daemon.project(), "pi", "shown", None).await;
+    let shown = |config: &str| {
+        let mut turn = turn("shown", config, false);
+        let rows = turn["native_messages"].as_array_mut().unwrap();
+        let call = json!({"type": "toolCall", "id": "c1", "name": "eidnara_search", "arguments": {"query": "port"}});
+        rows[1]["message"]["content"] = json!([call]);
+        rows[1]["message"]["stopReason"] = json!("toolUse");
+        let at = rows[0]["message"]["timestamp"].clone();
+        let result = json!({"role": "toolResult", "toolCallId": "c1", "toolName": "eidnara_search", "isError": false,
+            "content": [{"type": "text", "text": format!("[1] [memory] {CAPTURED}")}], "timestamp": at});
+        let mut said = rows[1].clone();
+        said["message"]["content"] =
+            json!([{"type": "text", "text": format!("It is this: {CAPTURED}")}]);
+        said["message"]["stopReason"] = json!("stop");
+        let asked = rows.pop().unwrap()["message"].take();
+        let behind = [
+            ("m3", "m2", result),
+            ("m4", "m3", said["message"].take()),
+            ("m5", "m4", asked),
+        ];
+        rows.extend(behind.map(|(id, parent, message)| {
+            json!({"type": "message", "id": id, "parentId": parent, "message": message})
+        }));
+        turn
+    };
+    let searched = async |query: &str| {
+        let arguments = json!({"query": query, "match": "words"});
+        let search = json!({"name": "eidnara_search", "arguments": arguments});
+        daemon.call_on(open, search).await.to_string()
+    };
+    sent(&daemon, open, shown("one")).await;
+    fold_to(&daemon, "shown", SUMMARY, 4);
+    let ahead = sent(&daemon, open, shown("two")).await;
+    assert!(ahead.contains(SUMMARY), "{ahead}");
+    assert!(searched("staging deploy port").await.contains(NEEDLE));
+
+    let erased = write(&daemon, "erase", vec![erase(&rule)]).await;
+    assert_eq!(erased["erase"], done());
+    assert!(!searched("staging deploy port").await.contains(NEEDLE));
+    let found = searched("user said stays").await;
+    assert!(found.contains(MARKER) && !found.contains(NEEDLE), "{found}");
+    for config in ["two", "three"] {
+        let behind = sent(&daemon, open, shown(config)).await;
+        assert!(behind.contains(MARKER), "{config}: {behind}");
+        assert!(!behind.contains(NEEDLE), "{config}: {behind}");
+    }
 }
 
 /// The words of an erased memory stand in a session and in a waiting message of another project, and for a memory that is
