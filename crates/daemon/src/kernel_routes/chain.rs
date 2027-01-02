@@ -342,8 +342,9 @@ struct Walks<'a, 'tx> {
 impl Walks<'_, '_> {
     /// Whether a scope under which a lookup of this reader can find a row does not load: the project's own and each
     /// listed scope or, where the slot keeps no list, each scope of the store, a page at a time, by the test that a
-    /// row's scope gets. A test that the reader's budget ends fails the request; any other failure is such a scope.
-    fn scope_unloaded(&mut self) -> Result<bool, KernelError> {
+    /// row's scope gets. Any failure of the test is such a scope. Where the reader's budget ended the test, the kernel
+    /// fails the request's read behind it, as it fails each read whose budget ended.
+    fn scope_unloaded(&mut self) -> bool {
         const PAGE: usize = 256;
         let mut test = || -> Result<(), KernelError> {
             let list =
@@ -365,10 +366,7 @@ impl Walks<'_, '_> {
                 page = (self.envelope).scope_ids_after(&page[page.len() - 1], PAGE)?;
             }
         };
-        match test() {
-            Err(error @ (KernelError::Deadline | KernelError::Busy)) => Err(error),
-            tested => Ok(tested.is_err()),
-        }
+        test().is_err()
     }
 
     /// Whether a scope that can name the bound project may hold `object_id`,
@@ -779,7 +777,7 @@ pub(crate) fn chain_entries(
         })
         .collect::<Result<Vec<_>, KernelError>>()?;
     let unserved = walks.unserved || entries.contains(&ChainEntry::Absent);
-    let unloaded = tested && unserved && walks.scope_unloaded()?;
+    let unloaded = tested && unserved && walks.scope_unloaded();
     Ok((entries, unloaded))
 }
 

@@ -4805,7 +4805,7 @@ another principal passes, whatever the rest of it holds. The test fails no
 request and changes no entry. Where a tested scope does not load, or the scopes
 to test cannot be read, the answer carries `"scope_unloaded": true` beside
 `chains`; else it carries no such member. A test that the request's deadline
-or its interrupt ends, or that finds the store busy, fails the request, as a
+or its interrupt ends fails the request, as a
 read of its walks does. The test
 takes the list that the request's walks listed, so a request still lists at
 most once. A request without the member, or with `false`, is tested for
