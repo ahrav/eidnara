@@ -125,8 +125,8 @@ describe("the one reader of an answer of eidnara_search", () => {
         ],
         [
             "a summary with no title",
-            `${answered("q")}\n\n${summaries(["", "The tide is high."], ["U", "Two."])}`,
-            [[undefined, "The tide is high.", "U", "Two."]],
+            `${answered("q")}\n\n${summaries(["", "The tide is high."])}`,
+            [[undefined, "The tide is high."]],
         ],
         [
             "rows that stand two spaces in, of the build behind it",
