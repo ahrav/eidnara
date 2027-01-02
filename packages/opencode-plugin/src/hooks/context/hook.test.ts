@@ -132,6 +132,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import * as nativeCapture from "./memory-capture-native";
+import * as moduleTransport from "./module-transport";
 import {
     createLazyManagedDemandStart,
     HostModuleTransport,
@@ -464,6 +465,40 @@ describe("eidnara hook", () => {
         expect(fake.calls[0]?.body).toMatchObject({
             messages: [{ id: "native-user", role: "user", text: "A durable project fact." }],
         });
+    });
+
+    // Rejects a hook that leaves the message's time out: the daemon goes by the route's bind then, which is behind the first
+    // message that a session of an earlier server is sent, and beside a named person that message counts as hers.
+    it("has a session open from its first message on, ahead of the session's first call", async () => {
+        useTempDataHome("first-message-");
+        const order: unknown[] = [];
+        const noted = spyOn(moduleTransport, "noteMessageSent").mockImplementation((...args) => {
+            order.push(args);
+        });
+        try {
+            const fake = createFakeModuleClient(() => {
+                order.push("call");
+                return { state: "accepted" };
+            });
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+            );
+            const message = {
+                id: "msg_1",
+                role: "user",
+                sessionID: "gone-on",
+                time: { created: 1_234 },
+            };
+            const parts = [{ type: "text", text: "Tag every release." }];
+            await hook["chat.message"]({ sessionID: "gone-on" }, { message, parts });
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: "gone-on" } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            expect(order.slice(0, 2)).toEqual([["gone-on", 1_234], "call"]);
+        } finally {
+            noted.mockRestore();
+        }
     });
 
     it("offers a custom command's body under no user role", async () => {
