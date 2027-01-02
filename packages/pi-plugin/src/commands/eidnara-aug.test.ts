@@ -8,6 +8,7 @@ import {
     __setProjectIdentityTestHooks,
 } from "@eidnara/opencode/features/context/project-identity";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
+import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
@@ -140,7 +141,8 @@ describe("registerCtxAugCommand", () => {
             }
             const [without, withKey] = runner.run.mock.calls as unknown[][];
             expect(without).toMatchObject([{ model: "test/model", timeoutMs: 5_000 }]);
-            expect(withKey).toEqual(without);
+            // A callback of each run is a function of its own.
+            expect(JSON.stringify(withKey)).toBe(JSON.stringify(without));
         } finally {
             runner.constructor.mockRestore();
         }
@@ -257,6 +259,32 @@ describe("registerCtxAugCommand", () => {
 
             expect(fake.sentMessages).toEqual(["implement feature"]);
             expect(notify).toHaveBeenLastCalledWith(told, "warning");
+        } finally {
+            runner.constructor.mockRestore();
+        }
+    });
+
+    it("names each model whose id Pi does not have, also where another one answered", async () => {
+        const runner = installRunner(FOUND);
+        runner.run.mockImplementation((async (options: SubagentRunOptions) => {
+            for (const name of ["a/one", "b/two"]) options.onUnknownModel?.(name);
+            return FOUND;
+        }) as never);
+        try {
+            const fake = createFakePi();
+            registerCtxAugCommand(fake.pi as never, { model: "a/one" }, noText);
+            const command = fake.commands.get("eidnara-aug") as {
+                handler: (args: string, ctx: never) => Promise<void>;
+            };
+            const notify = mock((_text: string, _level: string) => {});
+            const ctx = { ...fakeContext("ses-aug"), ui: { notify } };
+            await command.handler("implement feature", ctx as never);
+
+            expect(fake.sentMessages).toEqual([AUGMENTED]);
+            expect(notify).toHaveBeenLastCalledWith(
+                "/eidnara-aug: Pi has no model with the id a/one or b/two, so none was asked in its place. Correct context_researcher in your settings.",
+                "warning",
+            );
         } finally {
             runner.constructor.mockRestore();
         }

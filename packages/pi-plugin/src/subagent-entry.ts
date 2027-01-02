@@ -39,6 +39,7 @@ import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-a
 import { calledModels, listedForSession } from "./called-models";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
+import { holdToNamedModel } from "./named-model";
 import { subagentNetworkEnvironment } from "./network-environment";
 import { registerEidnaraTools } from "./tools";
 
@@ -54,6 +55,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
     configureManagedDemandStart(managedDemandStart);
     // Shared-core session writes tag rows with `harness='pi'`.
     setHarness("pi");
+    holdToNamedModel(pi);
 
     pi.on("session_start", async (_event, ctx) => {
         // The child is a process of its own, and its route counts for the project as any other.

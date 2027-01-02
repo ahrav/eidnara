@@ -615,6 +615,14 @@
             ]
         },
         {
+            "path": "tests/named-model-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the researcher of Pi asks the models that the settings name and no other: over the installed Pi and its own list of models, the model near an id that Pi does not have gets no request, the next model of the list answers, and the user is told the id",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/untyped-prompt-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers only what a person typed (#1379): a print-mode run of the Pi process with the built extension yields no user capture source for its prompt, the brief a subagent runner passes on the command line, nor for a file piped on standard input beside the prompt; Pi hands both to its input handlers with the source interactive",

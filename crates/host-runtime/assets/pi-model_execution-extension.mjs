@@ -111,7 +111,7 @@ function requestModel(ctx) {
 // is the named model, and `gpt-6` finds `gpt-6.3-astra`, which is another one at
 // another price. Only what `BEFORE_NAME`, `AFTER_NAME` and `BARE_VERSION` allow may
 // stand around the name.
-function isNamedModel(named, model) {
+export function isNamedModel(named, model) {
 	const slash = named.indexOf("/");
 	if (model.provider !== named.slice(0, slash)) return false;
 	const id = model.id.toLowerCase();

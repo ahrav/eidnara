@@ -151,7 +151,9 @@ export function registerCtxAugCommand(
                       return { consume: ctx.isIdle() };
                   })
                 : undefined;
+            const unknown: string[] = [];
             const run = runner.run({
+                onUnknownModel: (model) => unknown.push(model),
                 agent: "context-researcher",
                 systemPrompt: withContentLanguageDirective(
                     currentConfig.systemPrompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -181,6 +183,11 @@ export function registerCtxAugCommand(
                 return;
             }
 
+            if (unknown.length > 0)
+                ctx.ui.notify(
+                    `/eidnara-aug: Pi has no model with the id ${unknown.join(" or ")}, so none was asked in its place. Correct context_researcher in your settings.`,
+                    "warning",
+                );
             if (!result.ok) {
                 // If the context_researcher subprocess fails, Pi sends the original prompt unaugmented.
                 // only).

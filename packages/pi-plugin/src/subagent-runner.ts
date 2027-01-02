@@ -17,6 +17,7 @@ import type {
     SubagentRunOptions,
     SubagentRunResult,
 } from "@eidnara/opencode/shared/subagent-runner";
+import { ANOTHER_MODEL_STATUS, NAMED_MODEL_ENV } from "./named-model";
 import { STARTED_SETTINGS_ENV, settingsForSubagent } from "./network-environment";
 
 /**
@@ -330,6 +331,8 @@ export class PiSubagentRunner implements SubagentRunner {
                     result = annotateIsolatedRetryModelUnavailable(result);
                 }
             }
+            if (model && result.meta?.exitCode === ANOTHER_MODEL_STATUS)
+                options.onUnknownModel?.(model);
             if (!isFallbackEligible(result.reason)) return result;
         }
         // `attempts` always holds at least one entry, so the loop assigns `result`.
@@ -468,7 +471,10 @@ export class PiSubagentRunner implements SubagentRunner {
             modelRef: modelRefOverride,
         });
 
-        // Pi accepts `provider/model` through `--model`; no separate `--provider` flag is needed.
+        const ref = modelRefOverride ?? (options.model ? resolveModelRefForPi(options.model) : "");
+        const provider = providerPrefix(ref)?.trim();
+        // A model with no provider ahead of it is Pi's own choice.
+        const namedModel = provider && `${provider}/${ref.slice(ref.indexOf("/") + 1).trim()}`;
 
         return new Promise<SubagentRunResult>((resolve) => {
             // The `settled` guard lets timeout, abort, and exit handlers determine whether a timeout won a completion race.
@@ -501,6 +507,7 @@ export class PiSubagentRunner implements SubagentRunner {
                         env: {
                             ...process.env,
                             [EIDNARA_PI_SUBAGENT_ENV]: "1",
+                            [NAMED_MODEL_ENV]: namedModel,
                             // The subagent can be what starts the daemon, which serves every project.
                             [STARTED_SETTINGS_ENV]: settingsForSubagent(),
                         },

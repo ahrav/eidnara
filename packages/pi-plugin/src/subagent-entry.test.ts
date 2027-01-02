@@ -7,7 +7,19 @@ import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transpo
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
 
 import { createCountingPi, fakeContext } from "./__tests__/test-utils";
+import { NAMED_MODEL_ENV } from "./named-model";
 import eidnaraSubagentExtension from "./subagent-entry";
+
+it("holds the child to the model that it was started for", () => {
+    process.env[NAMED_MODEL_ENV] = "anthropic/claude-opus";
+    try {
+        const { pi, events } = createCountingPi();
+        eidnaraSubagentExtension(pi);
+        expect(events).toContain("before_provider_request");
+    } finally {
+        delete process.env[NAMED_MODEL_ENV];
+    }
+});
 
 // The parent session goes by the file at the checkout's root, and the child runs in the session's directory.
 it("a child in a subdirectory goes by the project's file at the checkout's root, as its parent does", async () => {
