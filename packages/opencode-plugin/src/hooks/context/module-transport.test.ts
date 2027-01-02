@@ -23,6 +23,7 @@ import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
 import { anyRelease } from "../../shared/harness-closure-fit";
 import {
     _resetProcessAwsSourceForTesting,
+    type AwsSourceSelection,
     Deadline,
     HostCallError,
     HostClient,
@@ -43,6 +44,7 @@ import {
     leaseProcessHostClient,
     type ProcessClientLease,
 } from "../../shared/host-client/owner";
+import { sourceClaims } from "../../shared/host-client/source-claim";
 import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
@@ -771,10 +773,18 @@ describe("the connection of one process", () => {
                     routeOpen: async (
                         _target: unknown,
                         { session }: { session: string },
-                        { credentialSource }: { credentialSource: object },
+                        {
+                            credentialSource,
+                            awsSource,
+                        }: {
+                            credentialSource: Record<string, string>;
+                            awsSource: AwsSourceSelection;
+                        },
                     ) => {
                         sessions.push(session.replace(/:.*/, ""));
-                        if (session !== "s") expect(credentialSource).toEqual({});
+                        const key = new Uint8Array(32);
+                        const claimed = sourceClaims(key, "pi", credentialSource, awsSource, []);
+                        if (session !== "s") expect(claimed).toEqual({});
                         if (name === "tried again" && sessions.length === 1)
                             throw new HostCallError("terminal", "reloading", "module_reloading");
                         return new RouteHandle(6 + sessions.length, 1);

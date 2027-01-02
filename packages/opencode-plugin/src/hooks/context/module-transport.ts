@@ -2358,10 +2358,11 @@ export class HostModuleTransport {
         sending: { expectedDaemonId?: Uint8Array; sendBy: Deadline },
     ): Promise<void> {
         if (unread.size === 0) return;
-        const session = `eidnara-user-file:${crypto.randomUUID()}`;
-        const asks = { project_root, harness, session };
-        const route = await client.routeOpen(target, asks, { ...sending, credentialSource: {} });
-        const body = { method: "session.status", session_id: session };
+        const asks = { project_root, harness, session: `eidnara-user-file:${crypto.randomUUID()}` };
+        // Without either of the two the client claims by what this process was started with.
+        const claims = { credentialSource: {}, awsSource: { mode: "environment" } } as const;
+        const route = await client.routeOpen(target, asks, { ...sending, ...claims });
+        const body = { method: "session.status", session_id: asks.session };
         const asked = client.request(route, body, sending);
         const status = await asked.finally(() => closedSoon(client.closeRoute(route)));
         // Another instance can have read a list meanwhile, so each that stands by now is asked.
@@ -2369,7 +2370,7 @@ export class HostModuleTransport {
             const other = otherFile(isRecord(status) ? status.summary : undefined);
             if (!other) continue;
             this.demandStart?.reportOtherUserFile?.(line, other.path);
-            const error = new Error("no route is asked for: the daemon goes by another file");
+            const error = new Error("no route is asked for: the daemon names no file, or another");
             throw Object.assign(error, { code: OTHER_USER_FILE_CODE });
         }
     }
