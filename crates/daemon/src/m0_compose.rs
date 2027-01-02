@@ -2247,7 +2247,7 @@ mod correction_compose_tests {
             .unwrap();
         let corrected = m0(&store, 60_000.0);
         assert!(
-            corrected.contains("## 1-1 · S1\nwe [corrected @2: k.v = b] here"),
+            corrected.contains("## 1-1 · S1\nwe set k to [corrected @2: k.v = b] here"),
             "{corrected}"
         );
         let outcome = store
@@ -2290,7 +2290,10 @@ mod correction_compose_tests {
             )
             .unwrap();
         let roomy = m0(&store, 60_000.0);
-        assert!(roomy.contains("we [corrected @2: k.v = b] word"), "{roomy}");
+        assert!(
+            roomy.contains("we set k to [corrected @2: k.v = b] word"),
+            "{roomy}"
+        );
         // The budget demotes S1 to its dense tier, which lacks the anchor: the splice becomes a
         // footer, and a second compose of the same state yields the same bytes.
         let tight = m0(&store, 500.0);
@@ -2330,7 +2333,7 @@ mod correction_compose_tests {
             "{body}"
         );
         assert!(
-            body.contains("## 2-2 · S2\n[retracted @4: k.v] and j is x"),
+            body.contains("## 2-2 · S2\nk is [retracted @4: k.v] and j is x"),
             "{body}"
         );
         assert!(body.contains("## 3-3 · S3\nk is c"), "{body}");
@@ -2385,8 +2388,8 @@ mod correction_compose_tests {
         let m1 = m1(&store, 1);
         assert!(m0.contains("[corrected @") && m1.contains("<memory-updates>"));
         assert!(
-            m0.contains("## 1-1 · S1\n[corrected @30: db.port = 300]")
-                && m0.contains("## 2-2 · S2\n[corrected @30: db.port = 300]"),
+            m0.contains("## 1-1 · S1\ndb.port set to [corrected @30: db.port = 300]")
+                && m0.contains("## 2-2 · S2\ndb.port set to [corrected @30: db.port = 300]"),
             "{m0}"
         );
         let footer = "[corrections: token.ttl = 300 @35; auth.retries = 300 @36]";
@@ -2503,7 +2506,7 @@ mod correction_compose_tests {
                 )
                 .unwrap();
             let summary = format!(
-                "## 1-1 · S1\n[corrected @2: k.{shown} = {shown}], j is b\n[corrections: j.{shown} = {shown} @2]\n\n## 2-2 · S2\nboth changed\n"
+                "## 1-1 · S1\nk is [corrected @2: k.{shown} = {shown}], j is b\n[corrections: j.{shown} = {shown} @2]\n\n## 2-2 · S2\nboth changed\n"
             );
             let (m0, m1) = (m0(&store, 60_000.0), m1(&store, 0));
             assert!(m0.contains(&summary), "{m0}");
