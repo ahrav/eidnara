@@ -31,6 +31,7 @@ pub struct Revision {
     pub decision_id: String,
     /// The `object_id` of the revision that this one corrected; absent on a record's first line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub replaces: Option<String>,
     /// From 0.
     pub revision: i64,
@@ -49,10 +50,17 @@ pub struct Revision {
     pub state: RevisionState,
     /// The term of the one person that the record is kept for; absent for a record of the workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub own: Option<String>,
     /// The term of the revision's stored author; absent where the store holds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "present")]
     pub author: Option<String>,
+}
+
+/// A member that is a string where it stands: a `null` in the place of a person's term or of an id is no absent member.
+fn present<'de, D: serde::Deserializer<'de>>(member: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(member).map(Some)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,11 +90,33 @@ fn last_line(lines: usize, ahead: &str) -> String {
     format!("{{\"lines\":{lines},\"sha256\":\"{digest:x}\"}}\n")
 }
 
+/// The list that stands at the place of an export whose memory is more than one file holds, written last: the state
+/// that the files are of, as the daemon's pages named it, and the SHA-256 of each file in their order, the first
+/// beside the list under its name with `.1` behind it. One line of JSON with its members in the order given here.
+pub(crate) fn listed(snapshot: &str, files: &[String]) -> String {
+    let text = |value: serde_json::Value| value.to_string();
+    let (snapshot, count, files) = (text(snapshot.into()), files.len(), text(files.into()));
+    format!(
+        "{{\"form\":\"eidnara-workspace-memory-files\",\"version\":1,\"snapshot\":{snapshot},\"count\":{count},\"files\":{files}}}\n"
+    )
+}
+
+/// The digests of the files that `list` names, where it is a whole list as [`listed`] writes one.
+pub(crate) fn list_of(list: &[u8]) -> Option<Vec<String>> {
+    #[derive(Deserialize)]
+    struct List {
+        snapshot: String,
+        files: Vec<String>,
+    }
+    let List { snapshot, files } = serde_json::from_slice(list).ok()?;
+    (listed(&snapshot, &files).as_bytes() == list).then_some(files)
+}
+
 /// Why a file gives no revisions, in the operator's words: bytes of it are gone, further or changed since an export wrote
 /// it, or it is longer than any that an export writes; or its first line names another form or version or no workspace, or a
 /// line behind that one is none that an export writes.
 const NOT_WHOLE: &str = "the file is not whole";
-const ANOTHER_FORM: &str = "the file is of another form";
+pub(crate) const ANOTHER_FORM: &str = "the file is of another form";
 
 /// Whether `term` is `kind` and the 64 lower-case hexadecimal digits of a digest.
 pub(crate) fn is_term(term: &str, kind: &str) -> bool {
@@ -129,7 +159,7 @@ pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
 /// Whether each of `revisions` holds the words that [`Revision`] gives its members, a category, a lineage and ids that are
 /// not blank, and ids that no other holds, and each corrected one alone is replaced, once, by a later line of the same
 /// record.
-fn are_records(revisions: &[Revision]) -> bool {
+pub(crate) fn are_records(revisions: &[Revision]) -> bool {
     let (mut keys, mut second_ids) = (HashSet::new(), HashSet::new());
     let mut corrected: HashMap<&str, &Revision> = HashMap::new();
     let fits = revisions.iter().all(|row| {

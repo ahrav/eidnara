@@ -1,23 +1,25 @@
 //! The import of an exported workspace's memory for an operator: each line of the file that the module `memory_file`
 //! states, and each retirement behind one, that the operator's words carry and that the workspace or the existing project
 //! of a Bind does not show yet is sent there as one `kernel.commit`, as a seeded statement is. It is no operation of the
-//! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.23.
+//! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.25.
 
-use std::collections::{BTreeSet, HashMap};
-use std::fs::File;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use portable_contract::Refusal;
 use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
-use crate::export::{MOST_BYTES, page_of};
+use crate::export::{MOST_BYTES, MOST_FILES, numbered, pages_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
-use crate::memory_file::{Revision, RevisionState, read};
+use crate::memory_file::{ANOTHER_FORM, Revision, RevisionState, list_of, read};
 use crate::route::{Failure, INVALID_PARAMS, Route, Wire, open_all_beside};
 use crate::seed::{
     Intent, LINEAGE, SOURCE_KIND, SeedError, SeedMemory, commit_within, decision, outcome_of,
@@ -99,13 +101,22 @@ fn because(reason: &str) -> String {
     format!("import refused: {reason}; nothing was written")
 }
 
-/// The bytes at `from`, cut behind the first one that no export writes.
-fn bounded(from: &Path) -> io::Result<Vec<u8>> {
+/// The bytes of `from`, cut behind the first one that no export writes.
+fn bounded(from: File) -> io::Result<Vec<u8>> {
     let mut file = Vec::new();
-    File::open(from)?
-        .take(MOST_BYTES + 1)
-        .read_to_end(&mut file)?;
+    from.take(MOST_BYTES + 1).read_to_end(&mut file)?;
     Ok(file)
+}
+
+/// The file of a set at `from`, where it is a regular file: the open waits for no writer of a FIFO, and what it opened
+/// is asked for its kind.
+fn part(from: &Path) -> io::Result<File> {
+    let mut open = OpenOptions::new();
+    let file = open.read(true).custom_flags(libc::O_NONBLOCK).open(from)?;
+    let is_file = file.metadata()?.is_file();
+    is_file
+        .then_some(file)
+        .ok_or_else(|| io::ErrorKind::InvalidInput.into())
 }
 
 impl WorkspaceImport {
@@ -118,14 +129,48 @@ impl WorkspaceImport {
     /// answered from its receipt where this import names each person that the one which stored it named, by the same names.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
-    /// The connection is as a [`seed`](crate::seed) call's.
+    /// The connection is as a [`seed`](crate::seed) call's. Where the file is the list of an export of several files, the
+    /// lines are those of all of them in the list's order, each file read as one alone is and held to the list's digest.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
-        let file = bounded(&self.from).map_err(|_| refused_with(ACT, "file_not_read"))?;
-        let (from, mut rows) = read(&file).map_err(because)?;
+        let unread = |_| refused_with(ACT, "file_not_read");
+        let mut files = vec![File::open(&self.from).and_then(bounded).map_err(unread)?];
+        let is_list = |list: &Vec<String>| (1..=MOST_FILES).contains(&list.len());
+        // No list of an export names one file twice: its files hold no line alike.
+        let is_set = |list: &Vec<String>| HashSet::<&String>::from_iter(list).len() == list.len();
+        if let Some(digests) = list_of(&files[0]).filter(is_list).filter(is_set) {
+            files.clear();
+            for (nth, digest) in (1..).zip(&digests) {
+                let file = part(&numbered(&self.from, nth)).and_then(bounded).ok();
+                let named = file.filter(|file| format!("{:x}", Sha256::digest(file)) == *digest);
+                files.push(named.ok_or_else(|| {
+                    let count = digests.len();
+                    because(&format!(
+                        "file {nth} of {count} is missing or is not the one that the list names"
+                    ))
+                })?);
+            }
+        }
+        let (mut from, mut rows) = (None, Vec::new());
+        for file in &files {
+            let (of, lines) = read(file).map_err(because)?;
+            if from.replace(of).is_some_and(|from| from != of) {
+                return Err(because("the list's files are of more than one workspace"));
+            }
+            rows.extend(lines);
+        }
+        // One file holds neither id of a line twice, and neither do the files of one list.
+        let (mut ids, mut seconds) = (HashSet::new(), HashSet::new());
+        if !rows.iter().all(|row| {
+            ids.insert(row.object_id.as_str()) && seconds.insert(row.decision_id.as_str())
+        }) {
+            return Err(because(ANOTHER_FORM));
+        }
+        let from = from.unwrap_or_default().to_owned();
+        drop(files);
         let mut people = People::new();
         for (old, new) in &self.principals {
             if people.insert(principal_term(old), new).is_some() {
@@ -138,12 +183,12 @@ impl WorkspaceImport {
         if from != here {
             rows.iter_mut().for_each(|row| anew(row, &here));
         }
-        // The file's first line is its head.
-        let carried: Vec<(usize, &Revision)> = (2..)
-            .zip(&rows)
-            .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
+        // The file's first line is its head. A line kept for a person whom nobody names is left behind.
+        let lines: Vec<(usize, &Revision)> = (2..).zip(&rows).collect();
+        let carried: Vec<(usize, &Revision)> = (lines.iter().copied())
+            .filter(|(_, row)| !is_left(&people, row))
             .collect();
-        let sent = self.send_on(config, &route, &carried, &people).await;
+        let sent = self.send_on(config, &route, &lines, &people).await;
         route.close().await;
         let authors_dropped = sent?;
         let firsts = carried.iter().filter(|(_, row)| row.replaces.is_none());
@@ -158,23 +203,27 @@ impl WorkspaceImport {
         })
     }
 
-    /// Sends what is missing, and counts the lines that stand with no author behind it though the file gives them one.
+    /// Sends what is missing of the file's `lines`, and counts those that stand with no author behind it though the file
+    /// gives them one.
     async fn send_on(
         &self,
         config: &GatewayConfig,
         route: &Route,
-        carried: &[(usize, &Revision)],
+        lines: &[(usize, &Revision)],
         people: &People<'_>,
     ) -> Result<usize, String> {
         let refused = |word: &str| refused_with(ACT, word);
-        let page = page_of(route).await.map_err(|word| refused(&word))?;
-        if page.is_archived {
+        let named: HashSet<&str> = (lines.iter().map(|(_, row)| row.object_id.as_str())).collect();
+        let shown = pages_of(route, |row| named.contains(row.object_id.as_str()), true).await;
+        let shown = shown.map_err(|word| refused(&word))?;
+        let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
+        let shown = shown.ok_or(changed)?;
+        if shown.is_archived {
             return Err(because("the workspace is archived"));
         }
-        let (held, _) = (page.held)
-            .map_err(|_| because("the workspace holds more than one import can read"))?;
+        let held = shown.rows;
         let (missing, mut stored, mut dropped) =
-            compared(carried, &held, people).map_err(|reason| because(&reason))?;
+            compared(lines, &held, people).map_err(|reason| because(&reason))?;
         let is_long = |row: &Revision| {
             let texts = [&row.category, &row.summary, &row.rationale];
             row.object_id.len() > ID_BYTES
@@ -193,7 +242,7 @@ impl WorkspaceImport {
         if !self.drops_unnamed_authors && !unnamed.is_empty() {
             let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
             return Err(because(&format!(
-                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
             )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
@@ -317,6 +366,11 @@ fn named<'a>(people: &People<'a>, term: &Option<String>) -> Option<&'a str> {
     people.get(term.as_ref()?).copied()
 }
 
+/// Whether `row` is kept for a person whom nobody names, and so is left behind.
+fn is_left(people: &People<'_>, row: &Revision) -> bool {
+    row.own.is_some() && named(people, &row.own).is_none()
+}
+
 /// The person on whose route a line, or behind it the retirement of its record, is written; the daemon stores that person
 /// as the author. On such a route it takes no change of a record that the whole workspace reads, unless the record is of
 /// the memory tool's lineage, so another record's changes are written in nobody's name.
@@ -345,12 +399,13 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
     )
 }
 
-/// What of the lines `carried` is missing in what the workspace shows, `held`, how many of them stand there, and how many
+/// What of the file's `lines` is missing in what the workspace shows, `held`, how many of them stand there, and how many
 /// that the file gives an author stand there with none or are missing and go in nobody's name; or the reason of a refusal
 /// where it holds one of them with another text, person, author or history, has itself changed the revision that a missing
 /// line follows, or would give a line another author than its person or change an authored line with no name for its author.
+/// A line kept for a person whom nobody names is left behind and counts for nothing, but for that last refusal.
 fn compared<'a>(
-    carried: &[(usize, &'a Revision)],
+    lines: &[(usize, &'a Revision)],
     held: &'a [Revision],
     people: &People<'a>,
 ) -> Result<(Vec<Missing<'a>>, usize, usize), String> {
@@ -358,9 +413,28 @@ fn compared<'a>(
         .map(|row| (row.object_id.as_str(), row))
         .collect();
     let is_retired = |row: &Revision| row.state == RevisionState::Retired;
+    // What the file says of a line that stands live changes it here: not one whose author this import does not name.
+    let unnamed = |number: usize, row: &Revision| {
+        let way = match row.author {
+            Some(_) => "name the line's author with --principal <old>=<new>",
+            None => "the file gives the line no author",
+        };
+        format!(
+            "line {number} would change a memory that has an author here, whom this import does not name; {way}"
+        )
+    };
     let (mut missing, mut stand, mut classes, mut dropped) = (Vec::new(), 0, HashMap::new(), 0);
-    for &(number, row) in carried {
+    for &(number, row) in lines {
         let stands = held.get(row.object_id.as_str()).copied();
+        let is_authored =
+            |held: &Revision| held.state == RevisionState::Live && held.author.is_some();
+        let is_changed = row.state != RevisionState::Live && stands.is_some_and(is_authored);
+        if is_left(people, row) {
+            if is_changed && named(people, &row.author).is_none() {
+                return Err(unnamed(number, row));
+            }
+            continue;
+        }
         if stands.is_some_and(|stands| told(stands) != told(row)) {
             return Err(ANOTHER_TEXT.into());
         }
@@ -393,12 +467,8 @@ fn compared<'a>(
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
             return Err(ANOTHER_TEXT.into());
         }
-        // What the file says of a line that stands live changes it here: not one whose author this import does not name.
-        let is_live = stands.is_some_and(|stands| stands.state == RevisionState::Live);
-        if is_live && row.state != RevisionState::Live && author.is_none() && stood.is_some() {
-            return Err(format!(
-                "line {number} would change a memory that has an author here, whom this import does not name; name the line's author with --principal <old>=<new>, where the file gives one"
-            ));
+        if is_changed && author.is_none() {
+            return Err(unnamed(number, row));
         }
         // Of the two words, `sensitive` is the greater one.
         let before = (row.replaces.as_deref()).and_then(|before| classes.get(before).copied());

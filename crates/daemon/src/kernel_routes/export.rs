@@ -1,7 +1,8 @@
 //! `kernel.project.export`: every revision of the bound project's memories that a hand-over to another data root carries,
-//! in one page, and how many of its records it leaves out, by the reason.
+//! in one page, and how many of its records it leaves out, by the reason. `kernel.project.export_page` answers the same
+//! in pages of one state.
 //!
-//! `docs/host-wire-protocol.md` states the method, what a record is and each reason in Section 7.23.
+//! `docs/host-wire-protocol.md` states the two methods, what a record is and each reason in Sections 7.23 and 7.25.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -13,6 +14,7 @@ use kernel::{
 use portable_gateway::{EXPORT_BOUNDS, LeftOut, Revision, RevisionState};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use super::commit::derive_classes;
 use super::project::{ProjectBinding, principal_term};
@@ -32,6 +34,15 @@ struct ExportRequest {}
 // The operator's line for a page that does not fit names the bounds.
 const _: () =
     assert!(EXPORT_BOUNDS[0] == MAX_READ_ROWS && EXPORT_BOUNDS[1] << 20 == MAX_READ_ROW_BYTES);
+
+/// The body of `kernel.project.export_page`: the object id of the carried row behind which the page begins and the
+/// `snapshot` of the answer that held it, or two empty strings for the first page.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageRequest {
+    after: String,
+    snapshot: String,
+}
 
 /// The count that a record which is left out goes to.
 type Reason = fn(&mut LeftOut) -> &mut u64;
@@ -145,15 +156,22 @@ fn own_term(envelope: &Envelope<'_>, scope_id: &str) -> Result<Option<String>, K
     Ok(own)
 }
 
-/// The carried revisions of `project` in the order of their commits, each text as a page of `kernel.read` serves it, and
-/// the count of the records left out; or the bound of a page that the revisions pass, the word of `over`. No text of a
+/// The members of an answer of `project`. With no `page` it is the whole answer of `kernel.project.export`: the carried
+/// revisions in the order of their commits, each text as a page of `kernel.read` serves it, and the count of the records
+/// left out; or `over`, the bound of a page that the revisions pass. With `page` it is the first page, or the one that
+/// `after` and `snapshot` name: the revisions up to the bounds of such a page, `next`, the count, `archive` and
+/// `snapshot`, a digest of all that was judged.
+/// Every page judges the whole project, and [`KernelError::Conflict`] refuses one of another `snapshot`. No text of a
 /// record that is left out is read, and none behind the bound. `budget` is asked ahead of each text, which can take a
 /// scan for secrets.
 fn carried(
     envelope: &Envelope<'_>,
     project: &ProjectBinding,
     budget: &EvalBudget,
-) -> Result<Result<(Vec<Revision>, LeftOut), &'static str>, KernelError> {
+    page: Option<(String, String)>,
+    archive: &Value,
+) -> Result<Value, KernelError> {
+    let whole = page.is_none();
     let mut revisions = envelope.project_revisions(project.scope(), MEMORY_DOMAIN_ID)?;
     // The verifier's attestation of a memory is a copy of its summary and no record.
     revisions.retain(|row| Identity::of_attestation(&row.object.object_id).is_none());
@@ -168,17 +186,38 @@ fn carried(
                     let before = nth.checked_sub(1).map(|before| record[before]);
                     chosen.insert(record[nth], (class, before));
                 }
-                if chosen.len() > MAX_READ_ROWS {
-                    return Ok(Err("rows"));
+                if whole && chosen.len() > MAX_READ_ROWS {
+                    return Ok(json!({"over": "rows", "archive": archive}));
                 }
             }
             Err(reason) => *reason(&mut left_out) += 1,
         }
     }
-    let mut rows = Vec::with_capacity(chosen.len());
+    // The state is the project's own: the store's tip and the numbers of its commits move with every project's writes.
+    let mut judged = Sha256::new();
+    for (&at, &(class, before)) in &chosen {
+        let (row, class) = (&revisions[at].object, class.as_str());
+        let ended = (row.invalidated_commit_seq.is_some(), &row.superseded_by);
+        let before = before.map(|before| &revisions[before].object.object_id);
+        let row = serde_json::to_vec(&(&row.object_id, ended, class, before));
+        judged.update(row.map_err(|_| KernelError::Fault)?);
+    }
+    let counted = serde_json::to_vec(&(&left_out, archive));
+    judged.update(counted.map_err(|_| KernelError::Fault)?);
+    let snapshot = format!("{:x}", judged.finalize());
+    let first = match page.filter(|(_, asked)| !asked.is_empty()) {
+        Some((_, asked)) if asked != snapshot => return Err(KernelError::Conflict),
+        Some((after, _)) => {
+            let is_after = |at: &&usize| revisions[**at].object.object_id == after;
+            chosen.keys().find(is_after).ok_or(KernelError::NotFound)? + 1
+        }
+        None => 0,
+    };
+    let mut rows: Vec<Revision> = Vec::new();
     // Each row brings a comma or a bracket along, and the first both brackets.
-    let mut bytes = 1;
-    for (at, (class, before)) in chosen {
+    let (mut bytes, mut is_cut) = (1, false);
+    let mut rest = chosen.range(first..);
+    for (&at, &(class, before)) in rest.by_ref().take(MAX_READ_ROWS) {
         if budget.is_exhausted() {
             return Err(KernelError::Deadline);
         }
@@ -210,28 +249,66 @@ fn carried(
             own: own_term(envelope, &scope_id)?,
             author: author.map(|name| principal_term(&name)),
         };
-        bytes += 1 + measure_serialize(&row).map_err(|_| KernelError::Fault)?;
-        if bytes > MAX_READ_ROW_BYTES {
-            return Ok(Err("bytes"));
+        // A scope whose id is not the one of its terms, as where its `entity` term is gone, is none that the daemon wrote.
+        let of = project.scope_id();
+        if (row.own.as_ref()).map_or(of.clone(), |own| format!("{of}:{own}")) != scope_id {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
+        // Today's method fails on a row that cannot be measured. On a page such a row stands first on one whose encoding
+        // fails, and any other first row is served alone.
+        bytes += 1 + match measure_serialize(&row) {
+            Err(_) if whole => return Err(KernelError::Fault),
+            weight => weight.unwrap_or(MAX_READ_ROW_BYTES),
+        };
+        is_cut = bytes > MAX_READ_ROW_BYTES && (whole || !rows.is_empty());
+        if is_cut {
+            break;
         }
         rows.push(row);
+        // A page that is full asks for no further text.
+        if !whole && bytes >= MAX_READ_ROW_BYTES {
+            break;
+        }
     }
-    Ok(Ok((rows, left_out)))
+    let goes_on = is_cut || rest.next().is_some();
+    if whole {
+        return Ok(match goes_on {
+            true => json!({"over": "bytes", "archive": archive}),
+            false => json!({"rows": rows, "left_out": left_out, "archive": archive}),
+        });
+    }
+    let mut answer = json!({"left_out": left_out, "archive": archive, "snapshot": snapshot});
+    if goes_on {
+        answer["next"] = json!(rows[rows.len() - 1].object_id);
+    }
+    answer["rows"] = json!(rows);
+    Ok(answer)
 }
 
 impl HandlerCore {
     /// It asks nothing of the memory switch, since an archive turns it off, nor of the project's state, which it answers.
+    /// `paged` says that the method is `kernel.project.export_page`.
     pub(crate) async fn handle_kernel_project_export(
         &self,
         entry: &PassEntry<'_>,
         request: Value,
+        paged: bool,
     ) -> PreparedOutcome {
         let named = request["project_root"].clone();
-        let bound = self.kernel_request(entry.route, request, "kernel.project.export");
-        let (scope, ExportRequest {}) = match bound {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
+        let (scope, page) = if paged {
+            match self.kernel_request(entry.route, request, "kernel.project.export_page") {
+                Ok((scope, PageRequest { after, snapshot })) => (scope, Some((after, snapshot))),
+                Err(outcome) => return outcome,
+            }
+        } else {
+            match self.kernel_request(entry.route, request, "kernel.project.export") {
+                Ok((scope, ExportRequest {})) => (scope, None),
+                Err(outcome) => return outcome,
+            }
         };
+        if (page.as_ref()).is_some_and(|(after, of)| after.is_empty() != of.is_empty()) {
+            return crate::invalid_params_error("`after` and `snapshot` are empty together");
+        }
         // As for `kernel.project.show`: the caller says whose memories the file holds by the root that it named.
         if scope.project.root().to_str() != named.as_str() {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
@@ -239,10 +316,7 @@ impl HandlerCore {
         read_unit(entry.runner, move |budget| {
             let read = scope.store.preview_within_budget(budget, |preview| {
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
-                Ok(match carried(preview, &scope.project, budget)? {
-                    Ok((rows, out)) => json!({"rows": rows, "left_out": out, "archive": archive}),
-                    Err(over) => json!({"over": over, "archive": archive}),
-                })
+                carried(preview, &scope.project, budget, page, &archive)
             });
             match read {
                 Ok((_, answer)) => kernel_response(&KernelOutcome::Available, answer),

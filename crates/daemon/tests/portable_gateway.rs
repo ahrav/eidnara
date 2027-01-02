@@ -2134,6 +2134,8 @@ fn the_gateway_depends_on_no_logging_crate() {
         "context-core",
         "getrandom",
         "host-runtime",
+        // The flag of an open that waits for no writer of a FIFO; it writes nothing.
+        "libc",
         "portable-contract",
         "portable-gateway",
         "serde",

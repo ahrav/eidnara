@@ -17684,7 +17684,14 @@ impl HandlerCore {
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
-                "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
+                "kernel.project.export" => {
+                    self.handle_kernel_project_export(entry, request, false)
+                        .await
+                }
+                "kernel.project.export_page" => {
+                    self.handle_kernel_project_export(entry, request, true)
+                        .await
+                }
                 "kernel.commit" => {
                     self.handle_kernel_commit(channel, request, entry.runner)
                         .await

@@ -26,7 +26,7 @@ use super::support::gateway_process::{
 };
 use super::workspaces::{missing, parsed, rows};
 
-const NAMED: [&str; 2] = ["--workspace", SUBJECT];
+pub const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 /// The word that lets a line go in with no author where no `--principal` names the author: among the persons of
 /// [`import_of`] it stands alone, behind the file, where the usage has it.
 const DROP: &str = "--drop-unnamed-authors";
@@ -40,14 +40,14 @@ const LEFT_BEHIND: &str =
 const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb46a04678fea6d";
 
 /// Two data roots, and the place of a file that goes from the first to the second.
-struct Roots {
-    from: PathBuf,
-    to: PathBuf,
-    file: PathBuf,
-    state: tempfile::TempDir,
+pub struct Roots {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub file: PathBuf,
+    pub state: tempfile::TempDir,
 }
 
-fn roots() -> Roots {
+pub fn roots() -> Roots {
     let state = private_dir();
     let root = root_of(&state);
     let [from, to] = ["a", "b"].map(|name| {
@@ -66,7 +66,7 @@ fn roots() -> Roots {
 }
 
 /// `daemon` once its store is open: until then a read of it is refused.
-async fn opened(daemon: FixtureProcess) -> FixtureProcess {
+pub async fn opened(daemon: FixtureProcess) -> FixtureProcess {
     let project = unmapped_root(SUBJECT);
     let request = read_request(&project, "operator", "explicit_search", None);
     send(&daemon, &project, request).await;
@@ -95,7 +95,7 @@ pub fn import_in(root: &Path, from: &Path, persons: &[&str]) -> Ended {
 
 /// The end of an import that carried `[records, revisions, kept for one person]`, and left `left_behind` behind, with the
 /// author of each line that the file gives one.
-fn done(carried: [usize; 3], left_behind: usize) -> Ended {
+pub fn done(carried: [usize; 3], left_behind: usize) -> Ended {
     done_less(carried, left_behind, 0)
 }
 
@@ -116,12 +116,12 @@ pub fn because(reason: &str) -> Ended {
 /// all, whom no `--principal` names and whom the daemon would store.
 fn unnamed(lines: usize, persons: usize) -> Ended {
     because(&format!(
-        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
     ))
 }
 
 /// Archives the workspace that `named` names under `root`, writes its memory to `to` and ends the archive.
-fn exported(root: &Path, named: &[&str], to: &Path) -> String {
+pub fn exported(root: &Path, named: &[&str], to: &Path) -> String {
     set(root, "archive", named);
     let (status, _, stderr) = export_of(root, named, to);
     assert_eq!(status, 0, "{stderr}");
@@ -130,7 +130,7 @@ fn exported(root: &Path, named: &[&str], to: &Path) -> String {
 }
 
 /// The file of an export of the subject whose revisions are `lines`, with a last line that holds.
-fn whole(lines: &[String]) -> String {
+pub fn whole(lines: &[String]) -> String {
     whole_of(SUBJECT, lines)
 }
 
@@ -960,12 +960,15 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
 /// The workspace holds a live memory that ada wrote. A file that gives the memory no author is passed over where it has
 /// the same line, and nothing is written. Where it has the memory retired, or corrected by a line behind it, the import
 /// is refused at the line's number with no row changed: so with no author in the file, and so with one whom the run
-/// does not name. With another name for that author than the one that stands it is refused as another author's. With
-/// her own name the retirement goes through, and the memory is live no longer.
+/// does not name, another person there or the author herself. With another name for that author than the one that
+/// stands it is refused as another author's. With
+/// her own name the retirement goes through, and the memory is live no longer. A memory that she keeps for herself is
+/// held alike: a file that has it retired is refused where nobody names her, though such a line is left behind, and
+/// is not where the run names the line's author and not the person whom the file keeps the line for.
 ///
 /// Rejects an import that retires or corrects a named person's memory by a file that does not know her or by a run that
-/// names nobody for it, one that refuses such a file where it changes nothing, and one that refuses a retirement whose
-/// author it names.
+/// names nobody for it, one that refuses such a file where it changes nothing, one that refuses a retirement whose
+/// author it names, and one that asks for the name of an author whom the run names.
 #[tokio::test]
 async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     let roots = roots();
@@ -981,17 +984,25 @@ async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     let before = stored(&roots.to);
     let stands = import(&[line("note", 1, "", "live", "")], &[]);
     assert_eq!(stands, done([1, 1, 0], 0));
-    let unlike = because(
-        "line 2 would change a memory that has an author here, whom this import does not name; name the line's author with --principal <old>=<new>, where the file gives one",
+    let unlike = |way: &str| {
+        let head =
+            "line 2 would change a memory that has an author here, whom this import does not name";
+        because(&format!("{head}; {way}"))
+    };
+    let (none, unnamed) = (
+        unlike("the file gives the line no author"),
+        unlike("name the line's author with --principal <old>=<new>"),
     );
-    assert_eq!(import(&[line("note", 1, "", "retired", "")], &[]), unlike);
+    assert_eq!(import(&[line("note", 1, "", "retired", "")], &[]), none);
     let corrected = [
         line("note", 1, "", "corrected", ""),
         line("newer", 2, "note", "live", ""),
     ];
-    assert_eq!(import(&corrected, &[]), unlike);
+    assert_eq!(import(&corrected, &[]), none);
     let retired = [authored(&line("note", 1, "", "retired", ""), BOB)];
-    assert_eq!(import(&retired, &[]), unlike);
+    assert_eq!(import(&retired, &[]), unnamed);
+    let hers = [authored(&line("note", 1, "", "retired", ""), ADA)];
+    assert_eq!(import(&hers, &[]), unnamed);
     let another = because(
         "line 2 stands here with another author than this import names for it; give that person the name that the author has here",
     );
@@ -1001,6 +1012,19 @@ async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     assert_eq!(count(&roots.to, ended), 0);
     assert_eq!(import(&retired, &["bob=ada"]), done([1, 1, 0], 0));
     assert_eq!(count(&roots.to, ended), 1);
+    // A memory that ada keeps for herself stands live as well. A file that has it retired, beside a memory of the
+    // workspace, is refused where nobody names her, with nothing written; one that has it as it stands leaves it behind.
+    put_for(&daemon, &project, "ada", &["own".to_owned()]).await;
+    let before = stored(&roots.to);
+    let shared = line("shared", 1, "", "live", "");
+    let kept = import(&[line("own", 1, "", "retired", ADA), shared.clone()], &[]);
+    assert_eq!((kept, stored(&roots.to)), (unnamed, before));
+    let left = import(&[line("own", 1, "", "live", ADA), shared], &[]);
+    assert_eq!(left, done([1, 1, 0], 1));
+    // A run that names the author of such a line, and not the person whom the file keeps it for, leaves it behind.
+    let author = |of: &str| format!("\"author\":\"{of}\"");
+    let theirs = line("own", 1, "", "retired", BOB).replace(&author(BOB), &author(ADA));
+    assert_eq!(import(&[theirs], &["ada=ada"]), done([0, 0, 0], 1));
     daemon.shutdown();
 }
 
@@ -1754,7 +1778,7 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
 async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let roots = roots();
     let none = json!({"hidden": 0, "disputed": 0, "stale": 0, "erased": 0, "joined": 0, "daemon_written": 0});
-    let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}});
+    let nothing = json!({"state": {"kind": "available"}, "rows": [], "left_out": none, "archive": {"state": "open"}, "snapshot": "0".repeat(64)});
     let host = Scripted::answering(nothing);
     let shown = json!({"state": {"kind": "available"}, "memories": 0, "kept_for_one_principal": 0, "archive": {"state": "open"}});
     let answer = |method, answer| host.answers.lock().unwrap().insert(method, answer);
@@ -1786,7 +1810,7 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
         methods.map(|method| method.unwrap().to_owned()).collect()
     };
     let (read, show, write) = (
-        "kernel.project.export",
+        "kernel.project.export_page",
         "kernel.project.show",
         "kernel.commit",
     );
@@ -1827,8 +1851,8 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
 }
 
 /// The workspace under the second root that a file is read in under another id by, which held nothing.
-const RECEIVER: &str = "workspace-in";
-const INTO: [&str; 2] = ["--workspace", RECEIVER];
+pub const RECEIVER: &str = "workspace-in";
+pub const INTO: [&str; 2] = ["--workspace", RECEIVER];
 
 /// What the seeding mode says to a statement with no author, which puts a memory of `words` under `name` in the subject.
 fn seeded(root: &Path, name: &str, words: &str) -> Ended {
@@ -1911,7 +1935,7 @@ pub fn new_id(kind: &str, here: &str, old: &str) -> String {
 }
 
 /// `rows` of a file with each of their ids anew for the workspace or the project at `root`, as [`new_id`] gives it.
-fn anew(mut rows: Vec<Value>, root: &Path) -> Vec<Value> {
+pub fn anew(mut rows: Vec<Value>, root: &Path) -> Vec<Value> {
     let here = term_of(root);
     for row in &mut rows {
         for member in ["object_id", "decision_id", "replaces"] {

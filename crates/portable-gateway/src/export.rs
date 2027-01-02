@@ -1,17 +1,22 @@
 //! The export of one archived workspace's memory for an operator: one `kernel.project.export` for the workspace or the
-//! existing project that a Bind names, and the file that holds its answer. It is no operation of the contract.
-//! `docs/host-wire-protocol.md` states the method in Section 7.23, and the module `memory_file` the file's form.
+//! existing project that a Bind names, and the file that holds its answer; behind `over`, the pages of
+//! `kernel.project.export_page` and the files that hold them. It is no operation of the contract.
+//! `docs/host-wire-protocol.md` states the methods in Sections 7.23 and 7.25, and the module `memory_file` the file's
+//! form.
 
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::delete::{Words, archived, open_for, refused_with};
 use crate::identity::{new_handle, shared_scope};
-use crate::memory_file::{Revision, RevisionState, written};
+use crate::memory_file::{Revision, RevisionState, are_records, listed, written};
 use crate::route::{Failure, Route};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig};
@@ -23,6 +28,14 @@ pub const EXPORT_BOUNDS: [usize; 2] = [8_192, 8];
 
 /// The bytes of the longest file that an export writes: a page of revisions, and under 256 for the two lines around them.
 pub(crate) const MOST_BYTES: u64 = (EXPORT_BOUNDS[1] as u64) << 20 | 256;
+
+/// The most files that one export writes beside its list, and that an import reads by one.
+pub(crate) const MOST_FILES: usize = 512;
+
+/// How often an export or an import reads a workspace from its first page, and the reason of the daemon's answer to a
+/// page of another state of the memory than the pages ahead of it, behind which they read it again.
+const BEGINNINGS: usize = 4;
+const MOVED: &str = "known_as_of_advanced";
 
 /// One export. It has no `Debug`, since no log line may hold its values.
 pub struct WorkspaceExport {
@@ -37,7 +50,7 @@ pub struct WorkspaceExport {
 
 /// How many records an export leaves out, by the reason: the member `left_out` of the daemon's answer and of the
 /// operator's line, with the members in the line's order.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeftOut {
     pub hidden: u64,
@@ -56,6 +69,9 @@ pub struct Exported {
     retired: usize,
     kept_for_one_person: usize,
     left_out: LeftOut,
+    /// How many files stand beside the list, where the memory is more than one file holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<usize>,
     state: &'static str,
 }
 
@@ -78,7 +94,8 @@ impl WorkspaceExport {
     /// Reads the workspace's memory over a route of its own, makes the file, readable by its owner alone, and hands `tell`
     /// the operator's JSON line behind it. The error is the operator's line for every other end, `tell`'s failure among
     /// them, and then this call takes its file back, or the line says that one may remain. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// [`seed`](crate::seed) call's. A memory that one file does not hold is read again in pages and written as files
+    /// of whole records at the place's name with `.1`, `.2` and so on behind it, and a list of them at the place, last.
     ///
     /// # Panics
     ///
@@ -92,11 +109,111 @@ impl WorkspaceExport {
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
         let page = page_of(&route).await;
         let workspace = shared_scope(route.project_root());
+        let is_over = matches!(&page, Ok(page) if page.is_archived && page.held.is_err());
+        // The links below decide; this look saves the reading of every page where a file stands at the place already.
+        let pages = match is_over && fs::symlink_metadata(&self.to).is_err() {
+            true => Some(pages_of(&route, |_| true, false).await),
+            false => None,
+        };
         route.close().await;
-        let (file, line) = held(&workspace, page.map_err(|word| refused(&word))?)?;
-        let placed = place(file.as_bytes(), &self.to)?;
-        tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)))
+        let Some(pages) = pages else {
+            if is_over {
+                return Err("the file exists; nothing was written".to_owned());
+            }
+            let (file, line) = held(&workspace, page.map_err(|word| refused(&word))?)?;
+            let placed = place(file.as_bytes(), &self.to)?;
+            return tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)));
+        };
+        let changed = "the workspace changed while it was read; nothing was written; run the command again when nothing is changed there";
+        let pages = pages.map_err(|word| refused(&word))?.ok_or(changed)?;
+        if !pages.is_archived {
+            return Err("archive the workspace first; nothing was written".to_owned());
+        }
+        let mut line = told(&pages.rows, pages.left_out);
+        let parts = parted(sound(pages.rows)?)?;
+        if let [only] = &parts[..] {
+            // What one file holds behind all, as where the memory shrank since the first answer, goes as one file.
+            let placed = place(written(&workspace, only).as_bytes(), &self.to)?;
+            return tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)));
+        }
+        let (mut placed, mut digests) = (Vec::new(), Vec::new());
+        // What was placed last is taken back first, the list ahead of its files, and nothing behind a name that stays.
+        let back =
+            |placed: &[(File, PathBuf)]| (placed.iter().rev()).all(|(file, to)| withdraw(file, to));
+        for (nth, rows) in (1..).zip(parts) {
+            let (file, to) = (written(&workspace, &rows), numbered(&self.to, nth));
+            digests.push(format!("{:x}", Sha256::digest(&file)));
+            match place(file.as_bytes(), &to) {
+                Ok(file) => placed.push((file, to)),
+                Err(said) if back(&placed) => return Err(said),
+                Err(_) => return Err(ended("file_not_written", false)),
+            }
+        }
+        line.files = Some(digests.len());
+        match place(listed(&pages.snapshot, &digests).as_bytes(), &self.to) {
+            Ok(file) => placed.push((file, self.to.clone())),
+            Err(said) if back(&placed) => return Err(said),
+            Err(_) => return Err(ended("file_not_written", false)),
+        }
+        tell(&line).map_err(|_| ended("line_not_printed", back(&placed)))
     }
+}
+
+/// The name of the `nth` file of an export to `to`, or of an import from it.
+pub(crate) fn numbered(to: &Path, nth: usize) -> PathBuf {
+    let mut name = to.as_os_str().to_owned();
+    name.push(format!(".{nth}"));
+    name.into()
+}
+
+/// `rows` as the revisions of the files of one export, each file with whole records, within [`EXPORT_BOUNDS`] and in
+/// the rows' order: a record goes into the file in hand while that one stays within the bounds, and else opens the
+/// next. A reader of the form refuses a file that holds a part of a record, so a record past the bounds has no file.
+/// The rows are records ([`sound`]), so each stands behind the one that it replaces.
+fn parted(rows: Vec<Revision>) -> Result<Vec<Vec<Revision>>, String> {
+    let [most, mebibytes] = EXPORT_BOUNDS;
+    // The record of each revision, and each record's revisions and their bytes as a page counts them.
+    let (mut of, mut records) = (HashMap::new(), Vec::new());
+    let mut weights: Vec<(usize, usize)> = Vec::new();
+    for row in &rows {
+        let before = row.replaces.as_deref().and_then(|before| of.get(before));
+        let record = *before.unwrap_or(&weights.len());
+        of.insert(row.object_id.as_str(), record);
+        weights.resize(weights.len().max(record + 1), (0, 0));
+        let line = serde_json::to_string(row).map_or(usize::MAX >> 1, |line| line.len() + 1);
+        weights[record] = (
+            weights[record].0 + 1,
+            weights[record].1.saturating_add(line),
+        );
+        records.push(record);
+    }
+    let (mut files, mut held) = (vec![0], (0, 1));
+    for &(lines, bytes) in &weights {
+        if lines > most || bytes >= mebibytes << 20 {
+            return Err(format!(
+                "a memory of the workspace is longer than one file carries ({most} revisions or {mebibytes} MiB of them); nothing was written"
+            ));
+        }
+        let last = files[files.len() - 1];
+        let is_full = held.0 + lines > most || held.1 + bytes > mebibytes << 20;
+        held = if is_full {
+            (lines, 1 + bytes)
+        } else {
+            (held.0 + lines, held.1 + bytes)
+        };
+        files.push(last + usize::from(is_full));
+    }
+    let count = files[files.len() - 1] + 1;
+    if count > MOST_FILES {
+        return Err(format!(
+            "the workspace's memory is more than the {MOST_FILES} files that one import takes; nothing was written"
+        ));
+    }
+    let mut parts: Vec<Vec<Revision>> = (0..count).map(|_| Vec::new()).collect();
+    for (row, record) in rows.into_iter().zip(records) {
+        parts[files[record + 1]].push(row);
+    }
+    Ok(parts)
 }
 
 /// What the daemon answers of a route's memory.
@@ -106,10 +223,12 @@ pub(crate) struct Page {
     pub held: Result<(Vec<Revision>, LeftOut), String>,
 }
 
-/// The page of `route`'s memory, or the word for why there is none.
-pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
-    let answer = route.request(&route.body("kernel.project.export")).await;
-    let mut answer =
+/// The `available` answer to `body` on `route` and whether it says that the workspace is archived, or the word for why
+/// there is none. The daemon judges the whole memory for each answer and gives that read an hour, and so does this.
+async fn answered(route: &Route, body: &Value) -> Result<(Value, bool), String> {
+    let hour = std::time::Duration::from_secs(60 * 60);
+    let answer = route.request_in(body, hour).await;
+    let answer =
         answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| worded(&code))?;
     let state = &answer["state"];
     let archive = archived(&answer["archive"]).filter(|_| state["kind"] == AVAILABLE);
@@ -117,6 +236,14 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
         let reason = state["reason"].as_str().unwrap_or(UNRECOGNIZED);
         return Err(worded(reason));
     };
+    let is_archived = archive.is_some();
+    Ok((answer, is_archived))
+}
+
+/// The page of `route`'s memory, or the word for why there is none.
+pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
+    let body = route.body("kernel.project.export");
+    let (mut answer, is_archived) = answered(route, &body).await?;
     let [rows, mebibytes] = EXPORT_BOUNDS;
     let held = match answer["over"].as_str() {
         Some("rows") => Err(format!("{rows} revisions")),
@@ -130,10 +257,92 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
             Ok((rows, left_out))
         }
     };
-    Ok(Page {
-        is_archived: archive.is_some(),
-        held,
+    Ok(Page { is_archived, held })
+}
+
+/// One page of `kernel.project.export_page`, or the rows of all pages of one state with what the last one says.
+pub(crate) struct Paged {
+    pub is_archived: bool,
+    pub rows: Vec<Revision>,
+    left_out: LeftOut,
+    /// The row behind which the next page begins, on each page but the last, and the name of the state that all are of.
+    next: Option<String>,
+    snapshot: String,
+    /// The answer's `archive`, whole.
+    archive: Value,
+}
+
+/// The page of `route`'s memory behind the row `after` and of the state `of`, the first page where both are empty, or
+/// the word for why there is none.
+async fn page_behind(route: &Route, after: &str, of: &str) -> Result<Paged, String> {
+    let mut body = route.body("kernel.project.export_page");
+    (body["after"], body["snapshot"]) = (json!(after), json!(of));
+    let (mut answer, is_archived) = answered(route, &body).await?;
+    let rows: Result<Vec<Revision>, _> = serde_json::from_value(answer["rows"].take());
+    let left_out = serde_json::from_value(answer["left_out"].take());
+    let snapshot = answer["snapshot"].as_str().filter(|of| !of.is_empty());
+    let (Ok(rows), Ok(left_out), Some(snapshot)) = (rows, left_out, snapshot) else {
+        return Err(UNRECOGNIZED.to_owned());
+    };
+    // A page that goes on names its own last row, and a later page is of the state that was asked and holds a row, the
+    // last of them another than the one that it was asked behind.
+    let last = rows.last().map(|row| row.object_id.as_str());
+    let next = match answer.get("next").map(Value::as_str) {
+        Some(next) if next.is_none() || next != last => return Err(UNRECOGNIZED.to_owned()),
+        next => next.flatten().map(str::to_owned),
+    };
+    if !of.is_empty() && (of != snapshot || last.is_none_or(|last| last == after)) {
+        return Err(UNRECOGNIZED.to_owned());
+    }
+    let (snapshot, archive) = (snapshot.to_owned(), answer["archive"].take());
+    Ok(Paged {
+        archive,
+        is_archived,
+        rows,
+        left_out,
+        next,
+        snapshot,
     })
+}
+
+/// The rows that `keeps` keeps of every page of `route`'s memory, each page asked behind the last row of the one ahead
+/// of it and under its `snapshot`, so all are of one state. Where the memory changes between two pages the read begins
+/// again; `None` says that it changed behind each beginning. A caller that lacks a page has no part of the others. A
+/// memory whose first page says that it is archived, or is not, as `until` has it, is read no further.
+pub(crate) async fn pages_of(
+    route: &Route,
+    keeps: impl Fn(&Revision) -> bool,
+    until: bool,
+) -> Result<Option<Paged>, String> {
+    'anew: for _ in 0..BEGINNINGS {
+        let mut page = page_behind(route, "", "").await?;
+        let (mut rows, mut seen) = (Vec::new(), HashSet::new());
+        loop {
+            // The rows carry no place in the export's order, so a kept row behind the pages ahead is one that none of
+            // them held, and a page ends with another row than each of them: pages neither overlap nor turn back.
+            let kept: Vec<Revision> = page.rows.drain(..).filter(&keeps).collect();
+            let ids = kept.iter().map(|row| (false, &row.object_id));
+            let mut ids = ids.chain(page.next.iter().map(|end| (true, end)));
+            if !ids.all(|(is_end, id)| seen.insert((is_end, id.clone()))) {
+                return Err(UNRECOGNIZED.to_owned());
+            }
+            rows.extend(kept);
+            let Some(next) = page.next.take().filter(|_| page.is_archived != until) else {
+                page.rows = rows;
+                return Ok(Some(page));
+            };
+            let behind = match page_behind(route, &next, &page.snapshot).await {
+                Err(word) if word == MOVED => continue 'anew,
+                behind => behind?,
+            };
+            // The pages of one state count alike what is left out, under one archive.
+            if (&behind.left_out, &behind.archive) != (&page.left_out, &page.archive) {
+                return Err(UNRECOGNIZED.to_owned());
+            }
+            page = behind;
+        }
+    }
+    Ok(None)
 }
 
 const UNRECOGNIZED: &str = "unrecognized_answer";
@@ -148,19 +357,32 @@ fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
             "the workspace holds more than one export can carry ({most} at most); nothing was written"
         )
     })?;
+    let rows = sound(rows)?;
+    Ok((written(workspace, &rows), told(&rows, left_out)))
+}
+
+/// `rows` where they are records as a reader of the file takes them ([`are_records`]), so that no export writes a file
+/// that the import of the same build refuses for its form.
+fn sound(rows: Vec<Revision>) -> Result<Vec<Revision>, String> {
+    let sound = are_records(&rows).then_some(rows);
+    sound.ok_or_else(|| refused(UNRECOGNIZED))
+}
+
+/// The operator's line for the revisions `rows` and the count of the records left out.
+fn told(rows: &[Revision], left_out: LeftOut) -> Exported {
     let firsts = || rows.iter().filter(|row| row.replaces.is_none());
     let retired = rows
         .iter()
         .filter(|row| row.state == RevisionState::Retired);
-    let line = Exported {
+    Exported {
         records: firsts().count(),
         revisions: rows.len(),
         retired: retired.count(),
         kept_for_one_person: firsts().filter(|row| row.own.is_some()).count(),
         left_out,
+        files: None,
         state: "written",
-    };
-    Ok((written(workspace, &rows), line))
+    }
 }
 
 /// Puts `file` at `to` once it is whole on the disk, under a name of its own beside it until then, and gives the file
