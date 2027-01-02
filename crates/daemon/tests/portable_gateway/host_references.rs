@@ -896,7 +896,7 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
 /// memory's. An erase of the newer of two memories, behind another that was written since, or a delete of the workspace's
 /// memory is told: the source is `partial` with `read_interrupted`, for a word of the erased text and for one of the
 /// marker. The later memory is no result. At a limit of 1 the older memory then stands in the place of the erased one,
-/// where the query finds no marker. A write, here or in another workspace, changes nothing. Rejects a Find that says
+/// whatever the query's word is. A write, here or in another workspace, changes nothing. Rejects a Find that says
 /// `complete`, one that learns of the erase by a word of the marker alone, and one that answers from another state.
 #[tokio::test]
 async fn a_find_says_that_a_memory_lost_its_text_beneath_it() {
@@ -928,9 +928,9 @@ async fn a_find_says_that_a_memory_lost_its_text_beneath_it() {
             };
             let asked = json!({"sources": ["memory", SOURCE], "query": query, "limit": 1});
             let answer = meanwhile(host.find(asked), &waits, landing).await;
-            let (left, outcome, gap) = match (lands, query) {
-                ("an erase", "delta") => (Some(&older), "partial", Some("read_interrupted")),
-                ("an erase" | "a delete", _) => (None, "partial", Some("read_interrupted")),
+            let (left, outcome, gap) = match lands {
+                "an erase" => (Some(&older), "partial", Some("read_interrupted")),
+                "a delete" => (None, "partial", Some("read_interrupted")),
                 _ => (Some(&newer), "complete", None),
             };
             assert_eq!(keys_of(&answer), Vec::from_iter(left), "{query}, {lands}");

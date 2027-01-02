@@ -945,6 +945,14 @@ async fn a_page_that_lost_a_record_makes_its_source_partial_and_takes_no_result_
             vec!["c-0"],
         ),
         (
+            "behind another page",
+            3,
+            vec![cut_page(9, "m-9"), lost(whole_page(7, "m-7"))],
+            confirmed(&["m-9", "m-7"]),
+            vec!["m-9", "m-7"],
+            vec!["c-0"],
+        ),
+        (
             "as the time ends at its first row",
             2,
             vec![just_in_time(lost(whole_page(9, "m-9")))],

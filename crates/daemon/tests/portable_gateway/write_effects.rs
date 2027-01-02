@@ -179,7 +179,8 @@ fn actors(daemon: &Daemon) -> Vec<String> {
     actors.map(Result::unwrap).collect()
 }
 
-/// An operator's `act` on the workspace of these tests, as `eidnara-host workspace` sends it.
+/// An operator's `act` on the workspace of these tests, as `eidnara-host workspace` sends it, again until it is done: an
+/// answer can say that a part of the act is still to come.
 pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
     let order = MemoryOrder {
         act,
@@ -187,8 +188,7 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
         directory: None,
         operator: "an operator".to_owned(),
     };
-    let (_, is_done) = order.send(&daemon.config()).await.expect("the act");
-    assert!(is_done, "{act:?}");
+    while !order.send(&daemon.config()).await.expect("the act").1 {}
 }
 
 /// Sets a column of the one row of a table that `at` names by the object id `id`.
