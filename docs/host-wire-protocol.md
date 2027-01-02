@@ -3231,7 +3231,8 @@ takes. The commit time is chosen over the modification time because a clone or a
 leaves the commit time as it is; both times are shown as their sources hold them, a time ahead of the daemon's clock
 included, and a time outside the years 0000 to 9999 reads `at an unknown time`. No pass reads the repository. One thread
 of the daemon, the reader, takes every pass's question and keeps the answers, and reads no repository itself: for each
-question a worker thread reads HEAD as capture's head observation reads it, checks that the repository's work tree is
+question a worker thread reads HEAD as capture's head observation reads it, from the directory that the pass opened, by
+a descriptor of its own and not by the root's path, checks that the repository's work tree is
 the directory the pass opened, and reads each commit and tree through the attestation verifier's object reader, which
 takes an object only when its bytes hash to its id. A worker reads the repository's own files (HEAD, references,
 configuration, and object and pack files) as those two readers read them for capture and for verification, with the

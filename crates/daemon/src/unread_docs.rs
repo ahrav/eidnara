@@ -19,8 +19,8 @@
 //! place gives ([`own`]). It opens no link in the root's own place, and it
 //! lists nothing where the opened directory is not the binding's, as where a
 //! link above the root leads elsewhere. The history reader opens the
-//! repository by the root's path and answers only where its work tree is the
-//! directory that the pass opened. `docs/` is opened beneath the root: one that
+//! repository from that same directory and answers only where its work tree
+//! is that directory. `docs/` is opened beneath the root: one that
 //! is a link or another mount adds no path, and neither does any on a host
 //! that refuses `openat2`.
 
@@ -175,7 +175,7 @@ fn open_dir(root: &Path) -> Option<OwnedFd> {
 /// The kernel's own link to the directory that `dir` holds, whatever stands at
 /// that directory's path by now. It names that directory while `dir` is open,
 /// for the thread that holds it: a thread can have a descriptor table of its own.
-fn fd_link(dir: BorrowedFd<'_>) -> String {
+pub(crate) fn fd_link(dir: BorrowedFd<'_>) -> String {
     format!("/proc/thread-self/fd/{}", dir.as_raw_fd())
 }
 
@@ -568,8 +568,10 @@ mod tests {
     }
 
     /// The root is exchanged for a link while a pass opens `docs`, behind the
-    /// listing of the root. Rejects an unchecked second open of the root by its
-    /// path for the samples.
+    /// listing of the root. The pass goes on in the directory that it holds and
+    /// lists the root's own document by its own history. Rejects an unchecked
+    /// second open of the root by its path for the samples, which reads the
+    /// other repository's bytes, or for the history.
     #[test]
     fn a_root_exchanged_during_the_pass_lists_nothing_of_the_other_repository() {
         thread_local! {
@@ -580,6 +582,7 @@ mod tests {
         EXCHANGED_IN.set(dir.path().to_owned());
         repository_with(&root, "Guide.md");
         repository_with(&other, "Guide.md");
+        std::fs::write(other.join("Guide.md"), "Other.\n").unwrap();
         let (_store_dir, store, project) = begun(&root);
         let at = store.capture_commit_read_target().unwrap();
         let read_by = std::time::Instant::now() + AMPLE;
@@ -596,11 +599,15 @@ mod tests {
                 },
                 || lines(&store, &project, at, None, &wait).unwrap(),
             );
-            assert!(listed.is_empty(), "{listed:?}");
             assert_eq!(std::fs::read_link(&root).unwrap(), other);
             if !wait.lacks_an_answer() {
+                assert!(
+                    matches!(listed.as_slice(), [row] if row.content.starts_with("Guide.md ")),
+                    "{listed:?}"
+                );
                 return;
             }
+            assert!(listed.is_empty(), "{listed:?}");
             std::fs::remove_file(&root).unwrap();
             std::fs::rename(dir.path().join("moved"), &root).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));

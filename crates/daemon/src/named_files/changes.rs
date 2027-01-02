@@ -32,7 +32,9 @@
 //! another root can spend its wait in the queue and show times on disk; a
 //! later pass of that root is read. The pass's own reads of the listed
 //! files have no deadline, as its reads of the project's documents have
-//! none. A worker takes HEAD through
+//! none. A worker looks for the repository from the directory that the pass
+//! opened, by a descriptor of its own, and not by the root's path. It takes
+//! HEAD through
 //! [`crate::memory_capture::observe_head_in`], the read behind
 //! [`crate::memory_capture::observe_head`], which capture calls for every
 //! session it captures, and each commit and tree through the attestation
@@ -48,11 +50,11 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Read as _;
-use std::os::fd::{BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::attestation_verifier::{ALLOCATION_LIMIT, INDEX_SLOTS, ObjectClass, Objects};
@@ -305,11 +307,16 @@ fn keep(
 /// One pass's question to the reader: the files of `root`, which the pass
 /// opened as `directory`, whose bytes on disk hash to these blobs. The
 /// pass waits for the answer until `until`, and the reader works on the
-/// job until [`GRACE`] after that.
+/// job until [`GRACE`] after that. The repository is looked for from `held`,
+/// the job's own descriptor of that directory, which a worker keeps open until
+/// it returns; `root` is the key of the kept answers and of the parked workers
+/// alone. What a `.git` file, a `commondir` or an alternate names from there is
+/// read where it leads.
 #[derive(Clone)]
 struct Job {
     root: PathBuf,
     directory: Directory,
+    held: Arc<OwnedFd>,
     files: Vec<(String, gix::ObjectId)>,
     until: Instant,
     answer: SyncSender<Vec<Option<Found>>>,
@@ -350,6 +357,7 @@ impl History {
         &self,
         root: &Path,
         directory: Directory,
+        held: OwnedFd,
         files: &[(&str, gix::ObjectId)],
         until: Instant,
     ) -> Vec<Option<Found>> {
@@ -360,6 +368,7 @@ impl History {
         let job = Job {
             root: root.to_owned(),
             directory,
+            held: Arc::new(held),
             files: files
                 .iter()
                 .map(|(path, blob)| ((*path).to_owned(), *blob))
@@ -488,7 +497,8 @@ fn worked(answers: &mut Answers, parked: &mut Parked, job: &Job) -> Option<Vec<O
 /// HEAD read, every file's answer is `None`.
 fn answer(answers: &mut Answers, job: &Job) -> Vec<Option<Found>> {
     let not_held = || vec![Some(Found::NotHeld); job.files.len()];
-    let (FrozenHead::Commit(head), Some(observed)) = observe_head_in(&job.root) else {
+    let held = PathBuf::from(crate::unread_docs::fd_link(job.held.as_fd()));
+    let (FrozenHead::Commit(head), Some(observed)) = observe_head_in(&held) else {
         return not_held();
     };
     let Some(head) = crate::git_sources::parse_oid(&head, gix::hash::Kind::Sha1) else {
@@ -505,7 +515,7 @@ fn answer(answers: &mut Answers, job: &Job) -> Vec<Option<Found>> {
     let walked_repo = if answers.holds_every(&job.root, job.directory, head, &job.files) {
         None
     } else {
-        let Some(repo) = work_tree_repository(&job.root, job.directory) else {
+        let Some(repo) = work_tree_repository(&held, job.directory) else {
             return not_held();
         };
         Some(repo)
@@ -527,7 +537,7 @@ fn answer(answers: &mut Answers, job: &Job) -> Vec<Option<Found>> {
             .zip(&found)
             .filter_map(|(file, found)| found.is_none().then_some(file))
             .collect();
-        let mut walked = read_history(&job.root, repo, head, &asked, end).into_iter();
+        let mut walked = read_history(&held, repo, head, &asked, end).into_iter();
         for ((path, blob), slot) in job.files.iter().zip(&mut found) {
             if slot.is_none() {
                 let walked = walked.next().expect("an answer for each file asked");
@@ -881,10 +891,17 @@ pub(crate) fn last_changes(
         .collect();
     if !hashed.is_empty()
         && let Ok(status) = rustix::fs::fstat(root_fd)
+        && let Ok(held) = root_fd.try_clone_to_owned()
         && let Some(history) = history()
     {
         let files: Vec<(&str, gix::ObjectId)> = hashed.iter().map(|(_, file)| *file).collect();
-        let answers = history.ask(root, (status.st_dev, status.st_ino), &files, wait.until());
+        let answers = history.ask(
+            root,
+            (status.st_dev, status.st_ino),
+            held,
+            &files,
+            wait.until(),
+        );
         for ((index, _), answer) in hashed.iter().zip(answers) {
             found[*index] = answer;
         }
@@ -995,7 +1012,6 @@ pub(crate) mod fixtures {
 mod tests {
     use super::fixtures::{check_out, commit, repository_at};
     use super::*;
-    use std::os::fd::AsFd as _;
 
     fn repository() -> (tempfile::TempDir, gix::Repository) {
         let dir = tempfile::tempdir().unwrap();
@@ -1057,6 +1073,7 @@ mod tests {
         Job {
             root: root.to_owned(),
             directory: (status.dev(), status.ino()),
+            held: Arc::new(std::fs::File::open(root).unwrap().into()),
             files: files
                 .iter()
                 .map(|(path, text)| ((*path).to_owned(), blob_of(text)))
@@ -1084,9 +1101,13 @@ mod tests {
             .iter()
             .map(|(path, blob)| (path.as_str(), *blob))
             .collect();
-        History::start()
-            .unwrap()
-            .ask(root, job.directory, &files, Instant::now() + WAIT)
+        History::start().unwrap().ask(
+            root,
+            job.directory,
+            std::fs::File::open(root).unwrap().into(),
+            &files,
+            Instant::now() + WAIT,
+        )
     }
 
     const DAY: i64 = 86_400;
@@ -1941,6 +1962,52 @@ mod tests {
         assert_eq!(changes(root, &["a.md"]), [on_disk(root, "a.md")]);
     }
 
+    /// The history is that of the directory that the pass holds, whatever stands at the root's path when the worker
+    /// opens it: another repository that names this directory as its own work tree dates nothing, and neither does a
+    /// path that leads nowhere. A linked work tree whose `.git` file leads to its repository by a relative path is read
+    /// from the directory held too. Rejects a read of HEAD by the root's path, which gives the other repository's day
+    /// for the same bytes.
+    #[test]
+    fn the_history_is_read_from_the_directory_that_the_pass_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        let files = [("a.md", "same\n")];
+        for (name, day) in [("own", DAY), ("other", 3 * DAY)] {
+            std::fs::create_dir(at(name)).unwrap();
+            let head = commit(&repository_at(&at(name)), day, &[], &files);
+            check_out(&at(name), head, &files);
+        }
+        let admin = at("own/.git/worktrees/linked");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::create_dir(at("linked")).unwrap();
+        std::fs::copy(at("own/.git/HEAD"), admin.join("HEAD")).unwrap();
+        std::fs::write(admin.join("commondir"), "../..\n").unwrap();
+        let gitfile = at("linked/.git").display().to_string();
+        std::fs::write(admin.join("gitdir"), gitfile + "\n").unwrap();
+        std::fs::write(at("linked/.git"), "gitdir: ../own/.git/worktrees/linked\n").unwrap();
+        std::fs::write(at("linked/a.md"), "same\n").unwrap();
+        assert_eq!(changes(&at("linked"), &["a.md"]), [committed(DAY)]);
+
+        let held = std::fs::File::open(at("own")).unwrap();
+        let dated = |history: &History| {
+            let wait = PassWait::default();
+            let history = || Some(history.clone());
+            last_changes(history, &at("own"), held.as_fd(), &["a.md"], &wait)
+        };
+        std::fs::rename(at("own"), at("moved")).unwrap();
+        std::fs::rename(at("other"), at("own")).unwrap();
+        let moved = at("moved").display().to_string();
+        let config = at("own/.git/config");
+        let text = std::fs::read_to_string(&config).unwrap();
+        std::fs::write(&config, format!("{text}[core]\n\tworktree = {moved}\n")).unwrap();
+        let history = History::start().unwrap();
+        assert_eq!(dated(&history), [committed(DAY)]);
+        std::fs::rename(at("own"), at("other")).unwrap();
+        for reader in [history, History::start().unwrap()] {
+            assert_eq!(dated(&reader), [committed(DAY)]);
+        }
+    }
+
     /// The reader keeps 64 roots, the one asked about longest ago leaving
     /// first, and 64 paths of each; another HEAD or another directory at a
     /// root starts the root anew.
@@ -2011,9 +2078,11 @@ mod tests {
         // A job whose root has no HEAD commit to read is answered at none,
         // so its root, the oldest, keeps its place and leaves next.
         let (oldest, next) = (answers.order[0].clone(), answers.order[1].clone());
+        let no_repository = tempfile::tempdir().unwrap();
         let unread = Job {
             root: oldest.clone(),
             directory: here,
+            held: Arc::new(std::fs::File::open(no_repository.path()).unwrap().into()),
             files: vec![("a.md".to_owned(), id(1))],
             until: Instant::now() + AMPLE,
             answer: sync_channel(1).0,
