@@ -12479,8 +12479,8 @@ async fn the_chain_of_a_replaced_plan_names_the_row_of_its_words() {
     let reported = memory_id(&handler, &project, &format!("Assistant reported: {report}"));
     let messages = [("m1", "user", RETRY_PLAN), ("m2", "user", IMPORTER_PLAN)];
     capture(&handler, FIRST, "s1", &messages, |plan, existing| {
-        let older = existing.iter().filter(|_| plan == RETRY_PLAN);
-        vec![plan_replacing(plan, older.last())]
+        let older = existing.last().filter(|_| plan == RETRY_PLAN);
+        vec![plan_replacing(plan, older)]
     })
     .await;
     let messages = [("m3", "user", PNPM)];
