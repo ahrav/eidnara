@@ -18,9 +18,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CaptureExpect, Case, CaseReport, CaseResult, Opened, Provider, ProviderError, ScriptedProvider,
-    Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram,
-    Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    CaptureExpect, Case, CaseReport, CaseResult, Lacked, Opened, Provider, ProviderError,
+    ScriptedProvider, Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient,
+    ThroughProgram, Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CaptureAnswer, CaptureBody, CaptureOutcome, Client,
@@ -485,6 +485,47 @@ fn a_program_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_pr
             "{named:?}"
         );
     }
+}
+
+/// A program that fails at a Bind of version 2 fails its case, also where it has turned an earlier offer of both versions
+/// into version 1, which alone would read as a build that serves no version 2. Over a provider of version 1 alone the
+/// second case stays not served. Rejects a run that hears of the version only where the program's answer is taken.
+#[test]
+fn a_program_that_fails_a_bind_of_version_2_is_no_build_that_lacks_it() {
+    const LOWERS: &str = r#"sed -u 's/"versions":\[1,2\]/"versions":[1]/' | "$@""#;
+    let scratch = scratch("through-program-failed-bind");
+    let of = |versions: &[u32]| {
+        let [mut case] = <[Case; 1]>::try_from(bind_and_find(1000)).expect("one case");
+        case.name = format!("{versions:?}");
+        for step in &mut case.steps {
+            if let Step::Bind(bind) = step {
+                bind.versions = versions.to_vec();
+            }
+        }
+        case
+    };
+    let ran = |inner: ScriptedProvider| {
+        let program = ["sh", "-c", LOWERS, "sh"].map(OsString::from).to_vec();
+        let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        let mut provider = provider.varied(&[Variation::OutOfBounds]);
+        run(&mut provider, &[of(&[1, 2]), of(&[2])], HOST_REVISION)
+    };
+    let (both, one) = (
+        ran(ScriptedProvider::both_versions()),
+        ran(ScriptedProvider::new()),
+    );
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    for report in [&both, &one] {
+        assert_eq!(report.cases[0].result, CaseResult::Pass);
+    }
+    let CaseResult::Fail { reason, .. } = &both.cases[1].result else {
+        panic!("{:?}", both.cases[1]);
+    };
+    assert!(reason.ends_with("handle, of no byte"), "{reason}");
+    assert!(!both.passed);
+    let capability = Lacked::Version { version: 2 };
+    assert_eq!(one.cases[1].result, CaseResult::NotServed { capability });
+    assert!(one.passed);
 }
 
 /// A client of version 1 that lacks the rule on a source's name alone, `sed` around the filter that puts the name out of

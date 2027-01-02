@@ -102,6 +102,13 @@ pub trait Provider {
         None
     }
 
+    /// The version at which the gateway of the last request was bound behind a client of this provider's, also where that
+    /// request failed by the client: the build serves that version, whatever the client did with the answer. A provider with
+    /// no client keeps the default, and one that wraps another hands on its.
+    fn bound_at(&self) -> Option<u32> {
+        None
+    }
+
     /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
     /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.

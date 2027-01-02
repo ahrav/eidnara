@@ -268,6 +268,8 @@ pub struct ThroughProgram<P> {
     scratch: PathBuf,
     start_wait: Duration,
     vary: Vec<Variation>,
+    /// What [`Provider::bound_at`] answers.
+    bound: Option<u32>,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -291,6 +293,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
             vary: Vec::new(),
+            bound: None,
         }
     }
 
@@ -473,6 +476,9 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let failure =
             (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
         let answer = failure.map_or(read, Err);
+        let bound = |running: &Running| running.seen.bound.load(Ordering::SeqCst);
+        let bound = self.running.get(gateway).map(bound);
+        self.bound = bound.filter(|version| *version > 0);
         if answer.is_err() {
             self.running.remove(gateway);
         }
@@ -611,6 +617,10 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
 
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
+    }
+
+    fn bound_at(&self) -> Option<u32> {
+        self.bound
     }
 
     fn advises(&self, rule: Variation) -> Option<Box<dyn Provider>> {

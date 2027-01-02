@@ -295,7 +295,7 @@ struct Run<'p> {
     /// version, and none where the case lacks a version.
     lacking: BTreeMap<usize, Vec<(u32, Needed)>>,
     /// The versions that a Bind was bound at, of those it offered and also where a later check of its step refused the answer,
-    /// or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The
+    /// that [`Provider::bound_at`] told of, or that a refusal listed, and version 2 where the answer to a `reach`, an `end`, a `write` or a `capture` showed it. The
     /// build serves them, whatever another answer told.
     shown: BTreeSet<u32>,
     /// The versions above the bound one that the same Bind offered beside it, which the build then does not serve.
@@ -835,7 +835,9 @@ impl Run<'_> {
             request,
             extra: bind.extra.clone(),
         };
-        let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed)?;
+        let answer = self.provider.bind(&bind.gateway, &sent).map_err(failed);
+        self.shown.extend(self.provider.bound_at());
+        let answer = answer?;
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         if !malformed && !state.grants.contains_key(&bind.gateway) {
