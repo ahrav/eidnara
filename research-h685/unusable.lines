@@ -1,0 +1,18 @@
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"cap-ws","principal":"ada","host_session":"desk-2","sources":["memory"],"operations":["find","read","capture","infer"]}}
+# U1 one part of the user is handed in
+{"capture":{"request_id":"u1","handle":"@H@","deadline_ms":5000,"offer":{"parts":[{"id":"t-1","by":"user","text":"We always tag releases of the lighthouse service with a v prefix."}]}}}
+{"capture":{"request_id":"u2","handle":"@H@","deadline_ms":5000,"work":{}}}
+# U3 the host's model answers with words ahead of the document (a first wrong output)
+{"capture":{"request_id":"u3","handle":"@H@","deadline_ms":5000,"result":{"work_id":"@W@","output":"Here is the JSON you asked for:\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Releases of the lighthouse service are tagged with a v prefix.\",\"quote\":\"We always tag releases of the lighthouse service with a v prefix.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]}]}"}}}
+{"find":{"request_id":"u4","handle":"@H@","query":"lighthouse","sources":["memory"],"limit":4,"deadline_ms":2000}}
+{"capture":{"request_id":"u5","handle":"@H@","deadline_ms":5000,"work":{}}}
+!sleep 3
+{"capture":{"request_id":"u6","handle":"@H@","deadline_ms":5000,"work":{}}}
+!sleep 10
+{"capture":{"request_id":"u7","handle":"@H@","deadline_ms":5000,"work":{}}}
+!sleep 30
+{"capture":{"request_id":"u8","handle":"@H@","deadline_ms":5000,"work":{}}}
+# U9 the same part handed in again
+{"capture":{"request_id":"u9","handle":"@H@","deadline_ms":5000,"offer":{"parts":[{"id":"t-1","by":"user","text":"We always tag releases of the lighthouse service with a v prefix."}]}}}
+{"capture":{"request_id":"u10","handle":"@H@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"u11","handle":"@H@","query":"lighthouse","sources":["memory"],"limit":4,"deadline_ms":2000}}

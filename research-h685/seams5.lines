@@ -1,0 +1,10 @@
+{"bind":{"request_id":"u2","versions":[2],"workspace":"seam5-ws","principal":"ada","host_session":"desk-1","sources":["memory","team"],"operations":["find","read","reach","capture","infer"]}}
+{"reach":{"request_id":"v2","handle":"@H@","sources":[{"source":"team","workspace":"seam-ws"}]}}
+# behind the reach: a user's part and an assistant's part, neither with a source, as the release's page has a part
+{"capture":{"request_id":"v3","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"q1","by":"user","text":"The quay lamp stays on until dawn."},{"id":"q2","by":"assistant","text":"Noted: the quay lamp stays on until dawn."}]}}}
+{"capture":{"request_id":"v4","handle":"@H@","deadline_ms":2000,"work":{}}}
+!sleep 3
+{"capture":{"request_id":"v5","handle":"@H@","deadline_ms":2000,"work":{}}}
+# the user's part alone
+{"capture":{"request_id":"v6","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"q1","by":"user","text":"The quay lamp stays on until dawn."}]}}}
+{"capture":{"request_id":"v7","handle":"@H@","deadline_ms":2000,"work":{}}}

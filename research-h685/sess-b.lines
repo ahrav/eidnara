@@ -1,0 +1,10 @@
+# session B of the same workspace and principal, a new host session, asks for work
+{"bind":{"request_id":"b1","versions":[2],"workspace":"sess-ws","principal":"ada","host_session":"chat-2027-01-02-b","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"b2","handle":"@H@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"b3","handle":"@H@","query":"pier office bank holiday","sources":["memory"],"limit":4,"deadline_ms":2000}}
+# session B hands in a part of its own, works it, and asks again
+{"capture":{"request_id":"b4","handle":"@H@","deadline_ms":5000,"offer":{"parts":[{"id":"m-1","by":"user","text":"The pier crane is serviced every March."}]}}}
+{"capture":{"request_id":"b5","handle":"@H@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"b6","handle":"@H@","deadline_ms":5000,"result":{"work_id":"@W@","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"The pier crane is serviced every March.\",\"quote\":\"The pier crane is serviced every March.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]}]}"}}}
+{"capture":{"request_id":"b7","handle":"@H@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"b8","handle":"@H@","query":"pier","sources":["memory"],"limit":4,"deadline_ms":2000}}

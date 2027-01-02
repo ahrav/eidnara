@@ -1,0 +1,9 @@
+{
+  "name": "a put whose category is one space, which is 1 byte of the 1 to 256 that the release's page gives a category, is written",
+  "capability": {"source": "memory", "operation": "write"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-space", "deadline_ms": 5000, "form": {"put": {"content": {"category": " ", "summary": "delta echo", "rationale": ""}}}, "expect": {"written": {"memory": "new"}}}}
+  ]
+}

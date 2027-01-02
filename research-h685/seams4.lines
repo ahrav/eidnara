@@ -1,0 +1,7 @@
+{"bind":{"request_id":"u2","versions":[2],"workspace":"seam4-ws","principal":"ada","host_session":"desk-1","sources":["memory","team"],"operations":["find","read","reach","capture","infer"]}}
+# ahead of the reach: an offer of a user's part and an assistant's part, as the release's page has it
+{"capture":{"request_id":"v1","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","by":"user","text":"The quay gate is locked at nine."},{"id":"p2","by":"assistant","text":"Noted: the quay gate is locked at nine."}]}}}
+{"reach":{"request_id":"v2","handle":"@H@","sources":[{"source":"team","workspace":"seam-ws"}]}}
+# behind the reach: the same kind of offer
+{"capture":{"request_id":"v3","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"q1","by":"user","text":"The quay lamp stays on until dawn."},{"id":"q2","by":"assistant","text":"Noted: the quay lamp stays on until dawn."}]}}}
+{"capture":{"request_id":"v4","handle":"@H@","deadline_ms":2000,"work":{}}}

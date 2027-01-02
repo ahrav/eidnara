@@ -1,0 +1,3 @@
+# session A hands in what the user said, and ends before it asks for work (a crash, or the user closes the window)
+{"bind":{"request_id":"b1","versions":[2],"workspace":"sess-ws","principal":"ada","host_session":"chat-2027-01-02-a","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"a1","handle":"@H@","deadline_ms":5000,"offer":{"parts":[{"id":"m-1","by":"user","text":"The pier office never ships on a bank holiday."}]}}}

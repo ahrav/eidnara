@@ -1,0 +1,11 @@
+{
+  "name": "an alias whose name begins host_ is a name that the host chooses, as the release's page has every source name but memory and host_records: a reach maps it and a Find searches it",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the memory that the reach maps", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_team"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "host_team", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_team"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["in-b"], "sources": [{"source": "host_team", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

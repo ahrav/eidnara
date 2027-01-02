@@ -1,0 +1,6 @@
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"om-ws","principal":"ada","host_session":"om-a","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"o1","handle":"@H@","deadline_ms":5000,"offer":{"parts":[{"id":"t-1","by":"user","text":"We always tag releases of the alpha service with a v prefix."},{"id":"t-2","by":"assistant","text":"Noted."}]}}}
+{"capture":{"request_id":"o2","handle":"@H@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"o3","handle":"@H@","deadline_ms":5000,"result":{"work_id":"@W@","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"c\",\"quote\":\"We always tag releases of the alpha service with a v prefix.\",\"speaker\":\"user\",\"lifetime\":\"lasting\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"}}}
+!sleep 0.5
+{"find":{"request_id":"o4","handle":"@H@","query":"alpha","sources":["memory"],"limit":4,"deadline_ms":2000}}

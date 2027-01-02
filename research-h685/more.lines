@@ -1,0 +1,22 @@
+# I a bind that lists capture and not infer
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"more-ws","principal":"ada","host_session":"desk-1","sources":["memory","host_references"],"operations":["find","read","write","capture"]}}
+{"capture":{"request_id":"i1","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","by":"user","text":"We close the gate at noon."}]}}}
+# J a put at a deadline of 1 ms, then the same write again at 5000
+{"write":{"request_id":"j1","handle":"@H@","source":"memory","write_id":"more-j-1","deadline_ms":1,"put":{"content":{"category":"NOTE","summary":"the gate closes at noon","rationale":""}}}}
+{"write":{"request_id":"j2","handle":"@H@","source":"memory","write_id":"more-j-1","deadline_ms":5000,"put":{"content":{"category":"NOTE","summary":"the gate closes at noon","rationale":""}}}}
+# K the same write_id with another content
+{"write":{"request_id":"k1","handle":"@H@","source":"memory","write_id":"more-j-1","deadline_ms":5000,"put":{"content":{"category":"NOTE","summary":"the gate closes at one","rationale":""}}}}
+# L references: refer at order 5, the same again, other fields at order 5, at order 4, retire at order 4, retire at order 5, refer at order 5 again, at 6
+{"write":{"request_id":"l1","handle":"@H@","source":"host_references","write_id":"x1","deadline_ms":5000,"refer":{"key":"doc/a","revision":1,"order":5,"fields":["gate plan"]}}}
+{"write":{"request_id":"l2","handle":"@H@","source":"host_references","write_id":"x2","deadline_ms":5000,"refer":{"key":"doc/a","revision":1,"order":5,"fields":["gate plan"]}}}
+{"write":{"request_id":"l3","handle":"@H@","source":"host_references","write_id":"x3","deadline_ms":5000,"refer":{"key":"doc/a","revision":2,"order":5,"fields":["gate plan, second"]}}}
+{"write":{"request_id":"l4","handle":"@H@","source":"host_references","write_id":"x4","deadline_ms":5000,"refer":{"key":"doc/a","revision":2,"order":4,"fields":["gate plan, second"]}}}
+{"write":{"request_id":"l5","handle":"@H@","source":"host_references","write_id":"x5","deadline_ms":5000,"retire":{"key":"doc/a","revision":1,"order":4}}}
+{"write":{"request_id":"l6","handle":"@H@","source":"host_references","write_id":"x6","deadline_ms":5000,"retire":{"key":"doc/a","revision":1,"order":5}}}
+{"write":{"request_id":"l7","handle":"@H@","source":"host_references","write_id":"x7","deadline_ms":5000,"refer":{"key":"doc/a","revision":1,"order":5,"fields":["gate plan"]}}}
+{"write":{"request_id":"l8","handle":"@H@","source":"host_references","write_id":"x8","deadline_ms":5000,"refer":{"key":"doc/a","revision":3,"order":6,"fields":["gate plan, third"]}}}
+{"find":{"request_id":"l9","handle":"@H@","query":"gate","sources":["memory","host_references"],"limit":5,"deadline_ms":2000}}
+# M a Read of a reference
+{"read":{"request_id":"m1","handle":"@H@","source":"host_references","key":"doc/a","revision":3,"deadline_ms":2000}}
+# N a refer whose field holds a link with a password
+{"write":{"request_id":"n1","handle":"@H@","source":"host_references","write_id":"x9","deadline_ms":5000,"refer":{"key":"doc/b","revision":1,"order":7,"fields":["https://ada:hunter2secretpw@files.example.org/gate"]}}}

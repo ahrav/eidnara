@@ -1,0 +1,9 @@
+# U1 a Bind that offers [1,2] under a principal that holds U+0000
+{"bind":{"request_id":"u1","versions":[1,2],"workspace":"nul-ws","principal":"a\u0000b","host_session":"desk-1","sources":["memory"],"operations":["find","read"]}}
+# U2 a Bind of version 2 with an alias and reach, capture and infer
+{"bind":{"request_id":"u2","versions":[2],"workspace":"seam3-ws","principal":"ada","host_session":"desk-1","sources":["memory","team"],"operations":["find","read","reach","capture","infer","write"]}}
+{"reach":{"request_id":"u3","handle":"@H@","sources":[{"source":"team","workspace":"seam-ws"}]}}
+# U4 behind the reach, an offer with a part of the assistant that states no source (the release's page knows no source of a part)
+{"capture":{"request_id":"u4","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"q1","by":"user","text":"The quay lamp stays on until dawn."},{"id":"q2","by":"assistant","text":"Noted: the quay lamp stays on until dawn."}]}}}
+# U5 a put whose category is one space
+{"write":{"request_id":"u5","handle":"@H@","source":"memory","write_id":"seam3-u5","deadline_ms":2000,"put":{"content":{"category":" ","summary":"quay lamp note","rationale":""}}}}
