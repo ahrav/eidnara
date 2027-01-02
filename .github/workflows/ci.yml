@@ -1484,7 +1484,7 @@ jobs:
     needs: changes
     if: *native-changed
     env:
-      PARTS: rust
+      PARTS: crates tests
     steps: *platform-steps
 
   # Writes the result of this run as the commit status `ci / landing` on each

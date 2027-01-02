@@ -92,32 +92,72 @@ function run(commands: Record<string, string>, ...parts: string[]) {
     return { ...result, summary: existsSync(summary) ? readFileSync(summary, "utf8") : "" };
 }
 
-/** A `cargo` whose targets `one` and `two` hold so many tests each. */
-const cargo = (one: number, two: number) => {
-    const cases = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`t${index}`, {}]));
+/** A `cargo` whose targets `one` and `two` hold so many tests each, and whose run of them ends with `status`. */
+const cargo = (one: number, two: number, status = 0) => {
+    const match = { "filter-match": { status: "matches" } };
+    const cases = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`t${index}`, match]));
     const suites = {
         "a::one": { "binary-id": "a::one", testcases: cases(one) },
         "a::two": { "binary-id": "a::two", testcases: cases(two) },
     };
-    return `if [ "$1 $2" = "nextest list" ]; then echo '${JSON.stringify({ "rust-suites": suites })}'; fi`;
+    return `case "$1 $2" in
+"nextest list") echo '${JSON.stringify({ "rust-suites": suites })}' ;;
+"nextest run") echo "ran $*"; exit ${status} ;;
+esac`;
 };
 
 test("a listed target that is compiled to no test on this platform fails its part", () => {
-    expect(run({ cargo: cargo(3, 1) }, "rust").status).toBe(0);
-    const { status, stderr, summary } = run({ cargo: cargo(3, 0) }, "rust");
+    expect(run({ cargo: cargo(3, 1) }, "tests").status).toBe(0);
+    const { status, stderr, summary } = run({ cargo: cargo(3, 0) }, "tests");
     expect(status).toBe(1);
     expect(stderr).toContain("no test on this platform: a::two");
-    expect(summary).toContain("| rust | failed |");
+    expect(summary).toContain("| tests | failed |");
+});
+
+test("a failed test fails its part", () => {
+    expect(run({ cargo: cargo(1, 1, 100) }, "tests").status).toBe(1);
+});
+
+test("a test that the list keeps to another platform is left out, and the summary names it with the reason", () => {
+    const here = PLATFORMS.find((row) => row.cpu === process.arch)?.target;
+    writeFileSync(join(dir, LIST), `test one\nonly ${here} t1 a reason\nonly linux-z80-gnu t2 it is so\n`);
+    const { status, stdout, summary } = run({ cargo: cargo(3, 1) }, "tests");
+    expect(status).toBe(0);
+    expect(stdout).toContain("--test one -E all() and not test(=t2)\n");
+    expect(summary).toContain(`- not run on ${here}: t2: it is so\n`);
+    expect(summary).not.toContain("t1");
+});
+
+test("a listed test of an installed harness that is not compiled here fails its part", () => {
+    const list = (...names: string[]) => writeFileSync(join(dir, LIST), names.map((name) => `installed ${name}\n`).join(""));
+    list("t0", "t1");
+    expect(run({ cargo: cargo(2, 0) }, "installed").status).toBe(0);
+    list("t0", "t1", "t2");
+    expect(run({ cargo: cargo(2, 0) }, "installed").status).toBe(1);
+});
+
+test("an end-to-end file whose every test skips itself fails its part", () => {
+    writeFileSync(join(dir, LIST), "end-to-end tests/a.test.ts\n");
+    mkdirSync(join(dir, "packages/e2e-tests"), { recursive: true });
+    const bun = (pass: number) => `case "$1" in
+test) echo " ${pass} pass"; echo " 3 skip" ;;
+run) ;;
+*) exec ${process.execPath} "$@" ;;
+esac`;
+    expect(run({ bun: bun(1), cargo: "" }, "end-to-end").status).toBe(0);
+    const { status, stderr } = run({ bun: bun(0), cargo: "" }, "end-to-end");
+    expect(status).toBe(1);
+    expect(stderr).toContain("no test passed in tests/a.test.ts");
 });
 
 test("a failed command fails its part, and the parts behind it run", () => {
     // The first command of the part `tools` fails, and those behind it would pass.
     const bun = `if [ "$1" = install ]; then exit 3; fi\nexec ${process.execPath} "$@"`;
-    const { status, stderr, summary } = run({ bun, npm: "", cargo: cargo(1, 1) }, "tools", "rust");
+    const { status, stderr, summary } = run({ bun, npm: "", cargo: cargo(1, 1) }, "tools", "tests");
     expect(status).toBe(1);
     expect(stderr).toContain("failed: tools");
     expect(summary).toContain("| tools | failed |");
-    expect(summary).toContain("| rust | passed |");
+    expect(summary).toContain("| tests | passed |");
 });
 
 test("a machine that the table of platforms does not hold runs no part", () => {
@@ -125,7 +165,7 @@ test("a machine that the table of platforms does not hold runs no part", () => {
     const contract = JSON.parse(readFileSync(table, "utf8"));
     for (const row of contract.platforms.supported) row.cpu = "another";
     writeFileSync(table, JSON.stringify(contract));
-    const { status, stderr, summary } = run({ cargo: cargo(1, 1) }, "rust");
+    const { status, stderr, summary } = run({ cargo: cargo(1, 1) }, "tests");
     expect(status).not.toBe(0);
     expect(stderr).toContain("is no supported platform of Eidnara");
     expect(summary).toBe("");

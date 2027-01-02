@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-PARTS=(tools package installed addon end-to-end rust)
+PARTS=(tools package installed addon end-to-end crates tests)
 LIST=scripts/ci-platform-tests.txt
 LOCK=release/production-inputs.lock.json
 # One set of packages and features, so that every test shares one daemon library.
@@ -21,6 +21,7 @@ examples="$PWD/target/debug/examples"
 payload=$(bun scripts/platform-table.ts --host)
 payload="$PWD/$payload"
 target=${payload##*/host-}
+mkdir -p "$tools"
 
 export PATH="$tools/opencode/bin:$PATH"
 export EIDNARA_DIRECT_HOST_FIXTURE_BIN="$examples/direct_host_fixture"
@@ -102,15 +103,26 @@ part_end-to-end() {
   examples
   bun run --cwd packages/opencode-plugin build
   bun run --cwd packages/e2e-tests ensure:pi-dist
-  local status=0 file
+  local status=0 file log="$tools/end-to-end.log"
   for file in $(listed end-to-end); do
-    (cd packages/e2e-tests && bun test --timeout 600000 "$file") || status=1
+    (cd packages/e2e-tests && bun test --timeout 600000 "$file") 2>&1 | tee "$log" || status=1
+    # A file that lacks what it needs can skip each of its tests, and passes.
+    grep -Eq '^ *[1-9][0-9]* pass$' "$log" || {
+      echo "no test passed in $file" >&2
+      status=1
+    }
   done
   return "$status"
 }
 
-part_rust() {
-  local targets=() crates=() name status=0 empty
+part_crates() {
+  local crates=() name
+  for name in $(listed crate); do crates+=(-p "$name"); done
+  cargo nextest run --profile ci --all-features --locked "${crates[@]}"
+}
+
+part_tests() {
+  local targets=() name status=0 empty but
   examples
   for name in $(listed test); do targets+=(--test "$name"); done
   # A file that is compiled for another platform alone builds to a binary with no
@@ -121,11 +133,8 @@ part_rust() {
     echo "no test on this platform: ${empty//$'\n'/, }" >&2
     status=1
   fi
-  local but
   but=$(elsewhere | awk '{ printf " and not test(=%s)", $1 }')
   nextest "${targets[@]}" -E "all()$but" || status=1
-  for name in $(listed crate); do crates+=(-p "$name"); done
-  cargo nextest run --profile ci --all-features --locked "${crates[@]}" || status=1
   return "$status"
 }
 
