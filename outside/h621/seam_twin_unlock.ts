@@ -26,6 +26,7 @@ try {
     rows["4_south_offer"] = (await so.offer(part("p-1", "Cut every release from the branch zqs01."))).outcome;
     rows["5_drop_waiting_at_north"] = said(host(s, ["workspace", "drop-waiting", "--workspace", "ward", "--directory", north, "--principal", "alice"]));
     rows["6_south_offer_behind_the_drop"] = (await so.offer(part("p-1", "Cut every release from the branch zqs01."))).outcome;
+    rows["6b_north_finds_ahead_of_the_delete"] = ((await n.find("release branch changelog zqn01 zqn02")).results ?? []).length;
     rows["7_delete_memory_at_north"] = said(host(s, ["workspace", "delete-memory", "--workspace", "ward", "--directory", north, "--operator", "op-1"]));
     rows["8_south_offer_behind_the_delete"] = (await so.offer(part("p-1", "Cut every release from the branch zqs01."))).outcome;
     const sw = await so.work();
