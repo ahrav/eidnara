@@ -859,8 +859,8 @@ fn the_member_is_said_and_charged_for_the_request_that_asks_alone() {
 /// steps that it takes without the ask: it reads nothing for the test. Where a stored set of another project's scope
 /// leaves the route no list, the test reads every scope of the store, page by page: it finds the scope that does not
 /// load behind the first page, and the other project's scope, which its project value settles, passes unread.
-/// A request that asks lists the scopes no second time: with a slot of its own, the test costs it fewer of the
-/// engine's steps than the 300 scopes of other projects that a listing reads.
+/// A request that asks lists the scopes no second time: where the project has more scopes than a list holds, the test
+/// costs a request whose walks listed them one listing less than a request whose walks did not.
 #[test]
 fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
     let fixture = Fixture::new();
@@ -922,8 +922,6 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
             "{ids:?} on a store whose scopes load"
         );
     }
-    let anew = |asks| told_on(None, &["never"], asks).2;
-    assert!(anew((true, true)) - anew((true, false)) < 300);
     set("zz-further", "x''");
     for ids in unserved {
         for hidden in [false, true] {
@@ -957,6 +955,23 @@ fn the_scopes_are_tested_for_the_request_that_asks_and_names_no_served_head() {
     assert!(told(&["never"], (true, true)).1);
     set("zz-further", "NULL");
     assert!(!told(&["never"], (true, true)).1);
+
+    // With more scopes of the project than a list holds, the route keeps none and each listing reads them. The
+    // walks of an id never written list, and the test takes their word; those of a retired head of the project's
+    // own scope do not, and the test lists once.
+    set("other-000", "NULL");
+    fixture.write("many", |envelope| {
+        for scope in 0..600 {
+            let id = format!("many-{scope:03}");
+            envelope.insert_scope(project_scope_spec(&id, binding.digest()))?;
+        }
+        Ok(())
+    });
+    let tested = |id: &str| {
+        let steps = |asks| told_on(None, &[id], asks).2;
+        steps((true, true)) - steps((true, false))
+    };
+    assert!(tested("gone") > tested("never") + 500);
 }
 
 /// The row total as a walk's one bound: `usize::MAX` hops stand for a walk
