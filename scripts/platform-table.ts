@@ -44,8 +44,12 @@ export function hostPlatform(): Platform | undefined {
     return PLATFORMS.find((row) => row.os === process.platform && row.cpu === process.arch && row.libc === libc);
 }
 
-/** The row that a script builds and checks here: this machine's, and the first on a machine that can only check. */
-export const OWN_PLATFORM: Platform = hostPlatform() ?? (PLATFORMS[0] as Platform);
+/**
+ * The row whose files a script reads and checks here: by system and processor alone, and the first on another machine. It is
+ * no leave to build: {@link hostPlatform} gives that, and asks for the C library.
+ */
+export const OWN_PLATFORM: Platform =
+    PLATFORMS.find((row) => row.os === process.platform && row.cpu === process.arch) ?? (PLATFORMS[0] as Platform);
 
 export const packageDir = (platform: Platform): string => `packages/${platform.package.slice("@eidnara/".length)}`;
 

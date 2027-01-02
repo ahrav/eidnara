@@ -48,7 +48,7 @@ const FORBIDDEN_PACKAGE_FIELDS = [
     "bin",
 ] as const;
 
-/** The payload that this machine builds. */
+/** The payload whose files are checked here. */
 export const PAYLOAD_TARGET = { ...OWN_PLATFORM, dir: packageDir(OWN_PLATFORM) };
 
 const PATH_SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -632,7 +632,8 @@ export function payloadManifest(
 }
 
 export interface BuildPayloadOptions {
-    outDir: string;
+    /** Defaults to the directory of the platform's package. */
+    outDir?: string;
     launcherPath?: string;
     addonPath?: string;
     /** Content-addressed input cache `bun run inputs:fetch` fills; defaults to `target/host-inputs`. */
@@ -646,10 +647,11 @@ export async function buildPayload(
     options: BuildPayloadOptions,
 ): Promise<PayloadResult> {
     // Locally built artifacts share the builder host's libc, which the addon's `buildTarget()` (`OS-ARCH` only) cannot report, and the manifest labels them with the row's target.
-    if (hostPlatform() === undefined) {
+    const platform = hostPlatform();
+    if (platform === undefined) {
         fail(`a ${PAYLOAD_TARGET.target} payload must be built on ${PAYLOAD_TARGET.os} ${PAYLOAD_TARGET.cpu} with ${PAYLOAD_TARGET.libc}`);
     }
-    const context = loadReleaseContext(rootDir);
+    const context = loadReleaseContext(rootDir, platform);
     // Absolute paths keep `readSourceFile` (working-directory relative) and `probeAddon` (`require`, module-directory relative) reading the same file.
     const launcherPath = resolve(
         options.launcherPath ?? defaultLauncherPath(rootDir, mode),
@@ -670,7 +672,7 @@ export async function buildPayload(
         inputSources.push({ input, source: await verifiedCacheEntry(inputsDir, input, input.key) });
     }
 
-    const outDir = resolve(options.outDir);
+    const outDir = resolve(options.outDir ?? join(rootDir, packageDir(platform)));
     const payloadDir = join(outDir, "payload");
     const manifestPath = join(outDir, MANIFEST_FILE_NAME);
     // Removing the output tree prevents files absent from the manifest from surviving.
@@ -695,9 +697,9 @@ export async function buildPayload(
             );
         }
         // `packages/shm-native/index.ts` refuses any other value with `wrong_platform_binary`.
-        if (target !== PAYLOAD_TARGET.native_target) {
+        if (target !== platform.native_target) {
             fail(
-                `payload requires a ${PAYLOAD_TARGET.native_target} addon; ` +
+                `payload requires a ${platform.native_target} addon; ` +
                     `${addonPath} reports ${target}`,
             );
         }
@@ -870,10 +872,11 @@ async function main(): Promise<void> {
             return;
         }
         const mode: PayloadMode = flags.has("--dev") ? "development" : "production";
+        const out = values["--out"];
         const launcher = values["--launcher"];
         const inputsDir = values["--inputs-dir"];
         const result = await buildPayload(rootDir, mode, {
-            outDir: values["--out"] ?? join(rootDir, PAYLOAD_TARGET.dir),
+            ...(out === undefined ? {} : { outDir: out }),
             ...(launcher === undefined ? {} : { launcherPath: launcher }),
             ...(addon === undefined ? {} : { addonPath: addon }),
             ...(inputsDir === undefined ? {} : { inputsDir }),
