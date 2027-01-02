@@ -8461,10 +8461,15 @@ fn start_of(text: &str) -> Option<String> {
     Some(line.chars().take(MAX_REPEAT_START).collect())
 }
 
-/// How the text of `row`, a memory that a correction replaces, starts behind its label, masked as a read of it is.
+/// How the text of `row`, a memory that a correction replaces, starts behind capture's label, masked as a read of it is.
 fn replaced_start(row: &kernel::DecisionRow) -> Option<String> {
     let stored = redact_durable_text(&row.payload.summary).text;
-    start_of(unattributed(&stored))
+    let is_capture = capture_rationale(row).source.as_deref() == Some(CAPTURE_SOURCE_ID);
+    start_of(if is_capture {
+        unattributed(&stored)
+    } else {
+        &stored
+    })
 }
 
 /// How the quotation of `record`, the rationale of a capture row, starts in the store. The Kernel redacts the whole
@@ -19014,6 +19019,25 @@ mod tests {
     fn a_replaced_memory_gives_the_start_of_its_own_text() {
         let long = "ä".repeat(81);
         let quotes = json!({"source": "memory_capture", "quote": "Use tabs."}).to_string();
+        let start_of = |summary: &str, rationale: &str| {
+            let row = kernel::DecisionRow {
+                decision_id: "decision".to_string(),
+                object_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: None,
+                anchor_id: None,
+                evidence_id: None,
+                decision_kind: "PROJECT_RULES".to_string(),
+                payload: kernel::DecisionPayload {
+                    summary: summary.to_string(),
+                    rationale: rationale.to_string(),
+                },
+                attribution: Default::default(),
+                created_commit_seq: 9,
+                sensitivity: kernel::Sensitivity::Normal,
+            };
+            replaced_start(&row)
+        };
         for (summary, start) in [
             ("User stated: Use tabs.", "Use tabs."),
             ("Relayed text: Use tabs.", "Use tabs."),
@@ -19026,24 +19050,15 @@ mod tests {
                 "The staging key is <AWS_ACCESS_KEY_ID_REDACTED> for now.",
             ),
         ] {
-            let row = kernel::DecisionRow {
-                decision_id: "decision".to_string(),
-                object_id: "memory".to_string(),
-                proposition_id: None,
-                scope_id: None,
-                anchor_id: None,
-                evidence_id: None,
-                decision_kind: "PROJECT_RULES".to_string(),
-                payload: kernel::DecisionPayload {
-                    summary: summary.to_string(),
-                    rationale: quotes.clone(),
-                },
-                attribution: Default::default(),
-                created_commit_seq: 9,
-                sensitivity: kernel::Sensitivity::Normal,
-            };
-            assert_eq!(replaced_start(&row).as_deref(), Some(start), "{summary}");
+            assert_eq!(
+                start_of(summary, &quotes).as_deref(),
+                Some(start),
+                "{summary}"
+            );
         }
+        // Another writer's words are its own, whatever they open with.
+        let note = "Assistant reported: deploy on Friday.";
+        assert_eq!(start_of(note, "It was agreed.").as_deref(), Some(note));
     }
 
     /// The repeats that wait for their sessions are bounded: past the bound the

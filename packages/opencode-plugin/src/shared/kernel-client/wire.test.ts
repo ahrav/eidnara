@@ -723,8 +723,9 @@ describe("parseReplacement", () => {
     });
 
     test("gives none where the answer names none in the documented form", () => {
-        for (const replaced of [undefined, {}, [], [null], [{ seq: 7 }], ["7"], [-1]])
+        for (const replaced of [undefined, {}, [], [null], [{ seq: 7 }], ["7"], [-1], [7, 7]])
             expect(read({ replaced })).toEqual({});
+        expect(read({ chains: [{ state: "absent" }], replaced: [7] })).toEqual({});
         expect(read({ chains: [], replaced: [7] })).toBeNull();
     });
 });

@@ -748,6 +748,43 @@ describe("an earlier version", () => {
         expect(shown).not.toContain("mark_stale");
     });
 
+    // Capture writes a rule anew in its own words where it records a contest. Rejects the advice to state again a rule that
+    // stands, with the command that would take it out of the block.
+    test("in the words of the newest one is no rule to state again", async () => {
+        const h = corrected(said(LOGS, 2));
+        const shown = (await h.show(id(1))).split("\n");
+        expect(shown.slice(0, 10)).toEqual([
+            ...own(1, LOGS, 2).slice(0, -1),
+            "The newest version has the same words.",
+            "",
+        ]);
+        expect(shown.join()).not.toMatch(/mark_stale|state the rule again/);
+    });
+
+    test("names no mark where the marks of the newest one could not be read", async () => {
+        const h = corrected({ labeled: true });
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            call.method === "kernel.chain" && (call.body as { ids: string[] }).ids[0] === id(2)
+                ? { state: { kind: "unavailable", reason: "store_busy" } }
+                : reply(call);
+        const shown = await h.show(id(1));
+        expect(shown).toContain("\nWhether it is marked stale or disputed could not be read.\n");
+        expect(shown).toContain("\nTo have it back, state the rule again.\n\nThe newest version:");
+        expect(shown).not.toContain("mark_stale");
+    });
+
+    test("under an id that its writer chose is shown as one of capture's is", async () => {
+        const h = harness();
+        h.seed(1, { ...said(LOGS, 1), object_id: "release-rule" });
+        h.kernel.seedCorrection("release-rule", { ...said(KW83, 2), object_id: id(2) });
+        const shown = await h.show("release-rule");
+        expect(shown).toStartWith(
+            `release-rule is an earlier version of ${id(2)}; this answer has both.`,
+        );
+        expect(shown).toContain(`\n  quoted sentence: "${LOGS}"\n`);
+    });
+
     test("whose text was erased says so, and nothing of the text or of its source", async () => {
         const h = corrected();
         const erased = { summary: "[redacted:operator]", rationale: "" };
@@ -760,6 +797,10 @@ describe("an earlier version", () => {
         ]);
         expect(shown).not.toMatch(/lg55|redacted|ses-1|msg-1/);
         expect(shown).toContain(KW83);
+        // An erase empties the line of the source too, so the same words with such a line are a writer's own.
+        const written = { ...erased, rationale: "It reads better." };
+        Object.assign(h.kernel.objects.get(id(1))?.decision ?? {}, { payload: written });
+        expect(await h.show(id(1))).toContain('the earlier version: "[redacted:operator]"\n');
     });
 
     // An archive, a rejection and an erase hide the memory from every read, its earlier versions too. Rejects a build that

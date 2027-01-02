@@ -1355,7 +1355,9 @@ describe("renderMemoryList", () => {
         expect(await h.list()).toContain(`${row}\n`);
         // So does the confirmation of a mark, and each answer to the id of an earlier version.
         expect(await listedMemory(h.client, id(2))).toBe(row);
-        expect(await h.list(`list ${id(1)}`)).toContain(`\n${row}\n${WAYS_OUT}\nTo see `);
+        expect(await h.list(`list ${id(1)}`)).toEndWith(
+            `\n${row}\n${WAYS_OUT}\nTo see what the earlier version said, run:\n/eidnara-memory-mark show ${id(1)}`,
+        );
         const refused = await memoryMarkAnswer({
             client: h.client,
             outcome: {

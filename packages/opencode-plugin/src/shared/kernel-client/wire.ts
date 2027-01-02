@@ -868,8 +868,9 @@ export function parseReplacement(
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
     const { replaced } = parseKernelResponse(raw).payload;
-    const [seq]: unknown[] = Array.isArray(replaced) ? replaced : [];
-    if (!isNonNegativeInteger(seq)) return { state, payload: {} };
+    const [seq, ...more]: unknown[] = Array.isArray(replaced) ? replaced : [];
+    if (!isNonNegativeInteger(seq) || more.length > 0 || chains[0]?.state !== "resolved")
+        return { state, payload: {} };
     return { state, payload: { replaced: { seq, isLast: chains[0]?.head_id === ids[0] } } };
 }
 

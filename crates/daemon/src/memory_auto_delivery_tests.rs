@@ -3842,6 +3842,7 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
             assert_eq!(corrected(&handler, channel, "says").await, UNTOLD);
         }
         let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+        assert_eq!(answer["state"], "ready", "{answer}");
         let told = members_of(&answer);
         assert_eq!(told, [json!(ids), Value::Null], "{stored:?}");
         let starts: serde_json::Map<String, Value> = (ids.iter().cloned())
@@ -3862,9 +3863,11 @@ async fn a_correction_is_told_once_where_it_was_said_by_what_it_replaced() {
 
 /// Where the session that a correction was said in has no route any more, the next session of its queue that somebody sees
 /// is told of it, apart from what is its own, and once: of a memory that was replaced, with its start, and of a rule that
-/// was left standing. While that session has a route nobody else is told, and a run that nobody sees, another harness and
-/// another name are told nothing. An answer to the session of the correction alone, as of the build before, fails here,
-/// and so does one under the members that tell of the caller's own words.
+/// was left standing. While that session has a route in the queue nobody else is told, and a run that nobody sees, another
+/// harness and another name are told nothing. A session of the same id in another project holds nothing back. The session
+/// itself is told as ever once it is open again, since the harness of the other one can be too old to know the member. An
+/// answer to the session of the correction alone, as of the build before, fails here, and so does one under the members
+/// that tell of the caller's own words.
 #[tokio::test]
 async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
     for (message, is_replaced) in [(TUESDAY, true), (LISTED_ALONE, false)] {
@@ -3886,6 +3889,8 @@ async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
         };
         assert_eq!(asks(33, "works", json!({})).await, None);
         handler.route_gone(test_route(32)).await;
+        let elsewhere = tempfile::tempdir().unwrap();
+        bind(&handler, 34, elsewhere.path(), "says", capture_config());
         assert_eq!(asks(33, "works", json!({"unattended": true})).await, None);
         for channel in [35, 36] {
             assert_eq!(asks(channel, "other", json!({})).await, None);
@@ -3894,11 +3899,21 @@ async fn what_a_closed_sessions_correction_did_is_told_to_the_next_session() {
             true => json!({"replaced": [rule], "replaced_starts": {rule.as_str(): THURSDAY}}),
             false => json!({"not_replaced": [rule]}),
         };
-        assert_eq!(asks(33, "works", json!({})).await, Some(told), "{message}");
+        assert_eq!(
+            asks(33, "works", json!({})).await,
+            Some(told.clone()),
+            "{message}"
+        );
+        assert_eq!(asks(33, "works", json!({})).await, None);
         bind(&handler, 32, &project, "says", capture_config());
-        for (channel, session) in [(33, "works"), (32, "says")] {
-            assert_eq!(asks(channel, session, json!({})).await, None);
+        for more in [json!({"unattended": true}), json!({})] {
+            let own = end_of_drain(&handler, 32, "says", more).await;
+            for (member, value) in told.as_object().unwrap() {
+                assert_eq!(own[member], *value, "{message}: {own}");
+            }
+            assert_eq!(own.get("earlier"), None, "{own}");
         }
+        assert_eq!(asks(32, "says", json!({})).await, None);
     }
 }
 
@@ -3920,7 +3935,9 @@ async fn an_erase_takes_the_start_of_a_replaced_memory_that_waits_to_be_told() {
             _ => json!({"op": "erase_project"}),
         };
         operation["operator_id"] = json!("operator");
-        let answer = commit_operation(&handler, &project, "erase", operation).await;
+        // An erase takes the resolved spelling of the root alone.
+        let root = project.canonicalize().unwrap();
+        let answer = commit_operation(&handler, &root, "erase", operation).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
 
         let starts = (erased == "other").then(|| json!({replaced.as_str(): THURSDAY}));

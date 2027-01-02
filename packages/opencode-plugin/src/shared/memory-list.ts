@@ -488,9 +488,10 @@ export async function listedNewest(
     objectId: string,
     signal?: AbortSignal,
     room?: BlockRoom,
+    form?: RegExp,
 ): Promise<(ListedMemory & { newestId: string; sentence: string }) | undefined> {
     const connection = client.connectionIdentity();
-    const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
+    const newestId = (await newestVersions(client, [objectId], { signal }, form)).get(objectId);
     if (newestId === undefined) return undefined;
     const { memory } = await readListedMemory(client, newestId, signal, room);
     if (memory === undefined || client.connectionIdentity() !== connection) return undefined;

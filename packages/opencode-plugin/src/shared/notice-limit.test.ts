@@ -196,6 +196,15 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             replaced_starts: { [ids[0]]: "Name every log file with the prefix lg55." },
         });
         expect(corrected.notice).toContain("lg55");
+        // Words that find no room go from the end on, and no id does.
+        const two = ["1", "2"].map((digit) => `mem_${digit.repeat(32)}`);
+        const spelled = two.map((id, at) => [id, `${"ab"[at]} `.repeat(40).trim()]);
+        const wordy = capture.correctionNotice({
+            replaced: two,
+            replaced_starts: Object.fromEntries(spelled),
+        });
+        expect(wordy.notice).toContain(`${two[0]}\n  "a a `);
+        expect(wordy.notice).toContain(`\n${two[1]}\nTo have a rule back`);
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -210,6 +219,7 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                     summarizerOffNotice({ history_summarizer: disabled, ...config })?.shown,
                 ]),
             ),
+            "a correction of many words": wordy.notice,
             given: capture.givenUpToast({ count: 3, ...days }),
             unopened: capture.givenUpToast({ count: 3, unopened: 3, ...days }),
             elsewhere: capture.givenUpToast({ count: 3, unopened: 1, elsewhere: 2, ...days }),

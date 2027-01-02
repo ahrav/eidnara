@@ -23,7 +23,7 @@ import { getHarness } from "./harness";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId } from "./memory-mark-command";
-import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
+import { fitNotice, MAX_NOTICE_WORDS, type NoticePart, wholeNotice, wordsIn } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { waitsForUser } from "./summarizer-failure";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
@@ -1710,8 +1710,12 @@ export function correctionNotice(response: unknown): CorrectionNotice {
         const logged = [opening, ...ids].join("\n");
         return [{ notice: [opening, ...lines, ...back].join("\n"), logged, elsewhere }];
     });
+    // What is below an id goes from the end on where the notice has no room. `show` has the words all the same.
+    const lines = told.flatMap(({ notice }) => notice.split("\n"));
+    for (let at = lines.length - 1; at > 0 && wordsIn(lines.join("\n")) > MAX_NOTICE_WORDS; at--)
+        if (lines[at]?.startsWith("  ")) lines.splice(at, 1);
     return {
-        notice: told.map(({ notice }) => notice).join("\n"),
+        notice: lines.join("\n"),
         logged: told.map(({ logged }) => logged).join("\n"),
         elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
     };
