@@ -13843,7 +13843,7 @@ describe("eidnara hook", () => {
                 await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
                 await Bun.sleep(0);
             };
-            return { client, liveSessionState, pass };
+            return { client, liveSessionState, pass, hook };
         };
         /** A terminal that shows `sessionId`, with the toasts that it was sent in `seen`. */
         const terminalOf = (sessionId: string, seen: string[]) =>
@@ -13878,6 +13878,20 @@ describe("eidnara hook", () => {
             stop();
             // Memory goes on, so the session is none whose requests are refused.
             expect(liveSessionState.standingNotices.get(SESSION)).toBeUndefined();
+        });
+
+        // Rejects a session that nobody compacts where OpenCode's own compaction waits for Eidnara's.
+        it("is OpenCode's to compact until a summary is made", async () => {
+            const { pass, hook } = failingHook();
+            for (const [says, isEidnaras] of [
+                [undefined, true],
+                [true, false],
+                [undefined, false],
+                [false, true],
+            ] as const) {
+                await pass(says);
+                expect(hook.summarizes(SESSION)).toBe(isEidnaras);
+            }
         });
 
         it('says "this session" to the terminal that shows it, and to no other', async () => {
@@ -14995,7 +15009,7 @@ describe("eidnara hook", () => {
                         { parts: [{ type: "text", text: "" }] },
                     ),
                 );
-            return { client, liveSessionState, list, chooses, pass, toasts, status };
+            return { client, hook, liveSessionState, list, chooses, pass, toasts, status };
         }
 
         it("is said once in a session, with the figure, and stands in its status", async () => {
@@ -15027,7 +15041,7 @@ describe("eidnara hook", () => {
         });
 
         it("goes by the row of the model itself, whatever a row without its tag states", async () => {
-            const { pass, toasts, status } = await opened({
+            const { hook, pass, toasts, status } = await opened({
                 big: { limit: { context: 200_000 } },
                 "big:small": under,
                 tiny: under,
@@ -15040,6 +15054,8 @@ describe("eidnara hook", () => {
             expect(toasts()).toEqual([NOTICE]);
             const said = await status("ses-small");
             expect([said.includes(LINE), said.includes("usable")]).toEqual([true, false]);
+            // OpenCode's own compaction does not wait for a summary that Eidnara never makes.
+            expect(["ses-none", "ses-small"].map(hook.summarizes)).toEqual([true, false]);
         });
 
         it("is not said of a window that is read, of none, or in a subagent's session", async () => {

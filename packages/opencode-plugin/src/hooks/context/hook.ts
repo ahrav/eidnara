@@ -2298,6 +2298,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (subagentSessions.has(sessionId) || deps.liveSessionState?.isUnserved?.()) return false;
         const pass = rustTransform.getState(sessionId);
         if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
+        // Its tries fail one behind the other, or Eidnara reads no window for its model.
+        const model = liveModelBySession.get(sessionId);
+        if (keepsFailing.has(sessionId) || getSdkWindowUnderFloor(modelLimits, model)) return false;
         // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.
         const isBare = declined.peek(sessionId) !== undefined;
         return !isBare || (pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
