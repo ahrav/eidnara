@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { execFile, execFileSync } from "node:child_process";
-import { Dir, type Dirent } from "node:fs";
+import { chmodSync, Dir, type Dirent, mkdtempSync, readdirSync, rmdirSync } from "node:fs";
 import {
     chmod,
     cp,
@@ -33,6 +33,21 @@ const GIT_ENV = {
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_DEFAULT_REF_FORMAT: "files",
 };
+
+/** False for root, for a process with the right to list each directory, and on a file system that keeps no modes. */
+function aModeClosesADirectory(): boolean {
+    const directory = mkdtempSync(join(tmpdir(), "fs-observer-mode-"));
+    try {
+        chmodSync(directory, 0o000);
+        readdirSync(directory);
+        return false;
+    } catch {
+        return true;
+    } finally {
+        rmdirSync(directory);
+    }
+}
+const canCloseDirectories = process.platform === "linux" && aModeClosesADirectory();
 
 async function temporaryDirectory(prefix = "fs-observer-"): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -354,9 +369,9 @@ describe("git predicates", () => {
     });
 
     // Rejects a poll that keeps a told tip while the configured commit, given by a name, stands at the tip, past it or
-    // beside its line: the condition has ended there, and its return is an event, in a shallow clone too where Git shows
-    // it. Rejects one as well that drops the tip while that commit is an ancestor whose link to the tip the clone does
-    // not hold: nothing has ended there.
+    // beside its line: the condition has ended there, and its return is an event, also where a branch that the tip has
+    // nothing to do with is shallow, and in a shallow clone where Git shows it. Rejects one as well that drops the tip
+    // while that commit is an ancestor whose link to the tip the clone does not hold: nothing has ended there.
     test("git_commit_after fires again when the configured branch passes the tip and comes back", async () => {
         const { repo, firstSha } = await createRepository();
         await git(repo, "branch", "first");
@@ -367,6 +382,9 @@ describe("git predicates", () => {
         const beside = await git(repo, "commit-tree", "-p", firstSha, "-m", "beside", tree);
         const clone = await temporaryDirectory();
         await git(clone, "clone", "--no-local", "--depth=3", "--no-single-branch", repo, ".");
+        const other = await createRepository();
+        await commit(other.repo, "other\n");
+        await git(repo, "fetch", "--depth=1", `file://${other.repo}`, "main:other");
         for (const [repo_path, ends] of [
             [repo, [tip, past, beside]],
             [clone, [tip, past]],
@@ -387,7 +405,7 @@ describe("git predicates", () => {
             }
             expect(new Set(ids).size).toBe(1 + ends.length);
         }
-    });
+    }, 30_000);
 
     test("git_tag_matching tracks new matching tags and semver thresholds", async () => {
         const { repo } = await createRepository();
@@ -443,7 +461,7 @@ describe("git predicates", () => {
     // that a first poll tells nothing of what stands there and a later one drops its tags and tells them again; one
     // that reads the topmost directory alone, or follows no link to one; and one that takes a repository with no such
     // directory for a fault.
-    test.skipIf(process.platform !== "linux" || process.getuid?.() === 0)(
+    test.skipIf(!canCloseDirectories)(
         "git_tag_matching refuses a poll over a directory of tags that cannot be listed",
         async () => {
             const { repo, firstSha, tags } = await createRepository();
@@ -486,57 +504,86 @@ describe("git predicates", () => {
     );
 
     // Rejects a walk that takes a directory's name for text: names that differ in a byte which is no text are one name to
-    // it, and a directory of such a name is not there.
-    test.skipIf(process.platform !== "linux" || process.getuid?.() === 0)(
-        "git_tag_matching refuses a poll over a closed directory whose name is no text",
+    // it, which is the name of another directory, here of a fenced one, or of none.
+    test.skipIf(!canCloseDirectories)(
+        "git_tag_matching reads and refuses a directory whose name is no text",
         async () => {
-            const { repo, tags } = await createRepository();
+            const { repo, firstSha, tags } = await createRepository();
+            await git(repo, "tag", "kept/v1");
+            const home = await temporaryDirectory("fs-observer-home-");
+            const fenced = join(home, ".local", "share", "eidnara", "run");
+            await mkdir(fenced, { recursive: true });
+            const below = (parent: string, ...bytes: number[]) =>
+                Buffer.concat([Buffer.from(`${parent}/`), Buffer.from(bytes)]);
             const place = await temporaryDirectory();
-            const closed = [Buffer.from([0xfe]), Buffer.from([0xff])].map((name) =>
-                Buffer.concat([Buffer.from(`${place}/`), name]),
-            );
+            const linked = [below(place, 0xfe), below(place, 0xff)] as const;
             // Some file systems take no such name.
-            const refused = await mkdir(closed[0] as Buffer).catch((error: unknown) => error);
+            const refused = await mkdir(linked[0]).catch((error: unknown) => error);
             if (refused) return;
-            await mkdir(closed[1] as Buffer);
-            for (const [index, target] of closed.entries()) {
-                await symlink(target, join(tags, `link-${index}`));
+            await mkdir(linked[1]);
+            await symlink(fenced, join(place, "\ufffd"));
+            for (const [index, directory] of linked.entries()) {
+                await writeFile(Buffer.concat([directory, Buffer.from("/v1")]), `${firstSha}\n`);
+                await symlink(directory, join(tags, `link-${index}`));
             }
-            const own = Buffer.concat([Buffer.from(`${tags}/`), Buffer.from([0xff])]);
+            const own = below(tags, 0xff);
             await mkdir(own);
             const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
-            for (const directory of [...closed, own]) {
+            const told = ["kept/v1", "link-0/v1", "link-1/v1"];
+            const tagsTold = async (repo_path: string) =>
+                (await poll({ ...config, repo_path }, null, home)).events.map(
+                    (event) => event.observed.tag,
+                );
+            const isRefusedWhileClosed = async (repo_path: string, directory: Buffer) => {
                 await chmod(directory, 0o000);
                 try {
-                    await expect(poll(config)).rejects.toMatchObject({ code: "git_error" });
+                    await expect(tagsTold(repo_path)).rejects.toMatchObject({ code: "git_error" });
                 } finally {
                     await chmod(directory, 0o700);
                 }
-            }
-            expect((await poll(config)).events).toHaveLength(0);
+            };
+            expect(await tagsTold(repo)).toEqual(told);
+            for (const directory of [...linked, own]) await isRefusedWhileClosed(repo, directory);
+
+            // A worktree with a name of text, whose repository moves to a place with none.
+            const worktree = join(await temporaryDirectory(), "worktree");
+            await git(repo, "worktree", "add", "--detach", worktree);
+            const moved = below(place, 0xfc);
+            await rename(join(repo, ".git"), moved);
+            const pointer = [Buffer.from("gitdir: "), moved, Buffer.from("/worktrees/worktree\n")];
+            await writeFile(join(worktree, ".git"), Buffer.concat(pointer));
+            expect(await tagsTold(worktree)).toEqual(told);
+            const kept = Buffer.concat([moved, Buffer.from("/refs/tags/kept")]);
+            await isRefusedWhileClosed(worktree, kept);
         },
     );
 
-    // Rejects a walk that reads a directory which the fence closes, where a link among the tags leads to it or above it;
-    // one that holds the fenced basenames against a namespace, whose name is a part of its tags' names; and one that
-    // follows a name which Git passes over.
-    test("git_tag_matching refuses a link among the tags that leads where the fence closes", async () => {
+    // Rejects a walk that reads a directory which the fence closes, where a link among the tags leads to it or above it,
+    // or a namespace has a fenced name; and one that follows a name which Git passes over.
+    test("git_tag_matching refuses a directory of tags that the fence closes", async () => {
         const { repo, tags } = await createRepository();
-        await git(repo, "tag", "car.lease/v1");
+        await git(repo, "tag", "v1");
         const home = await temporaryDirectory("fs-observer-home-");
         const data = join(home, ".local", "share");
         const fenced = join(data, "eidnara", "run", "tags");
         const lease = join(home, "tags.lease");
         for (const directory of [fenced, lease]) await mkdir(directory, { recursive: true });
-        for (const name of [".archive", "closed.lock"]) await symlink(fenced, join(tags, name));
+        for (const name of [".archive", "closed.lock"]) {
+            await mkdir(join(tags, name));
+            await symlink(fenced, join(tags, name, "link"));
+        }
         const config = { kind: "git_tag_matching", repo_path: repo, pattern: "*" } as const;
         const told = await poll(config, null, home);
-        expect(told.events.map((event) => event.observed.tag)).toEqual(["car.lease/v1"]);
+        expect(told.events.map((event) => event.observed.tag)).toEqual(["v1"]);
+        const isRefused = () =>
+            expect(poll(config, null, home)).rejects.toMatchObject({ code: "fenced_path" });
         for (const target of [fenced, data, lease]) {
             await symlink(target, join(tags, "link"));
-            await expect(poll(config, null, home)).rejects.toMatchObject({ code: "fenced_path" });
+            await isRefused();
             await rm(join(tags, "link"));
         }
+        await git(repo, "tag", "car.lease/v1");
+        await isRefused();
     });
 
     // Rejects a walk that ends the poll at a link which Git passes over: one that leads to itself, one that leads below a
@@ -569,7 +616,7 @@ describe("git predicates", () => {
         async () => {
             const { repo, firstSha } = await createRepository();
             let deep = await temporaryDirectory();
-            while (deep.length < 3_850) deep = join(deep, "d".repeat(100));
+            while (Buffer.byteLength(deep) < 3_850) deep = join(deep, "d".repeat(100));
             await cp(join(repo, ".git"), join(deep, ".git"), { recursive: true });
             const linked = await temporaryDirectory();
             const name = "n".repeat(250);
@@ -583,10 +630,14 @@ describe("git predicates", () => {
 
     // Rejects a walk over files in a repository that keeps its tags in a table: Git reads none of them there.
     test("git_tag_matching reads no directory in a repository of the reftable format", async () => {
-        const created = await createRepository("--ref-format=reftable").catch(() => null);
+        const reftable = "--ref-format=reftable";
         // Git knows the format from 2.45 on.
-        if (!created) return;
-        const { repo, tags } = created;
+        const unknown = await git(await temporaryDirectory(), "init", reftable).then(
+            () => false,
+            () => true,
+        );
+        if (unknown) return;
+        const { repo, tags } = await createRepository(reftable);
         await git(repo, "tag", "v1");
         const home = await temporaryDirectory("fs-observer-home-");
         const fenced = join(home, ".local", "share", "eidnara", "run");

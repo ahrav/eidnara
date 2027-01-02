@@ -15,8 +15,8 @@ export interface ResolveProviderPathOptions {
     homeDirectory?: string;
     dataDirectory?: string;
     cwd?: string;
-    /** Set where the path's last name is a part of a tag's name, for which the fenced basenames do not hold. */
-    rootsOnly?: boolean;
+    /** Set for a path that the system resolved already, which may hold bytes that are no text. */
+    isResolved?: boolean;
 }
 
 export async function resolveAndFenceProviderPath(
@@ -27,8 +27,10 @@ export async function resolveAndFenceProviderPath(
     const absolute = isAbsolute(expanded)
         ? resolve(expanded)
         : resolve(options.cwd ?? process.cwd(), expanded);
-    const canonical = await canonicalPath(absolute, options.allowMissing);
-    if (isFencedPath(options.rootsOnly ? join(canonical, "tag") : canonical, dataDirectory)) {
+    const canonical = options.isResolved
+        ? absolute
+        : await canonicalPath(absolute, options.allowMissing);
+    if (isFencedPath(canonical, dataDirectory)) {
         throw new ProviderError("fenced_path", `Refusing fenced path: ${canonical}`);
     }
     return canonical;

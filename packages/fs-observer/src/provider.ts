@@ -86,8 +86,6 @@ interface EvaluationOptions {
     beforePathUseForTests?: (canonicalPath: string) => void | Promise<void>;
 }
 
-type PathAtUse = (below?: string, rootsOnly?: boolean) => Promise<string>;
-
 interface EvaluatedPredicate {
     state: unknown;
     occurrence: number;
@@ -118,14 +116,10 @@ export async function runProvider(
             pathOptions,
         );
         let beforePathUseForTests = options.beforePathUseForTests;
-        const pathAtUse = async (below?: string, rootsOnly?: boolean) => {
+        const pathAtUse = async (below?: string) => {
             // A path that a predicate reads below its own, as a directory of a repository's tags, meets the same fence.
             if (below)
-                return resolveAndFenceProviderPath(below, {
-                    ...pathOptions,
-                    allowMissing: true,
-                    rootsOnly,
-                });
+                return resolveAndFenceProviderPath(below, { ...pathOptions, isResolved: true });
             const revalidated = await revalidateProviderPath(canonicalPath, pathOptions);
             // Tests can mutate the path after revalidation and before the filesystem operation.
             const beforeUse = beforePathUseForTests;
@@ -157,7 +151,7 @@ export async function runProvider(
 async function evaluatePredicate(
     predicate: AtomicPredicate,
     previous: PredicateScalar | undefined,
-    pathAtUse: PathAtUse,
+    pathAtUse: (below?: string) => Promise<string>,
 ): Promise<EvaluatedPredicate> {
     switch (predicate.kind) {
         case "file_contains": {
@@ -204,13 +198,15 @@ async function evaluatePredicate(
             // A count of 0 says that no tip was told yet, so a tip that an earlier build stored holds no event back.
             const fires = isAfter && (previous?.state !== currentSha || previous?.occurrence === 0);
             const occurrence = fires ? nextOccurrence(previous) : (previous?.occurrence ?? 0);
-            // A stored tip stays where a shallow history may hide its descent, so that it is not told twice. Where Git
-            // shows that it is no descendant, the condition has ended, and its next match is an event.
+            // A stored tip stays where its own history is cut, which may hide its descent, so that it is not told twice.
+            // Where Git shows that it is no descendant, the condition has ended, and its next match is an event.
             const hidden =
                 !isAfter &&
+                currentSha !== baseSha &&
                 previous?.state === currentSha &&
                 (await git(pathAtUse, ["rev-parse", "--is-shallow-repository"])) === "true" &&
-                !(await gitIsAncestor(pathAtUse, currentSha, baseSha));
+                !(await gitIsAncestor(pathAtUse, currentSha, baseSha)) &&
+                (await gitHistoryIsCut(pathAtUse, currentSha));
             return {
                 state: isAfter || hidden ? currentSha : null,
                 occurrence,
@@ -385,11 +381,15 @@ async function pathExists(path: string): Promise<boolean> {
     }
 }
 
-async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<string> {
+async function git(
+    pathAtUse: () => Promise<string>,
+    args: string[],
+    encoding: BufferEncoding = "utf8",
+): Promise<string> {
     const repoPath = await pathAtUse();
     try {
         const { stdout, stderr } = await execFileAsync("git", ["-C", repoPath, ...args], {
-            encoding: "utf8",
+            encoding,
             env: GIT_ENV,
             maxBuffer: GIT_OUTPUT_MAX_BYTES,
         });
@@ -402,15 +402,21 @@ async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<st
     }
 }
 
+/** Git marks a commit whose parents a shallow repository lacks as `grafted`, ahead of the refs that name it. */
+async function gitHistoryIsCut(pathAtUse: () => Promise<string>, tip: string): Promise<boolean> {
+    const roots = ["log", "--max-parents=0", "--decorate=full", "--format=%D", tip];
+    return /^grafted(,|$)/m.test(await git(pathAtUse, roots));
+}
+
 /** Ends the poll where a directory of the loose tags, read as Git reads them, cannot be listed: Git says nothing. */
-async function requireListableTags(pathAtUse: PathAtUse): Promise<void> {
+async function requireListableTags(pathAtUse: (below?: string) => Promise<string>): Promise<void> {
+    // A character of a path is one byte here, so that a name which is no text stays what it is.
     const asked = ["rev-parse", "--show-ref-format", "--git-path", "refs/tags"];
-    const [format, ...root] = (await git(pathAtUse, asked)).split("\n");
+    const [format, ...root] = (await git(pathAtUse, asked, "latin1")).split("\n");
     // Git reads no directory for the tags of such a repository.
     if (format === "reftable") return;
-    // A character of a path is one byte here, so that a name which is no text stays what it is.
-    const top = Buffer.from(resolve(await pathAtUse(), root.join("\n"))).toString("latin1");
-    const pending = [{ path: top, links: 0 }];
+    const repoPath = Buffer.from(await pathAtUse()).toString("latin1");
+    const pending = [{ path: resolve(repoPath, root.join("\n")), links: 0 }];
     let entries = 0;
     for (let next = pending.pop(); next; next = pending.pop()) {
         const path = Buffer.from(next.path, "latin1");
@@ -420,7 +426,7 @@ async function requireListableTags(pathAtUse: PathAtUse): Promise<void> {
             // The system follows no more links in one path, so a ring of links ends here for Git too.
             if (links > MAX_SYMLINK_HOPS) continue;
             const bytes = Buffer.from(directory, "latin1");
-            await pathAtUse(bytes.toString(), links === 0);
+            await pathAtUse(bytes.toString());
             for await (const entry of await opendir(bytes, { encoding: "latin1" })) {
                 // Git passes over these names among its loose refs, so they count for nothing here.
                 if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
