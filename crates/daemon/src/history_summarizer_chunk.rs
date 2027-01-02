@@ -5627,6 +5627,7 @@ mod digest_chunk_tests {
             assert!(text.contains(&format!("{LINE} Is this it?")), "{text}");
         }
         assert_eq!((read.len(), marked_user(&built)), (5, vec![2]));
+        assert_eq!(user_text(&built, 2), ["I ask:"]);
     }
 
     /// The OpenCode codec carries a text part's `metadata` on its block. A part whose metadata

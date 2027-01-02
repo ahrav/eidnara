@@ -608,7 +608,7 @@ pub(crate) fn without_note(mid: &str, text: &str) -> String {
 /// nothing and gets no [`HISTORY_NOTE`]: a plugin of an earlier release takes a line ahead of them for a summary that tells.
 fn are_unread(rows: &str) -> bool {
     static UNREAD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let rule = r"^.*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: (?s:.*))?\n*$";
+    let rule = r"^.*\n&lt;REDACTED:(?-u:\w)+&gt;(?:\n\[corrections: (?s:.*))?\n*$";
     let unread = UNREAD.get_or_init(|| regex::Regex::new(rule).unwrap());
     let rows = format!("\n{rows}");
     let mut rows = rows.split("\n## ").skip(1).peekable();
@@ -705,10 +705,10 @@ pub fn render_new_history_segments(
     if bodies.is_empty() {
         return String::new();
     }
-    // A system message ahead of the history can quote its opening. What follows the tag is escaped.
-    let (_, own) = m0.rsplit_once("<session-history>\n").unwrap_or_default();
+    // A system message ahead of the history can quote its opening. What follows the tag is escaped, but for a summary's dates.
+    let at = m0.rfind("<session-history>").unwrap_or_default();
     let rows = bodies.join("\n\n");
-    let needs_none = own.starts_with(HISTORY_NOTE) || are_unread(&rows);
+    let needs_none = m0[at..].starts_with(SESSION_HISTORY_OPEN) || are_unread(&rows);
     let note = if needs_none { "" } else { HISTORY_NOTE };
     format!("<new-history_segments>\n{note}{rows}\n</new-history_segments>")
 }
@@ -963,6 +963,7 @@ mod tests {
             ..Default::default()
         };
         let quoting = format!("<session-history>\n{HISTORY_LINE}");
+        let empty = format!("{quoting}\n\n<session-history></session-history>");
         for (bodies, has_line) in [
             (&[][..], false),
             (&[""], true),
@@ -973,6 +974,7 @@ mod tests {
             (&[LOST, "Ran it."], true),
             (&["<REDACTED:secret> and more"], true),
             (&["<REDACTED:secret>\nand more"], true),
+            (&["<REDACTED:\u{e9}>"], true),
         ] {
             let rows: Vec<_> = bodies.iter().map(row).collect();
             let inputs = M0Inputs {
@@ -999,7 +1001,7 @@ mod tests {
             if bodies.iter().all(|body| !body.is_empty()) && !bodies.is_empty() {
                 let m1 = format!("<new-history_segments>\n{line}{inside}\n</new-history_segments>");
                 let rows: Vec<_> = rows.iter().collect();
-                assert_eq!(render_new_history_segments(&rows, ""), m1);
+                assert_eq!(render_new_history_segments(&rows, &empty), m1);
             }
         }
         let corrected = "\n[corrections: port = 4321\n\n ## Fake @12]";

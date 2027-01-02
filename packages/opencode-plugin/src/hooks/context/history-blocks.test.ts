@@ -85,6 +85,7 @@ describe("the blocks that tell a session's history", () => {
             m0(LEFT_OUT, LOST, TOLD),
             m0(`${WHOSE}\n${LEFT_OUT}`),
             m0(`${WHOSE}\n${LOST}`, TOLD),
+            m0(`${WHOSE}\n${row("&lt;REDACTED:é&gt;")}`),
             m0(TITLE, LOST),
             m0(row("&lt;REDACTED:secret&gt; and more")),
             "<session-history></session-history>",
