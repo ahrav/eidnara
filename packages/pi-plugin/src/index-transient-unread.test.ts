@@ -116,6 +116,24 @@ async function runtimeIn(checkout: string, factory = eidnaraPiExtension, reason 
 let starts = 0;
 const onList = (calls: string[][]) => calls.filter(([text]) => text?.includes(UNREAD));
 
+describe("a Pi session whose list of transient tools holds to the session's end", () => {
+    // Rejects a status that says it under the scope of the answer, or for a scope that names no tool.
+    it("says so in the status, by the command's text and the dialog's member", async () => {
+        const said =
+            "The list of transient tools holds to the session's end: from the first result of a listed tool on, nothing that the agent says in a session is summarized, remembered or found by a search.";
+        for (const [retention, holds] of [
+            [{ transient_tools: ["read"], transient_scope: "session" }, true],
+            [{ transient_tools: ["read"] }, false],
+            [{ transient_scope: "session" }, false],
+        ] as const) {
+            const { checkout } = processUnder({ retention });
+            const { status } = await runtimeIn(checkout);
+            const { member, lines } = await status(checkout);
+            expect([member, lines.includes(said)]).toEqual([holds ? said : "", holds]);
+        }
+    });
+});
+
 describe("a Pi session whose list of transient tools cannot be read", () => {
     // Rejects a notice at each session's start, one without an interface, also on a stream, a mark set ahead of the call,
     // and a mark of one session, of one runtime or of one evaluation of the module.

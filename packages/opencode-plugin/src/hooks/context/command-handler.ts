@@ -670,6 +670,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
+    /** What the status says while the user's file holds its listed tools to the session's end. */
+    toTheEnd?: string;
     /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
     memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
@@ -1006,6 +1008,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
+                    deps.toTheEnd,
                     memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

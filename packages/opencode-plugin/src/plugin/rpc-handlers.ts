@@ -4,6 +4,7 @@ import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
+import { toTheEndNotice } from "../config/transient-tools";
 import {
     readGitEntry,
     resolveProjectIdentity,
@@ -171,6 +172,8 @@ interface SessionOwner {
     memoryNotice: string | undefined;
     /** What the status says while capture is off, where the project's file alone turned it off. */
     projectCaptureOff: string | undefined;
+    /** What the status says while the user's file holds its listed tools to the session's end. */
+    toTheEnd: string | undefined;
     /** That memory is off, by the user's own file and the project's. */
     memoryOff: ReturnType<typeof sessionMemoryOff>;
     /** Whether this instance hands in what is said in a session that it runs, its subagents aside, as the files stand now.
@@ -1005,6 +1008,7 @@ export function registerRpcHandlers(
             return waits ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
+        toTheEnd: toTheEndNotice(config.retention),
         memoryOff: sessionMemoryOff(config, true),
         // A session has this owner only where OpenCode named this very directory for it. Its text can still go under another
         // folder's route, where the read of the session had failed.
@@ -1194,6 +1198,7 @@ export function registerRpcHandlers(
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
             unreadLines,
+            owner?.toTheEnd,
             memoryStatusText(
                 statusOfRoot(inputs.moduleStatus, namedDir === dir),
                 owner?.memoryNotice,

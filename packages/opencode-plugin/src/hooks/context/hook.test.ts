@@ -2689,6 +2689,17 @@ describe("eidnara hook", () => {
             expect(await status()).toBe(named === "other" ? OFF : on);
         });
 
+        it.each([
+            [{ transient_tools: ["vault"], transient_scope: "session" }, true],
+            [{ transient_tools: ["vault"] }, false],
+        ])("says in the status that the list of transient tools holds to the session's end: %j", async (retention, holds) => {
+            const said =
+                "The list of transient tools holds to the session's end: from the first result of a listed tool on, nothing that the agent says in a session is summarized, remembered or found by a search.";
+            const { start, status } = loadedOver(undefined, { beside: { retention } });
+            await start();
+            expect((await status())?.includes(said) ?? false).toBe(holds);
+        });
+
         it("offers what was said under the line once it is out and the session goes on, of the last 48 hours", async () => {
             const { writeProject, start, stored, say, endTurn, offered } = loadedOver(LINE);
             await start();

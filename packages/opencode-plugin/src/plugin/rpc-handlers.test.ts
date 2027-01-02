@@ -430,6 +430,26 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail says that the list of transient tools holds to the session's end, under that scope alone", async () => {
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        for (const [retention, said] of [
+            [{ transient_tools: ["vault"], transient_scope: "session" }, true],
+            [{ transient_tools: ["vault"], transient_scope: "answer" }, false],
+            [{ transient_tools: ["vault"] }, false],
+            [{ transient_scope: "session" }, false],
+        ] as const) {
+            const { handlers } = register({ ...chain, retention }, DAEMON_STATUS);
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-to-the-end",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toBe(
+                said
+                    ? "The list of transient tools holds to the session's end: from the first result of a listed tool on, nothing that the agent says in a session is summarized, remembered or found by a search."
+                    : undefined,
+            );
+        }
+    });
+
     test("status-detail says why the last reading brought nothing, as it stands when it is asked", async () => {
         const liveSessionState = createLiveSessionState();
         const chain = { history_summarizer: { model: "provider/summarizer" } };

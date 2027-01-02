@@ -9,6 +9,7 @@ import {
 import { type ConfigAdmission, compactionOffText } from "../../config/fold-authority";
 import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
+import { toTheEndNotice } from "../../config/transient-tools";
 import {
     clearHookInitFailure,
     recordHookInitFailure,
@@ -267,6 +268,8 @@ export interface EidnaraDeps {
          *  resolved boolean is threaded to the transform phases. */
         compaction?: { enabled?: boolean };
         history_summarizer?: HistorySummarizerConfig;
+        /** The list of transient tools and its scope, for the status alone: the daemon reads both itself. */
+        retention?: { transient_tools?: string[]; transient_scope?: string };
     };
     /** The loader's word on the files that `config` came from. */
     admission: ConfigAdmission;
@@ -2185,6 +2188,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         projectCaptureOff: (sessionId) =>
             isOfThisProject(sessionId) ? projectCaptureOffText(deps.config, true) : undefined,
+        toTheEnd: toTheEndNotice(deps.config.retention),
         memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: (sessionId) => !captureDisabled(sessionId),

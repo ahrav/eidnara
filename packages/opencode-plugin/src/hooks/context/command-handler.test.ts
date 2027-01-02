@@ -1039,6 +1039,17 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
+        it("says in its memory line what the status was handed on a list that holds to the session's end", async () => {
+            const toTheEnd = "The list of transient tools holds to the session's end.";
+            for (const extra of [{ toTheEnd }, {}]) {
+                const { run } = setup(() => STATUS_RESPONSE, extra);
+                const text = await answerOf(run("eidnara-status", "ses-status-to-the-end"));
+                const memory =
+                    text.split("\n").find((line) => line.startsWith("**Memory:** ")) ?? "";
+                expect(memory.includes(toTheEnd)).toBe("toTheEnd" in extra);
+            }
+        });
+
         it("renders pending work, a running wrapup, degraded publish health, and the last reject", async () => {
             const { run } = setup(() => ({
                 ...STATUS_RESPONSE,

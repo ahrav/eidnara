@@ -39,6 +39,7 @@ import {
     shownFilePath,
     shownPlainText,
 } from "@eidnara/opencode/config/schema/eidnara";
+import { toTheEndNotice } from "@eidnara/opencode/config/transient-tools";
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
@@ -1204,6 +1205,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unreadFileNotice: [
                     unreadProjectFileNotice(ctx.cwd),
                     deps.unreadTransientTools?.stored,
+                    toTheEndNotice(cfg.retention),
                 ]
                     .filter((text) => text !== undefined)
                     .join("\n"),

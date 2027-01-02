@@ -2532,7 +2532,8 @@ An answer that Eidnara first sees when its result has left the conversation can 
 a session until that session ends, Eidnara stores nothing that the agent says and nothing that a tool gives back: it
 keeps sizes and the names of the tools. Kept as before are what you type, a message that a Pi extension adds, a file of
 your project that the agent writes, and the session of a subagent with the task that the agent wrote for it, until the
-subagent gets a listed result of its own.
+subagent gets a listed result of its own. While your file says `"session"` for a list that names a tool, `/eidnara-status` says so
+in both harnesses.
 
 The price is the agent's part of every session that calls a listed tool once. Behind a summary of Eidnara's the agent
 goes on without what it said, read and did since that result, its to-do list included. No search finds it and no later

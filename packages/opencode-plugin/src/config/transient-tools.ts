@@ -105,3 +105,18 @@ export function takeUnreadTransientTools(
         config.retention = { ...(config.retention as object), transient_scope: "session" };
     return `${path}: ${line}`;
 }
+
+/** What the status of a harness says while the user's file holds its listed tools to the session's end. */
+const TO_THE_END =
+    "The list of transient tools holds to the session's end: from the first result of a listed tool on, nothing that the agent says in a session is summarized, remembered or found by a search.";
+
+/**
+ * {@link TO_THE_END} where `retention`, of a loaded configuration, lists a tool under the scope of the session. A list
+ * that cannot be read lists none here, and the warning on it says what follows.
+ */
+export function toTheEndNotice(
+    retention: { transient_tools?: string[]; transient_scope?: string } | undefined,
+): string | undefined {
+    const holds = retention?.transient_scope === "session" && !!retention.transient_tools?.length;
+    return holds ? TO_THE_END : undefined;
+}

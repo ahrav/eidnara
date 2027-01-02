@@ -34,6 +34,7 @@ import {
     UnknownConfigKeyError,
     UnusablePrincipalError,
 } from "./schema/eidnara";
+import { toTheEndNotice } from "./transient-tools";
 
 const IGNORED_PROJECT_COMMAND =
     "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
@@ -2833,6 +2834,8 @@ describe("project-docs parity fixture", () => {
 });
 
 describe("transient-tools fixture", () => {
+    const TO_THE_END =
+        "The list of transient tools holds to the session's end: from the first result of a listed tool on, nothing that the agent says in a session is summarized, remembered or found by a search.";
     interface TransientToolsRow {
         name: string;
         user: string;
@@ -2886,6 +2889,9 @@ describe("transient-tools fixture", () => {
             // a refused write go by it.
             const written = config.retention?.transient_scope ?? "answer";
             expect(written, row.name).toBe(row.scope ?? "answer");
+            // The status has its line where a list that reads names a tool under the scope of the session, and no other file.
+            const holds = !isTold && row.scope === "session" && (row.transient ?? []).length > 0;
+            expect(toTheEndNotice(config.retention), row.name).toBe(holds ? TO_THE_END : undefined);
             if (!isTold) continue;
             expect(warnings[0], row.name).toBe(named[0]);
             expect(named[0], row.name).toEndWith(`/eidnara.jsonc${line}`);
