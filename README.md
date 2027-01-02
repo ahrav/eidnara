@@ -768,7 +768,12 @@ you use the newer release again. A release from before this one does not read th
 deleted and brought back can have its earlier messages read for memory again, or its new ones refused. Begin a new
 session in its place. The gateway of a release before `eidnara-2026.12.29` serves no memory that is kept for one
 principal, and that release's `erase-record`, where it has one, answers for such a memory as for an id never written. To
-have one erased, do it with the newer release before you go back.
+have one erased, do it with the newer release before you go back. A workspace, or a project's memory, that you archived
+with `eidnara-host workspace archive` is served again by `eidnara-2026.12.29` and by each release before it, and takes
+new memories there, for as long as such a release runs on this data root: it does not read the archive. Once you use the
+newer release again, the workspace is archived as before, with what was stored meanwhile. Where its memory has to stay
+out of use, end it with the newer release before you go back: `eidnara-host workspace export` where you keep the file,
+then `eidnara-host workspace delete-memory`.
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
 names no setting, and it does not ask for a summarizer. `eidnara setup --harness pi` does: answer `Choose a summarizer
