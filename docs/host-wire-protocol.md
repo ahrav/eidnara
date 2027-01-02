@@ -2917,17 +2917,20 @@ by their ids at each pass, so one that is withdrawn or reads otherwise composes 
 and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, inside
 the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
 replaced, marked stale, disputed or taken out; a pass tells of them in the order of their ids kept beside m0, not in the
-order the store changed them. Its tags and lines are charged as the selection charges them (below), to the quarter of
-these facts and ahead of them, so these facts take what it leaves, and the rest of the block is selected against the
-budget less that charge, the eighth and the quarter of the other elements (below) taken of the whole. The first line that
-finds no room in the quarter is left out with each one behind it, and their ids stay. When capture writes the same statement
-again under a new id and the block serves that row as the same statement, the rewrite gives no change line, and a fact
-that the lookup finds stale or disputed gives none while the store serves its text for quotation and the block holds
-that text, byte for byte, as another fact. A line
+order the store changed them. It stands behind the work in progress and ahead of `ALSO_IN_MEMORY`, where the block has
+these. Its tags and lines are charged as the selection charges them (below), ahead of these facts: to the quarter of
+both, or to what the rest of the block leaves unspent where that is more. These facts take what of their quarter is
+left, and the rest of the block is selected against the budget less that charge, which changes nothing of the base that
+the eighth and the quarter of the other elements (below) are taken of. Each id that stays is charged, one without a line
+as `<id>: marked stale`. A line that finds no room is passed over, and its id stays. Where capture wrote the same
+statement again under a new id and the selection can take that row as one of these facts, nothing changed: the old id
+gives no line and goes. A fact that the lookup finds stale or disputed gives no line where the block holds its text
+whole, byte for byte, as another fact. The text is read for that alone, as explicit search serves it and of normal
+sensitivity, and where it is not served, or that read fails, the line is given. A line
 gives the fact's id and what became of it, for a replaced fact with the replacement's id, and quotes no text of a fact.
 A fact found to have been taken out gives only `taken out: <id>`, a fact absent to the session's reader gives no line,
-and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id, but for one in which an
-earlier build quoted a text, and adds none for it. The line reads `<id>: replaced by <id>`, `<id>: marked stale`,
+and a lookup that fails or leaves the chain unresolved keeps any line that stood for that id, without the text that an
+earlier build quoted in it, and adds none for it. The line reads `<id>: replaced by <id>`, `<id>: marked stale`,
 `<id>: disputed` or `taken out: <id>`; it uses the id form of a contest and is escaped as block text. Where a session
 review found a replacement, the line names the later sentence recorded by the review, not the copy the review left; if
 that sentence was itself superseded with a live successor it is still named by its recorded id, but if the lookup finds

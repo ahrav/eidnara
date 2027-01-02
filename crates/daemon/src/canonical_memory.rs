@@ -20,7 +20,7 @@ use crate::kernel_routes::read::{
     RowSelection, read_visible_page,
 };
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
-use crate::m0_compose::{section_within, trim_block_charging};
+use crate::m0_compose::{section_cost, trim_block_charging};
 use crate::memory_capture::{
     Successor, USER_STATED, after_label, is_current_work, live_successor, recorded_change,
     stated_commit,
@@ -195,6 +195,8 @@ struct Candidates {
     taken_up: Vec<String>,
     /// Those that the common read passed over as statements of its own session, and that were not taken up behind it.
     own: Vec<String>,
+    /// The tokens of the budget that the trim left unspent.
+    unspent: u64,
 }
 
 impl PartialEq for Candidates {
@@ -213,6 +215,7 @@ impl Candidates {
         Arc::new(Self {
             taken_up: own.taken_up.iter().chain(&self.taken_up).cloned().collect(),
             own: passed_over.cloned().collect(),
+            unspent: self.unspent,
         })
     }
 
@@ -484,9 +487,23 @@ impl CanonicalMemorySnapshot {
         block
     }
 
+    /// Whether a rule of the block has these very `words`, and has each of them as it is rendered.
+    fn has_rule(&self, words: Option<&str>) -> bool {
+        let is_of_it = |row: &CanonicalMemory| {
+            let text = row.content.strip_prefix(PRINCIPAL_MARK);
+            is_positive_memory_category(&row.category)
+                && Some(text.unwrap_or(&row.content)) == words
+                && crate::memory_render::memory_line_content(row) == row.content
+        };
+        words.is_some() && self.rows.iter().any(is_of_it)
+    }
+
     /// The snapshot with `changes` among its rows, which the caller charged to the budget: the lines that tell what became
     /// of the rules which the block's own session stated.
     pub(crate) fn telling(mut self, changes: Vec<CanonicalMemory>) -> Self {
+        if changes.is_empty() {
+            return self;
+        }
         self.rows.extend(changes);
         let rows = std::mem::take(&mut self.rows);
         let told = Self::with_row_handle(self.known_as_of, self.truncated, rows, self.row_handle);
@@ -1128,58 +1145,58 @@ pub(crate) fn with_own_statements(
         time.map(|_| limit())
     };
     show_contests(&store, project, &mut own, time.as_ref())?;
-    let own = injectable_snapshot_with(
+    // Each of them in the order of the block, which has room for some.
+    let mut own = injectable_snapshot_with(
         own,
         Vec::new(),
         Vec::new(),
         &std::collections::HashMap::new(),
-        own_statements_budget(budget),
+        f64::INFINITY,
         common.row_handle,
     );
-    // The block with the lines `told`, which cost `charge`. They come first in the share of the session's own statements,
-    // which take what they leave, and the rest of the block is fitted to what the budget has beside them.
-    let with = |told: Vec<CanonicalMemory>, charge: f64| {
-        if told.is_empty() && own.inventory.lines.is_empty() {
-            let mut block = common.clone();
-            // None of them stands in the block, and each that was found found no room.
-            block.candidates = common.candidates.with_own(&own.candidates);
-            return block;
-        }
-        let none = CanonicalMemorySnapshot::new(as_of, false, Vec::new());
-        let own = match told.is_empty() {
-            true => own.clone(),
-            false => own.with_own(none, own_statements_budget(budget) - charge),
-        };
-        common.with_own_beside(own, (budget, charge)).telling(told)
-    };
-    let mut block = with(Vec::new(), 0.0);
     // Those that no read comes to, in the order of their ids.
     let is_gone = |id: &&String| !behind.contains(*id) && !returned.contains(*id);
     let gone: Vec<String> = stood.iter().filter(is_gone).cloned().collect();
-    let mut changed = Vec::new();
+    let mut told = Vec::new();
     if !gone.is_empty() {
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
         let found = changes_of(of, &gone, &limit).unwrap_or_default();
-        let estimate = crate::token_cache::cached_estimate_tokens;
-        let room = budget * OWN_STATEMENTS_SHARE;
-        let mut standing: Vec<bool> = found.iter().map(|of| of.stands_in(&block)).collect();
-        loop {
-            let (told, ids) = told_changes(&gone, &found, &standing, lines);
-            let (told, charge) =
-                section_within(&told, CHANGED_SINCE_STATED_SECTION, room, estimate);
-            changed = ids;
-            block = with(told, charge as f64);
-            // A row whose place the lines took leaves one more to tell of.
-            let mut still = standing.iter().zip(&found);
-            if still.all(|(stood, of)| !stood || of.stands_in(&block)) {
-                break;
-            }
-            for (stood, of) in standing.iter_mut().zip(&found) {
-                *stood &= of.stands_in(&block);
-            }
+        told = told_changes(&gone, found, lines, &own.rows);
+    }
+    // The lines are paid for ahead of the session's own statements out of the quarter of both, or out of what the rest of
+    // the block leaves unspent where that is more. The charge counts a line for each id that stays, with a line or without
+    // one, and goes by no row: so a fold, the pass behind it and one whose look fails all come to one block.
+    let estimate = crate::token_cache::cached_estimate_tokens;
+    let quarter = budget * OWN_STATEMENTS_SHARE;
+    let share = quarter.max(common.candidates.unspent as f64);
+    let (mut charged, mut charge) = (Vec::new(), 0.0);
+    for change in &mut told {
+        charged.push(change.line.clone());
+        let cost = section_cost(&charged, CHANGED_SINCE_STATED_SECTION, estimate) as f64;
+        if cost <= share {
+            charge = cost;
+        } else {
+            charged.pop();
+            change.is_told = false;
         }
     }
+    let room = own_statements_budget(budget) - (charge - (share - quarter)).max(0.0);
+    let fit = (room, 0.0);
+    own.rows = trim_block_charging(&[], &[], &own.rows, &[], fit, estimate, own.row_handle).0;
+    let mut block = if charged.is_empty() && own.rows.is_empty() {
+        let mut block = common.clone();
+        // None of them stands in the block, and each that was found found no room.
+        block.candidates = common.candidates.with_own(&own.candidates);
+        block
+    } else {
+        common.with_own_beside(own, (budget, charge))
+    };
+    // No line tells of a mark where the block has the very words as a rule that stands.
+    let stands = |change: &Told| block.has_rule(change.words.as_deref());
+    let changes = (told.iter()).filter(|change| change.is_told && !stands(change));
+    let changes: Vec<_> = changes.map(|change| change.line.clone()).collect();
+    block = block.telling(changes);
     // One that has a row and no line waits for the next fold. At a fold its message is sent again or it finds no room, and
     // its id goes.
     let waits = |id: &&String| {
@@ -1188,7 +1205,7 @@ pub(crate) fn with_own_statements(
     };
     let mut kept: Vec<String> = stood.iter().filter(waits).cloned().collect();
     kept.truncate(MAX_READ_OBJECT_IDS);
-    kept.extend(changed);
+    kept.extend(told.into_iter().map(|change| change.line.object_id));
     if !kept.is_empty() {
         block.inventory.own.push(LINELESS.to_owned());
         block.inventory.own.extend(kept);
@@ -1202,52 +1219,80 @@ pub(crate) fn with_own_statements(
 /// How the line of a rule opens of which nothing more is told: a line that opens with an id offers it as one to ask for.
 const TAKEN_OUT: &str = "taken out: ";
 
-/// The lines that tell of `ids`, which the store serves no more, by what was `found` of the first of them, and the ids that
-/// stay kept: both in the order of `ids`, and [`MAX_CHANGES_TOLD`] at most. A line has ids and no text of a statement: what
-/// the user took out of the block comes back in none. `standing` says of which one the block has the words still, so that
-/// no line tells of it. One of which nothing was found keeps its line of `stood_lines`.
+/// The word of the line of a rule that the user or a review marked as outdated.
+const MARKED_STALE: &str = "marked stale";
+
+/// One of a session's own statements that the store serves no more, and whose id stays beside m0.
+struct Told {
+    /// Its line, and for one that has nothing to tell the line of a mark: that is charged in its place.
+    line: CanonicalMemory,
+    is_told: bool,
+    /// The words of one that carries a mark, where the session's reader is served them.
+    words: Option<String>,
+}
+
+/// What to tell of `ids`, which the store serves no more, by what was `found` of the first of them: in the order of `ids`,
+/// and [`MAX_CHANGES_TOLD`] at most. A line has ids and no text of a statement: what the user took out of the block comes
+/// back in none. One that capture wrote again as a row of `own` did not change, and its id goes. One of which nothing was
+/// found keeps its line of `stood_lines`.
 fn told_changes(
     ids: &[String],
-    found: &[Became],
-    standing: &[bool],
+    found: Vec<Became>,
     stood_lines: &[String],
-) -> (Vec<CanonicalMemory>, Vec<String>) {
+    own: &[CanonicalMemory],
+) -> Vec<Told> {
     let shown_id = |id: &str| contest_id(&served(id)).into_owned();
-    let (mut told, mut kept) = (Vec::new(), Vec::new());
-    let mut found = found.iter().zip(standing);
+    let mut told = Vec::new();
+    let mut found = found.into_iter();
     for object_id in ids {
-        if kept.len() == MAX_CHANGES_TOLD {
+        if told.len() == MAX_CHANGES_TOLD {
             break;
         }
         let shown = shown_id(object_id);
         let taken_out = format!("{TAKEN_OUT}{shown}");
-        let line = match found.next().unwrap_or((&Became::Unknown, &false)) {
-            // Its new row has its id.
-            (Became::Replaced { .. }, true) => continue,
-            (_, true) | (Became::Absent, _) => None,
-            (Became::Unknown, _) => {
+        let mut words = None;
+        let line = match found.next().unwrap_or(Became::Unknown) {
+            Became::Replaced { by, is_rewritten }
+                if is_rewritten && own.iter().any(|row| row.object_id == by) =>
+            {
+                continue;
+            }
+            Became::Absent => None,
+            Became::Unknown => {
                 let opening = format!("{shown}: ");
                 let is_of_it = |line: &&String| **line == taken_out || line.starts_with(&opening);
-                // An id that is not shown whole can share its line's opening with another, and a build ahead of this one
-                // quoted a rule behind a colon.
-                let line = stood_lines.iter().find(is_of_it).cloned();
-                line.filter(|line| shown == *object_id && !line.contains(": \""))
+                // An id that is not shown whole can share its line's opening with another.
+                let line = stood_lines.iter().find(is_of_it);
+                let line = line.filter(|_| shown == *object_id);
+                line.map(|line| without_quote(line).to_owned())
             }
-            (Became::TakenOut, _) => Some(taken_out),
-            (Became::Marked { word, .. }, _) => Some(format!("{shown}: {word}")),
-            (Became::Replaced { by, .. }, _) => {
-                Some(format!("{shown}: replaced by {}", shown_id(by)))
+            Became::TakenOut => Some(taken_out),
+            Became::Marked { word, text } => {
+                words = text;
+                Some(format!("{shown}: {word}"))
             }
+            Became::Replaced { by, .. } => Some(format!("{shown}: replaced by {}", shown_id(&by))),
         };
-        kept.push(object_id.clone());
-        told.extend(line.map(|content| CanonicalMemory {
-            object_id: object_id.clone(),
-            category: CHANGED_SINCE_STATED_SECTION.to_owned(),
-            mark: String::new(),
-            content,
-        }));
+        told.push(Told {
+            is_told: line.is_some(),
+            line: CanonicalMemory {
+                object_id: object_id.clone(),
+                category: CHANGED_SINCE_STATED_SECTION.to_owned(),
+                mark: String::new(),
+                content: line.unwrap_or_else(|| format!("{shown}: {MARKED_STALE}")),
+            },
+            words,
+        });
     }
-    (told, kept)
+    told
+}
+
+/// The stored `line` of a plain id without the rule that a build ahead of this one quoted in it.
+fn without_quote(line: &str) -> &str {
+    let quote = line
+        .find("; the new rule: \"")
+        .or_else(|| line.find(": \""));
+    &line[..quote.unwrap_or(line.len())]
 }
 
 /// What became of the first [`MAX_CHANGES_TOLD`] of the statements `gone`, by one look at their chains.
@@ -1293,12 +1338,9 @@ fn changes_of(
         let Became::Marked { text, .. } = change else {
             continue;
         };
-        match &texts {
-            // One that is masked as it is served stands in no block byte for byte.
-            Ok(texts) => *text = texts.get(id).filter(|text| served(text) == **text).cloned(),
-            // Whether the user stated it again is not known.
-            Err(_) => *change = Became::Unknown,
-        }
+        // One that is masked as it is served stands in no block byte for byte. Where the texts are not read, the mark is told.
+        let of = texts.as_ref().ok().and_then(|texts| texts.get(id));
+        *text = of.filter(|text| served(text) == ***text).cloned();
     }
     Ok(changes)
 }
@@ -1345,7 +1387,7 @@ impl Became {
         if head_id == id {
             let marked = |word| Self::Marked { word, text: None };
             return Ok(match caution {
-                Some(Caution::Outdated) => marked("marked stale"),
+                Some(Caution::Outdated) => marked(MARKED_STALE),
                 Some(Caution::Disputed) => marked("disputed"),
                 Some(Caution::Inferred) | None => Self::TakenOut,
             });
@@ -1382,30 +1424,6 @@ impl Became {
             by: change.memory,
             is_rewritten: false,
         })
-    }
-
-    /// Whether `block` has the statement's words in another line: its new row among the session's own, or a rule that the
-    /// user stated again in the words of the one that is marked.
-    fn stands_in(&self, block: &CanonicalMemorySnapshot) -> bool {
-        match self {
-            Self::Replaced {
-                by,
-                is_rewritten: true,
-            } => block.inventory.own.contains(by),
-            Self::Marked {
-                text: Some(text), ..
-            } => {
-                let mut rules =
-                    (block.rows.iter()).filter(|row| is_positive_memory_category(&row.category));
-                rules.any(|row| {
-                    row.content
-                        .strip_prefix(PRINCIPAL_MARK)
-                        .unwrap_or(&row.content)
-                        == text
-                })
-            }
-            _ => false,
-        }
     }
 }
 
@@ -2387,7 +2405,7 @@ fn fitted(
         work: bool,
     }
     let trim = |budget: f64| {
-        let rows = trim_block_charging(
+        let (rows, unspent) = trim_block_charging(
             &unread_docs,
             &named_files,
             &lasting,
@@ -2408,16 +2426,16 @@ fn fitted(
             statements: kept_statements < lasting.len() || told.contains(&also[0]),
             work: kept_work < current_work.len() || told.contains(&also[1]),
         };
-        (rows, left_out)
+        (rows, unspent, left_out)
     };
-    let (mut rows, whole_left_out) = trim(memory_budget_tokens);
+    let (mut rows, mut unspent, whole_left_out) = trim(memory_budget_tokens);
     // A trim that leaves a lasting row or work out is run again with room
     // set aside for the `ALSO_IN_MEMORY` element: the budget less that
     // element's charge with both of its lines, so the element is paid for
     // inside the budget whichever lines it then holds.
     if whole_left_out.statements || whole_left_out.work {
-        let charge = crate::m0_compose::section_cost(&also, ALSO_IN_MEMORY_SECTION, estimate);
-        let (narrowed, narrowed_left_out) = trim(memory_budget_tokens - charge as f64);
+        let charge = section_cost(&also, ALSO_IN_MEMORY_SECTION, estimate);
+        let (narrowed, left, narrowed_left_out) = trim(memory_budget_tokens - charge as f64);
         // A narrowed trim that admits a row replaces the first trim, and
         // the element's lines say what it leaves out. The smaller budget
         // gives the `NAMED_FILES` element a smaller share; when that share
@@ -2426,7 +2444,7 @@ fn fitted(
         // line of the element. A narrowed trim that admits no row leaves
         // the first trim's rows.
         if !narrowed.is_empty() {
-            rows = narrowed;
+            (rows, unspent) = (narrowed, left);
             rows.extend(also_in_memory_rows(
                 narrowed_left_out.statements,
                 narrowed_left_out.work,
@@ -2450,6 +2468,7 @@ fn fitted(
     snapshot.candidates = Arc::new(Candidates {
         taken_up: entries.map(|entry| entry.object_id).collect(),
         own: Vec::new(),
+        unspent,
     });
     snapshot
 }
@@ -2484,16 +2503,23 @@ mod tests {
             })
             .unwrap();
         let line = "mem_told: marked stale".to_owned();
-        let (told, kept) = told_changes(&ids, &found, &[false; 2], std::slice::from_ref(&line));
-        let told: Vec<_> = told.into_iter().map(|row| row.content).collect();
+        let of = |ids: &[String], found: Vec<Became>, lines: &[String]| {
+            let told = told_changes(ids, found, lines, &[]);
+            let shown = told.iter().filter(|change| change.is_told);
+            let shown = shown
+                .map(|change| change.line.content.clone())
+                .collect::<Vec<_>>();
+            let kept = told.into_iter().map(|change| change.line.object_id);
+            (shown, kept.collect::<Vec<_>>())
+        };
+        let (told, kept) = of(&ids, found, std::slice::from_ref(&line));
         assert_eq!(told, [line]);
         assert_eq!(kept, ids);
 
         // Two ids that are shown alike, for their length, and the line of one of them.
         let ids = ["a", "b"].map(|end| format!("{}{end}", "x".repeat(300)));
         let line = format!("{}: disputed", contest_id(&ids[0]));
-        let (told, kept) = told_changes(&ids, &[], &[], &[line]);
-        assert_eq!((told, kept), (Vec::new(), ids.to_vec()));
+        assert_eq!(of(&ids, Vec::new(), &[line]), (Vec::new(), ids.to_vec()));
     }
 
     /// The lines on changed rules move the revision by being there, by their words and by their order, and serve no object.
@@ -2824,6 +2850,18 @@ mod tests {
     fn a_block_of_ids_keeps_the_revision_of_its_literal_fields() {
         let rows = vec![
             CanonicalMemory {
+                object_id: "also".to_owned(),
+                category: "ALSO_IN_MEMORY".to_owned(),
+                mark: String::new(),
+                content: "further statements of the user".to_owned(),
+            },
+            CanonicalMemory {
+                object_id: "mem_3".to_owned(),
+                category: "CHANGED_SINCE_STATED".to_owned(),
+                mark: String::new(),
+                content: "mem_3: marked stale".to_owned(),
+            },
+            CanonicalMemory {
                 object_id: "mem_2".to_owned(),
                 category: "PROJECT_RULES".to_owned(),
                 mark: String::new(),
@@ -2843,6 +2881,10 @@ mod tests {
             "mem_1: Name modules in snake_case.",
             "PROJECT_RULES",
             "mem_2: Use pnpm.",
+            "CHANGED_SINCE_STATED",
+            "mem_3: marked stale",
+            "ALSO_IN_MEMORY",
+            "further statements of the user",
         ] {
             field.hash(&mut expected);
         }
@@ -4764,9 +4806,9 @@ mod tests {
         }
     }
 
-    /// Tokens of the budget that pay for other lines, as those on changed rules do, take nothing of the shares that the files
-    /// and the work have of the whole budget, and nothing is given beyond it: the last statements give way, as they do for
-    /// the session's own. Rejects an eighth and a quarter of what is left.
+    /// Tokens of the budget that pay for other lines, as those on changed rules do, take nothing of the share that the files
+    /// have of the whole budget, and nothing is given beyond it: the last statements give way, as they do for the session's
+    /// own. Rejects an eighth of what is left.
     #[test]
     fn tokens_that_pay_for_other_lines_take_nothing_of_the_shares_of_the_files() {
         let budget = 4_000.0;
@@ -4796,6 +4838,30 @@ mod tests {
         let (all, left) = (of(&whole, "other-"), of(&beside, "other-"));
         assert!(all.starts_with(&left) && left.len() < all.len());
         assert!(block_tokens(&beside) as f64 <= budget - 400.0);
+    }
+
+    /// The same of the work in progress, whose quarter of the budget is what ends it: few rules stand ahead of it, and more
+    /// room is left than the quarter. Rejects a quarter of what the other lines leave.
+    #[test]
+    fn tokens_that_pay_for_other_lines_take_nothing_of_the_share_of_the_work() {
+        let work = (0..120).map(|n| CanonicalMemory {
+            object_id: format!("work-{n:03}"),
+            category: CURRENT_WORK_SECTION.to_owned(),
+            mark: String::new(),
+            content: format!("User stated: Move module {n:03} to the new settings."),
+        });
+        let work: Vec<_> = work.collect();
+        let kept = |reserved: f64| {
+            let none = || Vec::new();
+            let rows = [none(), none(), none(), work.clone(), none()];
+            let block = fitted((7, false), rows, (4_000.0, reserved), RowHandle::ObjectId);
+            let kept = block.rows().iter().map(|row| row.object_id.clone());
+            kept.filter(|id| id.starts_with("work-"))
+                .collect::<Vec<_>>()
+        };
+        let [whole, beside] = [0.0, 400.0].map(kept);
+        assert!(whole.len() > 10 && whole.len() < work.len(), "{whole:?}");
+        assert_eq!(beside, whole);
     }
 
     /// Three trims make a block with statements of its own session. Each entry that was taken up for it stands in it or is

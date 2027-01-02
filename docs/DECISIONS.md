@@ -2875,8 +2875,11 @@ serve versions 1 and 2 already.
   a pass asks what became of those. Two sentences of this entry change with it: a later pass reads the kept ids and asks
   for the head of each changed one, and a pass of a session with none in its block asks nothing only where it keeps no
   changed id either.
-- The lines that tell of changed statements are paid for inside the budget, first of all out of the quarter of the
-  session's own statements, and hold ids and no text. They stood outside the budget and quoted the changed or the new
+- The lines that tell of changed statements are paid for inside the budget, ahead of the session's own statements out of
+  the quarter of both, or out of what the rest of the block leaves unspent where that is more, and hold ids and no text.
+  Each kept id is charged, with a line or without one, so a fold, the pass behind it and a pass whose look fails come to
+  one block. A charge that went by what the block held could differ between the first two, and m0 was composed anew with
+  each request then. They stood outside the budget and quoted the changed or the new
   rule at first. A user who sizes her window by the budget paid for more than it, and a user who marks a rule stale to
   have a value out of the block found the value in the line that said so. The new rule's own line has its text, newest
   first, so its quote was paid for twice, and a look that failed kept the quote of a rule that was marked since.

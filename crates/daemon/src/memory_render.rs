@@ -238,7 +238,7 @@ fn memory_render_order(
 }
 
 /// Content cut to at most 64 KiB at a UTF-8 boundary.
-fn memory_line_content(memory: &CanonicalMemory) -> &str {
+pub(crate) fn memory_line_content(memory: &CanonicalMemory) -> &str {
     let mut end = memory.content.len().min(64 * 1024);
     while !memory.content.is_char_boundary(end) {
         end -= 1;
