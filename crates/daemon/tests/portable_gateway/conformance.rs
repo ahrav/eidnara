@@ -513,6 +513,7 @@ impl Provider for Library {
                 let erase = RecordErase {
                     workspace: kept.workspace.clone(),
                     directory: (stated.directory.clone()).filter(|_| stated.existing_project),
+                    project: None,
                     key: key.clone(),
                     operator: OPERATOR.to_owned(),
                     principal: None,
@@ -529,6 +530,7 @@ impl Provider for Library {
                     act: MemoryAct::Delete,
                     workspace: workspace.clone(),
                     directory: None,
+                    project: None,
                     operator: OPERATOR.to_owned(),
                 };
                 // A delete's line is the member `erase` as the daemon sent it, which is what an erase returns.

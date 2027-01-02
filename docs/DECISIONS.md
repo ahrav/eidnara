@@ -3465,11 +3465,15 @@ serve versions 1 and 2 already.
     name is asked for where the daemon would store none. Evidence:
     `crates/daemon/tests/workspace_lifecycle/import.rs#an_import_stores_a_line_with_no_author_only_where_it_is_told_to`.
   - **The name `project:` and a digest, by which `eidnara projects` prints a project whose path the store does not keep,
-    is refused where it stands alone as a workspace's id, and is not taken for the project (#2791).** Of such a row the
-    list knows no folder, and it does not tell a project from a workspace that a host keeps under an id of its own. Read
-    as such an id, the name had a delete print `done` while the project's memories stood. The price is that no
-    `workspace` command reaches a workspace whose host gave it an id of that very spelling and no folder. Evidence:
-    `crates/daemon/tests/workspace_lifecycle/show.rs#each_act_refuses_the_listed_name_and_the_six_memories_stand`.
+    is the id of a host's workspace where it stands alone as `--workspace`, and is held to a folder as `--project`.** Of
+    such a row the list knows no folder, and it does not tell a project from a workspace that a host keeps under an id of
+    its own. Read as such an id, the name had a delete print `done` while the project's memories stood, so #2791 refused
+    it there and held it to the folder beside it. That took each `workspace` command from a host whose own id has that
+    very spelling, and the answer `done` from an id that was never written, which the release promises. Now the command
+    says on standard error, ahead of its act and behind it, that no project is reached by such an id, and `--project`
+    refuses the folder of another project. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/show.rs#an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone`
+    and `crates/daemon/tests/workspace_lifecycle/show.rs#beside_a_folder_no_id_is_read_and_a_project_is_held_to_it`.
   - **Each message that the daemon writes for OpenCode has an id made of its role and its parts, and the creation time 0
     (#2776).** Without the two, a plugin behind Eidnara that asks for both took the summary out of the request. The id
     is the same in each answer while the content is, and begins with `eidnara_`: by that alone Eidnara's plugin takes

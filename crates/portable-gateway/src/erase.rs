@@ -26,6 +26,8 @@ pub struct RecordErase {
     pub workspace: String,
     /// A directory of an existing project, which alone then names the project.
     pub directory: Option<String>,
+    /// The name of [`MemoryOrder::project`](crate::MemoryOrder::project).
+    pub project: Option<String>,
     /// The object id of any revision of the memory.
     pub key: String,
     /// Who ordered the erase, in 1 to 512 bytes that are not all blank; the daemon stores it.
@@ -75,7 +77,7 @@ impl RecordErase {
                 _ => refused(&refusal),
             },
         )?;
-        if self.directory.is_some() && names_another(&self.workspace, &root) {
+        if names_another(self.project.as_deref(), &root) {
             route.close().await;
             return Err(refused_another("erase", &root));
         }

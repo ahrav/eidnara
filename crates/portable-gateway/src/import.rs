@@ -58,6 +58,8 @@ pub struct WorkspaceImport {
     /// The root of an existing project, which alone then names the project, held to what
     /// [`MemoryOrder::directory`](crate::MemoryOrder::directory) is.
     pub directory: Option<String>,
+    /// The name of [`MemoryOrder::project`](crate::MemoryOrder::project).
+    pub project: Option<String>,
     /// The file that an export wrote.
     pub from: PathBuf,
     /// The persons whose memories come along: the name of each where the file was written, once, and the name that the
@@ -132,8 +134,8 @@ impl WorkspaceImport {
                 return Err(refused_with(ACT, &word(&Refusal::MalformedRequest)));
             }
         }
-        let directory = self.directory.as_deref();
-        let route = open_for(config, WORDS, &self.workspace, directory).await?;
+        let of = [&self.directory, &self.project].map(Option::as_deref);
+        let route = open_for(config, WORDS, &self.workspace, of).await?;
         let here = shared_scope(route.project_root());
         if from != here {
             rows.iter_mut().for_each(|row| anew(row, &here));

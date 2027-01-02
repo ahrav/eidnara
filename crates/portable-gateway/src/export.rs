@@ -31,6 +31,8 @@ pub struct WorkspaceExport {
     /// The root of an existing project, which alone then names the project, held to what
     /// [`MemoryOrder::directory`](crate::MemoryOrder::directory) is.
     pub directory: Option<String>,
+    /// The name of [`MemoryOrder::project`](crate::MemoryOrder::project).
+    pub project: Option<String>,
     /// The place of the file.
     pub to: PathBuf,
 }
@@ -88,8 +90,8 @@ impl WorkspaceExport {
         config: &GatewayConfig,
         tell: impl FnOnce(&Exported) -> io::Result<()>,
     ) -> Result<(), String> {
-        let directory = self.directory.as_deref();
-        let route = open_for(config, WORDS, &self.workspace, directory).await?;
+        let of = [&self.directory, &self.project].map(Option::as_deref);
+        let route = open_for(config, WORDS, &self.workspace, of).await?;
         let page = page_of(&route).await;
         let workspace = shared_scope(route.project_root());
         route.close().await;

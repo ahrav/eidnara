@@ -1317,24 +1317,29 @@ fn help_exits_0_with_the_usage_in_lines() {
     }
     assert!(usage.lines().count() >= 8, "{usage}");
     let erase = "
-  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
+  workspace erase-record --workspace <id> [--directory <dir> [--project <name>]] --key <key>
+      --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
       (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
+      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
 ";
     assert!(usage.contains(erase), "{usage}");
     let delete = "
-  workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
+  workspace delete-memory --workspace <id> [--directory <dir> [--project <name>]] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
+      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
 ";
     assert!(usage.contains(delete), "{usage}");
     let archive = "
-  workspace archive --workspace <id> [--directory <dir>] --operator <id>
+  workspace archive --workspace <id> [--directory <dir> [--project <name>]] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off,
        but a mark of theirs is refused as well)
-  workspace restore --workspace <id> [--directory <dir>] --operator <id>
+      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
+  workspace restore --workspace <id> [--directory <dir> [--project <name>]] --operator <id>
       (ends the archive; the workspace is served the memory that it holds)
+      (--project is a name that `eidnara projects` prints, and refuses a directory of another project)
 ";
     assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
@@ -1386,7 +1391,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]",
+            "workspace takes erase-record --workspace <id> [--directory <dir> [--project <name>]] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir> [--project <name>]] --operator <id>, show --workspace <id> [--directory <dir> [--project <name>]], archive --workspace <id> [--directory <dir> [--project <name>]] --operator <id>, restore --workspace <id> [--directory <dir> [--project <name>]] --operator <id>, export --workspace <id> [--directory <dir> [--project <name>]] --operator <id> --to <file>, or import --workspace <id> [--directory <dir> [--project <name>]] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

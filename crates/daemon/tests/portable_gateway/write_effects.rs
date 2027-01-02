@@ -185,6 +185,7 @@ pub(super) async fn order(daemon: &Daemon, act: MemoryAct) {
         act,
         workspace: WORKSPACE.to_owned(),
         directory: None,
+        project: None,
         operator: "an operator".to_owned(),
     };
     order.send(&daemon.config()).await.expect("the act");
@@ -427,6 +428,7 @@ async fn behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_
     let erase = RecordErase {
         workspace: WORKSPACE.to_owned(),
         directory: None,
+        project: None,
         key: first.0.clone(),
         operator: "an operator".to_owned(),
         principal: None,

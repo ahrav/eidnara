@@ -30,6 +30,8 @@ const HARNESSES = new Map([
 ]);
 const GONE =
     "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.";
+const UNNAMED =
+    "`eidnara-host workspace` takes a name that stands here for a path as `--project`, beside `--directory` with the project's folder, and refuses another project's folder there. As `--workspace` it is a host's own id.";
 const GONE_WAITING =
     "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
 /** Only the harnesses that have the command are named with it. */
@@ -63,6 +65,7 @@ function listText(projects: StoredProject[], more: number): string {
     const lines = [...projects]
         .sort((left, right) => (place(left) < place(right) ? -1 : 1))
         .flatMap(projectLines);
+    if (projects.some(({ path }) => path === undefined)) lines.push(UNNAMED);
     if (more > 0)
         lines.push(`${more} more ${more === 1 ? "project is" : "projects are"} not shown.`);
     return lines.join("\n");

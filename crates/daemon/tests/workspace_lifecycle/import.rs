@@ -757,6 +757,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
         let import = portable_gateway::WorkspaceImport {
             workspace: SUBJECT.to_owned(),
             directory: None,
+            project: None,
             from: from.clone(),
             principals: named.collect(),
             drops_unnamed_authors: false,

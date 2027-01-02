@@ -998,15 +998,17 @@ What a fresh install does:
   waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
   root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
   OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
-  named by its digest alone. That printed name, `project:` and the digest, is no id, and a `workspace` command that is
-  given it alone as `--workspace` refuses it. For a project, add its folder with `--directory`: `show` then prints the
-  folder's own name as `project`, and every other command goes on only where the name given is that one. A row can
+  named by its digest alone. That printed name, `project:` and the digest, is a project's name and not its id: give it to
+  a `workspace` command as `--project`, beside `--directory` with the project's folder. The command then refuses a folder
+  of another project, with nothing written, and `show` prints the folder's own name as `project`. A row can
   also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart,
-  and the id that its host binds alone reaches it. Where a host spelled its id as the list prints a project, every
-  `workspace` command refuses it alone, beside a folder `show` takes it and counts the folder's project, and none
-  reaches that workspace. The digest without `project:` is taken as an id of a host's, and what a
-  command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the digest of a root
-  that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
+  and the id that its host binds, given alone as `--workspace`, reaches it. That holds too where a host spelled its id as
+  the list prints a project: alone such an id is the host's, and the command says on standard error that it reaches no
+  project by it. Beside a folder no id is read, and where `--workspace` holds the printed name of another project than
+  the folder's, the command says so and names the folder's. It says either ahead of what it does, in a line of its own,
+  and again in the line behind it; `show`, which writes nothing, says it in its one line. The digest without `project:` is taken as an id of a host's,
+  and what a command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the
+  digest of a root that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
   written `'\''` there. `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
   host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
   that a host bound with its folder. Moving a project leaves its memories under the
@@ -1868,7 +1870,7 @@ be read. `memory.enabled` in the daemon's user file is no archive of one workspa
 workspace of the data root. An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with
 `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
-meant. A name that `eidnara projects` printed is held to the folder: `archive` and `restore` refuse another project's.
+meant. A name that `eidnara projects` printed is held to the folder where you give it as `--project`: `archive` and `restore` refuse another project's.
 An id without `--directory` names a host's workspace and never a project that a harness works in.
 Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
 `archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for one that has a
@@ -2137,8 +2139,9 @@ works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved or was deleted is named by
 its old path once a directory stands there again; an empty one is enough, and where a directory above it holds a
-`.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`. A name that
-`eidnara projects` printed is no such id: beside a directory the erase goes on only where it is that project's own.
+`.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`. To have a name
+that `eidnara projects` printed held to the directory, give it as `--project`, and `--workspace` can then be left out: the
+erase is refused where the directory is another project's.
 The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode keeps for a folder below a checkout's root that has a
 memory of its own, which `eidnara projects` lists, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
@@ -2146,8 +2149,8 @@ is stored with the erase, nothing checks it and no erase removes it, so put no t
 needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
 configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
 written, and its text stays. A principal, a key, a workspace or an operator whose name is spelled like one of the
-command's own options, or like `--help` or `-h`, cannot be given: the command takes it for a value left out, ends with
-status 2 and erases nothing.
+command's own options but `--project`, or like `--help` or `-h`, cannot be given: the command takes it for a value left
+out, ends with status 2 and erases nothing.
 
 For a value that must not be sent again, take the memory's id from the list first. Set `memory.auto_capture` to `false`,
 and where you turned `memory_reviewer.enabled` on, turn it off and leave it off for 30 days, since its reviews read what
@@ -2269,9 +2272,9 @@ file does not shrink by it. It also deletes
 the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import of a file that holds its memories, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
-deleted, and the id is not read, unless it is a name that `eidnara projects` printed: the delete is then refused where
-that is another project's name. So check the directory before you run it. A folder below such a root is refused, with
-nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
+deleted, and the id is not read, so check the directory before you run it. Where you give the name that `eidnara
+projects` printed as `--project`, the delete is refused if the directory is another project's. A folder below such a
+root is refused, with nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
 folder than its spelling says. No command deletes what OpenCode keeps for a folder below the root that has a memory of its
 own, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
 own, where `workspace delete-memory --directory <folder>` takes it.
@@ -2281,7 +2284,7 @@ project's harness sessions first: a session that runs goes on saving. `--operato
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
 so check the id, and read the workspace first with `eidnara-host workspace show`, which prints how many memories it
 holds: an id under which nothing is stored reads zero there and prints `done` here. A workspace or an operator whose name
-is spelled like an option of `erase-record` or `delete-memory` cannot be given here either.
+is spelled like an option of `erase-record` or `delete-memory` but `--project` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,

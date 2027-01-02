@@ -117,6 +117,7 @@ async fn an_export_that_cannot_take_its_file_back_says_so() {
     let export = |name: &str| portable_gateway::WorkspaceExport {
         workspace: SUBJECT.to_owned(),
         directory: None,
+        project: None,
         to: scratch.path().join(name),
     };
     let unprinted = || Err(std::io::Error::other("no reader"));

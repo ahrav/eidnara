@@ -5,7 +5,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::delete::{Archived, archived, not_opened, operator_bind};
+use crate::delete::{Archived, archived, names_another, not_opened, operator_bind};
 use crate::identity::{Identity, shared_scope};
 use crate::route::{self, Failure, Wire};
 use crate::seed::worded;
@@ -22,6 +22,8 @@ pub struct WorkspaceShow {
     /// A directory of an existing project, which alone then names the project. One below a checkout's root names the
     /// project at that root, as in a Bind: the read takes nothing, so none is refused for it as a delete's is.
     pub directory: Option<String>,
+    /// The name of [`MemoryOrder::project`](crate::MemoryOrder::project).
+    pub project: Option<String>,
 }
 
 /// What a workspace holds and its state, with the members of the operator's line in their order.
@@ -60,6 +62,10 @@ impl WorkspaceShow {
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
+        if names_another(self.project.as_deref(), &root) {
+            route.close().await;
+            return Err("project_mismatch".to_owned());
+        }
         let answer = route.request(&route.body("kernel.project.show")).await;
         route.close().await;
         let (memories, kept_for_one_person, archived) =

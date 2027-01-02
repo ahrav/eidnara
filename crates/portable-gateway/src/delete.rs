@@ -9,7 +9,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
-use crate::identity::{Identity, is_listed_name, shared_scope, tagged_digest};
+use crate::identity::{Identity, shared_scope, tagged_digest};
 use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
@@ -135,6 +135,9 @@ pub struct MemoryOrder {
     /// refused: a harness can keep a memory of its own under it, and the root's is another. So is a path that the kernel
     /// follows to another directory than a Bind does.
     pub directory: Option<String>,
+    /// The name by which `eidnara projects` prints the project that the operator means: an act beside a directory of
+    /// another project is refused. `None` holds the directory to no name.
+    pub project: Option<String>,
     /// Who ordered it, in 1 to 512 bytes that are not all blank. The daemon stores it with an archive, a restore and each
     /// memory that a delete takes; where a delete takes messages alone, only the operation key's digest holds it.
     pub operator: String,
@@ -154,7 +157,8 @@ impl MemoryOrder {
     pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
         let act = self.act;
         let words = (act.word(), act.cause(), act.does());
-        let route = open_for(config, words, &self.workspace, self.directory.as_deref()).await?;
+        let of = [&self.directory, &self.project].map(Option::as_deref);
+        let route = open_for(config, words, &self.workspace, of).await?;
         let operation = act.operation(&self.operator);
         let tag = format!("eidnara.{}.v1", act.word());
         let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
@@ -175,13 +179,13 @@ impl MemoryOrder {
 /// name.
 pub(crate) type Words = (&'static str, &'static str, [&'static str; 2]);
 
-/// The route of an operator's act on the memory of the workspace or of the existing project at `directory`, or the act's
-/// line for a refusal.
+/// The route of an operator's act on the memory of the workspace or of the existing project at `directory`, which is the one
+/// that `project` names where that is given, or the act's line for a refusal.
 pub(crate) async fn open_for(
     config: &GatewayConfig,
     words @ (act, cause, _): Words,
     workspace: &str,
-    directory: Option<&str>,
+    [directory, project]: [Option<&str>; 2],
 ) -> Result<Route, String> {
     let bind = operator_bind(cause, workspace, directory);
     let identity =
@@ -200,25 +204,24 @@ pub(crate) async fn open_for(
         route.close().await;
         return Err(refused_elsewhere(words, Path::new(given), &root));
     }
-    if directory.is_some() && names_another(workspace, &root) {
+    if names_another(project, &root) {
         route.close().await;
         return Err(refused_another(act, &root));
     }
     Ok(route)
 }
 
-/// Whether `workspace` is a name of the list of projects ([`is_listed_name`]) and not that of the project at `root`.
-/// Beside a directory such a name says which project is meant, and an act on another one would answer for it.
-pub(crate) fn names_another(workspace: &str, root: &Path) -> bool {
-    is_listed_name(workspace) && workspace != shared_scope(root)
+/// Whether `project` is given and is not the name by which the list of projects prints the project at `root`.
+pub(crate) fn names_another(project: Option<&str>, root: &Path) -> bool {
+    project.is_some_and(|project| project != shared_scope(root))
 }
 
-/// The refusal of a directory whose project the list names otherwise than the workspace does. It names the root by its
-/// name in the list alone, so that it holds no value of the act's.
+/// The refusal of a directory whose project the list names otherwise than the operator did. It names the root by its name
+/// in the list alone, so that it holds no value of the act's.
 pub(crate) fn refused_another(act: &str, root: &Path) -> String {
     let listed = shared_scope(root);
     format!(
-        "{act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written"
+        "{act} refused: the list of projects names that folder's project {listed}, and --project holds another name; nothing was written"
     )
 }
 
