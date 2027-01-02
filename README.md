@@ -1012,16 +1012,17 @@ What a fresh install does:
   a `workspace` command as `--project`, beside `--directory` with the project's folder. The command then refuses a folder
   of another project, with nothing written, and `show` prints the folder's own name as `project`. A row can
   also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart,
-  and the id that its host binds, given alone as `--workspace`, reaches it. That holds too where a host spelled its id as
+  and the id that its host binds, given alone as `--workspace`, reaches it, but for an id that is spelled like an option
+  of these commands other than `--project`, which cannot be given. That holds too where a host spelled its id as
   the list prints a project: alone such an id is the host's, and the command says on standard error that it reaches no
-  project by it. Beside a folder no id is read, and where `--workspace` holds the printed name of another project than
-  the folder's, the command says so and names the folder's. It says either once it has reached the workspace and ahead of
-  what it does, in a line of its own, and again in the line behind it; `show`, which writes nothing, says it in its one
-  line. The digest without `project:` is taken as an id of a host's, and what a command then answers says nothing of the
+  project by it. Beside a folder no id is read, and where `--workspace` is spelled as the list prints another project
+  than the folder's, a command that goes on says so and names the folder's. It says either ahead of what it
+  does, in a line of its own, and again in the line behind it; `show`, which writes nothing, says it in its one line.
+  The digest without `project:` is taken as an id of a host's, and what a command then answers says nothing of the
   listed project. A path that the list prints is a host's id as well where you give it alone as `--workspace`. While no
-  memory is stored under that id and a folder or a listed memory stands at the path, the command says in the same places
-  that the project there is untouched, how many memories it holds, and that the same command with the path as
-  `--directory` reaches it. `printf %s '<root>' | sha256sum` prints the digest of a root that you remember, given as its real path
+  memory is stored under that id and a folder or a listed memory stands at the path, a command that reaches the daemon
+  says in the same places that the project there is untouched, how many memories it holds, and that the same command with
+  the path as `--directory` reaches it. `printf %s '<root>' | sha256sum` prints the digest of a root that you remember, given as its real path
   with no slash at its end but for the root `/` itself; a `'` in the path is written `'\''` there.
   `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
   host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
@@ -1263,9 +1264,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
   that directory under the rule and run `host start` with its arguments again. Where an absolute `XDG_DATA_HOME` of at
-  most 84 bytes holds a `..` component, a build of this checkout's source gives that same answer at `start`, `status` and
-  `stop`, whether or not a daemon runs under the root, and the line names the variable: name the directory without the
-  `..`. A longer one gets the reason `data_dir_too_long`, as every longer root does. The plugins of OpenCode and Pi give
+  most 84 bytes, one slash at its end not counted, holds a `..` component, a build of this checkout's source gives
+  that same answer at `start`, `status` and `stop`, whether or not a daemon runs under the root, and the line names the
+  variable: name the directory without the `..`. A longer one gets the reason `data_dir_too_long`, as every longer root does. The plugins of OpenCode and Pi give
   a root with that component the reason `data_dir_insecure` at any length.
   Where you may not open the root or a directory above it, a
   build of this checkout's source gives that same answer and names on standard error the directory that did not open; it

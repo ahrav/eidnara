@@ -1,7 +1,7 @@
 //! The operator's command `eidnara-host workspace show` and the routed read behind it (`kernel.project.show`,
 //! `docs/host-wire-protocol.md`, Section 7.19): what of a workspace they count, and that they write nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use daemon::dispatch::PreparedOutcome;
@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::command::{Scripted, printed};
 use super::delete::{MEMORY_STORE, bind_as, capture, put};
+use super::export::revisions;
 use super::files::{commit, send_as, start};
 use super::route::write;
 use super::scene::*;
@@ -696,7 +697,7 @@ const ALONE: &str = "--workspace is taken as the id of a workspace that a host k
 /// What it says where `--workspace` holds such a name beside the folder of the project `taken`, which is another.
 fn beside(taken: &str) -> String {
     format!(
-        "the folder's project, which alone is meant, is {taken}; --workspace holds another name that `eidnara projects` prints, and it is not read beside --directory"
+        "the folder's project, which alone is meant, is {taken}; --workspace is spelled as `eidnara projects` prints another, and it is not read beside --directory"
     )
 }
 
@@ -844,24 +845,37 @@ impl Listed {
             let (status, stdout, stderr) = self.run(act, &[of, &further].concat());
             assert_eq!(status, 0, "{act}: {stderr}");
             assert!(is_said(act, words, &stderr), "{act}: {stderr}");
+            assert!(!stderr.contains(of[1]), "{act}: {stderr}");
+            assert_eq!(stdout.lines().count(), 1, "{act}: {stdout}");
+            assert!(serde_json::from_str::<Value>(&stdout).unwrap().is_object());
             let counted = match act {
                 "archive" | "restore" => Some(("memories", held)),
                 "import" => Some(("written", more)),
                 "delete-memory" => Some(("taken", held + more - 1)),
                 _ => None,
             };
-            if let Some((name, count)) = counted {
-                assert_eq!(less_names(of, [name], &stdout).1, [count], "{act}");
-            }
+            // Each of these four lines names the memory that it reached behind its count, and holds no id elsewhere.
+            let unnamed = counted.map_or(stdout.clone(), |(name, count)| {
+                let (line, read) = less_names(of, [name], &stdout);
+                assert_eq!(read, [count], "{act}");
+                line
+            });
+            assert!(act == "show" || !unnamed.contains(of[1]), "{act}: {stdout}");
             if act == "export" {
                 let records = format!("{{\"records\":{held},");
                 assert!(stdout.starts_with(&records), "{stdout}");
+                let rows = revisions(&std::fs::read_to_string(&to).expect("the export's file"));
+                let keys =
+                    BTreeSet::from_iter(rows.iter().map(|row| row["object_id"].as_str().unwrap()));
+                assert_eq!((rows.len() as u64, keys.len() as u64), (held, held));
+                assert!(keys.contains(key), "{keys:?}");
             }
             let count = format!(
                 "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"{state}\""
             );
             let (_, read, _) = self.run("show", same);
             assert!(read.starts_with(&count), "{act}: {read}");
+            assert!(act != "show" || stdout == read, "{stdout}");
             stands();
         }
         std::fs::remove_file(to).expect("the export's file");
@@ -931,6 +945,17 @@ async fn an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone
         );
     }
     listed.daemon.shutdown();
+    // With no daemon to reach, the act says it all the same.
+    let (status, _, stderr) = ended_under(
+        &listed.root,
+        workspace_command(
+            &listed.root,
+            "delete-memory",
+            &[&of_host[..], by("delete-memory")].concat(),
+        ),
+    );
+    assert_eq!(status, 1, "{stderr}");
+    assert!(is_said("delete-memory", Some(ALONE), &stderr), "{stderr}");
 }
 
 /// Beside a folder no id is read, one that the list prints for another project among them: each act takes the folder's
@@ -1249,46 +1274,50 @@ async fn each_line_names_the_memory_that_its_act_reached_and_how_much_it_met() {
     listed.daemon.shutdown();
 }
 
-/// A host holds its answer to the act's request until the line on the id was read, so the line stands ahead of what the
-/// act does. Each wait ends within the 30 s for which the command waits for that answer.
+/// Standard error is a pipe with no room left, so the act waits at its first line until the test reads: no request of its
+/// has reached the host by then. So the words on an id alone and on one beside a folder both stand ahead of the delete.
 ///
-/// Rejects an act that says what it took the id for behind its end alone.
+/// Rejects an act that says what it took the id for once it has sent its request, or behind its end.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_act_says_what_it_takes_an_id_for_while_its_request_is_unanswered() {
-    use std::io::BufRead as _;
-    let within = std::time::Duration::from_secs(10);
+async fn an_act_sends_nothing_until_it_has_said_what_it_takes_an_id_for() {
+    use std::io::{BufRead as _, Write as _};
     let state = private_dir();
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let folder = checkout_in(scratch.path())[0].clone();
     let host = Scripted::answering(Value::Null);
-    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
-    *host.gate.lock().unwrap() = Some(gate.clone());
     let own = host_runtime::wire_digest().to_owned();
     let (stop, running) = host.serve(&root, Some(own)).await;
-    let name = listed_name(&root);
-    let args = ["--workspace", &name, "--operator", OPERATOR];
-    let mut command = workspace_command(&root, "delete-memory", &args);
-    let mut act = (command.stdout(std::process::Stdio::null()))
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("eidnara-host spawns");
-    let stderr = std::io::BufReader::new(act.stderr.take().unwrap());
-    let first = tokio::task::spawn_blocking(move || stderr.lines().next());
-    let first = tokio::time::timeout(within, first).await;
-    let is_waiting = act.try_wait().expect("the act's state").is_none();
-    let asked = tokio::time::timeout(within, async {
-        while host.requests.lock().unwrap().is_empty() {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-    });
-    asked.await.expect("the act's request");
-    gate.notify_one();
-    act.wait().expect("the act ends");
+    let id = listed_name(&root);
+    let alone = vec!["--workspace", &id, "--operator", OPERATOR];
+    let with_folder = [&alone[..], &["--directory", folder.to_str().unwrap()]].concat();
+    for (args, words) in [
+        (alone, ALONE.to_owned()),
+        (with_folder, beside(&listed_name(&folder))),
+    ] {
+        host.requests.lock().unwrap().clear();
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let room = rustix::pipe::fcntl_getpipe_size(&writer).expect("the pipe's room");
+        writer.write_all(&vec![b'\n'; room]).expect("a full pipe");
+        let mut command = workspace_command(&root, "delete-memory", &args);
+        let mut act = (command.stdout(std::process::Stdio::null()).stderr(writer))
+            .spawn()
+            .expect("eidnara-host spawns");
+        drop(command);
+        // An act that sends first has sent by then; of one that does not, no length of the wait makes a failure.
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        let sent = host.requests.lock().unwrap().len();
+        let said = tokio::task::spawn_blocking(move || {
+            let lines = std::io::BufReader::new(reader).lines().map(Result::unwrap);
+            Vec::from_iter(lines.filter(|line| !line.is_empty()))
+        });
+        let said = said.await.unwrap();
+        act.wait().expect("the act ends");
+        assert_eq!((sent, said.len()), (0, 2), "{said:?}");
+        assert_eq!(said[0], format!("eidnara-host workspace: {words}"));
+        assert_eq!(host.requests.lock().unwrap().len(), 1, "the act's request");
+    }
     stop.cancel();
     running.await.unwrap().expect("the host ends");
-    let first = first.expect("a line ahead of the answer").unwrap();
-    assert_eq!(
-        first.unwrap().unwrap(),
-        format!("eidnara-host workspace: {ALONE}")
-    );
-    assert!(is_waiting, "the act ended ahead of its answer");
 }
