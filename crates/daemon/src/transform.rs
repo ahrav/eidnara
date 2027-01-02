@@ -56,7 +56,7 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
-use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
+use crate::tool_vocabulary::repeats_its_call;
 use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
@@ -6738,17 +6738,27 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
 
-    // A pass that sees a withheld call takes the stored list for superseded. It forgets the list, or a pass behind a fold
-    // of that call would show it to the model as the newest. A window that a suffix follows can end ahead of a newer list,
-    // whose message no fold covers. A segment that moves back can uncover the call.
-    let is_superseded = newest_todo_call_is_withheld(&live, loaded.meta.coverage_ordinal)
-        || newest_todo_call_is_withheld(&live, meta.coverage_ordinal);
-    let place = meta.last_todo_state_place.as_ref();
-    let fold_takes_the_list = is_superseded
-        && coverage_advanced(loaded.meta.coverage_ordinal, meta.coverage_ordinal)
-        && (todo_active || place.is_none_or(|at| !is_tail(at.ordinal, meta.coverage_ordinal)));
-    if fold_takes_the_list || (todo_active && is_superseded) {
-        crate::injection::forget_the_list(&mut meta);
+    // No later pass sees a withheld call that this fold takes. So this one clears the list that the call has superseded, and
+    // the pair ahead of the tail, which goes with no message. A list that was written behind the call stays, also past the
+    // end of a window that a suffix follows.
+    let taken = live.iter().rposition(|block| {
+        let is_taken = is_tail(block.ordinal, loaded.meta.coverage_ordinal)
+            && !is_tail(block.ordinal, meta.coverage_ordinal);
+        is_taken && block.transient && block.hash_of_written_list().is_some()
+    });
+    if let Some(taken) = taken {
+        let owner = meta.last_todo_state_owner_message_id.as_ref();
+        let hash = meta.last_todo_state_hash.as_ref();
+        let held = live.iter().rposition(|block| {
+            owner == Some(&block.mid)
+                && hash.is_some_and(|hash| block.hash_of_written_list().as_ref() == Some(hash))
+        });
+        let place = meta.last_todo_state_place.as_ref();
+        let is_past = place.is_some_and(|place| place.ordinal > live[taken].ordinal);
+        if !held.map_or(is_past, |held| held > taken) {
+            TodoOwner::Undone.note(&mut meta);
+        }
+        meta.synthetic_todo = (meta.synthetic_todo.take()).filter(|pair| pair.anchor_mid.is_some());
     }
     if todo_active && shows_a_list(meta.coverage_ordinal) {
         let todo_started_at = Instant::now();
@@ -6911,18 +6921,18 @@ fn apply_once(
     // An anchor that is absent can stand behind a window that a suffix follows, and the pair waits
     // for it. One that a fold has covered has no place in the request any more: nothing moves the pair
     // to the newest message while that is not here, and a pass that holds a list makes the pair anew.
-    // A pass that defers can still serve a folded message, and the pair with it. A pair with no anchor
-    // stands ahead of the tail, and goes with a fold once a withheld call has superseded its list.
+    // A pass that defers can still serve a folded message, and the pair with it.
     if meta
         .synthetic_todo
         .as_ref()
-        .is_some_and(|pair| match pair.anchor_mid.as_deref() {
-            None => fold_takes_the_list,
-            Some(anchor) if tail_contains_mid(req, meta.coverage_ordinal, anchor) => false,
-            Some(anchor) if req.messages.iter().any(|message| message.mid == anchor) => {
-                req.suffix_follows || is_bust_pass
+        .and_then(|pair| pair.anchor_mid.as_deref())
+        .is_some_and(|anchor| {
+            let is_here = req.messages.iter().any(|message| message.mid == anchor);
+            if req.suffix_follows {
+                is_here && !tail_contains_mid(req, meta.coverage_ordinal, anchor)
+            } else {
+                !is_here || (is_bust_pass && !tail_contains_mid(req, meta.coverage_ordinal, anchor))
             }
-            Some(_) => !req.suffix_follows,
         })
     {
         meta.synthetic_todo = None;
@@ -9614,14 +9624,10 @@ fn anchor_folded_by_coverage(
 }
 
 /// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
-/// older one is superseded, so no pass shows the model one of those behind it. A call whose input holds no list, as an aborted
-/// one can, supersedes none, and the capture passes over it too.
+/// older one is superseded, so no pass shows the model one of those behind it.
 fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
     let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));
-    let newest = tail.find(|block| {
-        matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, input, .. }
-            if is_injected_todo_tool(name) && crate::injection::todo_state_from_input(input).is_some())
-    });
+    let newest = tail.find(|block| block.hash_of_written_list().is_some());
     newest.is_some_and(|block| block.transient)
 }
 

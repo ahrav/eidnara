@@ -2545,9 +2545,8 @@ async fn a_later_pass_reads_the_task_list_of_a_durable_call() {
 }
 
 /// A list that a newer to-do call has superseded is shown to nobody, also where that call stands in a transient answer and
-/// the daemon does not know what it says. A pass that renders anew places no pair behind it, forgets the older list, asks for
-/// no further rebuild and leaves a pair that an earlier pass placed where it is. A selection that skips the call shows the
-/// older list as the newest.
+/// the daemon does not know what it says. A pass that renders anew places no pair behind it, asks for no further rebuild and
+/// leaves a pair that an earlier pass placed where it is. A selection that skips the call shows the older list as the newest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
     let list = |id: &str, status: &str| {
@@ -2592,8 +2591,8 @@ async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
             placed = hard(&rows[..3], "cfg1").await.2;
             assert!(placed.is_some());
         }
-        assert_eq!(hard(&rows, "cfg2").await, (true, false, placed.clone()));
-        assert_eq!(hard(&rows, "cfg2").await, (false, false, placed));
+        assert_eq!(hard(&rows, "cfg2").await, (true, true, placed.clone()));
+        assert_eq!(hard(&rows, "cfg2").await, (false, true, placed));
         if !is_gone {
             let fold = stored_comp(1, 1, 3, "u2", "a segment");
             store.append_history_segments(SESSION, &[fold]).unwrap();
@@ -2704,7 +2703,9 @@ async fn a_to_do_call_without_a_list_supersedes_none_and_hides_no_withheld_one()
     let durable = [&older[..], &newer, &[ask("u3"), unread]].concat();
     for (turns, is_current) in [(withheld, true), (emptied, false), (durable, false)] {
         let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+        let has_a_pair = || store.load(SESSION).unwrap().meta.synthetic_todo.is_some();
         rendered(&handler, harness, &turns, "cfg1").await;
+        assert_eq!(has_a_pair(), is_current);
         fold(&store, &turns, 0);
         let window = [&turns[..], &[ask("u4")]].concat();
         let served = rendered(&handler, harness, &window, "cfg2").await;
@@ -2714,10 +2715,10 @@ async fn a_to_do_call_without_a_list_supersedes_none_and_hides_no_withheld_one()
     }
 }
 
-/// A pass that forgot the older list reads it again where the person takes the turn of the withheld call back, and a fold
-/// over the older call then places its pair. A later durable call is read as well, and a window that ends between the two
-/// takes nothing of its list, with a fold over the withheld call or with none. Rejects a list that stays forgotten, and one
-/// that each withheld call takes, not the newest of the whole tail alone.
+/// The older list is stored on while the withheld call stands in the tail, and a fold over the older call places its pair
+/// where the person takes the turn of the withheld call back. A later durable call is read as well, and a window that ends
+/// between the two takes nothing of its list, with a fold over the withheld call or with none. Rejects a list that the
+/// sight of a withheld call takes, and one that each fold over such a call takes, not that of an older list alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_list_is_read_again_once_the_withheld_call_behind_it_is_taken_back() {
     let harness = "opencode";
@@ -2728,7 +2729,7 @@ async fn a_list_is_read_again_once_the_withheld_call_behind_it_is_taken_back() {
     rendered(&handler, harness, &older, "cfg1").await;
     let window = [&older[..], &newer].concat();
     pass(&handler, configured(harness, &window, "cfg1")).await;
-    assert_eq!(meta().last_todo_state, None);
+    assert!(holds("the older list"));
     let ask = [row(harness, "u3", "ask")];
     let undone = [&older[..], &ask].concat();
     rendered(&handler, harness, &undone, "cfg2").await;
@@ -2746,12 +2747,12 @@ async fn a_list_is_read_again_once_the_withheld_call_behind_it_is_taken_back() {
     assert!(holds("the third list"));
     fold(&store, &window, older.len());
     assert_eq!(pass(&handler, request).await["action"], "HARD");
-    assert!(holds("the third list"));
+    assert!(holds("the third list") && meta().synthetic_todo.is_some());
 }
 
-/// Where a fold has covered the older call by the time that the person takes the turn of the withheld call back, the
-/// withheld call's list stands in no answer and no file. Rejects a pass that stores it in the place of the older one, which
-/// the look at the files finds.
+/// Where a fold has covered the older call by the time that the person takes the turn of the withheld call back, the agent
+/// has the older list again, and the withheld call's list stands in no answer and no file. Rejects a pass that stores it in
+/// the place of the older one, which the look at the files finds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_withheld_list_that_is_taken_back_behind_a_fold_stands_nowhere() {
     let harness = "opencode";
@@ -2763,45 +2764,12 @@ async fn a_withheld_list_that_is_taken_back_behind_a_fold_stands_nowhere() {
     fold(&store, &older, 0);
     let window = [&older[..], &newer].concat();
     rendered(&handler, harness, &window, "cfg2").await;
+    assert_eq!(found("the newer list"), BTreeSet::new());
     let window = [&older[..], &[row(harness, "u3", "ask")]].concat();
     let served = rendered(&handler, harness, &window, "cfg3").await;
+    assert!(served.contains("the older list"), "{served}");
     assert!(!served.contains("the newer list"), "{served}");
     assert_eq!(found("the newer list"), BTreeSet::new());
-}
-
-/// The pair of a forgotten list goes with an undo of its own turn, as that of a held list does. It stands ahead of the tail,
-/// so the daemon finds it by the message and the hash of the list, and the hash is that of the text that made the pair, which
-/// the store can have masked. Rejects a pass that forgets either, and one that keeps the hash of the one text for each pair.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_undo_of_its_turn_takes_the_pair_of_a_forgotten_list() {
-    let harness = "opencode";
-    let words = ["Rotate password", "=", "hunter-two"].concat();
-    for (is_made_anew, config) in [(false, "cfg2"), (true, "cfg3")] {
-        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
-        let meta = || store.load(SESSION).unwrap().meta;
-        let ask = |id: &str| row(harness, id, "ask");
-        let first = [ask("u0"), row(harness, "a0", "step, say")];
-        let folded = [&first[..], &[ask("u1")], &to_do(harness, "a1", &words)].concat();
-        let turns = [&folded[..], &two_lists(harness)[1]].concat();
-        rendered(&handler, harness, &folded, "cfg1").await;
-        fold(&store, &first, 0);
-        fold(&store, &folded, first.len());
-        rendered(&handler, harness, &turns[..=folded.len()], "cfg2").await;
-        if is_made_anew {
-            rendered(&handler, harness, &turns[..=folded.len()], config).await;
-        }
-        let pair = meta().synthetic_todo.unwrap();
-        let masked = injection::synthetic_call_id(&meta().last_todo_state.unwrap());
-        assert_eq!(
-            (pair.anchor_mid, pair.call_id == masked),
-            (None, is_made_anew)
-        );
-        pass(&handler, configured(harness, &turns, config)).await;
-        assert_eq!(meta().last_todo_state, None);
-        let undone = [&first[..], &[ask("u3")]].concat();
-        let served = pass(&handler, configured(harness, &undone, config)).await;
-        assert!(!served.to_string().contains("synthetic_todo_"), "{served}");
-    }
 }
 
 /// A fold over a placed pair's message and the withheld call takes the pair away, since the daemon holds no list then to
@@ -2816,6 +2784,7 @@ async fn a_fold_over_a_placed_list_and_the_withheld_call_drops_the_pair() {
         ("pi", false, None, false),
         ("pi", true, None, false),
         ("opencode", true, None, true),
+        ("opencode", true, Some(("suffix_follows", true)), true),
         ("opencode", false, Some(("suffix_follows", true)), false),
         ("opencode", true, Some(("suffix_follows", true)), false),
         ("opencode", false, Some(("todo_tool_present", false)), false),
@@ -2837,7 +2806,7 @@ async fn a_fold_over_a_placed_list_and_the_withheld_call_drops_the_pair() {
             window.push(row(harness, "a5", "step, call vault"));
             window.extend(to_do(harness, "a6", "other words"));
         }
-        if member.is_none() {
+        if member.is_none() || has_another {
             rendered(&handler, harness, &window, "cfg3").await;
             assert!(pair().is_some(), "{harness}, ahead: {is_ahead}");
         }
@@ -2853,8 +2822,115 @@ async fn a_fold_over_a_placed_list_and_the_withheld_call_drops_the_pair() {
             let of = format!("{harness}, {is_ahead}, {member:?}, {has_another}: {served}");
             assert!(!served.contains(" list"), "{of}");
             let meta = store.load(SESSION).unwrap().meta;
-            assert_eq!((meta.last_todo_state, meta.synthetic_todo), (None, None));
+            assert_eq!(meta.last_todo_state.is_some(), has_another);
+            assert_eq!(meta.synthetic_todo, None);
         }
+    }
+}
+
+/// A list that the agent wrote behind the withheld call is its current one, and a fold over that call leaves it: the same
+/// pass serves its pair, whether the fold takes its call too or the call stands in the tail, also in a step that was
+/// aborted, behind which no pair has a place. A window that a suffix follows reads no list, so its fold over both calls
+/// leaves none, and not the older one. Rejects a fold that takes each list or each pair, and one that looks at its newest
+/// call alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fold_over_a_withheld_call_leaves_the_list_that_was_written_behind_it() {
+    let harness = "opencode";
+    for (is_folded, was_aborted, is_followed) in [
+        (true, false, false),
+        (false, false, false),
+        (false, true, false),
+        (true, false, true),
+    ] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+        let [older, newer] = two_lists(harness);
+        let superseded = [&older[..], &newer].concat();
+        let mut third = to_do(harness, "a4", "the third list");
+        if was_aborted {
+            third[0]["info"]["error"] = json!({ "name": "MessageAbortedError" });
+        }
+        let turns = [&superseded[..], &[row(harness, "u3", "ask")], &third].concat();
+        rendered(&handler, harness, &older, "cfg1").await;
+        fold(&store, if is_folded { &turns } else { &superseded }, 0);
+        if is_followed {
+            let mut followed = configured(harness, &turns, "cfg2");
+            followed["suffix_follows"] = json!(true);
+            assert_eq!(pass(&handler, followed).await["action"], "HARD");
+        }
+        let window = [&turns[..], &[row(harness, "u4", "ask")]].concat();
+        let served = rendered(&handler, harness, &window, "cfg3").await;
+        assert!(!served.contains("the older list"), "{served}");
+        assert_eq!(served.contains("synthetic_todo_"), !is_followed, "{served}");
+        let anchor = store.load(SESSION).unwrap().meta.synthetic_todo;
+        let has_a_place = anchor.is_some_and(|pair| pair.anchor_mid.is_some());
+        assert_eq!(has_a_place, !is_folded && !was_aborted);
+        // The window still shows the folded call to a pass that defers, which takes nothing more.
+        let again = pass(&handler, configured(harness, &window, "cfg3")).await;
+        assert_eq!(again["action"], "SOFT+", "{again}");
+        let pair = store.load(SESSION).unwrap().meta.synthetic_todo;
+        assert_eq!(pair.is_some(), !is_followed, "{again}");
+    }
+}
+
+/// One message of OpenCode can hold several steps: a list, the listed tool, a withheld list in the answer, and a later one.
+/// A fold over the message leaves the later list where a pass has read it, and no list where none has. Rejects a comparison
+/// of messages, and one that takes the newest call of the message for the one that wrote the stored list.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fold_over_the_steps_of_one_message_tells_their_lists_apart() {
+    let harness = "opencode";
+    let parts = |row: Value| row["parts"].as_array().unwrap().clone();
+    let list = |id: &str, words: &str| parts(to_do(harness, id, words).remove(0));
+    let steps = [
+        list("c1", "the older list"),
+        parts(row(harness, "a1", "step, call vault")),
+        list("c3", "the newer list"),
+        list("c4", "the third list"),
+    ];
+    let ask = |id: &str| row(harness, id, "ask");
+    let first = [
+        ask("u1"),
+        opencode_row("a1", "assistant", AT_MS, json!(steps[0])),
+    ];
+    let whole = [
+        ask("u1"),
+        opencode_row("a1", "assistant", AT_MS, json!(steps.concat())),
+    ];
+    for is_read in [true, false] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+        rendered(&handler, harness, &first, "cfg1").await;
+        pass(&handler, configured(harness, &whole, "cfg1")).await;
+        fold(&store, &whole, 0);
+        let mut request = configured(harness, &whole, "cfg2");
+        request["suffix_follows"] = json!(!is_read);
+        assert_eq!(pass(&handler, request).await["action"], "HARD");
+        let window = [&whole[..], &[ask("u2")]].concat();
+        let served = rendered(&handler, harness, &window, "cfg3").await;
+        assert!(!served.contains("the older list"), "{served}");
+        assert_eq!(served.contains("the third list"), is_read, "{served}");
+    }
+}
+
+/// As a plugin sends it, the window behind a fold begins at the message that the fold ends on, so the call that wrote the
+/// older list is not in it. Rejects a pass that takes a list whose call it does not see for a newer one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_window_from_the_last_fold_on_loses_the_list_that_a_withheld_call_superseded() {
+    let harness = "opencode";
+    let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+    let [mut older, newer] = two_lists(harness);
+    older.extend([row(harness, "u5", "ask"), row(harness, "a5", "step, say")]);
+    let turns = [&older[..], &newer].concat();
+    rendered(&handler, harness, &older, "cfg1").await;
+    fold(&store, &older, 0);
+    let begun = pass(&handler, configured(harness, &turns, "cfg2")).await;
+    let window = [&turns[older.len() - 1..], &[row(harness, "u3", "ask")]].concat();
+    fold(&store, &turns, older.len());
+    store.arm_soft_refresh(SESSION).unwrap();
+    for (config, action) in [("cfg2", "SOFT"), ("cfg3", "HARD")] {
+        let mut request = configured(harness, &window, config);
+        request["boundary"] = begun["boundary"].clone();
+        let served = pass(&handler, request).await;
+        assert_eq!(served["action"], action, "{served}");
+        assert!(!served.to_string().contains(" list"), "{served}");
     }
 }
 
@@ -2888,147 +2964,35 @@ async fn a_fold_over_the_pair_of_a_session_that_holds_no_list_drops_it() {
     assert!(!served.contains(" list"), "{served}");
 }
 
-/// A pass that defers clears the list as well, and serves its pair once, at the place where it stood. A step that broke off
-/// behind the result is withheld as the answer is. Rejects a daemon that clears at a pass that renders anew alone, and one
-/// that takes the pair with the list.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pass_that_defers_clears_the_list_and_leaves_its_pair_in_place() {
-    // Where the rows of a pair stand in what a pass serves.
-    let places = |served: &Value| -> Vec<usize> {
-        let rows = served["native_messages"].as_array().unwrap().iter();
-        let is_of_a_pair = rows.map(|row| row.to_string().contains("synthetic_todo_"));
-        let at = (0..).zip(is_of_a_pair).filter(|(_, is_one)| *is_one);
-        at.map(|(at, _)| at).collect()
-    };
-    for (harness, broke_off) in [("opencode", false), ("pi", false), ("opencode", true)] {
-        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
-        let list = || store.load(SESSION).unwrap().meta.last_todo_state;
-        let [mut older, mut newer] = two_lists(harness);
-        older.push(row(harness, "b1", "say"));
-        if broke_off {
-            newer.last_mut().unwrap()["info"]["error"] = json!({ "name": "APIError" });
-        }
-        let placed = pass(&handler, configured(harness, &older, "cfg1")).await;
-        assert!(list().is_some() && !places(&placed).is_empty(), "{placed}");
-        let turns = [older, newer].concat();
-        let served = pass(&handler, configured(harness, &turns, "cfg1")).await;
-        assert_eq!((&served["action"], list()), (&json!("SOFT+"), None));
-        assert_eq!(places(&served), places(&placed), "{served}");
-    }
-}
-
-/// A window that a suffix follows clears the list and the pair ahead of every message where its fold moves on, and touches
-/// neither where it does not. So it is for a list whose place nobody knows, and for one that a whole window cleared before.
-/// Rejects a pass that takes an unknown place for one behind its window, and one that goes by the list for the pair.
+/// A window that a suffix follows clears the list and the pair ahead of every message where its fold takes the withheld call,
+/// and touches neither where it does not, also where nobody knows the place of the list. Rejects a pass that takes an unknown
+/// place for one behind its window.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_followed_window_clears_a_list_of_no_known_place_and_the_pair_with_its_fold() {
     let harness = "opencode";
-    for is_cleared in [false, true] {
-        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
-        let [older, newer] = two_lists(harness);
-        let turns = [&older[..], &newer].concat();
-        rendered(&handler, harness, &older, "cfg1").await;
-        fold(&store, &older, 0);
-        rendered(&handler, harness, &turns[..=older.len()], "cfg2").await;
-        if is_cleared {
-            pass(&handler, configured(harness, &turns, "cfg2")).await;
-        } else {
-            let mut loaded = store.load(SESSION).unwrap();
-            loaded.meta.last_todo_state_owner_message_id = None;
-            loaded.meta.last_todo_state_place = None;
-            let version = loaded.row_version;
-            store
-                .commit(SESSION, version, &loaded.core, &loaded.meta)
-                .unwrap();
-        }
-        let mut followed = configured(harness, &turns, "cfg2");
-        followed["suffix_follows"] = json!(true);
-        let served = pass(&handler, followed.clone()).await.to_string();
-        assert!(served.contains("synthetic_todo_"), "{served}");
-        let list = store.load(SESSION).unwrap().meta.last_todo_state;
-        assert_eq!(list.is_none(), is_cleared);
-        fold(&store, &turns, older.len());
-        let served = pass(&handler, followed).await.to_string();
-        assert!(!served.contains("synthetic_todo_"), "{served}");
-        let meta = store.load(SESSION).unwrap().meta;
-        assert_eq!((meta.last_todo_state, meta.synthetic_todo), (None, None));
-    }
-}
-
-/// A pass whose fold is gone reads from behind its new end as well: the person takes back the turn that a fold ended on, and
-/// the to-do call ahead of it stands in the tail again. Where that call is withheld the pass keeps no list. Rejects a pass
-/// that reads from behind the fold that stood alone, and one that asks there alone whether the call is withheld.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pass_behind_an_undo_past_a_fold_reads_the_list_of_the_call_that_it_uncovers() {
-    let harness = "opencode";
-    for is_withheld in [false, true] {
-        let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
-        let list = || store.load(SESSION).unwrap().meta.last_todo_state;
-        let ask = |id: &str| row(harness, id, "ask");
-        let first = [ask("u0"), row(harness, "a0", "step, say")];
-        let [older, mut newer] = two_lists(harness);
-        let mut called = [&first[..], &older].concat();
-        if is_withheld {
-            called.extend(std::mem::replace(&mut newer, vec![ask("u6")]));
-        }
-        let folded = [&called[..], &[ask("u4"), row(harness, "a4", "step, say")]].concat();
-        rendered(&handler, harness, &folded, "cfg1").await;
-        fold(&store, &first, 0);
-        fold(&store, &folded, first.len());
-        rendered(&handler, harness, &[&folded[..], &newer].concat(), "cfg2").await;
-        assert_eq!(list(), None);
-        let undone = [&called[..], &[ask("u5")]].concat();
-        pass(&handler, configured(harness, &undone, "cfg2")).await;
-        let is_read = list().is_some_and(|list| list.contains("the older list"));
-        assert_eq!(is_read, !is_withheld);
-    }
-}
-
-/// The list stands where the harness folds by itself, and where a pass hands its window through. Rejects a daemon that
-/// clears it at the sight of the call alone.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pass_of_native_folds_and_one_that_hands_through_leave_the_list() {
-    let harness = "opencode";
-    for is_native in [false, true] {
-        let (handler, store, _dir, project) = bound(Arc::default(), harness, &[]).await;
-        let meta = || store.load(SESSION).unwrap().meta;
-        let serve = |tools: &[&str]| {
-            let mut bound = binding_with_harness(project.to_str().unwrap(), harness, SESSION);
-            bound.config = keeping(listed(tools));
-            if is_native {
-                bound.config.model_chain.clear();
-            }
-            handler.bind_route(test_route(7), bound);
-        };
-        let [older, newer] = two_lists(harness);
-        let state = older[1]["parts"][1]["state"]["output"].clone();
-        serve(&[]);
-        pass(&handler, configured(harness, &older, "cfg1")).await;
-        let set = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": "a1", "state_json": state });
-        let answer = handler.handle_todo_state_set_value(test_route(7), &set);
-        assert_eq!(tool_body(answer.await)["ok"], true);
-        let held = meta().last_todo_state;
-        assert!(held.is_some());
-        serve(&[VAULT]);
-        let mut request = configured(harness, &[older.clone(), newer.clone()].concat(), "cfg1");
-        if !is_native {
-            // The first names no edge of its descent. The second lacks the message that the fold ends on.
-            request["lineage_switched"] = json!(true);
-            assert_eq!(pass(&handler, request).await["action"], "PASSTHROUGH");
-            assert_eq!(meta().last_todo_state, held);
-            fold(&store, &older, 0);
-            rendered(&handler, harness, &older, "cfg2").await;
-            request = configured(harness, &newer, "cfg2");
-            request["lineage_switched"] = json!(true);
-            request["prior_conversation_key"] = json!("earlier");
-            (request["descent_edge_id"], request["new_epoch"]) = (json!(1), json!(1));
-        }
-        let served = pass(&handler, request).await;
-        assert_eq!(served["action"] == "PASSTHROUGH", !is_native, "{served}");
-        assert_eq!(served["committed"], true, "{served}");
-        assert_eq!(meta().eidnara_folds, Some(!is_native));
-        assert_eq!(meta().last_todo_state, held);
-    }
+    let (handler, store, _dir, _project) = bound(Arc::default(), harness, &[VAULT]).await;
+    let [older, newer] = two_lists(harness);
+    let turns = [&older[..], &newer].concat();
+    rendered(&handler, harness, &older, "cfg1").await;
+    fold(&store, &older, 0);
+    rendered(&handler, harness, &turns[..=older.len()], "cfg2").await;
+    let mut loaded = store.load(SESSION).unwrap();
+    loaded.meta.last_todo_state_owner_message_id = None;
+    loaded.meta.last_todo_state_place = None;
+    let version = loaded.row_version;
+    store
+        .commit(SESSION, version, &loaded.core, &loaded.meta)
+        .unwrap();
+    let mut followed = configured(harness, &turns, "cfg2");
+    followed["suffix_follows"] = json!(true);
+    let served = pass(&handler, followed.clone()).await.to_string();
+    assert!(served.contains("synthetic_todo_"), "{served}");
+    assert!(store.load(SESSION).unwrap().meta.last_todo_state.is_some());
+    fold(&store, &turns, older.len());
+    let served = pass(&handler, followed).await.to_string();
+    assert!(!served.contains("synthetic_todo_"), "{served}");
+    let meta = store.load(SESSION).unwrap().meta;
+    assert_eq!((meta.last_todo_state, meta.synthetic_todo), (None, None));
 }
 
 /// Behind a reset of the folds the answer that waits is still withheld, and no other is: where the next window ends ahead
