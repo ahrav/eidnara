@@ -31,7 +31,8 @@ const SAID = {
     second: "Start every branch name with the prefix cq04.",
 };
 const TOKENS = ["cq01", "cq02", "cq03", "cq04", "cq05", "cq06"];
-const PEOPLE = { first: { principal: "mirel" }, second: { principal: "tovik" } };
+/** The third reader names nobody: a session of the project whose user file sets no `principal`. */
+const PEOPLE = { first: { principal: "mirel" }, second: { principal: "tovik" }, nobody: {} };
 type Person = keyof typeof PEOPLE;
 const MODEL = "anthropic/claude-haiku-4-5";
 const TURN = { timeoutMs: 180_000 };
@@ -81,7 +82,7 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                 roots.push(noteFixtureRoot(env.baseDir));
                 return env;
             };
-            const homes = { first: home(), second: home() };
+            const homes = { first: home(), second: home(), nobody: home() };
             const { baseURL } = await mock.start();
             const model = new ScriptedModel([SAID.typed, SAID.second]);
             model.install(mock);
@@ -242,6 +243,8 @@ describe.skipIf(!detectPiPrereqs().ok || CONNECTION === "")(
                     };
                     seen.show = { mirel: await sources("first"), tovik: await sources("second") };
                 }
+                if (process.env.H699_NOBODY === "1")
+                    seen.nobody = await (await begin("nobody")).handed(ids);
                 seen.mirel = await (await begin("first")).handed(ids);
                 seen.tovik = await (await begin("second")).handed(ids);
             }

@@ -1,0 +1,9 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/custody-roads-pi.test.ts:
+(pass) one sentence over two roads, in Pi > ran the phase [0.28ms]
+
+ 1 pass
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [4.32s]
