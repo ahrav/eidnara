@@ -50,3 +50,8 @@ A second test, `a_source_that_a_delete_cleared_under_a_clock_that_ran_behind_sta
 the seat's second finding at the store: a waiting source that an operator's delete cleared while the clock ran behind
 is queued anew an hour behind the clock's correction (`replayed: false`) where the shift is taken out, and is a replay
 (`replayed: true`) with it.
+
+To see the two tests fail as the tip behaves, take the shift out by one edit of `prune_captures` in
+`crates/memory-store/src/memory_capture.rs`: `if set_ms > CAPTURE_EXPIRY_MAX_STEP_MS {` becomes
+`if false && set_ms > CAPTURE_EXPIRY_MAX_STEP_MS {`. Then `cargo test --locked -p memory-store --lib clock_that_ran_behind`
+reads 2 failed, and with the line as it stands 2 passed.
