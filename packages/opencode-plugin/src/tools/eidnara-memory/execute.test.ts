@@ -3590,6 +3590,8 @@ describe("executeEidnaraMemory get expiry", () => {
 });
 
 describe("executeEidnaraMemory get whose answer is cut", () => {
+    const EXPIRED_ID = `mem_${"e".repeat(32)}`;
+
     // Rejects an answer that tells by any byte that the store holds a row under the id: an expired one, or one of another project.
     // The expired row is the newest, so it stands first in each reply, and a reply that holds one row has no room for a live one.
     test.each([
@@ -3636,24 +3638,31 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
         expect(new Set(answers).size).toBe(1);
     });
 
-    // Rejects an answer to a cancelled call that names the id of a row that the read returned and hid.
+    // Rejects an answer to a cancelled call that names the id of a row that the read returned and hid, or that gives the memory beside it.
     test.each([
-        "mem_expired",
-        "mem_absent",
-    ])("a call for %s alone that is cancelled behind the first read says so", async (asked) => {
+        ["mem_expired", 1],
+        ["mem_expired", 2],
+        [EXPIRED_ID, 2],
+        ["mem_11111111111111111111111111111111", 2],
+    ])("a call for a live memory and %s that is cancelled at reply %i says so", async (asked, endsAt) => {
         const { kernel, transport, client } = harness();
         const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
-        kernel.seedDecision({
-            object_id: "mem_expired",
-            decision_kind: "REJECTED_APPROACH",
-            summary,
-        });
+        const live = { object_id: "mem_live", decision_kind: "NAMING", summary: "A." };
+        kernel.seedDecision({ ...live, labeled: true });
+        for (const object_id of ["mem_expired", EXPIRED_ID]) {
+            kernel.seedDecision({ object_id, decision_kind: "REJECTED_APPROACH", summary });
+        }
         const controller = new AbortController();
         const send = transport.call.bind(transport);
-        transport.call = (call) => send(call).finally(() => controller.abort());
-        const args = { objectIds: [asked] };
+        transport.call = async (call) => {
+            const answer = await send(call);
+            if (transport.calls.length === endsAt) controller.abort();
+            return answer;
+        };
+        const args = { objectIds: ["mem_live", asked] };
         const text = await run(client, "get", args, "call-get-hidden", controller.signal);
         expect(text).toBe("Error: The memory request was cancelled before it completed.");
+        expect(transport.calls).toHaveLength(endsAt);
     });
 
     // Rejects an id of one kind that takes another place than the others in one answer, and a word that stays where the answer is whole.

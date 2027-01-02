@@ -1170,9 +1170,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const rows = [...read.rows, ...newest.rows].filter((row) =>
             isServedMemoryDecisionRow(row, Date.now()),
         );
-        const servedIds = new Set(rows.map((row) => row.object.object_id));
-        if (signal?.aborted && wanted.some((id) => !servedIds.has(id)))
-            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
         const marks = await readMarks(client, rows, signal);
         const isCut = client.connectionIdentity() !== connection;
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
@@ -1181,6 +1178,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             .filter((row) => isServedMemoryDecisionRow(row, nowMs))
             .map((row) => ({ ...row, marked: marks?.get(row.object.object_id) }));
         const foundIds = new Set(found.map((row) => row.object.object_id));
+        if (signal?.aborted && wanted.some((id) => !foundIds.has(id)))
+            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
         const headNotes = heads.map(([id, head]) => earlierVersionText(id, head));
