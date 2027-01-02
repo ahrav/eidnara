@@ -630,6 +630,9 @@ mod tests {
                 };
                 *category = json!(blank);
                 assert_eq!(refusal(&unnamed).as_deref(), Some(BLANK_CATEGORY));
+                // A caller that decodes the statement itself meets the same refusal as it seeds it.
+                let decoded: Option<SeedLine> = serde_json::from_value(unnamed).ok();
+                assert_eq!(decoded.expect("it decodes").refusal(), Some(BLANK_CATEGORY));
             }
             let mut found = vec![String::new()];
             pointers(&whole, "", &mut found);
@@ -1396,15 +1399,21 @@ impl SeedLine {
             });
             format!("the statement does not decode: {reason}")
         })?;
-        if line.own && line.author.is_none() {
-            return Err(OWN_WITHOUT_AUTHOR.to_owned());
+        line.refusal()
+            .map_or(Ok(line), |fault| Err(fault.to_owned()))
+    }
+
+    /// Why the statement is none though it decodes, which a caller that decoded it itself has not asked.
+    fn refusal(&self) -> Option<&'static str> {
+        if self.own && self.author.is_none() {
+            return Some(OWN_WITHOUT_AUTHOR);
         }
-        if let SeedWrite::Put { memory, .. } | SeedWrite::Correct { memory, .. } = &line.write
-            && memory.category.trim().is_empty()
-        {
-            return Err(BLANK_CATEGORY.to_owned());
+        match &self.write {
+            SeedWrite::Put { memory, .. } | SeedWrite::Correct { memory, .. } => {
+                memory.category.trim().is_empty().then_some(BLANK_CATEGORY)
+            }
+            SeedWrite::Retire { .. } => None,
         }
-        Ok(line)
     }
 
     /// Writes the statement as [`seed_as`] does for its workspace, as the principal and host session the mode binds
@@ -1421,8 +1430,8 @@ impl SeedLine {
         config: &GatewayConfig,
         managed_dir: &Path,
     ) -> Result<Written, SeedError> {
-        if self.own && self.author.is_none() {
-            return Err(SeedError::Rejected(OWN_WITHOUT_AUTHOR.to_owned()));
+        if let Some(fault) = self.refusal() {
+            return Err(SeedError::Rejected(fault.to_owned()));
         }
         let own_publication = route::own_publication(config.connection_file());
         if !marked(config, managed_dir) {

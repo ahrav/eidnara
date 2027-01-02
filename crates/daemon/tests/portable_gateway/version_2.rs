@@ -17,11 +17,13 @@ use serde_json::{Value, json};
 
 /// The case files of version 2 that need `capture`, which this build lists for no binding of that version, in the order of
 /// their paths.
-const UNSERVED_UNDER_2: [(&str, Operation); 5] = [
+const UNSERVED_UNDER_2: [(&str, Operation); 7] = [
     ("capture-alone", Operation::Capture),
     ("capture-behind-a-reach", Operation::Capture),
     ("capture-by-no-author", Operation::Capture),
+    ("capture-of-equal-parts-is-one-piece", Operation::Capture),
     ("capture-offer-twice", Operation::Capture),
+    ("capture-without-infer-in-each-form", Operation::Capture),
     ("capture-without-infer", Operation::Capture),
 ];
 
@@ -37,7 +39,7 @@ const UNSERVED: [(&str, Operation); 6] = [
 ];
 
 /// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
-/// does not hold, and holds the whole report: each case once, in order, passes but the five of [`UNSERVED_UNDER_2`] and the
+/// does not hold, and holds the whole report: each case once, in order, passes but the seven of [`UNSERVED_UNDER_2`] and the
 /// six of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`.
 /// The names are pinned here, so a case file that names another word fails it.
@@ -47,7 +49,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 75);
+    assert_eq!(cases.len(), 77);
     cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
     let unserved = UNSERVED_UNDER_2.into_iter().chain(UNSERVED);
     let unserved: Vec<NotServed> = unserved
@@ -97,7 +99,7 @@ pub fn passes_at_version_3(provider: &mut dyn Provider, host_revision: &str) {
     let of_version_2 = load_cases(&dir).expect("the cases load").into_iter();
     let of_version_2 = of_version_2.filter(|case| !named.contains(&case.name));
     let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
-    assert_eq!(cases.len(), 71);
+    assert_eq!(cases.len(), 73);
     let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
     assert_eq!(of_version_3.len(), 32);
     cases.extend(of_version_3);

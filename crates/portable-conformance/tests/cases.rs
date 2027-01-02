@@ -383,7 +383,7 @@ fn a_clone_holds_the_contract_and_the_case_files_as_committed_where_git_rewrites
         assert!(ran.status.success(), "{args:?}: {said}");
     };
     let mut files = vec![PathBuf::from("docs/portable-contract.md")];
-    for cases in ["fixtures", "fixtures-version-2"] {
+    for cases in ["fixtures", "fixtures-version-2", "fixtures-version-3"] {
         let cases = Path::new("crates/portable-conformance").join(cases);
         let listed = std::fs::read_dir(root.join(&cases)).expect("the case files");
         files.extend(listed.map(|file| cases.join(file.expect("a file").file_name())));

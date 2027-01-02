@@ -49,7 +49,7 @@
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
 //! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves a
-//! `write` of `memory` and `capture` under version 2 and a `write` of `host_references` under version 3, those that need none of `select`, `summarize`
+//! `write` of `memory` under version 2, and under version 3 `capture` and a `write` of `host_references` too, those that need none of `select`, `summarize`
 //! and `edit`; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
@@ -193,9 +193,11 @@ pub fn fixtures_version_2_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures-version-2")
 }
 
-/// The directory of this crate's cases of what version 3 of the contract adds, the source `host_references`, which no
-/// release names yet. A case of [`fixtures_version_2_dir`] holds under version 3 too once its Binds offer that version.
-/// [`ScriptedProvider::with_write`] and the gateway of the same commit serve them.
+/// The directory of this crate's cases of what version 3 of the contract adds and of `capture`, which a build of this source
+/// serves from that version on. No release names them yet. A case of [`fixtures_version_2_dir`] holds under version 3 too
+/// once its Binds offer that version, but for those whose answer the contract's table of additions changes: an alias named
+/// `host_references`, a category of white space alone and a part's `source`. The gateway of the same commit serves them,
+/// and so does [`ScriptedProvider::optional_operations`] with [`ScriptedProvider::with_write`].
 ///
 /// The path is `fixtures-version-3/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
 #[must_use]

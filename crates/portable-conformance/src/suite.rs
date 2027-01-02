@@ -2153,7 +2153,9 @@ fn found(
         return Err(format!("{listed:?} are neither all found nor all absent"));
     }
     if let Some(expected) = &expect.references {
-        let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE;
+        // Under version 2 the name can be an alias, whose results are memories.
+        let is_alias = state.of_records(gateway, HOST_REFERENCES_SOURCE);
+        let of_source = |result: &&FindResult| result.source == HOST_REFERENCES_SOURCE && !is_alias;
         let named = results
             .iter()
             .filter(of_source)

@@ -406,7 +406,7 @@ What stands:
 - On `main`, on a version 2 binding that lists `write` and `memory`: a caller records a memory, corrects one or retires
   one. A memory recorded so is an assistant's statement: a search finds it, and Pi and OpenCode give it no line of its
   own in the block that opens a session.
-- On `main`, on a version 2 binding that lists `capture`, `infer` and `memory`, through a gateway outside the tool mode:
+- On `main`, on a version 3 binding that lists `capture`, `infer` and `memory`, through a gateway outside the tool mode:
   a host hands in what its session said, runs the model that reads it and hands the output back. What is kept is kept
   for the binding's principal alone. Where its model refused, was cancelled or failed, the host hands back the member
   `outcome` with that word in the output's place, and the build stores no record from that piece of work (#2195).

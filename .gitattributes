@@ -18,3 +18,4 @@ release/contract-build-linux-x64-gnu.tar.xz.b32 binary
 docs/portable-contract.md as-committed
 crates/portable-conformance/fixtures/** as-committed
 crates/portable-conformance/fixtures-version-2/** as-committed
+crates/portable-conformance/fixtures-version-3/** as-committed

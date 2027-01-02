@@ -1092,7 +1092,8 @@ Each member of a form is required. `key` and `revision` have Read's bounds and a
 for `host_references` the host's own pair, and `order` has the bounds of a revision. A `retire` of `host_references`
 that lacks `order`, and one of any other source that holds it, is refused with `malformed_request`. So are a `refer` and
 an `order` on a binding of version 1 or 2, where `host_references` is a name as any other and a `retire` of it holds none.
-Ahead of Bind and under a handle that names no binding each answers `denied`. `content`
+Ahead of Bind and under a handle that names no binding a `refer`, and a `retire` of `host_references` with or without
+`order`, answer `denied`. `content`
 is an object of the three strings that Read's `content` holds: `category` of 1 to 256 bytes, `summary` of at least 1
 byte, and `rationale`, which may be empty; the three together hold at most 131,072 bytes. Under version 3 a `put` or a `correct` whose
 `category` consists only of characters with the Unicode `White_Space` property is refused with `malformed_request`. A
@@ -1313,6 +1314,10 @@ a source that Bind's `sources` does not list, that an `end` has ended or that th
 binding of version 3 that has answered `reached`, with a part of `assistant` that states no `source`, is refused with
 `unsupported_use`. Each is decided from the binding, the part's `by` and the source's name alone, and no part of the
 `offer` is taken in. Else a part with no `source` is kept as content of `memory` is.
+
+Under version 2 no answer tells a host that a part gives or restates text which the session read through an alias, and a
+provider can keep a record of it as content of `memory`. From version 3 on a part of `assistant` is not taken in behind a
+`reach` without its `source`.
 
 ## Keys and revisions
 
@@ -2158,8 +2163,11 @@ says so.
   stored the record, a later part of `user` can correct it, if the output of that part's work names the record as the
   one it replaces; the operator's erase that Deployment describes, with the principal that the record is kept for,
   takes it out. A `correct` is also refused with
-  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`;
-  those facts alone do not prevent a `retire`. A `put` or a `correct` whose binding names a principal that the store's
+  `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the record
+  has had 65,000 corrections or more on the way from its first version in the store;
+  those facts alone do not prevent a `retire`. A host that may not read cannot tell by a Read whether a `correct` whose
+  answer it lost went in, and sends a new one only on a person's word. A `put` or a `correct` whose binding names a
+  principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
   effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string
   `memory_capture`, the form of the record that the product's capture writes, Read answers in its place that object's
