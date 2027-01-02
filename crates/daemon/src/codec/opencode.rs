@@ -217,10 +217,11 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
 }
 
 /// The place in `text`, that of a given `part`, of what was read: all of it, but for the line with the name that stands above
-/// what an editor attached.
+/// what an editor attached. An address that holds the content is no name.
 fn what_was_read(part: &Value, text: &str) -> std::ops::Range<usize> {
     let is_attached = |_: &usize| is_editor_attachment(part.get("metadata"));
-    (text.find('\n').filter(is_attached)).map_or(0, |end| end + 1)..text.len()
+    let name = text.find('\n').filter(|_| !text.starts_with("[data:"));
+    (name.filter(is_attached)).map_or(0, |end| end + 1)..text.len()
 }
 
 /// `message`, a native row, with the size of each given file in its text's place and nothing of it in its address, or `None`
@@ -1786,6 +1787,40 @@ pub(crate) mod tests {
                     "{role} {letters}"
                 );
             }
+        }
+    }
+
+    /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
+    /// what stands below it.
+    #[test]
+    fn the_name_of_an_attachment_is_kept_and_no_address_that_holds_it() {
+        for (text, shown) in [
+            ("[/w/a:4]\nten", "[/w/a:4]\n[output withheld; bytes=3]"),
+            (
+                "[https://example.com/a]\nten",
+                "[https://example.com/a]\n[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\nten",
+                "[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\n",
+                "[output withheld; bytes=0]",
+            ),
+            ("[/w/a]\n", "[/w/a]\n"),
+        ] {
+            let part =
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
+            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+            assert_eq!(
+                without_given_files(&row).unwrap()["parts"][0]["text"],
+                shown
+            );
+            let message = decode_opencode(&[row]).messages.remove(0);
+            let block = &message.ck.content()[0];
+            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+            assert_eq!(cut.as_deref(), Some(shown));
         }
     }
 
