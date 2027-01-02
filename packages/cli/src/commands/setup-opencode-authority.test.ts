@@ -1859,7 +1859,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
                 [entry, installed],
             ]);
         expect(await run("./beside", "./own")).toEqual([[], ["./beside"]]);
-        for (const dead of ["./here", "./beside", "@eidnara/opencode"])
+        for (const dead of ["./here", "./beside", "@eidnara/opencode", "@eidnara/opencode@latest"])
             expect(await run("./beside", dead)).toEqual([[installed], ["./beside"]]);
     });
 

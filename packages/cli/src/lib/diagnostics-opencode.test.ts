@@ -685,6 +685,7 @@ describe("collectDiagnostics relative plugin entries", () => {
             mkdirSync(directory);
             const manifest = JSON.stringify({ name: "@eidnara/opencode", main: "index.js" });
             writeFileSync(join(directory, "package.json"), manifest);
+            writeFileSync(join(directory, "index.js"), "");
         };
         for (const [name, directories] of Object.entries(wrong))
             for (const directory of directories) lay(join(directory, name));
@@ -731,17 +732,27 @@ describe("collectDiagnostics relative plugin entries", () => {
         );
         const relative = "./vendor/opencode-plugin";
         symlinkSync(checkout, join(cwd, ".vendor"));
+        const other = join(cwd, "other");
+        mkdirSync(other);
+        writeFileSync(join(other, "package.json"), JSON.stringify({ name: "@eidnara/opencode" }));
         for (const [plugin, root] of [
             [[checkout], checkout],
             [[relative], undefined],
             [[".vendor"], undefined],
-            [[checkout, [relative, {}]], undefined],
-            [[{ toString: 1 }, [{ toString: 1 }, {}], checkout], checkout],
+            [[checkout, [relative, {}]], checkout],
+            [[[".vendor", {}], checkout], checkout],
+            [[checkout, "./other"], undefined],
+            [[checkout, other], checkout],
+            [[[checkout, { toString: 1 }]], checkout],
         ] as const) {
             writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin }));
             expect(registeredPluginRoot(cwd)).toBe(root);
             expect(pluginRegisteredInLoadedLayers(cwd)).toBe(true);
         }
+        const refused = [{ toString: 1 }, [{ toString: 1 }, {}]];
+        writeFileSync(join(cwd, "opencode.json"), JSON.stringify({ plugin: refused }));
+        expect(registeredPluginRoot(cwd)).toBeUndefined();
+        expect(pluginRegisteredInLoadedLayers(cwd)).toBe(false);
     });
 });
 

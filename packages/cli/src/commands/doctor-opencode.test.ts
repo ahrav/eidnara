@@ -2465,6 +2465,7 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
     // Rejects a look in the working directory, a path that is no entry for its first sign, and a package named for the
     // place of a link or for a manifest above it. OpenCode 1.19.6 loads the plugin from each entry that is to be found.
     it("the_doctor_finds_each_entry_by_which_OpenCode_loads_the_plugin", async () => {
+        const mkfifo = execFileSync("which", ["mkfifo"], { encoding: "utf8" }).trim();
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         const cwd = makeTempDir("eidnara-doctor-project-");
         const elsewhere = makeTempDir("eidnara-doctor-entries-");
@@ -2564,9 +2565,17 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             writeJsonc(join(install, "module", "package.json"), { type: "module" });
             for (const name of ["index.js", "entry.mjs"])
                 writeFileSync(join(install, "module", name), "");
+            mkdirSync(join(install, "vendor"));
+            writeFileSync(join(install, "vendor", "package.json"), "{,");
+            writeFileSync(join(install, "vendor", "plugin.js"), "");
+            mkdirSync(join(elsewhere, "built-by-nobody-knows"));
+            writeJsonc(join(elsewhere, "built-by-nobody-knows", "package.json"), {
+                name: "@eidnara/opencode",
+            });
+            symlinkSync(join(install, "vendor"), join(elsewhere, "built-by-nobody-knows", "dist"));
             mkdirSync(join(install, "pipes"));
-            execFileSync("mkfifo", [join(install, "pipes", "plugin.js")]);
-            execFileSync("mkfifo", [join(install, "plugin.js")]);
+            execFileSync(mkfifo, [join(install, "pipes", "plugin.js")]);
+            execFileSync(mkfifo, [join(install, "plugin.js")]);
             for (const [server, sidebar, lists] of [
                 ["./beside", "./beside", []],
                 [".hidden", ".hidden", []],
@@ -2582,6 +2591,16 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
                 [url("install", "plugin.js"), url("install", "plugin.js"), []],
                 [url("install", "gone.js"), url("install", "gone.js"), []],
                 [url("install", "module", "index.js"), url("install", "module", "entry.mjs"), []],
+                [
+                    url("install", "vendor", "plugin.js"),
+                    url("install", "vendor", "plugin.js"),
+                    both,
+                ],
+                [
+                    url("built-by-nobody-knows", "dist", "plugin.js"),
+                    url("built-by-nobody-knows", "dist", "plugin.js"),
+                    both,
+                ],
             ] as const) {
                 const found = server.startsWith("built-")
                     ? await missing(
@@ -2603,13 +2622,12 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
             lay(join(configDir, "context"));
             lay(join(cwd, "context"), "another-plugin");
             lay(join(configDir, "other-context"), "another-plugin");
-            const ofKind = url("main", "sidebar.mjs").replace("main", "main-context");
             renameSync(join(elsewhere, "main"), join(elsewhere, "main-context"));
             for (const [server, sidebar, lists] of [
                 ["./context", "./context", []],
                 ["./beside", "./other-context", ["tui.jsonc"]],
                 ["./other-context", "./beside", ["opencode.jsonc"]],
-                ["./beside", ofKind, []],
+                ["./beside", url("main-context", "sidebar.mjs"), []],
             ] as const) {
                 expect(await missing(server, sidebar)).toEqual([...lists]);
                 expect(unnamed).toEqual([...lists]);
@@ -2795,7 +2813,12 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
         chmodSync(closed, 0o600);
         try {
             const refused = await run([pathToFileURL(closed).href], linked);
-            expect(refused).toMatchObject({ code: 1, warned: [], isFound: false });
+            expect(refused).toMatchObject({
+                code: 1,
+                warned: [],
+                isFound: false,
+                last: ["Found 1 issue(s) that need manual attention."],
+            });
         } finally {
             chmodSync(closed, 0o700);
         }

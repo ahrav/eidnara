@@ -1,7 +1,7 @@
 // A static `import { Database } from "bun:sqlite"` crashes the Node CLI before `try/catch` can run.
 // Node's ESM loader rejects `bun:` specifiers during resolution.
 // If the DB cannot be read, the report still includes all other diagnostics.
-import { existsSync, lstatSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
@@ -256,30 +256,26 @@ function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
     return entries.flatMap(({ entry, baseDir }) => {
         const root = devPathPluginRoot(entry, baseDir);
         const relative = pluginSpec(entry)?.startsWith(".") === true;
-        return root === undefined ? [] : [{ root, relative }];
+        return root === undefined ? [] : [{ root: realpathSync(root), relative }];
     });
 }
 
 /**
  * The package directory of the plugin that the host loads, or `undefined` where nobody can tell which copy it is. The
  * CLI's README says that a relative entry counts as one that cannot be located, and doctor warns then and does not fail.
+ * It takes nothing from another entry that leads to the same directory.
  */
 export function registeredPluginRoot(cwd: string): string | undefined {
     const plugins = registeredPlugins(cwd);
-    return plugins.some((plugin) => plugin.relative) ? undefined : plugins[0]?.root;
+    const root = plugins.find((plugin) => !plugin.relative)?.root;
+    return plugins.some((plugin) => plugin.relative && plugin.root !== root) ? undefined : root;
 }
 
 export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
     return registeredPlugins(cwd).length > 0;
 }
 
-function readConfigs(
-    paths: string[],
-    kind?: "tui",
-): {
-    hasPlugin: boolean;
-    error?: string;
-} {
+function readConfigs(paths: string[], kind?: "tui") {
     const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {

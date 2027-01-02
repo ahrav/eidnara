@@ -1322,7 +1322,7 @@ describe("pluginEntriesOutside", () => {
             pluginEntriesOutside<string>(project);
 
             // More entries than one call takes as arguments.
-            const many = Array.from({ length: 2_000_000 }, () => "a");
+            const many = Array.from({ length: 1_000_000 }, () => "a");
             writeFileSync(custom, JSON.stringify({ plugin: many }));
             expect(pluginEntriesOutside(project, user.configJsonc)).toHaveLength(many.length + 3);
         } finally {

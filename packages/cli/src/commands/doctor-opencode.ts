@@ -361,11 +361,7 @@ function pluginEntryName(entry: unknown): string {
     return "";
 }
 
-function isUnverifiableLocalPluginEntry(
-    entry: unknown,
-    baseDir: string,
-    kind: PluginKind,
-): boolean {
+function isUnverifiableLocalPluginEntry(entry: unknown, baseDir: string, kind: PluginKind) {
     return (
         isLocalPathPluginEntry(entry) &&
         pluginEntryName(entry).includes("context") &&
@@ -466,7 +462,7 @@ export async function runDoctor(
         // Such an entry loads, so it counts as registered; what it loads is not this CLI's install.
         const others = otherPluginInstalls(rawPlugins, baseDir, kind);
         const effect =
-            kind === "server"
+            what === "Plugin"
                 ? "its sessions run without memory and folds"
                 : "its sidebar is of the other build";
         for (const other of others)

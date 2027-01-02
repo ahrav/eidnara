@@ -190,10 +190,15 @@ function readManifest(directory: string) {
     }
 }
 
-/** The nearest package above a file; a build's own package.json can be without a name, and says only a module type. */
+/**
+ * The nearest package above a file. A build's own package.json can be without a name and say only a module type. One
+ * that cannot be read throws, so no package above it is named in its place.
+ */
 function packageAbove(file: string): string | undefined {
-    for (let at = dirname(file); at !== dirname(at); at = dirname(at))
-        if (packageName(at)) return at;
+    for (let at = dirname(file); at !== dirname(at); at = dirname(at)) {
+        const path = join(at, "package.json");
+        if (existsSync(path) && JSON.parse(readRegularFileSync(path)).name) return at;
+    }
     return undefined;
 }
 

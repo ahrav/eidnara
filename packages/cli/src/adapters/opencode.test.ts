@@ -119,6 +119,7 @@ describe("OpenCodeAdapter config safety", () => {
         mkdirSync(join(root, "beside"));
         const manifest = JSON.stringify({ name: "@eidnara/opencode", main: "index.js" });
         writeFileSync(join(root, "beside", "package.json"), manifest);
+        writeFileSync(join(root, "beside", "index.js"), "");
         const configPath = join(root, "opencode.json");
         const entry = ["./beside", { toString: "secret" }];
         writeFileSync(configPath, JSON.stringify({ plugin: [entry, "@eidnara/opencode"] }));
