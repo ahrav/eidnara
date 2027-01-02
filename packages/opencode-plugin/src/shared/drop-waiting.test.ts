@@ -47,23 +47,28 @@ async function answerTo(line: string, input: Partial<DropWaitingInput>) {
 }
 
 describe("drop-waiting", () => {
-    it("reads its two words once each and leaves the other forms alone", () => {
-        for (const [line, all, confirmed] of [
-            ["drop-waiting", false, false],
-            [" Drop_Waiting  --yes ", false, true],
-            ["drop-waiting all", true, false],
-            ["drop-waiting --yes all", true, true],
+    it("reads its words once each and leaves the other forms alone", () => {
+        for (const [line, all, read, confirmed] of [
+            ["drop-waiting", false, false, false],
+            [" Drop_Waiting  --yes ", false, false, true],
+            ["drop-waiting all", true, false, false],
+            ["drop-waiting --yes all", true, false, true],
+            ["drop-waiting read", false, true, false],
+            ["drop-waiting --yes READ", false, true, true],
         ] as const) {
-            expect(parseDropWaitingArgs(line)).toEqual({ ok: true, args: { all, confirmed } });
+            const args = { all, read, confirmed };
+            expect(parseDropWaitingArgs(line)).toEqual({ ok: true, args });
             expect(parseMemoryListArgs(line)).toBeUndefined();
         }
         expect(parseDropWaitingArgs(`drop-waiting all up-to-${THROUGH} --yes`)).toEqual({
             ok: true,
-            args: { all: true, confirmed: true, through: THROUGH },
+            args: { all: true, read: false, confirmed: true, through: THROUGH },
         });
         for (const line of [
             "drop-waiting al",
             "drop-waiting all all",
+            "drop-waiting all read",
+            "drop-waiting read read --yes",
             "drop-waiting mem_1",
             `drop-waiting up-to-${THROUGH}`,
             `drop-waiting up-to-${THROUGH} up-to-${THROUGH} --yes`,
@@ -269,18 +274,19 @@ describe("drop-waiting", () => {
     });
 
     it("says in the question, in the receipt and where nothing waits which messages a drop leaves", async () => {
-        for (const [prepared, line, says] of [
+        for (const [prepared, all, says] of [
             [
                 1,
-                "drop-waiting",
-                "1 message that a model has read already stays, and its memory is still to be saved.",
+                false,
+                "1 message that a model has read already stays, and its memory is still to be saved. To drop it too, run:",
             ],
             [
                 2,
-                "drop-waiting all",
-                "2 messages that a model has read already stay, and their memories are still to be saved.",
+                true,
+                "2 messages that a model has read already stay, and their memories are still to be saved. To drop them too, type this line in a session of the project:",
             ],
         ] as const) {
+            const line = all ? "drop-waiting all" : "drop-waiting";
             const { call } = daemon(3, 0, 0, prepared);
             let question = "";
             const dropped = await answerTo(line, {
@@ -295,7 +301,51 @@ describe("drop-waiting", () => {
             const kinds = [dropped, unasked, nothing].map((answer) => answer?.kind);
             expect(kinds).toEqual(["dropped", "needs_confirmation", "nothing_waits"]);
             for (const text of [question, dropped?.text, unasked?.text, nothing?.text])
-                expect(text).toContain(`\n\n${says}`);
+                expect(text).toContain(`\n\n${says}\n/eidnara-memory-mark drop-waiting read`);
+        }
+    });
+
+    it("drops what a model has read by a word of its own, behind a question of its own", async () => {
+        const sent: DropWaitingBody[] = [];
+        const call = async (body: DropWaitingBody) => {
+            sent.push(body);
+            return body.preview
+                ? { state: "waiting", count: 2, elsewhere: 1, through: THROUGH }
+                : { state: "dropped", count: 2, since: 1, elsewhere: 1 };
+        };
+        const asked = await answerTo("drop-waiting read", { call });
+        expect(asked).toEqual({
+            kind: "needs_confirmation",
+            text: '## Eidnara Memory: Confirmation Needed\n\nDrop 2 messages of this project in Pi ("/work/a") that a model has read and whose memories are still to be saved? A long one counts as several. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The model that read them has had their words. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".\n\nNothing was dropped. To drop them, run:\n/eidnara-memory-mark drop-waiting read up-to-812-9f3c5a7e1b2d4068 --yes',
+        });
+        const yes = `drop-waiting read up-to-${THROUGH} --yes`;
+        const dropped = await answerTo(yes, { call });
+        expect(sent).toEqual([
+            { all: false, preview: true, prepared: true },
+            { all: false, preview: false, prepared: true, through: THROUGH },
+        ]);
+        expect(dropped?.kind).toBe("dropped");
+        expect(dropped?.text).toContain(
+            "\n\n1 message was read since the question and waits. To be asked about it, run:\n/eidnara-memory-mark drop-waiting read\n\n1 more waits in other projects. To drop it too, type this line in a session of its project:\n/eidnara-memory-mark drop-waiting read\n\nA memory that was saved before the drop stays. The drop changes no setting",
+        );
+        expect(dropped?.text).not.toContain("on its way to a model");
+
+        const none = await answerTo("drop-waiting read", {
+            call: async () => ({ state: "waiting", count: 0, elsewhere: 0 }),
+        });
+        expect(none?.text).toBe(
+            '## Eidnara Memory: Nothing Waits\n\nNo message of this project in Pi ("/work/a") that a model has read waits for its memory to be saved.',
+        );
+        for (const [state, says] of [
+            ["outdated", "This yes does not fit the messages that wait now."],
+            ["busy", "so the drop did not begin."],
+        ] as const) {
+            const held = await answerTo(yes, { call: async () => ({ state }) });
+            expect(held?.kind).toBe(state);
+            expect(held?.text).toContain(says);
+            expect(held?.text).toEndWith(
+                "Nothing was dropped. To be asked again, run:\n/eidnara-memory-mark drop-waiting read",
+            );
         }
     });
 

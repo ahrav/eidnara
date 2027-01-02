@@ -3419,10 +3419,14 @@ serve versions 1 and 2 already.
     stored words are masked is stored again at each new call" in
     `packages/opencode-plugin/src/tools/eidnara-memory/execute.test.ts`.
   - **`/eidnara-memory-mark drop-waiting` leaves a message that a model has read and whose memory is not saved yet, and
-    says how many such messages wait (#1324).** The drop had passed over them in silence, and the next claim saved the
-    memory of a message that the person took for dropped. #2755 let the drop take them too, which took a memory that the
-    page had promised to keep. Evidence:
-    `crates/daemon/src/memory_auto_delivery_tests.rs#a_drop_leaves_a_message_whose_memory_is_written_and_says_so`.
+    says how many such messages wait; `drop-waiting read` takes those (#1324).** The drop had passed over them in
+    silence, and the next claim saved the memory of a message that the person took for dropped. #2755 let the drop take
+    them too, which took a memory that the page had promised to keep. The word `read` holds the gate under which a memory
+    is saved. Where it does not get that gate and the store within five seconds it drops nothing and says so, since a
+    drop beside a save would call a message gone whose memory then stands. Evidence:
+    `crates/daemon/src/memory_auto_delivery_tests.rs#a_drop_leaves_a_message_whose_memory_is_written_and_says_so`
+    and
+    `crates/daemon/src/memory_auto_delivery_tests.rs#a_held_capture_gate_holds_up_the_drop_of_what_was_read_alone`.
   - **A session that names a person lists the files of that name alone (#2782).** A note with no person is listed in the
     sessions that name nobody: an earlier build wrote such notes for every session, so one can be of another named
     person's message. The price is that a person who sets a name no longer sees the files of her own unnamed sessions.

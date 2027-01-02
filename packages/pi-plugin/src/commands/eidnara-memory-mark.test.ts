@@ -231,7 +231,7 @@ describe("Pi /eidnara-memory-mark", () => {
         await h.run("drop-waiting", true, true);
         const wrong = await h.run("drop-waiting everything");
         expect(wrong.text).toContain(
-            "Invalid Arguments\n\nUsage: /eidnara-memory-mark drop-waiting [all] [--yes]",
+            "Invalid Arguments\n\nUsage: /eidnara-memory-mark drop-waiting [all|read] [--yes]",
         );
         expect(h.drops).toHaveLength(2);
     });

@@ -52,12 +52,13 @@ use context_core::redaction::{
 };
 use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
-use memory_store::MemoryStore;
 use memory_store::memory_capture::{
     BesideFragment, CAPTURE_HARNESSES, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
     QueuedMessages, ToldGivenUp, queue_project,
 };
+use memory_store::{MemoryStore, MemoryStoreError};
 use serde_json::{Value, json};
+use storage::StoreError;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::ReviewReads;
@@ -105,22 +106,24 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = MAX_CAPTURE_WORKERS as u64 * WORKER
     + held::RETAINED_BYTES_BOUND;
 
 /// The `through` of a count of what waits: the highest row that it holds, and signs of that row and of the question that
-/// was counted for. Within one process a later message always stands above it.
+/// was counted for, and of each row where these hold a frozen plan. Within one process a later message always stands above it.
 struct CountedThrough {
     row: i64,
     signs: u64,
 }
 
 impl CountedThrough {
-    /// The count of what waits from `harness` in the queue `project`, or for `all` in those of the principal given, or of none. The signs differ from one
+    /// The count of what waits from `harness` in the queue `project`, or for `all` in those of the principal given, or of none.
+    /// `planned` holds the rows of a count of those with a frozen plan: one can get its plan behind the question and stand
+    /// ahead of `row`, so the bound alone does not say what was counted. The signs differ from one
     /// process to the next, which can give the number of a row out again, from one row to another, and from one question to
     /// another: a yes covers what its own question counted, also where the user takes its line into another project, takes another
     /// name, or changes it.
-    fn new(row: i64, harness: &str, project: Option<&str>) -> Self {
+    fn new(row: i64, harness: &str, project: Option<&str>, planned: Option<&[i64]>) -> Self {
         static KEYED: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
         Self {
             row,
-            signs: KEYED.hash_one((harness, project, row)),
+            signs: KEYED.hash_one((harness, project, planned, row)),
         }
     }
 
@@ -134,8 +137,8 @@ impl CountedThrough {
         (read.row > 0 && read.to_string() == text).then_some(read)
     }
 
-    fn answers(&self, harness: &str, project: Option<&str>) -> bool {
-        self.signs == Self::new(self.row, harness, project).signs
+    fn answers(&self, harness: &str, project: Option<&str>, planned: Option<&[i64]>) -> bool {
+        self.signs == Self::new(self.row, harness, project, planned).signs
     }
 }
 
@@ -2539,7 +2542,8 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
 }
 
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
-/// together. The plugins give the whole call 15 seconds.
+/// together. The plugins give the whole call 15 seconds. The look at the user's file takes two of them at most, and a drop
+/// of what a model has read waits [`COMMIT_WAIT`] at most ahead of its write.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
 /// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is
 /// half a second.
@@ -3063,8 +3067,9 @@ impl HandlerCore {
     }
 
     /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`, and says how
-    /// many messages that a model has read it leaves. A count says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
-    /// reaches this.
+    /// many of them a model has read already, which stay. With `prepared` it drops or counts these in the user's project
+    /// alone. A count says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a
+    /// model reaches this.
     pub(crate) async fn handle_memory_capture_drop(
         &self,
         channel: RouteHandle,
@@ -3074,7 +3079,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.drop",
-            &["all", "preview", "through"],
+            &["all", "preview", "prepared", "through"],
         ) {
             Ok(value) => value,
             Err(error) => return error,
@@ -3084,6 +3089,15 @@ impl HandlerCore {
             return invalid_params_error(
                 "memory.capture.drop requires the booleans all and preview",
             );
+        };
+        let prepared = match request.get("prepared").map(Value::as_bool) {
+            None => false,
+            Some(Some(prepared)) if !(prepared && all) => prepared,
+            Some(_) => {
+                return invalid_params_error(
+                    "memory.capture.drop takes the boolean prepared, and true for one project alone",
+                );
+            }
         };
         let through = match request.get("through") {
             None => None,
@@ -3101,43 +3115,80 @@ impl HandlerCore {
         let scope = queue
             .or(project.split_once(':').unzip().1)
             .map(str::to_owned);
-        if (through.as_ref()).is_some_and(|bound| !bound.answers(&harness, scope.as_deref())) {
-            return respond(json!({"state":"outdated"}));
+        let outdated = || respond(json!({"state":"outdated"}));
+        // What a bound of prepared messages answers is known once their rows are read.
+        let is_unread_of_another =
+            |bound: &CountedThrough| !prepared && !bound.answers(&harness, scope.as_deref(), None);
+        if through.as_ref().is_some_and(is_unread_of_another) {
+            return outdated();
         }
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
         let review_reads = self.review_reads.clone();
+        let commit_gate = Arc::clone(&self.capture_commit_gate);
         kernel_routes::blocking(move || {
             // It takes what the user said from the store of sources, which a drop leaves as it is.
             let reads = review_reads.word();
             let answer = if preview {
-                let waiting = store.unprepared_by_project(&project, &harness, all);
+                let waiting = store.waiting_by_project(&project, &harness, all, prepared);
                 waiting.map(|waiting| {
-                    let mut answer = json!({"state":"waiting","count":waiting.count,
-                        "elsewhere":waiting.elsewhere,"prepared":waiting.left});
-                    if let Some(row) = waiting.through {
-                        let through = CountedThrough::new(row, &harness, scope.as_deref());
+                    let mut answer = json!({"state":"waiting","count":waiting.rows.len(),
+                        "elsewhere":waiting.elsewhere});
+                    if let Some(row) = waiting.rows.last() {
+                        let (scope, planned) =
+                            (scope.as_deref(), prepared.then_some(&*waiting.rows));
+                        let through = CountedThrough::new(*row, &harness, scope, planned);
                         answer["through"] = json!(through.to_string());
                     }
-                    answer
+                    (answer, waiting.left)
                 })
             } else {
-                let through = through.map(|bound| bound.row);
-                let dropped =
-                    store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                let bound = through.as_ref().map(|bound| bound.row);
+                let dropped = if prepared {
+                    let is_counted = |rows: &[i64]| {
+                        (through.as_ref()).is_none_or(|bound| {
+                            bound.answers(&harness, scope.as_deref(), Some(rows))
+                        })
+                    };
+                    // A publication reads a plan under this gate and then saves its memory. A drop beside it would tell the
+                    // user that the message is gone and leave the memory. One deadline ends the wait for the gate and the
+                    // store's own under it.
+                    let deadline = Instant::now() + COMMIT_WAIT;
+                    let is_over = || Instant::now() >= deadline;
+                    let gate = kernel_routes::erase::hold_commit_gate(&commit_gate, &is_over);
+                    let Some(_gate) = gate else {
+                        return respond(json!({"state":"busy"}));
+                    };
+                    let (queue, now_ms) = ((&*project, &*harness), now_ms());
+                    match store.drop_prepared_captures(queue, bound, &is_counted, now_ms, deadline)
+                    {
+                        Ok(None) => return outdated(),
+                        Ok(Some(dropped)) => Ok(dropped),
+                        Err(MemoryStoreError::Store(StoreError::Deadline)) => {
+                            return respond(json!({"state":"busy"}));
+                        }
+                        Err(error) => Err(error),
+                    }
+                } else {
+                    store.drop_unprepared_captures(&project, &harness, all, bound, now_ms())
+                };
                 dropped.map(|dropped| {
                     // The rows are cleared whatever comes of this, so the answer is the same.
                     if dropped.count > 0 {
                         truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT);
                     }
-                    json!({"state":"dropped","count":dropped.count,"since":dropped.since,
-                        "elsewhere":dropped.elsewhere,"prepared":dropped.left})
+                    let answer = json!({"state":"dropped","count":dropped.count,
+                        "since":dropped.since,"elsewhere":dropped.elsewhere});
+                    (answer, dropped.left)
                 })
             };
-            let Ok(mut answer) = answer else {
+            let Ok((mut answer, left)) = answer else {
                 return respond(json!({"state":"store_failed"}));
             };
+            if !prepared {
+                answer["prepared"] = json!(left);
+            }
             match reads {
                 ReviewReads::Nothing => {}
                 ReviewReads::Unanswered => answer["review_of"] = json!("unanswered"),

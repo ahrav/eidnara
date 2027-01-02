@@ -2457,6 +2457,18 @@ where `all` is false, of another project, and one whose number was changed, drop
 is `store_failed`. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
+With the optional boolean `prepared` true, the same call counts or drops in their place the pending sources of the
+route's queue that hold a frozen plan, and no other; the queue releases the plan with the text, and what the Kernel has
+already committed stays. `all` is false then: true beside it is `invalid_params`, as is a `prepared` that is no boolean. What was
+said above holds for it too, with these exceptions. `elsewhere` is how many such sources wait in the other projects of
+the harness, which a request on a route of theirs covers, `since` how many more such sources of the queue stand behind
+`through`, and the answer has no `prepared`. A drop that sends `through` takes the very
+sources that the preview counted: where one of them holds its plan no longer, or another source ahead of `through` got one
+since, it drops nothing and is answered with `{"state":"outdated"}`, as is the `through` of a count without `prepared`. It
+waits up to five seconds for a publication or a deletion that is under way and for the store, all together. Where that time ends
+first, it is answered with `{"state":"busy"}` and changes no queue row. Both plugins send it for
+`/eidnara-memory-mark drop-waiting read`.
+
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
 of the sources from routes that name the same principal, or from routes that name none where the calling route names none, or `store_failed`. On a route whose memory is off (Section 7.12) it reads no store and returns `available` with
 `0` for each count, whatever the project's queue holds. Abandoned sources count as `failed`, not `pending`, but for

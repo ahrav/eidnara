@@ -367,6 +367,18 @@ fn await_consumer(
     Some(if is_first(&last) { last } else { first })
 }
 
+/// [`WaitingMessages::hold_gate`] of a caller that has the gate alone.
+pub(crate) fn hold_commit_gate<'gate>(
+    gate: &'gate CommitGate,
+    stopped: &dyn Fn() -> bool,
+) -> Option<MutexGuard<'gate, DeletedSessions>> {
+    wait_write_gate(stopped, || match gate.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    })
+}
+
 /// The queue of captured messages that wait to become records, the gate that its publications take, what is held of
 /// the messages for the sessions they came from, and the routes, which hold those that no pass has shown.
 pub(super) struct WaitingMessages {
@@ -389,11 +401,7 @@ impl WaitingMessages {
         &self,
         stopped: &dyn Fn() -> bool,
     ) -> Option<MutexGuard<'_, DeletedSessions>> {
-        wait_write_gate(stopped, || match self.gate.try_lock() {
-            Ok(guard) => Some(guard),
-            Err(TryLockError::Poisoned(error)) => Some(error.into_inner()),
-            Err(TryLockError::WouldBlock) => None,
-        })
+        hold_commit_gate(&self.gate, stopped)
     }
 
     /// The last message of `project` that waits, for a caller that holds the gate. `None` where no store is open or it does

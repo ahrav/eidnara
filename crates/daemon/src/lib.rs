@@ -31927,7 +31927,8 @@ mod tests {
         );
     }
 
-    /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off
+    /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off,
+    /// here of a message that a model has read,
     /// is answered `dropped` all the same, since its rows are cleared, and the next pass behind the reader truncates the
     /// log. A stored message of the session that holds the same word stays as it is. It fails a drop that answers
     /// `store_failed` for a truncation that did not run, one that forgets it then, and one that keeps the capture gate while
@@ -31960,8 +31961,8 @@ mod tests {
                 assert_eq!(tool_body(answer)["jobs"].as_array().map(Vec::len), Some(1));
             }
         };
-        let drop_waiting = || {
-            let request = json!({"method":"memory.capture.drop","session_id":"ses","all":false,"preview":false});
+        let drop_waiting = |prepared: bool| {
+            let request = json!({"method":"memory.capture.drop","session_id":"ses","all":false,"preview":false,"prepared":prepared});
             let handler = &handler;
             async move {
                 tool_body(
@@ -31971,13 +31972,15 @@ mod tests {
                 )
             }
         };
-        let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0,"prepared":0});
+        let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0});
+        let mut dropped_unread = dropped.clone();
+        dropped_unread["prepared"] = json!(0);
 
         let marked = format!("{MARKER}: use port 4321 for staging.");
         capture("staging", &marked).await;
         store.truncate_write_ahead_log().unwrap();
         assert!(marks()[0] > 0, "the search finds the text while it waits");
-        assert_eq!(drop_waiting().await, dropped);
+        assert_eq!(drop_waiting(false).await, dropped_unread);
         assert_eq!(marks(), [0, 0, 0], "behind the answer of the drop");
 
         store
@@ -31991,6 +31994,9 @@ mod tests {
         assert_eq!(of_the_stored_message, [1, 0, 0]);
 
         capture("production", &marked).await;
+        let queued = store.pending_memory_captures(&capture_key(&project), "opencode", now_ms());
+        let planned = store.prepare_memory_capture(queued.unwrap()[0].row(), "[]");
+        assert!(planned.unwrap().is_some());
         let reader = rusqlite::Connection::open(&database).unwrap();
         reader.execute_batch("BEGIN").unwrap();
         let read: i64 = reader
@@ -32012,7 +32018,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let mut answer = std::pin::pin!(drop_waiting());
+        let mut answer = std::pin::pin!(drop_waiting(true));
         tokio::select! {
             biased;
             () = lets_go => {}
@@ -55344,6 +55350,10 @@ mod tests {
         for wrong in [
             json!({"all": null, "preview": true}),
             json!({"all": true, "preview": "no"}),
+            json!({"all": false, "preview": true, "prepared": null}),
+            json!({"all": false, "preview": true, "prepared": "yes"}),
+            json!({"all": true, "preview": true, "prepared": true}),
+            json!({"all": true, "preview": false, "prepared": true}),
             json!({"all": true, "preview": true, "through": "1-0000000000000000"}),
             json!({"all": true, "preview": false, "through": 1}),
             json!({"all": true, "preview": false, "through": "+1-0000000000000000"}),
