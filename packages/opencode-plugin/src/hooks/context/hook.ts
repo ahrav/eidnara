@@ -2084,14 +2084,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const hasMemory = enabled !== false && auto_inject?.enabled !== false;
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
         // A last form that holds no memory leaves the request without it.
-        const isLast = without?.servedLastApplied && without.hasMemoryBlock;
+        const isLast = without?.memory === "kept";
         const noAnswerNotice = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
         const notUpNotice = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
         const isTold = without?.noAnswer
             ? noticeOwn(answerNoticed, sessionId, noAnswerNotice)
             : without?.isNotUp && noticeOwn(memoryNoticed, sessionId, notUpNotice);
         // Whatever failed: where nothing told which memories hold, the session reads once why it goes on without them.
-        if (without?.isUnread)
+        if (without?.memory === "unread")
             noticeOnce(unreadNoticed, sessionId, UNREAD_LAST_FORM_NOTICE, false, () => true, true);
         // A daemon that refused the pass is no matter of a request that has its last answer once more. One that lacks
         // a memory which the list named is told at the second in a row.
@@ -2253,9 +2253,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         standingNotice: (sessionId) => standingNotices.get(sessionId),
         keepsOldBlock: (sessionId) => {
             const last = declined.peek(sessionId);
-            return (
-                last?.refusedFor !== undefined && last.servedLastApplied && !last.isWithoutMemory
-            );
+            return last?.refusedFor !== undefined && last.memory === "kept";
         },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,

@@ -2959,8 +2959,7 @@ describe("a request that would pass the model's limit", () => {
                 expect(outcome).toEqual({
                     kind: "declined",
                     servedLastApplied: true,
-                    isWithoutMemory: true,
-                    isUnread: true,
+                    memory: "unread",
                 });
                 expect(host.published.at(-1)?.[0]).toEqual({
                     id: "eidnara:synthetic:memory",
@@ -4419,7 +4418,7 @@ describe("a request that the daemon does not answer", () => {
             const publicationRejection = () => (tries++ === 0 ? "no room" : null);
             const outcome = await send({ textAhead, withTextAhead, publicationRejection });
             expect([told, tries]).toEqual([["starting"], 2]);
-            expect(outcome).toEqual({ kind: "declined", servedLastApplied: true });
+            expect(outcome).toEqual({ kind: "declined", servedLastApplied: true, memory: "ruled" });
             expect((host.published.at(-1)?.[0] as Row).text).toBe(HISTORY);
         });
     });
@@ -5080,7 +5079,7 @@ describe("an answer with a placeholder in the place of the history", () => {
         say(7);
         expect((await send()).kind).toBe("applied");
         say(12);
-        const again = { kind: "declined", servedLastApplied: true, hasMemoryBlock: true } as const;
+        const again = { kind: "declined", servedLastApplied: true, memory: "kept" } as const;
         expect(await send()).toEqual(again);
         expect(sent().slice(0, 3)).toEqual(["eidnara:synthetic:m0", "m2", "m3"]);
         say(13);
