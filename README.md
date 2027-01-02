@@ -297,8 +297,8 @@ sessions, and a long session keeps working inside its context window where the h
   one that ended on a provider's error that can be about the content of the request, and a part over the 512 KiB that
   Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
   so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
-  out whole again. The end of a try at your own limit in OpenCode is not counted either and brings no note nearer;
-  where nothing else of the try is counted, the next one has half the room, down to a sixteenth.
+  out whole again. A try that is given up at your own limit in OpenCode is not counted either and brings no note
+  nearer; where nothing else of the try is counted, the next one has half the room, down to a sixteenth.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
@@ -2545,24 +2545,24 @@ nested objects: `memory.enabled` means `enabled` inside `memory`, not a key name
 If you set `provider.<id>.options.timeout` in OpenCode's configuration, that limit holds for two kinds of calls that
 Eidnara makes to the provider itself: a summary, and a sorting of your statements. A summary may otherwise take ten
 minutes, and a sorting 90 seconds; where your limit is shorter, the daemon stops waiting at it and asks for the call to
-be cancelled. The provider can bill a call that ends so, and its answer is lost. Until the end of that call is
-confirmed, Eidnara asks no model for another summary of the session, so that you do not pay for two at once. Where the
-call's process cannot be shown to have ended, that takes a quarter of an hour at the most. Behind a summary that ended
-so, Eidnara asks the next model that you named, if there is one and the cancel is confirmed, so that part of your
-conversation goes to that model's provider too, as it does where the first model fails. Where no model gives a
-summary, the end at your limit is not counted as a failed try and brings no note nearer, and `/eidnara-status`
-names the limit. Where nothing else of that try is counted, the next try takes half as much, down to a sixteenth. A provider that is down and sends
-no error ends each try at your limit in the same way: your request stays whole and Eidnara goes on trying, and behind
-four such tries a last message that fills a part alone is tried again once another stands behind it. Where your first
-message that is not summarized yet is longer than that half and others stand behind it, the model is shown that
-message with its end cut off and a mark, and the summary stands for the whole of it. Give the provider more time if
-summaries fail for it, and start OpenCode again: what the tries at your limit took off the next part comes back. A
-sorting that ended so asks no other model, and the daemon's log alone tells of it. While it runs, the daemon asks no
-second time about statements that such a sorting had sent, until its list of them, which holds 8,192, is full and
-begins anew; behind `eidnara daemon restart` a later sorting can take them up too. The limit is that of the folder in
-which you started OpenCode: a session of another folder that you open there has none. `false` or no value sets no
-limit. With a limit of ten minutes or more a summary has the daemon's own time: ten minutes, and one more look of a
-minute. In Pi there is no such limit.
+be cancelled. The provider can bill such a call, and its answer is lost. Until the end of that call is confirmed,
+Eidnara asks no model for another summary of the session, so that you do not pay for two at once. Where the call's
+process cannot be shown to have ended, that takes a quarter of an hour at the most. Behind a summary that it gave up so,
+Eidnara asks the next model that you named, if there is one and the cancel is confirmed, so that part of your
+conversation goes to that model's provider too, as it does where the first model fails. Where no model gives a summary,
+a try that was given up at your limit is not counted as a failed one and brings no note nearer, and `/eidnara-status`
+names the limit. Where nothing else of that try is counted, the next try takes half as much, down to a sixteenth. With a
+provider that is down and sends no error each try is given up at your limit in the same way: your request stays whole
+and Eidnara goes on trying, and behind four such tries a last message that fills a part alone is tried again once
+another stands behind it. Where your first message that is not summarized yet is longer than that half and others stand
+behind it, the model is shown that message with its end cut off and a mark, and the summary stands for the whole of it.
+Give the provider more time if summaries fail for it, and start OpenCode again: what the tries at your limit took off
+the next part comes back. A sorting that was given up so asks no other model, and the daemon's log alone tells of it.
+While it runs, the daemon asks no second time about statements that such a sorting had sent, until its list of them,
+which holds 8,192, is full and begins anew; behind `eidnara daemon restart` a later sorting can take them up too. The
+limit is that of the folder in which you started OpenCode: a session of another folder that you open there has none.
+`false` or no value sets no limit. With a limit of ten minutes or more a summary has the daemon's own time: ten minutes,
+and one more look of a minute. In Pi there is no such limit.
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that
