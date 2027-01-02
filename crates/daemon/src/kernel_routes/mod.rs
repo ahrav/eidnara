@@ -413,9 +413,13 @@ impl KernelOpenCoordinator {
                     }
                     return;
                 }
+                // An identity that a failed call of the engine left unestablished is read once more: SQLite hands a failed
+                // read that ends a running statement out as a corrupt store, and the next try tells the two apart. A store
+                // that is foreign or damaged answers the same at its second try, which then ends the open.
                 Err(error)
                     if of_another_mode.is_none()
-                        && open_failure_may_pass(error)
+                        && (open_failure_may_pass(error)
+                            || (error == KernelError::Inconclusive && attempt == 0))
                         && started.elapsed() < policy.wait_window =>
                 {
                     if error != KernelError::Held && attempt == 0 {
