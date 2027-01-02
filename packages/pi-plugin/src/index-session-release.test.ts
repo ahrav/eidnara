@@ -3994,6 +3994,37 @@ describe("Pi daemon transport across runtime teardown", () => {
             givenBy: ["sent"],
         },
         {
+            row: "10h",
+            order: "an extension's message entered behind a settle that dropped its event, with no other",
+            steps: [
+                typedAt(10, "Summarize the open issues.", "extension"),
+                { start: 11 },
+                SETTLE,
+                { start: 20 },
+                stored("sent", "Summarize the open issues.", 21, 22),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { sent: null },
+            givenBy: ["sent"],
+        },
+        {
+            row: "10g",
+            order: "a prompt and an extension's event of its text, both dropped by a settle ahead of the one entry",
+            steps: [
+                typedAt(10, "Use tabs.", "extension"),
+                typedAt(11, "Use tabs."),
+                { start: 12 },
+                SETTLE,
+                { start: 20 },
+                stored("either", "Use tabs.", 21, 22),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { either: "Use tabs." },
+            unpaired: ["either"],
+        },
+        {
             row: "10e",
             order: "an extension's event with the text of a prompt whose event a settle dropped ahead of its entry",
             steps: [
