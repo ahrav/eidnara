@@ -919,8 +919,8 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
         page(rows, false)
     };
     let last = || read(0, page(vec![memory(50, "m-50", "alpha")], false));
-    let lapsed = || rejected(85, "x-85", "alpha beta", NOW_MS);
-    let two = || vec![lapsed(), memory(80, "m-80", "alpha")];
+    let expired = || rejected(85, "x-85", "alpha beta", NOW_MS);
+    let two = || vec![expired(), memory(80, "m-80", "alpha")];
     let behind = |seq, id: &str| Some((90, seq, id.to_owned()));
     let ahead = || behind(91, "");
     let at_most = "ranked_at_most";
@@ -988,7 +988,7 @@ async fn a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave() 
         ),
         (
             vec![
-                read(0, counting(page_to(vec![lapsed()], 84, ""), at_most, 4)),
+                read(0, counting(page_to(vec![expired()], 84, ""), at_most, 4)),
                 first("ranked", 8),
                 last(),
             ],
@@ -2536,7 +2536,7 @@ async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
     let request = find_request(&handle, "alpha beta", 1, 1000);
     let at = |seq, id| memory(seq, id, "alpha");
     let expired = || rejected(10, "x-10", "alpha", NOW_MS);
-    let lapsed = || rejected(9, "p-9", "alpha", NOW_MS);
+    let past = || rejected(9, "p-9", "alpha", NOW_MS);
     let trio = ["max-key", "self-b", "short-key"];
     let pair = ["max-key", "short-key"];
     for (ranked, best, again, looked_up, returned) in [
@@ -2556,8 +2556,8 @@ async fn a_tie_at_a_ranked_pages_edge_is_asked_again_whole() {
         ),
         (
             3,
-            vec![at(9, "max-key"), lapsed()],
-            Some(vec![at(9, "max-key"), lapsed(), at(9, "short-key")]),
+            vec![at(9, "max-key"), past()],
+            Some(vec![at(9, "max-key"), past(), at(9, "short-key")]),
             &pair,
             "short-key",
         ),
@@ -2707,14 +2707,14 @@ async fn a_tie_whose_whole_page_fails_gives_none_of_its_rows() {
     let trio = |row: &dyn Fn(i64, &str) -> Value| {
         ["self-b", "self-c", "self-d"].map(|id| row(9, id)).to_vec()
     };
-    let lapsed = || rejected(9, "p-9", "alpha", NOW_MS);
+    let expired = || rejected(9, "p-9", "alpha", NOW_MS);
     for (case, limit, first, second, returned) in [
         ("equal", 1, vec![one(9, "max-key")], tied(), &[][..]),
         (
             "a page with a row that is no result",
             1,
             vec![one(9, "max-key")],
-            vec![lapsed(), one(9, "self-b")],
+            vec![expired(), one(9, "self-b")],
             &[],
         ),
         (
@@ -2728,7 +2728,7 @@ async fn a_tie_whose_whole_page_fails_gives_none_of_its_rows() {
             "an equal ahead of the page's tie, at the cut",
             2,
             vec![two(9, "l-9"), two(9, "m-9")],
-            vec![two(9, "n-9"), lapsed(), one(9, "self-b")],
+            vec![two(9, "n-9"), expired(), one(9, "self-b")],
             &[],
         ),
         (
@@ -2768,7 +2768,7 @@ async fn a_tie_whose_whole_page_fails_gives_none_of_its_rows() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.script(vec![
         read(0, page(vec![one(9, "max-key")], true)),
-        cut(vec![lapsed(), one(9, "self-b")]),
+        cut(vec![expired(), one(9, "self-b")]),
         whole(None),
         lookup(0, &["max-key"]),
         heads(0, &["max-key"]),
@@ -2793,7 +2793,7 @@ async fn a_tie_whose_whole_page_fails_gives_none_of_its_rows() {
     assert_eq!(fixture.find(&request).await, decided);
     // One that ends inside the commit leaves the page's last group open, and not the one ahead of it, whose rows both
     // pages showed.
-    let shown = || vec![two(9, "a-9"), two(9, "b-9"), lapsed(), one(9, "self-b")];
+    let shown = || vec![two(9, "a-9"), two(9, "b-9"), expired(), one(9, "self-b")];
     let ahead = ["a-9", "b-9"];
     fixture.script(vec![
         cut(shown()),

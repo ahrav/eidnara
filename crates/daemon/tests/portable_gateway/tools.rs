@@ -207,7 +207,7 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             "a result without one is served with no caution and holds over a labeled one, whatever their order",
             "here one labeled `inferred` that has not lapsed says otherwise on the same matter, tell the user that both \
              stand.",
-            "or a statement that a later one replaced or made moot: use it as history",
+            "a statement that a later one replaced or made moot: use it as history",
         ] {
             assert!(described.contains(says), "{says}: {described}");
         }
@@ -1617,7 +1617,9 @@ async fn a_read_of_an_ended_plan_carries_the_row_of_lapsed() {
         let behind = [sentence_of_history().to_owned(), block.clone()];
         let line = compared(&mut plain, &mut server, id, asked, &behind);
         assert!(line.contains(r#""lapsed":true"#), "{line}");
-        let asked = find("r", &handle, "client config");
+        // The remark that ended the plan matches the query too, and stands behind the plan.
+        let mut asked = find("r", &handle, "client config");
+        asked["find"]["limit"] = json!(1);
         let behind = [sentence("complete"), block];
         let line = compared(&mut plain, &mut server, id + 1, asked, &behind);
         assert!(line.contains(r#""lapsed":true"#), "{line}");

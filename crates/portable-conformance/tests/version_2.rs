@@ -2677,14 +2677,14 @@ fn text_of(file: &str) -> Value {
 
 /// A build says `lapsed` of what its capture keeps alone, in a record of its own around the text. So the loader and the
 /// scripted provider, asked past the loader, take a lapsed memory of capture's writer, lineage and categories alone, and one
-/// whose record a text field holds: the record adds 108 bytes, and a quotation mark takes two in it. A memory that has not
+/// whose record a text field holds: the record adds 112 bytes, and a quotation mark takes two in it. A memory that has not
 /// lapsed is held to none of it. Rejects a loader that takes a case which passes on the scripted provider and which no
 /// build can, and one that measures the text in the record's place.
 #[test]
 fn a_lapsed_memory_is_put_as_a_build_can_keep_one_or_not_at_all() {
     let around = r#"{"source":"memory_capture","lifetime":"current_work","quote":"","ended_by":{"memory":"mem_later","session":"s"}}"#;
-    assert_eq!(around.len(), 108);
-    let room = 512 * 1024 - 108;
+    assert_eq!(around.len(), 112);
+    let room = 512 * 1024 - 112;
     let of_another = Some("has the writer `assistant`");
     let past_the_bound = Some("passes a text field's bound");
     let rows = [
@@ -2707,8 +2707,8 @@ fn a_lapsed_memory_is_put_as_a_build_can_keep_one_or_not_at_all() {
             put[member] = json!(value);
             put["lapsed"] = json!(lapsed);
             let put: PutStatement = serde_json::from_value(put.clone()).expect("a put");
-            // The steps behind the put expect it as the file has it.
-            case["steps"].as_array_mut().unwrap().truncate(2);
+            // The steps behind the Bind expect the put as the file has it.
+            case["steps"].as_array_mut().unwrap().truncate(4);
             let case: Case = serde_json::from_value(case).expect("the case decodes");
             let (workspace, memory) = ("a".to_owned(), put.memory());
             let seeded = provider.seed(&Statement::Put { workspace, memory });

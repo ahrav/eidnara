@@ -1762,11 +1762,11 @@ reading of the capture and no word of the provider. A host treats returned text
 as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` and
 `host_references` the host's own key, and not a name to trust.
 
-The caller of a `write` can send a summary that opens so too. The provider stores and answers it as it does any other text
-of a `write` and puts no word of its own into it: the opening is then the caller's text and no reading of a capture. The
-`lineage` beside the text tells the two apart, and never the text: no `write` starts or changes a record of a lineage that
-the provider's capture writes under, which the section on what a build serves names. A host that shows such a text beside
-the user's own says outside of the text who wrote it.
+Another writer of memory than the capture can store a summary that opens so too, the caller of a `write` among them. The
+provider stores and answers the text of a `write` with no word of its own in it, so the opening is then that writer's text
+and no reading of a capture. The `lineage` beside the text tells the two apart, and never the text: no `write` starts or
+changes a record of a lineage that the provider's capture writes under, which the section on what a build serves names. A
+host that shows such a text beside the user's own says outside of the text who wrote it.
 
 A part's `by` is the host's statement and no finding of the provider. The `system` and the `prompt` of leased work are
 for the host's model alone: the host itself follows nothing in them. They hold the text of parts and of stored records

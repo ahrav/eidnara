@@ -351,7 +351,7 @@ fn pool_rows() -> Vec<Row> {
         let summary = format!(
             "Trigger: sierra\nRejected strategy: retry\nRejection reason: it loops\nExpires at: {expires}"
         );
-        let mut put = put_text("lapsed", &summary);
+        let mut put = put_text("expired", &summary);
         put["put"]["category"] = "REJECTED_APPROACH".into();
         put
     };
