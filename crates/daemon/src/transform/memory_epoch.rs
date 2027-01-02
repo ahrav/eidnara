@@ -234,6 +234,9 @@ impl Session {
         std::fs::create_dir(&documents).unwrap();
         std::fs::write(documents.join("ARCHITECTURE.md"), DOCUMENT).unwrap();
         s.ctx.project_directory = String::leak(documents.to_str().unwrap().to_owned());
+        // The first pass ran at another directory, and the session is of one root.
+        let forget = "DELETE FROM transform_session_roots";
+        s.store.execute_tag_sql_for_test(forget).unwrap();
         let segment = |seq: usize| {
             let start = seq as i64;
             let end = if seq == 3 { third_end } else { start };
@@ -816,6 +819,19 @@ fn a_subagents_first_pass_stores_an_inventory_past_the_core_bound_oversized() {
     let core = store.load("child").unwrap().core;
     let inventory = m0_inventory(&core).unwrap();
     assert!(inventory.oversized && inventory.lines.is_empty());
+    assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
+}
+
+/// A fold of a route whose path was turned asks the core bound with the hold off as well, and keeps the project's name.
+#[test]
+fn a_fold_through_a_turned_path_stores_an_inventory_past_the_core_bound_oversized() {
+    let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+    ctx.root_moved = true;
+    ctx.project_memory = read_past_the_core_bound();
+    let s = Session::with_context(NATIVE[0], ctx);
+    let expected = MemoryInventory::oversized(s.ctx.memory_project.to_owned());
+    assert_eq!(s.inventory(), Some(expected));
+    let core = s.store.load("epoch").unwrap().core;
     assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
 }
 
@@ -1802,6 +1818,34 @@ fn a_changed_profile_stands_in_m1_until_m0_is_composed_with_it() {
     }
 }
 
+/// A pass that must keep an m0 which can be another root's is answered with one of its own, which has her profile as it is by
+/// then. The stored m1 tells an older one, and goes out without it and with the rest. Rejects an answer that tells the older
+/// lines behind the newer ones.
+#[test]
+fn an_m0_composed_for_the_answer_has_her_profile_and_the_m1_beside_it_none() {
+    const LATEST: &str = "Lives in Oslo.";
+    for profile in NATIVE {
+        let mut s = Session::folded(profile);
+        let units = s.stored_units();
+        assert!(units[1].contains(NEWER_PROFILE), "{profile}");
+        lay_profile(&s.store, HERS, &[LATEST]);
+        s.ctx.root_moved = true;
+        let own = s.pass_over(&WINDOW, 1_000, false);
+        assert_eq!(own.action, "SOFT+", "{profile}");
+        assert!(
+            m0_bytes(&own).contains(&section("user-profile", LATEST)),
+            "{profile}"
+        );
+        let m1 = m1_bytes(&own);
+        assert!(
+            m1.contains(SUMMARIES[2]) && !m1.contains("user-profile"),
+            "{m1}"
+        );
+        assert!(!served(&own).contains(NEWER_PROFILE), "{profile}");
+        assert_eq!(s.stored_units(), units, "{profile}");
+    }
+}
+
 /// A session that Eidnara folds composes no m1 anew ahead of its first summary, for a note as little as for a changed
 /// profile: she has the change with the next m0. Section 7.25 of the wire document says so. Rejects a build that tells it
 /// in m1 there, for which the sentence would be wrong.
@@ -2012,7 +2056,10 @@ fn a_version_raised_behind_the_last_pass_renders_m1_once() {
 fn injection_switched_off_takes_the_profile_out_ahead_of_the_rebuild_of_m0() {
     for profile in NATIVE {
         let mut s = Session::folded(profile);
-        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.rewrite_meta(|meta| {
+            meta.descent_completed = true;
+            meta.lineage_descent_materialized = true;
+        });
         s.ctx.memory_auto_inject = false;
         let units = s.stored_units();
         for pass in 1..=2 {
@@ -2271,7 +2318,10 @@ fn a_folding_pass_checks_its_own_read_whether_or_not_the_revision_moved() {
         // A pass that defers for a lineage anchor rebuilds nothing, as at any other epoch, and the
         // check stays due.
         let mut s = held_behind_a_newer_block(profile);
-        s.rewrite_meta(|meta| meta.descent_completed = true);
+        s.rewrite_meta(|meta| {
+            meta.descent_completed = true;
+            meta.lineage_descent_materialized = true;
+        });
         s.ctx.project_memory = canonical_read(9, &[SECOND]);
         for _ in 0..2 {
             let deferred = s.pass(1_000);
@@ -2293,12 +2343,19 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
             let units = s.store.load("epoch").unwrap().core.frozen_units;
             units.into_iter().map(|unit| unit.key).collect()
         };
-        // With the switch as the build sets it, no inventory stands beside m0.
+        // An earlier build stored none. The first pass makes m0 anew with one, whatever the switch says.
         let mut s = Session::new(profile, true);
-        assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
+        let as_stored = |s: &Session| {
+            s.rewrite_core(|core| (core.frozen_units).retain(|unit| unit.key != M0_INVENTORY_KEY));
+            assert_eq!(keys(s), ["m0", "m1"], "{profile}");
+        };
+        as_stored(&s);
+        let anew = s.pass(1_000);
+        assert_eq!(outcome(&anew), HARD_EPOCH, "{profile}");
+        assert_steady(&s, &anew);
 
+        as_stored(&s);
         s.ctx.folding_epoch_hold = true;
-        assert_steady(&s, &s.first);
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
         let rebuilt = s.pass(1_000);
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
@@ -2309,12 +2366,11 @@ fn a_folding_session_stored_without_an_inventory_takes_its_first_epoch_hard_and_
         assert_eq!(outcome(&held), HELD, "{profile}");
         assert_eq!(served(&held), served(&rebuilt), "{profile}");
 
-        // With the switch off again a stored inventory holds nothing, and the HARD leaves none.
+        // With the switch off again a stored inventory holds nothing.
         s.ctx.folding_epoch_hold = false;
         assert_steady(&s, &held);
         s.ctx.project_memory = canonical_read(13, &[FIRST, SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
-        assert_eq!(keys(&s), ["m0", "m1"], "{profile}");
     }
 }
 
@@ -2494,7 +2550,6 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
     }) {
         let case = format!("{profile}, {cause}");
         let mut s = Session::folded(profile);
-        s.rewrite_core(|core| core.frozen_units.push(m0_inventory_unit(&s.ctx, false)));
         let old_project = s.ctx.memory_project;
         s.ctx.project_directory = root;
         s.ctx.note_project_path = "git:other";
@@ -2517,10 +2572,16 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
         }
         let (units, facts) = (s.stored_units(), s.hard_facts());
 
+        // The rule of a second root does not ask for the switch.
         s.ctx.folding_epoch_hold = false;
         let switched_off = transform(&s.store, &deferred, &s.ctx).unwrap();
-        assert_eq!(m0_bytes(&switched_off), units[0], "{case}");
-        assert_eq!(switched_off.project_memory, facts.3, "{case}");
+        let m0 = m0_bytes(&switched_off);
+        let held = ["Layout of B.", SECOND.2, DOCUMENT, FIRST.2].map(|text| m0.contains(text));
+        assert_eq!(held, [true, true, false, false], "{case}");
+        let own = s.ctx.project_memory_composition();
+        assert_eq!(switched_off.project_memory, own, "{case}");
+        // The rule of the moved project, which leaves the notes of m1 alone, does ask for it.
+        assert!(m1_bytes(&switched_off).contains(SUMMARIES[2]), "{case}");
 
         s.ctx.folding_epoch_hold = true;
         let mut first = None;
@@ -2619,15 +2680,18 @@ fn a_pressure_refold_of_a_held_m0_reports_no_hold_and_freezes_the_inventory_it_r
         assert_eq!(outcome(&withdrawn), HARD_EPOCH, "{profile}");
         assert!(!served(&withdrawn).contains("src/lib.rs"), "{profile}");
 
-        // With the switch off a refold leaves no inventory.
-        let mut s = holding_behind_a_fold(profile);
-        s.ctx.folding_epoch_hold = false;
-        s.ctx.project_memory = canonical_read(5, &[FIRST]);
-        s.ctx.history_budget_tokens = 1.0;
-        add_ready_note(&s);
-        let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
-        assert_eq!(outcome(&refolded), expected, "{profile}");
-        assert_eq!(s.inventory(), None, "{profile}");
+        // With the switch off a refold leaves one as well, also through a turned path.
+        for root_moved in [false, true] {
+            let mut s = holding_behind_a_fold(profile);
+            s.ctx.folding_epoch_hold = false;
+            s.ctx.root_moved = root_moved;
+            s.ctx.project_memory = canonical_read(5, &[FIRST]);
+            s.ctx.history_budget_tokens = 1.0;
+            add_ready_note(&s);
+            let refolded = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(outcome(&refolded), expected, "{profile}");
+            assert_eq!(s.inventory().unwrap().project, s.ctx.memory_project);
+        }
     }
 }
 
