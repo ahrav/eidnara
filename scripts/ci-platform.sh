@@ -105,7 +105,7 @@ if [ "${1:-}" = --one ]; then
 fi
 
 uname -srm
-ldd --version | head -1
+getconf GNU_LIBC_VERSION
 nproc
 free -m
 df -h .
