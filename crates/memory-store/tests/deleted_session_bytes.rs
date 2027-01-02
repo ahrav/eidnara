@@ -95,7 +95,7 @@ fn a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint() {
     let kept = store.load_history_segments("kept").unwrap();
     assert_eq!(kept.len(), 8);
     assert!(store.delete_session("deleted", "/project").unwrap() > 0);
-    store.truncate_write_ahead_log().unwrap();
+    assert!(truncates(&store), "the delete asks for the checkpoint");
     assert_text_gone(dir.path(), "behind the delete and the next checkpoint");
 
     drop(store);
@@ -163,6 +163,39 @@ fn a_reader_at_the_logs_end_holds_the_truncation_off() {
     reader.execute_batch("ROLLBACK").unwrap();
     store.truncate_write_ahead_log().unwrap();
     assert_text_gone(dir.path(), "behind the truncation that nothing holds off");
+}
+
+/// A truncation counts where the store's own log stands under its name and is empty behind it, and else the call is an error
+/// and the mark stays: with no file there, with another one that holds bytes, with another empty one, and with a FIFO, on
+/// which the call does not wait. It fails a truncation that counts as soon as SQLite has run it, and one that takes another
+/// file for the log. It does not tell a log that was synced from one that was not.
+#[test]
+fn a_truncation_whose_log_is_not_shown_empty_stays_owed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "unsynced-truncation");
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    let [log, aside] = ["memory.sqlite-wal", "aside"].map(|name| dir.path().join(name));
+    std::fs::rename(&log, &aside).unwrap();
+    for name in ["no file", "one with bytes", "an empty one", "a FIFO"] {
+        match name {
+            "one with bytes" => std::fs::write(&log, "frames").unwrap(),
+            "an empty one" => std::fs::write(&log, "").unwrap(),
+            "a FIFO" => {
+                let made = std::process::Command::new("mkfifo").arg(&log).status();
+                assert!(made.unwrap().success());
+            }
+            _ => (),
+        }
+        store.truncate_write_ahead_log().expect_err(name);
+        let length = std::fs::metadata(&aside).unwrap().len();
+        assert_eq!(length, 0, "SQLite ran the truncation beside {name}");
+        let _ = std::fs::remove_file(&log);
+    }
+    std::fs::rename(&aside, &log).unwrap();
+    assert!(truncates(&store), "it is owed still");
+    assert!(!truncates(&store));
 }
 
 /// A checkpoint that did not run is an error too. SQLite refuses one inside an open transaction of
@@ -246,9 +279,10 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
     assert_eq!((log, shared_memory), (0, 0));
 }
 
+/// Nothing else uses the store, so a minute bounds no wait but one of a loaded machine.
 fn truncates(store: &MemoryStore) -> bool {
     store
-        .truncate_cleared_captures(Duration::from_secs(1))
+        .truncate_cleared_captures(Duration::from_secs(60))
         .unwrap()
 }
 
@@ -286,6 +320,31 @@ fn a_dropped_text_leaves_the_files() {
     let row = store.capture_row_for_test("/project", &job);
     assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
     assert_a_drop_leaves_no_marker(&store, dir.path());
+}
+
+/// A text that an earlier release stored beside its summaries, here in a stored block of DEFLATE, so that the search reads
+/// it. Its deletion asks for the truncation, and one that finds none left asks for none. It fails a deletion that leaves
+/// the log to another write, and a mark at each call.
+#[test]
+fn an_old_text_beside_the_summaries_leaves_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "old-text");
+    let insert = "INSERT INTO chunk_transcripts(session_id,history_segment_seq,start_ordinal,end_ordinal,transcript_deflate,created_at_ms)
+                  VALUES ('old',1,1,1,?1,1)";
+    let length = u16::try_from(DELETED.len()).unwrap();
+    let mut stored = vec![1];
+    stored.extend(length.to_le_bytes());
+    stored.extend((!length).to_le_bytes());
+    stored.extend(DELETED.as_bytes());
+    let planted = store.with_fenced_conn_for_test(|tx| tx.execute(insert, [&stored]));
+    assert_eq!(planted.unwrap(), 1);
+    assert!(!truncates(&store));
+    assert_eq!(store.delete_some_old_texts().unwrap(), 1);
+    assert!(family_counts(dir.path(), DELETED).1 > 0);
+    assert!(truncates(&store));
+    assert_text_gone(dir.path(), "behind the deletion and its truncation");
+    assert_eq!(store.delete_some_old_texts().unwrap(), 0);
+    assert!(!truncates(&store));
 }
 
 fn assert_a_drop_leaves_no_marker(store: &MemoryStore, dir: &Path) {
