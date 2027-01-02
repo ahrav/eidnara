@@ -135,7 +135,7 @@ impl Gateway {
         named.collect()
     }
 
-    /// The list of `query` that a host gives its reader. `fetch` is the host's own access: whether the reader may read the
+    /// The list of `query` that a host gives its reader. `fetch` is the host's own access: whether the principal may read the
     /// record, or `None` where it gave no usable answer. What it refuses is retired at `order`, and the Find is sent again for
     /// as long as a round retired one. The host's deadline comes behind `rounds` of them, so no clock decides a test.
     fn listed(
@@ -152,8 +152,11 @@ impl Gateway {
             for (key, revision) in self.find(query) {
                 match fetch(&key) {
                     Some(true) => shown.push((key, revision)),
-                    Some(false) if self.retire(&key, revision, order) == "written" => retired += 1,
-                    _ => lacks = true,
+                    Some(false) => {
+                        assert_eq!(self.retire(&key, revision, order), "written", "{key}");
+                        retired += 1;
+                    }
+                    None => lacks = true,
                 }
             }
             if retired == before || finds == rounds {
@@ -404,21 +407,20 @@ fn a_host_that_lost_its_list_retires_what_a_find_names_and_its_fetch_refuses() {
     let named = [(deleted, 1), (closed, 1), (changed, 2), (kept, 1)];
     let found = host.gateway().find("harbor");
     assert_eq!(found, pairs(&named));
-    let refused = KEYS.map(|key| host.fetch(key).is_none().then_some(key));
-    let (order, fetch) = (host.order + 1, |key: &str| {
-        Some(!refused.contains(&Some(key)))
-    });
+    host.order += 1;
+    let open = KEYS.map(|key| host.fetch(key).is_some().then_some(key));
+    let (order, fetch) = (host.order, |key: &str| Some(open.contains(&Some(key))));
     let listed = host.gateway().listed("harbor", order, fetch, 9);
     assert_eq!(listed, (pairs(&named[2..]), false, [2, 2]));
     host.end_gateway();
 }
 
-/// Of 64 dead references ahead of eight living ones, each with the one word of the query, a reader loses no living match and
-/// sees none of the dead: the host retires 32, asks again, retires 32, and its third Find names the eight. Where its
-/// deadline comes behind the first round, and where its own access gave no answer for one result, for which it may retire
-/// nothing, it says that the list can lack matches, and asks no more. Rejects a host that stops at a count of rounds of its
-/// own, one that asks again without a `retire`, one that asks again where it retired nothing, which never ends, and one
-/// that keeps a lack to itself.
+/// Of 96 dead references ahead of eight living ones, each with the one word of the query, a reader loses no living match and
+/// sees none of the dead: three lists of 32 are retired, and the fourth Find names the eight. Where the host's deadline comes
+/// behind the first round, and where its own access gives no answer for one result, for which it may retire nothing, it says
+/// that the list can lack matches. Such a result ends no round that retired another. Rejects a host that stops behind two new
+/// Finds, one that asks again without a `retire` or where it retired nothing, one that stops at the first fetch with no
+/// answer, and one that keeps a lack to itself.
 #[test]
 fn dead_references_ahead_of_living_ones_cost_a_reader_no_match() {
     let build = Build::new();
@@ -427,21 +429,25 @@ fn dead_references_ahead_of_living_ones_cost_a_reader_no_match() {
     let key = |state: &str, at| format!("{state}-{at}");
     let living: Vec<_> = (0..8).map(|at| (key("living", at), 1)).collect();
     let fetch = |key: &str| Some(key.starts_with("living"));
-    for (order, query, rounds, expected) in [
-        (1, "harbor", 9, (living.clone(), false, [3, 64])),
-        (2, "lantern", 1, (vec![], true, [1, 32])),
+    for (order, query, count, rounds, expected) in [
+        (1, "harbor", 96, 9, (living.clone(), false, [4, 96])),
+        (2, "lantern", 64, 1, (vec![], true, [1, 32])),
     ] {
-        // The newest stand first, so the dead ones.
-        let dead = (0..64).map(|at| (key(query, at), 1));
+        // Equal matches stand in the order of their keys, so the dead ones first.
+        let dead = (0..count).map(|at| (key(query, at), 1));
         for (key, revision) in living.iter().cloned().chain(dead) {
             let told = gateway.refer(&key, revision, order, &[query]);
             assert_eq!(told, "written", "{key}");
         }
         assert_eq!(gateway.listed(query, order, fetch, rounds), expected);
     }
-    let silent = |key: &str| (key != "living-7").then(|| key.starts_with("living"));
+    let silent = |key: &str| (key != "lantern-9").then(|| key.starts_with("living"));
     let told = gateway.listed("lantern", 2, silent, 9);
-    assert_eq!(told, (living[..7].to_vec(), true, [2, 32]));
+    assert_eq!(told, (living.clone(), true, [2, 31]));
+    let left = gateway.find("lantern");
+    assert_eq!(left, [vec![("lantern-9".to_owned(), 1)], living].concat());
+    let (status, unread, _) = gateway.process.finish();
+    assert_eq!((status, unread), (0, Vec::<String>::new()));
 }
 
 /// A store that was emptied, its files lost while the daemon was down, names no reference. The host hands every record in
