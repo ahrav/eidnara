@@ -8,8 +8,28 @@ use std::process::{Command, Stdio};
 
 use serde_json::Value;
 
-/// What the example says where it finds again.
-pub const FINDING_AGAIN: &str = "the record is gone or marked outdated; finding again";
+/// What the example says where it finds again behind a `missing`.
+pub const FINDING_AGAIN: &str = "the record reads `missing`: it is gone, or this start reaches another memory than the first; finding again";
+
+/// What it says where it finds again behind content that is marked `outdated`.
+pub const OUTDATED_AGAIN: &str = "the record is marked outdated; finding again";
+
+/// The absolute path of `state_file` as the example says it, with what does not print escaped.
+fn shown(state_file: &Path) -> String {
+    let path = std::path::absolute(state_file).expect("an absolute path");
+    let path = path.to_str().expect("a UTF-8 path");
+    path.escape_debug().to_string()
+}
+
+/// What a start says that finds no state at `state_file`.
+pub fn beginning(state_file: &Path) -> String {
+    format!("no state at `{}`; beginning the task", shown(state_file))
+}
+
+/// What a first half says at its end.
+pub fn half_way(state_file: &Path) -> String {
+    format!("half way; the state is in `{}`", shown(state_file))
+}
 
 /// The lines on standard error that hold `phrases`, one each.
 pub fn said(phrases: &[&str]) -> Vec<String> {
@@ -42,7 +62,7 @@ impl Task<'_> {
     }
 
     /// Starts the task, reads its standard error to the half-way line, kills it there and returns the text of its state
-    /// file. The gateway has logged the end of its input ahead of that line, so the kill leaves no gateway behind, and the
+    /// file. It can say there that it sends a request again. The gateway has logged the end of its input ahead of that line, so the kill leaves no gateway behind, and the
     /// first half prints nothing. The task reads its input there: it takes more than a pipe holds, which one that ended or
     /// sleeps does not. A failed check here ends the task too, by the end of its input.
     pub fn stopped_half_way(&self) -> String {
@@ -53,18 +73,26 @@ impl Task<'_> {
             .spawn()
             .expect("the task starts");
         let mut errors = BufReader::new(child.stderr.take().expect("standard error"));
-        let half_way = format!(
-            "resumed_task: half way; the state is in `{}`\n",
-            self.state_file.display()
-        );
+        let half_way = format!("resumed_task: {}\n", half_way(self.state_file));
         let mut said = String::new();
         while !said.ends_with(&half_way) {
             let read = errors.read_line(&mut said).expect("standard error reads");
             assert_ne!(read, 0, "the task ended with no half-way line: {said}");
         }
         let log = said.strip_suffix(&half_way).expect("the half-way line");
+        let begun = format!("resumed_task: {}\n", beginning(self.state_file));
+        let log = log
+            .strip_prefix(&*begun)
+            .expect("the line of a start with no state");
         assert!(log.ends_with("{\"event\":\"input_ended\"}\n"), "{said}");
-        assert!(log.lines().all(is_of_the_log), "{said}");
+        let again = [
+            "the Bind found no daemon ready; sending it again",
+            "the Find answered `unavailable`; sending it again",
+            "the Read answered `unavailable`; sending it again",
+        ];
+        let again = self::said(&again);
+        let is_expected = |line: &str| is_of_the_log(line) || again.iter().any(|it| it == line);
+        assert!(log.lines().all(is_expected), "{said}");
         let input = child.stdin.as_mut().expect("standard input");
         let read = input.write_all(&[b'\n'; 1 << 17]);
         read.expect("the task reads its input");
