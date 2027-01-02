@@ -34,6 +34,7 @@ fn key(session: &str) -> SessionKey {
         project_root: "/workspace/project".into(),
         harness: Harness::OpenCode,
         session: session.to_owned(),
+        principal: None,
     }
 }
 
@@ -151,7 +152,13 @@ async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
             ),
             _ => assert!(terminal.pointer("/unit/usage").is_none()),
         }
-        assert!(supervisor.claim_usage(&key("another"), &run).is_none());
+        let named = SessionKey {
+            principal: Some("bob".to_owned()),
+            ..key("owned")
+        };
+        for foreign in [&key("another"), &named] {
+            assert!(supervisor.claim_usage(foreign, &run).is_none());
+        }
         assert_eq!(send(&supervisor, "owned", "one request"), run);
         let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
         assert_eq!(receipt.observation(), Some(observation));
@@ -348,8 +355,9 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     // `Supervisor` charges its 64 MiB retention budget only for retained run data; route metadata, backend capture, tombstones, environment snapshots, adapter-owned spawn variables, and the address kept for each of two harnesses and four providers are outside that budget.
     // Each term reads its owner (`SubprocessLimits::default`, the identity bounds, the key overhead) so a change to any owner changes the expected value here.
     let capture = host_runtime::model_execution::subprocess::SubprocessLimits::default();
-    let identity_bytes =
-        (config::MAX_ROUTE_PROJECT_ROOT_BYTES + config::MAX_ROUTE_SESSION_BYTES) as u64;
+    let identity_bytes = (config::MAX_ROUTE_PROJECT_ROOT_BYTES
+        + config::MAX_ROUTE_SESSION_BYTES
+        + config::MAX_ROUTE_PRINCIPAL_BYTES) as u64;
     assert_eq!(
         resources.retained_resident_bytes,
         limits.max_retained_bytes
@@ -372,9 +380,10 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     assert_eq!(capture.max_stderr_bytes, 64 * 1024);
     assert_eq!(config::MAX_ROUTE_PROJECT_ROOT_BYTES, 4096);
     assert_eq!(config::MAX_ROUTE_SESSION_BYTES, 256);
+    assert_eq!(config::MAX_ROUTE_PRINCIPAL_BYTES, 256);
     // One fingerprint row per supported provider: anthropic, amazon-bedrock, gemini, openai.
     assert_eq!(config::MAX_ROUTE_CREDENTIAL_FINGERPRINTS, 4);
-    assert_eq!(resources.retained_resident_bytes, 292_814_848);
+    assert_eq!(resources.retained_resident_bytes, 293_273_600);
     assert_eq!(resources.route_class, host_runtime::RouteClass::Reserved);
 }
 
@@ -540,22 +549,39 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
         project_root: "/workspace/other".into(),
         harness: Harness::OpenCode,
         session: "s-victim".to_owned(),
+        principal: None,
     };
     assert_eq!(
         supervisor.status(&foreign_project, &victim),
         Ok("missing"),
         "another project must not observe this run's state"
     );
+    let named = SessionKey {
+        principal: Some("bob".to_owned()),
+        ..key("s-victim")
+    };
+    assert_eq!(
+        supervisor.status(&named, &victim),
+        Ok("missing"),
+        "a person must not observe a run that began in nobody's name"
+    );
+    // A key that reaches a log line or an error's text shows the length of the name alone.
+    let shown = format!("{named:?}");
+    assert!(shown.contains("principal_len: Some(3)") && !shown.contains("bob"));
 
-    // Cancelling an unknown run is a no-op, so the owning run remains running.
-    supervisor
-        .cancel(&key("s-attacker"), &victim)
-        .await
-        .expect("foreign cancel is a no-op");
+    // Cancelling an unknown run and deleting a session with none are no-ops, so the owning run remains running.
+    for foreign in [&key("s-attacker"), &named] {
+        supervisor
+            .cancel(foreign, &victim)
+            .await
+            .expect("foreign cancel is a no-op");
+        let deleted = supervisor.delete(foreign).await;
+        deleted.expect("foreign delete is a no-op");
+    }
     assert_eq!(
         supervisor.status(&key("s-victim"), &victim),
         Ok("running"),
-        "another session must not interrupt this run"
+        "another session or person must not interrupt this run"
     );
 
     // The owning session can still cancel its run.
@@ -568,6 +594,26 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
         Ok("cancelled")
     );
     gate.add_permits(1);
+    supervisor.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_session_is_charged_for_its_principal() {
+    let supervisor = Supervisor::new(ScriptedBackend::completing("out"));
+    let available = || supervisor.metrics().retained_bytes_available;
+    // No await stands between the readings, so no run has begun to add to its replay.
+    let charged = |principal: Option<&str>| {
+        let session = SessionKey {
+            principal: principal.map(str::to_owned),
+            ..key("s1")
+        };
+        let (request, body) = send_pair("p");
+        let before = available();
+        supervisor.send(&session, request, &body).expect("admits");
+        before - available()
+    };
+    // 128 letters of two bytes each, the longest name that a bind takes, and three copies of it.
+    assert_eq!(charged(Some(&"é".repeat(128))), charged(None) + 768);
     supervisor.shutdown().await;
 }
 
