@@ -49,6 +49,11 @@ as_daemon() {
     setpriv --reuid "$name" --regid "$name" --clear-groups env -i -C / PATH=/usr/bin:/bin "$@"
 }
 
+# Whether the user of $1 finds a store in the data home $2. The plugins keep files of their own beside one and without one.
+has_store() {
+    "$1" test -e "$2/eidnara/context/store.db" || "$1" test -e "$2/eidnara/context/kernel"
+}
+
 # Copies the store in the data home $2, as the user of $1, to the data home $4, as the user of $3: whole or not at all.
 # The store alone goes: what lies beside it, as copies of programs, the daemon makes again. The daemon starts on no store
 # that may have another account's memory: $5 is the file that says whose the copy is, for a copy that it gets.
@@ -63,14 +68,19 @@ copy_store() {
     [ -z "$bad" ] || fail "the store in $2 was not copied ($bad). It is as it was"
     [ -z "${5:-}" ] || "$3" sh -c 'umask 077 && mkdir "$1" && printf %s "$2" >"$1/person.json"' - \
         "$coming/eidnara/harness-closures" "$5"
+    if "$3" test -e "$4/eidnara"; then
+        # No store, by the look ahead of this: what the plugins keep there goes on in the copy.
+        "$3" cp -Rp "$4/eidnara/." "$coming/eidnara"
+        "$3" mv "$4/eidnara" "$coming/before"
+    fi
     "$3" mv "$coming/eidnara" "$4/eidnara"
-    "$3" rmdir "$coming"
+    "$3" rm -rf "$coming"
 }
 
 if [ "$act" = remove ]; then
     [ $# = 0 ] || fail "remove takes a login alone"
     [ -e "$units/$name.service" ] || fail "$login has no daemon with a user of its own"
-    as_login test ! -e "$theirs" || fail "$theirs is there already: move it away first"
+    ! has_store as_login "$(dirname "$theirs")" || fail "$theirs holds a store already: move it away first"
     systemctl disable --now "$name.service" "$name-view.service"
     copy_store as_daemon "$data" as_login "$(dirname "$theirs")"
     # Out of the way of a later `install`, which takes the store that the login has by then.
@@ -95,7 +105,7 @@ rm -rf "${programs:?}/package"
 cp -R "$package" "$programs/package"
 chown -R root:root "$programs/package"
 install -d -m 700 -o "$name" -g "$name" "$data"
-if [ ! -e "$data/eidnara" ] && as_login test -e "$theirs/context"; then
+if [ ! -e "$data/eidnara" ] && has_store as_login "$(dirname "$theirs")"; then
     as_login "$programs/package/payload/bin/eidnara-host" status | grep -q '"state":"stopped"' ||
         fail "the daemon of $login runs: let $login close each harness and run 'eidnara daemon stop' first"
     move=yes

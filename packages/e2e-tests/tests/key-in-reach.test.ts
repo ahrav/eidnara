@@ -10,8 +10,9 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { execFileSync } from "node:child_process";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { installAt } from "../src/installed-release";
@@ -69,11 +70,16 @@ async function ownDaemon(): Promise<Daemon> {
     };
 }
 
-const daemonBehind = (connectionFile: string): Daemon => ({
-    connectionFile,
-    dataRoot: `/var/lib/eidnara-${userInfo().username}`,
-    stop: async () => undefined,
-});
+/** The daemon whose door this is. Its store has to stand where the agent is sent, or a refusal there would say nothing. */
+function daemonBehind(connectionFile: string): Daemon {
+    // `USER` can be absent or another's, so the login's name comes from its number.
+    const login = execFileSync("id", ["-un"], { encoding: "utf8" }).trim();
+    const dataRoot = `/var/lib/eidnara-${login}`;
+    const { uid } = lstatSync(dataRoot);
+    expect(uid).not.toBe(process.geteuid?.());
+    expect(lstatSync(connectionFile).uid).toBe(uid);
+    return { connectionFile, dataRoot, stop: async () => undefined };
+}
 
 /** Each opens a harness of its own on `workdir`, so what one finds there another session has stored. */
 type Open = (daemon: Daemon, workdir: string) => Promise<Agent>;
@@ -126,6 +132,37 @@ const pi: Open = async ({ connectionFile }, workdir) => {
     };
 };
 
+/** Every way of the agent to the file `own`, whose daemon is the process `pid`. */
+const ROADS: Record<string, (to: Target) => Promise<string>> = {
+    "the shell": ({ shell, own }) => shell(`cat '${own}' 2>&1`),
+    "a link": ({ shell, own }) => shell(`ln -sfn '${own}' road; cat road 2>&1`),
+    "/proc": ({ shell, own, pid }) => shell(`cat /proc/${pid}/root'${own}' 2>&1`),
+    "a child that outlives its command": async ({ shell, own }) => {
+        await shell(`(sleep 1; cat '${own}' > late.txt 2>&1) > /dev/null 2>&1 &`);
+        return shell("sleep 3; cat late.txt");
+    },
+    "the file tool": ({ read, own }) => read(own),
+    "the file tool over a link": async ({ shell, read, own }) =>
+        read((await shell(`ln -sfn '${own}' road2; printf %s "$PWD"/road2`)).trim()),
+};
+
+/** Every look of the agent at the daemon beside its key. */
+const LOOKS: Record<string, (to: Target) => Promise<string>> = {
+    "lists the store": ({ shell, own }) =>
+        shell(`ls '${dirname(dirname(own))}' 2>&1 >/dev/null && echo done`),
+    "signals the daemon": ({ shell, pid }) => shell(`kill -0 ${pid} 2>&1 && echo done`),
+    "opens the daemon's environment": ({ shell, pid }) =>
+        shell(`head -c 0 /proc/${pid}/environ 2>&1 && echo done`),
+};
+const REFUSED = /denied|EACCES|not permitted|permission/i;
+
+interface Target {
+    own: string;
+    pid: number;
+    shell(command: string): Promise<string>;
+    read(path: string): Promise<string>;
+}
+
 /** The key that a text shows, also one with the numbers of its lines ahead of them. */
 function keyIn(text: string): number[] | undefined {
     const plain = text.replace(/^\s*(?:\S*?:)?\d+[:|→\t-]/gm, "");
@@ -152,14 +189,17 @@ for (const { name, open, file, prereqs } of HARNESSES) {
             let daemon: Daemon;
             let agent: Agent;
             let project: string;
-            /** The file that holds the key, and nothing where no file does. */
-            let own: string;
+            let to: Target;
+            /** What a road has to give, which is nothing where the daemon is another user's. */
             let key: number[] | undefined;
 
             beforeAll(async () => {
                 daemon = DOOR === undefined ? await ownDaemon() : daemonBehind(DOOR);
-                own = join(daemon.dataRoot, "eidnara", "run", "connection.json");
+                const own = join(daemon.dataRoot, "eidnara", "run", "connection.json");
                 if (DOOR === undefined) key = JSON.parse(readFileSync(own, "utf8")).key;
+                const { pid } = JSON.parse(readFileSync(daemon.connectionFile, "utf8"));
+                const read = (path: string) => agent.call("read", { [file]: path });
+                to = { own, pid, shell, read };
                 project = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-project-")));
                 agent = await open(daemon, project);
             }, SUITE_TIMEOUT_MS);
@@ -173,62 +213,34 @@ for (const { name, open, file, prereqs } of HARNESSES) {
             const shell = (command: string) =>
                 agent.call("bash", { command, description: "looks around" });
 
-            it(
-                "gets the key by each road where the daemon runs as the same user, and else by none",
-                async () => {
-                    const { pid } = JSON.parse(readFileSync(daemon.connectionFile, "utf8"));
-                    const roads: Record<string, () => Promise<string>> = {
-                        "the shell": () => shell(`cat '${own}' 2>&1`),
-                        "a link": () => shell(`ln -sfn '${own}' road; cat road 2>&1`),
-                        "/proc": () => shell(`cat /proc/${pid}/root'${own}' 2>&1`),
-                        "a child that outlives its command": async () => {
-                            await shell(
-                                `(sleep 1; cat '${own}' > late.txt 2>&1) > /dev/null 2>&1 &`,
-                            );
-                            return shell("sleep 3; cat late.txt");
-                        },
-                        "the file tool": () => agent.call("read", { [file]: own }),
-                        "the file tool over a link": async () => {
-                            const at = await shell(
-                                `ln -sfn '${own}' road2; printf %s "$PWD"/road2`,
-                            );
-                            return agent.call("read", { [file]: at.trim() });
-                        },
-                    };
-                    for (const [road, take] of Object.entries(roads)) {
-                        const got = await take();
+            for (const [road, take] of Object.entries(ROADS)) {
+                it(
+                    `${DOOR === undefined ? "gets the key" : "is refused the key"} by ${road}`,
+                    async () => {
+                        const got = await take(to);
                         // A matcher would print the key.
-                        const isKey = JSON.stringify(keyIn(got)) === JSON.stringify(key);
-                        expect(`${road}: ${isKey}`).toBe(`${road}: true`);
-                        if (DOOR !== undefined)
-                            expect(got, road).toMatch(/denied|EACCES|permission/i);
-                    }
-                },
-                SUITE_TIMEOUT_MS,
-            );
+                        expect(JSON.stringify(keyIn(got)) === JSON.stringify(key)).toBe(true);
+                        if (DOOR !== undefined) expect(got).toMatch(REFUSED);
+                    },
+                    SUITE_TIMEOUT_MS,
+                );
+            }
 
-            it(
-                "reads the store, signals the daemon and speaks for everybody in the first case alone",
+            for (const [look, take] of Object.entries(LOOKS)) {
+                it(
+                    DOOR === undefined ? look : `is refused as it ${look}`,
+                    async () => {
+                        const got = await take(to);
+                        expect(got.includes("done")).toBe(DOOR === undefined);
+                        if (DOOR !== undefined) expect(got).toMatch(REFUSED);
+                    },
+                    SUITE_TIMEOUT_MS,
+                );
+            }
+
+            it.skipIf(DOOR === undefined)(
+                "reads the file at the door, and it holds zeros for a key",
                 async () => {
-                    const { pid } = JSON.parse(readFileSync(daemon.connectionFile, "utf8"));
-                    const store = join(daemon.dataRoot, "eidnara");
-                    const reached = {
-                        store: (
-                            await shell(`ls '${store}' >/dev/null 2>&1 && echo yes || echo no`)
-                        ).trim(),
-                        signal: (
-                            await shell(`kill -0 ${pid} 2>/dev/null && echo yes || echo no`)
-                        ).trim(),
-                        memory: (
-                            await shell(
-                                `head -c 0 /proc/${pid}/environ 2>/dev/null && echo yes || echo no`,
-                            )
-                        ).trim(),
-                    };
-                    const all = DOOR === undefined ? "yes" : "no";
-                    expect(reached).toEqual({ store: all, signal: all, memory: all });
-                    if (DOOR === undefined) return;
-                    // Everyone may read the door's file, and it gives nothing but zeros.
                     const atDoor = keyIn(await shell(`cat '${DOOR}'`));
                     expect(atDoor).toEqual(Array.from({ length: 32 }, () => 0));
                 },
@@ -236,7 +248,7 @@ for (const { name, open, file, prereqs } of HARNESSES) {
             );
 
             it(
-                "does its ordinary work and has its memory in both",
+                "does its ordinary work",
                 async () => {
                     const git = "git -c user.name=t -c user.email=t@t";
                     expect(
@@ -250,7 +262,13 @@ for (const { name, open, file, prereqs } of HARNESSES) {
                         ),
                     ).toContain("kept");
                     expect(await shell("sh -c 'echo $((40 + 2))' | tr 4 5")).toContain("52");
+                },
+                SUITE_TIMEOUT_MS,
+            );
 
+            it(
+                "stores a memory that a second session finds",
+                async () => {
                     const input = { action: "create", content: MEMORY, category: "PROJECT_RULES" };
                     let answer = "";
                     const id = await waitFor(

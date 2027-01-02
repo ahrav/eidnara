@@ -648,7 +648,7 @@ does not come whole is not used. The store comes as it is, with whatever a comma
 then.
 
 For an update, root runs the same `install` from the new package, with every harness closed. `sh own-user.sh remove ann`
-copies the store back to `~/.local/share/eidnara`, where none may stand then, and takes the units away.
+copies the store back to `~/.local/share/eidnara`, where no store may stand then, and takes the units away.
 `journalctl -u eidnara-ann` says why a start was refused, and `systemctl stop eidnara-ann` ends the daemon.
 
 The daemon refuses to start over a home that is not mounted so, or that has another mount in it that is not. Its data root
