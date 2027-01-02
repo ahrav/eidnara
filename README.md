@@ -364,6 +364,8 @@ sessions, and a long session keeps working inside its context window where the h
   statements. `opencode session delete` at a shell does so too in a folder where the plugin is on, and waits two seconds
   at most for the daemon's answer. The session's id stays with these statements, and, for at least 30 days, in a note of
   the delete that holds no text.
+  Two databases of OpenCode that hold a session under one id, as a copied one does, are one session to Eidnara:
+  deleting it in either takes what Eidnara stored of it.
   Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent

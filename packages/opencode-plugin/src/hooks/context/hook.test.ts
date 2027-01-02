@@ -289,6 +289,8 @@ function createFakeModuleClient(
         asked: [] as string[],
         left: [] as string[],
         discovered: [] as string[],
+        /** The roots that the daemon names for a deleted session. */
+        named: [] as string[],
         /** What the close of a folder's route waits for. */
         closed: Promise.resolve() as Promise<void>,
         limits: [] as unknown[],
@@ -304,6 +306,8 @@ function createFakeModuleClient(
                 folders.discovered.push(projectRoot);
                 return { anchors: [] };
             }
+            // A deletion asks first where else the daemon holds its session.
+            if (method === "session.roots") return { roots: folders.named };
             if (asksOfFolder(method, body)) {
                 if (method === "kernel.project.show") folders.asked.push(projectRoot);
                 folders.limits.push(timeoutMs);
@@ -6567,6 +6571,7 @@ describe("eidnara hook", () => {
                 });
                 const noted = { info: { id: "ses-gone" } };
                 await hook.event({ event: { type: "session.deleted", properties: noted } });
+                await Bun.sleep(0);
                 fake.deleteSession.mockClear();
                 hook.drainForOpening(SESSION);
                 await Bun.sleep(0);
@@ -16039,6 +16044,7 @@ describe("rust-mode guidance fetch", () => {
                 else daemon.answers = answer.promise;
                 const prompt = state === "not opened" ? undefined : session.prompts(BACK);
                 if (state === "held") await prompt;
+                else await Bun.sleep(0);
                 expect(sent()).toHaveLength(prompt ? 1 : 0);
                 const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
                 await hook.event({ event: { type: "session.deleted", properties } });
@@ -16093,7 +16099,8 @@ describe("rust-mode guidance fetch", () => {
                 answer.reject(off());
                 await Promise.all([turn, prompt]);
                 const once = `session.delete ${BACK}`;
-                expect(sent().slice(0, 3)).toEqual([once, once, `memory.capture ${BACK}`]);
+                const ofIt = sent().filter((call) => call.endsWith(BACK));
+                expect(ofIt.slice(0, 3)).toEqual([once, once, `memory.capture ${BACK}`]);
             });
 
             // Rejects a wait behind a request that names the session's id to another store.

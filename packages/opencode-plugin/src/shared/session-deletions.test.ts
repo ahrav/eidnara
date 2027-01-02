@@ -331,6 +331,101 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
+    describe("of a session that the daemon holds under other roots too", () => {
+        const roots = () => ["first", "second"].map((name) => join(project, name));
+        const notedRoots = () =>
+            noteFiles().map((file) => JSON.parse(readFileSync(file, "utf8")).projectRoot);
+        /** A daemon that names both roots, and the session's own, until a deletion has taken its history. `fails` stands for
+         * the answer to the question. */
+        function naming(fails?: () => Error, standing = notedRoots) {
+            const calls: string[] = [];
+            const noted: Set<string>[] = [];
+            let named = [...roots(), project];
+            const client = {
+                call: async ({ sessionId, projectRoot, method, body }: RecordedCall) => {
+                    calls.push(`${method} ${projectRoot}`);
+                    expect(body).toEqual({ method: "session.roots", session_id: sessionId });
+                    if (fails) throw fails();
+                    return { roots: named };
+                },
+                deleteSession: async (_sessionId: string, root: string) => {
+                    noted.push(new Set(standing()));
+                    calls.push(`session.delete ${root}`);
+                    named = [];
+                },
+            };
+            return { client, calls, noted };
+        }
+        type RecordedCall = Record<"sessionId" | "projectRoot" | "method", string> & {
+            body: unknown;
+        };
+
+        it("is noted for each ahead of the first request, and sent there first", async () => {
+            const { client, calls, noted } = naming();
+            const [first = "", second = ""] = roots();
+            await deleteDaemonSession(client, "gone", project);
+            expect(calls.filter((call) => call.startsWith("session.delete"))).toEqual(
+                [first, second, project].map((root) => `session.delete ${root}`),
+            );
+            expect(calls[0]).toBe(`session.roots ${project}`);
+            expect(noted[0]).toEqual(new Set([first, second, project]));
+            expect(noteFiles()).toEqual([]);
+        });
+
+        it("is left to its note where one of them has one, and sent to each once where none can be written", async () => {
+            const [first = "", second = ""] = roots();
+            await deleteWhileOffIn(first, "gone");
+            const noted = naming();
+            await deleteDaemonSession(noted.client, "gone", project);
+            const deletes = (calls: string[]) =>
+                calls.filter((call) => call.startsWith("session.delete"));
+            const sentTo = (...at: string[]) => at.map((root) => `session.delete ${root}`);
+            expect(deletes(noted.calls)).toEqual(sentTo(second, project));
+            expect(notedRoots()).toEqual([first]);
+
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            rmSync(directory, { recursive: true });
+            writeFileSync(directory, "");
+            const unnoted = naming(undefined, () => []);
+            await deleteDaemonSession(unnoted.client, "gone", project);
+            expect(deletes(unnoted.calls).sort()).toEqual(sentTo(first, second, project).sort());
+        });
+
+        it("is asked for as its note is sent later, and not once that is gone", async () => {
+            await deleteWhileOff("gone");
+            const { client, calls } = naming();
+            await resendDeletions(client);
+            expect(calls).toContain(`session.delete ${roots()[0]}`);
+            expect(noteFiles()).toEqual([]);
+
+            const first = Promise.withResolvers<void>();
+            const later = naming();
+            const waits = deleteDaemonSession(later.client, "back", project, first.promise);
+            // Another process has it confirmed meanwhile, and the session can have come back.
+            for (const file of noteFiles()) rmSync(file);
+            first.resolve();
+            await waits;
+            expect(later.calls).toEqual([`session.delete ${project}`]);
+        });
+
+        it.each([
+            ["does not know the question", "unrecognized_request_shape"],
+            ["refuses the session here", "session_unresolved"],
+        ])("is sent to its own root alone where the daemon %s", async (_, code) => {
+            const refusal = () => new HostCallError("terminal", "no", code);
+            const { client, calls } = naming(refusal);
+            await deleteDaemonSession(client, "gone", project);
+            expect(calls).toEqual([`session.roots ${project}`, `session.delete ${project}`]);
+        });
+
+        it("is not sent while the question has no answer, since the others were lost behind it", async () => {
+            const { client, calls } = naming(() => new Error("the store is opening"));
+            await expect(deleteDaemonSession(client, "gone", project)).rejects.toThrow("opening");
+            expect(calls).toEqual([`session.roots ${project}`]);
+            expect(notedRoots()).toEqual([project]);
+        });
+    });
+
     it("is sent once more where it was refused, by the next client on the data root", async () => {
         const refused = "this session is not open on this route; start a new session.";
         const first = daemon(async () => {

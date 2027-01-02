@@ -10109,6 +10109,21 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// The roots on which the store holds lineage of the session, each as it is stored and none resolved, also of a session
+    /// with no cache row. The marks of persons are left out.
+    pub fn session_roots(&self, session_id: &str) -> Result<Vec<String>, MemoryStoreError> {
+        self.inner
+            .with_conn(|conn| {
+                conn.prepare_cached(
+                    "SELECT project_root FROM transform_session_roots
+                      WHERE session_id = ?1 AND instr(project_root, ?2) = 0",
+                )?
+                .query_map(params![session_id, MARK.to_string()], |row| row.get(0))?
+                .collect()
+            })
+            .map_err(Into::into)
+    }
+
     /// Delete the session's rows: those of each table with a column `session_id`. Of `notes` it takes the type `session`
     /// under `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the
     /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
@@ -25303,6 +25318,31 @@ mod tests {
     /// The `entity` term of a person, and `/root-a` as a transform on that person's route marks it, written out.
     const HERS: &str = "principal:hers";
     const MARKED: &str = "/root-a\0principal:hers";
+
+    /// A person's mark is no root, another session's root is not the session's, and a root counts also where the session's
+    /// state is gone: a deletion is refused for it then too.
+    #[test]
+    fn the_roots_of_a_session_are_told_without_marks_and_of_no_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        pass_at(&store, "ses", "/root-a", Some(HERS), 1).unwrap();
+        pass_at(&store, "ses", "/root-b", None, 2).unwrap();
+        pass_at(&store, "another", "/root-c", None, 3).unwrap();
+        let told = |session| {
+            let mut roots = store.session_roots(session).unwrap();
+            roots.sort();
+            roots
+        };
+        let both = ["/root-a", "/root-b"];
+        assert_eq!(told("ses"), both);
+        store
+            .with_fenced_conn_for_test(|conn| {
+                conn.execute("DELETE FROM cache_state WHERE session_id = 'ses'", [])
+            })
+            .unwrap();
+        assert_eq!(told("ses"), both);
+        assert_eq!(told("none"), [""; 0]);
+    }
 
     /// Commits an accepted pass of `session_id` on `project_root` at `at_ms`, for `person` where the route names one, with
     /// its cache row's activity at that time too.

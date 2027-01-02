@@ -22,6 +22,7 @@ const SEARCHED: &str = "searched:ses";
 const NOTES_READ: &str = "notes_read:ses";
 const TAGS_READ: &str = "tags_read:ses";
 const BOUNDARY_READ: &str = "boundary_read:ses";
+const ROOTS_READ: &str = "roots_read:ses";
 const RECOMP_READ: &str = "recomp_read:ses";
 const WRAPUP_READ: &str = "wrapup_read:ses";
 const STATUS_ANSWERED: &str = "status_answered";
@@ -401,19 +402,21 @@ async fn a_first_mark_on_another_session_refuses_no_act() {
     assert_eq!((answer.as_str(), store.first_marks()), (ANCHORS, marks + 2));
 }
 
-/// Alice's first mark lands on the session at its first root behind the page of bob's discovery, which he asks for at that
-/// root and at a second one that has no lineage: he is refused and given no page. Her mark comes by her pass, which this
+/// Alice's first mark lands on the session at its first root behind the page of bob's discovery, or behind the roots that he
+/// is told of the session, which he asks for at that root and at a second one that has no lineage: he is refused and given neither. Her mark comes by her pass, which this
 /// process holds too, and to the store alone, as another process leaves it. It rejects a discovery that asks again where
 /// the root is proven alone, and one whose second question goes by what the process holds.
 #[tokio::test(flavor = "current_thread")]
 async fn a_discovery_is_refused_where_her_first_mark_lands_behind_its_page() {
-    for (route, by_her_pass) in [
-        (HIS, true),
-        (HIS, false),
-        (HIS_ELSEWHERE, true),
-        (HIS_ELSEWHERE, false),
+    for (route, by_her_pass, asked, read) in [
+        (HIS, true, boundary_of_ses(), BOUNDARY_READ),
+        (HIS, false, boundary_of_ses(), BOUNDARY_READ),
+        (HIS_ELSEWHERE, true, boundary_of_ses(), BOUNDARY_READ),
+        (HIS_ELSEWHERE, false, boundary_of_ses(), BOUNDARY_READ),
+        (HIS, true, roots_of_ses(), ROOTS_READ),
+        (HIS_ELSEWHERE, false, roots_of_ses(), ROOTS_READ),
     ] {
-        let case = format!("route {route}, by her pass: {by_her_pass}");
+        let case = format!("{asked}, route {route}, by her pass: {by_her_pass}");
         let (handler, store, dir, root) = session_of_nobody().await;
         bind_elsewhere(&handler, dir.path(), &default_test_config());
         passes_settled(&handler).await;
@@ -421,42 +424,46 @@ async fn a_discovery_is_refused_where_her_first_mark_lands_behind_its_page() {
         let (pass, marked) = (her_first_pass(&handler), Arc::clone(&store));
         let at = canonical_root(&root).to_str().unwrap().to_owned();
         let looked = Arc::clone(&handler);
-        leave_at(&handler, BOUNDARY_READ, move || {
+        leave_at(&handler, read, move || {
             if by_her_pass {
                 return pass();
             }
             let marked = marked.mark_transform_session_root("ses", &at, ALICES_TERM, 1);
             assert!(marked.unwrap() && looked.process_marks("ses").is_empty());
         });
-        let answer = answer_on(&handler, route, boundary_of_ses()).await;
+        let answer = answer_on(&handler, route, asked).await;
         assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
         assert_eq!(store.first_marks(), marks + 1, "{case}: the hook ran");
     }
 }
 
 /// Alice's first pass makes the session hers behind the question of bob's discovery, and her delete takes it behind the
-/// page that was read of it. Nothing refuses bob by then, and he is given the page of what stands: none. It rejects a
-/// discovery that asks again and answers what it had read ahead of that.
+/// page that was read of it. Nothing refuses bob by then, and he is given the page of what stands: none. So it is with the
+/// roots of the session. It rejects a discovery that asks again and answers what it had read ahead of that.
 #[tokio::test(flavor = "current_thread")]
 async fn a_discovery_gives_no_page_of_a_session_that_was_hers_and_is_deleted() {
-    let (handler, store, _dir, _root) = session_of_nobody().await;
-    passes_settled(&handler).await;
-    leave_at(&handler, ASKED, her_first_pass(&handler));
-    let core = Arc::clone(&handler.core);
-    leave_at(&handler, BOUNDARY_READ, move || {
-        let deleted = std::thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            let delete = delete_ses();
-            runtime.block_on(core.handle_session_delete_value(test_route(HERS), &delete))
+    for (asked, read, none) in [
+        (boundary_of_ses(), BOUNDARY_READ, r#"{"anchors":[]}"#),
+        (roots_of_ses(), ROOTS_READ, r#"{"roots":[]}"#),
+    ] {
+        let (handler, store, _dir, _root) = session_of_nobody().await;
+        passes_settled(&handler).await;
+        leave_at(&handler, ASKED, her_first_pass(&handler));
+        let core = Arc::clone(&handler.core);
+        leave_at(&handler, read, move || {
+            let deleted = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                let delete = delete_ses();
+                runtime.block_on(core.handle_session_delete_value(test_route(HERS), &delete))
+            });
+            assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
         });
-        assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
-    });
-    let answer = answer_on(&handler, HIS, boundary_of_ses()).await;
-    assert_eq!(answer, r#"{"anchors":[]}"#);
-    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+        assert_eq!(answer_on(&handler, HIS, asked).await, none);
+        assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    }
 }
 
 /// Bob's pass at a second root, whose window shows the messages of a session that nobody marked, waits for its turn in the

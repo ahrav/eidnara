@@ -8961,6 +8961,42 @@ impl HandlerCore {
         }
     }
 
+    /// `session.roots` (Section 7.25 of the wire protocol): where the store holds lineage of the bound session, for a harness
+    /// that is about to delete it. Each of those roots then gets a `session.delete` of its own, by the rule of that root, so
+    /// this question asks the person's part of the rule alone, as `transform.boundary` does.
+    async fn handle_session_roots_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let (session_id, route) = match self.management_binding(channel, request, "session.roots") {
+            Ok((session_id, binding)) => (session_id, binding.reader()),
+            Err(outcome) => return outcome,
+        };
+        let Some(store) = self.store() else {
+            return store_unavailable_error();
+        };
+        loop {
+            let asked = store.first_marks();
+            if let Some(person) = route.principal_term()
+                && let Err(error) = self.ask_person(&store, &session_id, person).await
+            {
+                return error;
+            }
+            let (read, id) = (Arc::clone(&store), session_id.clone());
+            let roots = kernel_routes::blocking(move || read.session_roots(&id)).await;
+            #[cfg(test)]
+            self.at_step(&format!("roots_read:{session_id}"));
+            // Another person can have made the session theirs behind the question: it is asked anew.
+            if route.principal_term().is_none() || asked == store.first_marks() {
+                return match roots {
+                    Ok(Ok(roots)) => respond(json!({ "roots": roots })),
+                    _ => store_unavailable_error(),
+                };
+            }
+        }
+    }
+
     /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. `ahead` runs ahead of each page and of the mark, and its failure ends the step as a store's, which no count of the Kernel's takes. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
     fn delete_kernel_step(
         &self,
@@ -17645,6 +17681,7 @@ impl HandlerCore {
                         .handle_session_delete_value(channel, &request)
                         .await
                 }
+                "session.roots" => self.handle_session_roots_value(channel, &request).await,
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
@@ -43071,6 +43108,31 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    fn roots_of_ses() -> Value {
+        json!({ "method": "session.roots", "session_id": "ses" })
+    }
+
+    /// A session with a pass at a first root alone: its route at a second root is told the first, where the deletion that it
+    /// then sends is refused, and a deletion at the first takes the lineage that the answer was of. It rejects an answer by the
+    /// rule of the route's root, which refuses the one question that the plugin has, and one of another session.
+    #[tokio::test]
+    async fn the_roots_of_a_session_are_told_where_its_deletion_is_refused() {
+        let (handler, _store, _dir, [first, _second]) = session_routed_at_a_second_root().await;
+        let told = json!({ "roots": [canonical_root(&first)] }).to_string();
+        for route in [7, 8] {
+            assert_eq!(answer_on(&handler, route, roots_of_ses()).await, told);
+        }
+        let refused = answer_on(&handler, 8, delete_ses()).await;
+        assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+        let other = json!({ "method": "session.roots", "session_id": "another" });
+        let other = answer_on(&handler, 8, other).await;
+        assert!(other.starts_with("session_mismatch: "), "{other}");
+        let deleted = answer_on(&handler, 7, delete_ses()).await;
+        assert!(deleted.contains("\"ok\":true"), "{deleted}");
+        let none = answer_on(&handler, 8, roots_of_ses()).await;
+        assert_eq!(none, r#"{"roots":[]}"#);
     }
 
     /// What the wire document (Section 7.2) says a route is answered whose session has lineage under another root alone. Written out from the document, so that a changed constant shows.

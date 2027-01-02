@@ -333,6 +333,9 @@ describe("daemon transport teardown on instance disposal", () => {
 
             const end = ending.dispose();
             await harness.acceptRoute();
+            const question = await harness.nextRequest();
+            expect(question.json).toEqual({ method: "session.roots", session_id: "ses_gone" });
+            harness.daemon.respond(question.header, { roots: [] });
             const request = await harness.nextRequest();
             expect(request.json).toEqual({ method: "session.delete", session_id: "ses_gone" });
             expect(endSpy).not.toHaveBeenCalled();

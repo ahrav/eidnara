@@ -115,7 +115,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         // The plugin with Eidnara on, whose daemon does not answer, leaves the same notes under the same names.
         configure(user);
         await hear();
-        expect(spies[0]?.mock.calls.length).toBeGreaterThan(0);
+        expect(spies[1]?.mock.calls.length).toBeGreaterThan(0);
         expect(takeNotes()).toEqual(noted);
     });
 

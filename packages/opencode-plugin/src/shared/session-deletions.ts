@@ -7,7 +7,9 @@
  * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
  * session is another project's, and else behind thirty days. A note holds the session's id, one root where the daemon can
  * keep it, the time and the store that it is for, and none of the session's text. A session whose directory is not its root
- * has a note for each: an earlier release kept it under the directory. A note is sent to its store alone, since the daemon
+ * has a note for each: an earlier release kept it under the directory. Each request asks the daemon first under which other
+ * roots it holds the session, as where a repository was made in its folder since or taken away around it, and the session
+ * is deleted there too, with a note for each. A note is sent to its store alone, since the daemon
  * of another one also answers for a session it never held.
  * While it counts as open for a client's store, that client starts no drain of its project, and holds a session
  * that comes back under its id: the request names no time, so it would delete what that one has stored since.
@@ -37,6 +39,8 @@ const MAX_NOTE_BYTES = 64 * 1024;
 const REFUSED = "source_retirement_failed";
 /** What the daemon answers where the session is another project's, which the noted directory never deletes. */
 const ANOTHER_PROJECTS = "session_unresolved";
+/** What a daemon of an earlier build answers to a question that it does not know. */
+const UNKNOWN_QUESTION = "unrecognized_request_shape";
 /** A deletion that is refused once more behind this age is given up. */
 const NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 /** How long the end of a turn, or such a checkpoint, waits for the deletions noted earlier, a prompt, a
@@ -72,6 +76,8 @@ function formerRoot(root: string): string | undefined {
 
 type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession" | "store">;
 type CallingClient = DeletingClient & Pick<RustModeModuleClient, "call">;
+/** A plugin that is off deletes through a client that asks nothing. */
+const asksToo = (client: DeletingClient): client is CallingClient => "call" in client;
 
 /** The deletions whose request this process has under way, each with the file of its note, its client and the end of
  * that, which comes whether it failed or not. A round passes over the notes of their sessions, at any root: each by the
@@ -242,10 +248,37 @@ function dropNote(file: string, deletion: Deletion): void {
     if (isDeepStrictEqual(readNote(file), deletion)) removeNote(file);
 }
 
-/** Sends a deletion and drops its note once the daemon has answered that the session is gone. One that `isNoted` is
- * withdrawn where its note does not stand in the moment ahead of the send: once another process has it confirmed, its
- * session can have come back. It counts as under way from here on, also while it waits for `earlier`, so that the end
- * of an instance waits for the whole chain of a session's roots. */
+/** Deletes the session of `deletion` at each further root under which the daemon holds it and that has no note beside `file`
+ * yet. The notes of all of them stand before the first is sent, since behind one deletion the daemon tells the others no
+ * more. So a question that fails ends the deletion too, but where the daemon does not know the question, or refuses the
+ * session here: it refuses the deletion then as well. */
+async function deleteElsewhere(client: CallingClient, file: string, deletion: Deletion) {
+    const { sessionId, projectRoot } = deletion;
+    const method = "session.roots";
+    const body = { method, session_id: sessionId };
+    const answer = await client
+        .call({ sessionId, projectRoot, method, body })
+        .catch((error: unknown) => {
+            const code = isHostCallError(error) && error.code;
+            if (code !== UNKNOWN_QUESTION && code !== ANOTHER_PROJECTS) throw error;
+        });
+    const sent: Promise<void>[] = [];
+    for (const root of isRecord(answer) && Array.isArray(answer.roots) ? answer.roots : []) {
+        if (typeof root !== "string") continue;
+        const note = join(dirname(file), noteNames({ ...deletion, projectRoot: root })[0]);
+        // One that is under way can have no note, where none could be written.
+        const isNamed =
+            touchedAt(note) !== undefined || [...underWay].some((out) => out.file === note);
+        if (!isNamed) sent.push(deleteDaemonSession(client, sessionId, root, sent.at(-1)));
+    }
+    await Promise.allSettled(sent);
+}
+
+/** Sends a deletion and drops its note once the daemon has answered that the session is gone. Ahead of it goes one for each
+ * further root that the daemon names and that has no note yet: the notes of all of them stand before the first is sent. One
+ * that `isNoted` is withdrawn where its note does not stand in the moment ahead of the send: once another process has it
+ * confirmed, its session can have come back. It counts as under way from here on, also while it waits for `earlier`, so that
+ * the end of an instance waits for the whole chain of a session's roots. */
 async function send(
     client: DeletingClient,
     file: string,
@@ -264,6 +297,7 @@ async function send(
     };
     try {
         if (earlier) await earlier.catch(() => undefined);
+        if (asksToo(client) && mayGo()) await deleteElsewhere(client, file, deletion);
         await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
     } catch (error) {

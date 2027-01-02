@@ -874,6 +874,7 @@ export type ModuleMethod =
     | "transform.boundary"
     | "session.status"
     | "session.delete"
+    | "session.roots"
     | "session.flush"
     | "session.recomp"
     | "session.wrapup"
