@@ -510,6 +510,7 @@ describe("loadPiConfig", () => {
             compaction: { enabled: false, edits: false },
             memoryOffSources: unread,
             captureOffSources: unread,
+            offByProject: "memory",
         });
         expect(result.loadedFromPaths).toEqual([projectPath]);
         expect(result.warnings.join("\n")).toContain("failed to load config");
@@ -1643,6 +1644,7 @@ describe("loadPiConfig", () => {
             compaction: { enabled: false, edits: false },
             memoryOffSources: unread,
             captureOffSources: unread,
+            offByProject: "memory",
             isOffByUser: true,
         });
         expect(result.sources.userConfig).toBe("project-file-parse-error");
