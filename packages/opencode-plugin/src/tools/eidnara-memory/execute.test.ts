@@ -3593,11 +3593,13 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
     const EXPIRED_ID = `mem_${"e".repeat(32)}`;
 
     // Rejects an answer that tells by any byte that the store holds a row under the id: an expired one, or one of another project.
-    // The expired row is the newest, so a reply that holds two rows has no room for the older of the two live ones beside it.
+    // The expired row is the newest, so a reply of two rows has no room for the older of the two live ones beside it, and a reply of one row holds no live one.
     test.each([
-        ["each reply of the daemon holds two rows", false],
-        ["the connection changed at the second request and the second look fails", true],
-    ])("where %s, a hidden id and one that does not exist read the same", async (_why, changes) => {
+        ["each reply of the daemon holds one row", 1],
+        ["each reply of the daemon holds two rows", 2],
+        ["the connection changed at the second request and the second look fails", null],
+    ])("where %s, a hidden id and one that does not exist read the same", async (_why, cap) => {
+        const changes = cap === null;
         const answers: string[] = [];
         for (const asked of [["mem_expired"], ["mem_other"], ["mem_absent"]]) {
             const { kernel, transport, client } = harness();
@@ -3621,7 +3623,7 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
             const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
             const decision_kind = "REJECTED_APPROACH";
             kernel.seedDecision({ object_id: "mem_expired", decision_kind, summary });
-            if (!changes) kernel.filteredReadRowCap = 2;
+            kernel.filteredReadRowCap = cap;
             if (changes) {
                 const connectionIdentity = () => String(transport.calls.length > 1);
                 Object.assign(transport, { connectionIdentity });
@@ -3649,11 +3651,13 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
 
     // Rejects an answer to a cancelled call that names the id of a row that the read returned and hid, or that gives the memory beside it.
     test.each([
-        ["mem_expired", 1],
-        ["mem_expired", 2],
-        [EXPIRED_ID, 2],
-        ["mem_11111111111111111111111111111111", 2],
-    ])("a call for a live memory and %s that is cancelled at reply %i says so", async (asked, endsAt) => {
+        [["mem_expired"], 1],
+        [["mem_absent"], 1],
+        [["mem_live", "mem_expired"], 1],
+        [["mem_live", "mem_expired"], 2],
+        [["mem_live", EXPIRED_ID], 2],
+        [["mem_live", "mem_11111111111111111111111111111111"], 2],
+    ])("a call for %j that is cancelled at reply %i says so", async (objectIds, endsAt) => {
         const { kernel, transport, client } = harness();
         const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 });
         const live = { object_id: "mem_live", decision_kind: "NAMING", summary: "A." };
@@ -3668,8 +3672,7 @@ describe("executeEidnaraMemory get whose answer is cut", () => {
             if (transport.calls.length === endsAt) controller.abort();
             return answer;
         };
-        const args = { objectIds: ["mem_live", asked] };
-        const text = await run(client, "get", args, "call-get-hidden", controller.signal);
+        const text = await run(client, "get", { objectIds }, "call-hidden", controller.signal);
         expect(text).toBe("Error: The memory request was cancelled before it completed.");
         expect(transport.calls).toHaveLength(endsAt);
     });
