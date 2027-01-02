@@ -46,12 +46,12 @@ function contentFor(seed: number): string {
     return `${words.join(" ")}${TAILS[seed % TAILS.length]}`;
 }
 
-/** Tokens of the header, the first `kept` blocks at their ranked positions, and the omission notice. */
+/** What the budget counts of the header, the first `kept` blocks at their ranked positions, and the omission notice. */
 function candidateTokens(query: string, results: MemorySearchResult[], kept: number): number {
     const single = `Found 1 result for "${query}":\n\n`;
     const blocks = results.slice(0, kept).map((entry, index) =>
         packSearchResults(query, [{ ...entry, score: 1 }], "/repo")
-            .text.slice(single.length)
+            .counted.slice(single.length)
             .replace(
                 "[1] [memory] score=1.00",
                 `[${index + 1}] [memory] score=${entry.score.toFixed(2)}`,
@@ -84,7 +84,7 @@ describe("packSearchResults token accounting", () => {
             );
             const packed = packSearchResults("plain", results, "/repo");
             expect(packed.tokenCount).toBe(estimateTokens(packed.text));
-            expect(packed.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
+            expect(estimateTokens(packed.counted)).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
         }
     });
 
@@ -97,7 +97,7 @@ describe("packSearchResults token accounting", () => {
         const kept = packed.delivered.length;
         expect(kept).toBeGreaterThan(0);
         expect(kept).toBeLessThan(results.length);
-        expect(candidateTokens(query, results, kept)).toBe(packed.tokenCount);
+        expect(candidateTokens(query, results, kept)).toBe(estimateTokens(packed.counted));
         expect(candidateTokens(query, results, kept + 1)).toBeGreaterThan(
             MAX_RENDERED_RESULT_TOKENS,
         );
@@ -112,7 +112,7 @@ describe("packSearchResults token accounting", () => {
         expect(packed.text.length).toBeGreaterThan(3 * MAX_RENDERED_RESULT_TOKENS);
         expect(packed.delivered).toEqual(results);
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
-        expect(packed.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
+        expect(estimateTokens(packed.counted)).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
     });
 
     it("falls back to the largest fitting prefix when short text holds more tokens than the budget", () => {
@@ -127,7 +127,7 @@ describe("packSearchResults token accounting", () => {
         expect(kept).toBeGreaterThan(0);
         expect(kept).toBeLessThan(results.length);
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
-        expect(candidateTokens(query, results, kept)).toBe(packed.tokenCount);
+        expect(candidateTokens(query, results, kept)).toBe(estimateTokens(packed.counted));
         expect(candidateTokens(query, results, kept + 1)).toBeGreaterThan(
             MAX_RENDERED_RESULT_TOKENS,
         );

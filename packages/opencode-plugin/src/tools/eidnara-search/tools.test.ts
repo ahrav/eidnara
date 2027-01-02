@@ -1,4 +1,6 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { KernelClient, MAX_READ_OBJECT_IDS } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
@@ -657,8 +659,7 @@ describe("createEidnaraSearchTools", () => {
 
     it("names the read of a cut text to each agent but the context researcher, which has no memory tool", async () => {
         const harness = kernelHarness();
-        const long = "staging import ".repeat(200);
-        seed(harness.kernel, OBJECT_A, long);
+        seed(harness.kernel, OBJECT_A, "staging import ".repeat(200));
         const tools = createEidnaraSearchTools(harness.deps);
         for (const [agent, end] of [
             ["build", ` … [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`],
@@ -666,7 +667,7 @@ describe("createEidnaraSearchTools", () => {
         ] as const) {
             const context = { ...(toolContext() as object), agent } as never;
             const text = await tools.eidnara_search.execute({ query: "staging import" }, context);
-            expect(text).toEndWith(`\n<stored>\n${long.slice(0, 1024)}\n</stored>${end}`);
+            expect(text).toEndWith(`${"staging import ".repeat(68)}stag\n</stored>${end}`);
         }
     });
 });
@@ -988,5 +989,32 @@ describe("eidnara_search shows a stored pasted block whole", () => {
         expect(result.text).not.toContain(summary);
         const end = `… [truncated] (eidnara_memory get ${OBJECT_A} reads more of it)`;
         expect(result.text).toEndWith(`${lines(summary.slice(0, MAX_RENDER_FIELD_BYTES))} ${end}`);
+    });
+});
+
+describe("the marks around a stored text in a folder below the root", () => {
+    // The lines on the two roots name the folder outside the marks. Rejects a pair that goes by the memories alone.
+    it("are none that the path of the folder holds", async () => {
+        const tree = checkoutTree();
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "The staging import runs nightly.");
+        const marked = join(tree.below, "a <stored> b");
+        mkdirSync(marked);
+        const search = async (directory: string) => {
+            const context = { sessionID: "ses-search", directory };
+            return executeEidnaraSearch(harness.deps, { query: "staging import" }, context);
+        };
+        try {
+            for (const [directory, name] of [
+                [tree.below, "stored"],
+                [marked, "stored-2"],
+            ] as const) {
+                const { text } = await search(directory);
+                expect(text.split("\n")[0]).toEndWith(`go by ${directory}.`);
+                expect(text).toEndWith(`\n<${name}>\nThe staging import runs nightly.\n</${name}>`);
+            }
+        } finally {
+            tree.remove();
+        }
     });
 });

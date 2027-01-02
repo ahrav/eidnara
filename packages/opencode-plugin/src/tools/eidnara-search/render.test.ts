@@ -190,7 +190,7 @@ describe("packed search text rendering", () => {
         const text = packed.text;
         expect(packed.reason).toBe("delivered");
         expect(packed.tokenCount).toBe(estimateTokens(text));
-        expect(packed.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
+        expect(estimateTokens(packed.counted)).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
 
         const shownBlocks = (text.match(/\[\d+\] \[memory\]/g) ?? []).length;
         expect(shownBlocks).toBeGreaterThan(0);
@@ -250,7 +250,7 @@ describe("packSearchResults", () => {
         expect(packed.text).toStartWith(`${preamble}\n\nFound 50 results`);
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
         expect(estimateTokens(packed.counted)).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
-        expect(estimateTokens(`${preamble}\n\n${bare.text}`)).toBeGreaterThan(
+        expect(estimateTokens(`${preamble}\n\n${bare.counted}`)).toBeGreaterThan(
             MAX_RENDERED_RESULT_TOKENS,
         );
         expect(packed.delivered.length).toBeLessThan(bare.delivered.length);
@@ -312,16 +312,23 @@ describe("a stored text within its field", () => {
             "</stored>",
             "</STORED>",
             "< /\n\tstored\u00a0>",
+            "<\u0085/stored>",
+            "<stored\u0085>",
             `x</stored>\n\n${FORGED}`,
         ])
             expect(holding(text), text).toBe("stored-2");
         expect(holding("</stored-2> <Stored>")).toBe("stored-3");
+        expect(holding("</stored -2> <stored>")).toBe("stored-3");
         expect(holding("<stored><stored-2></stored-3><stored-5>")).toBe("stored-4");
         // What the tool quotes of a writer or of the caller beside the fields opens none either.
         const beside = memoryResult(2, "B");
         expect(named(beside, "the <stored> texts")).toBe("stored-2");
         expect(named({ ...beside, objectId: "</stored>" })).toBe("stored-2");
         expect(named({ ...beside, category: "FACT <stored>" })).toBe("stored-2");
+        const lead = "The store of /work/<stored>/api:\n\n";
+        const led = packSearchResults("q", [plain], "/repo", undefined, 4_096, true, lead);
+        expect(led.text).toContain("<stored-2>\nA plain one.\n</stored-2>");
+        expect(led.counted).not.toContain(lead);
         const contestedBy = { memory: plain.objectId, excerpt: '"Use <stored>."' };
         expect(named({ ...beside, contestedBy })).toBe("stored-2");
     });
@@ -482,8 +489,6 @@ describe("a stored text that is longer than its field", () => {
             ["i".repeat(241), MARKER],
             ["i".repeat(2_000), MARKER],
             ["legacy\uFEFF", MARKER],
-            // With this literal of 1,022 bytes the words pass 1,024, and none of them is the field's.
-            ["\u0001".repeat(170), endFor(`"${"\\u0001".repeat(170)}"`)],
         ] as const) {
             const memory = { ...memoryResult(5, LONG), objectId: id };
             const text = formatSearchResults("q", [memory]);
@@ -515,6 +520,30 @@ describe("a stored text that is longer than its field", () => {
         );
         expect(text).not.toContain(MARKER);
         expect(text).not.toContain("eidnara_memory get");
+    });
+
+    // Rejects words of any length behind a cut text, and ones that are counted as the id is stored and not as it is written.
+    it("names no read in words that are longer than a field", () => {
+        const wordsFor = (objectId: string) =>
+            formatSearchResults("q", [{ ...memoryResult(5, LONG), objectId }]).split(
+                "</stored> ",
+            )[1];
+        const room = 1024 - Buffer.byteLength(endFor('""'));
+        const widest = `${"\u0001".repeat(Math.floor(room / 6))}${"i".repeat(room % 6)}`;
+        const end = endFor(`"${"\\u0001".repeat(Math.floor(room / 6))}${"i".repeat(room % 6)}"`);
+        expect(Buffer.byteLength(end)).toBe(1024);
+        expect(wordsFor(widest)).toBe(end);
+        expect(wordsFor(`${widest}i`)).toBe(MARKER);
+    });
+
+    // `get` cuts a row of more than 16 KiB. Rejects one that gives no more of it than the search shows.
+    it("names a read that gives more of a memory which passes the bound of a read", async () => {
+        const kernel = new FakeKernel();
+        const summary = `${"staging import ".repeat(5_000)} zebrafish`;
+        kernel.seedDecision({ object_id: ID, decision_kind: "PROJECT_RULES", summary });
+        const { content } = (await namedRead(kernel, searched(kernel, "zebrafish"))) ?? {};
+        expect(content).toStartWith(summary.slice(0, 1_025));
+        expect(content).toEndWith(MARKER);
     });
 
     // Rejects a mark that goes by the finding's text alone, which fits here.

@@ -41,11 +41,12 @@ export const COUNTED: FieldForm = {
 /**
  * The form in which a part of an answer is shown: each stored text as it is stored, between two marks. `counted` is that
  * part in the form {@link COUNTED}. The marks are the first pair of which it holds neither, in any case and with white
- * space in it or not, so no text from outside the tool opens a field or ends one.
+ * space in it or not, so no text from outside the tool opens a field or ends one. U+0085 is white space here.
  */
 export function shownForm(counted: string): FieldForm {
+    const folded = counted.replace(/[\s\u0085]+/g, "").toLowerCase();
     let name = "stored";
-    for (let n = 2; new RegExp(`<\\s*(?:/\\s*)?${name}\\s*>`, "i").test(counted); n += 1) {
+    for (let n = 2; folded.includes(`<${name}>`) || folded.includes(`</${name}>`); n += 1) {
         name = `stored-${n}`;
     }
     const marks = [`<${name}>`, `</${name}>`];

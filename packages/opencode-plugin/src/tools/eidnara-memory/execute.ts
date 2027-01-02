@@ -137,7 +137,7 @@ function boundedMemoryViewWithinBudget(
     row: ReadRow,
     budgetBytes: number,
 ): Record<string, unknown> | null {
-    for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
+    for (let fieldBytes = budgetBytes; fieldBytes >= 1; fieldBytes >>= 1) {
         const view = boundedMemoryView(row, fieldBytes);
         if (serializedBytes(view) <= budgetBytes) return view;
     }

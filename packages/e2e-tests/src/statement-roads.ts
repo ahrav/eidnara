@@ -15,6 +15,7 @@ import type { BindIdentity } from "@eidnara/opencode/shared/host-client";
 import { type ConverseRequest, callerOf } from "./bedrock-peer/answers";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
 import { waitFor } from "./harness-primitives";
+import { firstLine, readSearchAnswer } from "./memory-tool-results";
 import type { CapturedRequest, MockProvider } from "./mock-provider/server";
 import { occurrences, textOf } from "./pi-runner/rust-fixture";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
@@ -152,14 +153,14 @@ export interface RoadHarness {
 const create = (content: string) => ({ action: "create", content, category: "PROJECT_RULES" });
 
 /**
- * The first line of the stored text of each hit for `token`, which stands behind the header and the line of the mark. Below it can stand a record of the same words.
+ * The first line of the stored text of each memory that is a hit for `token`.
  * A cut read throws, and so does a result that states neither a hit nor the miss for `token`.
  */
 export function hitTexts(result: string, token: string): string[] {
-    const lines = result.trimEnd().split("\n");
-    const texts = lines.filter((_, at) => /^\[\d+\] \[memory\] /.test(lines[at - 2] ?? ""));
-    const isMiss = result.includes(`No results found for "${token}" in the memories of `);
-    if (result.includes("read was truncated") || (texts.length === 0 && !isMiss))
+    const { results, outside } = readSearchAnswer(result);
+    const texts = results.filter(({ header }) => header.includes("] [memory] ")).map(firstLine);
+    const isMiss = outside.includes(`No results found for "${token}" in the memories of `);
+    if (outside.includes("read was truncated") || (texts.length === 0 && !isMiss))
         throw new Error(`memory was not searched: ${result}`);
     return texts;
 }

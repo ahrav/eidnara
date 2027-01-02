@@ -335,13 +335,13 @@ describe("storedAndLeftOut", () => {
             ...call(
                 "2",
                 "eidnara_search",
-                `${found('an "invented":\nquery', "A result.")}\n\n${summaries}`,
+                `${found('an "invented":\nquery <stored>echoed</stored>', "A result.")}\n\n${summaries}`,
             ),
             ...call("3", "bash", "No search."),
             ...call("4", "eidnara_memory", JSON.stringify({ action: "get", memories }), "get"),
             ...call("5", "eidnara_memory", JSON.stringify({ memories }), "create"),
             ...call("6", "eidnara_memory", "Error: 'objectIds' is required.", "get"),
-            ...call("7", "eidnara_search", found("a query")),
+            ...call("7", "eidnara_search", found("a query <stored>echoed</stored>")),
             ...call("8", "eidnara_search", summaries),
         ];
         const ofTask = [
@@ -516,6 +516,7 @@ describe("storedAndLeftOut", () => {
         const anchors = `User stated: Send\n${steps}{"anchors":[30111],"meta":{"lifetime":"x"},"note":"${"n".repeat(1100)}"}`;
         const begun = `User stated: A record begins ${"w".repeat(948)}\n{"anchor":"head_unavailable","citation":`;
         const two = `User stated: The record was\n${steps}{"anchor":"x",\n"note":"${"n".repeat(1100)}`;
+        const opened = `User stated: Keep\n{"lifetime":"lasting","retries":30111,"note":"${"n".repeat(1100)}"}`;
         const lines = ["User stated: one", "two", "three", "four", "w".repeat(757)];
         // A session review can put one of three members ahead of the others in a record that it rewrites.
         const rewritten = ["changed_by", "contested_by", "ended_by"].map(
@@ -580,6 +581,8 @@ describe("storedAndLeftOut", () => {
             // So does a line that opens as a record does: in a whole text of 1018 bytes, and ahead of another line.
             [captured(begun, ""), begun],
             [captured(two, ""), cut(two)],
+            // The search says that it cut the memory's own text, so no record stands behind it.
+            [captured(opened, ""), cut(opened)],
             [captured(parts, ""), cut(parts)],
             [captured(long("plain"), ""), cut(long("plain"))],
             // A line's own spaces stay.
@@ -601,16 +604,16 @@ describe("storedAndLeftOut", () => {
                 `User stated: ${"w".repeat(888)}`,
             ],
         ];
-        // The search packs its results under a budget, so the cases stand in three answers.
-        const answers = [0, 8, 16].map((from) =>
+        // The search packs its results under a budget, so the cases stand in four answers.
+        const answers = [0, 8, 16, 24].map((from) =>
             packSearchResults(
                 "a query",
                 cases.slice(from, from + 8).map(([result]) => result),
                 "/invented",
             ),
         );
-        expect(answers.map(({ omittedCount }) => omittedCount)).toEqual([0, 0, 0]);
-        expect(cases.length).toBeLessThanOrEqual(24);
+        expect(answers.map(({ omittedCount }) => omittedCount)).toEqual([0, 0, 0, 0]);
+        expect(cases.length).toBeLessThanOrEqual(32);
         const text = answers.map((answer) => answer.text).join("\n\n");
         // The product shows a text as it is stored between two marks, a line end inside it too.
         expect(text).toContain('"quote":"Indent\u2028with tabs.",');

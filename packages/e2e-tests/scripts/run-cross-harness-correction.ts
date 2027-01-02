@@ -34,7 +34,7 @@ import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { dataRootFitsSetupSocket } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { waitFor } from "../src/harness-primitives";
-import { createdId } from "../src/memory-tool-results";
+import { createdId, firstLine, readSearchAnswer } from "../src/memory-tool-results";
 import { MockProvider, type MockResponse } from "../src/mock-provider/server";
 import { createIsolatedEnv, type IsolatedEnv } from "../src/opencode-runner/spawn";
 import { PiTestHarness } from "../src/pi-harness";
@@ -280,17 +280,11 @@ const MEMORY = "eidnara_memory";
 async function findByPlugin(session: PluginSession, text: string) {
     const query = { query: QUERY, sources: ["memory"] };
     const { result, sent } = await session.call("eidnara_search", query);
-    const rows = [
-        ...result.matchAll(/^\[\d+\] \[memory\] .* id=(mem_[0-9a-f]{32}) .*\n<stored>\n(.*)$/gm),
-    ];
-    expectEqual(
-        "the texts of the plugin's search",
-        rows.map(([, , body]) => body),
-        [text],
-    );
-    const [row = "", id = ""] = rows[0] ?? [];
-    if (!row.includes(" trust=[labeled] ") || row.includes("inferred"))
-        throw new Error(`the plugin's row has another label: ${row}`);
+    const rows = readSearchAnswer(result).results;
+    expectEqual("the texts of the plugin's search", rows.map(firstLine), [text]);
+    const { header = "", id = "" } = rows[0] ?? {};
+    if (!header.includes(" trust=[labeled] ") || header.includes("inferred"))
+        throw new Error(`the plugin's row has another label: ${header}`);
     return { id, sent };
 }
 

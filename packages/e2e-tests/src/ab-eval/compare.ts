@@ -11,6 +11,7 @@ import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/b
 import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
+import { readSearchAnswer, type ShownText } from "../memory-tool-results";
 import { ROOT_LIMIT } from "../rust-runner/data-root";
 import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
@@ -405,12 +406,6 @@ export function retrievalStage(
 /** The block that a search hint puts behind what the user typed. A line of it that begins with a dash is a stored text. */
 const HINT = /<eidnara-search-hint>\n[\s\S]*?\n<\/eidnara-search-hint>/g;
 
-/**
- * A text of a memory or a summary in a search's answer, as it is stored between the product's two marks, which stand on
- * lines of their own or within one; and the words of the memory that contests one, which its own line quotes.
- */
-const FOUND_TEXT = /<(stored(?:-\d+)?)>(\n?)([\s\S]*?)\2<\/\1>|^Contested by mem[\w-]+: (.*)$/gm;
-
 /** The texts of the memories in the answer to a read by id, or none where it is no whole answer. */
 function textsOf(answer: string): string[] {
     try {
@@ -442,9 +437,11 @@ const RECORD_OPENS = /^\{"(?:anchor|changed_by|contested_by|ended_by|lifetime)":
  * `lead` and its `quote`. The product cuts a text at its bound, and a record that it cut is no whole JSON: of a last line
  * that opens as a record does and does not parse, in a text of the bound's length, the `lead` and the `quote` are kept
  * where they are whole, and nothing else. A cut can leave three bytes fewer than the bound, ahead of a character that it
- * would have split. Every other text stands as the answer shows it, a memory's own JSON with it, whole or cut.
+ * would have split. Where the search says that it cut the stored text itself, no record stands behind it. Every other
+ * text stands as the answer shows it, a memory's own JSON with it, whole or cut.
  */
-function ownWords(text: string): string {
+function ownWords({ text, isCut: isTextCut }: ShownText): string {
+    if (isTextCut) return text;
     const at = text.lastIndexOf("\n") + 1;
     const last = text.slice(at);
     const record = parsed(last) as Record<string, unknown> | undefined;
@@ -469,8 +466,12 @@ function memoryReads(messages: NonNullable<ConverseBody["messages"]>, prompt = "
     const read = calls.flatMap(({ name, input, output }) => {
         const answer = unwrapped(output);
         if (name === "eidnara_search") {
-            const texts = answer.matchAll(FOUND_TEXT);
-            return [...texts].map(([, , , stored, quoted = ""]) => ownWords(stored ?? quoted));
+            return readSearchAnswer(answer).results.flatMap(({ header, texts, contest = "" }) => [
+                ...texts.map((shown) =>
+                    header.includes("] [memory] ") ? ownWords(shown) : shown.text,
+                ),
+                contest,
+            ]);
         }
         const isGet = (input as { action?: unknown } | null)?.action === "get";
         return name === "eidnara_memory" && isGet ? textsOf(answer) : [];

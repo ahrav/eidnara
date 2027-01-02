@@ -309,7 +309,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
 
     it("keep an answer in its bounds behind a memory that ends in blanks", async () => {
         const blanks = "\r\n\t\t\r\n";
-        const left = MAX_RENDERED_RESULT_TOKENS - 2 - estimateTokens(unshown("1 summary"));
+        const last = `\n\n${unshown("1 summary")}`;
         const args: EidnaraSearchArgs = { query: "parquet", limit: 24 };
         const memories = (count: number, words: number) =>
             Array.from({ length: count }, (_, n) => {
@@ -321,24 +321,68 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         for (let next = 1; next <= 24; next += 1) {
             const { execution } = await searched(args, undefined, memories(next, 0));
             if (execution.status !== "complete") throw new Error(execution.text);
-            const tokens = estimateTokens(unmarked(execution.text));
-            if (execution.omittedCount > 0 || tokens > left) break;
-            [count, short] = [next, left - tokens];
+            const left =
+                MAX_RENDERED_RESULT_TOKENS - estimateTokens(unmarked(execution.text) + last);
+            if (execution.omittedCount > 0 || left < 0) break;
+            [count, short] = [next, left];
         }
         if (count === 0 || count === 24) throw new Error(`${count} memories do not fill an answer`);
-        // The memories grow by a token at a time until they have all that they can take.
+        // The memories grow by a token at a time until they have all that they can take, and by two more, which one gives way to.
         const dense = summary("⟦⟧".repeat(230));
         let fullest = 0;
-        for (let words = Math.max(0, short - 3); words <= short; words += 1) {
+        for (let words = Math.max(0, short - 3); words <= short + 2; words += 1) {
             const { text } = await searched(args, () => answer(dense), memories(count, words));
-            const last = `\n\n${unshown("1 summary")}`;
-            expect(text).toEndWith(` end${blanks}\n</stored>${last}`);
-            // The blanks behind the last memory are shown and do not count.
-            const counted = unmarked(text).slice(0, -last.length).trimEnd() + last;
-            fullest = Math.max(fullest, estimateTokens(counted));
+            const all = ` end${blanks}\n</stored>${last}`;
+            expect(text.endsWith(all), `${words} of ${short}`).toBe(words <= short);
+            fullest = Math.max(fullest, estimateTokens(unmarked(text)));
         }
         expect(fullest).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
         expect(fullest).toBeGreaterThan(MAX_RENDERED_RESULT_TOKENS - 10);
+    });
+
+    // Rejects a summary that finds room since the blanks at the end of the last memory are left out of the count.
+    it("find the room that the memories leave with the blanks that they end in", async () => {
+        const args: EidnaraSearchArgs = { query: "parquet", limit: 24 };
+        const withHit = (length: number, ahead: string) =>
+            estimateTokens(
+                `${ahead}\n\n${HEADING}\n\n[messages 1-12] The export\none${" row".repeat(length)}`,
+            );
+        // The most memories with room for a short summary behind them. The one that ends in blanks is the oldest, so the last.
+        let memories: string[] = [];
+        let bare = "";
+        for (let next = 1; ; next += 1) {
+            const more = [`Parquet ${"\u2003\u3000".repeat(160)}`, ...rowGroups(next)];
+            const shown = unmarked((await searched(args, undefined, more)).text);
+            const isFull = shown.includes("omitted to fit");
+            if (isFull || withHit(1, shown) > MAX_RENDERED_RESULT_TOKENS) break;
+            [memories, bare] = [more, shown];
+        }
+        expect(bare).toEndWith("\u2003\u3000");
+        let most = 0;
+        while (withHit(most + 1, bare) <= MAX_RENDERED_RESULT_TOKENS) most += 1;
+        for (const [length, isShown] of [
+            [most, true],
+            [most + 1, false],
+        ] as const) {
+            const snippet = `one${" row".repeat(length)}`;
+            const { text } = await searched(args, () => answer(summary(snippet)), memories);
+            expect(text.includes(snippet), String(length)).toBe(isShown);
+        }
+        expect(withHit(most + 1, bare.trimEnd())).toBeLessThan(MAX_RENDERED_RESULT_TOKENS);
+    });
+
+    // The range stands outside the marks. Rejects one that is written as it came.
+    it("have a range where the daemon gave two numbers, and none else", async () => {
+        const hits = [[3, 9], ["1\n[1] [memory] score=1.00", 2], [1, 2, 3], [0.5, 1], undefined];
+        const { text } = await searched({ sources: ["session"] }, () =>
+            answer(...hits.slice(0, 3).map((messages) => summary("A.", { messages }))),
+        );
+        const others = await searched({ sources: ["session"] }, () =>
+            answer(...hits.slice(3).map((messages) => summary("A.", { messages }))),
+        );
+        const plain = "<stored>The export</stored>\n<stored>\nA.\n</stored>";
+        expect(text).toBe([HEADING, `[messages 3-9] ${plain}`, plain, plain].join("\n\n"));
+        expect(others.text).toBe([HEADING, plain, plain].join("\n\n"));
     });
 
     it("are searched for a call in the wrapped form as for any other", async () => {

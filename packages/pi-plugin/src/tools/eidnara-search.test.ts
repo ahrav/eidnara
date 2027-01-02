@@ -536,7 +536,7 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
         expect(levelled(ranked)).toBe(levelled(text));
     });
 
-    it("cut a part of a rejected approach behind the fold of its blanks, and its rationale as it is stored", async () => {
+    it("cut a part of a rejected approach and its rationale as they are stored", async () => {
         const strategy = `one harbour\t\t\tledger\u0085for all ${"x".repeat(1_100)}`;
         const text = await answered({ query: "harbour" }, [
             {
@@ -546,9 +546,9 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
                 rationale: "A page\t\t\twas lost.",
             },
         ]);
-        // Folded, 28 bytes stand ahead of the first x, two of them the NEL's, and the cut holds 1,024.
+        // 30 bytes stand ahead of the first x, three of them tabs and two the NEL's, and the cut holds 1,024.
         expect(text.split("\n").slice(3)).toEqual([
-            `⚠ Previously rejected: <stored>one harbour ledger\u0085for all ${"x".repeat(1_024 - 28)}</stored>. Reason: <stored>two clerks</stored>. Verify before proceeding: confirm the rejection no longer applies to <stored>filing</stored>. (see ${id(1)})`,
+            `⚠ Previously rejected: <stored>one harbour\t\t\tledger\u0085for all ${"x".repeat(1_024 - 30)}</stored>. Reason: <stored>two clerks</stored>. Verify before proceeding: confirm the rejection no longer applies to <stored>filing</stored>. (see ${id(1)})`,
             "Rationale: <stored>A page\t\t\twas lost.</stored>",
         ]);
     });

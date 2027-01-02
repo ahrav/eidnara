@@ -38,7 +38,8 @@ fn offer(
     rows: &[ExistingCaptureMemory],
 ) -> (ReferenceIds, String) {
     let canonical = render_capture_prompt_with_existing(messages, rows).unwrap();
-    ReferenceIds::offer(enabled, messages, rows, canonical)
+    let bytes = canonical.len();
+    ReferenceIds::offer(enabled, messages, rows, canonical, bytes)
 }
 
 fn proposal(first: Value, second: Value) -> String {
@@ -123,6 +124,52 @@ fn compact_references_resolve_every_link_to_the_original_canonical_row() {
         .is_err()
     );
     assert_eq!(serde_json::to_value(&rows).unwrap(), canonical);
+}
+
+/// A prompt for a contract host counts alike whatever the commits of its rows are, and one for a plugin as it is.
+#[test]
+fn a_hosts_prompt_counts_alike_for_each_commit() {
+    let (messages, mut rows) = batch();
+    let mut counted = |is_for_a_host: bool, commit: i64| {
+        rows.iter_mut()
+            .for_each(|row| row.created_commit_seq = commit);
+        let prompt = render_capture_prompt_with_existing(&messages, &rows).unwrap();
+        (
+            prompt.len(),
+            prompt.len() + untold_bytes(is_for_a_host, &rows),
+        )
+    };
+    let (widest, all) = counted(true, i64::MAX);
+    assert_eq!(widest, all);
+    for commit in [0, 9, 10, 12_345] {
+        assert_eq!(counted(true, commit).1, all, "{commit}");
+        let (bytes, of_a_plugin) = counted(false, commit);
+        assert_eq!(bytes, of_a_plugin, "{commit}");
+    }
+}
+
+/// The gateway knows each prompt that this daemon writes: it hands those that tell no place in the store on as they are, and
+/// takes the two members out of a canonical one. Rejects a member or a prompt that the daemon gains and the gateway does not.
+#[test]
+fn the_gateway_knows_each_prompt_of_the_daemon() {
+    let (messages, rows) = batch();
+    let text = "The export folder is gold.";
+    for whole in [
+        offer(true, &messages, &rows).1,
+        super::super::super::reading::render_reading_prompt(text),
+        super::super::super::reading::render_change_prompt(text, &rows),
+    ] {
+        assert_eq!(portable_gateway::for_a_host(whole.clone()), Some(whole));
+    }
+    let canonical = offer(false, &messages, &rows).1;
+    let mut expected: Value = serde_json::from_str(&canonical).unwrap();
+    for row in expected["existing_memories"].as_array_mut().unwrap() {
+        for place in ["created_commit_seq", "source_revision"] {
+            row.as_object_mut().unwrap().remove(place).unwrap();
+        }
+    }
+    let handed_on = portable_gateway::for_a_host(canonical).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&handed_on).unwrap(), expected);
 }
 
 #[test]
@@ -428,7 +475,8 @@ fn disabled_empty_colliding_and_long_reference_sets_keep_the_original_request_by
     let (mode, compact) = offer(true, &messages, &rows);
     assert!(matches!(mode, ReferenceIds::Ordinals(_)));
     for supplied in [compact, "{}".into()] {
-        let (mode, kept) = ReferenceIds::offer(true, &messages, &rows, supplied.clone());
+        let bytes = supplied.len();
+        let (mode, kept) = ReferenceIds::offer(true, &messages, &rows, supplied.clone(), bytes);
         assert!(matches!(mode, ReferenceIds::Canonical));
         assert_eq!(kept, supplied);
     }

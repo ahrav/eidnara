@@ -44,6 +44,7 @@ import { MODEL, type SessionSettings } from "./bedrock-peer/scenario";
 import type { ToolCall } from "./bedrock-peer/server";
 import { canonicalJson } from "./canonical-json";
 import { type Disposable, disposeAll, waitFor } from "./harness-primitives";
+import { readSearchAnswer } from "./memory-tool-results";
 import { createIsolatedEnv, type IsolatedEnv } from "./opencode-runner/spawn";
 import type { PiState } from "./pi-runner/rpc-client";
 import { awaitStore } from "./pi-runner/rust-fixture";
@@ -98,11 +99,10 @@ const LOG = `The harbor log, made up as well, names ${LOGGED}.`;
 const LATER_ANSWER = `Row four of the ledger was ${REPEATED}.`;
 const OWN_SUMMARY = `The session read a ledger, and its row five was ${SUMMARIZED}.`;
 
-/** What the daemon and the plugin's search say in the place of what they left out (#2491), and what heads a summary. */
+/** What the daemon and the plugin's search say in the place of what they left out (#2491). */
 const WITHHELD_FROM_HISTORY = /TC: harbor_ledger; completed; bytes=\d+; output withheld/;
 const WITHHELD_FROM_SEARCH =
     "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
-const SUMMARIES = "A model wrote these summaries.";
 /** What Pi's extension of the two tools prints when Pi loads it, since Pi itself prints nothing until its end. */
 const OPENED = "The harbor's books are open.";
 /** The texts that are searched beside the files, by the names that their places get. */
@@ -488,18 +488,18 @@ export function readSearch(
         .split("\n")
         .map((line) => line.replace(/^§\d+§ /, ""))
         .filter((line) => line.startsWith("Memory: "));
-    // The heading repeats the words and names the project's path. What is given stands behind it.
-    const given = text.slice(heading.index + heading[0].length).trim();
-    const found = given.toLowerCase();
+    // The heading repeats the words and names the project's path, so what was found is read from the results alone.
+    const { results, outside } = readSearchAnswer(text);
+    const found = results.flatMap(({ texts }) => texts.map((shown) => shown.text.toLowerCase()));
     return {
-        isHit: words.split(" ").some((word) => found.includes(word)),
-        isMiss: heading[1] === "No results" && !given.includes(SUMMARIES),
-        saysWithheld: given.split("\n").at(-1) === WITHHELD_FROM_SEARCH,
+        isHit: words.split(" ").some((word) => found.some((shown) => shown.includes(word))),
+        isMiss: heading[1] === "No results" && results.length === 0,
+        saysWithheld: outside.trimEnd().split("\n").at(-1) === WITHHELD_FROM_SEARCH,
         notes: notes.join(" "),
         isWhole:
             notes.every((note) => WHOLE.test(note) || (!hasIndex && SCANNED.test(note))) &&
-            !given.includes(UNSEARCHED) &&
-            !/omitted to fit|(?:is|are) not shown|… \[truncated\]/.test(given),
+            !outside.includes(UNSEARCHED) &&
+            !/omitted to fit|(?:is|are) not shown|… \[truncated\]/.test(outside),
     };
 }
 

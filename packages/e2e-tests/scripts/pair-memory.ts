@@ -35,7 +35,7 @@ import { shellQuote } from "../src/ab-eval/sandbox";
 import { canonicalJson } from "../src/canonical-json";
 import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
 import { markerWait } from "../src/memory-epoch-binding";
-import { createdId } from "../src/memory-tool-results";
+import { createdId, firstLine, readSearchAnswer } from "../src/memory-tool-results";
 import type { MockProvider, MockResponse, MockUsage } from "../src/mock-provider/server";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore, memoryId, occurrences, textOf, untagged } from "../src/pi-runner/rust-fixture";
@@ -553,12 +553,9 @@ export function scoreKept(
         memories: { objectId: string; content: string }[];
         missingObjectIds: string[];
     };
-    // The line of a mark stands between the header and the text; in the builds ahead of it two spaces did, or nothing.
-    const rows = [
-        ...search.matchAll(/^\[\d+\] \[memory\] .*? id=(\S+) .*\n(?:<stored>\n| {2})?(.*)$/gm),
-    ];
-    const isMiss = search.includes('No results found for "brackenquay" in the memories of ');
-    if (/truncated|omitted/.test(search) || (rows.length === 0 && !isMiss)) {
+    const { results: rows, outside } = readSearchAnswer(search);
+    const isMiss = outside.includes('No results found for "brackenquay" in the memories of ');
+    if (/truncated|omitted/.test(outside) || (rows.length === 0 && !isMiss)) {
         throw new Error(`the search behind ${act} did not read every memory: ${search}`);
     }
     const textOfRule = (id = "", text = "") => {
@@ -570,7 +567,7 @@ export function scoreKept(
         act,
         got: memories.map(({ objectId, content }) => textOfRule(objectId, content)).sort(),
         missing: missingObjectIds.map((id) => kept.get(id) ?? id).sort(),
-        found: rows.map(([, id, text]) => textOfRule(id, text)).sort(),
+        found: rows.map((row) => textOfRule(row.id, firstLine(row))).sort(),
         told: { get: wordsIn(get), search: wordsIn(search) },
     };
 }

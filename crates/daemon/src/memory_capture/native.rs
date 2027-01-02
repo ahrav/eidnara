@@ -2420,10 +2420,12 @@ impl CaptureWork {
             left_out.retain(|row| row.can_replace || self.reader.principal().is_none());
             withheld = Some(left_out);
         }
-        let prompt = loop {
+        let is_for_a_host = self.binding.is_observational();
+        let (prompt, canonical_bytes) = loop {
             let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
-            if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
-                break prompt;
+            let bytes = prompt.len() + compact_references::untold_bytes(is_for_a_host, &existing);
+            if bytes <= MAX_NATIVE_PROMPT_BYTES {
+                break (prompt, bytes);
             }
             if let Some(row) = existing.pop() {
                 if let Some(withheld) = &mut withheld {
@@ -2505,8 +2507,13 @@ impl CaptureWork {
                 || statement.duplicate_of.is_some()
                 || !statement.contests.is_empty()
         });
-        let (reference_ids, prompt) =
-            ReferenceIds::offer(compact_references && !linked, &messages, &existing, prompt);
+        let (reference_ids, prompt) = ReferenceIds::offer(
+            compact_references && !linked,
+            &messages,
+            &existing,
+            prompt,
+            canonical_bytes,
+        );
         Ok(Some((
             NativePlan {
                 reference_ids,

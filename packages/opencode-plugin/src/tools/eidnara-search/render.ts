@@ -63,12 +63,13 @@ function formatResult(
 ): string {
     const readId = hasGet ? readIdOf(result.objectId) : undefined;
     /** What stands behind the field of `text`: where that is cut, that it is and, where the caller has one, the read of the rest. */
+    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${readId} reads more of it)`;
+    const isNamed =
+        readId !== undefined && Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES;
     const cutOf = (text: string) =>
         boundDynamicField(text) === text
             ? ""
-            : form.behind(
-                  ` ${TRUNCATION_MARKER}${readId === undefined ? "" : ` (eidnara_memory get ${readId} reads more of it)`}`,
-              );
+            : form.behind(` ${isNamed ? named : TRUNCATION_MARKER}`);
     const fieldOf = (text: string) => form.within(boundDynamicField(text)) + cutOf(text);
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
@@ -243,7 +244,8 @@ export interface PackedSearchResults {
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. The marks around the stored
  * texts and the words behind a cut one do not. `tokenCount` is that of `text`, all of them included. A
- * caller without `eidnara_memory` passes `hasGet` as false, and a cut text then names no read.
+ * caller without `eidnara_memory` passes `hasGet` as false, and a cut text then names no read. `lead` is what the
+ * caller puts ahead of `text`; the choice of the marks looks at it, and nothing else does.
  */
 export function packSearchResults(
     query: string,
@@ -252,12 +254,13 @@ export function packSearchResults(
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
     hasGet = true,
+    lead = "",
 ): PackedSearchResults {
     const boundedQuery = onOneLine(boundDynamicField(query));
-    const lead = preamble ? [preamble] : [];
+    const notes = preamble ? [preamble] : [];
     if (results.length === 0) {
         const text = assemble([
-            ...lead,
+            ...notes,
             `No results found for "${boundedQuery}" in the memories of ${shownFilePath(projectRoot)}.`,
         ]);
         return {
@@ -280,7 +283,7 @@ export function packSearchResults(
         blocks[index] ??= blockAt(index, COUNTED);
         return blocks[index];
     };
-    const head = [...lead, header];
+    const head = [...notes, header];
     const total = results.length;
     const textFor = (kept: number, at: (index: number) => string): string => {
         const shown = results.slice(0, kept).map((_, index) => at(index));
@@ -292,7 +295,7 @@ export function packSearchResults(
         : (fitBySections(head, total, countedAt, noticeFor, budget) ??
           fitByText(total, (most) => estimateTokens(countedFor(most)), budget));
     const counted = countedFor(kept);
-    const form = shownForm(counted);
+    const form = shownForm(lead + counted);
     const text = textFor(kept, (index) => blockAt(index, form));
     return {
         text,

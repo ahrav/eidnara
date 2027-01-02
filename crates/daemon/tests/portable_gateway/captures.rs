@@ -246,9 +246,10 @@ async fn an_offer_is_one_step_that_holds_its_parts_of_the_user_and_of_the_assist
 /// where its connection or Bind's own route ended.
 #[tokio::test]
 async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
+    const PROMPT: &str = r#"{"message":"a text"}"#;
     let offer = || offer_of(&[("a-kite", "user", "delta")]);
     let result = || result_of(LEASE, "an output");
-    let leased = json!({"state": "work", "lease": LEASE, "system": "a system", "prompt": "a prompt",
+    let leased = json!({"state": "work", "lease": LEASE, "system": "a system", "prompt": PROMPT,
         "max_output_tokens": 8192, "max_output_bytes": 131_072, "max_duration_ms": 90_000, "given_up": 3,
         "given_up_first_at_ms": 1, "given_up_last_at_ms": 2, "rejected_repeats": ["mem_1"]});
     let no_lease = {
@@ -317,7 +318,7 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
     let (served, answers, mut log) = bound.serve(&requests).await;
     assert_eq!(served, Served::Ended);
     let work_answer = json!({"request_id": "c-1", "outcome": "work", "work_id": LEASE, "system": "a system",
-        "prompt": "a prompt", "max_output_tokens": 8192, "lease_ms": 180_000});
+        "prompt": PROMPT, "max_output_tokens": 8192, "lease_ms": 180_000});
     assert_eq!(answers, [work_answer]);
     assert_eq!(timeless(&mut log), noted(["work"]));
 
@@ -335,9 +336,10 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
 
 /// Of a stored memory that the daemon's prompt shows under the memory's own id, a host gets neither the commit nor the
 /// revision, nor a member that the gateway does not know; all else of the prompt stands. A prompt with none of these, and
-/// one that shows no memory, is handed on byte for byte. Where the memories stand in a form that the gateway does not know,
-/// the answer is `unavailable`. Rejects a gateway that hands each prompt on as it came, one that takes out the two members
-/// alone, one that looks for their names in a message's text, and one that writes each prompt anew.
+/// one of a reading, is handed on byte for byte. A prompt of any other form is `unavailable`: no document, another member
+/// at its root, one of them twice, and a memory that is no object, lacks a member or has an object in the place of a text.
+/// Rejects a gateway that hands each prompt on as it came, one that takes out the two members alone or those of the first
+/// memory alone, one that looks for their names in a text, and one that writes each prompt anew.
 #[tokio::test]
 async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
     let message = json!({"id": "s1", "role": "user", "text": "what is \"created_commit_seq\": 7?"});
@@ -351,32 +353,48 @@ async fn a_hosts_prompt_tells_no_place_of_a_memory_in_the_store() {
     ] {
         stored[name] = json!(value);
     }
-    let prompt =
-        |memories: &[&Value]| json!({"existing_memories": memories, "messages": [message]});
-    let under_a_short_id =
-        r#"{"messages": [], "existing_memories": [{"id": "m1", "content": "a kite"}]}"#;
-    let reading = r#"{"message": "{\"created_commit_seq\": 7}"}"#;
+    let plain = json!({"can_replace": false, "category": "NAMING", "content": "a kite", "id": "m1", "user_statement": true});
+    let changed = |name: &str, value: Option<Value>| {
+        let mut row = stored.clone();
+        let members = row.as_object_mut().unwrap();
+        members.remove(name);
+        members.extend(value.map(|value| (name.to_owned(), value)));
+        row
+    };
+    let prompt = |memories: &[&Value]| {
+        json!({"existing_memories": memories, "messages": [message]}).to_string()
+    };
+    let same = [
+        // The members stand in another order than the gateway would write them in.
+        r#"{"messages": [], "existing_memories": [{"id": "m1", "category": "NAMING", "content": "a kite", "can_replace": true, "user_statement": true}]}"#,
+        r#"{"message": "{\"created_commit_seq\": 7}"}"#,
+        r#"{"message": "a text", "delivered": [{"text": "created_commit_seq", "id": "s1"}]}"#,
+    ];
+    let with_objects = changed("content", Some(json!({"text": "a kite", "commit": 41})));
+    let unknown = [
+        "a prompt at 41".to_owned(),
+        prompt(&[&stored])[1..].to_owned(),
+        "[]".to_owned(),
+        r#"{"message": "a text", "commit": 41}"#.to_owned(),
+        r#"{"message": "a text", "delivered": [{"id": "s1", "text": "b", "commit": 41}]}"#.to_owned(),
+        json!({"existing_memories": {"mem_1": stored}, "messages": []}).to_string(),
+        json!({"existing_memories": [], "messages": [], "commit": 41}).to_string(),
+        json!({"existing_memories": [], "messages": [{"id": "s1", "role": "user", "text": "a", "commit": 41}]}).to_string(),
+        format!(r#"{{"existing_memories": [{stored}], "existing_memories": [], "messages": []}}"#),
+        prompt(&[&shown, &json!("mem_2 at 41")]),
+        prompt(&[&shown, &with_objects]),
+        prompt(&[&shown, &changed("user_statement", None)]),
+        prompt(&[&shown, &changed("contested", Some(json!("at 41")))]),
+    ];
+    let filtered = (
+        prompt(&[&plain, &stored, &shown, &stored]),
+        Some(prompt(&[&plain, &shown, &shown, &shown])),
+    );
+    let same = same.map(|prompt| (prompt.to_owned(), Some(prompt.to_owned())));
+    let unknown = unknown.map(|prompt| (prompt, None));
     let double = Workspaces::default();
     let mut bound = capturing(&double).await;
-    for (sent, handed_on) in [
-        (
-            prompt(&[&stored, &shown]).to_string(),
-            Some(prompt(&[&shown, &shown]).to_string()),
-        ),
-        (
-            under_a_short_id.to_owned(),
-            Some(under_a_short_id.to_owned()),
-        ),
-        (reading.to_owned(), Some(reading.to_owned())),
-        (
-            json!({"existing_memories": {"mem_1": stored}}).to_string(),
-            None,
-        ),
-        (
-            json!({"existing_memories": [shown, "mem_2 at 41"]}).to_string(),
-            None,
-        ),
-    ] {
+    for (sent, handed_on) in [filtered].into_iter().chain(same).chain(unknown) {
         let leased = json!({"state": "work", "lease": LEASE, "system": "a system", "prompt": sent,
             "max_output_tokens": 8192});
         double.store().step_answers.push_back(Ok(leased));

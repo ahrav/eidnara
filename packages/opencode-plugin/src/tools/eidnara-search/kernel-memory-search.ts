@@ -24,6 +24,7 @@ import {
     ANTI_MEMORY_CATEGORY,
     type AntiMemoryPayload,
     antiMemoryExpired,
+    antiMemoryFields,
     parseAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
 import { isRecord } from "../../shared/record-type-guard";
@@ -518,7 +519,7 @@ export function memoryResultFromRow(
 ): KernelMemorySearchResult {
     const decision = row.decision;
     if (decision?.decision_kind === ANTI_MEMORY_CATEGORY) {
-        const payload = antiMemory ?? null;
+        const stored = antiMemory && antiMemoryFields(decision.payload.summary);
         // The digest of the served summary stands in for both content hashes.
         const digest = createHash("sha256").update(decision.payload.summary, "utf8").digest("hex");
         return {
@@ -527,10 +528,10 @@ export function memoryResultFromRow(
             objectId: row.object.object_id,
             contentDigest: digest,
             normalizedHash: digest,
-            trigger: payload?.trigger ?? "",
-            rejectedStrategy: payload?.rejectedStrategy ?? decision.payload.summary,
-            rejectionReason: payload?.rejectionReason ?? null,
-            saferAlternative: payload?.saferAlternative ?? null,
+            trigger: stored?.get("Trigger") ?? "",
+            rejectedStrategy: stored?.get("Rejected strategy") ?? decision.payload.summary,
+            rejectionReason: stored?.get("Rejection reason") ?? null,
+            saferAlternative: stored?.get("Safer alternative") || null,
             // `rowText` ranks the rationale, so the warning carries it too; a hit matched only in the rationale would otherwise display none of the matched terms and read as unrelated.
             ...(decision.payload.rationale ? { rationale: decision.payload.rationale } : {}),
             matchType,

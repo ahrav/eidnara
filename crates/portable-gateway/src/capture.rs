@@ -6,8 +6,8 @@ use portable_contract::{
     Author, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, LeasedWork, OfferForm, Part,
     Refusal, ResultForm, Retention, WorkForm, WorkOutcome, WorkResult,
 };
-use serde::Deserialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::Received;
 use crate::find::{Budget, Clock, Met};
@@ -130,41 +130,65 @@ fn is_lease(work_id: &str) -> bool {
     work_id.len() == 32 && work_id.bytes().all(is_digit)
 }
 
-/// The members of a stored memory in a prompt that a host is shown.
-const SHOWN_OF_A_MEMORY: [&str; 7] = [
-    "id",
-    "category",
-    "content",
-    "can_replace",
-    "user_statement",
-    "contested",
-    "current_work",
-];
+/// A prompt of the daemon's, by the members that it has: that of an extraction, or that of one of the two readings of a
+/// message. Each text in one is opaque.
+#[derive(Deserialize, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Prompt {
+    Extraction {
+        existing_memories: Vec<ShownMemory>,
+        messages: Vec<Message>,
+    },
+    Reading {
+        delivered: Option<Vec<Delivered>>,
+        message: String,
+    },
+}
 
-/// The daemon's `prompt` as the gateway hands it to a contract host, whom no answer may tell a position in the store: of
-/// each stored memory it keeps [`SHOWN_OF_A_MEMORY`] alone. The daemon's route tells the memory's commit and revision
-/// beside them where the prompt names it by its own id. A prompt with nothing to leave out stands byte for byte. `None`
-/// where the stored memories stand in a form that the gateway does not know.
-fn for_a_host(prompt: String) -> Option<String> {
-    let Ok(mut document) = serde_json::from_str::<Value>(&prompt) else {
-        return Some(prompt);
-    };
-    let Some(memories) = document.get_mut("existing_memories") else {
-        return Some(prompt);
-    };
-    let mut is_whole = true;
-    for memory in memories.as_array_mut()? {
-        memory.as_object_mut()?.retain(|name, _| {
-            let is_shown = SHOWN_OF_A_MEMORY.contains(&name.as_str());
-            is_whole &= is_shown;
-            is_shown
-        });
+/// A stored memory as a host is shown it.
+#[derive(Deserialize, Serialize)]
+struct ShownMemory {
+    can_replace: bool,
+    category: String,
+    content: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    contested: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    current_work: bool,
+    id: String,
+    user_statement: bool,
+    /// What the daemon's route tells beside that, as the memory's commit and revision.
+    #[serde(flatten, skip_serializing)]
+    left_out: Map<String, Value>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Message {
+    id: String,
+    role: String,
+    text: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Delivered {
+    id: String,
+    text: String,
+}
+
+/// The daemon's `prompt` as the gateway hands it to a contract host, whom no answer may tell a position in the store. One
+/// with nothing to leave out stands byte for byte. `None` for a prompt that has not a form that the gateway knows.
+pub fn for_a_host(prompt: String) -> Option<String> {
+    let known = serde_json::from_str(&prompt).ok()?;
+    match &known {
+        Prompt::Extraction {
+            existing_memories, ..
+        } if (existing_memories.iter()).any(|memory| !memory.left_out.is_empty()) => {
+            serde_json::to_string(&known).ok()
+        }
+        _ => Some(prompt),
     }
-    Some(if is_whole {
-        prompt
-    } else {
-        document.to_string()
-    })
 }
 
 /// What the gateway reads of the daemon's answer to a step. The daemon's counts are none of it.

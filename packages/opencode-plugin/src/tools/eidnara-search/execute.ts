@@ -79,8 +79,10 @@ function normalizeSources(sources?: string[]): EidnaraSearchSource[] | undefined
     return result;
 }
 
-/** The blank line between the results of the memory and the summaries, at most, where no blank stands ahead of it. */
-const SEPARATOR_TOKENS = 2;
+/** What `text` counts with a blank line behind it, which grows together with the blanks that `text` ends in. */
+function tokensWithBlankLine(text: string): number {
+    return estimateTokens(`${text}\n`) + estimateTokens("\n");
+}
 
 /** Unknown source names echoed back in the validation error; the rest are counted. */
 const MAX_ECHOED_UNKNOWN_SOURCES = 3;
@@ -227,8 +229,21 @@ export async function executeEidnaraSearch(
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
-            const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasGet);
+            let over = kept === 0 ? 0 : kept + tokensWithBlankLine("");
+            let budget = MAX_RENDERED_RESULT_TOKENS;
+            do {
+                budget -= over;
+                packed = packSearchResults(
+                    query,
+                    results,
+                    projectRoot,
+                    memoryNote,
+                    budget,
+                    hasGet,
+                    lead,
+                );
+                over = kept + tokensWithBlankLine(packed.counted) - MAX_RENDERED_RESULT_TOKENS;
+            } while (kept > 0 && over > 0 && packed.delivered.length > 0);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -260,10 +275,9 @@ export async function executeEidnaraSearch(
             return execution;
         }
         try {
-            // Blanks at its end would grow into more tokens with the blank line.
-            const ahead = execution.text.trimEnd();
-            const budgeted = estimateTokens(isRefused ? ahead : execution.counted.trimEnd());
-            const room = MAX_RENDERED_RESULT_TOKENS - budgeted - SEPARATOR_TOKENS;
+            const ahead = execution.text;
+            const counted = tokensWithBlankLine(isRefused ? ahead : execution.counted);
+            const room = MAX_RENDERED_RESULT_TOKENS - counted;
             const memories = isRefused || !namesLimit ? 0 : execution.delivered.length;
             const text = `${ahead}\n\n${renderSummaries(found, room, places - memories)}`;
             const tokenCount = estimateTokens(text);

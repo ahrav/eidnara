@@ -256,6 +256,8 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use capture::LEASE_MS;
+#[cfg(feature = "test-support")]
+pub use capture::for_a_host;
 pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};

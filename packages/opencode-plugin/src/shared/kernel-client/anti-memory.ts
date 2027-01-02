@@ -124,7 +124,8 @@ export function renderAntiMemoryContent(payload: AntiMemoryPayload): string {
     return lines.join("\n");
 }
 
-export function parseAntiMemoryContent(content: string): AntiMemoryPayload {
+/** The value behind each label of a stored text, as it is stored but for the white space around it. */
+export function antiMemoryFields(content: string): Map<string, string> {
     const fields = new Map<string, string>();
     for (const line of content.split(/\r?\n/)) {
         if (line.trim().length === 0) continue;
@@ -135,6 +136,11 @@ export function parseAntiMemoryContent(content: string): AntiMemoryPayload {
         if (fields.has(label)) throw new MemoryInputError(`duplicate anti-memory ${label}`);
         fields.set(label, value);
     }
+    return fields;
+}
+
+export function parseAntiMemoryContent(content: string): AntiMemoryPayload {
+    const fields = antiMemoryFields(content);
     const known = new Set([
         "Trigger",
         "Rejected strategy",

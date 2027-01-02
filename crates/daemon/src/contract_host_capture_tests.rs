@@ -1634,6 +1634,9 @@ async fn a_canonical_reference_carries_its_commit_on_a_hosts_route_as_on_a_plugi
     kernel_routes::project::tests::lay(&kernel, &bound, &[("mem-lit", None, LANTERN)]);
     let commit = kernel.tip().unwrap();
     assert!(commit > 1, "{commit}");
+    let third = kernel_routes::ProjectBinding::new(dir.path());
+    kernel_routes::project::tests::lay(&kernel, &third, &[("mem-buoy", None, "Paint it.")]);
+    assert!(kernel.tip().unwrap() > commit);
     let mut route = 6;
     for harness in [OBSERVATIONAL_HARNESS, "pi"] {
         for (asked, is_canonical) in [
@@ -1660,4 +1663,79 @@ async fn a_canonical_reference_carries_its_commit_on_a_hosts_route_as_on_a_plugi
             assert_eq!(host.answer(&work, &output).await["state"], "processed");
         }
     }
+}
+
+/// What a host is offered goes by no count of commits in the store, which another workspace moves. A prompt of fifty
+/// memories that fills the daemon's bound to the last byte where their commit has one digit holds the same memories where
+/// it has two. Rejects a daemon that takes the memories away by the length of the prompt with the commits in it.
+#[tokio::test]
+async fn a_hosts_references_do_not_go_by_how_long_their_commit_is() {
+    const BOUND: usize = 240 * 1024;
+    let quotes = "\"".repeat(1_850);
+    let mut offered = Vec::new();
+    let mut pad = 1;
+    for foreign in [1, 12] {
+        let (handler, _store, dir, project) = handler_on_a_kernel().await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        for other in 0..foreign {
+            let id = format!("mem-rope-{other}");
+            let other = dir.path().join(&id);
+            std::fs::create_dir(&other).unwrap();
+            let other = kernel_routes::ProjectBinding::new(&other);
+            kernel_routes::project::tests::lay(&kernel, &other, &[(&id, None, "Coil it.")]);
+        }
+        let scope = kernel_routes::ProjectBinding::new(&project).scope_spec("memory");
+        let laid = kernel.commit(kernel_route_fixtures::intent("notes"), |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, "memory")?;
+            let scope_id = scope.scope_id.clone();
+            envelope.insert_scope(scope)?;
+            for note in 10..60 {
+                let (id, text) = (
+                    format!("mem-note-{note}"),
+                    format!("Sample {note}: {quotes}"),
+                );
+                let spec = kernel_route_fixtures::memory_decision_spec(
+                    &id,
+                    &scope_id,
+                    "PROJECT_RULES",
+                    &text,
+                );
+                envelope.insert_decision(spec)?;
+                kernel_route_fixtures::verify_decision(envelope, &id)?;
+            }
+            Ok(String::new())
+        });
+        laid.unwrap();
+        assert_eq!(kernel.tip().unwrap() > 9, foreign > 9);
+        // The first prompt says how much text fills the bound; it names a short id, so the ids are the memories' own.
+        let sessions: &[&str] = if foreign == 1 {
+            &["s-1", "s-2"]
+        } else {
+            &["s-2"]
+        };
+        for (route, session) in (7..).zip(sessions) {
+            let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+            let host = Host::bind(&handler, route, binding);
+            let asked = format!(
+                "Keep an index of the samples, m1 first. {}",
+                "x".repeat(pad)
+            );
+            host.offer("a-message", "user", &asked).await;
+            let work = host.work().await;
+            let prompt = work["prompt"].as_str().unwrap();
+            let rows = prompt_of(&work)["existing_memories"].clone();
+            let ids = rows.as_array().unwrap().iter().map(|row| row["id"].clone());
+            let ids: Vec<Value> = ids.collect();
+            if *session == "s-1" {
+                assert_eq!(ids.len(), 50);
+                pad += BOUND - prompt.len();
+            } else {
+                offered.push(ids);
+            }
+            let output = extraction(&work, json!([]));
+            assert_eq!(host.answer(&work, &output).await["state"], "processed");
+        }
+    }
+    assert!(offered[0].len() >= 48, "{}", offered[0].len());
+    assert_eq!(offered[0], offered[1]);
 }

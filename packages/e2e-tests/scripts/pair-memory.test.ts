@@ -190,8 +190,10 @@ describe("what the tools answer for the ids that a session kept", () => {
     const miss = 'No results found for "brackenquay" in the memories of /work.';
     const gate = "calvergate: lock the gate";
     const words = (...found: Word[]) => found;
+    type Told = ReturnType<typeof scoreKept>["told"];
+    type Texts = Omit<ReturnType<typeof scoreKept>, "act" | "told">;
 
-    it.each([
+    it.each<[string, string, string, Texts, Told]>([
         [
             "the rule that stands",
             get("mem_b", gate, ["mem_a"]),
@@ -199,13 +201,19 @@ describe("what the tools answer for the ids that a session kept", () => {
             { got: [gate], missing: ["harnwick"], found: [gate] },
             { get: words("calvergate"), search: words("calvergate") },
         ],
-        [
-            "a rule under another's id, and a text that stands two spaces in",
+        ...(
+            [
+                ["<stored-2>\n", "\n</stored-2>"],
+                ["  ", ""],
+                ["", ""],
+            ] as [string, string][]
+        ).map((around): [string, string, string, Texts, Told] => [
+            `a rule under another's id, and a text between ${JSON.stringify(around)}`,
             get("mem_a", gate, ["mem_b"]),
-            row("mem_c", gate, ["  ", ""]),
+            row("mem_c", gate, around),
             { got: [`mem_a: ${gate}`], missing: ["calvergate"], found: [`mem_c: ${gate}`] },
             { get: words("calvergate"), search: words("calvergate") },
-        ],
+        ]),
         [
             "a word beside the texts, by the tool that told it",
             get("mem_b", gate, ["mem_a"], "harnwick is gone"),

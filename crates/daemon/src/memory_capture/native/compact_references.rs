@@ -96,8 +96,22 @@ fn serialized_id_limit(messages: &[CaptureMessage], canonical_bytes: usize) -> u
     available.min(MAX_CAPTURE_OUTPUT_BYTES) / slots
 }
 
+/// What the commits of `existing` lack in the canonical prompt of the longest number. A contract host is not told them, so
+/// neither the rows that it is offered nor the form of their ids may go by the count of commits in the whole store. None
+/// where the prompt is for no host.
+pub(super) fn untold_bytes(is_for_a_host: bool, existing: &[ExistingCaptureMemory]) -> usize {
+    let untold = |row: &ExistingCaptureMemory| {
+        i64::MAX.to_string().len() - row.created_commit_seq.to_string().len()
+    };
+    if is_for_a_host {
+        existing.iter().map(untold).sum()
+    } else {
+        0
+    }
+}
+
 impl ReferenceIds {
-    /// Offer only the canonically trimmed rows. Keep canonical bytes on a name
+    /// Offer only the canonically trimmed rows, whose canonical prompt counts `canonical_bytes`. Keep canonical bytes on a name
     /// collision or literal mention, if any encoded id exceeds its allowance, or
     /// if the alternate serialization saves no bytes.
     pub(super) fn offer(
@@ -105,11 +119,12 @@ impl ReferenceIds {
         messages: &[CaptureMessage],
         existing: &[ExistingCaptureMemory],
         canonical: String,
+        canonical_bytes: usize,
     ) -> (Self, String) {
         if !enabled || existing.is_empty() {
             return (Self::Canonical, canonical);
         }
-        let id_limit = serialized_id_limit(messages, canonical.len());
+        let id_limit = serialized_id_limit(messages, canonical_bytes);
         let names: Vec<_> = (1..=existing.len()).map(|i| format!("m{i}")).collect();
         let mentioned = |id: &str| {
             messages.iter().any(|m| m.text.contains(id))

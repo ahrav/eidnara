@@ -68,7 +68,12 @@ function hitsOf(response: unknown): Hit[] {
         const { source, title, snippet, messages } = record(entry) ?? {};
         if (typeof source !== "string" || !source.startsWith("history_segment_")) return [];
         if (typeof title !== "string" || typeof snippet !== "string") return [];
-        const range = Array.isArray(messages) ? `[messages ${messages.join("-")}] ` : "";
+        // The range stands outside the marks, so nothing but two numbers does for one.
+        const isRange =
+            Array.isArray(messages) &&
+            messages.length === 2 &&
+            messages.every((message) => Number.isSafeInteger(message));
+        const range = isRange ? `[messages ${messages.join("-")}] ` : "";
         return [
             (form: FieldForm) =>
                 `${range}${form.within(boundDynamicField(title))}\n${form.lines(truncateUtf8Bytes(snippet, MAX_SUMMARY_BYTES))}`,

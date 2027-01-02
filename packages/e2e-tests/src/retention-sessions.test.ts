@@ -131,10 +131,11 @@ describe("what the plugin's search answered", () => {
     const withheld =
         "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
     const summary = (text: string) =>
-        `A model wrote these summaries.\n\n[messages 1-4] <stored>The harbor</stored>\n<stored>\n${text}\n</stored>`;
+        `A model wrote these summaries. A later one holds.\n\n[messages 1-4] <stored>The harbor</stored>\n<stored>\n${text}\n</stored>`;
     const DENSE =
         "Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\n\n";
-    const one = `Found 1 result for "${WORDS}":\n\n[1] `;
+    const one = (text: string, behind = "") =>
+        `Found 1 result for "${WORDS}":\n\n[1] [memory] score=1.00 id=mem_1 category=NAMING match=lexical\n<stored>\n${text}\n</stored>${behind}`;
 
     it.each<[string, string, [isHit: boolean, isMiss: boolean, saysWithheld: boolean]]>([
         ["nothing, in a project of that name", miss, [false, true, false]],
@@ -152,13 +153,9 @@ describe("what the plugin's search answered", () => {
         ["nothing, behind a note", `§7§ ${DENSE}${miss}`, [false, true, false]],
         ["a summary with a word", `${miss}\n\n${summary("a Lantern hangs")}`, [true, false, false]],
         ["another summary", `${miss}\n\n${summary("a rope")}`, [false, false, false]],
-        ["a memory of just the words", `${one}${WORDS}`, [true, false, false]],
-        ["another memory", `${one}it was truncated`, [false, false, false]],
-        [
-            "a memory that quotes the sentence",
-            `${one}${withheld}\n[2] a rope`,
-            [false, false, false],
-        ],
+        ["a memory of just the words", one(WORDS), [true, false, false]],
+        ["another memory", one("it was … [truncated], omitted to fit"), [false, false, false]],
+        ["a memory that quotes the sentence", one(`a rope\n${withheld}`), [false, false, false]],
     ])("is %s", (_what, text, [isHit, isMiss, saysWithheld]) => {
         const read = { isHit, isMiss, saysWithheld, isWhole: true };
         expect(readSearch(text, WORDS, true)).toMatchObject(read);
@@ -192,10 +189,10 @@ describe("what the plugin's search answered", () => {
             `${miss}\n\n(1 summary of this session was found and is not shown, for want of room)`,
             false,
         ],
-        ["a memory that it cuts", `${one}a rope… [truncated]`, false],
+        ["a memory that it cuts", one("a rope", " … [truncated]"), false],
         [
             "a part, which has a word",
-            `${one}a lantern\n\n(8 results omitted to fit the output budget)`,
+            one("a lantern", "\n\n(8 results omitted to fit the output budget)"),
             true,
         ],
     ])("is not whole: %s", (_what, text, isHit) => {
