@@ -709,7 +709,8 @@ fn the_kernel_writes_decisions_in_the_order_of_their_commits() {
 /// and at two snapshots behind its commit, and from the scope's newest row, read at a snapshot older than the commit
 /// it was written in. Of two scopes, the row in the middle is moved and read at the tip and at an older snapshot, and
 /// then the newest row of the second, `scope-a2`, read at such an older snapshot, where the row stands past the walk's
-/// first row.
+/// first row. Each walk hands its test the payload of each decision once: one that tests what the scopes' rows give it
+/// before it turns to the commit index hands those twice.
 #[test]
 fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
     let middle = (6, 3, "scope-a");
@@ -742,14 +743,22 @@ fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
         let listed = expected(&written, as_of);
         assert!(listed.contains(&(older, moved_id)));
         let lists_every_candidate = |store: &KernelStore| {
-            let (found, _) = walk(store, as_of, None, None, usize::MAX).unwrap();
+            let (found, handed) = walk(store, as_of, None, None, usize::MAX).unwrap();
             assert!(!found.by_scope, "{alphas}: {commit}/{row} at {as_of}");
             assert_eq!((ids(&found), found.cut), (listed.clone(), None));
+            assert_eq!(handed_once(&handed), tested_at(&written, as_of));
         };
         lists_every_candidate(&store);
         drop(store);
         lists_every_candidate(&KernelStore::open(root.path()).unwrap());
     }
+}
+
+/// The count of the payloads that a walk handed its test, each of which names its decision and is handed once.
+fn handed_once(handed: &[String]) -> usize {
+    let decisions: BTreeSet<&String> = handed.iter().collect();
+    assert_eq!(decisions.len(), handed.len(), "a payload was handed twice");
+    handed.len()
 }
 
 /// Puts the decision `object_id` out of the order of the commits, in a store that stands in it: over the place of every
@@ -903,21 +912,22 @@ fn a_store_whose_rows_stand_in_order_is_walked_by_its_scopes_rows() {
     }
 }
 
-/// A store whose rows stand in the order of their commits as it is opened, and whose next row does not, lists every
-/// candidate over pages of one commit each behind two commits of the kernel: one whose last row has the greatest
-/// rowid, under which the engine gives the next row one at random, and one that holds a row of the commit behind the
-/// next, as no log names it yet. A look that finds such a store in order vouches for rows that are not.
+/// A store whose rows stand in the order of their commits as it is opened, and whose next row or the one behind it does
+/// not, lists every candidate over pages of one commit each behind two commits of the kernel: one whose last row has
+/// the greatest rowid, under which the engine gives the next row one at random; one whose last row has the rowid before
+/// the greatest, which the row of the first commit then takes; and one that holds a row of the commit behind the next,
+/// as no log names it yet. A look that finds such a store in order vouches for rows that are not.
 #[test]
-fn a_store_whose_next_row_stands_out_of_order_lists_it_over_pages() {
+fn a_store_whose_later_rows_stand_out_of_order_lists_them_over_pages() {
     for alphas in 1..=2 {
-        for greatest_rowid in [true, false] {
+        for last_rowid in [Some(i64::MAX), Some(i64::MAX - 1), None] {
             let root = tempfile::tempdir().unwrap();
             let (store, mut written) = store(root.path(), alphas);
             commit_more(&store, &mut written, &["last"]);
             let ahead = store.tip().unwrap() + 2;
             drop(store);
-            let change = if greatest_rowid {
-                format!("rowid={}", i64::MAX)
+            let change = if let Some(rowid) = last_rowid {
+                format!("rowid={rowid}")
             } else {
                 written.last_mut().unwrap().created = ahead;
                 format!("created_commit_seq={ahead}")
@@ -1194,15 +1204,15 @@ fn insert_principals(store: &KernelStore, names: &[String]) {
 }
 
 /// A walk reads the rows of its reader's scopes beside any number of the project's principals, also where more scopes
-/// can match than a list keeps, which is 512: the walk then lists the scopes that no exact `entity` term settles for
+/// can match than a list keeps, which is 512: the walk then judges the scopes that no exact `entity` term settles for
 /// another reader. A reader with no scope of its own reads the shared scope's rows, and no row where there is none,
 /// of one principal's scope as of many. The first principal reads her own row and the shared one. Each walk is
 /// served under a budget of the rows it reads and one more for each scope it is walked by, which a walk by the
 /// commits spends, and its candidates are no other principal's.
 ///
 /// Then a term of the second principal's scope is damaged, one that no listing reads. Up to 512 scopes that scope
-/// counts as admitted, and the first principal's walk meets its decision and fails. At 513 the walk's own list
-/// leaves the scope out, and she is served her two rows as before.
+/// counts as admitted, and the first principal's walk meets its decision and fails. At 513 the walk leaves the scope
+/// out unjudged, and she is served her two rows as before.
 #[test]
 fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_of_principals() {
     for (shared, principals) in [(1, 511), (1, 512), (0, 512), (0, 1), (0, 2)] {
@@ -1315,10 +1325,10 @@ fn store_of_principals(root: &std::path::Path, principals: usize) -> (KernelStor
 }
 
 /// A reader's own scope whose `entity` value no longer reads as text fails the walk that meets its decision, in a
-/// project of 512 scopes and in one of 513, where the walk lists its reader's scopes itself: that list leaves out a
-/// scope only where its `entity` value reads as another reader's. Ahead of the damage she is served her own row and
-/// the shared one. A wrong list that takes every value but her own for another reader's leaves her scope out at 513
-/// scopes, and the walk is served the shared row alone, with no sign that her record is missing.
+/// project of 512 scopes and in one of 513, where the walk keeps no list of them: it leaves a scope out unjudged
+/// only where its `entity` value reads as another reader's. Ahead of the damage she is served her own row and the
+/// shared one. A wrong walk that takes every value but her own for another reader's leaves her scope out at 513
+/// scopes, and is served the shared row alone, with no sign that her record is missing.
 #[test]
 fn a_readers_own_scope_whose_entity_value_does_not_read_fails_her_walk_at_any_number_of_scopes() {
     for principals in [511, 512] {
@@ -1340,27 +1350,42 @@ fn a_readers_own_scope_whose_entity_value_does_not_read_fails_her_walk_at_any_nu
     }
 }
 
-/// Where more scopes can match than a list keeps and a stored set of another scope's project term does not parse,
-/// the walk is made by the commit index, as before it listed its reader's scopes: that listing reads on past the
-/// scopes at which the first one stopped, fails on the set, and is then no list. While the scope of the set holds no
-/// decision, the walk meets none of it and the first principal is served her own row and the shared one. A wrong
-/// walk that takes the listing's failure for its own fails every page of that project. Once that scope holds a
-/// decision, the walk meets it and fails, as before: the listing's failure alone is passed over.
+/// Where more scopes can match than a list keeps, a scope whose project term is a set that does not parse can be the
+/// reader's: with the first principal's own scope and the shared one it is the third, and her walk is made by the
+/// commit index. While it holds no decision, the walk meets none of it and she is served her own row and the shared
+/// one. So she is where another principal's scope, which does hold one, has such a project term as well: its `entity`
+/// term settles it, and the walk by the commits leaves it out as the look ahead of it did. A wrong walk by the commits
+/// that reads the set of each scope it meets fails there. Once the first of the two scopes holds a decision, the walk
+/// meets it and fails. Both stand behind the 513 scopes at which the listing stops, which reads a set that it meets.
 #[test]
 fn a_set_that_does_not_parse_sends_a_walk_past_the_list_to_the_commit_index() {
     let root = tempfile::tempdir().unwrap();
     let (store, first) = store_of_principals(root.path(), 512);
     let laid = store.commit(intent("unparsed"), |envelope| {
         envelope.insert_scope(project_scope("scope-unparsed", BETA_DIGEST))?;
+        let mut of_another = project_scope("scope-of-another", ALPHA_DIGEST);
+        of_another.terms.push(ScopeTermSpec {
+            dimension: "entity".to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some("principal:another".to_string()),
+            ..ScopeTermSpec::default()
+        });
+        envelope.insert_scope(of_another)?;
         Ok(String::new())
     });
     laid.unwrap();
+    commit_under(&store, "theirs", &["scope-of-another".to_string()]);
     let damage =
         "UPDATE scope_term SET operator='set',exact_value=NULL,set_values=CAST('not json' AS BLOB)
          WHERE scope_id='scope-unparsed'";
     let connection = connection(root.path());
     assert_eq!(connection.execute(damage, []), Ok(1));
     let own = ["object-own-scope-p-0", "object-rows-scope-a-0"].map(str::to_string);
+    assert_eq!(walk_of(&store, &first), (false, own.to_vec()));
+    let of_another =
+        "UPDATE scope_term SET operator='set',exact_value=NULL,set_values=CAST('not json' AS BLOB)
+         WHERE scope_id='scope-of-another' AND dimension='project'";
+    assert_eq!(connection.execute(of_another, []), Ok(1));
     assert_eq!(walk_of(&store, &first), (false, own.to_vec()));
     let mend = "UPDATE scope_term SET operator='exact',exact_value=?1,set_values=NULL
                 WHERE scope_id='scope-unparsed'";
@@ -1372,6 +1397,73 @@ fn a_set_that_does_not_parse_sends_a_walk_past_the_list_to_the_commit_index() {
         met.map(|(found, _)| ids(&found)).err(),
         Some(kernel::KernelError::Io)
     );
+}
+
+/// A redacted value can be any, and keeps its scope for the judge alike where a list keeps the scopes that can match,
+/// 512 here, and where they are two more. Under a term whose own value is redacted, which the other project's one scope
+/// can match as well, the first principal is served her own row and the shared one, as under her project's digest. And
+/// where the other project's value is redacted and its scope does not load, her walk meets its decision and fails. A
+/// wrong look past the list that asks for the term's value alone serves her nothing under the redacted term, and leaves
+/// the scope that does not load out.
+#[test]
+fn a_redacted_value_keeps_its_scope_in_a_list_and_past_it() {
+    for principals in [510, 512] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, first) = store_of_principals(root.path(), principals);
+        let served = |value: &str| {
+            let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+            let keeps = &mut |_: &str, _: &[u8]| true;
+            let term = ScopeTermFilter { value, ..ALPHA };
+            let tip = store.tip().unwrap();
+            let found = store.matching_decisions_within_budget(
+                tip, None, term, &first, None, &lists, UNBOUNDED, keeps, &budget,
+            );
+            found.map(|found| ids(&found).into_iter().map(|(_, id)| id).collect())
+        };
+        let own = ["object-own-scope-p-0", "object-rows-scope-a-0"].map(str::to_string);
+        for value in [ALPHA_DIGEST, "<REDACTED:project>"] {
+            assert_eq!(served(value), Ok(own.to_vec()), "{principals}, {value}");
+        }
+        let damage =
+            "UPDATE scope_term SET exact_value='<REDACTED:project>' WHERE scope_id='scope-b';
+                      INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+                      VALUES('scope-b',1,'branch','set',CAST('not json' AS BLOB))";
+        connection(root.path()).execute_batch(damage).unwrap();
+        let failed = Err(KernelError::CorruptCanonicalRow);
+        assert_eq!(served(ALPHA_DIGEST), failed, "{principals}");
+    }
+}
+
+/// A scope whose id is not UTF-8 names no scope that a walk reads, and leaves a list of few scopes the list of the
+/// others. Two shared scopes of the project hold a decision each, and the id of one is damaged: the first principal is
+/// served her own row and that of the other shared scope. Then a term of the second principal's scope is damaged, and
+/// her walk meets its decision and fails, as wherever no more scopes can match than a list keeps. A wrong walk that
+/// takes such a list for one too long to keep leaves that scope out unjudged and serves her.
+#[test]
+fn a_scope_id_that_is_not_utf8_leaves_a_short_list_of_the_others() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 2);
+    insert_principals(&store, &["p-0", "p-1"].map(str::to_string));
+    let own = ["scope-p-0", "scope-p-1"].map(str::to_string);
+    commit_under(&store, "own", &own);
+    let connection = connection(root.path());
+    (connection.pragma_update(None, "foreign_keys", "OFF")).unwrap();
+    for table in ["scopes", "scope_term", "decisions"] {
+        let damage = format!(
+            "UPDATE {table} SET scope_id=CAST(x'ff' AS TEXT)||scope_id WHERE scope_id='scope-a-1'"
+        );
+        assert_eq!(connection.execute(&damage, []), Ok(1), "{table}");
+    }
+    let first = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    let first = first.with_entity("principal:p-0");
+    let own = ["object-own-scope-p-0", "object-rows-scope-a-0"].map(str::to_string);
+    assert_eq!(walk_of(&store, &first), (true, own.to_vec()));
+    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+                  VALUES('scope-p-1',2,'branch','set',CAST('not json' AS BLOB))";
+    assert_eq!(connection.execute(damage, []), Ok(1));
+    let tip = store.tip().unwrap();
+    let failed = walk_by(&store, &first, tip, None, None, UNBOUNDED).err();
+    assert_eq!(failed, Some(KernelError::CorruptCanonicalRow));
 }
 
 /// The form of `reader`'s walk of every payload at the tip, and the ids of its candidates.

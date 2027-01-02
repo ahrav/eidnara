@@ -3855,14 +3855,17 @@ impl KernelStore {
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
             }
-            // A list that does not decode as text ids is judged scope by scope.
-            let decoded = |scopes: &MatchingScopes| serde_json::from_slice(&scopes.0).ok();
+            // An id that is not UTF-8 reads as one that the store does not hold, and leaves the others a list.
+            let decoded =
+                |scopes: &MatchingScopes| serde_json::from_str(&String::from_utf8_lossy(&scopes.0));
             let matching_scope_ids: Option<BTreeSet<String>> =
                 match lists.at(tx, self.incarnation(), scope)? {
-                    Some(lists) => decoded(&lists.matching),
+                    Some(lists) => Some(decoded(&lists.matching)),
                     None => (matching_scopes(tx, scope).map_err(map_sqlite)?)
-                        .and_then(|scopes| decoded(&scopes)),
-                };
+                        .map(|scopes| decoded(&scopes)),
+                }
+                .transpose()
+                .map_err(|_| KernelError::CorruptCanonicalRow)?;
             let mut judge = ScopeJudge {
                 tx,
                 project,
@@ -4257,10 +4260,13 @@ struct ScopeJudge<'a, 't> {
 }
 
 impl ScopeJudge<'_, '_> {
+    /// With no list it refuses each scope that [`READER_SQL`] leaves out, and `CASE` then reads no stored set of it.
     fn admits(&mut self, scope_id: &str) -> Result<bool, KernelError> {
         static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
             format!(
-                "SELECT EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)",
+                "SELECT CASE WHEN EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)
+                        THEN EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id) ELSE 0 END",
+                *READER_SQL,
                 matching_scopes_sql()
             )
         });
@@ -4276,6 +4282,7 @@ impl ScopeJudge<'_, '_> {
                     rusqlite::named_params! {
                         ":scope_dimension": self.term.dimension.as_str(),
                         ":scope_value": self.term.value,
+                        ":entity": self.project.entity(),
                         ":scope_id": scope_id,
                     },
                     |row| row.get(0),
@@ -4291,27 +4298,37 @@ impl ScopeJudge<'_, '_> {
     }
 }
 
-/// The scopes that `judge` admits, at most three, where those that can match are more than a list keeps. It judges each
-/// scope but those whose term on the dimension is an exact one of another value, and those that an exact `entity` term
+/// The scopes that a walk with no list asks its judge about: those that [`matching_scopes_sql`] can keep, of an exact
+/// value by the same test and of any other term whatever it holds, without those that an exact `entity` term
 /// settles for another reader than the walk's: the scopes of the other principals of a project. So its time follows
 /// the number of scopes the store holds. A term settles so where its stored value is text of printable ASCII, is not
 /// empty and is not the reader's own, a part of what [`crate::ProjectScope::names_stored`] answers for with no load of
-/// the scope. Any other value, one that does not read as text among them, leaves its scope to the judge, and a scope
-/// whose terms do not load counts as admitted. An id that is not UTF-8 names no scope that the walk reads.
-fn reader_scopes(judge: &mut ScopeJudge<'_, '_>) -> Result<Vec<String>, KernelError> {
-    const READER_SQL: &str = "SELECT DISTINCT t.scope_id FROM scope_term t
-              WHERE t.dimension=:scope_dimension AND (t.operator<>'exact' OR t.exact_value=:scope_value)
+/// the scope. Any other value, one that does not read as text among them, leaves its scope to the judge.
+static READER_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT DISTINCT t.scope_id FROM scope_term t
+              WHERE t.dimension=:scope_dimension
+                AND (t.operator<>'exact' OR t.set_values IS NOT NULL OR t.exact_value=:scope_value OR {} OR {})
                 AND NOT EXISTS(SELECT 1 FROM scope_term e WHERE e.scope_id=t.scope_id AND e.dimension='entity'
                                AND e.operator='exact' AND e.exact_value IS NOT :entity
                                AND typeof(e.exact_value)='text' AND e.exact_value<>''
                                AND e.exact_value NOT GLOB '*[^ -~]*'
-                               AND length(e.exact_value)=octet_length(e.exact_value))";
+                               AND length(e.exact_value)=octet_length(e.exact_value))",
+        crate::redaction::sql_contains_redaction_placeholder(":scope_value"),
+        crate::redaction::sql_contains_redaction_placeholder("t.exact_value")
+    )
+});
+
+/// The scopes that `judge`, which has no list, admits, at most three. One whose terms do not load counts as admitted,
+/// and an id that is not UTF-8 names no scope that the walk reads. The judge keeps no scope that it refuses here,
+/// which each scope of the store can be.
+fn reader_scopes(judge: &mut ScopeJudge<'_, '_>) -> Result<Vec<String>, KernelError> {
     let params = rusqlite::named_params! {
         ":scope_dimension": judge.term.dimension.as_str(),
         ":scope_value": judge.term.value,
         ":entity": judge.project.entity(),
     };
-    let mut statement = judge.tx.prepare_cached(READER_SQL).map_err(map_sqlite)?;
+    let mut statement = judge.tx.prepare_cached(&READER_SQL).map_err(map_sqlite)?;
     let mut rows = statement.query(params).map_err(map_sqlite)?;
     let mut read = Vec::new();
     while let Some(row) = rows.next().map_err(map_sqlite)? {
@@ -4321,6 +4338,7 @@ fn reader_scopes(judge: &mut ScopeJudge<'_, '_>) -> Result<Vec<String>, KernelEr
                 .filter(|id| judge.admits(id).unwrap_or(true))
                 .map(str::to_owned),
         );
+        judge.verdicts.retain(|_, admitted| *admitted);
         if read.len() == 3 {
             break;
         }
@@ -4328,7 +4346,7 @@ fn reader_scopes(judge: &mut ScopeJudge<'_, '_>) -> Result<Vec<String>, KernelEr
     Ok(read)
 }
 
-/// Whether a decision row of the store stands out of the order of the commits, or the next one this build appends
+/// Whether a decision row of the store stands out of the order of the commits, or a later one that this build appends
 /// could: past the greatest rowid the engine numbers a row at random, and a commit past the log's tip is newer than
 /// the next one. No seek tells it, since any one row can stand so: this reads each entry of the commit index once.
 pub(crate) fn rows_out_of_order(store: &rusqlite::Connection) -> rusqlite::Result<bool> {
@@ -4346,7 +4364,9 @@ pub(crate) fn rows_out_of_order(store: &rusqlite::Connection) -> rusqlite::Resul
         }
         last = row.get(1)?;
     }
-    Ok(last == i64::MAX)
+    // The answer stands until the next look, so each row appended by then needs a number behind this one and under the
+    // greatest: 2^62 are left, more than a store appends.
+    Ok(last > 1 << 62)
 }
 
 /// The rows of two scopes, one arm a scope, which the scope index gives each in the order of its rowids, so the two
@@ -8706,12 +8726,15 @@ mod tests {
     }
 
     /// A walk with no list of the scopes that can match judges them one by one and reads by those that name the project
-    /// for its reader, at most three. Beside the scopes of 513 other principals, whose exact `entity` terms settle
-    /// them, and of 600 whose terms settle nothing, of text beyond ASCII, a reader with no principal is given the
-    /// shared scope alone, and a principal both scopes of her own with it. A scope whose `entity` term is a set is
-    /// judged by the set. One whose terms do not load can be anyone's, and is given to every reader: one whose
-    /// `entity` value is no UTF-8, from its first byte on or behind a NUL, and one whose project term is a set that
-    /// does not parse, which stops no other scope's judging. A scope whose id is no UTF-8 is given to none.
+    /// for its reader, at most three. Beside the scopes of 513 principals, whose exact `entity` terms settle them for
+    /// each other reader, and of 600 whose terms settle nothing, of text beyond ASCII, a reader with no principal is
+    /// given the shared scope alone, and a principal both scopes of her own with it. A scope whose `entity` term is a
+    /// set is judged by the set. One whose terms do not load can be anyone's, and is given to every reader, once: one
+    /// whose `entity` value is no UTF-8, from its first byte on or behind a NUL; one whose two project terms are sets
+    /// that do not parse, which stops no other scope's judging; one with such a set beside the exact value of another
+    /// project; and, where a third term does not load, one whose exact `entity` value is empty and one whose `entity`
+    /// term is a set beside an exact value of another principal. A scope whose id is no UTF-8 is given to none. The
+    /// judge keeps none of the scopes that it refuses on the way.
     #[test]
     fn a_walk_with_no_list_reads_by_the_scopes_that_name_the_project_for_its_reader() {
         let directory = tempfile::tempdir().unwrap();
@@ -8749,7 +8772,12 @@ mod tests {
                 Some(entity) => everyone.with_entity(entity),
                 None => everyone,
             };
-            let scopes = |tx: &Transaction<'_>, _| reader_scopes(&mut judge(tx, &project));
+            let scopes = |tx: &Transaction<'_>, _| {
+                let mut judge = judge(tx, &project);
+                let read = reader_scopes(&mut judge)?;
+                assert!(judge.verdicts.values().all(|admitted| *admitted));
+                Ok(read)
+            };
             let mut ids = store.read_snapshot(0, scopes).unwrap().1;
             ids.sort();
             ids
@@ -8763,6 +8791,7 @@ mod tests {
                 "('odd',0,'project','exact','{digest}',NULL),('odd',1,'entity','exact',{value},NULL)"
             )
         };
+        let unloaded = "('odd',2,'branch','set',NULL,CAST('not json' AS BLOB))";
         for (odd, unread) in [
             (of_entity("CAST(x'ff' AS TEXT)||'principal:9'"), true),
             (
@@ -8770,7 +8799,21 @@ mod tests {
                 true,
             ),
             (
-                "('odd',0,'project','set',NULL,CAST('not json' AS BLOB))".to_string(),
+                "('odd',0,'project','set',NULL,CAST('not json' AS BLOB)),
+                 ('odd',1,'project','set',NULL,CAST('not json' AS BLOB))"
+                    .to_string(),
+                true,
+            ),
+            (
+                "('odd',0,'project','exact','another',CAST('not json' AS BLOB))".to_string(),
+                true,
+            ),
+            (format!("{},{unloaded}", of_entity("''")), true),
+            (
+                format!(
+                    "('odd',0,'project','exact','{digest}',NULL),{unloaded},
+                     ('odd',1,'entity','set','principal:9',CAST('[\"principal:1\"]' AS BLOB))"
+                ),
                 true,
             ),
             (
@@ -9019,6 +9062,23 @@ mod tests {
         drop(store.lock_writer().unwrap());
         assert_eq!(store.writer_replacements_for_test(), (1, 1));
         assert!(!store.rows_known_in_order(), "another connection writes");
+    }
+
+    /// A page that the writer fails to tell whether another connection wrote is answered by the rows of her scopes,
+    /// whose order it sees for itself, and the failure marks the writer as one of any other use does: the next commit
+    /// has a new one. The writer's connection here stands on a file that is no database. A page that drops the error
+    /// leaves that connection in service, and the commit fails on it.
+    #[test]
+    fn a_writer_that_fails_a_page_is_replaced_ahead_of_its_next_use() {
+        let (directory, digest) = (tempfile::tempdir().unwrap(), "1".repeat(64));
+        let store = reopened_store(directory.path(), &digest, |commit| commit("row", &["own"]));
+        let no_database = directory.path().join("no-database");
+        std::fs::write(&no_database, [b'x'; 4096]).unwrap();
+        *store.lock_writer().unwrap() = rusqlite::Connection::open(no_database).unwrap();
+        let listed = vec!["row-own".to_string()];
+        assert_eq!(pages_of(&store, &digest, 1), (listed, true));
+        commit_under(&store, "later", &["own"]);
+        assert_eq!(store.writer_replacements_for_test(), (1, 1));
     }
 
     /// A page is answered while the store's writer is out, and lists a row that another connection puts out of order

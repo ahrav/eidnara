@@ -2085,7 +2085,7 @@ says so.
   workspace then reads short entries of every scope that the store holds, so its time can grow with the number of
   scopes, and it passes over no record of another all the same. In a store written otherwise a page steps over the
   records of every workspace, and reads no text of another's, in two cases: where three or more scopes can name the
-  binding's project for the binding, in place of the second such scope of the section above; and where a record stands
+  binding's project for the binding, in place of the second such scope of the section above; and where it finds a record
   out of the order of its commits. A Find's time can then grow with the whole store. Where its time grows with what
   others wrote, a caller may tell from it roughly how many such principals, scopes or records there are, and neither
   whose they are nor what they hold.

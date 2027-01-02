@@ -685,14 +685,17 @@ impl KernelStore {
     /// Whether the decision rows of each snapshot taken ahead of this call are known to stand in the order of their
     /// commits: the look found them so, and no connection but the writer has written since, which the writer's own
     /// tells. `false` while the writer is out, and this waits for none: behind its commit another connection can
-    /// write before it is back, so no look that it made itself would answer for that write.
+    /// write before it is back, so no look that it made itself would answer for that write. `false` too where the
+    /// writer fails to tell: the error marks it as one of any other use does, for its next hand-out to replace it.
     pub(super) fn rows_known_in_order(&self) -> bool {
         let writer = match self.writer.try_lock() {
             Ok(writer) => writer,
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => return false,
         };
-        data_version(&writer).is_ok_and(|now| now == self.in_order_at.load(Ordering::SeqCst))
+        let writer = PooledConnection::new(writer, &self.writer_slot);
+        let now = data_version(&writer).map_err(super::map_sqlite);
+        now == Ok(self.in_order_at.load(Ordering::SeqCst))
     }
 
     /// The writer as it stands, for a restore, which installs new connections itself: a replacement here would
