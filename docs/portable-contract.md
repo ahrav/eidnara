@@ -1192,8 +1192,10 @@ begun. So an `unavailable`, the provider's or the client's own, leaves open whet
 For `memory`, the same write, sent again in the same store and under the same workspace identity, principal and
 `write_id`, settles it with any answer but `unavailable` and `denied`. For `host_references`, a resend is judged as the
 section on references gives and does not settle whether the first send took effect. Behind a `refer` or a `retire` that
-overwrote an earlier hand-in a provider can work on past the deadline to clear the earlier text from its store: the
-answer is then `unavailable` though the reference stands, or is gone, as the request asked.
+overwrote an earlier hand-in a provider can work on past the deadline to clear the earlier text from its store, and a
+reader of the store can keep it from that for as long as it reads: the
+answer is then `unavailable` though the reference stands, or is gone, as the request asked. The same request sent again
+is answered by what stands once the text is cleared, and `unavailable` until then.
 
 ## Capture
 
@@ -1794,8 +1796,11 @@ time of the hand-in, and nothing made from the record. Behind a `retire` a provi
 the key or a digest of it, and the order of the last hand-in that took effect, for as long as the store stands. A
 `retire` that takes a reference out, and a newer `refer` that takes its place, overwrite or remove the fields of the earlier
 hand-in in every row and every index that the provider keeps; what it keeps of the key behind a `retire` is said above.
-Behind either it may also keep the place, the time, the revision and the order of each earlier hand-in and `retire`, and
-its store's file and log can still hold what was overwritten. A host hands in no field that holds content of the record
+Behind either it may also keep the place, the time, the revision and the order of each earlier hand-in and `retire`. For
+as long as its store's log keeps the earlier fields from being gone, the provider answers neither that `retire` or
+`refer` nor a later one of the same key with `written`, `changed` or `missing`, but with `unavailable`. A page of the
+store's file that an earlier build freed, and a gap that a moved row left in it, can still hold what was overwritten. A
+host hands in no field that holds content of the record
 or text made from it. The provider keeps a field as it was sent and cannot tell a name from content.
 Of a `transient` source it keeps no
 content and no digest of it, as the section on records the host owns gives for `host_records`. A retention class says
@@ -2196,8 +2201,10 @@ says so.
   the key for as long as the store stands, and a workspace's delete takes a reference as it takes a memory, and an
   archive withholds one as it withholds a memory. A `retire` overwrites the key and the fields, and a newer `refer` the
   fields of the one before it; the store's file or its log can hold the earlier text until the store next empties that
-  log, the answer does not say whether it does, and the overwrite reaches no copy that [Deployment](#deployment) says an
-  erase does not reach. It answers `denied` to a `refer` in whose key, in one of whose fields or in whose fields side by
+  log, and the answer is `unavailable` until it has. The build tries at each such request, for about five seconds where a
+  reader holds the log, and by itself about every 30 seconds. The overwrite reaches no copy that
+  [Deployment](#deployment) says an erase does not reach. It answers `denied` to a `refer` in whose key, in one of whose
+  fields or in whose fields side by
   side as it stores them its scanner reads a secret, as it can in a link that carries a password or a token, to one
   whose key holds a mark that its store puts in a secret's place, and to each `refer` that would write under a principal
   whose name it reads so, and keeps nothing of it. Its tool mode serves no `reference` source. For a candidate returned

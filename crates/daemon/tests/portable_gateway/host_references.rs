@@ -26,6 +26,7 @@ use super::write_effects::{
 };
 use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, Unhurried, decoded, find, handle_of, insert_decision, start};
+use crate::support::data_files::holding;
 
 const SOURCE: &str = "host_references";
 
@@ -277,6 +278,41 @@ async fn a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out() {
         let found = (vec!["doc-1".to_owned()], complete());
         assert_eq!(other.found("delta", 8).await, found);
     }
+}
+
+/// A reader that stands on the store holds back the checkpoint that clears an overwritten field. The newer hand-in stands
+/// then and a Find names it, and its send is `unavailable` for as long as the reader stands, as is the same line sent again.
+/// A hand-in of another key is `written` meanwhile. Once the reader has ended, the same line is `written`, and no file of the
+/// daemon's holds the field. Rejects a `written` beside a field that can still be read.
+#[tokio::test]
+async fn a_hand_in_stays_open_while_the_store_holds_the_field_before_it() {
+    let daemon = Daemon::start().await;
+    let host = Host::bound(&daemon, "s-1").await;
+    host.hand_in(&["doc-1"], "quarrylark").await;
+    let holding = || holding(daemon.fixture.root(), &["quarrylark"]).concat();
+    assert_ne!(holding(), [""; 0]);
+    let reader = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let stands = reader.query_one("SELECT COUNT(*) FROM decisions", [], |row| row.get(0));
+    assert_eq!(stands, Ok(1));
+    // No scan runs until the reader ends: a file that this process closes takes the reader's locks on it along.
+
+    let newer = refer("doc-1", 2, 2, &["delta"]);
+    for _ in 0..2 {
+        assert_eq!(
+            host.write("a-lamp", newer.clone()).await,
+            said("unavailable")
+        );
+        assert_eq!(
+            host.found("delta", 8).await,
+            (vec!["doc-1".to_owned()], complete())
+        );
+    }
+    host.hand_in(&["doc-2"], "harbor").await;
+    reader.execute_batch("ROLLBACK").unwrap();
+    let written = named("written", &pair("doc-1", 2));
+    assert_eq!(host.write("a-lamp", newer).await, written);
+    assert_eq!(holding(), [""; 0]);
 }
 
 /// I4: a `refer` waits on its way to the daemon, an archive has its resend `denied`, and behind the restore the `retire` finds
