@@ -2482,7 +2482,8 @@ that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;
 `/eidnara-status` says so. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
-type there under the other name keeps the session with the earlier one for 30 days more. A session that Eidnara served
+type there under the other name keeps the session with the earlier one for 30 days more. That is so where you set a
+name in a session that had none, or take its name out. From one name to another it is two sessions: one that Eidnara served
 under one name stays that name's, in whatever folder. Go on in it under another name, and Eidnara keeps a second session
 beside it, yours alone: you are given none of the first one's summaries, notes or memory, what was said in the first one is
 not captured under your name, and what you type and are answered from then on is. Set the earlier name, or none, to go on
