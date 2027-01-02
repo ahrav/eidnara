@@ -14,14 +14,6 @@ const LIMITS = {
 /** A request of the agent, and one of the daemon's own, which comes to the closure gateway. */
 const AGENT = { messages: [], toolConfig: { tools: [{ toolSpec: { name: "bash" } }] } };
 const DAEMON = { messages: [{ role: "user", content: [{ text: "<new_messages>" }] }] };
-/** What the user typed in the open task, behind one whose budget held messages back, and a read for memory. */
-const PROMPT = "The open prompt.";
-const capture = (text: string) => ({
-    system: [{ text: "Extract durable project memory." }],
-    messages: [
-        { role: "user", content: [{ text: JSON.stringify({ text, existing_memories: [] }) }] },
-    ],
-});
 const ESTIMATE = estimateTokens(Buffer.byteLength(JSON.stringify(AGENT)));
 
 /** Both gateways of an arm while a task is open under `limits`, and what the model was sent. */
@@ -37,8 +29,7 @@ function opened(limits: Partial<typeof LIMITS>, upstream: Upstream) {
                 return upstream(command, options);
             },
         });
-        const held = { by: "0:-1", prompt: PROMPT, left: 2 };
-        made.scope = { key: "0:0", turn: null, probe: null, deadlineAt: Infinity, budget, held };
+        made.scope = { key: "0:0", turn: null, probe: null, deadlineAt: Infinity, budget };
         return made;
     };
     const gateways = { main: gateway("main"), closure: gateway("closure") };
@@ -71,29 +62,25 @@ describe("the budget of a task", () => {
         expect((await send("main", AGENT)).status).toBe(200);
         expect((await send("closure", DAEMON)).status).toBe(200);
         expect(budget.spent).toBeUndefined();
-        const refused = await send("closure", DAEMON);
-        expect(refused).toMatchObject({
+        // The product's own call ends the row, and goes out: refused, it would come again in a later task.
+        expect((await send("closure", DAEMON)).status).toBe(200);
+        expect(budget.spent).toEqual({ limit: "max_model_calls", refused: "product" });
+        // The harness's calls are refused from there on, and the first word stands.
+        expect(await send("main", AGENT)).toMatchObject({
             status: 400,
             text: expect.stringContaining("max_model_calls"),
         });
-        // The row ended there: what comes behind is refused too, and the first word stands.
-        expect((await send("main", AGENT)).status).toBe(400);
+        expect((await send("closure", DAEMON)).status).toBe(200);
         expect(budget.spent).toEqual({ limit: "max_model_calls", refused: "product" });
-        expect(sent.length).toBe(2);
+        expect(sent.length).toBe(4);
     });
 
-    it("charges a task with no message that an earlier one's budget held back, and with its own all the same", async () => {
-        const { budget, sent, send } = opened(
-            { max_model_calls: 1 },
-            using({ inputTokens: 9_000 }),
-        );
-        expect((await send("closure", capture("An earlier prompt."))).status).toBe(200);
-        expect((await send("closure", capture(PROMPT))).status).toBe(200);
-        expect(budget.spent).toBeUndefined();
-        expect((await send("closure", capture(PROMPT))).status).toBe(400);
-        expect(budget.spent).toEqual({ limit: "max_model_calls", refused: "product" });
-        expect((await send("closure", capture("An earlier prompt."))).status).toBe(200);
-        expect(sent.length).toBe(3);
+    it("writes no less for the product where little is left, and counts what it wrote", async () => {
+        const { budget, sent, send } = opened({ max_tokens_out: 50 }, using({ outputTokens: 60 }));
+        const body = { ...DAEMON, inferenceConfig: { maxTokens: 900 } };
+        expect((await send("closure", body)).status).toBe(200);
+        expect(sent).toEqual([{ maxTokens: 900 }]);
+        expect(budget.spent).toEqual({ limit: "max_tokens_out", refused: "product" });
     });
 
     it("takes no answer to the daemon for progress of the harness", async () => {
@@ -113,8 +100,10 @@ describe("the budget of a task", () => {
             ["main", AGENT],
             ["closure", sorting],
             ["main", AGENT],
+            // Nor does the daemon's own call end a task in which the harness stands still.
+            ["closure", sorting],
         ] as const)
-            await send(to, body);
+            expect((await send(to, body)).status).toBe(200);
         expect((await send("main", AGENT)).status).toBe(400);
         expect(budget.spent).toEqual({ limit: "max_no_progress_iterations", refused: "harness" });
     });

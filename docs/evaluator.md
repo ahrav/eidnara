@@ -4727,11 +4727,12 @@ optional `value` for a person to read. The `value` is open: it holds any JSON
 but null, a name that stands twice in it is read as its last, and no reader
 checks its members or holds it against the digest. `budget` holds the
 `task_budgets` and the `context_window_tokens`. The budgets of a task are over
-the harness's own calls and the product's together, in every means. A call that
-would pass one is not sent, and the row ends there; a row ends behind a call that
-only its own usage shows to have passed one, or whose answer was cut at what was
-left. A message that the budget of one task kept the product from reading, and that
-it reads in a later turn, is charged to no later task. The pause and the budgets entered
+the harness's own calls and the product's together, in every means. A row ends at
+the call that would pass one, and behind a call that only its own usage shows to have
+passed one or whose answer was cut at what was left. From there on no call of the
+harness's is sent for the task. A call of the product's that ends a row is sent all
+the same and listed in it, and so are those behind it: the product would ask again in
+a later task, whose budget they are not. The pause and the budgets entered
 with the form of 2 January 2027: in the two runs that were published before it
 the arms with memory alone paused, behind each turn, and no budget but the
 deadline ended a task, so their figures and those of a later run are not laid in one table
@@ -4796,10 +4797,9 @@ reader can tell that it did: a capture read too early looks like one that held
 nothing. A call of the product's is listed under the work that it was made for and
 not under the turn that was open. A summary goes to the newest turn whose typed
 message stands in its request, be that a task, whose row then lists it, or a turn of
-history, and where none stands there to the turn of the summary ahead of it. A read
-for memory of a message that an earlier task's budget held back goes to that task.
+history, and where none stands there to the turn of the summary ahead of it.
 Every other call goes to the open turn. The budget of a task counts each call that
-was made while it was open, whatever it was made for, but for such a late read.
+was made while it was open, whatever it was made for.
 
 In a harness that reaches Eidnara by its tools alone nothing is captured. The
 script of the history plays the agent there as in every arm, and in the means
@@ -5195,17 +5195,19 @@ were set aside among them. The step ends at status 0 in both cases and at 2
 where it refuses. An object is what the gate judges and no pass.
 
 A run of record needs a host that gives the run's user passwordless `sudo` and has a
-second system user. The command asks for both ahead of its start and refuses a run of
-record where one is lacking. These two commands have to answer there, the first with
-status 0 and the second with a user id that is neither root's nor the run's own:
+second system user, who can read the checkout. The command asks for both ahead of its
+start and refuses a run of record where one is lacking. These two commands have to
+answer in the checkout's root, the first with status 0 and the second with a user id
+that is neither root's nor the run's own:
 
 ```
 sudo -n --preserve-env unshare --mount --pid --fork --mount-proc --propagation private /bin/sh -c true
-sudo -n -u "$PORTABLE_ISOLATION_OTHER_USER" env id -u
+sudo -n -u "$PORTABLE_ISOLATION_OTHER_USER" sh -c 'test -r Cargo.toml && id -u'
 ```
 
 The first is the sandbox that hides each arm from the others. The second is what probe
-5.17 of the isolation target asks: without it the target's record reports the probe as
+5.17 of the isolation target needs, whose program that user starts from the checkout's
+build: without it the target's record reports the probe as
 not run, the case `revoked-membership` is short, and no object is written.
 
 ### A harness as a file

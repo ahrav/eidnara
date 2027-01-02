@@ -880,7 +880,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         const spent = await run("spent", SPENT, JSON.stringify(labels));
         for (const age of AGES) {
             // The harness answers in its one call. Behind the answer the product reads the message for memory, which is
-            // a second call for the same task: it is not made, and the task ends there.
+            // a second call for the same task: the task ends there. The product makes it, and the row lists it.
             const [[alone], [eidnara]] = (["none", "eidnara"] as const).map(
                 (means) => spent.record(means, age).rows,
             ) as [RecordRow[], RecordRow[]];
@@ -890,25 +890,24 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 answer: TOPIC.now,
                 censored: "max_model_calls",
                 refused: "product",
-                model_calls: [{ owner: "harness" }],
+                model_calls: [{ owner: "harness" }, { owner: "product" }],
             });
             expect(spent.scores("none", age).correctness).toEqual(of(1, 1));
             expect(spent.scores("eidnara", age).correctness).toEqual(of(0, 1));
         }
-        // A turn of history has no budget. In each age the product read the message of the one ahead of the task, and of
-        // the one behind it, though it still held the task's.
+        // So it holds no message back, and in each age it read each one in the turn in which it was typed.
         const read = spent.asked.filter(({ caller }) => caller === "memory_capture");
         const texts = read.map(({ typed }) => typed.join());
-        for (const user of [SAID.topic, BEHIND.user])
+        for (const user of [SAID.topic, ASKS_TOPIC.prompt, BEHIND.user])
             expect(texts.filter((text) => text.includes(user)).length).toBeGreaterThanOrEqual(2);
         expect(spent.reports.map(({ workTurns }) => workTurns.length)).toEqual([2, 2, 2, 2]);
     }, 240_000);
 
-    it("charges a task with no read of a message that the budget of the one ahead held back", async () => {
+    it("charges a task behind one that passed its budget with its own calls alone", async () => {
         const sessions = [[...STATED, { task: ASKS_TOPIC.id }, { task: ASKS_PORT.id }]];
         const projects = { fresh: { ...fresh, sessions }, aged: { ...aged, sessions } };
         const workflow = { ...WORKFLOW, tasks: [ASKS_TOPIC, ASKS_PORT], projects };
-        // The first task spends both of its calls in the harness. Behind the pause the product asks again for what it held.
+        // The first task spends both of its calls in the harness, and the product's read of its message ends it.
         const late = await run(
             "late",
             {
@@ -933,18 +932,14 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         for (const age of AGES) {
             const [first, second] = late.record("eidnara", age).rows;
             expect(first).toMatchObject({ censored: "max_model_calls", refused: "product" });
-            // What the product read late is a cost of the task that it was typed in.
-            const [asked, searched, ...read] = first?.model_calls.map(({ owner }) => owner) ?? [];
-            expect([asked, searched]).toEqual(["harness", "harness"]);
-            expect(read.length).toBeGreaterThan(0);
-            expect(new Set(read)).toEqual(new Set(["product"]));
+            expect(first?.model_calls.map(({ owner }) => owner)).toEqual([
+                "harness",
+                "harness",
+                "product",
+            ]);
             expect(second).toMatchObject({ censored: null, model_calls: { length: 2 } });
             expect(second?.model_calls.map(({ owner }) => owner)).toEqual(["harness", "product"]);
         }
-        // The product read the first task's message all the same, once in each age.
-        const read = late.asked.filter(({ caller }) => caller === "memory_capture");
-        for (const { prompt } of [ASKS_TOPIC, ASKS_PORT])
-            expect(read.filter(({ typed }) => typed.join().includes(prompt)).length).toBe(2);
     }, 240_000);
 
     it("ends at the first task where an arm offers another tool than its inputs state", async () => {
@@ -1210,7 +1205,20 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
         const tools = { ...inputs.permissions.tools.outside, eidnara: ["bash", ...MINE] };
         const project = {
             ...PROJECT,
-            sessions: [[turn(FIRST)], [turn(SETTLED)], [turn(HERE), { task: "task-1" }]],
+            // The last turn of history ends in a tool of its script's own, behind what it wrote down.
+            sessions: [
+                [turn(FIRST)],
+                [turn(SETTLED)],
+                [
+                    {
+                        user: HERE,
+                        steps: [
+                            { tool: "bash" as const, command: "true", description: "Nothing." },
+                        ],
+                    },
+                    { task: "task-1" },
+                ],
+            ],
         };
         given = {
             workflow: { ...INVENTED_WORKFLOW, projects: { fresh: project, aged: project } },
@@ -1292,8 +1300,8 @@ for await (const line of console) {
             const requests = (means: Means) =>
                 record(means, age).head.run?.work_turns.turns.map(({ requests }) => requests);
             expect([requests("none"), requests("eidnara")]).toEqual([
-                [1, 1, 1],
-                [2, 2, 2],
+                [1, 1, 2],
+                [2, 2, 3],
             ]);
         }
         expect(reports.map(({ means, stored }) => [means, stored])).toEqual([

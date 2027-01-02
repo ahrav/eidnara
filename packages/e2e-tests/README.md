@@ -665,15 +665,16 @@ list of its own.
 Each arm is held to the same inputs. Ahead of each task every arm pauses for the same ten seconds where the run has the
 production search route, with its session open, and the report says of each arm how long its sessions stood open and how
 much of that were the driver's pauses. The budgets of a task (`budget` in the inputs) are over the calls of the harness and
-those of the product together: the gateways send no call that would pass one, the task ends there, or behind a call that only its
-usage shows to have passed it, is not correct, and its
-row and the report say which budget it was and whose call. A call counts by an estimate from its bytes until its usage
+those of the product together: a task ends at the call that would pass one, or behind a call that only its usage shows to have
+passed it, is not correct, and its row and the report say which budget it was and whose call. From there on the gateways
+refuse the harness's calls for the task. The product's own go out and stand in its row, since the product would ask again
+in a later task. A call counts by an estimate from its bytes until its usage
 arrives, and the estimate lies above the provider's count as a rule. In the two runs published ahead of 2 January 2027 the
 arms with memory alone paused, behind each turn, and no budget but the deadline ended a task, so lay their figures beside
 those of a later run only with that word.
 
-A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`,
-for probe 5.17 of the isolation set. Without one the command refuses the run ahead of its start, as it does without the
+A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`
+and that can read the checkout, for probe 5.17 of the isolation set. Without one the command refuses the run ahead of its start, as it does without the
 sandbox; `docs/evaluator.md` has the two commands that the host has to answer.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the

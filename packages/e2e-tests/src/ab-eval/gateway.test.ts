@@ -1057,47 +1057,6 @@ describe("what a request offers and what its turn did", () => {
             }
         }
 
-        it("says of a read for memory whose turn's it is, where a budget held messages back", () =>
-            withGateway(
-                async () => ({ output: { message: { content: [] } }, usage: {} }),
-                async (gateway, send, heard) => {
-                    const read = (...messages: string[]) => ({
-                        system: text("Extract durable project memory from the new messages."),
-                        messages: [
-                            {
-                                role: "user",
-                                content: text(
-                                    JSON.stringify({ existing_memories: ["Old."], messages }),
-                                ),
-                            },
-                        ],
-                    });
-                    const lines = 'Set the "port".\nWhich one?';
-                    await send(read("An answer."));
-                    gateway.scope = {
-                        ...(gateway.scope as TurnScope),
-                        held: { by: "0:0", prompt: lines, left: 2 },
-                    };
-                    await send(read("An earlier prompt."));
-                    // An answer of the agent's alone names no prompt, and is one that was held.
-                    await send(read("An answer."));
-                    await send(read(lines, "An answer."));
-                    // Two were held, and both are read.
-                    await send(read("An answer."));
-                    // The agent's own request is for its turn, whatever it holds.
-                    await send({ messages: [ask], toolConfig: bash });
-                    const made = heard.map(({ record: of }) => [of.caller, of.madeFor]);
-                    expect(made).toEqual([
-                        ["memory_capture", undefined],
-                        ["memory_capture", "0:0"],
-                        ["memory_capture", "0:0"],
-                        ["memory_capture", undefined],
-                        ["memory_capture", undefined],
-                        ["main", undefined],
-                    ]);
-                },
-            ));
-
         it("says of a summary which turn it is of, where that is not the open one", () =>
             withGateway(
                 async () => ({ output: { message: { content: [] } }, usage: {} }),
