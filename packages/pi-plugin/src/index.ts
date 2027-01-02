@@ -1118,7 +1118,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * and past it the oldest of the kind goes.
          */
         spent: TypingEvent[];
-        /** The texts of the newest events that no other extension sent, whatever became of them. */
+        /**
+         * The texts of the newest events that no other extension sent and that no entry took beyond doubt, with those of the sends
+         * of `/eidnara-aug` that fell out of `own`.
+         */
         typed: string[];
     }
     const MAX_WAITING_INPUTS = 64;
@@ -1174,9 +1177,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         (text, given, ctx) => {
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
-            const own = typingOf(sessionId, ctx.sessionManager).own;
+            const typing = typingOf(sessionId, ctx.sessionManager);
+            const { own } = typing;
             own.push({ text, given });
-            if (own.length > MAX_OWN_SENDS) own.shift();
+            const [lost] = own.length > MAX_OWN_SENDS ? own.splice(0, 1) : [];
+            if (lost) typing.typed.push(lost.text);
         },
         turnsOver.signal,
     );
@@ -1916,8 +1921,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
-                // A send of `/eidnara-aug` that fell out of `own` comes while others wait there.
-                givenBy: !source && typing.own.length === 0 ? "extension" : undefined,
+                givenBy: event.source === "extension" && !own ? "extension" : undefined,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
@@ -2081,6 +2085,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typing.waiting.every((input) => input.givenBy) &&
                 !typing.typed.includes(text);
             take(entry, same, isSure ? same.givenBy : undefined);
+            // A typed event with its own entry is the event of no later one.
+            const at = found.length === 1 && !same.givenBy ? typing.typed.lastIndexOf(text) : -1;
+            if (at >= 0) typing.typed.splice(at, 1);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
             if (found.length > 1 || found !== early || lost !== undefined) keep(same);
         }

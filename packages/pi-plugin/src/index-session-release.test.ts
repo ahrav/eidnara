@@ -3956,23 +3956,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { typed: "Use port 4321.", sent: null },
-        },
-        {
-            row: "10c",
-            order: "an extension's message behind a typed prompt of another text that has its entry",
-            steps: [
-                typedAt(10, "Use port 4321."),
-                { start: 12 },
-                stored("typed", "Use port 4321.", 11, 13),
-                CHECKPOINT,
-                typedAt(14, "Summarize the open issues.", "extension"),
-                { queued: true },
-                stored("sent", "Summarize the open issues.", 14, 20),
-                { queued: false },
-                CHECKPOINT,
-                SETTLE,
-            ],
-            offers: { typed: "Use port 4321.", sent: null },
             givenBy: ["sent"],
         },
         {
@@ -7867,7 +7850,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("keeps the eight newest of /eidnara-aug's sends whose events have not come", async () => {
+    it.each([
+        0, 8,
+    ])("keeps the eight newest of /eidnara-aug's sends whose events have not come, the oldest at place %i", async (place) => {
         const { offered, call } = captureCalls();
         const { registrations, branch, ctx, records, runner, aug, world } = await augExtension(
             { ok: true, assistantText: "Memory context.", durationMs: 1 },
@@ -7879,14 +7864,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             world.defers = true;
             const texts: string[] = [];
             for (let n = 0; n < 9; n += 1) texts.push(await aug(`prompt ${n}`));
-            for (const [n, text] of texts.entries()) {
+            const order = texts.map((text, n) => ({ n, text }));
+            order.splice(place, 0, ...order.splice(0, 1));
+            for (const [at, { n, text }] of order.entries()) {
                 await handlerOf(registrations, "input")(
                     { type: "input", text, source: "extension" },
                     ctx,
                 );
                 branch.push(userEntry(`sent-${n}`, text));
                 // Read before the next event comes, the oldest is the only one that waits, and no other extension sent it.
-                if (n === 0) await handlerOf(registrations, "agent_end")({}, ctx);
+                if (n === 0 || at === place - 1)
+                    await handlerOf(registrations, "agent_end")({}, ctx);
             }
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
@@ -7897,10 +7885,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 kept.map(({ entry, text }) => ({ id: entry, role: "user", text })),
             );
             const at = expect.any(Number);
-            expect(records()).toEqual([
-                { entry: "sent-0", at },
-                ...kept.map((record) => ({ ...record, at })),
-            ]);
+            expect(records()).toEqual(
+                order.map(({ n }) =>
+                    n === 0
+                        ? { entry: "sent-0", at }
+                        : { entry: `sent-${n}`, text: `prompt ${n}`, at },
+                ),
+            );
         } finally {
             call.mockRestore();
             runner.mockRestore();

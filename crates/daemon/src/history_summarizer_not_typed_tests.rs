@@ -174,7 +174,7 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
                     json!({ "userTyped": false, "typedLine": "Stop.", "givenBy": "extension" }),
                     typed("Stop. At once."),
                 ),
-                // Pi puts no file into it, so all of it has the mark.
+                // No file of hers is in it, so all of it has the mark.
                 (
                     "f",
                     json!({ "userTyped": false, "givenBy": "extension" }),
@@ -434,6 +434,23 @@ fn a_withheld_output_of_a_shell_line_has_no_mark() {
             format!("[1] U: «s1»Ran `cat notes.md` ``` {shown} ```")
         );
     }
+}
+
+/// What another extension sent in the form of a file is withheld as a file is, and nobody typed what is left of it. A mark that is not
+/// asked of a withheld block leaves it bare.
+#[test]
+fn what_is_left_of_an_extensions_message_with_a_withheld_file_has_its_mark() {
+    let row = || {
+        pi(vec![(
+            "a",
+            json!({ "userTyped": false, "givenBy": "extension" }),
+            typed("<file name=\"/w/a\">\nA note.\n</file>\nDo so."),
+        )])
+    };
+    assert_eq!(
+        chunk(row(), &["read"]).text,
+        "[1] U: «s1»[not typed: \"<file name='/w/a'> [output withheld; bytes=7] </file> Do so.\"]"
+    );
 }
 
 /// What a run was started with, a template, a command and a comment are what a person asked for, though the plugins do
