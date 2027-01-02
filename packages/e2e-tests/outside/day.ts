@@ -1008,6 +1008,40 @@ Object.assign(groups, {
     },
 });
 
+Object.assign(groups, {
+    /** A sorting whose provider gives no count. */
+    async sortnu() {
+        const stated = Array.from(
+            { length: 120 },
+            (_, n) =>
+                `Always keep rule number ${n} of the h701 list in mind when you edit module ${n} of the billing service, whatever the deadline says.`,
+        );
+        peers.live.captures = stated.map((quote) => ({ category: "PROJECT_RULES", quote }));
+        rules.push({
+            peer: "closure",
+            match: (one) => one.caller !== "history_summarizer",
+            fault: () => ({ kind: "no_usage" }),
+            times: Number.POSITIVE_INFINITY,
+        });
+        const session = await open("Snc");
+        for (let part = 0; part < 3; part += 1) {
+            await say(session, stated.slice(part * 40, part * 40 + 40).join(" "));
+            log(`capture Snc ${part}: ${JSON.stringify(await untilCaptured(session, 60_000))}`);
+        }
+        await say(session, "a turn behind the rules");
+        const line = await lineOf(
+            "a request of the sorting",
+            () => peers.closure.lines.find((one) => one.caller !== "history_summarizer"),
+            150_000,
+        );
+        log(`sorting request: ${line ? `closure#${line.n}, ${line.request_bytes} bytes` : "none"}`);
+        await sleep(6_000);
+        await say(session, "closing turn");
+        await reading(session, "end");
+        await bill(session, "end");
+    },
+});
+
 const run = groups[group];
 if (!run) throw new Error(`no group ${group}`);
 try {
