@@ -618,6 +618,7 @@ pub(crate) fn read_project_memory(
 ) -> CanonicalMemoryRead {
     read_project_memory_with(
         kernel,
+        None,
         project,
         session_id,
         memory_budget_tokens,
@@ -650,9 +651,11 @@ pub(crate) fn session_row_handle(numbered_block: bool, harness: &str) -> RowHand
 
 /// `read_project_memory` for a block whose lines that stand for a stored
 /// object open with `row_handle`: the trim charges that handle, and the
-/// snapshot renders and digests it.
+/// snapshot renders and digests it. `sessions` says whose session a file note
+/// of the project comes from ([`crate::named_files::delivered`]).
 pub(crate) fn read_project_memory_with(
     kernel: &KernelOpenCoordinator,
+    sessions: Option<&memory_store::MemoryStore>,
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
@@ -666,7 +669,7 @@ pub(crate) fn read_project_memory_with(
             project,
             session_id,
             memory_budget_tokens,
-            Some(&PassWait::default()),
+            Some((&PassWait::default(), sessions)),
             row_handle,
             Some(kernel.kept_lists()),
         ),
@@ -837,8 +840,9 @@ pub(crate) fn run_read_cut(point: &'static str) {
     }
 }
 
-/// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
-/// history of both share it, and the second waits only for what the first left. A transform pass gives `kept`, the
+/// Reads the memory of a pass at the tip, with the files and the documents where `files` is given: the asks of the
+/// history of both share its wait, and the second waits only for what the first left. Beside the wait stands the store that
+/// says whose session a file note comes from. A transform pass gives `kept`, the
 /// coordinator's lists, for the three lists of the project's rows that it reads. The summarizer's read and the page of
 /// memories without room give none: they read anew, and leave the places there to the passes.
 fn read_at_tip(
@@ -846,7 +850,7 @@ fn read_at_tip(
     project: &ProjectBinding,
     session_id: &str,
     memory_budget_tokens: f64,
-    history_wait: Option<&PassWait>,
+    files: Option<(&PassWait, Option<&memory_store::MemoryStore>)>,
     row_handle: RowHandle,
     kept: Option<&KeptLists>,
 ) -> CanonicalMemoryRead {
@@ -889,14 +893,15 @@ fn read_at_tip(
         #[cfg(test)]
         run_read_cut("facts");
         show_leads(&mut response);
-        let mut files = Vec::new();
+        let mut listed = Vec::new();
         let mut unlisted = Vec::new();
         let mut statements = Vec::new();
         let mut unread = Vec::new();
         let lacks_memories = response.truncated;
-        if let Some(history_wait) = history_wait {
+        if let Some((history_wait, sessions)) = files {
             let (lines, others, cut_short) = crate::named_files::delivered(
                 &store,
+                sessions,
                 project,
                 session_id,
                 response.known_as_of,
@@ -910,7 +915,7 @@ fn read_at_tip(
             if !lines.is_empty() {
                 statements = crate::named_files::user_statements(&response);
             }
-            files = lines;
+            listed = lines;
             unlisted = others;
             unread = crate::unread_docs::lines(&store, project, target, kept, history_wait)?;
         }
@@ -922,7 +927,7 @@ fn read_at_tip(
         let mut snapshot = injectable_snapshot_with(
             response,
             unread,
-            files,
+            listed,
             &marks,
             memory_budget_tokens,
             row_handle,
@@ -1446,6 +1451,7 @@ pub(crate) fn delivered_rows(
 /// where the history of a file or a document gave no answer in time, and where there are more ids than a page has rows.
 pub(crate) fn without_room(
     kernel: &KernelOpenCoordinator,
+    sessions: Option<&memory_store::MemoryStore>,
     project: &ProjectBinding,
     memory_budget_tokens: f64,
     row_handle: RowHandle,
@@ -1459,7 +1465,7 @@ pub(crate) fn without_room(
         project,
         NO_SESSION,
         f64::MAX,
-        Some(&wait),
+        Some((&wait, sessions)),
         every,
         None,
     );

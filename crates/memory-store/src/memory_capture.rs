@@ -2439,6 +2439,42 @@ impl MemoryStore {
         })
     }
 
+    /// Those of `sessions` that the store holds as another person's in the project of the queue `key`: a mark on its root,
+    /// or a row of one of its queues, names a person for the session, and none names the person of `key`.
+    pub fn sessions_of_others(
+        &self,
+        sessions: &BTreeSet<&str>,
+        key: &str,
+    ) -> Result<BTreeSet<String>, MemoryStoreError> {
+        let asked = serde_json::json!(sessions).to_string();
+        let mut of_others = BTreeMap::new();
+        self.inner.with_conn(|conn| {
+            let mut named = conn.prepare_cached(
+                "SELECT session_id,project_root FROM transform_session_roots
+                  WHERE session_id IN (SELECT value FROM json_each(?1)) AND instr(project_root,?2)>0
+                 UNION ALL SELECT DISTINCT session_id,project FROM memory_capture_jobs
+                  WHERE session_id IN (SELECT value FROM json_each(?1)) AND instr(project,':')>0",
+            )?;
+            let mut rows = named.query(params![asked, super::MARK.to_string()])?;
+            while let Some(row) = rows.next()? {
+                let (session, value): (String, String) = (row.get(0)?, row.get(1)?);
+                let theirs = value
+                    .split_once(super::MARK)
+                    .map_or(value.clone(), |(root, who)| {
+                        format!("{:x}:{who}", Sha256::digest(root))
+                    });
+                if queue_project(&theirs) == queue_project(key) {
+                    *of_others.entry(session).or_insert(true) &= theirs != key;
+                }
+            }
+            Ok(())
+        })?;
+        let theirs = of_others
+            .into_iter()
+            .filter(|(_, is_anothers)| *is_anothers);
+        Ok(theirs.map(|(session, _)| session).collect())
+    }
+
     /// Whether an enqueue for `session_id` under `project` finds [`CaptureEnqueue::ProjectMismatch`]. The enqueue expires old
     /// rows ahead of its question and this read expires none, so it can still say yes where the last such row is due to go.
     pub fn refuses_capture_of(

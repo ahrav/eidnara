@@ -2406,13 +2406,12 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
-only to sessions of the same project that name the same principal. The list of files that your messages named is kept
-apart further: a session that names you lists the files that sessions under your name noted, and no others. A file
-that a session with no name noted, or that an earlier release noted in any session, is listed only in sessions that
-name nobody, so once you set a name your sessions no longer list those, and a block that then lists no file gives your
-statements no time of their recording; a session that was given such a line
-before keeps it until its memory block is composed anew. In a session
-that went by your name, no file is noted once you take the name out, until you begin a new session.
+only to sessions of the same project that name the same principal. The list of files that your messages named goes the
+same way: a session that names you lists the files that sessions under your name noted, and with them those that stand
+for the project, which a session with no name noted, or an earlier release in any session. One that comes from another
+person's session is left out of your list once Eidnara has seen that person in it; a session that was given such a line
+before keeps it until its memory block is composed anew. In a session that went by your name, a file that you named
+there is not noted for the project once you take the name out, and one that you name from then on is.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
 space behind it, is another person. A name read with `{file:path}` loses the white space at both ends of the file, and a

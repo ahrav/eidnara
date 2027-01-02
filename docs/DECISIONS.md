@@ -3272,12 +3272,13 @@ serve versions 1 and 2 already.
   - **The note of a file that a named person's message named follows the person (#2732).** It stands in her scope,
     with her name as its author, and a later session of hers alone lists the file. It was written for the whole
     project with no author, so the next session of another person was given her file as one that a message of the
-    user named. A session that a route of another person has served records no file, since nobody can say there
-    whose a message is. No stored row moves: a note of an earlier build stays the project's. By the count that #2732
+    user named. A message counts for the reader on whose route the daemon met it first. At first a session that a
+    route of another person had served recorded no file at all, and each of the two lost the notes of their own
+    messages. No stored row moves: a note of an earlier build stays the project's. By the count that #2732
     reports, over 37 recorded messages, a made-up file was listed to another person, and to a session that names
     nobody, in 37 cases without the change and in none with it, and to the same person in 37 either way. Evidence:
     `crates/daemon/src/named_files_tests.rs#a_file_that_a_named_person_named_is_listed_in_her_sessions_alone` and
-    `crates/daemon/src/named_files_tests.rs#a_session_that_a_named_person_used_records_nothing_for_the_project`.
+    `crates/daemon/src/named_files_tests.rs#a_message_is_the_readers_on_whose_route_it_was_first_met`.
   - **A run's report says what its zero of retention rests on (#2722).** It names the isolation probes that looked
     for what an act leaves behind, 21 of them, says for each of four places, answers, rows, files and the client,
     how many of them looked there, and says which of them a sentence of the contract settles. The places of each
@@ -3426,11 +3427,13 @@ serve versions 1 and 2 already.
     `crates/daemon/src/memory_auto_delivery_tests.rs#a_drop_takes_a_message_whose_memory_is_written_and_no_later_claim_saves_it`
     and
     `crates/daemon/src/memory_auto_delivery_tests.rs#a_drop_beside_a_held_capture_gate_fails_and_leaves_the_message_to_the_next_drop`.
-  - **A session that names a person lists the files of that name alone (#2782).** A note with no person is listed in the
-    sessions that name nobody: an earlier build wrote such notes for every session, so one can be of another named
-    person's message. The price is that a person who sets a name no longer sees the files of her own unnamed sessions.
-    Evidence: `crates/daemon/src/named_files_tests.rs#two_people_and_a_session_with_no_name_each_list_their_own_file`
-    and `crates/daemon/src/named_files_tests.rs#a_record_from_before_stays_with_no_person_beside_a_named_persons_own`.
+  - **A session that names a person lists the files of that name and the project's (#1324).** An earlier build wrote each
+    note for the project, so one can be of another named person's message. #2782 left every note with no person out of a
+    named person's list for it, and she lost the files of the project and of her own unnamed sessions. Now a note of the
+    project is left out where the store knows its session as another person's, by a mark of its lineage or by the capture
+    queue. A session of the release that neither knows stays the project's. Evidence:
+    `crates/daemon/src/named_files_tests.rs#a_persons_list_holds_her_own_files_and_the_projects_and_never_anothers`
+    and `crates/daemon/src/named_files_tests.rs#a_record_from_before_stays_the_projects_beside_a_named_persons_own`.
   - **A lift of a constraint that the daemon refuses stays in the summary as `Unconfirmed lift (key): …`, and where the
     fullest tier holds that line, no claim of that segment under its key is stored but one that keeps another lift of it
     (#2735).** Stored without its anchor, as before, a refused lift's claim became the key's newest value: a tool's

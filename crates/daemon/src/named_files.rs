@@ -5,9 +5,10 @@
 //! later session is delivered the file's path, in the `NAMED_FILES` element
 //! of its `<project-memory>` block, when the file exists as the block is
 //! composed. A session whose route names a person writes its records for
-//! that person and is delivered that person's alone. A record with no
+//! that person, whose sessions alone are delivered them. A record with no
 //! person, which a session that names nobody writes and an earlier build
-//! wrote for every session, is delivered to the sessions that name nobody.
+//! wrote for every session, is the project's and is delivered to each
+//! session, but to none of a person where it comes from another person's.
 //! A record holds the path,
 //! the session, the time of the pass that showed the use, and the name of the
 //! person where the route names one, and holds none
@@ -135,7 +136,32 @@ struct NamedFileMemo {
     /// again after both store deletions succeed. A record of a pass observed
     /// before a deletion fails the writer's `deletes` check.
     deletes: u64,
+    /// The newest messages of the user that passes have shown, the one first shown longest ago first.
+    met: VecDeque<Met>,
 }
+
+/// Whom the route names whose pass showed a message of the user first.
+#[derive(Debug, Clone, PartialEq)]
+enum FirstReader {
+    /// The term of a person.
+    Person(String),
+    Nobody,
+    /// The session held the message ahead of the first pass with it that this process knows of.
+    Unknown,
+}
+
+impl FirstReader {
+    fn of(reader: &ProjectBinding) -> Self {
+        let person = reader.principal_term();
+        person.map_or(Self::Nobody, |term| Self::Person(term.to_owned()))
+    }
+}
+
+/// A session's id, the id of a message of the user in it, and the message's first reader.
+type Met = (String, String, FirstReader);
+
+/// How many messages a daemon remembers the first reader of.
+const MAX_MET: usize = 1_024;
 
 impl NamedFileMemo {
     fn recorded(&self, owner: &Owner, path: &str) -> bool {
@@ -204,6 +230,8 @@ pub(crate) struct Observed {
     made_at_ms: Option<i64>,
     /// The memo's deletion count before the window was read.
     deletes: u64,
+    /// The first reader of the message.
+    met_by: FirstReader,
 }
 
 #[cfg(test)]
@@ -737,6 +765,39 @@ impl NamedFiles {
         (project.reader_key(), session.to_owned())
     }
 
+    /// The first reader of the message `mid` of `session`, which a pass of `reader` shows. Where no pass that this process
+    /// knows of has shown it, that is `reader`, unless the store `is_holding` it already.
+    fn first_reader(
+        &self,
+        session: &str,
+        mid: &str,
+        reader: &ProjectBinding,
+        is_holding: impl FnOnce() -> bool,
+    ) -> FirstReader {
+        let known = |memo: &NamedFileMemo| {
+            let mut met = memo.met.iter().rev();
+            let met = met.find(|met| met.0 == session && met.1 == mid);
+            met.map(|(.., met_by)| met_by.clone())
+        };
+        if let Some(met_by) = known(&self.memo()) {
+            return met_by;
+        }
+        let met_by = match is_holding() {
+            true => FirstReader::Unknown,
+            false => FirstReader::of(reader),
+        };
+        let mut memo = self.memo();
+        // Another pass can have shown it since.
+        if let Some(met_by) = known(&memo) {
+            return met_by;
+        }
+        if memo.met.len() == MAX_MET {
+            memo.met.pop_front();
+        }
+        (memo.met).push_back((session.to_owned(), mid.to_owned(), met_by.clone()));
+        met_by
+    }
+
     /// Writes the record that `session` used `path` as a row of another
     /// writer's source kind.
     #[cfg(test)]
@@ -879,12 +940,7 @@ impl HandlerCore {
         binding: &SessionBinding,
         request: &crate::transform::TransformRequest,
     ) -> Option<Observed> {
-        if request.is_subagent
-            || request.suffix_follows
-            || binding.harness != "pi"
-            || !crate::memory_capture::capture_enabled(binding)
-            || request.working_directory.as_deref() != Some("")
-        {
+        if request.is_subagent || request.suffix_follows || binding.harness != "pi" {
             return None;
         }
         let native = request.native_messages.as_deref().filter(|rows| {
@@ -901,13 +957,32 @@ impl HandlerCore {
                 && !message.meta.synthetic
                 && !message.meta.summary
         })?;
+        // Ahead of each return below: the pass that shows the message first shows no call behind it, and a message is its
+        // first reader's also where that reader's own route records none.
+        let (reader, session) = (binding.reader(), &binding.session);
+        let mid = &request.messages[opener].mid;
+        // In a session that no person has used as far as its lineage here tells, no message is a person's, and the store is
+        // not asked. One that does not say is no proof that the message is new.
+        let is_holding = || {
+            let is_nobodys = reader.principal().is_none()
+                && self.process_serves(session, &reader, true)
+                && self.process_marks(session).is_empty()
+                && !self.is_open_for_another(binding);
+            let held = || self.store()?.load_block_identities(session, &[mid]).ok();
+            !is_nobodys && held().is_none_or(|held| !held.is_empty())
+        };
+        let files = &self.named_files;
+        let met_by = files.first_reader(session, mid, &reader, is_holding);
         let calls = &request.messages[opener + 1..];
-        if calls.is_empty() {
+        if calls.is_empty()
+            || !crate::memory_capture::capture_enabled(binding)
+            || request.working_directory.as_deref() != Some("")
+        {
             return None;
         }
         let mut named = named_paths(project.root(), &request.messages[opener]);
         if !named.is_empty() {
-            let owner = NamedFiles::owner(&binding.reader(), &binding.session);
+            let owner = NamedFiles::owner(&reader, session);
             let memo = self.named_files.memo();
             named.retain(|path| !memo.recorded(&owner, path));
         }
@@ -927,6 +1002,16 @@ impl HandlerCore {
             said_at_ms: said_at(&native[opener], made_at_ms),
             made_at_ms,
             deletes,
+            met_by,
+        })
+    }
+
+    /// Whether a route that names a person is open for the session of `binding`, and the person is another than its own.
+    fn is_open_for_another(&self, binding: &SessionBinding) -> bool {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        bindings.values().any(|bound| {
+            let person = &bound.principal;
+            bound.session == binding.session && person.is_some() && *person != binding.principal
         })
     }
 
@@ -934,28 +1019,24 @@ impl HandlerCore {
     /// the blocking pool. Runs on the pass's blocking thread once the pass's
     /// transform has succeeded; a daemon that is shutting down drops the
     /// record.
-    /// In a session that the route of another person has served, or for
-    /// which one is open, nobody can say whose a message of the window is, so
-    /// nothing is written there.
+    /// A message that a pass of the route's own person has shown first, or
+    /// of nobody where it names none, is a use of this reader. One that
+    /// another person's pass has shown first is none. Of any other it is one
+    /// unless a route of another person is open for the session or has
+    /// served it.
     pub(crate) fn keep_named_files(
         &self,
         binding: &SessionBinding,
         observed: &Observed,
         used_ms: i64,
     ) {
-        let bindings = self.bindings.lock().expect("bindings mutex");
-        let is_open_for_another = bindings.by_route.values().any(|route| {
-            let (bound, person) = (&route.binding, &route.binding.principal);
-            bound.session == binding.session && person.is_some() && *person != binding.principal
-        });
-        drop(bindings);
-        if is_open_for_another {
+        let (reader, session) = (binding.reader(), binding.session.clone());
+        let is_the_first = observed.met_by == FirstReader::of(&reader);
+        let is_anothers = matches!(observed.met_by, FirstReader::Person(_));
+        if !is_the_first && (is_anothers || self.is_open_for_another(binding)) {
             return;
         }
-        let Some(record) =
-            self.named_files
-                .keep(&binding.reader(), &binding.session, observed, used_ms)
-        else {
+        let Some(record) = self.named_files.keep(&reader, &session, observed, used_ms) else {
             return;
         };
         let kernel = Arc::clone(&self.kernel);
@@ -966,20 +1047,21 @@ impl HandlerCore {
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(binding);
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
-        let (store, session, reader) = (self.store(), binding.session.clone(), binding.reader());
+        let store = self.store();
         // No mark of another person. A store that does not say is a no.
-        let is_readers_alone = move || {
-            let marks = store.and_then(|store| store.session_lineage(&session, []).ok());
-            marks.is_some_and(|(_, marks)| {
-                (marks.iter())
-                    .all(|mark| memory_store::marked_person(mark) == reader.principal_term())
-            })
+        let is_readers = move || {
+            let marks = || store?.session_lineage(&session, []).ok();
+            is_the_first
+                || marks().is_some_and(|(_, marks)| {
+                    let person = reader.principal_term();
+                    (marks.iter()).all(|mark| memory_store::marked_person(mark) == person)
+                })
         };
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
                 CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
-                    if !is_readers_alone() {
+                    if !is_readers() {
                         return false;
                     }
                     last_restore.floor(read_from).is_some_and(|floor| {
@@ -1017,18 +1099,22 @@ fn day(at_ms: i64) -> String {
 
 /// The lines of the block's `NAMED_FILES` element for a pass of `session`,
 /// and whether the read's bounds cut the records short: the files other
-/// sessions recorded for the route's reader, a person or nobody
-/// ([`ProjectBinding::reader_id`]), that are regular files of the project now, the file
+/// sessions recorded for the project and for the person that the route names,
+/// that are regular files of the project now, the file
 /// more sessions used first, then the one used last, then the lesser path,
 /// at most [`MAX_DELIVERED`]. Each line holds the path, how many sessions
 /// used the file, the day of the last use, and when the file last changed
-/// ([`changes::last_changes`]). The read holds the newest of the reader's
+/// ([`changes::last_changes`]). The read holds the newest of those
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
-/// paths. It also returns the paths that pass those checks after the first
+/// paths. A record of the project that an earlier build wrote can come from a
+/// named person's session. So on a route that names a person, one from a
+/// session that `sessions` holds as another person's is left out, and each of
+/// them where it does not say. It also returns the paths that pass those checks after the first
 /// [`MAX_DELIVERED`] lines.
 pub(crate) fn delivered(
     store: &kernel::KernelStore,
+    sessions: Option<&memory_store::MemoryStore>,
     project: &ProjectBinding,
     session: &str,
     tip: i64,
@@ -1044,16 +1130,16 @@ pub(crate) fn delivered(
         sessions: HashSet<String>,
         last_ms: i64,
     }
-    let readers_scope = project.reader_id();
     let read = kernel_routes::read::read_visible_within(
         store,
         project,
         Surface::ExplicitSearch,
         Some(tip),
-        RowSelection::ScopedDomainDecisions(DOMAIN_ID, &readers_scope),
+        RowSelection::DomainDecisions(DOMAIN_ID),
         read_caps(Capped::NamedFiles, project),
     )?;
-    let mut files: HashMap<&str, File> = HashMap::new();
+    let of_project = Some(project.scope_id());
+    let mut uses = Vec::new();
     for row in &read.rows {
         if row.visibility == SurfaceVisibility::Hidden
             || row.object.sensitivity != kernel::Sensitivity::Normal
@@ -1068,9 +1154,21 @@ pub(crate) fn delivered(
         let Ok(used) = serde_json::from_str::<Use>(&decision.payload.rationale) else {
             continue;
         };
-        if decision.decision_kind != DECISION_KIND || used.session == session {
-            continue;
+        if decision.decision_kind == DECISION_KIND && used.session != session {
+            uses.push((row.scope_id == of_project, decision, used));
         }
+    }
+    if project.principal().is_some() {
+        let shared = uses.iter().filter(|(is_projects, ..)| *is_projects);
+        let asked = shared.map(|(.., used)| used.session.as_str()).collect();
+        let key = project.reader_key();
+        let others = sessions.and_then(|store| store.sessions_of_others(&asked, &key).ok());
+        uses.retain(|(is_projects, _, used)| {
+            !is_projects || (others.as_ref()).is_some_and(|others| !others.contains(&used.session))
+        });
+    }
+    let mut files: HashMap<&str, File> = HashMap::new();
+    for (_, decision, used) in uses {
         let file = files
             .entry(decision.payload.summary.as_str())
             .or_insert_with(|| File {
@@ -2083,6 +2181,26 @@ mod bounds_tests {
         assert!(memo.recorded(&owner("other"), "docs/a.md"));
     }
 
+    /// The daemon remembers the first readers of 1,024 messages, by the session's id and the message's: the oldest goes for a
+    /// new one, and is then one whose first reader nobody knows.
+    #[test]
+    fn a_message_has_its_first_reader_until_1024_others_are_shown() {
+        let (_dir, project) = project(&[]);
+        let hers = project.clone().read_by(Some("alice"));
+        let files = NamedFiles::default();
+        let of_hers = FirstReader::of(&hers);
+        assert_eq!(files.first_reader("s", "m", &hers, || false), of_hers);
+        for at in 1..MAX_MET {
+            files.first_reader("s", &at.to_string(), &project, || false);
+        }
+        assert_eq!(files.first_reader("s", "m", &project, || true), of_hers);
+        let held = files.first_reader("another", "m", &project, || true);
+        assert_eq!(held, FirstReader::Unknown);
+        assert_eq!(files.memo().met.len(), MAX_MET);
+        let again = files.first_reader("s", "m", &project, || true);
+        assert_eq!(again, FirstReader::Unknown);
+    }
+
     /// Four passes' records are written at once. A pass that finds every
     /// slot taken is dropped, and a slot is free again once its record
     /// drops. A record holds the first eight observed paths that are
@@ -2105,6 +2223,7 @@ mod bounds_tests {
             said_at_ms: None,
             made_at_ms: None,
             deletes: 0,
+            met_by: FirstReader::Unknown,
         };
         assert!(
             files.keep(&project, &secret, &shown, 7).is_none(),
@@ -2121,6 +2240,7 @@ mod bounds_tests {
             said_at_ms: None,
             made_at_ms: None,
             deletes: 0,
+            met_by: FirstReader::Unknown,
         };
         let taken: Vec<_> = (0..4)
             .map(|_| Arc::clone(&files.slots).try_acquire_owned().unwrap())

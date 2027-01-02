@@ -7026,6 +7026,7 @@ impl HandlerCore {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
+                self.store().as_deref(),
                 &binding.reader(),
                 session_id,
                 cfg.memory_budget_tokens,
