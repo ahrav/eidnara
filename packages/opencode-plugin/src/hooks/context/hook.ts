@@ -1973,14 +1973,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             historyBudgetPercentage: deps.config.history_budget_percentage,
             promptSurface: deps.config.prompt_surface,
             promptSurfaceRuntime: deps.promptSurfaceRuntime,
-            terse_text_compressionTextCompression: isCompactionOff()
-                ? undefined
-                : deps.config.terse_text_compression?.enabled === true
-                  ? {
-                        enabled: true,
-                        minChars: deps.config.terse_text_compression.min_chars ?? 500,
-                    }
-                  : undefined,
+            terse_text_compressionTextCompression:
+                deps.config.terse_text_compression?.enabled === true
+                    ? {
+                          enabled: true,
+                          minChars: deps.config.terse_text_compression.min_chars ?? 500,
+                      }
+                    : undefined,
             memoryEnabled: deps.config.memory?.enabled,
             autoSearch: {
                 enabled: deps.config.memory?.auto_search?.enabled ?? true,
@@ -2292,6 +2291,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     });
 
     const hooks = {
+        /** Whether Eidnara makes the summaries of the session: so until a pass says otherwise. OpenCode makes those of a subagent. */
+        summarizes: (sessionId: string): boolean => {
+            if (subagentSessions.has(sessionId)) return false;
+            const pass = rustTransform.getState(sessionId);
+            if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
+            // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.
+            const isBare = declined.peek(sessionId) !== undefined;
+            return !isBare || (pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
+        },
         "experimental.chat.messages.transform": messagesTransform,
         "experimental.chat.system.transform": systemPromptHash.handler,
         "experimental.session.compacting": async (input: { sessionID: string }) => {

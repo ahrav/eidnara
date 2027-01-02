@@ -768,7 +768,9 @@ export function createRustModeTransform(
             return {
                 is_subagent: isSubagent,
                 terse_text_compression_enabled:
-                    !isSubagent && deps.terse_text_compressionTextCompression?.enabled === true,
+                    !isSubagent &&
+                    deps.compactionOff !== true &&
+                    deps.terse_text_compressionTextCompression?.enabled === true,
             };
         };
         /** The refusal that this pass makes room for, by the attempt that was prepared last. */

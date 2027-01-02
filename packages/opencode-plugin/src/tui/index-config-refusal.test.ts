@@ -45,11 +45,13 @@ function fakeApi(options: {
     pathGet?: () => Promise<{ data?: { directory?: string } }>;
     nativeAuto?: boolean;
     nativePrune?: boolean;
+    says?: object;
 }) {
     const alerts: AlertProps[] = [];
     const questions: PromptProps[] = [];
     // As OpenCode has it, each end of a dialog calls what its opener gave for that.
     let close: (() => void) | undefined;
+    let confirm: (() => void) | undefined;
     const dialogClear = mock(() => close?.());
     const dialogReplace = mock((render: () => unknown, onClose?: () => void) => {
         close = onClose;
@@ -80,7 +82,7 @@ function fakeApi(options: {
             config: {
                 get: async () => ({
                     data: {
-                        compaction: {
+                        compaction: options.says ?? {
                             auto: options.nativeAuto ?? true,
                             prune: options.nativePrune ?? false,
                         },
@@ -91,8 +93,9 @@ function fakeApi(options: {
         ui: {
             toast,
             dialog: { replace: dialogReplace, clear: dialogClear },
-            DialogAlert: (props: AlertProps) => {
+            DialogAlert: (props: AlertProps & { onConfirm?: () => void }) => {
                 alerts.push({ title: props.title, message: props.message });
+                confirm = props.onConfirm;
                 return null;
             },
             DialogPrompt: (props: PromptProps) => {
@@ -119,6 +122,7 @@ function fakeApi(options: {
         alerts,
         questions,
         escape: () => close?.(),
+        confirm: () => confirm?.(),
         confirms: () => questions.map(({ title }) => title),
         dialogReplace,
         dialogClear,
@@ -363,7 +367,9 @@ function unsetEnv(names: readonly string[]): void {
     }
 }
 
-async function startEntry(options: { nativeAuto?: boolean; nativePrune?: boolean } = {}) {
+async function startEntry(
+    options: { nativeAuto?: boolean; nativePrune?: boolean; says?: object } = {},
+) {
     const fake = fakeApi({ directory, ...options, nativeAuto: options.nativeAuto ?? false });
     await plugin.tui(fake.api as never, undefined, undefined as never);
     return fake;
@@ -729,17 +735,19 @@ describe("TUI entry's repair of a conflict", () => {
             plugin,
             nativeAuto = true,
             nativePrune = false,
+            says,
         }: {
             user?: string;
             plugin?: string[];
             nativeAuto?: boolean;
             nativePrune?: boolean;
+            says?: object;
         } = {},
     ) {
         writeUserConfig(user);
         const file = join(directory, "opencode.json");
         writeFileSync(file, JSON.stringify({ compaction, plugin }));
-        const fake = await startEntry({ nativeAuto, nativePrune });
+        const fake = await startEntry({ nativeAuto, nativePrune, says });
         try {
             expect(fake.confirms()).toEqual([
                 user !== "{}" && (nativeAuto || plugin)
@@ -759,7 +767,10 @@ describe("TUI entry's repair of a conflict", () => {
                 const writes = publish.mock.calls.flatMap(([to, text]) =>
                     to === target ? [text] : [],
                 );
-                return { alert: { title, message }, text: readFileSync(file, "utf8"), writes };
+                fake.confirm();
+                const toast = fake.toast.mock.calls.at(-1)?.[0].message;
+                const text = readFileSync(file, "utf8");
+                return { alert: { title, message }, text, writes, toast };
             } finally {
                 publish.mockRestore();
             }
@@ -910,6 +921,14 @@ describe("TUI entry's repair of a conflict", () => {
         expect(JSON.parse(pruned.text)).toEqual({ compaction: { auto: false }, plugin: [] });
         expect(pruned.alert.title).toBe("⚠️ Configuration Partly Fixed");
         expect(pruned.alert.message).toContain("OpenCode prune is enabled (compaction.prune=true)");
+        expect(pruned.toast).toBe("Restart OpenCode to apply the fix");
+        // OpenCode's default is no source that holds a setting.
+        const whole = await confirmBehind(undefined, () => {}, {
+            plugin: ["@tarquinen/opencode-dcp"],
+            says: { prune: false },
+        });
+        expect(whole.alert.title).toBe("✅ Configuration Fixed");
+        expect(whole.toast).toBe("Restart OpenCode to have Eidnara's summaries");
 
         // With no summarizer by now OpenCode folds, and what holds its setting on is no conflict any more. The server
         // plugin goes by the files alone, so the file gets the setting too.

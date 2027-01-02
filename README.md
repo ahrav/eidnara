@@ -256,8 +256,9 @@ sessions, and a long session keeps working inside its context window where the h
   two. The same holds for `compaction.prune` at `true`, for the plugin `@tarquinen/opencode-dcp` and for the three
   hooks of oh-my-opencode that [Turning Eidnara off](#turning-eidnara-off) names. A key counts whichever file, a
   project's too, or variable sets it. Where none sets `compaction.auto`, OpenCode's own compaction is on by its default
-  alone: Eidnara then turns it off in the running OpenCode, writes no file for that, and `/eidnara-status` says so. It
-  is on again there wherever Eidnara has no daemon, or one that can make no summary of the session.
+  alone: Eidnara then turns it off in the running OpenCode for the turns of the sessions that it summarizes, writes no
+  file for that, and `/eidnara-status` says so. In a session that Eidnara makes no summary of, as where no daemon
+  serves it, where the daemon can make none, or in a subagent's, OpenCode compacts as ever.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
   `§12§`, into the request. It still makes its own cuts of old tool output. In Pi with a model of provider `anthropic` it

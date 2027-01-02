@@ -1974,7 +1974,7 @@ describe("registerRpcHandlers", () => {
                         return { ok: true, result: DAEMON_STATUS };
                     },
                 },
-                nativeCompaction,
+                foldAuthority: { ...foldAuthority([]), nativeAuto: nativeCompaction?.auto },
             });
             return handlers;
         };

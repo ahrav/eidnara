@@ -48,10 +48,8 @@ writes:
   native `compaction.auto` and `compaction.prune`. When
   Eidnara compaction is off (no summarizer model, `history_summarizer.disable`
   is `true`, or `compaction.enabled` is `false` in `eidnara.jsonc`), setup sets
-  `compaction.auto` to `true` and leaves `compaction.prune` as it is. On an
-  existing setup, declining a
-  conflict fix that includes a compaction conflict leaves both fields as they
-  are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
+  `compaction.auto` to `true` and leaves `compaction.prune` as it is. Declining a
+  conflict fix leaves both fields as they are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
   Enter means no, and Eidnara makes no summary in OpenCode until that conflict
   is gone; all else of it stays on. With `enabled: false`, setup leaves both fields as they are;
   [Turning Eidnara off](../../README.md#turning-eidnara-off) lists the

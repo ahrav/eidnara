@@ -447,6 +447,10 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         try {
             const server = await freshPluginServer();
             const hooks = await server({ directory, client: fakeClient().client });
+            await (hooks.config as (config: object) => Promise<void>)({
+                plugin,
+                compaction: { auto, prune: false },
+            });
             const reasons = sent.mock.calls.flatMap(([, , warning]) => warning.reasons);
             expect(reasons).toEqual((told ?? []).map((reason) => expect.stringContaining(reason)));
             // Both say that Eidnara runs as it should.

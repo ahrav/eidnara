@@ -1228,6 +1228,10 @@ describe("detectConflicts", () => {
             };
             const result = await resolveCompactionForBoot(client);
             expect(result).toEqual({ auto: false, prune: true });
+            // One written key is a word too, and the other is nobody's.
+            const get = async () => ({ data: { compaction: { auto: true } } });
+            const one = await resolveCompactionForBoot({ config: { get } });
+            expect(one).toEqual({ auto: true, prune: undefined });
         });
 
         // An absent compaction block is not evidence that the host resolved default values,

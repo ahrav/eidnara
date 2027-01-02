@@ -85,6 +85,8 @@ export interface DetectConflictsOptions {
     offCause?: string;
     authorityUnknown?: boolean;
     resolvedCompaction?: ResolvedCompaction;
+    /** OpenCode's own list of plugins, which has those of every layer. */
+    resolvedPlugins?: unknown;
 }
 
 /** The `reasons` entry `detectConflicts` emits for `conflicts.dcpPlugin`. */
@@ -138,14 +140,15 @@ export function detectConflicts(
         options?.resolvedCompaction ? checkCompaction(directory) : compactionResult,
     );
 
-    const dcpFound = folds !== false && checkDcpPlugin(directory);
+    const plugins = options?.resolvedPlugins;
+    const dcpFound = folds !== false && checkDcpPlugin(directory, plugins);
     if (dcpFound) {
         conflicts.dcpPlugin = true;
         reasons.push(DCP_CONFLICT_REASON);
     }
 
     const omoResult: Partial<ReturnType<typeof checkOmoHooks>> =
-        folds === false ? {} : checkOmoHooks(directory);
+        folds === false ? {} : checkOmoHooks(directory, plugins);
     if (omoResult.preemptiveCompaction) {
         conflicts.omoPreemptiveCompaction = true;
         reasons.push(
@@ -281,8 +284,8 @@ export async function resolveCompactionForBoot(
         ]);
         // The SDK's generated `Config` type omits `compaction`, so the function reads `compaction` from the runtime response.
         const compaction = (result?.data as ResolvedCompactionBlock | undefined)?.compaction;
-        // The function returns `null` unless `compaction.auto` and `compaction.prune` are booleans.
-        if (typeof compaction?.auto !== "boolean" || typeof compaction?.prune !== "boolean") {
+        // The function returns `null` unless `compaction.auto` or `compaction.prune` is a boolean.
+        if (typeof compaction?.auto !== "boolean" && typeof compaction?.prune !== "boolean") {
             log(
                 `[eidnara] conflict-detector: resolved config carried no explicit compaction block (${JSON.stringify(compaction) ?? "absent"}); falling back to file-based detection`,
             );
@@ -404,8 +407,8 @@ function checkCompaction(directory: string): ResolvedCompaction {
  */
 export const DCP_PACKAGE_NAMES = new Set(["@tarquinen/opencode-dcp"]);
 
-function checkDcpPlugin(directory: string): boolean {
-    const plugins = collectPluginEntries(directory);
+function checkDcpPlugin(directory: string, resolved?: unknown): boolean {
+    const plugins = collectPluginEntries(directory, resolved);
     return plugins.some((p) => matchesPackageName(p, DCP_PACKAGE_NAMES));
 }
 
@@ -491,10 +494,11 @@ export function pluginEntriesOutside(directory: string, excludePath?: string): u
     return entries;
 }
 
-function collectPluginEntries(directory: string): string[] {
+function collectPluginEntries(directory: string, resolved?: unknown): string[] {
     const plugins: string[] = [];
 
-    for (const { plugin: entries } of readOpenCodeConfigLayers(directory)) {
+    const layers = resolved ? [{ plugin: resolved }] : readOpenCodeConfigLayers(directory);
+    for (const { plugin: entries } of layers) {
         if (!Array.isArray(entries)) continue;
         for (const entry of entries) {
             const name = extractPluginName(entry);
@@ -512,8 +516,9 @@ function collectPluginEntries(directory: string): string[] {
 const OMO_PACKAGE_NAMES = new Set(["oh-my-opencode", "oh-my-openagent"]);
 
 /** Whether any OpenCode config layer the host loads lists an OMO plugin entry. */
-export function hasOmoPlugin(directory: string): boolean {
-    return collectPluginEntries(directory).some((p) => matchesPackageName(p, OMO_PACKAGE_NAMES));
+export function hasOmoPlugin(directory: string, resolved?: unknown): boolean {
+    const plugins = collectPluginEntries(directory, resolved);
+    return plugins.some((p) => matchesPackageName(p, OMO_PACKAGE_NAMES));
 }
 
 /**
@@ -594,7 +599,10 @@ export function omoConfigCandidatePaths(directory: string): OmoConfigCandidate[]
     return candidates;
 }
 
-function checkOmoHooks(directory: string): {
+function checkOmoHooks(
+    directory: string,
+    resolved?: unknown,
+): {
     preemptiveCompaction: boolean;
     contextWindowMonitor: boolean;
     anthropicRecovery: boolean;
@@ -605,7 +613,7 @@ function checkOmoHooks(directory: string): {
         anthropicRecovery: false,
     };
 
-    if (!hasOmoPlugin(directory)) return result;
+    if (!hasOmoPlugin(directory, resolved)) return result;
 
     const disabledHooks = readOmoDisabledHooks(directory);
 

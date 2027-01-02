@@ -80,6 +80,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { createRunningTurns } from "./shared/running-turns";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
@@ -301,33 +302,10 @@ const server: Plugin = async (ctx) => {
         }
     }
 
-    // Detection goes by the configuration files. OpenCode answers no request while a plugin starts, so a
-    // question for its resolved configuration would wait here in vain.
-    let conflictResult: ConflictResult | null = null;
+    // This look goes by the configuration files. OpenCode answers no request while a plugin starts, so a
+    // question for its resolved configuration would wait here in vain. The `config` hook is handed that one.
     const { admission } = loadedPluginConfig;
-    if (pluginConfig.enabled) {
-        conflictResult = foldAuthority.judge();
-        if (foldAuthority.conflict !== undefined) {
-            const reasons = [foldAuthority.conflict];
-            conflictResult = { ...conflictResult, disposition: "warn", reasons };
-        }
-        // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
-        // without any compaction is told there in the place of a conflict.
-        if (
-            admission.status === "unresolved" &&
-            conflictResult.disposition === "none" &&
-            !conflictResult.nativeCompaction.auto
-        ) {
-            const reasons = [unresolvedConfigurationWarning(admission.reason)];
-            conflictResult = { ...conflictResult, disposition: "warn", reasons };
-        }
-        const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
-        if (conflictResult.disposition === "warn") {
-            log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
-        } else if (admission.status === "admitted") {
-            log("[eidnara] no conflicts detected, plugin enabled");
-        }
-    }
+    if (pluginConfig.enabled) foldAuthority.judge();
 
     const liveSessionState = createLiveSessionState(ctx.directory);
     liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
@@ -342,6 +320,9 @@ const server: Plugin = async (ctx) => {
     let isUnfoldedByRoute = false;
     /** As that one, but not for a route that only waits for OpenCode's word on its addresses. */
     let isUnserved = false;
+    const turns = createRunningTurns();
+    /** Looks once at what the plugins behind this one have made of OpenCode's compaction. */
+    let lookAgain: (() => void) | undefined;
     // Where the last terminal has gone it took the notice along, so the next word is the toast's.
     liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
     liveSessionState.foldsNothing = () =>
@@ -380,7 +361,10 @@ const server: Plugin = async (ctx) => {
             tellRoutes(showLong);
         },
         addresses,
-        () => foldAuthority.conflict !== undefined,
+        // Also where Eidnara's compaction is off by the files that this plugin reads, and the daemon can read others.
+        () =>
+            foldAuthority.conflict !== undefined ||
+            (foldAuthority.startup.kind === "native" && foldAuthority.nativeAuto === true),
     );
     // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
     const lifetime = new AbortController();
@@ -461,25 +445,28 @@ const server: Plugin = async (ctx) => {
         addresses.ask();
     }
 
-    if (conflictResult && conflictResult.disposition !== "none") {
-        // The handler sends the warning to the project's last active session without awaiting it.
+    /** Logs what was found in full, and tells the project's last active session in OpenCode Desktop what a person needs. */
+    const tellDesktop = (found: ConflictResult): void => {
         // SAFETY: the conflict helpers read only `session.*` methods off the SDK client by name.
-        void sendConflictWarning(
-            ctx.client as unknown as Record<string, unknown>,
-            ctx.directory,
-            conflictResult,
-            serverUrlStr,
-        );
-    } else if (pluginConfig.enabled && admission.status === "admitted") {
-        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled, and then
-        // says that Eidnara is enabled.
-        // SAFETY: same narrowed SDK-client shape as `sendConflictWarning`.
-        void cleanupConflictWarnings(
-            ctx.client as unknown as Record<string, unknown>,
-            ctx.directory,
-            serverUrlStr,
-        );
-    }
+        const client = ctx.client as unknown as Record<string, unknown>;
+        // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
+        // without any compaction is told there in the place of a conflict.
+        const isLeftOut = admission.status === "unresolved" && !found.nativeCompaction.auto;
+        const refused = isLeftOut ? unresolvedConfigurationWarning(admission.reason) : undefined;
+        const isNone = found.disposition === "none";
+        const message = foldAuthority.conflict ?? (isNone ? refused : undefined);
+        if (message !== undefined || !isNone) {
+            const findings = [...found.reasons, ...found.unresolved].join("; ") || message;
+            log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
+            const reasons = message === undefined ? found.reasons : [message];
+            const warned: ConflictResult = { ...found, disposition: "warn", reasons };
+            void sendConflictWarning(client, ctx.directory, warned, serverUrlStr);
+        } else if (admission.status === "admitted") {
+            log("[eidnara] no conflicts detected, plugin enabled");
+            // Only here, since it then says that Eidnara is enabled.
+            void cleanupConflictWarnings(client, ctx.directory, serverUrlStr);
+        }
+    };
 
     // Only the setup wizard and `doctor` add the TUI sidebar entry; startup must not restore an entry the user removed.
 
@@ -643,6 +630,8 @@ const server: Plugin = async (ctx) => {
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    turns.observe(input.event);
+                    lookAgain?.();
                     if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
@@ -714,30 +703,37 @@ const server: Plugin = async (ctx) => {
                 }
                 addresses.configuredBy(config);
                 // It holds every layer that OpenCode reads, and no value where nobody wrote one.
-                const own = { ...(config as { compaction?: ResolvedCompaction }).compaction };
-                foldAuthority.judge(own);
+                const handed = config as { compaction?: ResolvedCompaction; plugin?: unknown };
+                const own = { ...handed.compaction };
+                tellDesktop(foldAuthority.judge(own, handed.plugin));
                 const { kind, reason } = foldAuthority.startup;
                 if (eidnara && kind === "eidnara" && own.auto === undefined) {
-                    // OpenCode asks at each answer, so it compacts again wherever Eidnara turns out to make no summary.
+                    // OpenCode asks at each answer, so it compacts wherever Eidnara turns out to make no summary.
                     const compaction = {
                         ...own,
                         get auto() {
-                            const isLeft = isWithoutDaemon ? isUnfolded(pluginConfig) : isUnserved;
-                            return own.auto ?? (isLeft ? undefined : false);
+                            const isHeld = !isUnserved && turns.some(eidnara.summarizes);
+                            return own.auto ?? (isHeld ? false : undefined);
                         },
                         // A plugin behind this one can set it, and is then the one who wrote it.
                         set auto(said) {
                             own.auto = said;
-                            foldAuthority.judge(own);
+                            foldAuthority.judge(own, handed.plugin);
                         },
                     };
-                    Object.assign(config, { compaction });
+                    handed.compaction = compaction;
+                    lookAgain = () => {
+                        lookAgain = undefined;
+                        const { compaction: last, plugin } = handed;
+                        if (last === compaction) return;
+                        foldAuthority.judge({ ...last, auto: last?.auto ?? true }, plugin);
+                    };
                     const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;
                     foldAuthority.startup = { kind, reason: why };
                 }
                 delete tools.eidnara_reduce;
                 Object.assign(tools, createToolRegistry(registry));
-                log(`[eidnara] ${foldAuthority.conflict ?? foldAuthority.startup.reason}`);
+                log(`[eidnara] ${foldAuthority.startup.reason}`);
                 const builtins = getEidnaraBuiltinCommands(
                     compactionOffText(foldAuthority.startup),
                 );

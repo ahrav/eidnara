@@ -51,7 +51,9 @@ export interface DaemonFoldAuthority {
 export interface PluginFoldAuthority {
     startup: FoldAuthority;
     /** Looks who compacts beside Eidnara. Where anybody does, the loaded configuration has its compaction off from then on. */
-    judge: (resolvedCompaction?: ResolvedCompaction) => ConflictResult;
+    judge: (resolvedCompaction?: ResolvedCompaction, resolvedPlugins?: unknown) => ConflictResult;
+    /** Whether OpenCode compacts by itself, by that look. */
+    nativeAuto?: boolean;
     /** What the person is told where that look left the sessions without Eidnara's summaries. */
     conflict?: string;
     /** `isEditsAlone` of the configuration at the startup. */
@@ -99,13 +101,15 @@ export function pluginFoldAuthority(
     const authority = foldAuthorityOf(startup);
     return {
         startup: authority,
-        judge(resolvedCompaction) {
+        judge(resolvedCompaction, resolvedPlugins) {
             const found = detectConflicts(directory, {
                 compactionEnabled: isCompactionEnabled(asked),
                 offCause: compactionOffCause(asked),
                 authorityUnknown: startup.admission.status === "unresolved",
                 resolvedCompaction,
+                resolvedPlugins,
             });
+            this.nativeAuto = found.nativeCompaction.auto;
             const isOff = found.disposition === "disable";
             Object.assign(compaction, { enabled: isOff ? false : enabled });
             this.startup = besideConflict(authority, found);

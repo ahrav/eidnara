@@ -113,8 +113,8 @@ const NO_SUMMARY = "Eidnara makes no summary here, and all else of it stays on."
 /** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
 const CONFLICT_QUESTION = "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " + "named below. Enter alone changes nothing.";
 
-/** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
-function showConflictDialog(api, directory, result, files) {
+/** `files` is OpenCode's compaction by its files at the start, and `said` the running OpenCode's word of then. */
+function showConflictDialog(api, directory, result, files, said) {
   const disabled = result.disposition === "disable";
   const findings = [...result.reasons, ...result.unresolved].join("\n");
   const stillWord = disabled ? "Makes No Summary" : "Warning";
@@ -168,16 +168,13 @@ function showConflictDialog(api, directory, result, files) {
         const {
           nativeCompaction: now
         } = found;
-        const {
-          nativeCompaction: said
-        } = result;
-        const resolvedCompaction = {
+        const resolvedCompaction = said && {
           auto: now.auto === files.auto ? said.auto : now.auto,
           prune: now.prune === files.prune ? said.prune : now.prune
         };
         const beside = detectConflicts(directory, {
           ...mode,
-          resolvedCompaction
+          resolvedCompaction: resolvedCompaction ?? undefined
         });
         const told = [found, beside].flatMap(by => [...by.reasons, ...by.unresolved]);
         const standing = new Set(told);
@@ -226,7 +223,7 @@ function showConflictDialog(api, directory, result, files) {
           },
           onConfirm: () => {
             showToast(api, {
-              message: disabled ? "Restart OpenCode to have Eidnara's summaries" : "Restart OpenCode to apply the fix",
+              message: disabled && current.length === 0 ? "Restart OpenCode to have Eidnara's summaries" : "Restart OpenCode to apply the fix",
               variant: "warning",
               durationOverrideMs: 10_000
             });
@@ -1378,7 +1375,7 @@ const tui = async (api, _options, _meta) => {
     const {
       nativeCompaction
     } = detectConflicts(directory, conflictMode(loaded));
-    showConflictDialog(api, directory, conflictResult, nativeCompaction);
+    showConflictDialog(api, directory, conflictResult, nativeCompaction, resolvedCompaction);
   }
   initRpcClient(directory);
   const sidebarSlot = createSidebarContentSlot(api);

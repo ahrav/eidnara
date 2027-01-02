@@ -74,7 +74,7 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         return { tools, rules: standingRules(request) };
     };
 
-    /** Fills the window of a new session once, and counts who made a summary of it. */
+    /** Fills the window of a new session once, and says who made a summary of it and what a later request holds. */
     async function fill(talk: Awaited<ReturnType<typeof start>>) {
         const { live, closure } = product.peers;
         const own = () => requestsFor(live, "anchored summary").length;
@@ -92,12 +92,22 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             isFull = false;
         };
         await talk.prompt(`the turn that fills the window: ${BALLAST}`);
-        for (let turn = 1; turn <= 3; turn += 1) {
+        const first = `filler 1: ${BALLAST}`.trim();
+        let last = first;
+        // Eidnara's summary is made beside the turns, so how many of them go by is the machine's matter.
+        for (let turn = 1; turn <= 60 && last.includes(first); turn += 1) {
             await talk.prompt(`behind it, turn ${turn}.`);
-            await Bun.sleep(1_500);
+            last = requestsFor(live, "behind it").at(-1)?.request?.messages ?? first;
+            await Bun.sleep(250);
         }
         live.says = undefined;
-        return { own: own() - before[0], eidnaras: eidnaras() - before[1] };
+        return {
+            own: own() - before[0],
+            eidnaras: eidnaras() - before[1],
+            // The heading of a part of Eidnara's history, in place of the first filler.
+            holdsFold: /## \d+-\d+ /.test(last) && !last.includes(first),
+            holdsFirst: last.includes(first),
+        };
     }
 
     beforeAll(async () => {
@@ -128,13 +138,44 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
                 compaction === undefined,
             );
             const made = await fill(talk);
-            expect([made.own, made.eidnaras > 0]).toEqual(compaction ? [1, false] : [0, true]);
+            expect({ ...made, eidnaras: made.eidnaras > 0 }).toEqual(
+                compaction
+                    ? { own: 1, eidnaras: false, holdsFold: false, holdsFirst: false }
+                    : { own: 0, eidnaras: true, holdsFold: true, holdsFirst: false },
+            );
             await talk.open();
             await talk.prompt(`Next, where it ${place}?`);
             expect(given(`Next, where it ${place}?`).rules).toContain(shownAs(rule(typed)));
         },
         300_000,
     );
+
+    it("OpenCode compacts a subagent that fills its window, and not the session that waits for it, where nobody wrote a word on it", async () => {
+        const talk = await start(undefined);
+        const { live } = product.peers;
+        let handed = false;
+        live.says = (caller, { lastUser }) => {
+            if (caller !== "conversation") return undefined;
+            live.conversationInputTokens = lastUser.endsWith("Count the folders.") ? 29_000 : 500;
+            if (handed || !lastUser.endsWith("§ Hand it on.")) return undefined;
+            handed = true;
+            const input = {
+                description: "count",
+                prompt: "Count the folders.",
+                subagent_type: "general",
+            };
+            return { id: "tool_task", tool: "task", input };
+        };
+        const before = requestsFor(live, "anchored summary").length;
+        await talk.open();
+        await talk.prompt("Hand it on.");
+        await talk.prompt("And now?");
+        live.says = undefined;
+        const made = requestsFor(live, "anchored summary").slice(before);
+        expect(made.map(({ request }) => request?.lastUser.includes("Count the folders."))).toEqual(
+            [true],
+        );
+    }, 150_000);
 
     it("`opencode run` has the memory and the tools there, and its status command answers", async () => {
         const run = async (...args: string[]) => {
@@ -143,9 +184,12 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
                 cwd: env.workdir,
                 env: openCodeChildEnv(env, { fixtureKey: false, extraEnv }),
                 stdio: ["ignore", "ignore", "pipe"],
-                timeout: 60_000,
+                timeout: 200_000,
             });
-            return Bun.stripANSI(await new Response(child.stderr).text());
+            const said = Bun.stripANSI(await new Response(child.stderr).text());
+            await child.exited;
+            if (child.signalCode) throw new Error(`opencode run was ended: ${said}`);
+            return said;
         };
         await start({ auto: true });
         await run("--model", MODEL_REF, "Good morning in a run.");
@@ -154,7 +198,7 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         expect(rules).toContain(shownAs(FIRST));
         const said = await run("--command", "eidnara-status");
         for (const words of ["Eidnara Status", NO_SUMMARY, ...WAYS]) expect(said).toContain(words);
-    }, 150_000);
+    }, 450_000);
 
     it("what was stored is served again once Eidnara is turned on beside a compaction that was restored", async () => {
         for (const enabled of [false, true]) {
@@ -170,7 +214,10 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
 
     it("OpenCode compacts a session that Eidnara's daemon can make no summary of, where nobody wrote a word on it", async () => {
         await home({ EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER: "1" });
-        expect(await fill(await start(undefined))).toEqual({ own: 1, eidnaras: 0 });
-        expect(given("behind it, turn 3.").tools).toEqual(expect.arrayContaining(TOOLS));
+        const made = await fill(await start(undefined));
+        expect(made).toEqual({ own: 1, eidnaras: 0, holdsFold: false, holdsFirst: false });
+        expect(given("behind it").tools).toEqual(expect.arrayContaining(TOOLS));
+        // The home that the other tests stand on.
+        await state(await home(), [FIRST]);
     }, 300_000);
 });

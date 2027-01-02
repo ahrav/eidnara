@@ -792,8 +792,8 @@ export async function runSetup(
           : NATIVE_FOLDS_COMPACTION;
 
     let conflictFix: ConflictResult | null = null;
-    // When the user declines conflict fixes, setup preserves OpenCode's compaction flags if `compactionAuto`, `compactionPrune`, or `noFoldAuthority` is true.
-    let keepNativeCompaction = false;
+    // Beside a conflict that the user keeps Eidnara does not fold, so setup leaves OpenCode's compaction flags as they are.
+    let keepNativeCompaction = dcpDecision === "keep";
     if (hadExistingSetup && enabled) {
         const detected = detectConflicts(process.cwd(), { compactionEnabled: eidnaraFolds });
         const conflicts = dcpDecision === "keep" ? withoutDcpConflict(detected) : detected;
@@ -817,17 +817,14 @@ export async function runSetup(
             ) {
                 conflictFix = conflicts;
             } else {
-                const { compactionAuto, compactionPrune, noFoldAuthority } = conflicts.conflicts;
-                keepNativeCompaction = compactionAuto || compactionPrune || noFoldAuthority;
+                keepNativeCompaction = true;
                 log.warn(
-                    keepNativeCompaction
-                        ? "Skipped automatic conflict fixes: the fold authority stays as configured and OpenCode's compaction settings stay as they are"
-                        : "Skipped automatic conflict fixes: the plugin and hook conflicts stay as they are, and setup still writes its compaction settings",
+                    "Skipped automatic conflict fixes: the conflicts and OpenCode's compaction settings stay as they are",
                 );
             }
         }
     }
-    const hostCompaction = keepNativeCompaction ? {} : compactionTarget;
+    let hostCompaction = keepNativeCompaction ? {} : compactionTarget;
 
     if (dryRun) {
         log.message(
@@ -855,6 +852,7 @@ export async function runSetup(
         } else if (await confirm("Disable these hooks in oh-my-opencode?", false)) {
             disableOmoHooks = true;
         } else {
+            hostCompaction = {};
             log.warn(
                 "Skipped: Eidnara makes no summary in OpenCode while oh-my-opencode runs one of them",
             );

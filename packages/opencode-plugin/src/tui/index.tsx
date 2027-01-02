@@ -157,12 +157,13 @@ const CONFLICT_QUESTION =
     "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " +
     "named below. Enter alone changes nothing.";
 
-/** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
+/** `files` is OpenCode's compaction by its files at the start, and `said` the running OpenCode's word of then. */
 function showConflictDialog(
     api: TuiPluginApi,
     directory: string,
     result: ConflictResult,
     files: ResolvedCompaction,
+    said: ResolvedCompaction | null,
 ) {
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
@@ -212,12 +213,14 @@ function showConflictDialog(
                 const look = () => {
                     const found = detectConflicts(directory, mode);
                     const { nativeCompaction: now } = found;
-                    const { nativeCompaction: said } = result;
-                    const resolvedCompaction = {
+                    const resolvedCompaction = said && {
                         auto: now.auto === files.auto ? said.auto : now.auto,
                         prune: now.prune === files.prune ? said.prune : now.prune,
                     };
-                    const beside = detectConflicts(directory, { ...mode, resolvedCompaction });
+                    const beside = detectConflicts(directory, {
+                        ...mode,
+                        resolvedCompaction: resolvedCompaction ?? undefined,
+                    });
                     const told = [found, beside].flatMap((by) => [...by.reasons, ...by.unresolved]);
                     const standing = new Set(told);
                     if (mode.authorityUnknown) standing.add(REFUSED);
@@ -267,9 +270,10 @@ function showConflictDialog(
                             }\n\nPlease restart OpenCode for changes to take effect.`}
                             onConfirm={() => {
                                 showToast(api, {
-                                    message: disabled
-                                        ? "Restart OpenCode to have Eidnara's summaries"
-                                        : "Restart OpenCode to apply the fix",
+                                    message:
+                                        disabled && current.length === 0
+                                            ? "Restart OpenCode to have Eidnara's summaries"
+                                            : "Restart OpenCode to apply the fix",
                                     variant: "warning",
                                     durationOverrideMs: 10_000,
                                 });
@@ -1154,7 +1158,7 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     });
     if (conflictResult.disposition !== "none") {
         const { nativeCompaction } = detectConflicts(directory, conflictMode(loaded));
-        showConflictDialog(api, directory, conflictResult, nativeCompaction);
+        showConflictDialog(api, directory, conflictResult, nativeCompaction, resolvedCompaction);
     }
 
     initRpcClient(directory);

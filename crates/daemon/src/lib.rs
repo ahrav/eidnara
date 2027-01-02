@@ -7722,16 +7722,14 @@ impl HandlerCore {
         unnamed.then(|| self.memory_reviewer_handoff_target(store, binding))?
     }
 
-    /// Why no new summary is made now, as `no_fire` names it: the harness of `binding` compacts, no model is named, or the
-    /// user's own file says no or cannot be read. It can wait for that file ([`memory_capture::UserConsent`]).
+    /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
+    /// be read, or else the harness of `binding` compacts. It can wait for that file ([`memory_capture::UserConsent`]).
     fn no_summary_now(&self, binding: &SessionBinding, cfg: &DaemonConfig) -> Option<&'static str> {
-        if binding.config.harness_compacts {
-            return Some(HARNESS_COMPACTS);
-        }
         if cfg.model_chain.is_empty() {
             return Some("no_models");
         }
-        self.summary_consent.word().no_fire()
+        let harness = binding.config.harness_compacts.then_some(HARNESS_COMPACTS);
+        self.summary_consent.word().no_fire().or(harness)
     }
 
     fn prepare_wrapup_fire(

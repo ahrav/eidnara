@@ -931,8 +931,6 @@ export function registerRpcHandlers(
         rustModeModuleClient?: RustModeModuleClient;
         /** Aborted when the instance ends; a sidebar read begins no daemon call behind that. */
         lifetime?: AbortSignal;
-        /** OpenCode's resolved compaction settings from boot conflict detection. */
-        nativeCompaction?: { auto: boolean; prune: boolean };
         foldAuthority?: PluginFoldAuthority;
     },
 ): void {
@@ -1014,7 +1012,9 @@ export function registerRpcHandlers(
             get enabled() {
                 return isCompactionEnabled(config);
             },
-            nativeActive: args.nativeCompaction?.auto,
+            get nativeActive() {
+                return args.foldAuthority?.nativeAuto;
+            },
         },
         foldAuthority: args.foldAuthority,
         ask: askWith(kernelClientResolver(config, args.lifetime), config.memory?.enabled === false),

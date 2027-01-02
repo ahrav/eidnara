@@ -1570,13 +1570,9 @@ loader failure is unresolved, not native.
 Check: `always-or-unreached` - at setup or doctor completion: the authority
 printed and the host patch applied equal `foldAuthorityOf` of the proposed
 document validated by `loadUserTierConfigText`; an unresolved proposal or
-project tier writes no host file; a declined repair that includes a
-compaction conflict (`compactionAuto`, `compactionPrune`, or
-`noFoldAuthority`) writes no compaction key and warns that OpenCode's
-compaction settings stay as they are, and a declined repair with only DCP or
-oh-my-opencode conflicts writes the authority's compaction patch and warns
-that setup still writes it; neither decline changes the authority; "Written,
-restart required" appears only when the read-back matches both files; doctor
+project tier writes no host file; a declined repair writes no compaction
+key, warns that the conflicts and OpenCode's compaction settings stay as they
+are, and does not change the authority; "Written, restart required" appears only when the read-back matches both files; doctor
 leaves host files unchanged for an unresolved configuration.
 `always-or-unreached` because the path runs only on an explicit command.
 Fault/timing angle: The window between the two file writes; a declined
@@ -1596,14 +1592,15 @@ unresolved branch (`packages/cli/src/commands/doctor-opencode.ts:84-103`,
 tree of #1329, resolved by symbol. The decline rule
 (`packages/cli/src/commands/setup-opencode.ts:733-744`) was read in the tree
 of #1329, which scopes its warning and its kept compaction fields to a
-declined fix that includes a compaction conflict.
+declined fix that includes a compaction conflict; since #1324 a declined fix
+of another plugin alone keeps them too, as Eidnara then makes no summary.
 Correction to #900's description: `betweenWrites` is not fixed after the
 OpenCode write; `e414db3e0`, merged with #900, orders the writes by
 authority, and `setup-opencode-authority.test.ts:611` and `:628` cover both
 orders.
 Existing check: `packages/cli/src/commands/setup-opencode-authority.test.ts:142`,
 `:279`, `:293`, `:304`, `:325`, `:349`, `:358`, `:381`, `:390`, `:404`,
-`:423`, `:454` (a plugin-only decline writes the compaction patch), `:469`,
+`:423`, `:454` (a plugin-only decline writes no compaction key), `:469`,
 `:524`, `:538`, `:548`, `:561`, `:573`, `:611`, `:628`, `:642`, `:669`;
 `packages/cli/src/commands/doctor-opencode.test.ts:425` (authority line and
 native `auto = true` repair without a registered plugin), `:464` (native

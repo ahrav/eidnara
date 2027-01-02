@@ -1169,7 +1169,9 @@ describe("doctor OpenCode read-only checks", () => {
 
             writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
             // A conflict is about the summaries alone.
-            expect((await said(on)).line).toBe(kept);
+            const { code } = await said(off);
+            expect(await said(on)).toEqual({ code, line: kept });
+            expect((await said(on, true)).line).toBe(kept);
         } finally {
             infoSpy.mockRestore();
             restore();

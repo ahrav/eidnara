@@ -1168,8 +1168,8 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(prompts.optionLabels.filter((label) => label.includes("folds"))).toEqual([]);
     });
 
-    it("declining a plugin-only conflict fix still writes the compaction setting and says so", async () => {
-        writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
+    it("declining a plugin-only conflict fix leaves OpenCode's compaction as it was and says so", async () => {
+        writeFileSync(opencodeConfig, "{}");
         writeFileSync(
             join(process.cwd(), "opencode.json"),
             JSON.stringify({ plugin: ["oh-my-opencode"] }),
@@ -1178,9 +1178,9 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const prompts = new ScriptedPrompts([false, false, false], ["keep"]);
         await runSetup(false, { io: prompts });
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
+        expect(readJson(opencodeConfig).compaction).toBeUndefined();
         expect(prompts.messages).toContain(
-            "warn:Skipped automatic conflict fixes: the plugin and hook conflicts stay as they are, and setup still writes its compaction settings",
+            "warn:Skipped automatic conflict fixes: the conflicts and OpenCode's compaction settings stay as they are",
         );
     });
 
@@ -1382,7 +1382,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         expect(readJson(opencodeConfig).compaction).toEqual({ auto: true });
         expect(prompts.transcript()).toContain("Eidnara makes no summary until they are resolved");
         expect(prompts.messages).toContain(
-            "warn:Skipped automatic conflict fixes: the fold authority stays as configured and OpenCode's compaction settings stay as they are",
+            "warn:Skipped automatic conflict fixes: the conflicts and OpenCode's compaction settings stay as they are",
         );
     });
 
