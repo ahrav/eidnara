@@ -430,6 +430,19 @@ async fn a_route_whose_principal_holds_a_secret_reads_as_any_other() {
     let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
     let set = "UPDATE scope_term SET exact_value=?1 WHERE exact_value=?2";
     assert_eq!(db.execute(set, [FLAGGED, ALICE]).unwrap(), 1);
+    // The id of a principal's scope names the principal as its `entity` term does, so the earlier build's scope
+    // stands under the id of that principal too. Under alice's id it would serve nobody.
+    let renamed = ["scopes", "scope_term", "decisions"].map(|table| {
+        format!("UPDATE {table} SET scope_id=replace(scope_id,'{ALICE}','{FLAGGED}');")
+    });
+    let renamed = format!(
+        "BEGIN; PRAGMA defer_foreign_keys=ON; {} COMMIT;",
+        renamed.concat()
+    );
+    db.execute_batch(&renamed).unwrap();
+    let of_flagged =
+        "SELECT COUNT(*) FROM decisions WHERE object_id='hers' AND scope_id LIKE '%'||?1";
+    assert_eq!(db.query_row(of_flagged, [FLAGGED], |row| row.get(0)), Ok(1));
     drop(db);
     for (channel, principal, served) in [(26, &*name, true), (27, "bob", false)] {
         let reader = Reader::open(&daemon, channel, daemon.project(), "late", Some(principal));
