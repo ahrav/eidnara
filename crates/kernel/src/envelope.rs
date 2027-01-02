@@ -709,6 +709,11 @@ impl Envelope<'_> {
         Ok(rows.len())
     }
 
+    /// The decisions of `project` from whose first the next [`Self::remediate_project`] takes as many as fit its bounds.
+    pub fn next_remediated(&self, project: &ProjectScope) -> Result<Vec<ObjectRow>, KernelError> {
+        self.project_decisions(project, false)
+    }
+
     /// The decisions of `project` that [`Self::remediate_project`] passes over: retired, with no text of their own,
     /// those of every principal among them.
     pub fn remediated_decisions(

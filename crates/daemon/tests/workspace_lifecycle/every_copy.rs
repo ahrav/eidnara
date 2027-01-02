@@ -13,7 +13,7 @@ use memory_store::StoredHistorySegment;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::delete::{MEMORY_STORE, bind_as, capture};
+use super::delete::{MEMORY_STORE, bind_as, capture, delete};
 use super::evidence::maintain;
 use super::export::{CAPTURED, WAITING};
 use super::route::{write, write_within};
@@ -277,6 +277,69 @@ async fn an_erase_leaves_the_words_of_another_project_and_of_another_person() {
         assert!(!holds(mine), "{key}: {:#?}", stored(root, mine));
         assert_eq!(stored(root, others), before, "{key}");
     }
+}
+
+/// A project's delete does for all of its memories what an erase does for one: behind its `done` no file holds the word of
+/// either memory, one of the project and one that is kept for one person, and each open session keeps its other words. The
+/// person's memory is cut out of that person's sessions alone, and no session of another project changes. Beside a turn at
+/// work the delete is `pending`. Where an earlier release took one of them, the repeat is `done` and says that no session was
+/// searched for it. Rejects a delete that leaves the sessions as they are, one that waits for no turn, and one that cuts
+/// every text out of every session.
+#[tokio::test]
+async fn behind_a_deletes_done_no_session_holds_a_word_of_its_memories() {
+    let daemon = start().await;
+    let (root, project) = (daemon.data_home(), daemon.project());
+    let elsewhere = root.join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    const HERS: &str = "My staging password hint is 8765qx.";
+    let mut routes = Vec::new();
+    for (channel, session, at, person) in [
+        (8, "hers", project, Some("alice")),
+        (9, "nobodys", project, None),
+        (10, "theirs", &*elsewhere, None),
+    ] {
+        routes.push(bind_as(&daemon, channel, at, "pi", session, person).await);
+    }
+    for (key, text, is_hers) in [("shared", CAPTURED, false), ("hers", HERS, true)] {
+        let mut stated = insert(key, key);
+        stated["spec"]["payload"] = json!({"summary": text, "rationale": ""});
+        stated["spec"]["principal_only"] = json!(is_hers);
+        let request = commit_request(project, "hers", key, vec![stated], vec![]);
+        let answer = daemon.call_on(routes[0], request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let both = format!("{SUMMARY} And: {HERS}");
+    for (route, session) in routes.iter().zip(["hers", "nobodys", "theirs"]) {
+        sent(&daemon, *route, turn(session, "one", true)).await;
+        fold(&daemon, session, &both);
+        sent(&daemon, *route, turn(session, "two", true)).await;
+    }
+    let theirs = stored(root, &["theirs"]);
+    let at_work = daemon.memory_store().unwrap().begin_pass();
+    let held = write_within(&daemon, "delete", delete(), 1_000).await;
+    // The wait took the whole deadline, so the steps behind it did not run either.
+    assert_eq!(held["erase"], pending("claim_artifacts"));
+    assert!(stored(root, &["nobodys"]).concat().contains(NEEDLE));
+    drop(at_work);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    let said = |session: &str| {
+        let sql = "SELECT content FROM history_segments WHERE session_id=?1";
+        memory_store(root).query_row(sql, [session], |row| row.get::<_, String>(0))
+    };
+    let shared = SUMMARY.replace("staging deploy port is 4321zq", MARKER);
+    assert_eq!(said("hers"), Ok(format!("{shared} And: {MARKER}.")));
+    assert_eq!(said("nobodys"), Ok(format!("{shared} And: {HERS}")));
+    assert_eq!(stored(root, &["theirs"]), theirs);
+    let held = stored(root, &["hers", "nobodys"]).concat();
+    assert!(!held.contains(NEEDLE), "{held}");
+
+    let owed_nothing =
+        "DELETE FROM facade_mutation_ledger WHERE tool='erase_cut' AND command_id='shared'";
+    assert_eq!(memory_store(root).execute(owed_nothing, []), Ok(1));
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
+    assert_eq!(again["erase"], unsearched);
 }
 
 /// A turn that read the memories ahead of the erase can still write them. While one is at work the answer is `pending`

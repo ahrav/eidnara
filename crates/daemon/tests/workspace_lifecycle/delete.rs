@@ -560,10 +560,11 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     assert_eq!((payload(root, "note"), published(root)), (marker(), [2, 2]));
     // A word of `row-0`, which the first batch took.
     let word = ["fill0x0000"];
-    assert_eq!(holding(root, &word), [[KERNEL_STORE]]);
+    let in_kernel = || holding(root, &word)[0].contains(&KERNEL_STORE.to_owned());
+    assert!(in_kernel());
     drop(reader);
     pay(&store, 0);
-    assert_eq!(holding(root, &word), [[""; 0]]);
+    assert!(!in_kernel());
     // The call left rows, and the write of a row that it took is refused already.
     let again = daemon.commit("note", vec![insert("note", "note")]).await;
     assert_eq!(again, reused());
@@ -573,6 +574,8 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         &pending("claim_artifacts")
     );
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
+    // The Memory Store held it until the sessions were searched for it.
+    assert_eq!(holding(root, &word), [[""; 0]]);
 }
 
 /// Another writer that waits for the store gets it between two batches: with a second thread that commits one after the
@@ -1450,8 +1453,8 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     daemon.shutdown();
 }
 
-const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
-const PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause what the cause names may still hold a text; a delete does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
 
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {

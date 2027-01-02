@@ -2303,19 +2303,20 @@ it took have their text replaced: with the cause `records` memories or waiting m
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so run it again by hand
 until it prints `done`, and do not leave it in a script that runs on a timer. What that section says of a memory that
-an earlier release erased holds for a delete too.
+an earlier release erased holds for a delete too: where the project had one, the line can hold
+`"session_history":"not_searched"`, and the command says that no session was searched for it.
 
 To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
 A memory that is put back so is found by a search as it was before. It stands in no session's block, also where it
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
 
-A delete does not search the stored sessions, as an erase of one memory does, so they keep the texts of the deleted
-memories. Nor does it reach what an erase does not reach, but for four things that it takes: every statement of the
+A delete cuts the texts of the deleted memories out of the stored sessions, as an erase does with one. It does not reach
+what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in;
 and the text of each message that waited. Of a message that waited it can leave a copy of the text in the
-Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
-histories and summaries, the project's notes, the source messages of its sessions and the kept copies of its listed
+Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, and of their
+histories and summaries all other words, the project's notes, the source messages of its sessions and the kept copies of its listed
 files, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
 session that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as

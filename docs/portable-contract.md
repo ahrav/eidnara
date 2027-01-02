@@ -2388,8 +2388,9 @@ says so.
   an erase leaves, but for the statement records, which it takes under every scope of the workspace, and the text of each
   captured message that it cleared.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
-  moved row in the Memory Store's file. For a workspace mapped to a project, the delete does not take what the
-  harness's sessions stored outside the Kernel: their histories and summaries and the project's notes. The delete
+  moved row in the Memory Store's file. For a workspace mapped to a project, the delete cuts the
+  records' texts out of what the harness's sessions stored, on a build that does so for an erase, and leaves the rest of
+  their histories and summaries and the project's notes. The delete
   retires the source descriptors published from the deleted records' text and follows the rule above for source messages
   that those records cited; it leaves other observations, every other source retained by source capture, and the records
   of which memories a session was served.

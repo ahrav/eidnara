@@ -1240,9 +1240,16 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
         // A delete's line is the answer's member `erase`, whose cause names the next step.
-        let step = match &line {
-            portable_gateway::Settled::Erase(erase) => step_behind(erase),
-            _ => None,
+        let (step, unsearched) = match &line {
+            portable_gateway::Settled::Erase(erase) => {
+                let unsearched = erase["session_history"] == "not_searched";
+                (step_behind(erase), unsearched)
+            }
+            _ => (None, false),
+        };
+        let said = match unsearched {
+            true => format!("{said}{ONE_ERASED_EARLIER}"),
+            false => said.to_owned(),
         };
         print_line(&line).map_err(|error| {
             let kind = error.kind();
@@ -1251,7 +1258,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         Ok((status, step, said))
     })();
     let (status, line) = match done {
-        Ok((status, None, line)) => (status, line.to_owned()),
+        Ok((status, None, line)) => (status, line),
         Ok((status, Some(step), line)) => (status, format!("{step}; {line}")),
         Err(line) => (1, line),
     };
@@ -1259,11 +1266,13 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     status
 }
 
+/// What follows the line of a delete whose answer says that no session was searched for one of the memories.
+const ONE_ERASED_EARLIER: &str = ". A memory of this project was erased by an earlier release. The sessions of this project were not searched for it, and a copy of its text can remain there until you delete them.";
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
-const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
-const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_DONE: &str = "the delete is applied; it does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
+const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause what the cause names may still hold a text; a delete does not reach a paraphrase or a short part of a memory in a session's stored history, what an open session sends again, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
 /// Prints what a workspace holds as one JSON line, with one line on standard error; the status is 0 where it is
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard

@@ -133,14 +133,14 @@ fn readers(project: &ProjectBinding, scope_id: Option<&str>) -> (String, String)
     (root.to_string_lossy().into_owned(), queue.to_owned())
 }
 
-/// What the erase of the decisions `rows` will owe, without those whose text was overwritten.
+/// What the erase of the decisions `ids` will owe, without those whose text was overwritten.
 fn owed_of(
     envelope: &Envelope<'_>,
     project: &ProjectBinding,
-    rows: &[ObjectRow],
+    ids: &BTreeSet<&str>,
 ) -> Result<Vec<OwedCut>, KernelError> {
     let (mut owed, since_ms) = (Vec::new(), crate::now_ms());
-    for ObjectRow { object_id, .. } in rows {
+    for object_id in ids {
         let Some(texts) = stored_texts(envelope, object_id)? else {
             continue;
         };
@@ -149,7 +149,7 @@ fn owed_of(
         owed.push(OwedCut {
             root,
             queue,
-            record: object_id.clone(),
+            record: (*object_id).to_owned(),
             texts: json!(texts).to_string(),
             since_ms,
         });
@@ -173,18 +173,57 @@ pub(super) fn owe_cuts(
     let read = store.preview(deadline, |preview| {
         let record = Record::read(preview, &mut ScopeFilter::new(project), object_id)?;
         let rows = [record.revisions, record.copies].concat();
-        owed_of(preview, project, &rows)
+        owed_of(preview, project, &memories(&rows))
     });
     let owed = match read {
         // The commit answers it.
         Err(KernelError::NotFound) => return Ok(Vec::new()),
         read => read?.1,
     };
-    memory.owe_cuts(&owed, deadline).map_err(|error| {
+    store_owed(memory, &owed, deadline)?;
+    Ok(owed)
+}
+
+fn store_owed(
+    memory: &MemoryStore,
+    owed: &[OwedCut],
+    deadline: Instant,
+) -> Result<(), KernelError> {
+    memory.owe_cuts(owed, deadline).map_err(|error| {
         reportln!("daemon: an erase could not be begun in the Memory Store: {error}");
         KernelError::Busy
+    })
+}
+
+/// The ids of those of `rows` that hold a memory's words. A row of the daemon's own domains, as a list of files, holds none.
+fn memories(rows: &[ObjectRow]) -> BTreeSet<&str> {
+    let of_memories = rows
+        .iter()
+        .filter(|row| !super::is_daemon_record_domain(&row.domain_id));
+    of_memories.map(|row| &*row.object_id).collect()
+}
+
+/// [`owe_cuts`] for the decisions that the next batch of the project's delete takes. Answers the ids of them all.
+fn owe_batch(
+    store: &KernelStore,
+    waiting: &WaitingMessages,
+    project: &ProjectBinding,
+    deadline: Instant,
+) -> Result<Vec<String>, KernelError> {
+    let (_, (ids, owed)) = store.preview(deadline, |preview| {
+        let next = preview.next_remediated(project.scope())?;
+        let owed = owed_of(preview, project, &memories(&next))?;
+        Ok((ids_of(next), owed))
     })?;
-    Ok(owed)
+    if let Some(memory) = &waiting.store {
+        // The request's commit stands, and the batch is left to a repeat.
+        store_owed(memory, &owed, deadline).map_err(|_| KernelError::Deadline)?;
+    }
+    Ok(ids)
+}
+
+fn ids_of(rows: Vec<ObjectRow>) -> Vec<String> {
+    rows.into_iter().map(|row| row.object_id).collect()
 }
 
 /// Those of `owed` whose decision was overwritten, and the others.
@@ -359,34 +398,30 @@ pub(super) fn settle(
     let behind = consumer_behind(store, commit_seq, budget);
     // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
     let until: Until = (budget.deadline(), &|| false);
-    let ids: BTreeSet<&str> = decisions.iter().map(|row| &*row.object_id).collect();
-    let is_cut = waiting.pay_cuts(store, Some(&ids), until);
-    // `None` where the cut is not made, and where that cannot be told.
-    let is_unsearched = is_cut
-        .then(|| waiting.was_never_cut(store, &root, &ids, commit_seq))
-        .flatten();
-    let emptied = |within| {
-        let deadline = until.0.min(Instant::now() + within);
-        let memory = waiting.store.as_ref();
-        memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
-    };
+    let is_unsearched = waiting.cut_out(store, &root, &memories(&decisions), commit_seq, until);
+    let emptied = |within| waiting.empties_log(until.0.min(Instant::now() + within));
     let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
+    Ok(erase_member(cause, is_unsearched, &record.joined))
+}
+
+/// The reply's `erase` for the `cause` of [`left_outside`] and the answer of [`WaitingMessages::cut_out`].
+fn erase_member(
+    cause: Option<&str>,
+    is_unsearched: Option<bool>,
+    joined: &BTreeSet<String>,
+) -> Value {
     let cause = match cause {
         None | Some("write_ahead_log") if is_unsearched.is_none() => Some("session_history"),
         cause => cause,
     };
-    let mut erase = erase_member(cause, &record.joined);
+    let mut erase = match cause {
+        None => json!({"state": "done", "joined": joined}),
+        Some(cause) => json!({"state": "pending", "cause": cause, "joined": joined}),
+    };
     if is_unsearched == Some(true) {
         erase["session_history"] = json!("not_searched");
     }
-    Ok(erase)
-}
-
-fn erase_member(cause: Option<&str>, joined: &BTreeSet<String>) -> Value {
-    match cause {
-        None => json!({"state": "done", "joined": joined}),
-        Some(cause) => json!({"state": "pending", "cause": cause, "joined": joined}),
-    }
+    erase
 }
 
 /// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
@@ -605,6 +640,26 @@ impl WaitingMessages {
         }
     }
 
+    /// Pays what the erase of the decisions `ids` owes, and answers whether an earlier release erased one of them, of whose text
+    /// no session of `root` was searched. `None` where the cut is not made, and where nobody can tell.
+    fn cut_out(
+        &self,
+        kernel: &KernelStore,
+        root: &str,
+        ids: &BTreeSet<&str>,
+        commit_seq: i64,
+        until: Until,
+    ) -> Option<bool> {
+        let is_cut = self.pay_cuts(kernel, Some(ids), until);
+        is_cut
+            .then(|| self.was_never_cut(kernel, root, ids, commit_seq))
+            .flatten()
+    }
+
+    fn empties_log(&self, deadline: Instant) -> bool {
+        (self.store.as_ref()).is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
+    }
+
     /// Whether a session of `root` can still keep a text of the decisions `ids`, of which an erase of an earlier release
     /// overwrote one by the commit `commit_seq`. `None` where that cannot be read.
     fn was_never_cut(
@@ -676,15 +731,18 @@ fn batch_key(project: &ProjectBinding, batch: &str) -> String {
     format!("{}:erase_batch:{batch}", project.digest())
 }
 
-/// Takes one batch of the project's decisions in a commit of its own. Answers `false` where none was left to take; that
-/// commit is rolled back, since a later one would be what the claim consumer has to pass.
+/// Takes one batch of the project's decisions in a commit of its own, behind what it will owe the sessions. Answers `false`
+/// where none was left to take; that commit is rolled back, since a later one would be what the claim consumer has to pass.
+/// So is one that finds other decisions than those whose texts are owed: the next batch takes them.
 fn take_batch(
     store: &KernelStore,
     project: &ProjectBinding,
     (operator_id, commit_seq): (&str, i64),
+    waiting: &WaitingMessages,
     budget: &SharedBudget,
 ) -> Result<bool, KernelError> {
     let tip = store.snapshot_tip_within_budget(budget.eval())?;
+    let next = owe_batch(store, waiting, project, budget.deadline())?;
     let operation_key = batch_key(project, &format!("{commit_seq}@{tip}"));
     let intent = CommitIntent {
         producer: PRODUCER.to_owned(),
@@ -693,10 +751,14 @@ fn take_batch(
         actor: "daemon".to_owned(),
         cause: "deleted project's records".to_owned(),
     };
-    let (mut none_left, mut overwrote) = (false, false);
+    let (mut none_left, mut moved, mut overwrote) = (false, false, false);
     let stopped = || budget.is_exhausted();
     let taken =
         store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
+            moved = ids_of(envelope.next_remediated(project.scope())?) != next;
+            if moved {
+                return Err(KernelError::NotFound);
+            }
             let at = crate::now_ms();
             none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
             if none_left {
@@ -705,8 +767,8 @@ fn take_batch(
             overwrote = true;
             Ok(String::new())
         });
-    if none_left {
-        return Ok(false);
+    if none_left || moved {
+        return Ok(moved);
     }
     // Whatever the commit answers: one that stands can answer an error.
     if overwrote {
@@ -729,25 +791,25 @@ pub(super) fn erase_project(
     data_home: Option<&Path>,
     budget: &SharedBudget,
 ) -> Result<Value, KernelError> {
-    let answer = |cause| Ok(erase_member(cause, &BTreeSet::new()));
+    let answer = |cause, unsearched| Ok(erase_member(cause, unsearched, &BTreeSet::new()));
     let abandoned = waiting.abandon(project.digest(), budget);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
         #[cfg(test)]
         crate::memory_capture::step_for_test(&waiting.held, "batch");
-        let taken = take_batch(store, project, by, budget);
+        let taken = take_batch(store, project, by, waiting, budget);
         // Behind each batch and ahead of each way out, since a sentence that was kept out during the batches is erased by
         // one of them too. The starts of rows that no batch took yet go along, and their ids are told alone.
         waiting.drop_starts(project, |_| true);
         match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
-            Err(KernelError::Deadline) => return answer(Some("records")),
+            Err(KernelError::Deadline) => return answer(Some("records"), None),
             Err(error) => return Err(error),
         }
     }
     let Some((found, log_is_truncated)) = abandoned else {
-        return answer(Some("records"));
+        return answer(Some("records"), None);
     };
     let (_, (decisions, newest)) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let decisions = preview.remediated_decisions(project.scope())?;
@@ -768,15 +830,13 @@ pub(super) fn erase_project(
     };
     let behind = consumer_behind(store, ended, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
-    answer(left_outside(
-        store,
-        &decisions,
-        true,
-        behind,
-        data_home,
-        |_| log_is_truncated,
-        until,
-    ))
+    let (root, _) = readers(project, None);
+    let is_unsearched = waiting.cut_out(store, &root, &memories(&decisions), ended, until);
+    // The cut writes into the log again.
+    let emptied =
+        |within| log_is_truncated && waiting.empties_log(until.0.min(Instant::now() + within));
+    let cause = left_outside(store, &decisions, true, behind, data_home, emptied, until);
+    answer(cause, is_unsearched)
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
