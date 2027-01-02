@@ -805,6 +805,10 @@ mod scannable_m0_tests {
             assert_eq!(masked_to_the_systems_end(&m0, of_it), None, "{m0}");
         }
 
+        // Without system messages no mask ends with their tags.
+        let m0 = format!("{}\n\n{HISTORY}", docs_of(&assigned("token", "\"one")));
+        assert_eq!(masked_to_the_systems_end(&m0, ""), None);
+
         // What the mask hides can be a text that no scan reads.
         let systems = block(&[assigned("token", "\"one")]);
         let m0 = format!("{systems}\n\n<session-history>\n{}", unscanned());
