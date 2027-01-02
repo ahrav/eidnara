@@ -75,22 +75,25 @@ pub const ENDED_TEXT_STANDS: (Duration, u32) = (Duration::from_secs(60 * 60), 10
 struct FamilyTime {
     /// The attempt and its deadline, which a renewal moves.
     attempt: (String, i64),
-    /// What its rebuild took so far, by the process's own clock: its build, and behind it each time between two slices in which a row got its vector, until none waits for one. Rows that nobody embeds, as those of a project that is not open, cost none.
+    /// What its rebuild took so far, by the process's own clock: its build, and behind it each time between two slices in which a row of the build got its vector. Rows that nobody embeds, as those of a project that is not open, cost none.
     took: Duration,
-    building: bool,
-    /// Whether a row has waited for its vector ever since the build.
-    embedding: bool,
-    /// The rowid of the newest vector.
-    vectors: i64,
+    /// The newest row of the build; `None` while it goes on.
+    built: Option<i64>,
+    /// The newest vector of a row of the build.
+    vector: i64,
+    /// Whether the manifest would refuse a rebuild, which queues every row at once.
+    too_large: bool,
     seen: Instant,
     /// When a slice first found that it had taken up the end of a row.
     ended: Option<Instant>,
 }
 
-/// What a slice finds of a family: that it is being built, or its newest vector and whether a row waits for one.
-enum Work {
-    Building,
-    Built { vectors: i64, waiting: bool },
+/// What a slice finds of a family that is built, by rowid: its newest row, its newest vector and the row of that one.
+#[derive(Clone, Copy)]
+struct Newest {
+    row: i64,
+    vector: i64,
+    vector_row: i64,
 }
 
 impl FamilyTime {
@@ -104,31 +107,36 @@ impl FamilyTime {
         kept.get_or_insert_with(|| Self {
             attempt: (attempt.to_owned(), deadline),
             took: Duration::ZERO,
-            building: false,
-            embedding: true,
-            vectors: 0,
+            built: Some(0),
+            vector: 0,
+            too_large: false,
             seen: now,
             ended: None,
         })
     }
 
-    fn look(&mut self, now: Instant, work: Work) {
-        let mut worked = self.building;
-        self.building = matches!(work, Work::Building);
-        if let Work::Built { vectors, waiting } = work {
-            worked |= self.embedding && vectors > self.vectors;
-            self.vectors = vectors;
-            self.embedding &= waiting;
-        }
-        if worked {
+    /// Takes up what a slice finds at `now`: `None` for a family that is being built.
+    fn look(&mut self, now: Instant, found: Option<Newest>) {
+        let embedded = (self.built.zip(found)).is_some_and(|(built, newest)| {
+            newest.vector > self.vector && newest.vector_row <= built
+        });
+        if self.built.is_none() || embedded {
             self.took += now - self.seen;
+        }
+        self.built = match (self.built, found) {
+            (_, None) => None,
+            (None, Some(newest)) => Some(newest.row),
+            (built, Some(_)) => built,
+        };
+        if let Some(newest) = found {
+            self.vector = self.vector.max(newest.vector);
         }
         self.seen = now;
     }
 
     fn due(&self, now: Instant, (least, times): (Duration, u32)) -> bool {
         let stands = least.max(self.took.saturating_mul(times));
-        self.ended.is_some_and(|at| now - at >= stands)
+        !self.too_large && self.ended.is_some_and(|at| now - at >= stands)
     }
 }
 
@@ -1393,7 +1401,7 @@ impl SearchLifecycleOwner {
         if !completed {
             let mut kept = self.family_time.lock().unwrap_or_else(|p| p.into_inner());
             let attempt = (&intent.attempt_id[..], intent.episodes.deadline);
-            FamilyTime::of(&mut kept, attempt, slice_started).look(slice_started, Work::Building);
+            FamilyTime::of(&mut kept, attempt, slice_started).look(slice_started, None);
         }
         // Work on an active record ends within the record's own deadline and starts only outside the margin before it; a completed record is revalidated under the slice's bound alone. A record whose deadline has passed, or whose renewal is due, is observed under nothing, but the records stay installed with no coverage so a cleanup keeps its evidence while every hook is denied; the loop renews a record whose renewal is due, and any other expired record waits for the operator.
         let now = crate::now_ms();
@@ -1563,23 +1571,31 @@ impl SearchLifecycleOwner {
         let stands = (self.ended_text_override.lock())
             .unwrap_or_else(|p| p.into_inner())
             .unwrap_or(stands);
-        let built = (selection.selected_projection().zip(budget.deadline())).and_then(
+        let newest = (selection.selected_projection().zip(budget.deadline())).and_then(
             |(projection, deadline)| {
-                let sql = "SELECT (SELECT ifnull(max(rowid),0) FROM occurrence_vectors),
-                                  EXISTS(SELECT 1 FROM embedding_jobs
-                                         WHERE state IN ('pending','admitted') AND stop_reason IS NULL)";
-                let built = projection.read_within(deadline, |conn| {
-                    Ok(conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?)
+                let sql = "SELECT (SELECT ifnull(max(rowid),0) FROM occurrences),
+                                  ifnull(max(v.rowid),0),
+                                  ifnull((SELECT o.rowid FROM occurrences o WHERE o.occurrence_id=v.occurrence_id),0)
+                           FROM (SELECT rowid,occurrence_id FROM occurrence_vectors ORDER BY rowid DESC LIMIT 1) v";
+                let newest = projection.read_within(deadline, |conn| {
+                    Ok(conn.query_row(sql, [], |row| {
+                        let (row, vector, vector_row) = (row.get(0)?, row.get(1)?, row.get(2)?);
+                        Ok(Newest {
+                            row,
+                            vector,
+                            vector_row,
+                        })
+                    })?)
                 });
-                built.ok()
+                newest.ok()
             },
         );
         let now = Instant::now();
         let mut kept = self.family_time.lock().unwrap_or_else(|p| p.into_inner());
         let attempt = (&current.attempt_id[..], current.episodes.deadline);
         let time = FamilyTime::of(&mut kept, attempt, now);
-        if let Some((vectors, waiting)) = built {
-            time.look(now, Work::Built { vectors, waiting });
+        if newest.is_some() {
+            time.look(now, newest);
         }
         if let Some(CatchUp {
             report, coverage, ..
@@ -1598,9 +1614,7 @@ impl SearchLifecycleOwner {
             let dense: usize = (coverage.classes.iter())
                 .map(|class| class.dense_required)
                 .sum();
-            if dense > spec.episode.batch.max_pending.get() {
-                return false;
-            }
+            time.too_large = dense > spec.episode.batch.max_pending.get();
         }
         time.due(now, stands)
     }
@@ -3137,24 +3151,32 @@ mod tests {
         }
     }
 
-    /// README.md and docs/search-projection.md promise an hour, or ten times what the last rebuild took. It took its build, from the first slice that saw the attempt to the first that saw it complete, and each time in which a row got its vector while rows of the build waited: not the time in which nobody embedded, nor that of jobs that ended without a vector or came behind the last of the build. A renewed attempt begins anew.
+    /// README.md and docs/search-projection.md promise an hour, or ten times what the last rebuild took. It took its build, from the first slice that saw the attempt to the first that saw it complete, and each time in which a row of the build got its vector: not the time in which nobody embedded, and not that of a row that came later, however long one of the build waits. A renewed attempt begins anew.
     #[test]
     fn an_ended_text_stands_an_hour_or_ten_times_the_last_rebuild() {
         let start = Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);
-        let built = |vectors, waiting| Work::Built { vectors, waiting };
+        // The build leaves rows 1 to 20.
+        let newest = |vector, vector_row| {
+            let row = 20.max(vector_row);
+            Some(Newest {
+                row,
+                vector,
+                vector_row,
+            })
+        };
         let mut kept = None;
         let time = FamilyTime::of(&mut kept, ("rebuild", 1), at(0));
-        for (seconds, work, took) in [
-            (0, Work::Building, 0),
-            (100, Work::Building, 100),
-            (400, built(0, true), 400),
-            (1_000, built(0, true), 400),
-            (1_060, built(5, true), 460),
-            (1_200, built(5, false), 460),
-            (1_300, built(9, true), 460),
+        for (seconds, found, took) in [
+            (0, None, 0),
+            (100, None, 100),
+            (400, newest(0, 0), 400),
+            (1_000, newest(0, 0), 400),
+            (1_060, newest(5, 20), 460),
+            (1_200, newest(5, 20), 460),
+            (1_300, newest(6, 21), 460),
         ] {
-            time.look(at(seconds), work);
+            time.look(at(seconds), found);
             assert_eq!(time.took, Duration::from_secs(took), "at {seconds}");
         }
         assert!(!time.due(at(1_000_000), ENDED_TEXT_STANDS), "nothing ended");
@@ -3163,11 +3185,13 @@ mod tests {
         assert!(time.due(at(1_300 + 4_600), ENDED_TEXT_STANDS));
 
         let renewed = FamilyTime::of(&mut kept, ("rebuild", 2), at(1_400));
-        renewed.look(at(1_400), Work::Building);
-        renewed.look(at(1_700), built(0, false));
+        renewed.look(at(1_400), None);
+        renewed.look(at(1_700), newest(0, 0));
         renewed.ended = Some(at(1_700));
         assert!(!renewed.due(at(1_700 + 3_599), ENDED_TEXT_STANDS));
         assert!(renewed.due(at(1_700 + 3_600), ENDED_TEXT_STANDS));
+        renewed.too_large = true;
+        assert!(!renewed.due(at(1_000_000), ENDED_TEXT_STANDS));
     }
 
     #[test]

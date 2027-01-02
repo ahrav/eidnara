@@ -331,11 +331,11 @@ fn has_expired(
         artifact_digest: None,
     }];
     let judged = judge_with_states_in_tx(tx, tip, project, destination, &own)?;
-    if judged[0].0 != EligibilityVerdict::Ok {
+    let [(EligibilityVerdict::Ok, Some(state))] = &judged[..] else {
         return Ok(false);
-    }
+    };
     match decision_summary(tx, decision) {
-        Ok(summary) => Ok(expired(&object.domain_id, &summary, asked_at)),
+        Ok(summary) => Ok(expired(&state.object.domain_id, &summary, asked_at)),
         Err(KernelError::CorruptCanonicalRow) => Ok(false),
         Err(error) => Err(error),
     }

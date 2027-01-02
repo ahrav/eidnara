@@ -808,14 +808,17 @@ impl<'a> ClaimMaterializer<'a> {
             }
             ClaimProgress::Changes => self.change_page(bounds.commits, budget, now, &mut report),
         };
-        // A blocked page holds back no expiry, since neither rests on the other. It stays what the slice reports.
+        // A blocked page holds back no expiry, since neither rests on the other. It stays what the slice reports, unless the Kernel fails.
         let retired = match &outcome {
             Err(Stop::Failed(_) | Stop::Blocked(ClaimBlocked::UnknownConsumer)) => Ok(()),
             _ => self.retire_expired(bounds.decisions, &mut report),
         };
-        let outcome = match outcome {
-            Ok(()) | Err(Stop::PageDone) => retired,
-            stopped => stopped,
+        let outcome = match (outcome, retired) {
+            (Ok(()) | Err(Stop::PageDone), retired) => retired,
+            (Err(Stop::Blocked(_)), Err(Stop::Failed(error))) if error != KernelError::Deadline => {
+                Err(Stop::Failed(error))
+            }
+            (stopped, _) => stopped,
         };
         self.budget = None;
         match outcome {
