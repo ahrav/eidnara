@@ -191,6 +191,8 @@ result. The result of a to-do call or of a `question` call in it is shown as a t
 same way.
 Within the limits that Section 7.9 of the [host wire protocol](host-wire-protocol.md) states, a line of a transient result that a later text, call or result of the model or a tool repeats is shown as `[line withheld]`, and the size of
 such a result is that of what is left.
+While a tool is listed, or the list cannot be read, a summary that the harness
+made itself is shown as `[harness summary withheld; bytes=N]`.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is

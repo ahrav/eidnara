@@ -6,6 +6,11 @@ pub mod sidecar;
 
 mod json;
 
+use std::borrow::Cow;
+
+use crate::healing::SerializerProfile;
+use crate::transient::TransientTools;
+
 pub use opencode::MessageV2Json;
 #[cfg(test)]
 pub(crate) use opencode::{decode_opencode, encode_opencode, encode_opencode_with_session};
@@ -19,6 +24,30 @@ pub(crate) const SAVED_RESULT: &str = r"/opencode/tool-output/tool_[0-9A-Za-z]+|
 /// `Full output saved to: <path>`.
 pub(crate) const SAVED_NOTICE: &str =
     r"[Ff]ull (?:output|content)(?::| saved to:?) (?<path>/[^\n]*)";
+
+/// Whether `row`, a native row of the window of `profile`, is a summary that the harness made itself.
+pub(crate) fn is_harness_summary(profile: SerializerProfile, row: &serde_json::Value) -> bool {
+    match profile {
+        SerializerProfile::Pi => pi::is_own_summary(row),
+        SerializerProfile::OpencodeAiSdk => opencode::is_own_summary(row),
+        SerializerProfile::OwnedLlmRunner
+        | SerializerProfile::OwnedModelExecution
+        | SerializerProfile::ClaudeCodeAnthropic => false,
+    }
+}
+
+/// The id of `row`, a native row of the window of `profile`, as its codec gives it to the message, whatever other members
+/// the row holds.
+pub(crate) fn native_id<'r>(
+    profile: SerializerProfile,
+    row: &'r serde_json::Value,
+    tools: &TransientTools,
+) -> Option<Cow<'r, str>> {
+    match profile {
+        SerializerProfile::Pi => pi::row_id(row).map(Cow::Borrowed),
+        _ => Some(opencode::message_key(row, tools)),
+    }
+}
 
 /// The bytes a native window's CK derivation may allocate, its derived CK included, charged
 /// to the pass before the derivation runs. `crates/daemon/tests/derivation_charge.rs` measures

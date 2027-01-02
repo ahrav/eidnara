@@ -6,6 +6,7 @@ use super::transient_tests::{
     opencode_row, opencode_turn, pi_row, pi_turn, settled,
 };
 use super::*;
+use crate::healing::SerializerProfile;
 use memory_store::TagRow;
 
 /// These runs have a session of their own: a test of the tree arms a failure for the next pass of `ses`.
@@ -222,8 +223,12 @@ impl Stage {
     }
 
     pub(super) fn bind(&self) {
+        self.bind_to(self.tools.clone());
+    }
+
+    fn bind_to(&self, tools: transient::TransientTools) {
         let mut bound = binding_with_harness(self.project.to_str().unwrap(), self.harness, MINE);
-        bound.config = keeping(self.tools.clone());
+        bound.config = keeping(tools);
         self.handler.bind_route(test_route(7), bound);
     }
 
@@ -451,7 +456,9 @@ fn a_source_keeps_her_answer_and_loses_a_bare_text() {
         }
         let (_, answers, _) = first_walk(harness, &rows);
         let window = rows.iter().cloned().map(Arc::new).collect();
-        let (kept, _) = answers.cut_from(window, &listed(&[VAULT]));
+        let both = [SerializerProfile::Pi, SerializerProfile::OpencodeAiSdk];
+        let profile = both[usize::from(harness != "pi")];
+        let (kept, _) = answers.cut_from(window, profile, &listed(&[VAULT]));
         let (kept, rows) = (json!(kept), json!(rows));
         let (says, answer) = match harness {
             "pi" => ("/4/message/content/0/text", "/5"),
@@ -498,6 +505,14 @@ fn walked_anew(harness: &str, rows: &[Value], before: &Window, history: &[TagRow
     )
 }
 
+fn messages_of(harness: &str, rows: &[Arc<Value>]) -> Vec<Arc<wire::IngressMessage>> {
+    let messages = match harness {
+        "pi" => codec::pi::derive_pi_window(rows).ok(),
+        _ => codec::opencode::derive_opencode_window(rows, transient::TransientTools::none()).ok(),
+    };
+    messages.unwrap().into_iter().map(Arc::new).collect()
+}
+
 /// The window of `rows` behind a pass that left `known` and `looked` beside the stored `history`.
 fn walked(
     harness: &str,
@@ -508,12 +523,7 @@ fn walked(
     history: &[TagRow],
 ) -> Window {
     let rows: Vec<_> = rows.iter().cloned().map(Arc::new).collect();
-    let messages = match harness {
-        "pi" => codec::pi::derive_pi_window(&rows).unwrap(),
-        _ => codec::opencode::derive_opencode_window(&rows, transient::TransientTools::none())
-            .unwrap(),
-    };
-    let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+    let messages = messages_of(harness, &rows);
     let tools = listed(&[VAULT]);
     let (last, waits) = (Default::default(), |_: &str| waits);
     let answers = TransientAnswers::walk(
@@ -525,6 +535,8 @@ fn walked(
         looked,
         &waits,
         &|| history,
+        None,
+        Default::default(),
     );
     let window = wire::MessageProjection::new(&messages).with_answers(&answers);
     let window = window.project(&tools).unwrap();
@@ -666,6 +678,9 @@ fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
         let at = rows.iter().position(says).unwrap();
         let index = usize::from(harness == "opencode");
         let left = kept_of(&first, "m3", index)["text"].clone();
+        let reminder = "<system-reminder>made</system-reminder>";
+        let expected = format!("{reminder}\nThe vault says: {MARK}.\n{BESIDE_SAID}");
+        assert_eq!(left, expected);
         let stored = [tag_row(&format!("m3#{index}"), left.as_str().unwrap())];
         for (rows, looked, history, knows) in [
             (&rows[..], &*first.1.looked, &[][..], true),
@@ -749,10 +764,11 @@ fn a_short_edit_does_not_make_a_block_forget_its_cut() {
     let back = walked_anew("pi", &window(SAID)[3..], &short, &[]);
     assert_eq!(text_of(&back, "m3", 0), MARK);
     let mut empty = window("");
-    empty[3]["message"]["content"] = json!([]);
+    empty[4]["message"]["content"] = json!([]);
     let empty = walked_anew("pi", &empty[3..], &first, &[]);
     let back = walked_anew("pi", &window(SAID)[3..], &empty, &[]);
-    assert!(back.0[0].transient);
+    let block = back.0.iter().find(|block| block.id == "m3#0");
+    assert!(block.unwrap().transient);
 }
 
 /// A result tells of what stands behind it alone. One message of OpenCode's can hold a listed result between two texts. In the history each loses the lines of the results
@@ -783,19 +799,28 @@ fn a_cut_source_keeps_what_its_parts_are_known_by() {
     let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, format!("{SAID}\n{FAILED}")] }, { "says": "I did." },
         { "says": SAID, "call": [SAID, {}, "made"] }, { "call": ["bash", {}, FAILED], "error": true }]);
     let mut rows = rows_of("opencode", &turn).0;
+    // The listed result's own error is shown to nobody, and its lines count all the same.
+    let listed_one = &mut rows[1]["parts"][1]["state"];
+    listed_one["status"] = json!("error");
+    listed_one["error"] = json!(format!("{SAID}\n{FAILED}"));
+    listed_one["metadata"] = json!({ "interrupted": true, "output": "half" });
     rows[3]["parts"][1]["tool"] = json!("question");
     rows[3]["parts"][2]["callID"] = json!(SAID);
     rows[4]["parts"][1]["state"]["metadata"] = json!({ "interrupted": true, "output": "half" });
+    // A part under the same call that has not ended has no error to be read.
+    let mut running = rows[4]["parts"][1].clone();
+    running["state"] = json!({ "status": "running", "input": {} });
+    rows[4]["parts"].as_array_mut().unwrap().insert(1, running);
     let (_, answers, _) = first_walk("opencode", &rows);
     let window = rows.into_iter().map(Arc::new).collect();
-    let (kept, _) = answers.cut_from(window, &listed(&[VAULT]));
+    let (kept, _) = answers.cut_from(window, SerializerProfile::OpencodeAiSdk, &listed(&[VAULT]));
     let parts = |row: usize, part: usize| &kept[row]["parts"][part];
     assert_eq!(parts(3, 1)["text"], MARK);
     assert_eq!(
         (&parts(3, 2)["tool"], &parts(3, 2)["callID"]),
         (&json!(SAID), &json!(SAID))
     );
-    assert_eq!(parts(4, 1)["state"]["error"], MARK);
+    assert_eq!(parts(4, 2)["state"]["error"], MARK);
 }
 
 /// The same window leaves the same rows in the same process and in a new one, and behind the harness's own compaction too,
@@ -828,6 +853,82 @@ async fn a_line_stays_out_behind_a_restart_and_a_compaction() {
         stage.offer_turn(&each_road()).await;
         stage.pass(&rows[at..], 41).await;
         assert_eq!(stage.kept(&lines), BTreeMap::new(), "{harness}");
+
+        // A history that cannot be read is no empty one.
+        let mut request: TransformRequest =
+            serde_json::from_value(request(harness, &rows, 1, 0)).unwrap();
+        request.transient_tools = listed(&[VAULT]);
+        let window = messages_of(harness, request.native_messages.as_deref().unwrap());
+        request.messages = wire::IngressMessages(window);
+        let none = (&Default::default(), &Default::default());
+        let look = || TransientAnswers::in_window(&stage.store, &request, none.0, none.1);
+        assert!(look().is_ok());
+        let lost = "ALTER TABLE tags RENAME TO lost";
+        stage.store.execute_tag_sql_for_test(lost).unwrap();
+        assert!(look().is_err(), "{harness}");
+    }
+}
+
+/// A line stays out whatever the list names later, but where it was cut for want of a readable list alone. Then it comes back
+/// under a list that can be read, unless that leaves a result ahead withheld or the window has lost its front since.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
+    let (unread, none) = (transient::TransientTools::every, || listed(&[]));
+    let vault = || listed(&[VAULT]);
+    // What repeats the line answers no result, or such a list would withhold it whole.
+    let turn = json!([{ "types": "count the coins" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." },
+        { "types": "say it" }, { "says": format!("It says {SAID}.\n{BESIDE_SAID}") }]);
+    for harness in ["pi", "opencode"] {
+        let rows = rows_of(harness, &turn).0;
+        // The whole session, what a compaction leaves, and the session once the harness has cleared the listed result.
+        let mut cleared = rows.clone();
+        let result = cleared
+            .iter_mut()
+            .find(|row| row.to_string().contains(SAID));
+        let result = result.unwrap();
+        *result = serde_json::from_str(&result.to_string().replace(SAID, "[cleared]")).unwrap();
+        let windows = [&rows[..], &rows[rows.len() - 2..], &cleared];
+        // The lists in their order, each with the window that is shown then.
+        for (case, lists, is_out) in [
+            ("repaired", vec![(unread(), 0), (none(), 0)], false),
+            ("then compacted", vec![(unread(), 0), (none(), 1)], true),
+            (
+                "compacted ahead",
+                vec![(unread(), 0), (unread(), 1), (vault(), 1)],
+                true,
+            ),
+            ("names the tool", vec![(unread(), 0), (vault(), 0)], true),
+            (
+                "its result is cleared",
+                vec![(unread(), 0), (vault(), 2)],
+                true,
+            ),
+            ("emptied", vec![(vault(), 0), (none(), 0)], true),
+            (
+                "unread behind it",
+                vec![(vault(), 0), (unread(), 0), (none(), 0)],
+                true,
+            ),
+        ] {
+            for is_restarted in [false, true] {
+                let mut stage = Stage::open(harness).await;
+                for (tools, shown) in &lists {
+                    if is_restarted {
+                        stage = stage.restarted().await;
+                    }
+                    stage.bind_to(tools.clone());
+                    stage.pass(windows[*shown], 1).await;
+                    stage.pass(windows[*shown], 1).await;
+                }
+                let stored = stage.store.all_block_identities_for_test(MINE);
+                let said = stored["m4"].iter().find(|block| block.kind_tag == "text");
+                let is_cut = said.unwrap().byte_fingerprint == transient::REPEATS;
+                assert_eq!(
+                    is_cut, is_out,
+                    "{harness}, {case}, {is_restarted}: {said:?}"
+                );
+            }
+        }
     }
 }
 
@@ -976,16 +1077,12 @@ async fn an_offered_fragment_loses_the_line() {
             .unwrap();
         let mut stage = Stage::open(harness).await;
         stage.pass(&rows[..at], 0).await;
-        stage
-            .offer(json!([{ "id": "m6", "role": "assistant", "text": said }]))
-            .await;
+        let part = json!({ "id": "m6", "role": "assistant", "text": said });
+        stage.offer(json!([part])).await;
         assert_eq!(stage.queued("m6"), [""; 0], "{harness}: it is held");
         stage.pass(&rows, 1).await;
-        assert_eq!(
-            stage.queued("m6"),
-            [format!("It said: {MARK}.")],
-            "{harness}"
-        );
+        let queued = stage.queued("m6");
+        assert_eq!(queued, [format!("It said: {MARK}.")], "{harness}");
 
         let (head, tail) = long.split_at(16 * 1024);
         assert!(!head.contains(SAID) && !tail.contains(SAID));
@@ -994,25 +1091,36 @@ async fn an_offered_fragment_loses_the_line() {
             { "id": second, "role": "assistant", "text": tail, "lead": head }]);
         stage.offer(parts).await;
         // Pi's own window has queued the other message of that id.
+        // The person's own message can have that id too, and loses nothing.
+        for (role, said) in [("assistant", SAID), ("user", ONLY)] {
+            let text = format!("{said} and {READ}.");
+            let part = json!({ "id": first, "role": role, "text": text });
+            stage.offer(json!([part])).await;
+        }
         let (queued, part) = (stage.queued(&first), format!("{filler}{MARK}"));
+        for whole in [format!("{MARK} and {MARK}."), format!("{ONLY} and {READ}.")] {
+            assert!(queued.contains(&whole), "{harness}: {queued:?}");
+        }
         let is_cut = queued.contains(&part) && !queued.concat().contains(SAID);
         assert!(is_cut, "{harness}: {queued:?}");
-        assert_eq!(
-            stage.queued(&second),
-            [format!("{MARK}\n{BESIDE_SAID}")],
-            "{harness}"
-        );
+        let expected = [format!("{MARK}\n{BESIDE_SAID}")];
+        assert_eq!(stage.queued(&second), expected, "{harness}");
 
         // A part that comes with too little of what stands ahead of it can begin within the line.
         let (_, tail) = long.split_at(16 * 1024 + 9);
         let id = format!("{hash}:{}", 16 * 1024 + 9);
         let part = json!({ "id": id, "role": "assistant", "text": tail, "lead": "fer" });
         stage.offer(json!([part])).await;
-        assert_eq!(
-            stage.queued(&id),
-            [format!("{MARK}\n{BESIDE_SAID}")],
-            "{harness}"
-        );
+        assert_eq!(stage.queued(&id), expected, "{harness}");
+
+        // One whose lead shows where its line begins, or more than the longest line, keeps its first words.
+        for (from, lead) in [(20_000, "before\nand "), (30_000, &*"word ".repeat(60))] {
+            let (id, text) = (format!("{hash}:{from}"), format!("these words, {SAID}."));
+            let part = json!({ "id": id, "role": "assistant", "text": text, "lead": lead });
+            stage.offer(json!([part])).await;
+            let queued = stage.queued(&id);
+            assert_eq!(queued, [format!("these words, {MARK}.")], "{harness}");
+        }
 
         // What stands beside the middle part of a long line shows neither end of it.
         let hash = crate::sha256_hex(b"m8");
@@ -1024,23 +1132,60 @@ async fn an_offered_fragment_loses_the_line() {
         stage.offer(json!([part, end])).await;
         let of_the_end = stage.queued(&format!("{hash}:165340"));
         assert_eq!(of_the_end, [format!("{MARK}\n{PLAIN}")], "{harness}");
-        assert!(
-            !stage.queued(&hash).concat().contains("and on"),
-            "{harness}"
-        );
+        let queued = stage.queued(&hash).concat();
+        assert!(!queued.contains("and on"), "{harness}");
 
         // A message that has left the window is offered late. The pass no longer knows its words.
         rows.remove(at);
         stage.pass(&rows, 1).await;
-        stage
-            .offer(json!([{ "id": "m6", "role": "assistant", "text": format!("{said} ") }]))
-            .await;
-        assert_eq!(
-            stage.queued("m6"),
-            [format!("It said: {MARK}.")],
-            "{harness}"
-        );
+        let part = json!({ "id": "m6", "role": "assistant", "text": format!("{said} ") });
+        stage.offer(json!([part])).await;
+        let queued = stage.queued("m6");
+        assert_eq!(queued, [format!("It said: {MARK}.")], "{harness}");
+
+        // A new process that no longer has the result withholds the long text whole, and so each part of it.
+        let is_long = |row: &Value| row.to_string().contains(&filler);
+        let at = rows.iter().position(is_long).unwrap();
+        let mut stage = stage.restarted().await;
+        stage.pass(&rows[at..], 1).await;
+        let from = long.len() - BESIDE_SAID.len();
+        let id = format!("{}:{from}", crate::sha256_hex(b"m4"));
+        let part = json!({ "id": id, "role": "assistant", "text": BESIDE_SAID, "lead": "\n" });
+        stage.offer(json!([part])).await;
+        assert_eq!(stage.queued(&id), [MARK; 0], "{harness}");
     }
+}
+
+/// Pi's window queues an assistant's long text in parts. The text is looked through once for all of them, beside the few looks
+/// of the other readers, and a part of which the mark alone is left is not queued. A look for each part goes over it 64 times.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_long_text_is_looked_through_once_for_all_its_parts() {
+    let said = format!(
+        "{SAID}\n{}\n{}",
+        "word ".repeat(200_000),
+        "x".repeat(40_000)
+    );
+    let result = format!("{SAID}\n{}", "x".repeat(300));
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
+        { "says": said }, { "types": "stop" }]);
+    let rows = rows_of("pi", &turn).0;
+    let mut stage = Stage::open("pi").await;
+    stage.pass(&rows[..4], 0).await;
+    let scanned = || repeated_lines::SCANNED_BYTES.load(std::sync::atomic::Ordering::Relaxed);
+    let before = scanned();
+    stage.pass(&rows, 0).await;
+    assert!(
+        scanned() - before < 12 * said.len(),
+        "{}",
+        scanned() - before
+    );
+    let queued = stage.queued(&crate::sha256_hex(b"m3"));
+    assert!(
+        queued.len() > 10 && queued[0].starts_with(MARK),
+        "{}",
+        queued.len()
+    );
+    assert!(!queued.contains(&MARK.to_owned()));
 }
 
 /// A file to which the harness saved a long result. Nothing tells whose result, where no result of the session named it.

@@ -718,7 +718,11 @@ impl TierConfig {
     /// Adds the tools and the scope that this read of the user's file gives to `effective`, with the warning where they cannot be read whole.
     fn lists_tools_in(&self, effective: &mut DaemonConfig, warnings: &mut Vec<String>) {
         let (own, fault) = self.transient_tools();
-        effective.transient_tools.add(&own);
+        // A list that cannot be read stands in the place of what was listed, and not beside it.
+        match own.is_unread() {
+            true => effective.transient_tools = own.in_place_of(&effective.transient_tools),
+            false => effective.transient_tools.add(&own),
+        }
         let told = fault.map(|fault| format!("{}: {fault}", self.shown));
         warnings.splice(0..0, told);
     }

@@ -9,7 +9,8 @@
  *   hold it where the tool is listed.
  * - `REPEATED` stands in a later answer too, which is kept as any text is, and nowhere where the user's file sets
  *   `retention.transient_scope` to `"session"`: the later answer and the second tool's result are withheld there.
- * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, which is kept as well (#2361).
+ * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, of which the text is kept in a
+ *   control session alone (#2361).
  *
  * `ADDED` stands in the first answer alone, so that its text is searched for apart from the result's.
  *

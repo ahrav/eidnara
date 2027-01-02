@@ -150,8 +150,7 @@ function missing(places: Places, wanted: readonly string[]): string[] {
 }
 
 /** Whether a session with the tool listed may keep the value at the point, since another text has it by then. */
-function isKept(marker: Marker, point: Point, { isSummarized, isToTheEnd }: Shown): boolean {
-    if (marker === "summarized") return point === "at the end" && isSummarized;
+function isKept(marker: Marker, point: Point, { isToTheEnd }: Shown): boolean {
     if (isToTheEnd) return false;
     return (marker === "repeated" || marker === "logged") && point !== "behind one turn";
 }
@@ -186,6 +185,21 @@ export function faultsOf(shown: Shown): string[] {
         ))
             faults.push(`${point} the control lacks ${MARKERS.added} in ${place}`);
     }
+    // The result holds the value as well. An object that came with the summary and is named by its digest holds the summary
+    // alone, which shows that the scan sees it. Pi's own summary is no source.
+    const ahead = all(shown.found["behind the searches"].summarized);
+    const atEnd = all(shown.found["at the end"].summarized);
+    const isOwn = (place: string) => {
+        const object = place.replace(/: name: hex digest$/, "");
+        return (
+            object !== place && !ahead.includes(place) && atEnd.includes(`${object}: bytes: value`)
+        );
+    };
+    const isAsked = !isListed && shown.isSummarized && shown.harness === "OpenCode";
+    requires(
+        !isAsked || atEnd.some(isOwn),
+        "at the end the control has no source of the harness's own summary",
+    );
     const isMore = "no leak: a text that has to be kept is missing";
     for (const marker of shown.isToTheEnd ? [] : (["repeated", "logged"] as const))
         for (const place of missing(shown.found["behind a stop"][marker], [...KEPT, ...index]))
@@ -294,7 +308,7 @@ export const PREAMBLE: readonly string[] = [
     `Each session is searched at these points: ${POINTS.map((point, n) => `${n + 1} ${point}`).join(", ")}.`,
     "The stop and the start are the daemon's. It runs at every point but the third and the last, and behind the harness's end.",
     "In a control session the capture queue holds the value at the first two points alone: the reading for memory waits until they are searched, and takes the text out.",
-    "A later answer is kept as any text is, and so is a summary that the harness itself makes, which brings the content back.",
+    "A later answer is kept as any text is. A summary that the harness itself makes is kept in a control session alone.",
     'Where the list holds to the session\'s end (`retention.transient_scope` at "session"), a later answer and what a later tool returned are kept nowhere either, and no search finds them.',
     "What Eidnara's plugin wrote into the harness's own files is searched as records of its own, and what it asked a model as the model got it. The raw bytes there name no writer, so another record that it deleted or replaced is not seen.",
     "Of what a program printed the last is searched, 256 KiB of the daemon's. Harness and plugin print into one stream.",

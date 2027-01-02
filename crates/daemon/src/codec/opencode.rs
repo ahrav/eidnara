@@ -112,6 +112,11 @@ fn window_position(index: usize) -> u64 {
     (index as u64).saturating_add(1)
 }
 
+/// Whether `message` is a summary that OpenCode made itself, however its step ended.
+pub(super) fn is_own_summary(message: &Value) -> bool {
+    message_info(message).get("summary") == Some(&Value::Bool(true))
+}
+
 fn is_compaction_summary(message: &Value) -> bool {
     message
         .get("info")
@@ -151,13 +156,19 @@ fn own_id(value: &Value) -> Option<&str> {
 }
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
-/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`
+/// and, where there are any, for the parts of OpenCode's own summary. So the key of such a row is another one once the
+/// user's list takes up its first tool or lets go of its last, and what stands under the old key stays there.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
             || {
-                let kept = tools.without_results(message);
+                let mut kept = tools.without_results(message);
+                if !tools.is_empty() && is_own_summary(message) {
+                    let kept = kept.get_or_insert_with(|| message.clone());
+                    kept["parts"] = Value::Null;
+                }
                 let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
                 Cow::Owned(format!("opencode-hash-{hash}"))
             },
@@ -282,7 +293,7 @@ fn decode_rows<'a, E>(
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
-        let summary = info.get("summary") == Some(&Value::Bool(true));
+        let summary = is_own_summary(raw_message);
         let named = string_field(info, "role")
             .or_else(|| string_field(raw_message, "role"))
             .unwrap_or_else(|| "user".to_string());
@@ -1005,7 +1016,11 @@ fn render_with_meta(
                 .collect::<Map<_, _>>();
             obj.insert("parts".to_string(), Value::Array(parts));
             if !obj.contains_key("info") {
-                obj.insert("info".to_string(), json!({}));
+                let info = match is_own_summary(&meta.raw) {
+                    true => json!({ "summary": true }),
+                    false => json!({}),
+                };
+                obj.insert("info".to_string(), info);
             }
             if let Some(info_obj) = obj.get_mut("info").and_then(Value::as_object_mut) {
                 if !info_obj.contains_key("id") {
@@ -1557,8 +1572,13 @@ fn find_signature(value: &Value) -> Option<String> {
 /// own, since a provider can give one id twice.
 fn tool_part<'m>(message: &'m Value, (call, nth): (&str, usize)) -> Option<&'m Value> {
     let parts = message.get("parts")?.as_array()?.iter();
+    // The codec makes a result of a part that has ended alone.
+    let has_ended = |part: &&Value| {
+        let status = tool_status(part);
+        part["type"] == "tool" && matches!(status.as_deref(), Some("completed" | "error"))
+    };
     let is_one = |part: &&Value| part.get("callID").and_then(Value::as_str) == Some(call);
-    parts.filter(is_one).nth(nth)
+    parts.filter(is_one).filter(has_ended).nth(nth)
 }
 
 /// The arguments of `call` in the row `message`.
@@ -2200,6 +2220,26 @@ pub(crate) mod tests {
                 },
             ),
         ]
+    }
+
+    /// A row without an `info` says beside its parts that it is a summary. The `info` that the encoder makes says so too, since
+    /// it is the one that is read where there is one. That a step ended is left where it stands.
+    #[test]
+    fn an_info_that_the_encoder_makes_says_that_the_row_is_a_summary() {
+        for is_summary in [true, false] {
+            let row = json!({ "id": "s1", "role": "assistant", "summary": is_summary, "finish": "stop",
+                "parts": [{ "type": "text", "text": "So it stands." }] });
+            let decoded = decode_opencode(std::slice::from_ref(&row));
+            let messages: Vec<_> = decoded.messages.iter().map(|one| one.ck.clone()).collect();
+            let encoded = encode_opencode(&messages, &decoded.sidecar, None);
+            assert!(encoded[0]["info"].is_object());
+            assert_eq!(encoded[0]["info"].get("finish"), None);
+            assert_eq!(is_own_summary(&encoded[0]), is_summary);
+            assert_eq!(
+                decode_opencode(&encoded).messages[0].ck.meta.summary,
+                is_summary
+            );
+        }
     }
 
     #[test]
